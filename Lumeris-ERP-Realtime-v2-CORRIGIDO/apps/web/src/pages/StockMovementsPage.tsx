@@ -1,0 +1,1 @@
+import ResourcePage from '../components/ResourcePage'; import { configs } from '../config/resources'; export default function StockMovementsPage(){return <ResourcePage config={configs.stockMovements}/>}
