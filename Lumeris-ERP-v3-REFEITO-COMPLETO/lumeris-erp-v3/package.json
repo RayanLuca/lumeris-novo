@@ -1,0 +1,6 @@
+{
+  "name":"lumeris-erp-v3","private":true,"version":"3.0.0",
+  "workspaces":["client","server"],
+  "scripts":{"dev":"concurrently -n API,WEB -c auto \"npm run dev -w server\" \"npm run dev -w client\"","build":"npm run build -w client","start":"npm run start -w server","check":"npm run build -w client"},
+  "devDependencies":{"concurrently":"^9.1.2"}
+}
