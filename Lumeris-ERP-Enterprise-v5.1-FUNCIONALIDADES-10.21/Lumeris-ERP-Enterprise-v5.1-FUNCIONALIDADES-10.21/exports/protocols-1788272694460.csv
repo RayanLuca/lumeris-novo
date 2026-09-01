@@ -1,0 +1,725 @@
+id,city,notes,status,openedAt,priority,checklist,createdAt,projectId,updatedAt,customerId,consumerUnit,expectedDate,importSource,activityTypeId,internalNumber,lastMovementAt,protocolNumber,importSourceKey,importSourceRow,utilityDeadline,utilityCompanyId,responsibleUserId,importSourceStatus
+"protocol-pdf-l28bh5","Vargem Grande Paulista","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando troca do medidor.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 3 dia(s).","aguardando_concessionaria","2026-04-13","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","vendas-2026-project-1eiq8sf","2026-08-19T00:40:46.497Z","0b6f5584-6765-4f7f-87fe-58eca1392345","","2026-08-21","pdf-protocolos-20260818","homologacao","PRT-PDF-001","2026-08-19T00:40:46.497Z","7029635102","7029635102",65,"2026-08-21","enel","dd8de87f-2817-455a-aea4-ebabdac0178f","Andamento Concessionária"
+"protocol-pdf-1nuoq1p","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Aguardando (Aumento de demanda contratada 195kw).
+Responsável na lista: Clayton.
+Conclusão: Aguardando retorno concessionária.","concluido","2026-04-22","alta",,"2026-07-14T11:14:34.974Z","project-protocol-1lh18cb","2026-08-19T00:40:46.497Z","person-protocol-1lh18cb","","2026-06-30","pdf-protocolos-20260818","aumento_carga","PRT-PDF-002","2026-08-19T00:40:46.497Z","9578773352","9578773352",75,"2026-06-30","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-11xaawd","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Aguardando solicitação troca do medidor.
+Responsável na lista: Pedro.
+Conclusão: Aguardando definição comercial.","concluido","2026-04-22","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-1p6h7xd","2026-08-19T00:40:46.497Z","person-protocol-1p6h7xd","","2026-05-08","pdf-protocolos-20260818","homologacao","PRT-PDF-003","2026-08-19T00:40:46.497Z","875229733","875229733",77,"2026-05-08","cpfl","14f3a257-4083-4ade-a51c-afdc60a082aa","Finalizado"
+"protocol-pdf-cdf3ju","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Aguardando solicitação troca do medidor.
+Responsável na lista: Pedro.
+Conclusão: Definido realizar aumento de carga para projeto empadrão C6.","concluido","2026-04-24","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-1t7t280","2026-08-19T00:40:46.497Z","person-protocol-1t7t280","","2026-05-08","pdf-protocolos-20260818","homologacao","PRT-PDF-004","2026-08-19T00:40:46.497Z","875268664","875268664",78,"2026-05-08","cpfl","14f3a257-4083-4ade-a51c-afdc60a082aa","Finalizado"
+"protocol-pdf-1j9cenw","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Aguardando solicitação troca do medidor.
+Responsável na lista: Pedro.
+Conclusão: Aguardando definição comercial.","concluido","2026-04-30","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-1n9yt9y","2026-08-19T00:40:46.497Z","person-protocol-1n9yt9y","","2026-05-15","pdf-protocolos-20260818","homologacao","PRT-PDF-005","2026-08-19T00:40:46.497Z","875451717","875451717",80,"2026-05-15","cpfl","14f3a257-4083-4ade-a51c-afdc60a082aa","Finalizado"
+"protocol-pdf-1ouqvfi","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Aguardando Comercial.
+Observação: Aguardando Solicitar troca do medidor.
+Responsável na lista: Pedro.
+Conclusão: Alinhar estrategia comercial para elaboração de proposta.
+Tempo indicado na lista: 1 dia(s).","aguardando_cliente","2026-06-18","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-yt01kz","2026-08-28T18:57:40.907Z","person-protocol-yt01kz","","2026-11-30",,"homologacao","PRT-PDF-006","2026-08-28T18:57:40.907Z","2424134",,,"2026-11-30","cetril","14f3a257-4083-4ade-a51c-afdc60a082aa",
+"protocol-pdf-utjf61","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de Fluxo.","concluido","2026-06-17","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-obc0lv","2026-08-19T00:40:46.497Z","person-protocol-obc0lv","","2026-07-08","pdf-protocolos-20260818","homologacao","PRT-PDF-007","2026-08-19T00:40:46.497Z","877123592","877123592",110,"2026-07-08","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-1t4f0q0","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Aguardando transferencia.
+Responsável na lista: Clayton.","concluido","2026-06-23","media",,"2026-07-14T11:14:34.974Z","project-protocol-11ta3jz","2026-08-19T00:40:46.497Z","person-protocol-11ta3jz","","2026-07-23","pdf-protocolos-20260818","gestao_credito","PRT-PDF-008","2026-08-19T00:40:46.497Z","0","0|rodrigo correa|2026-06-23",116,"2026-07-23","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-17oajm5","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Solicitado SCRPI.","projeto_reprovado","2026-06-24","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-lroo21","2026-08-19T00:40:46.497Z","person-protocol-lroo21","","2026-07-10","pdf-protocolos-20260818","homologacao","PRT-PDF-009","2026-08-19T00:40:46.497Z","877308614","877308614",117,"2026-07-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-c1bkr6","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","concluido","2026-06-24","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-13mnabb","2026-08-19T00:40:46.497Z","person-protocol-13mnabb","","2026-07-10","pdf-protocolos-20260818","homologacao","PRT-PDF-010","2026-08-19T00:40:46.497Z","2606242386","2606242386",118,"2026-07-10","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-4k6lxn","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","concluido","2026-06-24","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-13mnabb","2026-08-19T00:40:46.497Z","person-protocol-13mnabb","","2026-07-10","pdf-protocolos-20260818","homologacao","PRT-PDF-011","2026-08-19T00:40:46.497Z","2606242364","2606242364",119,"2026-07-10","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-1dxquyl","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Alterar potência injetavel.","projeto_reprovado","2026-06-26","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-07-12","pdf-protocolos-20260818","homologacao","PRT-PDF-012","2026-08-19T00:40:46.497Z","877380751","877380751",120,"2026-07-12","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-99noev","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Alterar potência injetavel.","projeto_reprovado","2026-06-26","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-lroo21","2026-08-19T00:40:46.497Z","person-protocol-lroo21","","2026-07-12","pdf-protocolos-20260818","homologacao","PRT-PDF-013","2026-08-19T00:40:46.497Z","877389002","877389002",121,"2026-07-12","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-m6aui2","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Aguardando Instalação.
+Observação: Sunstituição Trafo.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 94 dia(s).","projeto_aprovado","2026-07-08","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","project-protocol-1sky3v","2026-08-19T00:40:46.497Z","person-protocol-1sky3v","","2026-11-20","pdf-protocolos-20260818","homologacao","PRT-PDF-014","2026-08-19T00:40:46.497Z","2607084580","2607084580",123,"2026-11-20","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Aguardando Instalação"
+"protocol-pdf-1hu5evs","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Cliente declinou.
+Responsável na lista: Clayton.","cancelado","2026-07-10","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-14T11:14:34.974Z","vendas-2026-project-szq7sv","2026-08-19T00:40:46.497Z","vendas-2026-person-1o1ux41","0200004744","2026-07-31","pdf-protocolos-20260818","homologacao","PRT-PDF-015","2026-08-19T00:40:46.497Z","391418308","391418308",124,"2026-07-31","enel","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"68311e1b-83a1-4bea-b7b6-663d8b53edd3","Ibiúna","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","concluido","2026-07-14","media",,"2026-07-17T12:34:38.255Z","teste-projeto-unico","2026-08-19T00:40:46.497Z","teste-cliente-unico","1.512.128.036-35","2026-07-23","pdf-protocolos-20260818","homologacao","PRT-0016","2026-08-19T00:40:46.497Z","877513441","877513441",125,"2026-07-23","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"4f4bba14-06ef-436b-975b-21ee8be81452","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-07-14","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-17T12:41:45.463Z","4fcf438f-2255-40d7-9140-c2a0384880fd","2026-08-19T00:40:46.497Z","1e2a7eeb-2d69-4e43-81cb-a7cef6fe5afd","1.211.453.036-41","2026-07-21","pdf-protocolos-20260818","homologacao","PRT-0017","2026-08-19T00:40:46.497Z","877549535","877549535",126,"2026-07-21","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"fcdfaa68-7e90-4eb4-b260-b6f8b96c93fd","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Cliente declinou.
+Responsável na lista: Rafael.
+Conclusão: Projeto aguardando instalação para substituição do medidor.","cancelado","2026-07-14","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-17T12:45:10.623Z","vendas-2026-project-tbagxu","2026-08-19T00:40:46.497Z","vendas-2026-person-1g8383d","1.545.212.036-35","2026-08-07","pdf-protocolos-20260818","homologacao","PRT-0018","2026-08-19T00:40:46.497Z","877546504","877546504",127,"2026-08-07","cpfl","c3b2c5d1-85cc-4b40-a146-d836f20cad46","Finalizado"
+"958d7d75-efdf-477a-afe8-da50c8fea40b","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-07-16","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-17T12:48:34.622Z","project-protocol-lroo21","2026-08-19T00:40:46.497Z","person-protocol-lroo21","2027992284","2026-08-10","pdf-protocolos-20260818","homologacao","PRT-0019","2026-08-19T00:40:46.497Z","877617303","877617303",128,"2026-08-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"bebffe8b-3ce4-48d0-84f0-b1e9faf64d72","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Necessário informar porencia limitada na ART.","projeto_reprovado","2026-07-16","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-17T12:52:08.854Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-07-21","pdf-protocolos-20260818","homologacao","PRT-0020","2026-08-19T00:40:46.497Z","877628543","877628543",129,"2026-07-21","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"80aacf71-6039-4182-b8a5-d72fc336532a","Ibiúna","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Assinatura divergente.","projeto_reprovado","2026-07-16","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-17T12:53:54.054Z","a1a3da9f-1da9-42fa-b27d-b40d4f7cdd90","2026-08-19T00:40:46.497Z","e2f37f79-e915-449e-b49a-04d64d27b3bb","2.333.798.036-62","2026-07-21","pdf-protocolos-20260818","homologacao","PRT-0021","2026-08-19T00:40:46.497Z","877632726","877632726",130,"2026-07-21","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"ed70c22f-9fa6-4efa-b8cf-596633c20daf","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando Analise tecnica.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 1 dia(s).","aguardando_concessionaria","2026-07-16","media",,"2026-07-17T12:57:36.958Z","4ea13998-78a1-4562-ba7a-00c2fd41fe5a","2026-08-28T19:23:30.267Z","ea4ab8ff-0433-4db8-980b-6bd231a7c7aa","","2026-09-15",,"ligacao_nova","PRT-0022","2026-08-28T19:23:30.267Z","877570830",,,"2026-09-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"2d4c3a93-7672-450a-8666-7c2c953b695f","Ibiúna","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","concluido","2026-07-16","alta",,"2026-07-17T12:59:37.406Z","907bf834-da80-4f66-958e-146b0c4f4d31","2026-08-19T00:40:46.497Z","e2f37f79-e915-449e-b49a-04d64d27b3bb","3.397.082-94","2026-07-27","pdf-protocolos-20260818","homologacao","PRT-0023","2026-08-19T00:40:46.497Z","2477709","2477709",132,"2026-07-27","cetril","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"d65b57c8-a186-4585-8e8d-a9a19b8714d9","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Aguardando Instalação.
+Observação: Aguardando instalação.
+Responsável na lista: Rafael.
+Tempo indicado na lista: 2 dia(s).","concluido","2026-07-17","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-17T17:22:47.939Z","1ffd9f1a-db1f-4926-a96d-352cc358a1be","2026-08-28T19:34:03.630Z","4037253c-a848-4f3f-9832-e5ba23266c95","2.150.847.036-60","2026-08-28",,"homologacao","PRT-0024","2026-08-28T19:34:03.630Z","877691239",,,"2026-08-28","cpfl","c3b2c5d1-85cc-4b40-a146-d836f20cad46",
+"8929482f-7477-41ba-89a5-f53f139eee1f","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-07-21","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-22T11:33:04.317Z","seed-project-ie-1255-07-26-karoline-alves-diniz","2026-08-19T00:40:46.497Z","1cb19e40-98e3-4450-ba4c-d67ee8d47d51","1.125.863.036-88","2026-08-07","pdf-protocolos-20260818","homologacao","PRT-0029","2026-08-19T00:40:46.497Z","878115159","878115159",139,"2026-08-07","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"07ec4dd4-ed74-4f04-8aa6-f841b026bdaa","Ibiúna","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","concluido","2026-07-21","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-22T11:35:41.860Z","a1a3da9f-1da9-42fa-b27d-b40d4f7cdd90","2026-08-19T00:40:46.497Z","e2f37f79-e915-449e-b49a-04d64d27b3bb","2.333.798.036-62","2026-08-07","pdf-protocolos-20260818","homologacao","PRT-0030","2026-08-19T00:40:46.497Z","878114769","878114769",140,"2026-08-07","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"b5250658-d2de-45fe-baec-b6b87f255667","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizada.
+Responsável na lista: Clayton.
+Conclusão: Faltando informação da limitação (limitação por fases idependente).","concluido","2026-07-21","media",,"2026-07-22T11:45:51.081Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","4002254500","2026-08-07","pdf-protocolos-20260818","homologacao","PRT-0031","2026-08-19T00:40:46.497Z","878115477","878115477",141,"2026-08-07","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"40932a11-bdbe-46a1-8e02-26ad08a3896a","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Projeto aberto com Dados da UC residência.","concluido","2026-07-21","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-22T11:53:50.050Z","e2188e42-7c96-4d82-9869-07d8f0bfac05","2026-08-19T00:40:46.497Z","e2f37f79-e915-449e-b49a-04d64d27b3bb","2.399.828.036-70","2026-07-23","pdf-protocolos-20260818","homologacao","PRT-0032","2026-08-19T00:40:46.497Z","877641480","877641480",142,"2026-07-23","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"de04a40d-9241-4c1f-9963-f90a2ce687b1","Jundiai","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de Fluxo.","concluido","2026-07-20","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-22T12:02:13.458Z","684fa4c4-d76c-414d-9e34-04eef74fa771","2026-08-19T00:40:46.497Z","9c5d7272-00e1-422f-9623-0711513036d9","","2026-07-27","pdf-protocolos-20260818","homologacao","PRT-0033","2026-08-19T00:40:46.497Z","877641259","877641259",137,"2026-07-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"f9d8f7dd-2331-4a67-98c0-f19e6905da6f","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","concluido","2026-07-17","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-23T12:10:20.273Z","7dea7abe-1e83-4786-a2f9-b0c6fc4f4147","2026-08-19T00:40:46.497Z","8097b50d-8ad1-4caf-a137-22a07ed1f778","1.747.071.036-08","2026-08-27","pdf-protocolos-20260818","homologacao","PRT-0034","2026-08-19T00:40:46.497Z","877701584","877701584",136,"2026-08-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"4a572cfa-4b06-41ca-acd5-3c8171d0946f","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Faltando informação da limitação (limitação por fases idependente).","concluido","2026-07-21","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-23T12:12:32.672Z","project-protocol-lroo21","2026-08-19T00:40:46.497Z","person-protocol-lroo21","2027992284","2026-07-27","pdf-protocolos-20260818","homologacao","PRT-0035","2026-08-19T00:40:46.497Z","878106054","878106054",138,"2026-07-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"c65e49e9-9dd6-4056-8894-d2392a7fd639","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Aguardando Comercial.
+Observação: Aguardando troca do medidor (Hibrido).
+Responsável na lista: Clayton.
+Tempo indicado na lista: 7 dia(s).","aguardando_cliente","2026-07-22","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-23T12:14:13.179Z","f9d52850-5d79-4bba-bc08-5941da793a61","2026-08-28T19:49:37.834Z","65091c05-a524-4233-826b-b8ad7fe8feb9","2.316.264.036-76","2026-09-01",,"homologacao","PRT-0036","2026-08-28T19:49:37.834Z","878149516",,,"2026-09-01","cpfl","32699864-5d73-41c8-966d-06e54f75632a",
+"9b638158-5b7e-4e86-aa60-b82434d59d76","Sorocaba","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando troca do medidor.
+Responsável na lista: Clayton.
+Conclusão: Solicitar desligamento relógio 2.
+Tempo indicado na lista: 3 dia(s).","concluido","2026-07-27","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-07-29T13:22:09.889Z","a5d457c9-3c7a-43b4-b86c-fead293f3eb1","2026-08-28T19:45:48.297Z","person-pdf-protocolos-20260818-978eb0689b23","354.168.036-87","2026-08-21",,"homologacao","PRT-0037","2026-08-28T19:45:48.297Z","878305343",,,"2026-08-21","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"5afaa4a2-9f61-4f36-8f10-fa74af7e2dce","Ibiúna","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando instalação.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 1 dia(s).","concluido","2026-07-27","media",,"2026-08-13T17:50:01.746Z","teste-projeto-unico","2026-08-28T19:25:25.764Z","teste-cliente-unico","1.512.128.036-35","2026-08-19",,"homologacao","PRT-0038","2026-08-28T19:25:25.764Z","878325134",,,"2026-08-19","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-9a81de74144d","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-02-05","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-fh3y5e","2026-08-19T00:40:46.497Z","vendas-2026-person-118lory","","2026-02-27","pdf-protocolos-20260818","homologacao","PRT-20260818-002","2026-08-19T00:40:46.497Z","2018040427","2018040427",2,"2026-02-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-6206eacc217a","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-02-18","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-10fzd9h","2026-08-19T00:40:46.497Z","vendas-2026-person-or7lnl","","2026-02-27","pdf-protocolos-20260818","homologacao","PRT-20260818-003","2026-08-19T00:40:46.497Z","2009944167","2009944167",3,"2026-02-27","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-6c29019e2309","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-27","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1mh68pv","2026-08-19T00:40:46.497Z","vendas-2026-person-twwjb1","","2026-02-20","pdf-protocolos-20260818","homologacao","PRT-20260818-004","2026-08-19T00:40:46.497Z","2009305169","2009305169",4,"2026-02-20","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-89778b15e46a","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-03-04","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1orzjxw","2026-08-19T00:40:46.497Z","vendas-2026-person-96rxsf","","2026-03-11","pdf-protocolos-20260818","homologacao","PRT-20260818-005","2026-08-19T00:40:46.497Z","20","20|iev 0043 01 26 tatiana horto 3|2026-03-04",5,"2026-03-11","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-5daf1821bf26","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-01-27","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1bts0pk","2026-08-19T00:40:46.497Z","vendas-2026-person-k67wjw","","2026-02-20","pdf-protocolos-20260818","homologacao","PRT-20260818-006","2026-08-19T00:40:46.497Z","2008805837","2008805837",6,"2026-02-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-c9e841ceeabb","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-27","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-q0tvv3","2026-08-19T00:40:46.497Z","vendas-2026-person-1ml56mm","","2026-02-07","pdf-protocolos-20260818","homologacao","PRT-20260818-007","2026-08-19T00:40:46.497Z","2009124640","2009124640",7,"2026-02-07","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-45e86f1a793f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-26","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1cn90hq","2026-08-19T00:40:46.497Z","vendas-2026-person-15ueqmo","","2026-02-10","pdf-protocolos-20260818","homologacao","PRT-20260818-008","2026-08-19T00:40:46.497Z","2008245404","2008245404",8,"2026-02-10","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-311b6bc3fd80","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-21","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1jajae1","2026-08-19T00:40:46.497Z","vendas-2026-person-1087h4m","","2026-02-09","pdf-protocolos-20260818","homologacao","PRT-20260818-009","2026-08-19T00:40:46.497Z","2004176241","2004176241",9,"2026-02-09","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-bd943c36c571","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-20","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1to2ual","2026-08-19T00:40:46.497Z","vendas-2026-person-k9ffry","","2026-02-03","pdf-protocolos-20260818","homologacao","PRT-20260818-010","2026-08-19T00:40:46.497Z","2003346284","2003346284",10,"2026-02-03","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-8df70ecd8e58","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-20","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-swi00h","2026-08-19T00:40:46.497Z","vendas-2026-person-105b54d","","2026-02-06","pdf-protocolos-20260818","homologacao","PRT-20260818-011","2026-08-19T00:40:46.497Z","2003014165","2003014165",11,"2026-02-06","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-f83bb0205852","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-20","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1afqt1y","2026-08-19T00:40:46.497Z","vendas-2026-person-1fkbugs","","2026-02-02","pdf-protocolos-20260818","homologacao","PRT-20260818-012","2026-08-19T00:40:46.497Z","2002954854","2002954854",12,"2026-02-02","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-035c8e582cd3","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-20","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-phv46l","2026-08-19T00:40:46.497Z","vendas-2026-person-1oz0qiw","","2026-02-11","pdf-protocolos-20260818","homologacao","PRT-20260818-013","2026-08-19T00:40:46.497Z","2002866874","2002866874",13,"2026-02-11","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-3ec84ca3d5ce","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-16","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1ut5q0v","2026-08-19T00:40:46.497Z","vendas-2026-person-sse0hp","","2026-02-09","pdf-protocolos-20260818","homologacao","PRT-20260818-014","2026-08-19T00:40:46.497Z","2000369002","2000369002",14,"2026-02-09","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-b115e2966f61","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-15","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-15odcb7","2026-08-19T00:40:46.497Z","vendas-2026-person-1rc1v4y","","2026-01-28","pdf-protocolos-20260818","homologacao","PRT-20260818-015","2026-08-19T00:40:46.497Z","1999101271","1999101271",15,"2026-01-28","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-3cc364b342f7","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-15","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-iezzxm","2026-08-19T00:40:46.497Z","vendas-2026-person-1rfhpso","","2026-02-03","pdf-protocolos-20260818","homologacao","PRT-20260818-016","2026-08-19T00:40:46.497Z","1998806747","1998806747",16,"2026-02-03","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-0c2cbb808bef","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-30","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-lcxsmp","2026-08-19T00:40:46.497Z","vendas-2026-person-1cbhof7","","2026-02-11","pdf-protocolos-20260818","homologacao","PRT-20260818-017","2026-08-19T00:40:46.497Z","872332447","872332447",17,"2026-02-11","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-b5c963463874","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-02-26","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1zto88","2026-08-19T00:40:46.497Z","vendas-2026-person-xwi1hx","","2026-03-06","pdf-protocolos-20260818","homologacao","PRT-20260818-018","2026-08-19T00:40:46.497Z","872618185","872618185",18,"2026-03-06","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-ff5e227854aa","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-02-26","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-mrosni","2026-08-19T00:40:46.497Z","vendas-2026-person-yw9aau","","2026-03-06","pdf-protocolos-20260818","homologacao","PRT-20260818-019","2026-08-19T00:40:46.497Z","872618381","872618381",19,"2026-03-06","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-b7606e60941e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-03-03","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-prkedt","2026-08-19T00:40:46.497Z","vendas-2026-person-f4c2eb","","2026-03-30","pdf-protocolos-20260818","homologacao","PRT-20260818-020","2026-08-19T00:40:46.497Z","872726326","872726326",20,"2026-03-30","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-56368989b2d7","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-02-09","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-0bb88a647775","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-0bb88a647775","","2026-02-20","pdf-protocolos-20260818","homologacao","PRT-20260818-021","2026-08-19T00:40:46.497Z","872730626","872730626",21,"2026-02-20","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-825bfaf74ed6","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-03-19","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-16y7x0e","2026-08-19T00:40:46.497Z","vendas-2026-person-11hr172","","2026-03-28","pdf-protocolos-20260818","homologacao","PRT-20260818-022","2026-08-19T00:40:46.497Z","873118647","873118647",22,"2026-03-28","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-3b7c7e96b73a","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-03-17","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-i4zuf","2026-08-19T00:40:46.497Z","vendas-2026-person-1765mvx","","2026-03-26","pdf-protocolos-20260818","homologacao","PRT-20260818-023","2026-08-19T00:40:46.497Z","872920530","872920530",23,"2026-03-26","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-90e6bee8df17","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-01-05","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1vajtkc","2026-08-19T00:40:46.497Z","vendas-2026-person-n7cfsp","","2026-02-04","pdf-protocolos-20260818","aumento_carga","PRT-20260818-024","2026-08-19T00:40:46.497Z","1987534999","1987534999",24,"2026-02-04","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-21ed1200c53a","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-02-06","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1vajtkc","2026-08-19T00:40:46.497Z","vendas-2026-person-n7cfsp","","2026-03-09","pdf-protocolos-20260818","aumento_carga","PRT-20260818-025","2026-08-19T00:40:46.497Z","2019084982","2019084982",25,"2026-03-09","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-f6b4fecbf45f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-02-16","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-02-24","pdf-protocolos-20260818","aumento_carga","PRT-20260818-026","2026-08-19T00:40:46.497Z","2019057578","2019057578",26,"2026-02-24","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-42cda5fe33d0","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-02-03","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1ojf4w6","2026-08-19T00:40:46.497Z","vendas-2026-person-zf35fn","","2026-02-10","pdf-protocolos-20260818","aumento_carga","PRT-20260818-027","2026-08-19T00:40:46.497Z","2015142564","2015142564",27,"2026-02-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-a2c7db7d5dd4","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inversão De fluxo.","projeto_reprovado","2026-02-19","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-7pnlhj","2026-08-19T00:40:46.497Z","vendas-2026-person-15k02eb","","2026-03-02","pdf-protocolos-20260818","homologacao","PRT-20260818-028","2026-08-19T00:40:46.497Z","873154386","873154386",28,"2026-03-02","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-88df33af1217","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-02-23","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1kqe56s","2026-08-19T00:40:46.497Z","vendas-2026-person-1lnsw1j","","2026-03-10","pdf-protocolos-20260818","homologacao","PRT-20260818-029","2026-08-19T00:40:46.497Z","873318908","873318908",29,"2026-03-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-9e05a1324af4","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-02-23","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1tya400","2026-08-19T00:40:46.497Z","vendas-2026-person-1aiq84g","","2026-03-04","pdf-protocolos-20260818","homologacao","PRT-20260818-030","2026-08-19T00:40:46.497Z","873325521","873325521",30,"2026-03-04","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-29025c11742e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-02-24","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1rozlyr","2026-08-19T00:40:46.497Z","vendas-2026-person-os7i9o","","2026-03-05","pdf-protocolos-20260818","homologacao","PRT-20260818-031","2026-08-19T00:40:46.497Z","873350688","873350688",31,"2026-03-05","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-dd4755233f66","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-02-24","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-9zcr7l","2026-08-19T00:40:46.497Z","vendas-2026-person-1ai0oea","","2026-04-02","pdf-protocolos-20260818","homologacao","PRT-20260818-032","2026-08-19T00:40:46.497Z","873373782","873373782",32,"2026-04-02","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-8bc46f6a2571","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Anexo G reprovado.","projeto_reprovado","2026-02-25","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-72ff49bb355b","2026-08-19T00:40:46.497Z","10521a74-3b4f-433a-b1d8-c913050be2e6","","2026-03-06","pdf-protocolos-20260818","homologacao","PRT-20260818-033","2026-08-19T00:40:46.497Z","873403044","873403044",33,"2026-03-06","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-074b21e15e73","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-03-02","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-8780ed7b2bc3","2026-08-19T00:40:46.497Z","2066458b-db1f-40c3-b08d-ed5f5c5ab005","","2026-03-08","pdf-protocolos-20260818","homologacao","PRT-20260818-034","2026-08-19T00:40:46.497Z","873572975","873572975",34,"2026-03-08","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-e762f1ab6e56","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Samuel.","projeto_reprovado","2026-03-03","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-4573d905743b","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-4573d905743b","","2026-03-06","pdf-protocolos-20260818","troca_titularidade","PRT-20260818-035","2026-08-19T00:40:46.497Z","2040577835","2040577835",35,"2026-03-06","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-b1a3ec5b37ab","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Precisa do contrato social.","projeto_reprovado","2026-03-10","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1vajtkc","2026-08-19T00:40:46.497Z","vendas-2026-person-n7cfsp","","2026-03-20","pdf-protocolos-20260818","homologacao","PRT-20260818-037","2026-08-19T00:40:46.497Z","873821820","873821820",37,"2026-03-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-5df6bf55b504","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-06","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-63f7b47b0aff","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-63f7b47b0aff","","2026-04-13","pdf-protocolos-20260818","homologacao","PRT-20260818-038","2026-08-19T00:40:46.497Z","873586574","873586574",38,"2026-04-13","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-943e5335cacc","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-03-05","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-079c0c61bc2b","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-079c0c61bc2b","","2026-06-01","pdf-protocolos-20260818","homologacao","PRT-20260818-039","2026-08-19T00:40:46.497Z","873649141","873649141",39,"2026-06-01","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-a8fab01d5faa","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-03-25","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-19hdkzp","2026-08-19T00:40:46.497Z","vendas-2026-person-1wbnmt8","","2026-04-03","pdf-protocolos-20260818","homologacao","PRT-20260818-040","2026-08-19T00:40:46.497Z","873866567","873866567",40,"2026-04-03","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-6c468b129e94","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-03-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-7f780e0bce56","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-7f780e0bce56","","2026-03-20","pdf-protocolos-20260818","homologacao","PRT-20260818-041","2026-08-19T00:40:46.497Z","873878563","873878563",41,"2026-03-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-8dcd7d5667a5","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Samuel.","concluido","2026-03-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-3bd2cb9c7a23","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-3bd2cb9c7a23","","2026-03-17","pdf-protocolos-20260818","troca_titularidade","PRT-20260818-042","2026-08-19T00:40:46.497Z","2050239624","2050239624",42,"2026-03-17","cpfl","","Finalizado"
+"protocol-pdf-protocolos-20260818-a34661bf8bed","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-03-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-aae97e97d59c","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-aae97e97d59c","","2026-03-17","pdf-protocolos-20260818","homologacao","PRT-20260818-043","2026-08-19T00:40:46.497Z","873915089","873915089",43,"2026-03-17","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-ed7bd623865f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Falta Contrato Socual.","projeto_reprovado","2026-03-16","media",,"2026-08-19T00:40:46.497Z","project-protocol-1n9yt9y","2026-08-19T00:40:46.497Z","person-protocol-1n9yt9y","","2026-03-23","pdf-protocolos-20260818","homologacao","PRT-20260818-044","2026-08-19T00:40:46.497Z","874009150","874009150",44,"2026-03-23","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-d58b4434c67c","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-03-16","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-85ff95d11d4b","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-85ff95d11d4b","","2026-03-26","pdf-protocolos-20260818","homologacao","PRT-20260818-045","2026-08-19T00:40:46.497Z","874009815","874009815",45,"2026-03-26","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-49a0c2fb5093","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Registro INMETRO incorreto.","projeto_reprovado","2026-03-17","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-0cea43f0a1d7","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-0cea43f0a1d7","","2026-03-23","pdf-protocolos-20260818","homologacao","PRT-20260818-046","2026-08-19T00:40:46.497Z","874013577","874013577",46,"2026-03-23","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-5cc17fdc34e5","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Falta de contrato social.","projeto_reprovado","2026-03-17","media",,"2026-08-19T00:40:46.497Z","project-protocol-1t7t280","2026-08-19T00:40:46.497Z","person-protocol-1t7t280","","2026-03-27","pdf-protocolos-20260818","homologacao","PRT-20260818-047","2026-08-19T00:40:46.497Z","874052685","874052685",47,"2026-03-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-14d306f2c588","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-03-17","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-373c6adf99a5","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-373c6adf99a5","","2026-04-30","pdf-protocolos-20260818","homologacao","PRT-20260818-048","2026-08-19T00:40:46.497Z","2603172861","2603172861",48,"2026-04-30","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-c53492c7488f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-03-18","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-169xkh5","2026-08-19T00:40:46.497Z","vendas-2026-person-kbbxji","","2026-03-28","pdf-protocolos-20260818","homologacao","PRT-20260818-049","2026-08-19T00:40:46.497Z","874100797","874100797",49,"2026-03-28","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-be9ce4c87dbc","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-16","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-mxmpye","2026-08-19T00:40:46.497Z","vendas-2026-person-1e34xsq","","2026-04-17","pdf-protocolos-20260818","homologacao","PRT-20260818-050","2026-08-19T00:40:46.497Z","874166801","874166801",50,"2026-04-17","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-67e52e67faeb","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-03-23","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-75729c096219","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-75729c096219","","2026-03-30","pdf-protocolos-20260818","homologacao","PRT-20260818-051","2026-08-19T00:40:46.497Z","874238259","874238259",51,"2026-03-30","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-3c8e5e304ba1","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-04-30","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1vajtkc","2026-08-19T00:40:46.497Z","vendas-2026-person-n7cfsp","","2026-05-14","pdf-protocolos-20260818","homologacao","PRT-20260818-052","2026-08-19T00:40:46.497Z","874309270","874309270",52,"2026-05-14","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-87a77ae3b2f4","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-03-25","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-05-15","pdf-protocolos-20260818","consulta_viabilidade","PRT-20260818-053","2026-08-19T00:40:46.497Z","2061779182","2061779182",53,"2026-05-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-6c24de39358a","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-06","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1asj5jk","2026-08-19T00:40:46.497Z","vendas-2026-person-amit8i","","2026-04-11","pdf-protocolos-20260818","homologacao","PRT-20260818-054","2026-08-19T00:40:46.497Z","874500509","874500509",54,"2026-04-11","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-47fa106248cb","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-03-30","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-7pnlhj","2026-08-19T00:40:46.497Z","vendas-2026-person-15k02eb","","2026-04-07","pdf-protocolos-20260818","homologacao","PRT-20260818-055","2026-08-19T00:40:46.497Z","874497570","874497570",55,"2026-04-07","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-71e217a69d35","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-03-30","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-d3bf9750a5cb","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-d3bf9750a5cb","","2026-05-16","pdf-protocolos-20260818","troca_titularidade","PRT-20260818-056","2026-08-19T00:40:46.497Z","874497901","874497901",56,"2026-05-16","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-d928f5705636","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-10","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-7pnlhj","2026-08-19T00:40:46.497Z","vendas-2026-person-15k02eb","","2026-04-17","pdf-protocolos-20260818","homologacao","PRT-20260818-057","2026-08-19T00:40:46.497Z","874688927","874688927",57,"2026-04-17","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-b028d6e70533","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-08","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-169xkh5","2026-08-19T00:40:46.497Z","vendas-2026-person-kbbxji","","2026-04-17","pdf-protocolos-20260818","homologacao","PRT-20260818-058","2026-08-19T00:40:46.497Z","874765411","874765411",58,"2026-04-17","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-b6f0d827c19d","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Reprova (Potência da instalação incorreta).","projeto_reprovado","2026-04-08","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-jw8684","2026-08-19T00:40:46.497Z","vendas-2026-person-1vdb9os","","2026-04-15","pdf-protocolos-20260818","homologacao","PRT-20260818-059","2026-08-19T00:40:46.497Z","874772423","874772423",59,"2026-04-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-e49109cd1bd3","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Reprova (Potência da instalação incorreta).","projeto_reprovado","2026-04-08","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1fasakj","2026-08-19T00:40:46.497Z","vendas-2026-person-1tye2tj","","2026-04-15","pdf-protocolos-20260818","homologacao","PRT-20260818-060","2026-08-19T00:40:46.497Z","874773917","874773917",60,"2026-04-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-7608699589ed","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Reprova (Potência da instalação incorreta).","projeto_reprovado","2026-04-08","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-142babg","2026-08-19T00:40:46.497Z","vendas-2026-person-1leeqdj","","2026-04-15","pdf-protocolos-20260818","homologacao","PRT-20260818-061","2026-08-19T00:40:46.497Z","874777796","874777796",61,"2026-04-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-3e4f6c28f038","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-08","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1bfhzey","2026-08-19T00:40:46.497Z","vendas-2026-person-12yechd","","2026-05-07","pdf-protocolos-20260818","homologacao","PRT-20260818-062","2026-08-19T00:40:46.497Z","874789741","874789741",62,"2026-05-07","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-5a89939e4b39","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Cancelado.
+Responsável na lista: Clayton.
+Conclusão: Incerido numero da UC incorreto(Selecionado o numero de cliente).","projeto_reprovado","2026-04-10","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1lnn4oc","2026-08-19T00:40:46.497Z","vendas-2026-person-1s924i0","","2026-04-30","pdf-protocolos-20260818","homologacao","PRT-20260818-063","2026-08-19T00:40:46.497Z","2604028107","2604028107",63,"2026-04-30","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-a4952d85af16","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Reprovado (Falta de procuração).","projeto_reprovado","2026-04-03","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1eiq8sf","2026-08-19T00:40:46.497Z","0b6f5584-6765-4f7f-87fe-58eca1392345","","2026-05-03","pdf-protocolos-20260818","homologacao","PRT-20260818-064","2026-08-19T00:40:46.497Z","7020942971","7020942971",64,"2026-05-03","enel","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-cfb8a4ab1c94","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: INMETRO incorreto.","projeto_reprovado","2026-04-13","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-10e9o2","2026-08-19T00:40:46.497Z","vendas-2026-person-xap153","","2026-04-28","pdf-protocolos-20260818","homologacao","PRT-20260818-066","2026-08-19T00:40:46.497Z","874910172","874910172",66,"2026-04-28","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-0012853c83d1","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-14","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-4573d905743b","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-4573d905743b","","2026-05-22","pdf-protocolos-20260818","gestao_credito","PRT-20260818-067","2026-08-19T00:40:46.497Z","2076812835","2076812835",67,"2026-05-22","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-7cb1313f5205","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Demanda contratada divergente.","projeto_reprovado","2026-04-14","media",,"2026-08-19T00:40:46.497Z","project-protocol-1p6h7xd","2026-08-19T00:40:46.497Z","person-protocol-1p6h7xd","","2026-04-29","pdf-protocolos-20260818","homologacao","PRT-20260818-068","2026-08-19T00:40:46.497Z","874944454","874944454",68,"2026-04-29","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-c5d190ab422b","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Cancelado.
+Responsável na lista: Clayton.
+Conclusão: Necessidade de obra na rede padrão a mais de 30 metro da rede.","cancelado","2026-04-14","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-caa03a035e53","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-caa03a035e53","","2026-04-14","pdf-protocolos-20260818","aumento_carga","PRT-20260818-069","2026-08-19T00:40:46.497Z","2080261749","2080261749",69,"2026-04-14","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-b9bcbae5518e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-14","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1fasakj","2026-08-19T00:40:46.497Z","vendas-2026-person-1tye2tj","","2026-05-14","pdf-protocolos-20260818","homologacao","PRT-20260818-070","2026-08-19T00:40:46.497Z","874952440","874952440",70,"2026-05-14","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-c4b9ce1bea12","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-14","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-jw8684","2026-08-19T00:40:46.497Z","vendas-2026-person-1vdb9os","","2026-05-26","pdf-protocolos-20260818","homologacao","PRT-20260818-071","2026-08-19T00:40:46.497Z","874959021","874959021",71,"2026-05-26","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-0c9868798d00","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-14","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-142babg","2026-08-19T00:40:46.497Z","vendas-2026-person-1leeqdj","","2026-05-14","pdf-protocolos-20260818","homologacao","PRT-20260818-072","2026-08-19T00:40:46.497Z","874957817","874957817",72,"2026-05-14","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-6e227b8756fa","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-16","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1lnn4oc","2026-08-19T00:40:46.497Z","vendas-2026-person-1s924i0","","2026-05-06","pdf-protocolos-20260818","homologacao","PRT-20260818-073","2026-08-19T00:40:46.497Z","2604160694","2604160694",73,"2026-05-06","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-a239877f88ed","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-04-17","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-10e9o2","2026-08-19T00:40:46.497Z","vendas-2026-person-xap153","","2026-04-30","pdf-protocolos-20260818","homologacao","PRT-20260818-074","2026-08-19T00:40:46.497Z","875075570","875075570",74,"2026-04-30","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-3d6314073611","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Pausado.
+Observação: Adequar padrão.
+Responsável na lista: Eduardo.
+Conclusão: Aguardando definição comercial.","aguardando_cliente","2026-04-23","baixa",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-4de70a021c5b","2026-08-28T18:53:23.481Z","6e34fa39-a6cb-4598-976b-6449d6cb4b04","","2026-09-29",,"homologacao","PRT-20260818-076","2026-08-28T18:53:23.481Z","2411227228",,,"2026-09-29","elektro","14f3a257-4083-4ade-a51c-afdc60a082aa",
+"protocol-pdf-protocolos-20260818-8f06897a586f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inversão de Fluxo.","projeto_reprovado","2026-04-27","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-5m52qc","2026-08-19T00:40:46.497Z","vendas-2026-person-1hre2x1","","2026-05-14","pdf-protocolos-20260818","homologacao","PRT-20260818-079","2026-08-19T00:40:46.497Z","2377833","2377833",79,"2026-05-14","cetril","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-cbbf9042590c","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-05-15","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-2b1a977cabfd","2026-08-19T00:40:46.497Z","1f74167e-64db-4918-9254-970ac902a7d0","","2026-05-30","pdf-protocolos-20260818","homologacao","PRT-20260818-081","2026-08-19T00:40:46.497Z","2109268373","2109268373",81,"2026-05-30","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-9fa8e4c3c95d","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-05-15","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-5m52qc","2026-08-19T00:40:46.497Z","vendas-2026-person-1hre2x1","","2026-05-27","pdf-protocolos-20260818","homologacao","PRT-20260818-082","2026-08-19T00:40:46.497Z","2405114","2405114",82,"2026-05-27","cetril","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-5453d4a78858","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-05-26","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-p9j4k0","2026-08-19T00:40:46.497Z","202b45d3-2724-4833-8003-5344511e54a9","","2026-06-11","pdf-protocolos-20260818","homologacao","PRT-20260818-083","2026-08-19T00:40:46.497Z","2605267815","2605267815",83,"2026-06-11","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-1a139227fae8","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-05-27","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-dccf4cdda393","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-dccf4cdda393","","2026-06-16","pdf-protocolos-20260818","homologacao","PRT-20260818-084","2026-08-19T00:40:46.497Z","2605298323","2605298323",84,"2026-06-16","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-a3e1bcbb7942","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inserido Com dados incorretos.","projeto_reprovado","2026-05-28","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1303t5l","2026-08-19T00:40:46.497Z","vendas-2026-person-1e5th4n","","2026-06-01","pdf-protocolos-20260818","homologacao","PRT-20260818-085","2026-08-19T00:40:46.497Z","876540407","876540407",85,"2026-06-01","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-f978e98feb45","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-05-28","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-fc43a9c46a35","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-fc43a9c46a35","","2026-06-12","pdf-protocolos-20260818","homologacao","PRT-20260818-086","2026-08-19T00:40:46.497Z","876550179","876550179",86,"2026-06-12","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-968af2678991","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-06-01","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1303t5l","2026-08-19T00:40:46.497Z","vendas-2026-person-1e5th4n","","2026-06-16","pdf-protocolos-20260818","homologacao","PRT-20260818-087","2026-08-19T00:40:46.497Z","876659550","876659550",87,"2026-06-16","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-36d76ffd97c9","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-06-02","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1l7rmh3","2026-08-19T00:40:46.497Z","vendas-2026-person-54jim4","","2026-06-02","pdf-protocolos-20260818","homologacao","PRT-20260818-088","2026-08-19T00:40:46.497Z","876666482","876666482",88,"2026-06-02","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-a0a0dc95eae9","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-06-02","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1l7rmh3","2026-08-19T00:40:46.497Z","vendas-2026-person-54jim4","","2026-06-16","pdf-protocolos-20260818","homologacao","PRT-20260818-089","2026-08-19T00:40:46.497Z","876680002","876680002",89,"2026-06-16","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-0b3cb4a4410d","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Aguardando instalação.","concluido","2026-06-02","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-84p36c","2026-08-19T00:40:46.497Z","65091c05-a524-4233-826b-b8ad7fe8feb9","","2026-07-02","pdf-protocolos-20260818","homologacao","PRT-20260818-090","2026-08-19T00:40:46.497Z","876691461","876691461",90,"2026-07-02","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-41d315d1eda8","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Certificado do inversor não confere.
+Responsável na lista: Clayton.","concluido","2026-06-03","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-1c52665e8c40","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-1c52665e8c40","","2026-06-08","pdf-protocolos-20260818","homologacao","PRT-20260818-091","2026-08-19T00:40:46.497Z","876726576","876726576",91,"2026-06-08","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-fc57c54b8876","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Solicitação precisar constar disjuntor de proteção MT.
+Responsável na lista: Clayton.","concluido","2026-06-03","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-2b1a977cabfd","2026-08-19T00:40:46.497Z","1f74167e-64db-4918-9254-970ac902a7d0","","2026-06-30","pdf-protocolos-20260818","homologacao","PRT-20260818-092","2026-08-19T00:40:46.497Z","2125397896","2125397896",92,"2026-06-30","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-78e611cf8add","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Rafael.
+Conclusão: Aguardando definição tecnica para instalação.","concluido","2026-06-05","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1lnn4oc","2026-08-19T00:40:46.497Z","vendas-2026-person-1s924i0","","2026-06-25","pdf-protocolos-20260818","homologacao","PRT-20260818-094","2026-08-19T00:40:46.497Z","2606039163","2606039163",94,"2026-06-25","cpfl","c3b2c5d1-85cc-4b40-a146-d836f20cad46","Finalizado"
+"protocol-pdf-protocolos-20260818-06c94aff7f0e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Dados incorretos KWp dos módulos.","projeto_reprovado","2026-06-05","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-48kde9","2026-08-19T00:40:46.497Z","vendas-2026-person-1huv4v9","","2026-06-20","pdf-protocolos-20260818","homologacao","PRT-20260818-095","2026-08-19T00:40:46.497Z","876772695","876772695",95,"2026-06-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-2fa620a588ff","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Dados inceridos de forma icorreta.","projeto_reprovado","2026-06-05","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1303t5l","2026-08-19T00:40:46.497Z","vendas-2026-person-1e5th4n","","2026-06-20","pdf-protocolos-20260818","homologacao","PRT-20260818-096","2026-08-19T00:40:46.497Z","876767985","876767985",96,"2026-06-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-3805ef8d7f90","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-06-06","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1l7rmh3","2026-08-19T00:40:46.497Z","vendas-2026-person-54jim4","","2026-06-18","pdf-protocolos-20260818","homologacao","PRT-20260818-097","2026-08-19T00:40:46.497Z","876799087","876799087",97,"2026-06-18","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-384b185d249f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Rafael.
+Conclusão: Aguardando instalação.","concluido","2026-06-06","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-trysx6","2026-08-19T00:40:46.497Z","6145f6f7-c812-4c94-82c6-7a35c4233339","","2026-06-26","pdf-protocolos-20260818","homologacao","PRT-20260818-098","2026-08-19T00:40:46.497Z","876799612","876799612",98,"2026-06-26","cpfl","c3b2c5d1-85cc-4b40-a146-d836f20cad46","Finalizado"
+"protocol-pdf-protocolos-20260818-f9cb58ce5213","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferida.
+Responsável na lista: Clayton.","projeto_reprovado","2026-06-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-d5abee1265e4","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-d5abee1265e4","","2026-07-10","pdf-protocolos-20260818","homologacao","PRT-20260818-099","2026-08-19T00:40:46.497Z","2132984348","2132984348",99,"2026-07-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-d9693b907bb9","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-06-11","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-48kde9","2026-08-19T00:40:46.497Z","vendas-2026-person-1huv4v9","","2026-06-25","pdf-protocolos-20260818","homologacao","PRT-20260818-100","2026-08-19T00:40:46.497Z","876939925","876939925",100,"2026-06-25","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-e9ebb138d85c","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-06-11","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-1303t5l","2026-08-19T00:40:46.497Z","vendas-2026-person-1e5th4n","","2026-06-22","pdf-protocolos-20260818","homologacao","PRT-20260818-101","2026-08-19T00:40:46.497Z","876942649","876942649",101,"2026-06-22","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-995c0b45f791","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Certificado do inversor não aceito.","projeto_reprovado","2026-06-11","media",,"2026-08-19T00:40:46.497Z","project-protocol-1n9yt9y","2026-08-19T00:40:46.497Z","person-protocol-1n9yt9y","","2026-06-26","pdf-protocolos-20260818","homologacao","PRT-20260818-102","2026-08-19T00:40:46.497Z","876954021","876954021",102,"2026-06-26","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-f168b3d94242","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-06-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-fc43a9c46a35","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-fc43a9c46a35","","2026-06-26","pdf-protocolos-20260818","homologacao","PRT-20260818-103","2026-08-19T00:40:46.497Z","876950936","876950936",103,"2026-06-26","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-95339e4dd0df","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Projeto deve ser enviado em MT.","projeto_reprovado","2026-06-15","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-2a42a6ad656e","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-2a42a6ad656e","","2026-06-16","pdf-protocolos-20260818","homologacao","PRT-20260818-109","2026-08-19T00:40:46.497Z","2136005403","2136005403",109,"2026-06-16","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-cbf5f77d7063","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-06-18","media",,"2026-08-19T00:40:46.497Z","project-protocol-11ta3jz","2026-08-19T00:40:46.497Z","person-protocol-11ta3jz","","2026-06-22","pdf-protocolos-20260818","troca_titularidade","PRT-20260818-111","2026-08-19T00:40:46.497Z","2139473649","2139473649",111,"2026-06-22","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-0e774f619998","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Solicitado SCRPI.","projeto_reprovado","2026-06-22","media",,"2026-08-19T00:40:46.497Z","project-protocol-lroo21","2026-08-19T00:40:46.497Z","person-protocol-lroo21","","2026-07-10","pdf-protocolos-20260818","homologacao","PRT-20260818-112","2026-08-19T00:40:46.497Z","877245299","877245299",112,"2026-07-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-8a6aac2fe774","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Solicitado SCRPI.","projeto_reprovado","2026-06-22","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-07-10","pdf-protocolos-20260818","homologacao","PRT-20260818-113","2026-08-19T00:40:46.497Z","877244836","877244836",113,"2026-07-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-0688d8843fc0","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.","concluido","2026-06-22","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-15990d8","2026-08-19T00:40:46.497Z","vendas-2026-person-1o8vwwu","","2026-07-20","pdf-protocolos-20260818","homologacao","PRT-20260818-114","2026-08-19T00:40:46.497Z","877255145","877255145",114,"2026-07-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-36e25b6c63b6","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Solicitado SCRPI.","projeto_reprovado","2026-06-23","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-07-11","pdf-protocolos-20260818","homologacao","PRT-20260818-115","2026-08-19T00:40:46.497Z","877293060","877293060",115,"2026-07-11","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-587a682a8c80","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Concluido, créditos serão injetados na próxima fatura..","concluido","2026-06-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-4573d905743b","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-4573d905743b","","2026-06-26","pdf-protocolos-20260818","gestao_credito","PRT-20260818-122","2026-08-19T00:40:46.497Z","2148142300","2148142300",122,"2026-06-26","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-d672c319e901","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Cadastro da CPFL não consta como micro gerador.","projeto_reprovado","2026-07-17","media",,"2026-08-19T00:40:46.497Z","f9d52850-5d79-4bba-bc08-5941da793a61","2026-08-19T00:40:46.497Z","65091c05-a524-4233-826b-b8ad7fe8feb9","","2026-07-21","pdf-protocolos-20260818","homologacao","PRT-20260818-134","2026-08-19T00:40:46.497Z","877698542","877698542",134,"2026-07-21","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-6f5ff99375f9","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Código da UC divergente.","projeto_reprovado","2026-07-17","media",,"2026-08-19T00:40:46.497Z","e2188e42-7c96-4d82-9869-07d8f0bfac05","2026-08-19T00:40:46.497Z","e2f37f79-e915-449e-b49a-04d64d27b3bb","","2026-07-21","pdf-protocolos-20260818","homologacao","PRT-20260818-135","2026-08-19T00:40:46.497Z","877704509","877704509",135,"2026-07-21","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-a367d54d4665","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Finalizado.
+Responsável na lista: Clayton.
+Conclusão: Necessário ingressar com um novo pedido do Serviço 01 MT: Alteração de Carga.","concluido","2026-07-22","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-356d1b504f5b","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-356d1b504f5b","","2026-07-29","pdf-protocolos-20260818","homologacao","PRT-20260818-144","2026-08-19T00:40:46.497Z","878200238","878200238",144,"2026-07-29","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-bc1bc3d96a3e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando ligação.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 1 dia(s).","concluido","2026-07-29","media",,"2026-08-19T00:40:46.497Z","vendas-2026-project-oytj4s","2026-08-28T19:29:36.351Z","vendas-2026-person-oxm42h","","2026-08-19",,"aumento_carga","PRT-20260818-147","2026-08-28T19:29:36.351Z","2167882987",,,"2026-08-19","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-31afd67dd7ae","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Carta do representante do cnpj elegendo tecnico responsavel / memorial descritico com relação de carga.","projeto_reprovado","2026-07-30","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-e68487722b8a","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-e68487722b8a","","2026-08-15","pdf-protocolos-20260818","homologacao","PRT-20260818-148","2026-08-19T00:40:46.497Z","2168774688","2168774688",148,"2026-08-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-49d6c4d08d4e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando Troca medidor.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 2 dia(s).","concluido","2026-06-05","media",,"2026-08-19T00:40:46.497Z","7dea7abe-1e83-4786-a2f9-b0c6fc4f4147","2026-08-28T19:36:03.183Z","8097b50d-8ad1-4caf-a137-22a07ed1f778","","2026-08-20",,"homologacao","PRT-20260818-149","2026-08-28T19:36:03.183Z","878718283",,,"2026-08-20","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-a2c591634216","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Assinatura divergente.","projeto_reprovado","2026-08-07","media",,"2026-08-19T00:40:46.497Z","684fa4c4-d76c-414d-9e34-04eef74fa771","2026-08-19T00:40:46.497Z","9c5d7272-00e1-422f-9623-0711513036d9","","2026-08-10","pdf-protocolos-20260818","homologacao","PRT-20260818-150","2026-08-19T00:40:46.497Z","878827264","878827264",150,"2026-08-10","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-dd63464e4eab","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando troca do medidor.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 4 dia(s).","concluido","2026-08-07","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-6cd98b3cb0c5","2026-08-28T19:46:47.481Z","person-pdf-protocolos-20260818-6cd98b3cb0c5","","2026-08-27",,"homologacao","PRT-20260818-151","2026-08-28T19:46:47.481Z","878853054",,,"2026-08-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-192fef6c9978","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando troca do medidor.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 4 dia(s).","aguardando_concessionaria","2026-08-07","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-222e14a1d54e","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-222e14a1d54e","","2026-08-22","pdf-protocolos-20260818","homologacao","PRT-20260818-152","2026-08-19T00:40:46.497Z","878854516","878854516",152,"2026-08-22","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Andamento Concessionária"
+"protocol-pdf-protocolos-20260818-d2a3e6509478","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando instalação.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 2 dia(s).","concluido","2026-07-30","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-b8843f6def4c","2026-08-28T19:40:53.808Z","9cf4676c-f8e2-4ec7-8d37-d0805ab61662","","2026-08-28",,"homologacao","PRT-20260818-153","2026-08-28T19:40:53.808Z","2607307803",,,"2026-08-28","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-a665f831abc8","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Encerrado.
+Responsável na lista: Clayton.
+Conclusão: Cadastro do padrão de entrada incorreto.","projeto_reprovado","2026-06-15","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-06-15","pdf-protocolos-20260818","homologacao","PRT-20260818-154","2026-08-19T00:40:46.497Z","877038520","877038520",154,"2026-06-15","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-dc744775bc25","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-06-15","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-07-03","pdf-protocolos-20260818","homologacao","PRT-20260818-155","2026-08-19T00:40:46.497Z","877039628","877039628",155,"2026-07-03","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-c87905831ff2","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferida.
+Responsável na lista: Clayton.
+Conclusão: Inversor não possui certificado AFCI.","projeto_reprovado","2026-06-15","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-41f5e778563d","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-41f5e778563d","","2026-07-03","pdf-protocolos-20260818","homologacao","PRT-20260818-156","2026-08-19T00:40:46.497Z","877041051","877041051",156,"2026-07-03","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-bbc4b44dae1e","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferida.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-06-15","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-8461ab14cafc","2026-08-19T00:40:46.497Z","person-pdf-protocolos-20260818-8461ab14cafc","","2026-07-03","pdf-protocolos-20260818","homologacao","PRT-20260818-157","2026-08-19T00:40:46.497Z","877043455","877043455",157,"2026-07-03","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-59dd623a3b11","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferida.
+Responsável na lista: Clayton.
+Conclusão: Inversão de fluxo.","projeto_reprovado","2026-06-16","media",,"2026-08-19T00:40:46.497Z","project-protocol-lroo21","2026-08-19T00:40:46.497Z","person-protocol-lroo21","","2026-07-04","pdf-protocolos-20260818","homologacao","PRT-20260818-158","2026-08-19T00:40:46.497Z","877075047","877075047",158,"2026-07-04","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-15a48244c909","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando Documentação.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 1 dia(s).","aguardando_concessionaria","2026-07-15","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-6243f5a2c104","2026-08-28T19:31:54.606Z","person-pdf-protocolos-20260818-6243f5a2c104","","2026-09-25",,"homologacao","PRT-20260818-159","2026-08-28T19:31:54.606Z","2607145353",,,"2026-09-25","elektro","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-d29ae848aa2f","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando Troca do medidor.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 7 dia(s).","concluido","2026-08-10","media",,"2026-08-19T00:40:46.497Z","684fa4c4-d76c-414d-9e34-04eef74fa771","2026-08-28T19:50:32.602Z","9c5d7272-00e1-422f-9623-0711513036d9","","2026-08-27",,"homologacao","PRT-20260818-160","2026-08-28T19:50:32.602Z","878965802",,,"2026-08-27","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-c36af8a34900","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.
+Conclusão: Potência incorreta dos módulos.","projeto_reprovado","2026-08-11","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-947b1174c167","2026-08-19T00:40:46.497Z","788b8bb1-6fb6-47c8-b75f-946122e46ee3","","2026-08-12","pdf-protocolos-20260818","homologacao","PRT-20260818-161","2026-08-19T00:40:46.497Z","879001128","879001128",161,"2026-08-12","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-33a08a3d7fc6","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Finalizado.
+Observação: Indeferido.
+Responsável na lista: Clayton.","projeto_reprovado","2026-08-11","media",,"2026-08-19T00:40:46.497Z","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-08-19T00:40:46.497Z","13ac7122-7c0d-438a-884c-eb6d2e77c288","","2026-08-12","pdf-protocolos-20260818","homologacao","PRT-20260818-162","2026-08-19T00:40:46.497Z","879017660","879017660",162,"2026-08-12","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Finalizado"
+"protocol-pdf-protocolos-20260818-05f3888e148b","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Aguardando Instalação.
+Observação: Aguardando instalação.
+Responsável na lista: Rafael.
+Tempo indicado na lista: 8 dia(s).","aguardando_concessionaria","2026-08-12","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-947b1174c167","2026-08-28T19:51:26.427Z","788b8bb1-6fb6-47c8-b75f-946122e46ee3","","2026-09-04",,"homologacao","PRT-20260818-163","2026-08-28T19:51:26.427Z","879043968",,,"2026-09-04","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-7958a182da37","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Aguardando Instalação.
+Observação: Aguardando instalação.
+Responsável na lista: Rafael.
+Tempo indicado na lista: 10 dia(s).","projeto_aprovado","2026-08-13","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-737fc459ff27","2026-08-31T10:48:06.269Z","person-pdf-protocolos-20260818-737fc459ff27","","2026-09-04",,"homologacao","PRT-20260818-164","2026-08-31T10:48:06.269Z","879091262",,,"2026-09-04","cpfl","c3b2c5d1-85cc-4b40-a146-d836f20cad46",
+"protocol-pdf-protocolos-20260818-56d4fcac1fcd","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando entrega kit.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 11 dia(s).","aguardando_concessionaria","2026-08-14","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-d5e7a16a2d28","2026-08-31T10:48:37.804Z","person-pdf-protocolos-20260818-d5e7a16a2d28","","2026-09-04",,"homologacao","PRT-20260818-165","2026-08-31T10:48:37.804Z","879133175",,,"2026-09-04","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"protocol-pdf-protocolos-20260818-ff201653e2e5","","Importado da lista de protocolos atualizada em 18/08/2026.
+Status na lista: Andamento Concessionária.
+Observação: Aguardando análise tecnica.
+Responsável na lista: Clayton.
+Tempo indicado na lista: 15 dia(s).","aguardando_concessionaria","2026-08-18","media",,"2026-08-19T00:40:46.497Z","project-pdf-protocolos-20260818-e0b946455299","2026-08-19T00:40:46.497Z","35fa7ba5-6f24-490a-8548-5e26e97a2f88","","2026-09-02","pdf-protocolos-20260818","homologacao","PRT-20260818-166","2026-08-19T00:40:46.497Z","879275358","879275358",166,"2026-09-02","cpfl","dd8de87f-2817-455a-aea4-ebabdac0178f","Andamento Concessionária"
+"5f0caa14-6b59-44dc-a84b-494d18d57056","Sorocaba","","aguardando_concessionaria","2026-08-28","alta",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-08-28T18:39:52.083Z","19a8b2b8-b9e9-41e2-a6c1-e6aae2aab542","2026-08-28T18:43:18.155Z","4c2280df-f9cf-48ca-ac01-fd5994e02402","353.021.036-89","2026-09-11",,"homologacao","PRT-0160","2026-08-28T18:43:18.155Z","879956669",,,"2026-09-11","cpfl_piratininga","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"4dac1730-d20a-4ff6-a4e7-8821da930bee","Sorocaba","","aguardando_concessionaria","2026-08-28","media",[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],[object Object],"2026-08-28T18:45:40.461Z","","2026-08-28T18:48:39.094Z","a843b557-8dbb-497b-a3fe-812be082f95a","2.246.328.036-07","2026-09-11",,"homologacao","PRT-0161","2026-08-28T18:48:39.094Z","879998880",,,"2026-09-11","cpfl_piratininga","dd8de87f-2817-455a-aea4-ebabdac0178f",
+"032a40e2-b258-4b39-b206-1befb4792319","Sorocaba","","aguardando_concessionaria","2026-08-31","alta",,"2026-08-31T13:50:59.813Z","24ccfaeb-f8c8-463a-aea8-cb440c241876","2026-08-31T14:00:06.776Z","f2285d53-0ecf-4204-a91c-ee5766eb7a09","1.964.570.036-96","2026-09-15",,"consulta_viabilidade","PRT-0162","2026-08-31T14:00:06.776Z","880244178",,,"2026-09-15","cpfl_piratininga","dd8de87f-2817-455a-aea4-ebabdac0178f",

@@ -1,0 +1,58 @@
+/* Usuarios Page Styles */
+/* Estilos específicos para a tela de Usuários */
+
+.people-list {
+  display: grid;
+  gap: 10px;
+}
+
+.person-item {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfb;
+}
+
+.person-item strong {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.person-item span {
+  overflow-wrap: anywhere;
+}
+
+.toolbar {
+  margin-bottom: 14px;
+}
+
+.toolbar input {
+  max-width: 430px;
+}
+
+.toolbar select {
+  max-width: 190px;
+}
+
+.row-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.row-actions button {
+  min-height: 34px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}

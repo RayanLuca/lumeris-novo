@@ -1,0 +1,85 @@
+/* Vendas Page Styles */
+/* Estilos específicos para a tela de Vendas */
+
+.toolbar {
+  margin-bottom: 14px;
+}
+
+.toolbar input {
+  max-width: 430px;
+}
+
+.toolbar select {
+  max-width: 190px;
+}
+
+.status {
+  display: inline-grid;
+  place-items: center;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.status.aberto {
+  color: var(--warn);
+  background: #fff3dd;
+}
+
+.status.baixado {
+  color: var(--ok);
+  background: #e6f4ed;
+}
+
+.status.vencido {
+  color: var(--danger);
+  background: #fdeaea;
+}
+
+.status.neutro {
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+
+.sale-installments-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.sale-installments-summary > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8faf9;
+}
+
+.sale-installments-summary span,
+.sale-installment-edit-label small {
+  color: var(--muted);
+}
+
+.row-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.row-actions button {
+  min-height: 34px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}

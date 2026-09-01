@@ -1,0 +1,39 @@
+{
+  "name": "lumeris-erp-enterprise-integrado",
+  "version": "5.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0\" \"node server/index.js\"",
+    "dev:web": "vite --host 0.0.0.0",
+    "dev:api": "node server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node --test server/tests/*.test.js",
+    "check": "node --check public/legacy/app.js && node --test server/tests/*.test.js",
+    "verify": "node scripts/verify-production.js",
+    "migrate-data": "node scripts/migrate-data.js",
+    "export-data": "node scripts/export-data.js",
+    "backup-data": "node scripts/backup-data.js",
+    "import-data": "node scripts/import-to-postgres.js",
+    "import-backup-10.21": "node scripts/import-backup-10.21.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.1",
+    "pg": "^8.13.1",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.2.0",
+    "concurrently": "^9.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "read-excel-file": "^9.3.10",
+    "socket.io-client": "^4.8.1",
+    "vite": "^7.3.6"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

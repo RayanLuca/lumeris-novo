@@ -1,0 +1,15 @@
+id,name,active
+"consulta_viabilidade","Consulta de viabilidade",true
+"homologacao","Homologação",true
+"revisao_projeto","Revisão de projeto",true
+"troca_medidor","Troca de medidor",true
+"troca_titularidade","Troca de titularidade",true
+"ligacao_nova","Ligação nova",true
+"aumento_carga","Aumento de carga",true
+"alteracao_demanda","Alteração de demanda",true
+"migracao_tarifaria","Migração tarifária",true
+"vistoria","Vistoria",true
+"pendencia_documental","Pendência documental",true
+"analise_tecnica","Análise técnica",true
+"outro","Outro",true
+"gestao_credito","Gest?o de Cr?dito",true

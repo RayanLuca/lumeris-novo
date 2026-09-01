@@ -1,0 +1,104 @@
+import React from 'react';
+import './Usuarios.css';
+
+export default function UsuariosPage() {
+  return (
+    <section className={"view"} id={"usuarios"}>
+      <div className={"split"}>
+        <form className={"panel form-panel"} id={"userForm"}>
+          <h2>
+            {"Novo usuário"}
+          </h2>
+          <input type={"hidden"} id={"userId"} />
+          <label>
+            {"Nome "}
+            <input id={"userName"} required maxLength={"80"} />
+          </label>
+          <label>
+            {"Usuário/login "}
+            <input id={"userUsername"} required maxLength={"40"} autoComplete={"off"} />
+          </label>
+          <label>
+            <span id={"userPasswordLabel"}>
+              {"Senha"}
+            </span>
+            <div className={"password-edit-field"}>
+              <input id={"userPassword"} type={"password"} maxLength={"120"} autoComplete={"new-password"} placeholder={"Deixe em branco para manter a atual"} />
+              <button className={"secondary-btn"} id={"toggleUserPasswordBtn"} type={"button"} aria-pressed={"false"}>
+                {"Mostrar"}
+              </button>
+            </div>
+            <small className={"password-security-note"}>
+              {"Novos usuários recebem a senha padrão Lumeris-2026. A senha atual é protegida; o master pode redefini-la pelo botão na lista."}
+            </small>
+          </label>
+          <label>
+            {"Perfil "}
+            <select id={"userRole"}>
+              <option value={"usuario"}>
+                {"Usuário"}
+              </option>
+              <option value={"gerente_comercial"}>
+                {"Gerente comercial"}
+              </option>
+              <option value={"administrador"}>
+                {"Administrador"}
+              </option>
+            </select>
+          </label>
+          <fieldset className={"sector-access-box"}>
+            <legend>
+              {"Acessos por setor"}
+            </legend>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"financeiro"} checked />
+              {" Financeiro "}
+            </label>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"comercial"} checked />
+              {" Comercial "}
+            </label>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"vendas"} checked />
+              {" Vendas "}
+            </label>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"projetos"} checked />
+              {" Projetos "}
+            </label>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"instaladores"} checked />
+              {" Instaladores "}
+            </label>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"engenharia"} checked />
+              {" Engenharia "}
+            </label>
+            <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"diretoria"} checked />
+              {" Diretoria "}
+            </label>
+            <small className={"muted"}>
+              {"O gerente comercial visualiza todas as oportunidades do time. O administrador acessa todos os setores automaticamente."}
+            </small>
+          </fieldset>
+          <label className={"checkbox-line"}>
+            <input id={"userActive"} type={"checkbox"} checked />
+            {" Ativo "}
+          </label>
+          <button className={"primary-btn"} type={"submit"}>
+            {"Salvar usuário"}
+          </button>
+        </form>
+        <section className={"panel"}>
+          <div className={"panel-head"}>
+            <h2>
+              {"Usuários cadastrados"}
+            </h2>
+          </div>
+          <div className={"people-list"} id={"usersList"}></div>
+        </section>
+      </div>
+    </section>
+  );
+}

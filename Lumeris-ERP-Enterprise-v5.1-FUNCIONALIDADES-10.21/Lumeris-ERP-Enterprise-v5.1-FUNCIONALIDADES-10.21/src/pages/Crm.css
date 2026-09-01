@@ -1,0 +1,299 @@
+/* CRM Page Styles */
+/* Estilos específicos para a tela de CRM */
+
+.crm-toolbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 14px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.crm-toolbar label {
+  min-width: 0;
+}
+
+.crm-toolbar input,
+.crm-toolbar select,
+.crm-toolbar button {
+  width: 100%;
+  min-width: 0;
+}
+
+.crm-toolbar .secondary-btn,
+.crm-toolbar .primary-btn {
+  min-height: 42px;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.crm-check {
+  align-self: center;
+  padding-top: 20px;
+}
+
+.crm-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.kanban-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(300px, 300px);
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: min(62vh, calc(100vh - 330px));
+  min-height: 380px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  padding: 4px 0 20px;
+  scrollbar-gutter: stable both-edges;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.kanban-board::-webkit-scrollbar {
+  height: 14px;
+}
+
+.kanban-board::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: #e4ebe7;
+}
+
+.kanban-board::-webkit-scrollbar-thumb {
+  border: 3px solid #e4ebe7;
+  border-radius: 999px;
+  background: #7f9188;
+}
+
+.kanban-board::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
+.kanban-column {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: 300px;
+  min-height: 0;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #f8faf8;
+  scroll-snap-align: start;
+}
+
+.kanban-head {
+  grid-row: 1;
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-top: 4px solid var(--stage-color);
+  border-bottom: 1px solid var(--line);
+  border-radius: 4px 4px 0 0;
+  background: #f1f5f2;
+  text-align: center;
+}
+
+.kanban-head strong {
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.kanban-head span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.kanban-cards {
+  grid-row: 3;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.kanban-column-alert {
+  grid-row: 2;
+  box-sizing: border-box;
+  height: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  overflow: hidden;
+  margin: 8px 8px 0;
+  padding: 5px 8px;
+  border: 1px solid #f1b0b0;
+  border-radius: 4px;
+  color: var(--danger);
+  background: #fff5f5;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.kanban-empty {
+  padding: 18px 8px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 12px;
+}
+
+.kanban-cards.drop-active {
+  outline: 2px dashed var(--primary);
+  outline-offset: -7px;
+  background: #eef6f3;
+}
+
+.opportunity-card {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid #cfd8d2;
+  border-radius: 4px;
+  background: #ffffff;
+  cursor: grab;
+  font-size: 12px;
+}
+
+.opportunity-card.dragging {
+  opacity: 0.55;
+}
+
+.opportunity-card strong,
+.opportunity-card span {
+  overflow-wrap: anywhere;
+}
+
+.opportunity-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.opportunity-card-top strong {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opportunity-card-top span {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.opportunity-card-main {
+  justify-content: flex-start;
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.opportunity-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.opportunity-meta span {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.opportunity-meta strong {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tag-row,
+.attention-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tag-row span,
+.attention-row span {
+  min-height: 18px;
+  display: inline-grid;
+  place-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.tag-row span {
+  background: #f6f7f6;
+  color: var(--muted);
+}
+
+.attention-row span {
+  border-color: #f1b0b0;
+  background: #fff5f5;
+  color: var(--danger);
+}
+
+.crm-kanban-metrics {
+  display: grid;
+  gap: 8px;
+}
+
+.crm-kanban-metric {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fbfcfb;
+}
+
+.crm-kanban-metric span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.crm-kanban-metric strong {
+  font-size: 16px;
+}
+
+.crm-kanban-metric.ok strong {
+  color: var(--ok);
+}
+
+.crm-kanban-metric.warn strong {
+  color: var(--warn);
+}
+
+.crm-kanban-metric.danger strong {
+  color: var(--danger);
+}
+
+

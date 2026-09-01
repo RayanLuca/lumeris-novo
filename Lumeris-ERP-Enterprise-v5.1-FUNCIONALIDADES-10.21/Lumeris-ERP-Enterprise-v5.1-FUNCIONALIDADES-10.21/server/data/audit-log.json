@@ -1,0 +1,527 @@
+[
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-28T15:39:35.745Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-28T15:39:52.308Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-28T15:43:16.948Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "ccd38ea1-e84b-44d5-b3cd-bb533e69e3da-1787932211886-7f977113-6477-44d3-93ee-b3f7b8cc6424",
+    "createdAt": "2026-08-28T15:50:13.243Z",
+    "actorId": "46ad0bf0-bfea-4f39-aa7b-c616053b69a9",
+    "actorName": "teste",
+    "actorUsername": "teste",
+    "clientId": "ccd38ea1-e84b-44d5-b3cd-bb533e69e3da",
+    "view": "usuarios",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 5,
+    "revision": 6,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "002ffb76-9aa3-4999-be52-15b603a632df",
+        "value": {
+          "id": "002ffb76-9aa3-4999-be52-15b603a632df",
+          "name": "Rayan Teixeira",
+          "username": "rayan",
+          "passwordHash": "1d8a70a606853b8990608350d5c9574c2ce1b06c77b04001d2675def20b6cf7a",
+          "salt": "09ad4ffa81c71339de7dba4257fcaa70",
+          "role": "usuario",
+          "sectors": [
+            "financeiro",
+            "comercial",
+            "vendas",
+            "projetos",
+            "instaladores",
+            "engenharia",
+            "diretoria"
+          ],
+          "active": true,
+          "createdAt": "2026-08-28T15:50:09.161Z",
+          "updatedAt": "2026-08-28T15:50:09.161Z"
+        },
+        "baseExists": false,
+        "baseChecksum": "",
+        "baseValue": null
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T20:06:11.049Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:05:36.835Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:06:25.992Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:06:27.503Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:08:42.681Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:13:29.802Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:13:31.863Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-08-31T21:13:43.012Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-01T14:24:24.140Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-01T14:24:40.701Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-01T17:21:27.482Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-01T17:23:31.720Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-01T17:25:12.112Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,540 @@
+import React from 'react';
+import './Estoque.css';
+
+export default function EstoquePage() {
+  return (
+    <section className={"view estoque-page"} id={"estoque"}>
+      <header className={"stock-page-header"}>
+        <div className={"stock-page-heading"}>
+          <span className={"stock-eyebrow"}>Controle operacional</span>
+          <h1>Estoque</h1>
+          <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
+        </div>
+        <button className={"secondary-btn stock-import-btn stock-header-action"} id={"importIluminarStockBtn"} type={"button"}>
+          <span aria-hidden={"true"}>↻</span>
+          {"Atualizar planilha Iluminar"}
+        </button>
+      </header>
+      <nav className={"stock-tabs-shell"} aria-label={"Seções do estoque"}>
+      <div className={"toolbar invoice-kind-tabs"} id={"stockTabs"}>
+        <button type={"button"} className={"chip-tab active"} data-stock-tab={"itens"}>
+          {"Itens"}
+        </button>
+        <button type={"button"} className={"chip-tab"} data-stock-tab={"entrada"}>
+          {"Entrada de Material"}
+        </button>
+        <button type={"button"} className={"chip-tab"} data-stock-tab={"saida"}>
+          {"Saída de Material"}
+        </button>
+        <button type={"button"} className={"chip-tab"} data-stock-tab={"compras"}>
+          {"Necessidade de Compra"}
+        </button>
+
+      </div>
+      </nav>
+      <div className={"stock-section-intro"}>
+        <div>
+          <span className={"stock-section-label"}>Visão geral</span>
+          <h2>Resumo do estoque</h2>
+        </div>
+      </div>
+      <div className={"kpi-grid stock-alert-kpis"}>
+        <article className={"kpi"}>
+          <span>
+            {"Valor total em estoque"}
+          </span>
+          <strong id={"stockTotalValue"}>
+            {"R$ 0,00"}
+          </strong>
+        </article>
+        <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"comprar"} role={"button"} tabIndex={"0"}>
+          <span>
+            {"Itens a comprar"}
+          </span>
+          <strong id={"stockPurchaseCount"}>
+            {"0"}
+          </strong>
+        </article>
+        <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"abaixo_minimo"} role={"button"} tabIndex={"0"}>
+          <span>
+            {"Itens abaixo do mínimo"}
+          </span>
+          <strong id={"stockAlertBelowMin"}>
+            {"0"}
+          </strong>
+        </article>
+        <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"zerado"} role={"button"} tabIndex={"0"}>
+          <span>
+            {"Itens zerados"}
+          </span>
+          <strong id={"stockAlertZero"}>
+            {"0"}
+          </strong>
+        </article>
+        <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"acima_maximo"} role={"button"} tabIndex={"0"}>
+          <span>
+            {"Itens acima do máximo"}
+          </span>
+          <strong id={"stockAlertAboveMax"}>
+            {"0"}
+          </strong>
+        </article>
+        <article className={"kpi"}>
+          <span>
+            {"Entradas no mês"}
+          </span>
+          <strong id={"stockMonthEntryTotal"}>
+            {"R$ 0,00"}
+          </strong>
+        </article>
+        <article className={"kpi"}>
+          <span>
+            {"Saídas no mês"}
+          </span>
+          <strong id={"stockMonthExitTotal"}>
+            {"R$ 0,00"}
+          </strong>
+        </article>
+        <article className={"kpi"}>
+          <span>
+            {"Resultado do mês"}
+          </span>
+          <strong id={"stockMonthResultTotal"}>
+            {"R$ 0,00"}
+          </strong>
+        </article>
+      </div>
+      <section className={"panel stock-filter-panel"}>
+        <div className={"panel-head"}>
+          <h2>
+            {"Filtros do estoque"}
+          </h2>
+          <button className={"secondary-btn"} id={"clearStockFilters"} type={"button"}>
+            {"Limpar filtros"}
+          </button>
+        </div>
+        <div className={"toolbar stock-filter-toolbar"}>
+          <label className={"toolbar-period"}>
+            {"De "}
+            <input id={"stockFilterStart"} type={"date"} className={"toolbar-date"} />
+          </label>
+          <label className={"toolbar-period"}>
+            {"Até "}
+            <input id={"stockFilterEnd"} type={"date"} className={"toolbar-date"} />
+          </label>
+          <label>
+            {"Tipo "}
+            <select id={"stockFilterType"}>
+              <option value={""}>
+                {"Todos"}
+              </option>
+              <option value={"entrada"}>
+                {"Entradas"}
+              </option>
+              <option value={"saida"}>
+                {"Saídas"}
+              </option>
+            </select>
+          </label>
+          <label>
+            {"Projeto "}
+            <select id={"stockFilterProject"}></select>
+          </label>
+          <label>
+            {"Item "}
+            <select id={"stockFilterItem"}></select>
+          </label>
+          <label>
+            {"Situação do item "}
+            <select id={"stockFilterStatus"}>
+              <option value={""}>
+                {"Todas"}
+              </option>
+              <option value={"comprar"}>
+                {"A comprar"}
+              </option>
+              <option value={"abaixo_minimo"}>
+                {"Abaixo do mínimo"}
+              </option>
+              <option value={"zerado"}>
+                {"Itens zerados"}
+              </option>
+              <option value={"inativo"}>
+                {"Inativos"}
+              </option>
+              <option value={"acima_maximo"}>
+                {"Acima do máximo"}
+              </option>
+            </select>
+          </label>
+          <label>
+            {"Categoria "}
+            <select id={"stockFilterCategory"}></select>
+          </label>
+          <button className={"primary-btn"} id={"applyStockFilters"} type={"button"}>
+            {"Aplicar filtros"}
+          </button>
+        </div>
+      </section>
+      <div className={"stock-panel"} data-stock-panel={"itens"}>
+        <div className={"stock-items-layout"}>
+          <section className={"panel stock-items-panel"}>
+            <div className={"panel-head stock-items-head"}>
+              <div>
+                <h2>
+                  {"Itens cadastrados"}
+                </h2>
+                <small className={"muted"} id={"stockItemCount"}>
+                  {"0 itens em estoque"}
+                </small>
+              </div>
+              <input id={"stockItemSearch"} type={"search"} placeholder={"Buscar código, nome, descrição, categoria"} />
+            </div>
+            <div className={"table-wrap stock-items-wrap"}>
+              <table className={"stock-items-table"}>
+                <thead>
+                  <tr>
+                    <th>
+                      {"Código"}
+                    </th>
+                    <th>
+                      {"Descrição do item"}
+                    </th>
+                    <th>
+                      {"Categoria"}
+                    </th>
+                    <th>
+                      {"Unidade"}
+                    </th>
+                    <th className={"money"}>
+                      {"Saldo"}
+                    </th>
+                    <th className={"money"}>
+                      {"Mínimo"}
+                    </th>
+                    <th className={"money"}>
+                      {"Máximo"}
+                    </th>
+                    <th className={"money"}>
+                      {"Custo médio"}
+                    </th>
+                    <th className={"money"}>
+                      {"Valor total"}
+                    </th>
+                    <th>
+                      {"Status"}
+                    </th>
+                    <th>
+                      {"Ações"}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id={"stockItemTable"}></tbody>
+              </table>
+            </div>
+          </section>
+          <form className={"panel form-panel stock-item-form-panel"} id={"stockItemForm"}>
+            <h2 id={"stockItemFormTitle"}>
+              {"Novo item"}
+            </h2>
+            <input type={"hidden"} id={"stockItemId"} />
+            <label>
+              {"Código interno "}
+              <input id={"stockInternalCode"} maxLength={"40"} />
+            </label>
+            <label>
+              {"Código de barras "}
+              <input id={"stockBarcode"} maxLength={"60"} />
+            </label>
+            <label className={"full"}>
+              {"Nome do item "}
+              <input id={"stockName"} required maxLength={"120"} />
+            </label>
+            <label className={"full"}>
+              {"Descrição "}
+              <input id={"stockDescription"} maxLength={"200"} />
+            </label>
+            <label>
+              {"Categoria "}
+              <select id={"stockCategory"}></select>
+            </label>
+            <label className={"hidden"} id={"stockNewCategoryWrap"}>
+              {"Nova categoria "}
+              <input id={"stockNewCategory"} maxLength={"60"} />
+            </label>
+            <label>
+              {"Subcategoria "}
+              <input id={"stockSubcategory"} maxLength={"60"} />
+            </label>
+            <label>
+              {"Marca "}
+              <input id={"stockBrand"} maxLength={"60"} />
+            </label>
+            <label>
+              {"Modelo "}
+              <input id={"stockModel"} maxLength={"60"} />
+            </label>
+            <label>
+              {"Unidade de medida "}
+              <select id={"stockUnit"}>
+                <option value={"unidade"}>
+                  {"Unidade"}
+                </option>
+                <option value={"peca"}>
+                  {"Peça"}
+                </option>
+                <option value={"metro"}>
+                  {"Metro"}
+                </option>
+                <option value={"metro_quadrado"}>
+                  {"Metro quadrado"}
+                </option>
+                <option value={"metro_cubico"}>
+                  {"Metro cúbico"}
+                </option>
+                <option value={"quilo"}>
+                  {"Quilo"}
+                </option>
+                <option value={"litro"}>
+                  {"Litro"}
+                </option>
+                <option value={"caixa"}>
+                  {"Caixa"}
+                </option>
+                <option value={"pacote"}>
+                  {"Pacote"}
+                </option>
+                <option value={"rolo"}>
+                  {"Rolo"}
+                </option>
+              </select>
+            </label>
+            <label>
+              {"Fornecedor principal "}
+              <select id={"stockSupplier"}></select>
+            </label>
+            <label>
+              {"Localização física "}
+              <select id={"stockLocation"}></select>
+            </label>
+            <label>
+              {"Estoque mínimo "}
+              <input id={"stockMinQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
+            </label>
+            <label>
+              {"Estoque máximo "}
+              <input id={"stockMaxQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
+            </label>
+            <label>
+              {"Valor unitário "}
+              <input id={"stockAverageCost"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
+            </label>
+            <label className={"checkbox-line"}>
+              <input id={"stockActive"} type={"checkbox"} defaultChecked />
+              {" Ativo "}
+            </label>
+            <label className={"full"}>
+              {"Observações "}
+              <textarea id={"stockNotes"} rows={"2"} maxLength={"300"}></textarea>
+            </label>
+            <div className={"form-actions"}>
+              <button className={"secondary-btn hidden"} id={"cancelStockItemEditBtn"} type={"button"}>
+                {"Cancelar edição"}
+              </button>
+              <button className={"primary-btn"} id={"saveStockItemBtn"} type={"submit"}>
+                {"Salvar item"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div className={"stock-panel hidden"} data-stock-panel={"entrada"}>
+        <div className={"split"}>
+          <form className={"panel form-panel"} id={"stockEntryForm"}>
+            <h2>
+              {"Entrada de material"}
+            </h2>
+            <label>
+              {"Data da entrada "}
+              <input id={"stockEntryDate"} type={"date"} required />
+            </label>
+            <label>
+              {"Fornecedor "}
+              <div className={"inline-control"}>
+                <select id={"stockEntrySupplier"}></select>
+                <button className={"secondary-btn"} id={"newStockEntrySupplierBtn"} type={"button"}>
+                  {"Novo fornecedor"}
+                </button>
+              </div>
+            </label>
+            <label className={"full"}>
+              {"Item "}
+              <select id={"stockEntryItem"} required></select>
+            </label>
+            <label>
+              {"Quantidade "}
+              <input id={"stockEntryQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+            </label>
+            <label>
+              {"Valor unitário "}
+              <input id={"stockEntryUnitCost"} type={"number"} min={"0"} step={"0.01"} required />
+            </label>
+            <label>
+              {"Valor total "}
+              <input id={"stockEntryTotalCost"} type={"number"} step={"0.01"} disabled />
+            </label>
+            <label>
+              {"Número da NF "}
+              <input id={"stockEntryInvoiceNumber"} maxLength={"40"} />
+            </label>
+            <label>
+              {"NF de despesa vinculada "}
+              <select id={"stockEntryInvoice"}></select>
+            </label>
+            <label>
+              {"Conta a pagar vinculada "}
+              <select id={"stockEntryTransaction"}></select>
+            </label>
+            <label>
+              {"Projeto vinculado "}
+              <select id={"stockEntryProject"}></select>
+            </label>
+            <label className={"full"}>
+              {"Observações "}
+              <textarea id={"stockEntryNotes"} rows={"2"} maxLength={"300"}></textarea>
+            </label>
+            <button className={"primary-btn"} type={"submit"}>
+              {"Registrar entrada"}
+            </button>
+          </form>
+          <section className={"panel"}>
+            <div className={"panel-head"}>
+              <h2>
+                {"Últimas entradas"}
+              </h2>
+            </div>
+            <div className={"report-list"} id={"stockEntryList"}></div>
+          </section>
+        </div>
+      </div>
+      <div className={"stock-panel hidden"} data-stock-panel={"saida"}>
+        <div className={"split"}>
+          <form className={"panel form-panel"} id={"stockExitForm"}>
+            <h2>
+              {"Saída de material"}
+            </h2>
+            <label>
+              {"Data da saída "}
+              <input id={"stockExitDate"} type={"date"} required />
+            </label>
+            <label className={"full"}>
+              {"Item "}
+              <select id={"stockExitItem"} required></select>
+            </label>
+            <label>
+              {"Quantidade "}
+              <input id={"stockExitQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+            </label>
+            <label>
+              {"Tipo de saída "}
+              <select id={"stockExitType"}>
+                <option value={"consumo_projeto"}>
+                  {"Consumo em projeto"}
+                </option>
+                <option value={"uso_interno"}>
+                  {"Uso interno"}
+                </option>
+                <option value={"transferencia"}>
+                  {"Transferência"}
+                </option>
+                <option value={"perda"}>
+                  {"Perda"}
+                </option>
+                <option value={"avaria"}>
+                  {"Avaria"}
+                </option>
+                <option value={"descarte"}>
+                  {"Descarte"}
+                </option>
+                <option value={"emprestimo"}>
+                  {"Empréstimo"}
+                </option>
+                <option value={"outro"}>
+                  {"Outro"}
+                </option>
+              </select>
+            </label>
+            <label id={"stockExitProjectWrap"}>
+              {"Projeto de destino "}
+              <div className={"inline-control"}>
+                <select id={"stockExitProject"}></select>
+                <button className={"secondary-btn"} id={"newStockExitProjectBtn"} type={"button"}>
+                  {"Novo projeto"}
+                </button>
+              </div>
+            </label>
+            <label>
+              {"Funcionário/equipe que recebeu "}
+              <input id={"stockExitRecipient"} maxLength={"120"} />
+            </label>
+            <label className={"full"}>
+              {"Motivo "}
+              <input id={"stockExitReason"} maxLength={"200"} />
+            </label>
+            <label className={"full"}>
+              {"Observações "}
+              <textarea id={"stockExitNotes"} rows={"2"} maxLength={"300"}></textarea>
+            </label>
+            <button className={"primary-btn"} type={"submit"}>
+              {"Registrar saída"}
+            </button>
+          </form>
+          <section className={"panel"}>
+            <div className={"panel-head"}>
+              <h2>
+                {"Últimas saídas"}
+              </h2>
+            </div>
+            <div className={"report-list"} id={"stockExitList"}></div>
+          </section>
+        </div>
+      </div>
+      <div className={"stock-panel hidden"} data-stock-panel={"compras"}>
+        <section className={"panel"}>
+          <div className={"panel-head"}>
+            <h2>
+              {"Necessidade de compra"}
+            </h2>
+            <small className={"muted"}>
+              {"Itens com estoque atual abaixo do mínimo"}
+            </small>
+          </div>
+          <div className={"table-wrap"}>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    {"Item"}
+                  </th>
+                  <th className={"money"}>
+                    {"Estoque atual"}
+                  </th>
+                  <th className={"money"}>
+                    {"Mínimo"}
+                  </th>
+                  <th className={"money"}>
+                    {"Máximo"}
+                  </th>
+                  <th className={"money"}>
+                    {"Sugestão de compra"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody id={"stockPurchaseNeedTable"}></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+  );
+}

@@ -1,7 +1,0 @@
-node_modules
-client/dist
-server/data/*.json
-!server/data/.gitkeep
-server/uploads/*
-!server/uploads/.gitkeep
-.env

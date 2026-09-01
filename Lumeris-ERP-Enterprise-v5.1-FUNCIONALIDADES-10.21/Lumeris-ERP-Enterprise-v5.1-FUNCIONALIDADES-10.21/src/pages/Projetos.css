@@ -1,0 +1,81 @@
+/* Projetos Page Styles */
+/* Estilos específicos para a tela de Projetos */
+
+.project-toolbar {
+  align-items: end;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.project-toolbar label {
+  width: min(360px, 100%);
+}
+
+.project-kpis {
+  margin-top: 18px;
+}
+
+.project-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+
+.project-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfb;
+}
+
+.project-filters button {
+  min-height: 42px;
+}
+
+.project-dashboard-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.project-mini-kpi {
+  display: grid;
+  gap: 8px;
+  min-height: 108px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.project-mini-kpi strong {
+  font-size: 22px;
+  letter-spacing: 0;
+}
+
+.project-mini-kpi span,
+.project-mini-kpi small {
+  color: var(--muted);
+}
+
+.project-mini-kpi.ok {
+  border-color: #b9dbc9;
+  background: #f4fbf7;
+}
+
+.project-mini-kpi.warn {
+  border-color: #ead69f;
+  background: #fffaf0;
+}
+
+.project-mini-kpi.danger {
+  border-color: #efb2b2;
+  background: #fff6f6;
+}

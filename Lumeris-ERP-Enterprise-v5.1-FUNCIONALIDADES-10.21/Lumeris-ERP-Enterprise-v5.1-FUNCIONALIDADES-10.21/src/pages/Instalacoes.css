@@ -1,0 +1,253 @@
+/* Instalacoes Page Styles */
+/* Estilos específicos para a tela de Instalações */
+
+.installation-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(160px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.installation-kpi {
+  min-height: 110px;
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.installation-kpi span,
+.installation-kpi small,
+.installation-table small {
+  color: var(--muted);
+}
+
+.installation-kpi strong {
+  font-size: 24px;
+}
+
+.installation-kpi.ok {
+  border-color: rgba(37, 116, 79, 0.35);
+}
+
+.installation-kpi.warn {
+  border-color: rgba(160, 100, 24, 0.35);
+}
+
+.installation-kpi.danger {
+  border-color: rgba(170, 47, 47, 0.45);
+  background: #fff8f8;
+}
+
+.installation-filters {
+  margin-bottom: 16px;
+}
+
+.installation-filters .panel-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.installation-filters .row-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.installation-filters .row-actions button {
+  width: auto;
+  min-width: 128px;
+  white-space: nowrap;
+}
+
+.installation-filters .row-actions .primary-btn {
+  min-width: 190px;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.installation-filters .row-actions .primary-btn:hover {
+  background: var(--primary-strong);
+}
+
+.installation-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.installation-form-panel {
+  width: 100%;
+}
+
+.installation-list-panel {
+  width: 100%;
+}
+
+.installation-labor-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--surface-soft);
+}
+
+.technical-report-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  background: #fbfcfb;
+}
+
+.technical-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.technical-photo-slot {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.technical-photo-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.technical-photo-slot-head span {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.technical-photo-preview {
+  display: grid;
+  place-items: center;
+  min-height: 130px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.technical-photo-preview.has-photos {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  place-items: stretch;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px;
+}
+
+.technical-photo-thumb {
+  position: relative;
+  min-height: 116px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.technical-photo-preview img {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+}
+
+.danger-mini {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-color: rgba(185, 28, 28, 0.35);
+  color: #b91c1c;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.compact-actions {
+  justify-content: flex-start;
+}
+
+.panel-head.tight {
+  margin-bottom: 10px;
+}
+
+.panel-head.tight h3 {
+  margin: 0;
+}
+
+.installation-labor-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.installation-worker-register {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.2fr) minmax(120px, 0.8fr) 120px auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.installation-worker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.installation-worker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.installation-worker-chip button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--danger);
+}
+
+.installation-labor-row {
+  display: grid;
+  grid-template-columns: 24px minmax(150px, 1.1fr) minmax(120px, 1.1fr) minmax(90px, 0.8fr) 96px 74px 108px minmax(120px, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.installation-labor-row span {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.installation-efficiency-preview {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8faf8;
+}
+
+.ok-text {
+  color: var(--ok);
+}
