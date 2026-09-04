@@ -523,5 +523,35 @@
         }
       }
     ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-04T15:48:22.312Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
   }
 ]

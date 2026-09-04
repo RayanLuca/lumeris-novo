@@ -1,22 +1,22 @@
 # Relatorio de migracao do backup 10.21
 
-Migracao concluida em: 2026-09-01T14:24:31.393Z
+Migracao concluida em: 2026-09-04T15:48:12.327Z
 
-- Origem: `dados-completos-producao-10.21.json`
+- Origem: `production-sync-full.json`
 - Destino: `server/data/realtime-store.json`
-- Revisao importada: 3546
-- Versao importada: `3546:2026-08-31T14:00:13.207Z`
+- Revisao importada: 3626
+- Versao importada: `3626:2026-09-04T14:47:01.959Z`
 - Entidades: 30
-- Registros/valores contabilizados: 3057
-- SHA-256 dos dados: `0b79ca90beb045c12330d7da39c915f40e9c55922ae7463867a9742bc8419834`
+- Registros/valores contabilizados: 3134
+- SHA-256 dos dados: `931adc7f3e951a7f38ab6f3c4549dc79a0b4a734370ae318c42642aab67c8532`
 - Estado anterior preservado em: `migration/estado-anterior-v5.json`
 
 | Entidade | Quantidade |
 |---|---:|
-| sales | 9 |
+| sales | 10 |
 | tasks | 1 |
-| users | 9 |
-| people | 998 |
+| users | 10 |
+| people | 1009 |
 | sellers | 0 |
 | crmUnits | 2 |
 | invoices | 4 |
@@ -27,20 +27,20 @@ Migracao concluida em: 2026-09-01T14:24:31.393Z
 | maintenance | 4 |
 | bankAccounts | 2 |
 | crmPipelines | 4 |
-| interactions | 17 |
+| interactions | 26 |
 | transactions | 171 |
 | bankMovements | 242 |
 | installations | 40 |
-| opportunities | 38 |
+| opportunities | 47 |
 | bankApiConfigs | 0 |
 | stockLocations | 4 |
 | stockMovements | 3 |
-| protocolHistory | 240 |
+| protocolHistory | 246 |
 | utilityCompanies | 7 |
 | opportunityStages | 7 |
-| opportunityHistory | 76 |
+| opportunityHistory | 113 |
 | installationWorkers | 7 |
-| salesRankingEntries | 40 |
+| salesRankingEntries | 43 |
 | stockBaselineVersion | 1 |
 | protocolActivityTypes | 14 |
 
