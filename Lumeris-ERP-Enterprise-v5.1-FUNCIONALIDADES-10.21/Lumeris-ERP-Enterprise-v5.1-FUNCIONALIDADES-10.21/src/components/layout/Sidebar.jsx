@@ -1,8 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export default function Sidebar() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  function toggleSidebar() {
+    setCollapsed((value) => {
+      const nextValue = !value;
+      document.getElementById('appShell')?.classList.toggle('sidebar-collapsed', nextValue);
+      return nextValue;
+    });
+  }
+
   return (
     <aside className={"sidebar"} aria-label={"Navegação principal"}>
+      <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
+        {collapsed ? ">" : "<"}
+      </button>
       <div className={"brand"}>
         <img className={"brand-logo"} src={"assets/logo-lumeris-wide.jpeg"} alt={"Lumeris Engenharia"} />
         <div>
@@ -22,7 +35,7 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Principal"}
           </span>
-          <button className={"nav-item active"} data-view={"dashboard"} type={"button"}>
+          <button className={"nav-item active"} data-view={"dashboard"} data-short={"DB"} type={"button"}>
             {"Dashboard"}
           </button>
         </div>
@@ -30,13 +43,13 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Vendas"}
           </span>
-          <button className={"nav-item"} data-view={"crm"} type={"button"}>
+          <button className={"nav-item"} data-view={"crm"} data-short={"CR"} type={"button"}>
             {"CRM"}
           </button>
-          <button className={"nav-item"} data-view={"rankvendas"} type={"button"}>
+          <button className={"nav-item"} data-view={"rankvendas"} data-short={"RK"} type={"button"}>
             {"Rank Vendas"}
           </button>
-          <button className={"nav-item"} data-view={"vendas"} type={"button"}>
+          <button className={"nav-item"} data-view={"vendas"} data-short={"VD"} type={"button"}>
             {"Vendas"}
           </button>
         </div>
@@ -44,25 +57,25 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Financeiro"}
           </span>
-          <button className={"nav-item"} data-view={"receber"} type={"button"}>
+          <button className={"nav-item"} data-view={"receber"} data-short={"AR"} type={"button"}>
             {"A Receber"}
           </button>
-          <button className={"nav-item"} data-view={"pagar"} type={"button"}>
+          <button className={"nav-item"} data-view={"pagar"} data-short={"AP"} type={"button"}>
             {"A Pagar"}
           </button>
-          <button className={"nav-item"} data-view={"pessoas"} type={"button"}>
+          <button className={"nav-item"} data-view={"pessoas"} data-short={"PF"} type={"button"}>
             {"Clientes e fornecedores"}
           </button>
-          <button className={"nav-item"} data-view={"banco"} type={"button"}>
+          <button className={"nav-item"} data-view={"banco"} data-short={"BC"} type={"button"}>
             {"Bancos"}
           </button>
-          <button className={"nav-item"} data-view={"apisbancarias"} type={"button"}>
+          <button className={"nav-item"} data-view={"apisbancarias"} data-short={"API"} type={"button"}>
             {"APIs Bancárias"}
           </button>
-          <button className={"nav-item"} data-view={"notasfiscais"} type={"button"}>
+          <button className={"nav-item"} data-view={"notasfiscais"} data-short={"NF"} type={"button"}>
             {"Notas Fiscais"}
           </button>
-          <button className={"nav-item"} data-view={"relatorios"} type={"button"}>
+          <button className={"nav-item"} data-view={"relatorios"} data-short={"RL"} type={"button"}>
             {"Relatórios"}
           </button>
         </div>
@@ -70,16 +83,16 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Projetos"}
           </span>
-          <button className={"nav-item"} data-view={"projetos"} type={"button"}>
+          <button className={"nav-item"} data-view={"projetos"} data-short={"PJ"} type={"button"}>
             {"Projetos"}
           </button>
-          <button className={"nav-item"} data-view={"protocolos"} type={"button"}>
+          <button className={"nav-item"} data-view={"protocolos"} data-short={"PR"} type={"button"}>
             {"Central de Protocolos"}
           </button>
-          <button className={"nav-item"} data-view={"instalacoes"} type={"button"}>
+          <button className={"nav-item"} data-view={"instalacoes"} data-short={"IN"} type={"button"}>
             {"Instalações"}
           </button>
-          <button className={"nav-item"} data-view={"estoque"} type={"button"}>
+          <button className={"nav-item"} data-view={"estoque"} data-short={"ES"} type={"button"}>
             {"Estoque"}
           </button>
         </div>
@@ -87,10 +100,10 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Configurações"}
           </span>
-          <button className={"nav-item hidden"} data-view={"configpropostas"} id={"navProposalSettings"} type={"button"}>
+          <button className={"nav-item hidden"} data-view={"configpropostas"} data-short={"CP"} id={"navProposalSettings"} type={"button"}>
             {"Configuração de propostas"}
           </button>
-          <button className={"nav-item hidden"} data-view={"usuarios"} id={"navUsuarios"} type={"button"}>
+          <button className={"nav-item hidden"} data-view={"usuarios"} data-short={"US"} id={"navUsuarios"} type={"button"}>
             {"Usuários"}
           </button>
         </div>

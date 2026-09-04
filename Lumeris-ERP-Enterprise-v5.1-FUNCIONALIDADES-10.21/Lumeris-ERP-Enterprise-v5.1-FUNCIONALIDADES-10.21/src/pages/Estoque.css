@@ -1,23 +1,23 @@
 /* EstoquePage.css — layout corporativo, responsivo e de baixa interferência na lógica existente */
 
 .estoque-page {
-  --stock-bg: #f5f7fb;
+  --stock-bg: #f4f4f2;
   --stock-surface: #ffffff;
-  --stock-surface-soft: #f8fafc;
-  --stock-border: #e2e8f0;
-  --stock-text: #172033;
-  --stock-muted: #64748b;
-  --stock-primary: #193b67;
-  --stock-primary-strong: #102a4c;
-  --stock-primary-soft: #edf4fb;
-  --stock-success: #16794b;
-  --stock-success-soft: #ebf8f1;
-  --stock-warning: #a45f08;
-  --stock-warning-soft: #fff6df;
-  --stock-danger: #b42318;
-  --stock-danger-soft: #fff0ee;
-  --stock-info: #2563a6;
-  --stock-info-soft: #edf6ff;
+  --stock-surface-soft: #f0f0ed;
+  --stock-border: #d5d5cf;
+  --stock-text: #111111;
+  --stock-muted: #5b5b57;
+  --stock-primary: #f2c300;
+  --stock-primary-strong: #c99f00;
+  --stock-primary-soft: #fff8d6;
+  --stock-success: #111111;
+  --stock-success-soft: #f0f0ed;
+  --stock-warning: #c99f00;
+  --stock-warning-soft: #fff8d6;
+  --stock-danger: #111111;
+  --stock-danger-soft: #f0f0ed;
+  --stock-info: #111111;
+  --stock-info-soft: #f0f0ed;
   --stock-radius: 14px;
   --stock-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
 
