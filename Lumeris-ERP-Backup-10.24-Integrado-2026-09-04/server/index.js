@@ -208,6 +208,42 @@ app.use((error, _req, res, _next) => {
   if (!res.headersSent) res.status(500).json({ ok: false, error: error.message || "internal_error" });
 });
 
+
+function broadcastRealtime(event, detail) {
+  if (getStorageMode() === "postgres") {
+    publishRealtimeNotification(event, detail).catch((error) => {
+      console.warn("Falha ao publicar evento realtime no PostgreSQL:", error.message);
+      io.emit(event, detail);
+    });
+    return;
+  }
+  io.emit(event, detail);
+}
+
+function startPostgresRealtimeBridge() {
+  if (getStorageMode() !== "postgres") return;
+  getPool().connect()
+    .then((client) => {
+      client.on("notification", (message) => {
+        try {
+          const payload = JSON.parse(message.payload || "{}");
+          if (payload.event && payload.detail) io.emit(payload.event, payload.detail);
+        } catch (error) {
+          console.warn("Notificação realtime inválida:", error.message);
+        }
+      });
+      client.on("error", (error) => {
+        console.error("Bridge realtime PostgreSQL desconectado:", error.message);
+      });
+      return client.query("listen lumeris_realtime").then(() => {
+        console.log("Bridge realtime PostgreSQL ativo.");
+      });
+    })
+    .catch((error) => {
+      console.error("Não foi possível iniciar o bridge realtime PostgreSQL:", error.message);
+    });
+}
+
 if (require.main === module) {
   if (process.env.NODE_ENV === "production" && (!process.env.DATABASE_URL && !process.env.POSTGRES_URL)) {
     throw new Error("DATABASE_URL obrigatoria em producao; armazenamento local foi bloqueado.");
@@ -227,34 +263,6 @@ if (require.main === module) {
           console.warn("ATENCAO: producao esta usando JSON local. Configure DATABASE_URL para uso comercial.");
         }
 
-        function broadcastRealtime(event, detail) {
-          if (getStorageMode() === "postgres") {
-            publishRealtimeNotification(event, detail).catch((error) => {
-              console.warn("Falha ao publicar evento realtime no PostgreSQL:", error.message);
-              io.emit(event, detail);
-            });
-            return;
-          }
-          io.emit(event, detail);
-        }
-
-        function startPostgresRealtimeBridge() {
-          if (getStorageMode() !== "postgres") return;
-          const listener = getPool().connect();
-          listener.then((client) => {
-            client.on("notification", (message) => {
-              try {
-                const payload = JSON.parse(message.payload || "{}");
-                if (payload.event && payload.detail) io.emit(payload.event, payload.detail);
-              } catch (error) {
-                console.warn("Notificação realtime inválida:", error.message);
-              }
-            });
-            return client.query("listen lumeris_realtime");
-          }).catch((error) => {
-            console.error("Não foi possível iniciar o bridge realtime PostgreSQL:", error.message);
-          });
-        }
         if (process.env.NODE_ENV === "production" && !process.env.ADMIN_TOKEN) {
           console.warn("ATENCAO: configure ADMIN_TOKEN para proteger rotas administrativas.");
         }

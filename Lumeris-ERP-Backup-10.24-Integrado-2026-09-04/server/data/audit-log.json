@@ -553,5 +553,65 @@
         }
       }
     ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-07T20:34:46.860Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "create-user-test",
+    "createdAt": "2026-09-07T20:35:02.110Z",
+    "actorId": "",
+    "actorName": "",
+    "actorUsername": "",
+    "clientId": "browser-a",
+    "view": "",
+    "scopes": [
+      "config"
+    ],
+    "baseRevision": 1,
+    "revision": 2,
+    "operationCount": 1,
+    "operations": [
+      {
+        "field": "users",
+        "type": "upsert",
+        "id": "user-2",
+        "baseExists": false,
+        "baseChecksum": "",
+        "value": {
+          "id": "user-2",
+          "name": "Usuario Teste",
+          "username": "teste",
+          "active": true
+        }
+      }
+    ]
   }
 ]
