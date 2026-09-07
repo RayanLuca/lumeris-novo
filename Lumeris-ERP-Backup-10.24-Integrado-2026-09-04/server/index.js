@@ -7,7 +7,7 @@ const cors = require("cors");
 const { Server } = require("socket.io");
 
 loadEnv();
-const { getStorageMode, ensureSchema, LOCAL_FILE } = require("./api/_lib/db");
+const { getStorageMode, ensureSchema, query, LOCAL_FILE } = require("./api/_lib/db");
 const { createCollaborationManager } = require("./enterprise/collaboration");
 const auth = require("./enterprise/auth");
 
@@ -37,8 +37,43 @@ io.use((socket, next) => {
 });
 io.on("connection", (socket) => {
   collaboration.registerSocket(socket);
-  socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 10 });
+  // Envia a revisao atual assim que o cliente autentica. Isso fecha a janela entre
+  // abrir/reconectar o Socket.IO e receber a proxima alteracao de outro usuario.
+  query(`select revision, version, updated_at, data -> 'maintenance' as maintenance from sync_state where id = 1`)
+    .then((result) => {
+      const row = result.rows[0] || {};
+      socket.emit("realtime:ready", {
+        ok: true, enterprise: true, protocolVersion: 10,
+        revision: Number(row.revision || 0), version: String(row.version || ""),
+        updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
+      });
+    })
+    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 10 }));
 });
+
+// Heartbeat de revisao: Socket.IO continua sendo o caminho instantaneo, mas este
+// sinal periodico garante convergencia mesmo se um evento isolado for perdido pelo
+// navegador, proxy ou uma oscilacao curta de rede. Uma unica consulta atende todos
+// os clientes conectados, evitando polling individual agressivo.
+let realtimeHeartbeatBusy = false;
+const realtimeHeartbeatTimer = setInterval(async () => {
+  if (realtimeHeartbeatBusy || collaboration.presencePayload().online < 1) return;
+  realtimeHeartbeatBusy = true;
+  try {
+    const result = await query(`select revision, version, updated_at, data -> 'maintenance' as maintenance from sync_state where id = 1`);
+    const row = result.rows[0] || {};
+    io.emit("state:heartbeat", {
+      revision: Number(row.revision || 0),
+      version: String(row.version || ""),
+      updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
+    });
+  } catch (error) {
+    console.warn("Heartbeat realtime indisponivel:", error.message);
+  } finally {
+    realtimeHeartbeatBusy = false;
+  }
+}, Number(process.env.REALTIME_HEARTBEAT_MS || 5000));
+realtimeHeartbeatTimer.unref?.();
 
 function healthPayload() {
   return {
@@ -69,13 +104,15 @@ app.all("/api/sync", async (req, res, next) => {
       try {
         const payload = JSON.parse(bodyText || "{}");
         if (payload.ok && payload.committed && payload.revision) {
+          const requestBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (_) { return {}; } })() : (req.body || {});
+          const changedScopes = Array.isArray(requestBody.scopes) ? requestBody.scopes : [requestBody.scopes].filter(Boolean);
           io.emit("state:changed", {
             revision: Number(payload.revision),
             version: payload.version || "",
             updatedAt: payload.updatedAt || new Date().toISOString(),
             mutationId: payload.mutationId || "",
+            scopes: changedScopes,
           });
-          const requestBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (_) { return {}; } })() : (req.body || {});
           io.emit("activity:event", {
             mutationId: payload.mutationId || "", revision: Number(payload.revision),
             actorId: req.auth?.sub || "", actorName: req.auth?.name || req.auth?.username || "Usuário",

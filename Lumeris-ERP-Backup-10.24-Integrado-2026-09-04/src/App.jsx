@@ -23,9 +23,13 @@ export default function App() {
         return nativeFetch(input, { ...init, headers });
       };
       for(const src of LEGACY_SCRIPTS) await loadScript(src); socket=io({path:'/realtime',transports:['websocket','polling'],auth:{token:sessionStorage.getItem('lumeris-access-token')||''}});
-      socket.on('connect',()=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:true}})));
-      socket.on('disconnect',()=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false}})));
+      socket.on('connect',()=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:true,socketId:socket.id}})));
+      socket.on('disconnect',(reason)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false,reason}})));
+      socket.on('connect_error',(error)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false,error:error?.message||'connection_error'}})));
+      socket.io.on('reconnect',()=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:true,socketId:socket.id,reconnected:true}})));
       socket.on('state:changed',(detail)=>window.dispatchEvent(new CustomEvent('lumeris:remote-update',{detail})));
+      socket.on('state:heartbeat',(detail)=>window.dispatchEvent(new CustomEvent('lumeris:remote-update',{detail:{...detail,heartbeat:true}})));
+      socket.on('realtime:ready',(detail)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-ready',{detail})));
       socket.on('activity:event',(detail)=>window.dispatchEvent(new CustomEvent('lumeris:activity',{detail})));
       socket.on('presence:changed',(detail)=>window.dispatchEvent(new CustomEvent('lumeris:presence',{detail})));
       socket.on('record:locked',(detail)=>window.dispatchEvent(new CustomEvent('lumeris:record-lock',{detail})));

@@ -58,6 +58,13 @@ let remoteInitRetryTimer = null;
 let maintenancePollInFlight = false;
 let remoteRefreshOnNavigationEnabled = false;
 let automaticSyncFollowUpCount = 0;
+// Estado separado para atualizacoes recebidas por Socket.IO. Nao reutilize syncQueued:
+// syncQueued pertence a gravacoes LOCAIS e misturar as duas filas podia fazer uma
+// atualizacao de outro usuario se perder enquanto este navegador estava sincronizando.
+let realtimeRefreshQueued = false;
+let realtimeRequestedRevision = 0;
+let realtimeRefreshTimer = null;
+let realtimeFallbackTimer = null;
 
 const AUTH_STORAGE_KEY = "financeiro-lumeris-session";
 const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
@@ -1028,27 +1035,94 @@ boot().catch((error) => {
 });
 
 // React/Node realtime bridge: o backend emite a revisao confirmada no Postgres
-// assim que uma gravacao termina. Outras abas/navegadores atualizam sem polling.
-window.addEventListener("lumeris:remote-update", async (event) => {
- const incomingRevision = Number(event?.detail?.revision || 0);
- if (!incomingRevision || incomingRevision <= Number(remoteRevision || 0)) return;
+// assim que qualquer modulo e gravado. Cada navegador busca a revisao nova e
+// reaplica TODO o estado compartilhado (CRM, financeiro, estoque, projetos,
+// protocolos, instalacoes, pessoas, usuarios e configuracoes).
+function queueRealtimeRefresh(detail = {}) {
+ const incomingRevision = Number(detail?.revision || 0);
+ if (incomingRevision) realtimeRequestedRevision = Math.max(realtimeRequestedRevision, incomingRevision);
+ if (incomingRevision && incomingRevision <= Number(remoteRevision || 0)) return;
+ realtimeRefreshQueued = true;
+ window.clearTimeout(realtimeRefreshTimer);
+ realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 60);
+}
+
+async function flushRealtimeRefresh() {
+ window.clearTimeout(realtimeRefreshTimer);
+ realtimeRefreshTimer = null;
+ if (!realtimeRefreshQueued) return;
  if (remoteInitInFlight || syncInFlight || syncConflictBlocked) {
-  syncQueued = true;
+  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 120);
+  return;
+ }
+ if (realtimeRequestedRevision && realtimeRequestedRevision <= Number(remoteRevision || 0)) {
+  realtimeRefreshQueued = false;
+  realtimeRequestedRevision = 0;
   return;
  }
  try {
-  await initRemoteSync({ background: true });
+  await initRemoteSync({ background: true, realtime: true });
   renderAll();
   renderUsers();
+  realtimeRefreshQueued = realtimeRequestedRevision > Number(remoteRevision || 0);
+  if (!realtimeRefreshQueued) realtimeRequestedRevision = 0;
   setSyncStatus("Atualizado em tempo real", "ok");
  } catch (error) {
+  realtimeRefreshQueued = true;
   console.warn("Falha ao aplicar atualizacao em tempo real:", error);
+ } finally {
+  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 500);
  }
+}
+
+window.addEventListener("lumeris:remote-update", (event) => {
+ queueRealtimeRefresh(event?.detail || {});
 });
 
+// O servidor informa a revisao atual ao concluir cada autenticacao/reconexao.
+window.addEventListener("lumeris:realtime-ready", (event) => {
+ const detail = event?.detail || {};
+ if (Number(detail.revision || 0) > Number(remoteRevision || 0)) queueRealtimeRefresh(detail);
+});
+
+// Abas em segundo plano podem ser congeladas pelo navegador. Ao voltar para a
+// aplicacao, valide a revisao do servidor imediatamente para nunca operar em uma
+// tela antiga sem perceber.
+let realtimeResumeTimer = null;
+function refreshRealtimeAfterResume() {
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
+ window.clearTimeout(realtimeResumeTimer);
+ realtimeResumeTimer = window.setTimeout(() => initRemoteSync({ background: true, realtimeResume: true }).catch(() => {}), 80);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshRealtimeAfterResume(); });
+window.addEventListener("focus", refreshRealtimeAfterResume);
+window.addEventListener("online", refreshRealtimeAfterResume);
+
+function startRealtimeFallback() {
+ if (realtimeFallbackTimer) return;
+ // Fallback somente quando o WebSocket cai. Evita que uma oscilacao de rede deixe
+ // um usuario com dados antigos, sem transformar o sistema em polling continuo.
+ realtimeFallbackTimer = window.setInterval(() => {
+  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
+  initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
+ }, 5000);
+}
+
+function stopRealtimeFallback() {
+ if (!realtimeFallbackTimer) return;
+ window.clearInterval(realtimeFallbackTimer);
+ realtimeFallbackTimer = null;
+}
+
 window.addEventListener("lumeris:realtime-status", (event) => {
- if (event?.detail?.connected && !syncInFlight) {
-  setSyncStatus("Tempo real conectado", "ok");
+ if (event?.detail?.connected) {
+  stopRealtimeFallback();
+  if (!syncInFlight) setSyncStatus("Tempo real conectado", "ok");
+  // Ao reconectar, confira imediatamente se alguma revisao foi perdida durante a queda.
+  initRemoteSync({ background: true, realtimeReconnect: true }).catch(() => {});
+ } else {
+  startRealtimeFallback();
+  if (!syncInFlight) setSyncStatus("Reconectando tempo real...", "syncing");
  }
 });
 
@@ -3662,6 +3736,10 @@ async function pushToSheets(options = {}) {
  } finally {
   syncInFlight = false;
   if (syncQueued && !syncConflictBlocked) scheduleRemoteSync(Array.from(pendingSyncScopes));
+  if (realtimeRefreshQueued && !syncConflictBlocked) {
+   window.clearTimeout(realtimeRefreshTimer);
+   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 80);
+  }
  }
 }
 
