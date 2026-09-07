@@ -187,9 +187,19 @@ function mountHandler(route, handler, roles = null) {
 }
 
 const dist = path.resolve(__dirname, "..", "dist");
-app.use(express.static(dist, { index: false }));
+app.use(express.static(dist, {
+  index: false,
+  setHeaders: (res, filePath) => {
+    if (path.basename(filePath) === "index.html") {
+      res.setHeader("Cache-Control", "no-store, max-age=0");
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  },
+}));
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/") || req.path === "/health") return next();
+  res.setHeader("Cache-Control", "no-store, max-age=0");
   res.sendFile(path.join(dist, "index.html"), (error) => { if (error) next(); });
 });
 
