@@ -17,7 +17,7 @@ const SYNC_SCOPE_FIELDS = {
   protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
   estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
   projetos: ["projects", "costCenters", "installations", "installationWorkers"],
-  config: ["users", "maintenance"],
+  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 const SYNC_SHARED_FIELDS = ["people"];
 

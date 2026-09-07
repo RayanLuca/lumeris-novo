@@ -43,3 +43,39 @@ test("old clients are rejected by the server, not by a guessed browser value", (
   assert.equal(result.error, "client_update_required");
   assert.equal(result.protocolVersion, 10);
 });
+
+test("all frontend configuration fields are accepted by the shared sync engine", () => {
+  const stored = {
+    revision: 1,
+    version: "1:test",
+    updatedAt: "2026-08-27T12:00:00.000Z",
+    data: {
+      proposalPricingConfig: { generationFactor: 100 },
+      salesTargets: [],
+    },
+  };
+  const result = engine.computeSyncPatch({
+    protocolVersion: 10,
+    mutationId: "all-config-fields",
+    scopes: ["config", "crm"],
+    operations: [
+      {
+        field: "proposalPricingConfig",
+        type: "replace",
+        value: { generationFactor: 110 },
+        baseChecksum: engine.syncChecksum(stored.data.proposalPricingConfig),
+      },
+      {
+        field: "salesTargets",
+        type: "upsert",
+        id: "target-1",
+        value: { id: "target-1", amount: 1000 },
+        baseExists: false,
+        baseChecksum: "",
+      },
+    ],
+  }, stored);
+  assert.equal(result.ok, true);
+  assert.equal(result.nextData.proposalPricingConfig.generationFactor, 110);
+  assert.deepEqual(result.nextData.salesTargets, [{ id: "target-1", amount: 1000 }]);
+});

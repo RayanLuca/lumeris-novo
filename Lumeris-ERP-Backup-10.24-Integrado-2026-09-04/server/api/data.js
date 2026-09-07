@@ -26,27 +26,22 @@ router.get("/sync", async (req, res) => {
 
     const syncState = result.rows[0];
     const data = syncState.data || {};
+    // Retorna o estado inteiro para que novos módulos não fiquem fora da
+    // sincronização apenas por não terem sido adicionados a uma lista manual.
+    const safeData = { ...data };
+    if (Array.isArray(safeData.users)) {
+      safeData.users = safeData.users.map((user) => {
+        const { passwordHash, salt, ...safeUser } = user || {};
+        return safeUser;
+      });
+    }
 
     res.json({
       ok: true,
       revision: syncState.revision,
       version: syncState.version,
       updatedAt: syncState.updated_at,
-      data: {
-        people: data.people || [],
-        stockItems: data.stockItems || [],
-        transactions: data.transactions || [],
-        sales: data.sales || [],
-        opportunities: data.opportunities || [],
-        users: data.users || [],
-        projects: data.projects || [],
-        invoices: data.invoices || [],
-        protocols: data.protocols || [],
-        installations: data.installations || [],
-        bankAccounts: data.bankAccounts || [],
-        crmPipelines: data.crmPipelines || [],
-        crmUnits: data.crmUnits || [],
-      },
+      data: safeData,
     });
   } catch (error) {
     console.error("Erro ao sincronizar:", error);
