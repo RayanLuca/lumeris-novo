@@ -7,9 +7,10 @@ const cors = require("cors");
 const { Server } = require("socket.io");
 
 loadEnv();
-const { getStorageMode, ensureSchema, query, getPool, publishRealtimeNotification, LOCAL_FILE } = require("./api/_lib/db");
+const { getStorageMode, ensureSchema, query, LOCAL_FILE } = require("./api/_lib/db");
 const { createCollaborationManager } = require("./enterprise/collaboration");
 const auth = require("./enterprise/auth");
+const { startRealtimeBus } = require("./enterprise/realtime-bus");
 
 const app = express();
 const server = http.createServer(app);
@@ -28,69 +29,8 @@ const io = new Server(server, {
   transports: ["websocket", "polling"],
 });
 
-// Identificador desta instância para evitar eco duplicado quando o mesmo evento
-// é publicado via PostgreSQL LISTEN/NOTIFY. O cliente local recebe imediatamente
-// pelo Socket.IO; outras instâncias recebem pelo PostgreSQL.
-const REALTIME_INSTANCE_ID = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-let postgresRealtimeClient = null;
-let postgresRealtimeRetryTimer = null;
-
-function broadcastRealtime(event, detail) {
-  // Caminho principal: entrega imediata a TODOS os sockets desta instância.
-  io.emit(event, detail);
-
-  // Caminho distribuído: se no futuro houver mais de uma instância Render,
-  // o PostgreSQL retransmite o evento para as demais instâncias.
-  if (getStorageMode() === "postgres") {
-    publishRealtimeNotification(event, detail, REALTIME_INSTANCE_ID).catch((error) => {
-      console.warn("Falha ao publicar evento realtime no PostgreSQL:", error.message);
-    });
-  }
-}
-
-function schedulePostgresRealtimeBridgeRetry() {
-  if (postgresRealtimeRetryTimer || getStorageMode() !== "postgres") return;
-  postgresRealtimeRetryTimer = setTimeout(() => {
-    postgresRealtimeRetryTimer = null;
-    startPostgresRealtimeBridge();
-  }, 3000);
-  postgresRealtimeRetryTimer.unref?.();
-}
-
-async function startPostgresRealtimeBridge() {
-  if (getStorageMode() !== "postgres" || postgresRealtimeClient) return;
-  try {
-    const client = await getPool().connect();
-    postgresRealtimeClient = client;
-    client.on("notification", (message) => {
-      try {
-        const payload = JSON.parse(message.payload || "{}");
-        if (!payload.event || !payload.detail) return;
-        // O evento já foi emitido localmente por broadcastRealtime.
-        if (payload.sourceId && payload.sourceId === REALTIME_INSTANCE_ID) return;
-        io.emit(payload.event, payload.detail);
-      } catch (error) {
-        console.warn("Notificação realtime inválida:", error.message);
-      }
-    });
-    const reconnect = (error) => {
-      console.warn("Bridge realtime PostgreSQL desconectado:", error?.message || "conexão encerrada");
-      try { client.release(true); } catch (_) {}
-      if (postgresRealtimeClient === client) postgresRealtimeClient = null;
-      schedulePostgresRealtimeBridgeRetry();
-    };
-    client.on("error", reconnect);
-    client.on("end", reconnect);
-    await client.query("listen lumeris_realtime");
-    console.log("Bridge realtime PostgreSQL ativo.");
-  } catch (error) {
-    console.error("Não foi possível iniciar o bridge realtime PostgreSQL:", error.message);
-    postgresRealtimeClient = null;
-    schedulePostgresRealtimeBridgeRetry();
-  }
-}
-
 const collaboration = createCollaborationManager(io);
+const realtimeBus = startRealtimeBus(io);
 io.use((socket, next) => {
   const identity = auth.verifyToken(socket.handshake.auth?.token || "");
   if (!identity) return next(new Error("authentication_required"));
@@ -105,12 +45,12 @@ io.on("connection", (socket) => {
     .then((result) => {
       const row = result.rows[0] || {};
       socket.emit("realtime:ready", {
-        ok: true, enterprise: true, protocolVersion: 10,
+        ok: true, enterprise: true, protocolVersion: 11,
         revision: Number(row.revision || 0), version: String(row.version || ""),
         updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
       });
     })
-    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 10 }));
+    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 11 }));
 });
 
 // Heartbeat de revisao: Socket.IO continua sendo o caminho instantaneo, mas este
@@ -143,14 +83,27 @@ function healthPayload() {
     service: "lumeris-erp-react-realtime",
     realtime: true,
     storage: getStorageMode(),
-    protocolVersion: 10,
+    protocolVersion: 11,
     enterprise: true,
     onlineClients: collaboration.presencePayload().online,
+    realtimeBus: realtimeBus.state(),
     uptimeSeconds: Math.round(process.uptime()),
   };
 }
 app.get("/health", (_req, res) => res.json(healthPayload()));
-app.get("/api/health", (_req, res) => res.json(healthPayload()));
+app.get("/api/health", async (_req, res) => {
+  const payload = healthPayload();
+  try {
+    const check = await query(`select revision, version from sync_state where id = 1`);
+    const row = check.rows[0] || {};
+    payload.database = { ok: true, revision: Number(row.revision || 0), version: String(row.version || "") };
+    return res.json(payload);
+  } catch (error) {
+    payload.ok = false;
+    payload.database = { ok: false, error: error.message || "database_unavailable" };
+    return res.status(503).json(payload);
+  }
+});
 app.post("/api/auth/login", auth.login);
 app.use("/api", auth.authenticate);
 
@@ -165,24 +118,13 @@ app.all("/api/sync", async (req, res, next) => {
     if (req.method === "POST") {
       try {
         const payload = JSON.parse(bodyText || "{}");
-        if (payload.ok && payload.committed && payload.revision) {
+        if (payload.ok && payload.committed && payload.revision && getStorageMode() === "local-json") {
           const requestBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (_) { return {}; } })() : (req.body || {});
           const changedScopes = Array.isArray(requestBody.scopes) ? requestBody.scopes : [requestBody.scopes].filter(Boolean);
-          const stateChanged = {
-            revision: Number(payload.revision),
-            version: payload.version || "",
-            updatedAt: payload.updatedAt || new Date().toISOString(),
-            mutationId: payload.mutationId || "",
-            scopes: changedScopes,
-          };
-          const activity = {
-            mutationId: payload.mutationId || "", revision: Number(payload.revision),
-            actorId: req.auth?.sub || "", actorName: req.auth?.name || req.auth?.username || "Usuário",
-            view: requestBody.view || "", scopes: requestBody.scopes || [], operationCount: Number(payload.operationCount || 0),
-            updatedAt: payload.updatedAt || new Date().toISOString(),
-          };
-          broadcastRealtime("state:changed", stateChanged);
-          broadcastRealtime("activity:event", activity);
+          io.emit("state:changed", {
+            revision: Number(payload.revision), version: payload.version || "",
+            updatedAt: payload.updatedAt || new Date().toISOString(), mutationId: payload.mutationId || "", scopes: changedScopes,
+          });
         }
       } catch (_) {}
     }
@@ -232,7 +174,7 @@ function mountRealtimeAdminHandler(route, handler) {
       const result = originalEnd(chunk, encoding, cb);
       try {
         const payload = JSON.parse(bodyText || "{}");
-        if (payload.ok && payload.committed && payload.revision) io.emit("state:changed", { revision: Number(payload.revision), version: payload.version || "", updatedAt: payload.updatedAt || new Date().toISOString(), restored: true });
+        if (payload.ok && payload.committed && payload.revision && getStorageMode() === "local-json") io.emit("state:changed", { revision: Number(payload.revision), version: payload.version || "", updatedAt: payload.updatedAt || new Date().toISOString(), restored: true });
       } catch (_) {}
       return result;
     };
@@ -251,17 +193,17 @@ function mountHandler(route, handler, roles = null) {
 const dist = path.resolve(__dirname, "..", "dist");
 app.use(express.static(dist, {
   index: false,
-  setHeaders: (res, filePath) => {
-    if (path.basename(filePath) === "index.html") {
-      res.setHeader("Cache-Control", "no-store, max-age=0");
-      return;
+  setHeaders(res, filePath) {
+    const normalized = filePath.replace(/\\/g, "/");
+    if (normalized.endsWith("/index.html") || normalized.includes("/legacy/") || normalized.endsWith("/api-service.js")) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    } else if (/\/assets\/.*\.[a-f0-9]{8,}\./i.test(normalized)) {
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     }
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
   },
 }));
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/") || req.path === "/health") return next();
-  res.setHeader("Cache-Control", "no-store, max-age=0");
   res.sendFile(path.join(dist, "index.html"), (error) => { if (error) next(); });
 });
 
@@ -279,7 +221,6 @@ if (require.main === module) {
   }
   ensureSchema()
     .then(() => {
-      startPostgresRealtimeBridge();
       server.listen(PORT, "0.0.0.0", () => {
         console.log(`Lumeris ERP API + realtime em http://localhost:${PORT}`);
         console.log(`Armazenamento ativo: ${getStorageMode()}`);
@@ -288,7 +229,6 @@ if (require.main === module) {
         if (process.env.NODE_ENV === "production" && getStorageMode() !== "postgres") {
           console.warn("ATENCAO: producao esta usando JSON local. Configure DATABASE_URL para uso comercial.");
         }
-
         if (process.env.NODE_ENV === "production" && !process.env.ADMIN_TOKEN) {
           console.warn("ATENCAO: configure ADMIN_TOKEN para proteger rotas administrativas.");
         }
@@ -299,6 +239,20 @@ if (require.main === module) {
       process.exitCode = 1;
     });
 }
+
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Encerrando Lumeris ERP (${signal})...`);
+  try { collaboration.stop?.(); } catch (_) {}
+  try { await realtimeBus.stop?.(); } catch (_) {}
+  server.close(() => process.exit(0));
+  const timer = setTimeout(() => process.exit(1), 10000);
+  timer.unref?.();
+}
+process.once("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.once("SIGINT", () => gracefulShutdown("SIGINT"));
 
 function loadEnv() {
   const fs = require("fs");
@@ -316,15 +270,4 @@ function loadEnv() {
   }
 }
 
-function shutdown(signal) {
-  console.log(`Encerrando servidor (${signal})...`);
-  collaboration.stop();
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 10000).unref?.();
-}
-if (require.main === module) {
-  process.once("SIGTERM", () => shutdown("SIGTERM"));
-  process.once("SIGINT", () => shutdown("SIGINT"));
-}
-
-module.exports = { app, server, io, collaboration };
+module.exports = { app, server, io, collaboration, realtimeBus };

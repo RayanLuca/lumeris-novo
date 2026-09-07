@@ -9,7 +9,7 @@ const personIdentity = require("../../person-identity");
 // Incrementar esta versao bloqueia escritores antigos no servidor. Isso e
 // intencional: uma TV/aba com JavaScript em cache nao pode continuar gerando
 // gravacoes depois que o mecanismo de sincronizacao foi corrigido.
-const SYNC_PROTOCOL_VERSION = 10;
+const SYNC_PROTOCOL_VERSION = 11;
 
 const SYNC_SCOPE_FIELDS = {
   crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
@@ -17,7 +17,7 @@ const SYNC_SCOPE_FIELDS = {
   protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
   estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
   projetos: ["projects", "costCenters", "installations", "installationWorkers"],
-  config: ["users", "maintenance", "proposalPricingConfig"],
+  config: ["users", "maintenance"],
 };
 const SYNC_SHARED_FIELDS = ["people"];
 

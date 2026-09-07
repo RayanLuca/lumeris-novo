@@ -4,6 +4,7 @@ const { withTransaction, query } = require("./_lib/db");
 const engine = require("./_lib/syncEngine");
 const { getJsonBody, sendJson } = require("./_lib/http");
 const audit = require("../enterprise/audit");
+const { publishRealtimeEvent } = require("../enterprise/realtime-bus");
 
 const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
 const BACKUP_RETENTION = 576;
@@ -169,6 +170,11 @@ async function runBootstrap(body) {
       [mutationId, String(body.clientId || ""), "", "Bootstrap", "", "boot", JSON.stringify(["all"]), 1]
     );
 
+    await publishRealtimeEvent(client, {
+      type: "state:changed", revision: nextRevision, version: nextVersion, updatedAt: now.toISOString(),
+      mutationId, scopes: ["all"], actorName: "Bootstrap", view: "boot", operationCount: 1,
+    });
+
     return {
       ok: true, committed: true, bootstrapped: true, mutationId, operationCount: 1,
       updatedAt: now.toISOString(), version: nextVersion, revision: nextRevision,
@@ -254,6 +260,20 @@ async function runSyncPatch(body) {
       baseRevision: Number(body.baseRevision || stored.revision || 0),
       revision: nextRevision,
       operations: Array.isArray(body.operations) ? body.operations : [],
+    }, { client });
+
+    await publishRealtimeEvent(client, {
+      type: "state:changed",
+      revision: nextRevision,
+      version: nextVersion,
+      updatedAt: now.toISOString(),
+      mutationId,
+      scopes: engine.normalizeSyncScopes(body.scopes),
+      actorId: String(body.actorId || ""),
+      actorName: String(body.actorName || ""),
+      actorUsername: String(body.actorUsername || "").trim().toLowerCase(),
+      view: String(body.view || ""),
+      operationCount: Array.isArray(body.operations) ? body.operations.length : 0,
     });
 
     return {

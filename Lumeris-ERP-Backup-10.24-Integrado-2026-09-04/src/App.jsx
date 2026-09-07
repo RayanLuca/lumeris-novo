@@ -22,7 +22,7 @@ export default function App() {
         headers.set('Authorization', `Bearer ${token}`);
         return nativeFetch(input, { ...init, headers });
       };
-      socket=io({autoConnect:false,path:'/realtime',transports:['websocket','polling'],auth:{token:sessionStorage.getItem('lumeris-access-token')||''}});
+      for(const src of LEGACY_SCRIPTS) await loadScript(src); socket=io({path:'/realtime',transports:['websocket','polling'],auth:{token:sessionStorage.getItem('lumeris-access-token')||''}});
       socket.on('connect',()=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:true,socketId:socket.id}})));
       socket.on('disconnect',(reason)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false,reason}})));
       socket.on('connect_error',(error)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false,error:error?.message||'connection_error'}})));
@@ -44,8 +44,6 @@ export default function App() {
         release: (resourceType, resourceId) => emitAck('lock:release', { resourceType, resourceId }),
         presence: (actor = {}) => emitAck('presence:update', actor),
       };
-      for(const src of LEGACY_SCRIPTS) await loadScript(src);
-      if (sessionStorage.getItem('lumeris-access-token')) socket.connect();
     } catch(e){ console.error(e); setError(e.message||'Falha ao iniciar a aplicação.'); }})();
     return()=>{ delete window.LumerisCollaboration; socket?.disconnect(); }; },[]);
   if(error) return <div className="react-bootstrap-error"><h1>Lumeris ERP</h1><p>{error}</p></div>;

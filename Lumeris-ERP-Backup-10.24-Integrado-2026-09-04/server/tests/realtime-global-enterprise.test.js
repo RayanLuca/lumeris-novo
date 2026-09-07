@@ -12,13 +12,8 @@ test("realtime global possui broadcast, heartbeat, reconexao e retomada de aba",
   assert.match(server, /io\.emit\("state:changed"/);
   assert.match(server, /io\.emit\("state:heartbeat"/);
   assert.match(server, /REALTIME_HEARTBEAT_MS/);
-  assert.match(server, /publishRealtimeNotification/);
-  assert.match(server, /listen lumeris_realtime/);
-  assert.match(server, /Cache-Control.*no-store/);
   assert.match(app, /socket\.on\('state:heartbeat'/);
   assert.match(app, /socket\.on\('realtime:ready'/);
-  assert.match(app, /io\(\{autoConnect:false/);
-  assert.match(app, /if \(sessionStorage\.getItem\('lumeris-access-token'\)\) socket\.connect\(\)/);
   assert.match(legacy, /realtimeRefreshQueued/);
   assert.match(legacy, /lumeris:realtime-ready/);
   assert.match(legacy, /visibilitychange/);

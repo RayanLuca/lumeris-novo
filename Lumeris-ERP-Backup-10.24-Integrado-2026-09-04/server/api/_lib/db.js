@@ -246,6 +246,23 @@ async function ensureSchema() {
         data jsonb
       );
 
+      create table if not exists realtime_events (
+        id bigserial primary key,
+        created_at timestamptz not null default now(),
+        revision bigint not null default 0,
+        event_type text not null default 'state:changed',
+        mutation_id text,
+        scopes jsonb,
+        actor_id text,
+        actor_name text,
+        actor_username text,
+        view text,
+        operation_count integer not null default 0,
+        payload jsonb not null default '{}'::jsonb
+      );
+      create index if not exists realtime_events_revision_idx on realtime_events (revision);
+      create index if not exists realtime_events_created_at_idx on realtime_events (created_at desc);
+
       create table if not exists audit_events (
         event_id text primary key,
         created_at timestamptz not null default now(),
@@ -308,14 +325,7 @@ async function query(text, params) {
     await localQueue;
     return localQuery(loadLocalStore(), text, params);
   }
-
   return getPool().query(text, params);
-}
-
-async function publishRealtimeNotification(event, detail, sourceId = "") {
-  if (STORAGE_MODE !== "postgres") return;
-  const payload = JSON.stringify({ event: String(event || ""), detail: clone(detail || {}), sourceId: String(sourceId || "") });
-  await getPool().query("select pg_notify('lumeris_realtime', $1)", [payload]);
 }
 
 async function listStateBackups(limit = 50) {
@@ -371,6 +381,6 @@ async function restoreStateBackup(id) {
 }
 
 module.exports = {
-  resolveConnectionString, getPool, ensureSchema, withTransaction, query, publishRealtimeNotification, getStorageMode, LOCAL_FILE,
+  resolveConnectionString, getPool, ensureSchema, withTransaction, query, getStorageMode, LOCAL_FILE,
   listStateBackups, createStateBackupNow, restoreStateBackup,
 };

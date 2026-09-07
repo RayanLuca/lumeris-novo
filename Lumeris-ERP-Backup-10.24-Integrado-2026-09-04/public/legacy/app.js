@@ -31,7 +31,7 @@ const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 10 exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 10;
+const SYNC_PROTOCOL_VERSION = 11;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -171,7 +171,7 @@ const SECTOR_ALLOWED_VIEWS = {
 };
 
 const SAVE_SCOPE_FIELDS = {
- crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
+ crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "sellers", "interactions", "tasks"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
@@ -1051,7 +1051,7 @@ async function flushRealtimeRefresh() {
  window.clearTimeout(realtimeRefreshTimer);
  realtimeRefreshTimer = null;
  if (!realtimeRefreshQueued) return;
- if (remoteInitInFlight || syncInFlight) {
+ if (remoteInitInFlight || syncInFlight || syncConflictBlocked) {
   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 120);
   return;
  }
@@ -1090,7 +1090,7 @@ window.addEventListener("lumeris:realtime-ready", (event) => {
 // tela antiga sem perceber.
 let realtimeResumeTimer = null;
 function refreshRealtimeAfterResume() {
- if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
  window.clearTimeout(realtimeResumeTimer);
  realtimeResumeTimer = window.setTimeout(() => initRemoteSync({ background: true, realtimeResume: true }).catch(() => {}), 80);
 }
@@ -1100,35 +1100,31 @@ window.addEventListener("online", refreshRealtimeAfterResume);
 
 function startRealtimeFallback() {
  if (realtimeFallbackTimer) return;
- // Watchdog permanente de convergência. O Socket.IO continua sendo instantâneo,
- // mas a cada 3 s o navegador compara a revisão do servidor. Se um evento WebSocket
- // for perdido por proxy, suspensão de aba ou oscilação de rede, o usuário ainda
- // recebe a atualização automaticamente, sem F5. A API devolve notModified quando
- // não houve mudança, evitando baixar o estado completo sem necessidade.
+ // Fallback somente quando o WebSocket cai. Evita que uma oscilacao de rede deixe
+ // um usuario com dados antigos, sem transformar o sistema em polling continuo.
  realtimeFallbackTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
-  initRemoteSync({ background: true, realtimeWatchdog: true }).catch(() => {});
- }, 3000);
+  initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
+ }, 5000);
 }
 
 function stopRealtimeFallback() {
- // Mantido por compatibilidade, mas o watchdog não é desligado enquanto houver sessão.
+ if (!realtimeFallbackTimer) return;
+ window.clearInterval(realtimeFallbackTimer);
+ realtimeFallbackTimer = null;
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
- startRealtimeFallback();
  if (event?.detail?.connected) {
+  stopRealtimeFallback();
   if (!syncInFlight) setSyncStatus("Tempo real conectado", "ok");
-  // Ao reconectar, confira imediatamente se alguma revisão foi perdida durante a queda.
+  // Ao reconectar, confira imediatamente se alguma revisao foi perdida durante a queda.
   initRemoteSync({ background: true, realtimeReconnect: true }).catch(() => {});
  } else {
+  startRealtimeFallback();
   if (!syncInFlight) setSyncStatus("Reconectando tempo real...", "syncing");
  }
 });
-
-// Inicia o watchdog mesmo se o evento de status do socket ocorrer antes do legacy app
-// terminar de registrar os listeners. Sem token ele apenas aguarda o login.
-startRealtimeFallback();
 
 async function boot() {
  try {
@@ -1776,17 +1772,6 @@ function loadState() {
    activeSyncConflict = null;
    syncConflictBlocked = false;
    pendingSyncScopes.add("crm");
-   localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
-   activeSyncBatch = null;
-  }
-  // Conflitos antigos de estoque podem ficar persistidos no navegador depois
-  // que a base remota já foi corrigida (especialmente cópias inativas da carga
-  // inicial). Reabra a fila para que a rotina de reconciliação busque a versão
-  // atual e descarte somente a cópia conflitante, sem bloquear os demais módulos.
-  if (activeSyncConflict && String(activeSyncConflict.detail || "").includes("stockItems")) {
-   activeSyncConflict = null;
-   syncConflictBlocked = false;
-   pendingSyncScopes.add("estoque");
    localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
    activeSyncBatch = null;
   }
