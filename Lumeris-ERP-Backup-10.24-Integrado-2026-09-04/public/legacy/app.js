@@ -1775,6 +1775,17 @@ function loadState() {
    localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
    activeSyncBatch = null;
   }
+  // Conflitos antigos de estoque podem ficar persistidos no navegador depois
+  // que a base remota já foi corrigida (especialmente cópias inativas da carga
+  // inicial). Reabra a fila para que a rotina de reconciliação busque a versão
+  // atual e descarte somente a cópia conflitante, sem bloquear os demais módulos.
+  if (activeSyncConflict && String(activeSyncConflict.detail || "").includes("stockItems")) {
+   activeSyncConflict = null;
+   syncConflictBlocked = false;
+   pendingSyncScopes.add("estoque");
+   localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+   activeSyncBatch = null;
+  }
   return normalized;
  }
 

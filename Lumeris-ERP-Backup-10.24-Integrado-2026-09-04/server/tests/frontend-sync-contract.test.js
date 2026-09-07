@@ -21,3 +21,8 @@ test("pushToSheets does not block before contacting the backend", () => {
   assert.doesNotMatch(fn, /remoteProtocolVersion\s*<\s*SYNC_PROTOCOL_VERSION[\s\S]{0,240}backend_update_required/);
   assert.match(fn, /await pushAtomicPatch\(scopes, localState\)/);
 });
+
+test("frontend recovers persisted stock conflicts on the next load", () => {
+  assert.match(source, /activeSyncConflict && String\(activeSyncConflict\.detail \|\| ""\)\.includes\("stockItems"\)/);
+  assert.match(source, /pendingSyncScopes\.add\("estoque"\)/);
+});
