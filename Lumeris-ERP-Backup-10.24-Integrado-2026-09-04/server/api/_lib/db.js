@@ -312,9 +312,9 @@ async function query(text, params) {
   return getPool().query(text, params);
 }
 
-async function publishRealtimeNotification(event, detail) {
+async function publishRealtimeNotification(event, detail, sourceId = "") {
   if (STORAGE_MODE !== "postgres") return;
-  const payload = JSON.stringify({ event: String(event || ""), detail: clone(detail || {}) });
+  const payload = JSON.stringify({ event: String(event || ""), detail: clone(detail || {}), sourceId: String(sourceId || "") });
   await getPool().query("select pg_notify('lumeris_realtime', $1)", [payload]);
 }
 

@@ -1100,31 +1100,35 @@ window.addEventListener("online", refreshRealtimeAfterResume);
 
 function startRealtimeFallback() {
  if (realtimeFallbackTimer) return;
- // Fallback somente quando o WebSocket cai. Evita que uma oscilacao de rede deixe
- // um usuario com dados antigos, sem transformar o sistema em polling continuo.
+ // Watchdog permanente de convergência. O Socket.IO continua sendo instantâneo,
+ // mas a cada 3 s o navegador compara a revisão do servidor. Se um evento WebSocket
+ // for perdido por proxy, suspensão de aba ou oscilação de rede, o usuário ainda
+ // recebe a atualização automaticamente, sem F5. A API devolve notModified quando
+ // não houve mudança, evitando baixar o estado completo sem necessidade.
  realtimeFallbackTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
-  initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
- }, 5000);
+  initRemoteSync({ background: true, realtimeWatchdog: true }).catch(() => {});
+ }, 3000);
 }
 
 function stopRealtimeFallback() {
- if (!realtimeFallbackTimer) return;
- window.clearInterval(realtimeFallbackTimer);
- realtimeFallbackTimer = null;
+ // Mantido por compatibilidade, mas o watchdog não é desligado enquanto houver sessão.
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
+ startRealtimeFallback();
  if (event?.detail?.connected) {
-  stopRealtimeFallback();
   if (!syncInFlight) setSyncStatus("Tempo real conectado", "ok");
-  // Ao reconectar, confira imediatamente se alguma revisao foi perdida durante a queda.
+  // Ao reconectar, confira imediatamente se alguma revisão foi perdida durante a queda.
   initRemoteSync({ background: true, realtimeReconnect: true }).catch(() => {});
  } else {
-  startRealtimeFallback();
   if (!syncInFlight) setSyncStatus("Reconectando tempo real...", "syncing");
  }
 });
+
+// Inicia o watchdog mesmo se o evento de status do socket ocorrer antes do legacy app
+// terminar de registrar os listeners. Sem token ele apenas aguarda o login.
+startRealtimeFallback();
 
 async function boot() {
  try {

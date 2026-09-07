@@ -28,6 +28,68 @@ const io = new Server(server, {
   transports: ["websocket", "polling"],
 });
 
+// Identificador desta instância para evitar eco duplicado quando o mesmo evento
+// é publicado via PostgreSQL LISTEN/NOTIFY. O cliente local recebe imediatamente
+// pelo Socket.IO; outras instâncias recebem pelo PostgreSQL.
+const REALTIME_INSTANCE_ID = `${process.pid}-${Math.random().toString(36).slice(2)}`;
+let postgresRealtimeClient = null;
+let postgresRealtimeRetryTimer = null;
+
+function broadcastRealtime(event, detail) {
+  // Caminho principal: entrega imediata a TODOS os sockets desta instância.
+  io.emit(event, detail);
+
+  // Caminho distribuído: se no futuro houver mais de uma instância Render,
+  // o PostgreSQL retransmite o evento para as demais instâncias.
+  if (getStorageMode() === "postgres") {
+    publishRealtimeNotification(event, detail, REALTIME_INSTANCE_ID).catch((error) => {
+      console.warn("Falha ao publicar evento realtime no PostgreSQL:", error.message);
+    });
+  }
+}
+
+function schedulePostgresRealtimeBridgeRetry() {
+  if (postgresRealtimeRetryTimer || getStorageMode() !== "postgres") return;
+  postgresRealtimeRetryTimer = setTimeout(() => {
+    postgresRealtimeRetryTimer = null;
+    startPostgresRealtimeBridge();
+  }, 3000);
+  postgresRealtimeRetryTimer.unref?.();
+}
+
+async function startPostgresRealtimeBridge() {
+  if (getStorageMode() !== "postgres" || postgresRealtimeClient) return;
+  try {
+    const client = await getPool().connect();
+    postgresRealtimeClient = client;
+    client.on("notification", (message) => {
+      try {
+        const payload = JSON.parse(message.payload || "{}");
+        if (!payload.event || !payload.detail) return;
+        // O evento já foi emitido localmente por broadcastRealtime.
+        if (payload.sourceId && payload.sourceId === REALTIME_INSTANCE_ID) return;
+        io.emit(payload.event, payload.detail);
+      } catch (error) {
+        console.warn("Notificação realtime inválida:", error.message);
+      }
+    });
+    const reconnect = (error) => {
+      console.warn("Bridge realtime PostgreSQL desconectado:", error?.message || "conexão encerrada");
+      try { client.release(true); } catch (_) {}
+      if (postgresRealtimeClient === client) postgresRealtimeClient = null;
+      schedulePostgresRealtimeBridgeRetry();
+    };
+    client.on("error", reconnect);
+    client.on("end", reconnect);
+    await client.query("listen lumeris_realtime");
+    console.log("Bridge realtime PostgreSQL ativo.");
+  } catch (error) {
+    console.error("Não foi possível iniciar o bridge realtime PostgreSQL:", error.message);
+    postgresRealtimeClient = null;
+    schedulePostgresRealtimeBridgeRetry();
+  }
+}
+
 const collaboration = createCollaborationManager(io);
 io.use((socket, next) => {
   const identity = auth.verifyToken(socket.handshake.auth?.token || "");
@@ -207,42 +269,6 @@ app.use((error, _req, res, _next) => {
   console.error(error);
   if (!res.headersSent) res.status(500).json({ ok: false, error: error.message || "internal_error" });
 });
-
-
-function broadcastRealtime(event, detail) {
-  if (getStorageMode() === "postgres") {
-    publishRealtimeNotification(event, detail).catch((error) => {
-      console.warn("Falha ao publicar evento realtime no PostgreSQL:", error.message);
-      io.emit(event, detail);
-    });
-    return;
-  }
-  io.emit(event, detail);
-}
-
-function startPostgresRealtimeBridge() {
-  if (getStorageMode() !== "postgres") return;
-  getPool().connect()
-    .then((client) => {
-      client.on("notification", (message) => {
-        try {
-          const payload = JSON.parse(message.payload || "{}");
-          if (payload.event && payload.detail) io.emit(payload.event, payload.detail);
-        } catch (error) {
-          console.warn("Notificação realtime inválida:", error.message);
-        }
-      });
-      client.on("error", (error) => {
-        console.error("Bridge realtime PostgreSQL desconectado:", error.message);
-      });
-      return client.query("listen lumeris_realtime").then(() => {
-        console.log("Bridge realtime PostgreSQL ativo.");
-      });
-    })
-    .catch((error) => {
-      console.error("Não foi possível iniciar o bridge realtime PostgreSQL:", error.message);
-    });
-}
 
 if (require.main === module) {
   if (process.env.NODE_ENV === "production" && (!process.env.DATABASE_URL && !process.env.POSTGRES_URL)) {
