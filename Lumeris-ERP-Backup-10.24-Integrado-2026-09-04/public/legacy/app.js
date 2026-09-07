@@ -171,7 +171,7 @@ const SECTOR_ALLOWED_VIEWS = {
 };
 
 const SAVE_SCOPE_FIELDS = {
- crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "sellers", "interactions", "tasks"],
+ crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
@@ -1051,7 +1051,7 @@ async function flushRealtimeRefresh() {
  window.clearTimeout(realtimeRefreshTimer);
  realtimeRefreshTimer = null;
  if (!realtimeRefreshQueued) return;
- if (remoteInitInFlight || syncInFlight || syncConflictBlocked) {
+ if (remoteInitInFlight || syncInFlight) {
   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 120);
   return;
  }
@@ -1090,7 +1090,7 @@ window.addEventListener("lumeris:realtime-ready", (event) => {
 // tela antiga sem perceber.
 let realtimeResumeTimer = null;
 function refreshRealtimeAfterResume() {
- if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
  window.clearTimeout(realtimeResumeTimer);
  realtimeResumeTimer = window.setTimeout(() => initRemoteSync({ background: true, realtimeResume: true }).catch(() => {}), 80);
 }

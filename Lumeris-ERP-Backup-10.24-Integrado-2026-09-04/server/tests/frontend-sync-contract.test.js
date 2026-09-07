@@ -26,3 +26,7 @@ test("frontend recovers persisted stock conflicts on the next load", () => {
   assert.match(source, /activeSyncConflict && String\(activeSyncConflict\.detail \|\| ""\)\.includes\("stockItems"\)/);
   assert.match(source, /pendingSyncScopes\.add\("estoque"\)/);
 });
+
+test("frontend includes sales targets in CRM synchronization", () => {
+  assert.match(source, /crm:\s*\[[^\]]*"salesTargets"/);
+});

@@ -308,7 +308,14 @@ async function query(text, params) {
     await localQueue;
     return localQuery(loadLocalStore(), text, params);
   }
+
   return getPool().query(text, params);
+}
+
+async function publishRealtimeNotification(event, detail) {
+  if (STORAGE_MODE !== "postgres") return;
+  const payload = JSON.stringify({ event: String(event || ""), detail: clone(detail || {}) });
+  await getPool().query("select pg_notify('lumeris_realtime', $1)", [payload]);
 }
 
 async function listStateBackups(limit = 50) {
@@ -364,6 +371,6 @@ async function restoreStateBackup(id) {
 }
 
 module.exports = {
-  resolveConnectionString, getPool, ensureSchema, withTransaction, query, getStorageMode, LOCAL_FILE,
+  resolveConnectionString, getPool, ensureSchema, withTransaction, query, publishRealtimeNotification, getStorageMode, LOCAL_FILE,
   listStateBackups, createStateBackupNow, restoreStateBackup,
 };

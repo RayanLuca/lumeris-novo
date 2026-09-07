@@ -7,7 +7,7 @@ const cors = require("cors");
 const { Server } = require("socket.io");
 
 loadEnv();
-const { getStorageMode, ensureSchema, query, LOCAL_FILE } = require("./api/_lib/db");
+const { getStorageMode, ensureSchema, query, getPool, publishRealtimeNotification, LOCAL_FILE } = require("./api/_lib/db");
 const { createCollaborationManager } = require("./enterprise/collaboration");
 const auth = require("./enterprise/auth");
 
@@ -106,19 +106,21 @@ app.all("/api/sync", async (req, res, next) => {
         if (payload.ok && payload.committed && payload.revision) {
           const requestBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (_) { return {}; } })() : (req.body || {});
           const changedScopes = Array.isArray(requestBody.scopes) ? requestBody.scopes : [requestBody.scopes].filter(Boolean);
-          io.emit("state:changed", {
+          const stateChanged = {
             revision: Number(payload.revision),
             version: payload.version || "",
             updatedAt: payload.updatedAt || new Date().toISOString(),
             mutationId: payload.mutationId || "",
             scopes: changedScopes,
-          });
-          io.emit("activity:event", {
+          };
+          const activity = {
             mutationId: payload.mutationId || "", revision: Number(payload.revision),
             actorId: req.auth?.sub || "", actorName: req.auth?.name || req.auth?.username || "Usuário",
             view: requestBody.view || "", scopes: requestBody.scopes || [], operationCount: Number(payload.operationCount || 0),
             updatedAt: payload.updatedAt || new Date().toISOString(),
-          });
+          };
+          broadcastRealtime("state:changed", stateChanged);
+          broadcastRealtime("activity:event", activity);
         }
       } catch (_) {}
     }
@@ -205,6 +207,7 @@ if (require.main === module) {
   }
   ensureSchema()
     .then(() => {
+      startPostgresRealtimeBridge();
       server.listen(PORT, "0.0.0.0", () => {
         console.log(`Lumeris ERP API + realtime em http://localhost:${PORT}`);
         console.log(`Armazenamento ativo: ${getStorageMode()}`);
@@ -212,6 +215,35 @@ if (require.main === module) {
         console.log(`Frontend dev esperado em ${WEB_ORIGIN}`);
         if (process.env.NODE_ENV === "production" && getStorageMode() !== "postgres") {
           console.warn("ATENCAO: producao esta usando JSON local. Configure DATABASE_URL para uso comercial.");
+        }
+
+        function broadcastRealtime(event, detail) {
+          if (getStorageMode() === "postgres") {
+            publishRealtimeNotification(event, detail).catch((error) => {
+              console.warn("Falha ao publicar evento realtime no PostgreSQL:", error.message);
+              io.emit(event, detail);
+            });
+            return;
+          }
+          io.emit(event, detail);
+        }
+
+        function startPostgresRealtimeBridge() {
+          if (getStorageMode() !== "postgres") return;
+          const listener = getPool().connect();
+          listener.then((client) => {
+            client.on("notification", (message) => {
+              try {
+                const payload = JSON.parse(message.payload || "{}");
+                if (payload.event && payload.detail) io.emit(payload.event, payload.detail);
+              } catch (error) {
+                console.warn("Notificação realtime inválida:", error.message);
+              }
+            });
+            return client.query("listen lumeris_realtime");
+          }).catch((error) => {
+            console.error("Não foi possível iniciar o bridge realtime PostgreSQL:", error.message);
+          });
         }
         if (process.env.NODE_ENV === "production" && !process.env.ADMIN_TOKEN) {
           console.warn("ATENCAO: configure ADMIN_TOKEN para proteger rotas administrativas.");
