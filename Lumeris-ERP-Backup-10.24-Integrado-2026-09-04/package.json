@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-enterprise-integrado",
-  "version": "9.0.0",
+  "version": "11.0.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -16,7 +16,8 @@
     "export-data": "node scripts/export-data.js",
     "backup-data": "node scripts/backup-data.js",
     "import-data": "node scripts/import-to-postgres.js",
-    "import-backup-10.21": "node scripts/import-backup-10.21.js"
+    "import-backup-10.21": "node scripts/import-backup-10.21.js",
+    "preflight": "node scripts/preflight-production.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -26,7 +26,7 @@ export default function Sidebar() {
             {"Gestão operacional"}
           </small>
           <small className={"brand-version"}>
-            {"Enterprise Realtime v8.0"}
+            {"Enterprise Stable v11.0"}
           </small>
         </div>
       </div>

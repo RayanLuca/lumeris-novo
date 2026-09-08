@@ -11,6 +11,7 @@ const { getStorageMode, ensureSchema, query, LOCAL_FILE } = require("./api/_lib/
 const { createCollaborationManager } = require("./enterprise/collaboration");
 const auth = require("./enterprise/auth");
 const { startRealtimeBus } = require("./enterprise/realtime-bus");
+const syncEngine = require("./api/_lib/syncEngine");
 
 const app = express();
 const server = http.createServer(app);
@@ -45,12 +46,12 @@ io.on("connection", (socket) => {
     .then((result) => {
       const row = result.rows[0] || {};
       socket.emit("realtime:ready", {
-        ok: true, enterprise: true, protocolVersion: 14,
+        ok: true, enterprise: true, protocolVersion: syncEngine.SYNC_PROTOCOL_VERSION,
         revision: Number(row.revision || 0), version: String(row.version || ""),
         updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
       });
     })
-    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 14 }));
+    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: syncEngine.SYNC_PROTOCOL_VERSION }));
 });
 
 // Heartbeat de revisao: Socket.IO continua sendo o caminho instantaneo, mas este
@@ -83,7 +84,7 @@ function healthPayload() {
     service: "lumeris-erp-react-realtime",
     realtime: true,
     storage: getStorageMode(),
-    protocolVersion: 14,
+    protocolVersion: syncEngine.SYNC_PROTOCOL_VERSION,
     enterprise: true,
     onlineClients: collaboration.presencePayload().online,
     realtimeBus: realtimeBus.state(),

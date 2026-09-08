@@ -29,15 +29,17 @@ const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
-// Versao 10 exige recibo remoto e identidade unica de clientes antes de a
+// Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
+// Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 14;
+const SYNC_PROTOCOL_VERSION = 16;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
 const SYNC_BASE_METADATA_STORAGE_KEY = "financeiro-lumeris-sync-base-metadata-v1";
 const SYNC_BATCH_STORAGE_KEY = "financeiro-lumeris-sync-batch-v1";
-const LOCAL_CACHE_MODE_KEY = "financeiro-lumeris-server-authoritative-v8";
+const LOCAL_CACHE_MODE_KEY = "financeiro-lumeris-server-authoritative-v11";
+const SYNC_RUNTIME_VERSION_KEY = "financeiro-lumeris-sync-runtime-version";
 const EMBEDDED_SYNC_STATE_KEY = "__lumerisSyncState";
 const FORCE_MAINTENANCE_MODE = false;
 const FORCE_MAINTENANCE_MESSAGE = "Sistema em manutencao para ajustes. Por favor, aguarde a liberacao.";
@@ -351,6 +353,36 @@ const todayIso = toIso(today);
 const currentMonthStart = toIso(startOfMonth(today));
 const currentMonthEnd = toIso(endOfMonth(today));
 
+
+function prepareSyncRuntimeForCurrentProtocol() {
+ try {
+  const previous = Number(localStorage.getItem(SYNC_RUNTIME_VERSION_KEY) || 0);
+  if (previous !== SYNC_PROTOCOL_VERSION) {
+   // Lotes/conflitos de builds antigos podem referenciar checksums que ja nao
+   // existem. Nao os reutilize em uma versao de protocolo diferente.
+   localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+   localStorage.removeItem(SYNC_OUTBOX_STORAGE_KEY);
+   localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
+   localStorage.removeItem(SYNC_BASE_METADATA_STORAGE_KEY);
+   activeSyncBatch = null;
+   activeSyncConflict = null;
+   syncConflictBlocked = false;
+   pendingSyncScopes.clear();
+   try {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (cached && typeof cached === "object") {
+     cached[EMBEDDED_SYNC_STATE_KEY] = { pendingScopes: [], conflict: null };
+     localStorage.setItem(STORAGE_KEY, JSON.stringify(cached));
+    }
+   } catch (_) {}
+  }
+  localStorage.setItem(SYNC_RUNTIME_VERSION_KEY, String(SYNC_PROTOCOL_VERSION));
+ } catch (error) {
+  console.warn("Nao foi possivel atualizar metadados locais do protocolo", error);
+ }
+}
+
+prepareSyncRuntimeForCurrentProtocol();
 const state = loadState();
 // Base imutavel da sessao. Se o usuario editar antes do primeiro carregamento
 // remoto terminar, calculamos somente o que ele mudou nesta sessao.
@@ -1058,7 +1090,7 @@ async function flushRealtimeRefresh() {
  window.clearTimeout(realtimeRefreshTimer);
  realtimeRefreshTimer = null;
  if (!realtimeRefreshQueued) return;
- if (remoteInitInFlight || syncInFlight || syncConflictBlocked) {
+ if (remoteInitInFlight || syncInFlight) {
   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 120);
   return;
  }
@@ -1097,7 +1129,7 @@ window.addEventListener("lumeris:realtime-ready", (event) => {
 // tela antiga sem perceber.
 let realtimeResumeTimer = null;
 function refreshRealtimeAfterResume() {
- if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
  window.clearTimeout(realtimeResumeTimer);
  realtimeResumeTimer = window.setTimeout(() => initRemoteSync({ background: true, realtimeResume: true }).catch(() => {}), 80);
 }
@@ -1110,7 +1142,7 @@ function startRealtimeFallback() {
  // Fallback somente quando o WebSocket cai. Evita que uma oscilacao de rede deixe
  // um usuario com dados antigos, sem transformar o sistema em polling continuo.
  realtimeFallbackTimer = window.setInterval(() => {
-  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight || syncConflictBlocked) return;
+  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
  }, 5000);
 }
@@ -1119,6 +1151,17 @@ function stopRealtimeFallback() {
  if (!realtimeFallbackTimer) return;
  window.clearInterval(realtimeFallbackTimer);
  realtimeFallbackTimer = null;
+}
+
+let realtimeConsistencyTimer = null;
+function startRealtimeConsistencyHeartbeat() {
+ if (realtimeConsistencyTimer) return;
+ realtimeConsistencyTimer = window.setInterval(() => {
+  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+  // Mesmo com Socket.IO conectado, valide a revisao periodicamente. Isso cobre
+  // proxy, suspensao de aba e perda isolada de evento sem depender de F5.
+  initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
+ }, 4000);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -1160,6 +1203,7 @@ async function boot() {
    return;
   }
   restoreSessionOrShowLogin();
+  startRealtimeConsistencyHeartbeat();
   initRemoteSync()
    .then(async () => {
     ensureIluminarStockLoaded();
@@ -1759,13 +1803,14 @@ function loadState() {
   (embeddedSync?.pendingScopes || []).forEach((scope) => {
    if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
   });
-  if (embeddedSync?.conflict && typeof embeddedSync.conflict === "object") {
-   activeSyncConflict = {
-    scopes: (embeddedSync.conflict.scopes || []).filter((scope) => scope === "all" || SAVE_SCOPE_FIELDS[scope]),
-    detail: String(embeddedSync.conflict.detail || "um registro"),
-    createdAt: String(embeddedSync.conflict.createdAt || ""),
-   };
-   syncConflictBlocked = true;
+  // v10: conflitos de uma sessao/build anterior nunca podem bloquear o ERP inteiro.
+  // O PostgreSQL e a fonte da verdade; conflitos atuais sao reconciliados por registro
+  // na propria tentativa de sincronizacao.
+  if (embeddedSync?.conflict) {
+   activeSyncConflict = null;
+   syncConflictBlocked = false;
+   try { localStorage.removeItem(SYNC_BATCH_STORAGE_KEY); } catch (_) {}
+   activeSyncBatch = null;
   }
   const normalized = normalizeState(parsed);
   if (activeSyncConflict && isRecoverableFinanceImportPeopleConflict(activeSyncConflict.detail)) {
@@ -2984,7 +3029,26 @@ function scheduleRemoteInitializationRetry() {
 function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  const controller = new AbortController();
  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
- return fetch(url, { ...options, signal: controller.signal }).finally(() => window.clearTimeout(timeout));
+ const requestUrl = new URL(url, window.location.origin);
+ const headers = new Headers(options.headers || {});
+ // Todas as rotas /api (exceto login) sao protegidas pelo backend. Versoes
+ // anteriores faziam o login corretamente, mas o motor legado de sync usava
+ // fetch() sem Bearer token, o que podia transformar gravacoes em 401 silencioso.
+ if (requestUrl.origin === window.location.origin && requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/api/auth/login") {
+  const token = sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+ }
+ return fetch(requestUrl.toString(), { ...options, headers, signal: controller.signal })
+  .then((response) => {
+   if (response.status === 401 && requestUrl.pathname !== "/api/auth/login") {
+    sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    clearSession();
+    setSyncStatus("Sessao expirada. Entre novamente para continuar.", "error");
+    window.setTimeout(showLogin, 0);
+   }
+   return response;
+  })
+  .finally(() => window.clearTimeout(timeout));
 }
 
 function normalizeMaintenanceState(value) {
@@ -3333,32 +3397,47 @@ async function resolveInactiveDuplicateStockConflicts(conflicts, scopes) {
  return true;
 }
 
-async function rebaseAfterRecordConflict(scopes, detail) {
+async function reconcileRecordConflictsAutomatically(conflicts, scopes) {
  const previousBase = remoteSyncBaseState || loadStoredSyncBase() || {};
  const latest = await fetchRemoteState();
  const latestRemoteState = normalizeState(latest.data || {});
  const currentLocalState = normalizeState(cloneStateValue(state));
  const rebaseScopes = normalizePersistScopes([...scopes, ...Array.from(pendingSyncScopes)]);
  const localOperations = buildSyncOperations(previousBase, currentLocalState, rebaseScopes);
- const rebasedLocalState = normalizeState(
-  rebaseSyncOperationsLocally(latestRemoteState, localOperations)
- );
+ const conflictList = Array.isArray(conflicts) ? conflicts.filter(Boolean) : [];
+ const conflictKeys = new Set(conflictList.map((conflict) => `${String(conflict.field || "")}:${String(conflict.id || "*")}`));
+
+ // Somente o registro efetivamente em conflito volta para a versao confirmada no
+ // servidor. Alteracoes locais em qualquer outro registro continuam na fila e sao
+ // reenviadas automaticamente. Um conflito de estoque jamais bloqueia CRM,
+ // projetos, financeiro ou qualquer outra tela.
+ const operationsToKeep = localOperations.filter((operation) => {
+  const exactKey = `${String(operation.field || "")}:${String(operation.id || "*")}`;
+  const scalarKey = `${String(operation.field || "")}:*`;
+  return !conflictKeys.has(exactKey) && !conflictKeys.has(scalarKey);
+ });
+ const rebasedLocalState = normalizeState(rebaseSyncOperationsLocally(latestRemoteState, operationsToKeep));
 
  applyRemoteSyncMetadata(latest);
  remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
- activeSyncConflict = {
-  scopes: normalizePersistScopes(scopes),
-  detail: String(detail || "um registro"),
-  createdAt: new Date().toISOString(),
- };
- syncConflictBlocked = true;
- Object.assign(state, rebasedLocalState);
- if (!saveLocalState()) throw localSyncPersistenceError();
- renderAll();
  remoteSyncBaseState = latestRemoteState;
- if (!storeSyncBase(latestRemoteState)) throw localSyncPersistenceError();
- if (!clearSyncBatch()) throw localSyncPersistenceError();
- return true;
+ Object.assign(state, rebasedLocalState);
+ activeSyncConflict = null;
+ syncConflictBlocked = false;
+ clearSyncBatch();
+ saveLocalState();
+ storeSyncBase(latestRemoteState);
+ renderAll();
+ renderUsers();
+
+ // Mantem somente escopos que ainda possuem diferencas reais depois da conciliacao.
+ const remainingScopes = rebaseScopes.filter((scope) =>
+  buildSyncOperations(latestRemoteState, rebasedLocalState, [scope]).length > 0
+ );
+ pendingSyncScopes = new Set(remainingScopes);
+ saveSyncOutbox();
+ if (remainingScopes.length) scheduleRemoteSync(remainingScopes);
+ return { resolved: true, dropped: conflictList, remainingScopes };
 }
 
 async function bootstrapRemoteState(localState) {
@@ -3397,13 +3476,25 @@ async function fetchRemoteState(knownVersion, knownRevision) {
  return result;
 }
 
+let memorySyncClientId = "";
 function syncClientId() {
- let id = localStorage.getItem(SYNC_CLIENT_STORAGE_KEY);
- if (!id) {
-  id = crypto.randomUUID();
-  localStorage.setItem(SYNC_CLIENT_STORAGE_KEY, id);
+ if (memorySyncClientId) return memorySyncClientId;
+ try {
+  let id = localStorage.getItem(SYNC_CLIENT_STORAGE_KEY);
+  if (!id) {
+   id = crypto.randomUUID();
+   localStorage.setItem(SYNC_CLIENT_STORAGE_KEY, id);
+  }
+  memorySyncClientId = id;
+  return id;
+ } catch (error) {
+  // Navegadores em modo privado, quota cheia ou politicas corporativas podem
+  // bloquear localStorage. A identidade da aba continua valida em memoria e
+  // jamais deve impedir um COMMIT no PostgreSQL.
+  memorySyncClientId = crypto.randomUUID();
+  console.warn("Identidade persistente do navegador indisponivel; usando identidade da sessao", error);
+  return memorySyncClientId;
  }
- return id;
 }
 
 function saveSyncOutbox() {
@@ -3452,7 +3543,7 @@ function compactLocalBootstrapState(source) {
   proposalPricingConfig: cloneStateValue(input.proposalPricingConfig || DEFAULT_PROPOSAL_PRICING_CONFIG),
   [EMBEDDED_SYNC_STATE_KEY]: {
    pendingScopes: Array.from(pendingSyncScopes),
-   conflict: activeSyncConflict ? cloneStateValue(activeSyncConflict) : null,
+   conflict: null,
   },
  };
 }
@@ -3470,7 +3561,7 @@ function releaseLegacyHeavyStorage() {
   localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
   LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
   if (!hasPendingRecovery) localStorage.removeItem(STORAGE_KEY);
-  localStorage.setItem(LOCAL_CACHE_MODE_KEY, "server-authoritative-v8");
+  localStorage.setItem(LOCAL_CACHE_MODE_KEY, "server-authoritative-v11");
  } catch (error) {
   console.warn("Nao foi possivel limpar completamente o cache legado", error);
  }
@@ -3653,8 +3744,25 @@ async function pushToSheets(options = {}) {
    // pode ficar defasado mesmo quando o backend ja suporta o protocolo atual.
    // O POST sempre envia SYNC_PROTOCOL_VERSION e o servidor e a autoridade
    // final: se houver incompatibilidade real ele responde client_update_required.
+   const revisionBeforePush = Number(remoteRevision || 0);
    const result = await pushAtomicPatch(scopes, localState);
    const confirmedScopes = normalizePersistScopes(result.syncedScopes || scopes);
+   // Se a revisao pulou mais de uma unidade, outro usuario confirmou uma ou
+   // mais alteracoes entre nossa ultima base e este COMMIT. Aplicar apenas o
+   // nosso patch sobre a base antiga perderia essas mudancas na memoria desta
+   // aba. Nesse caso recarregue a fotografia autoritativa e reaplique somente
+   // edicoes locais feitas enquanto a requisicao estava em andamento.
+   if (Number(result.revision || 0) > revisionBeforePush + 1) {
+    const acknowledgement = {
+     mutationId: result.mutationId,
+     operationCount: result.operationCount,
+     committed: result.committed,
+     syncedScopes: result.syncedScopes,
+     localOperationsAfterBatch: result.localOperationsAfterBatch,
+    };
+    const latestAfterConcurrentCommit = await fetchRemoteState();
+    Object.assign(result, latestAfterConcurrentCommit, acknowledgement, { ok: true });
+   }
    applyRemoteSyncMetadata(result);
    let stateWasRebased = false;
    let hasUnsyncedChanges = Boolean(result.localOperationsAfterBatch?.length);
@@ -3762,17 +3870,18 @@ async function pushToSheets(options = {}) {
    } else {
      const target = error.conflicts?.[0];
      const detail = target ? `${target.field}${target.id ? ` (${target.id})` : ""}` : "um registro";
-     let conflictRebased = false;
      try {
-      conflictRebased = await rebaseAfterRecordConflict(scopes, detail);
+      await reconcileRecordConflictsAutomatically(error.conflicts, scopes);
+      setSyncStatus(`Conflito conciliado automaticamente: ${detail}. Servidor mantido neste registro.`, "ok");
+      toast("Outro usuário alterou o mesmo registro. A versão confirmada no servidor foi mantida e as demais alterações continuam sincronizando.");
      } catch (rebaseError) {
-      console.error("Falha ao atualizar a base depois do conflito", rebaseError);
+      console.error("Falha ao conciliar conflito automaticamente", rebaseError);
+      syncConflictBlocked = false;
+      activeSyncConflict = null;
+      clearSyncBatch();
+      setSyncStatus("Conflito detectado. Recarregando a versão confirmada do servidor...", "syncing");
+      queueRealtimeRefresh({ revision: Number(error.revision || 0) });
      }
-     syncConflictBlocked = true;
-     setSyncStatus(`Conflito no mesmo registro: ${detail}. Dados locais preservados.`, "error");
-     toast(conflictRebased
-      ? "Outro usuário alterou o mesmo registro. A versão atual foi carregada; revise e salve novamente."
-      : "Outro usuário alterou o mesmo registro. Seus dados continuam salvos neste computador.");
    }
     } else if (error.code === "local_batch_persist_failed") {
      syncConflictBlocked = true;
@@ -3795,8 +3904,8 @@ async function pushToSheets(options = {}) {
   if (options.rethrow) throw error;
  } finally {
   syncInFlight = false;
-  if (syncQueued && !syncConflictBlocked) scheduleRemoteSync(Array.from(pendingSyncScopes));
-  if (realtimeRefreshQueued && !syncConflictBlocked) {
+  if (syncQueued) scheduleRemoteSync(Array.from(pendingSyncScopes));
+  if (realtimeRefreshQueued) {
    window.clearTimeout(realtimeRefreshTimer);
    realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 80);
   }
