@@ -32,7 +32,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 19;
+const SYNC_PROTOCOL_VERSION = 20;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -3702,6 +3702,7 @@ async function pushToSheets(options = {}) {
  syncInFlight = true;
  syncQueued = false;
  syncTimer = null;
+ let syncAttemptFailed = false;
  const capturedRevision = localStateRevision;
  const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
@@ -3788,6 +3789,7 @@ async function pushToSheets(options = {}) {
   setSyncStatus(result.noChanges ? "Nenhuma alteração nova para enviar" : `Gravado no servidor · revisão ${result.revision}`, "ok");
   return result;
  } catch (error) {
+  syncAttemptFailed = true;
   console.error("Falha ao gravar no servidor:", error);
   scopes.forEach((scope) => pendingSyncScopes.add(scope));
   saveSyncOutbox();
@@ -3807,7 +3809,7 @@ async function pushToSheets(options = {}) {
   syncQueued = false;
   if (shouldRunAgain) {
    window.clearTimeout(syncTimer);
-   syncTimer = window.setTimeout(pushToSheets, 80);
+   syncTimer = window.setTimeout(pushToSheets, syncAttemptFailed ? 3000 : 80);
   } else if (realtimeRefreshQueued) {
    window.clearTimeout(realtimeRefreshTimer);
    realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 20);

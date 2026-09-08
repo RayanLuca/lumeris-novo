@@ -1,6 +1,6 @@
 "use strict";
 const repo = require("../repository");
-const SYNC_PROTOCOL_VERSION = 19;
+const SYNC_PROTOCOL_VERSION = 20;
 
 module.exports = async function syncHandler(req,res) {
   await repo.ensureRepositorySchema();
@@ -28,7 +28,7 @@ module.exports = async function syncHandler(req,res) {
   if (req.method !== "POST") return res.status(405).json({ok:false,error:"method_not_allowed"});
   const body = typeof req.body === "string" ? (()=>{try{return JSON.parse(req.body)}catch{return {}}})() : (req.body||{});
   const clientProtocolVersion = Number(body.protocolVersion || 0);
-  const supportsLegacyFrontend = clientProtocolVersion === 10;
+  const supportsLegacyFrontend = false;
   if (clientProtocolVersion !== SYNC_PROTOCOL_VERSION && !supportsLegacyFrontend) {
     return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:SYNC_PROTOCOL_VERSION});
   }

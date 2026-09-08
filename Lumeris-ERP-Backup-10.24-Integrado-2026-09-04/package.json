@@ -1,6 +1,6 @@
 {
-  "name": "lumeris-erp-enterprise-realtime-v15",
-  "version": "15.1.0",
+  "name": "lumeris-erp-authoritative-realtime",
+  "version": "16.0.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -9,8 +9,8 @@
     "dev:api": "node server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test server/tests/*.test.js",
-    "check": "node --check public/legacy/app.js && node --test server/tests/*.test.js",
+    "test": "node --test server/tests-v16/*.test.js",
+    "check": "node --check public/legacy/app.js && node --check server/repository.js && node --check server/api/sync.js && node --test server/tests-v16/*.test.js",
     "verify": "node scripts/verify-production.js",
     "migrate-data": "node scripts/migrate-data.js",
     "export-data": "node scripts/export-data.js",
