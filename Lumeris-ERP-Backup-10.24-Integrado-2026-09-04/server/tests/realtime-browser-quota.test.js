@@ -24,5 +24,5 @@ test("estado completo nao e duplicado no localStorage e quota nao bloqueia realt
   assert.match(app, /snapshotPendingOperations/);
   assert.match(app, /const inMemoryBase = remoteSyncBaseState/);
   assert.match(app, /server-authoritative-v11/);
-  assert.match(react, /13\.0\.0-clean-realtime/);
+  assert.match(react, /14\.0\.0-reliable-sync/);
 });

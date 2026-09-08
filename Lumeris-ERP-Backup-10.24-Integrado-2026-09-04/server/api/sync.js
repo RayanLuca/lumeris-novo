@@ -1,6 +1,6 @@
 "use strict";
 const repo = require("../repository");
-const SYNC_PROTOCOL_VERSION = 18;
+const SYNC_PROTOCOL_VERSION = 19;
 
 module.exports = async function syncHandler(req,res) {
   await repo.ensureRepositorySchema();
@@ -32,6 +32,11 @@ module.exports = async function syncHandler(req,res) {
   }
   if (body.action === "sync.bootstrap") {
     const result = await repo.bootstrapState(body.data || {}, body);
+    return res.json({ ...result, protocolVersion:SYNC_PROTOCOL_VERSION });
+  }
+  if (body.action === "sync.merge") {
+    if (!body.mutationId || !body.data || typeof body.data !== "object") return res.status(400).json({ok:false,error:"invalid_mutation"});
+    const result = await repo.applyScopedMerge(body);
     return res.json({ ...result, protocolVersion:SYNC_PROTOCOL_VERSION });
   }
   if (body.action !== "sync.patch") return res.status(400).json({ok:false,error:"unsupported_action"});

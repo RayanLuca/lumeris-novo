@@ -6,9 +6,9 @@ const { publishRealtimeEvent } = require("./enterprise/realtime-bus");
 const audit = require("./enterprise/audit");
 
 const ARRAY_FIELDS_WITH_IDS = new Set([
-  "sales","tasks","users","people","sellers","crmUnits","invoices","projects","protocols","stockItems","costCenters","maintenance",
+  "sales","tasks","users","people","sellers","crmUnits","invoices","projects","protocols","stockItems","costCenters",
   "bankAccounts","crmPipelines","interactions","transactions","bankMovements","installations","opportunities","bankApiConfigs","stockLocations",
-  "stockMovements","protocolHistory","utilityCompanies","opportunityStages","opportunityHistory","installationWorkers","salesRankingEntries",
+  "stockMovements","protocolHistory","utilityCompanies","opportunityStages","opportunityHistory","installationWorkers","salesRankingEntries","salesTargets",
   "protocolActivityTypes"
 ]);
 
@@ -318,6 +318,139 @@ async function fieldsChangedSince(revision) {
   return r.rows.map((row)=>String(row.field));
 }
 
+const SERVER_SCOPE_FIELDS = {
+  crm: ["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","sales","salesRankingEntries","salesTargets","sellers","interactions","tasks"],
+  financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices"],
+  protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes"],
+  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion"],
+  projetos: ["projects","costCenters","installations","installationWorkers"],
+  config: ["users","maintenance","proposalPricingConfig"],
+};
+const SERVER_SHARED_FIELDS = ["people"];
+
+function fieldsForScopes(scopes) {
+  const list = Array.isArray(scopes) ? scopes : [scopes].filter(Boolean);
+  const names = list.includes("all") ? Object.keys(SERVER_SCOPE_FIELDS) : list;
+  const fields = new Set(SERVER_SHARED_FIELDS);
+  for (const scope of names) for (const field of (SERVER_SCOPE_FIELDS[scope] || [])) fields.add(field);
+  return [...fields];
+}
+
+function mapArrayByStableId(value) {
+  const array = Array.isArray(value) ? value : [];
+  return new Map(array.map((item,index)=>[stableId(item,index), item]));
+}
+
+async function applyScopedMerge(payload) {
+  if (getStorageMode() !== "postgres") throw new Error("scoped_merge_requires_postgres");
+  const pool = getPool();
+  const mutationId = String(payload.mutationId || crypto.randomUUID());
+  const scopes = Array.isArray(payload.scopes) ? payload.scopes : [payload.scopes].filter(Boolean);
+  const allowedFields = fieldsForScopes(scopes);
+  const baseData = payload.baseData && typeof payload.baseData === "object" ? payload.baseData : {};
+  const localData = payload.data && typeof payload.data === "object" ? payload.data : {};
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const duplicate = await client.query(`select revision from app_mutations where mutation_id=$1`, [mutationId]);
+    if (duplicate.rowCount) {
+      const meta = await getMeta(client);
+      const data = await getState(allowedFields, client);
+      await client.query("rollback");
+      return { ok:true, committed:true, duplicate:true, mutationId, operationCount:0, syncedScopes:scopes, ...meta, data };
+    }
+
+    const metaRow = await client.query(`select revision from app_meta where id=1 for update`);
+    const currentRevision = Number(metaRow.rows[0]?.revision || 0);
+    const nextRevision = currentRevision + 1;
+    const now = new Date().toISOString();
+    const touched = [];
+
+    for (const field of allowedFields) {
+      const baseValue = baseData[field];
+      const localValue = localData[field];
+      if (canonical(baseValue) === canonical(localValue)) continue;
+
+      if (Array.isArray(baseValue) || Array.isArray(localValue) || ARRAY_FIELDS_WITH_IDS.has(field)) {
+        const baseMap = mapArrayByStableId(baseValue);
+        const localMap = mapArrayByStableId(localValue);
+
+        for (const [id, localItem] of localMap) {
+          const baseItem = baseMap.get(id);
+          if (baseItem && canonical(baseItem) === canonical(localItem)) continue;
+          const currentRow = await client.query(`select data,sort_order from app_records where entity_type=$1 and record_id=$2`, [field,id]);
+          const currentItem = currentRow.rows[0]?.data || null;
+          let nextValue = currentItem && baseItem
+            ? mergeRecordChanges(currentItem, baseItem, localItem || {})
+            : (localItem || {});
+          if (field === "users") {
+            if (currentItem) nextValue = { ...currentItem, ...(nextValue || {}) };
+            const incomingHash = String((localItem || {}).passwordHash || "").trim();
+            const incomingSalt = String((localItem || {}).salt || "").trim();
+            if (!incomingHash || !incomingSalt) {
+              if (currentItem?.passwordHash) nextValue.passwordHash = currentItem.passwordHash; else delete nextValue.passwordHash;
+              if (currentItem?.salt) nextValue.salt = currentItem.salt; else delete nextValue.salt;
+            }
+          }
+          const sortOrder = Number.isFinite(Number(currentRow.rows[0]?.sort_order))
+            ? Number(currentRow.rows[0].sort_order)
+            : Math.max(0, [...localMap.keys()].indexOf(id));
+          await client.query(
+            `insert into app_records(entity_type,record_id,data,sort_order,row_version,updated_at) values($1,$2,$3,$4,$5,$6)
+             on conflict(entity_type,record_id) do update set data=excluded.data,row_version=excluded.row_version,updated_at=excluded.updated_at`,
+            [field,id,JSON.stringify(nextValue),sortOrder,nextRevision,now]
+          );
+          touched.push({field,id,type:"upsert"});
+        }
+
+        for (const [id, baseItem] of baseMap) {
+          if (localMap.has(id)) continue;
+          // A exclusao e intencional: remove o registro atual mesmo se ele recebeu
+          // outra edicao concorrente. A auditoria/revisao preserva rastreabilidade.
+          await client.query(`delete from app_records where entity_type=$1 and record_id=$2`, [field,id]);
+          touched.push({field,id,type:"delete"});
+        }
+        continue;
+      }
+
+      await client.query(
+        `insert into app_singletons(key,data,row_version,updated_at) values($1,$2,$3,$4)
+         on conflict(key) do update set data=excluded.data,row_version=excluded.row_version,updated_at=excluded.updated_at`,
+        [field, JSON.stringify(localValue ?? null), nextRevision, now]
+      );
+      touched.push({field,type:"replace"});
+    }
+
+    if (!touched.length) {
+      const meta = await getMeta(client);
+      const data = await getState(allowedFields, client);
+      await client.query("rollback");
+      return { ok:true, committed:true, noChanges:true, mutationId, operationCount:0, syncedScopes:scopes, ...meta, data };
+    }
+
+    const version = `${nextRevision}:${now}`;
+    await client.query(`update app_meta set revision=$1,version=$2,updated_at=$3 where id=1`, [nextRevision,version,now]);
+    await client.query(`insert into app_mutations(mutation_id,revision,actor_id,scopes) values($1,$2,$3,$4)`, [mutationId,nextRevision,String(payload.actorId||""),JSON.stringify(scopes)]);
+    const changedFields = [...new Set(touched.map((item)=>item.field))];
+    for (const field of changedFields) await client.query(`insert into app_revision_fields(revision,field) values($1,$2) on conflict do nothing`, [nextRevision,field]);
+    await audit.recordMutation({
+      mutationId, actorId:String(payload.actorId||""), actorName:String(payload.actorName||""), actorUsername:String(payload.actorUsername||""),
+      clientId:String(payload.clientId||""), view:String(payload.view||""), scopes, baseRevision:Number(payload.baseRevision||currentRevision), revision:nextRevision, operations:touched
+    }, { client });
+    await publishRealtimeEvent(client, {
+      type:"state:changed", revision:nextRevision, version, updatedAt:now, mutationId, scopes, changedFields,
+      actorId:String(payload.actorId||""), actorName:String(payload.actorName||""), actorUsername:String(payload.actorUsername||""),
+      view:String(payload.view||""), operationCount:touched.length,
+    });
+    const data = await getState(allowedFields, client);
+    await client.query("commit");
+    return { ok:true, committed:true, revision:nextRevision, version, updatedAt:now, mutationId, operationCount:touched.length, syncedScopes:scopes, changedFields, data };
+  } catch (error) {
+    try { await client.query("rollback"); } catch (_) {}
+    throw error;
+  } finally { client.release(); }
+}
+
 async function createBackup() {
   if (getStorageMode() !== "postgres") throw new Error("backups_require_postgres");
   const pool = getPool();
@@ -396,4 +529,4 @@ async function bootstrapState(data, actor = {}) {
   } catch(e){try{await client.query("rollback");}catch(_){} throw e;} finally{client.release();}
 }
 
-module.exports = { ensureRepositorySchema, migrateLegacyStateIfNeeded, getMeta, getState, fieldsChangedSince, applyMutation, bootstrapState, createBackup, listBackups, restoreBackup, mergeRecordChanges };
+module.exports = { ensureRepositorySchema, migrateLegacyStateIfNeeded, getMeta, getState, fieldsChangedSince, applyMutation, applyScopedMerge, bootstrapState, createBackup, listBackups, restoreBackup, mergeRecordChanges };

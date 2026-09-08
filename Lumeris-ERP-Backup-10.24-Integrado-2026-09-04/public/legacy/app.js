@@ -32,7 +32,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 18;
+const SYNC_PROTOCOL_VERSION = 19;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -174,7 +174,7 @@ const SECTOR_ALLOWED_VIEWS = {
 };
 
 const SAVE_SCOPE_FIELDS = {
- crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "sellers", "interactions", "tasks"],
+ crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
@@ -2777,8 +2777,8 @@ function persist(scopes, options = {}) {
  // v13: PostgreSQL e a unica persistencia obrigatoria. O cache do navegador nao
  // participa da decisao de salvar e nunca pode impedir um cadastro empresarial.
  saveLocalState();
- // Capture a mutacao imediatamente, antes de qualquer evento remoto poder alterar o state.
- snapshotPendingOperations(normalizedScopes);
+ // v14: o estado empresarial fica em memoria e e enviado diretamente ao backend.
+ // Nao existe mais lote/diff persistido no navegador como requisito para salvar.
  scheduleRemoteSync(normalizedScopes);
  return true;
 }
@@ -3530,18 +3530,14 @@ function localSyncPersistenceError() {
 }
 
 function restorePendingSyncScopes() {
+ // v14: nunca restaure mutacoes antigas do navegador. Tambem nao apague uma
+ // alteracao que tenha sido criada em memoria enquanto a leitura remota estava
+ // em andamento. Apenas descarte marcadores persistidos de builds anteriores.
+ activeSyncBatch = null;
  try {
-  const stored = JSON.parse(localStorage.getItem(SYNC_OUTBOX_STORAGE_KEY) || "null");
-  (stored?.scopes || []).forEach((scope) => {
-   if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
-  });
- } catch (error) {
-  console.error("Fila local de sincronizacao invalida", error);
- }
- const batch = loadSyncBatch();
- (batch?.scopes || []).forEach((scope) => {
-  if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
- });
+  localStorage.removeItem(SYNC_OUTBOX_STORAGE_KEY);
+  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+ } catch (_) {}
 }
 
 function compactLocalBootstrapState(source) {
@@ -3684,13 +3680,9 @@ function scheduleRemoteSync(scopes) {
  if (discardNoopPendingSyncScopes(Array.from(pendingSyncScopes))) return false;
  saveLocalState();
  saveSyncOutbox();
- if (!activeSyncBatch) snapshotPendingOperations(Array.from(pendingSyncScopes));
- if (activeSyncConflict) {
-  // v13: conflitos antigos nao bloqueiam o ERP inteiro. O repository faz merge
-  // por campo/registro e a versao confirmada no servidor segue como autoridade.
-  activeSyncConflict = null;
-  syncConflictBlocked = false;
- }
+ // v14: sem activeSyncBatch. A proxima requisicao compara o snapshot local com a
+ // ultima fotografia autoritativa e o servidor calcula/mescla as mudancas por registro.
+ activeSyncBatch = null;
  if (syncInFlight) {
   syncQueued = true;
   setSyncStatus("Alteração preparada. Aguardando servidor...", "syncing");
@@ -3703,203 +3695,122 @@ function scheduleRemoteSync(scopes) {
 }
 
 async function pushToSheets(options = {}) {
- if (activeSyncConflict) {
-  activeSyncConflict = null;
-  syncConflictBlocked = false;
- }
  if (syncInFlight) {
   syncQueued = true;
   return { ok: false, queued: true };
  }
-
  syncInFlight = true;
  syncQueued = false;
- syncConflictBlocked = false;
- let scopes = [];
- let localState = null;
- let capturedRevision = localStateRevision;
-
+ syncTimer = null;
+ const capturedRevision = localStateRevision;
+ const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
-   const storedBatch = loadSyncBatch();
-   scopes = storedBatch?.scopes?.length
-    ? storedBatch.scopes
-    : (pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes());
-   // A fila permanece persistida ate o servidor confirmar a gravacao. Assim, fechar
-   // a aba durante uma requisicao nao perde a indicacao das alteracoes pendentes.
-   if (!saveSyncOutbox()) throw localSyncPersistenceError();
-   localState = normalizeState(cloneStateValue(state));
-   capturedRevision = localStateRevision;
-   window.clearTimeout(syncTimer);
-   setSyncStatus(`Sincronizando ${syncScopeLabel(scopes)} com a nuvem...`, "syncing");
-   // Nao bloqueie o primeiro salvamento com base apenas no valor local de
-   // remoteProtocolVersion. Em uma aba nova esse valor comeca desconhecido e
-   // pode ficar defasado mesmo quando o backend ja suporta o protocolo atual.
-   // O POST sempre envia SYNC_PROTOCOL_VERSION e o servidor e a autoridade
-   // final: se houver incompatibilidade real ele responde client_update_required.
-   const revisionBeforePush = Number(remoteRevision || 0);
-   const result = await pushAtomicPatch(scopes, localState);
-   const confirmedScopes = normalizePersistScopes(result.syncedScopes || scopes);
-   // Se a revisao pulou mais de uma unidade, outro usuario confirmou uma ou
-   // mais alteracoes entre nossa ultima base e este COMMIT. Aplicar apenas o
-   // nosso patch sobre a base antiga perderia essas mudancas na memoria desta
-   // aba. Nesse caso recarregue a fotografia autoritativa e reaplique somente
-   // edicoes locais feitas enquanto a requisicao estava em andamento.
-   if (Number(result.revision || 0) > revisionBeforePush + 1) {
-    const acknowledgement = {
-     mutationId: result.mutationId,
-     operationCount: result.operationCount,
-     committed: result.committed,
-     syncedScopes: result.syncedScopes,
-     localOperationsAfterBatch: result.localOperationsAfterBatch,
-    };
-    const latestAfterConcurrentCommit = await fetchRemoteState();
-    Object.assign(result, latestAfterConcurrentCommit, acknowledgement, { ok: true });
-   }
-   applyRemoteSyncMetadata(result);
-   let stateWasRebased = false;
-   let hasUnsyncedChanges = Boolean(result.localOperationsAfterBatch?.length);
-   if (result.data) {
-    const confirmedRemoteState = normalizeState(result.data);
-    const changesMadeDuringRequest = capturedRevision === localStateRevision
-     ? []
-     : buildSyncOperations(localState, normalizeState(cloneStateValue(state)), Array.from(pendingSyncScopes));
-    // Uma gravacao pode legitimamente precisar de uma rodada complementar
-    // (por exemplo, se havia um lote pendente restaurado). Sem nova edicao do
-    // usuario, porem, nunca pode iniciar uma terceira rodada: divergencias de
-    // normalizacao que mudam a cada resposta criariam um loop infinito e
-    // consumiriam rede, Vercel e banco de dados continuamente.
-    const automaticOperations = capturedRevision === localStateRevision
-     ? (result.localOperationsAfterBatch || [])
-     : [];
-    const allowAutomaticFollowUp = Boolean(
-     automaticOperations.length && automaticSyncFollowUpCount < 1
-    );
-    if (allowAutomaticFollowUp) automaticSyncFollowUpCount += 1;
-    else if (!automaticOperations.length) automaticSyncFollowUpCount = 0;
-    const remainingLocalOperations = [
-     ...(capturedRevision === localStateRevision
-      ? (allowAutomaticFollowUp ? automaticOperations : [])
-      : (result.localOperationsAfterBatch || [])),
-     ...changesMadeDuringRequest,
-    ];
-    hasUnsyncedChanges = remainingLocalOperations.length > 0;
-    remoteSyncBaseState = confirmedRemoteState;
-    if (remainingLocalOperations.length) {
-     Object.assign(state, normalizeState(rebaseSyncOperationsLocally(confirmedRemoteState, remainingLocalOperations)));
-     if (!saveLocalState()) throw localSyncPersistenceError();
-     renderAll();
-     stateWasRebased = true;
-    }
-   } else if (result.appliedOperations) {
-    remoteSyncBaseState = normalizeState(applySyncOperationsLocally(remoteSyncBaseState || {}, result.appliedOperations));
-   }
-   if (!stateWasRebased && capturedRevision === localStateRevision && remoteSyncBaseState) {
-    Object.assign(state, cloneStateValue(remoteSyncBaseState));
-    if (!saveLocalState()) throw localSyncPersistenceError();
-    renderAll();
-   }
-   if (remoteSyncBaseState && !storeSyncBase(remoteSyncBaseState)) throw localSyncPersistenceError();
-   if (capturedRevision === localStateRevision && !hasUnsyncedChanges) {
-    confirmedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
-   }
-   if (hasUnsyncedChanges) syncQueued = true;
-   if (!saveLocalState()) throw localSyncPersistenceError();
-   saveSyncOutbox();
-   if (!clearSyncBatch()) throw localSyncPersistenceError();
-   if (!pendingSyncScopes.size) {
-    setSyncStatus(
-     result.noChanges ? "Nenhuma alteração nova para enviar" : `Gravado na nuvem · revisão ${result.revision}`,
-     "ok",
-    );
-   }
-   return result;
- } catch (error) {
-  console.error(error);
-  scopes.forEach((scope) => pendingSyncScopes.add(scope));
-  saveLocalState();
-  saveSyncOutbox();
-  if (error.code === "maintenance_active") {
-   syncConflictBlocked = true;
-   if (error.maintenance) {
-    state.maintenance = normalizeMaintenanceState(error.maintenance);
-    saveLocalState();
-   }
-   setSyncStatus("Sistema em manutenção - dados preservados neste computador", "error");
-   toast(error.userMessage || "O administrador ativou a manutenção. Seus dados locais foram preservados.");
-   showMaintenance();
-  } else if (error.code === "record_conflict") {
-   let resolvedDuplicatePerson = false;
-   let resolvedInactiveDuplicate = false;
-   let duplicateResolutionError = null;
-   try {
-    resolvedDuplicatePerson = await resolveSemanticDuplicatePersonConflicts(error.conflicts);
-    if (!resolvedDuplicatePerson) {
-     resolvedInactiveDuplicate = await resolveInactiveDuplicateStockConflicts(error.conflicts, scopes);
-    }
-   } catch (resolutionError) {
-    console.error("Falha ao reconciliar cadastro duplicado", resolutionError);
-    duplicateResolutionError = resolutionError;
-   }
-   if (resolvedDuplicatePerson || resolvedInactiveDuplicate) {
-     syncConflictBlocked = false;
-     if (!clearSyncBatch()) {
-      syncConflictBlocked = true;
-      setSyncStatus("Sem espaço local para concluir a conciliação. Lote preservado.", "error");
-      toast("Libere espaço do navegador e tente novamente.");
-     } else {
-      setSyncStatus(resolvedDuplicatePerson
-       ? "Cliente existente localizado. Finalizando sincronização..."
-       : "Cópia inativa do estoque conciliada. Finalizando sincronização...", "syncing");
-      toast(resolvedDuplicatePerson
-       ? "Este cliente já existia. O cadastro único foi reutilizado automaticamente."
-       : "Uma cópia antiga e inativa do estoque foi conciliada sem alterar o item ativo.");
-      scheduleRemoteSync(Array.from(pendingSyncScopes));
-     }
-   } else if (duplicateResolutionError?.code === "local_batch_persist_failed") {
-    syncConflictBlocked = true;
-    setSyncStatus("Sem espaço local para conciliar com segurança. Dados preservados neste computador.", "error");
-    toast("Libere espaço do navegador e salve novamente. O lote pendente foi preservado.");
-   } else {
-     const target = error.conflicts?.[0];
-     const detail = target ? `${target.field}${target.id ? ` (${target.id})` : ""}` : "um registro";
-     try {
-      await reconcileRecordConflictsAutomatically(error.conflicts, scopes);
-      setSyncStatus(`Conflito conciliado automaticamente: ${detail}. Servidor mantido neste registro.`, "ok");
-      toast("Outro usuário alterou o mesmo registro. A versão confirmada no servidor foi mantida e as demais alterações continuam sincronizando.");
-     } catch (rebaseError) {
-      console.error("Falha ao conciliar conflito automaticamente", rebaseError);
-      syncConflictBlocked = false;
-      activeSyncConflict = null;
-      clearSyncBatch();
-      setSyncStatus("Conflito detectado. Recarregando a versão confirmada do servidor...", "syncing");
-      queueRealtimeRefresh({ revision: Number(error.revision || 0) });
-     }
-   }
-    } else if (error.code === "local_batch_persist_failed") {
-     syncConflictBlocked = true;
-     setSyncStatus("Falha ao preparar a fila de sincronização. Tente novamente.", "error");
-     toast("Libere espaço do navegador e salve novamente. Nenhum dado foi enviado ou perdido.");
-    } else if (error.code === "backend_update_required" || error.code === "client_update_required") {
-    // Uma incompatibilidade de versao nao e um conflito de dados. Nao deixe a
-    // fila permanentemente travada: preserve os dados locais e permita nova
-    // tentativa depois que a pagina/backend forem atualizados.
-    syncConflictBlocked = false;
-    const serverVersion = Number(error.protocolVersion || 0);
-    const versionDetail = serverVersion
-     ? ` (servidor: ${serverVersion}, cliente: ${SYNC_PROTOCOL_VERSION})`
-     : "";
-    setSyncStatus(`Versões de sincronização incompatíveis${versionDetail}. Dados locais preservados.`, "error");
-    toast(`Não foi possível sincronizar por incompatibilidade de versão${versionDetail}. Atualize a página e tente novamente.`);
-   } else {
-   setSyncStatus("Erro ao sincronizar. Dados locais preservados; troque de tela ou salve novamente para tentar.", "error");
+  // Sempre parta de uma fotografia confirmada pelo servidor. O navegador nunca
+  // decide sozinho qual e a base persistida.
+  if (!remoteSyncBaseState) {
+   const latest = await fetchRemoteState();
+   applyRemoteSyncMetadata(latest);
+   remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+   remoteSyncBaseState = normalizeState(latest.data || {});
   }
+
+  const normalizedScopes = normalizePersistScopes(scopes);
+  const fields = syncFieldsForScopes(normalizedScopes);
+  const localSnapshot = normalizeState(cloneStateValue(state));
+  const baseData = {};
+  const localData = {};
+  fields.forEach((field) => {
+   baseData[field] = cloneStateValue(remoteSyncBaseState?.[field]);
+   localData[field] = cloneStateValue(localSnapshot?.[field]);
+  });
+
+  const actor = currentSessionUser();
+  const mutationId = `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
+  setSyncStatus(`Gravando ${syncScopeLabel(normalizedScopes)} no servidor...`, "syncing");
+  const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({
+    action: "sync.merge",
+    protocolVersion: SYNC_PROTOCOL_VERSION,
+    mutationId,
+    clientId: syncClientId(),
+    actorId: String(actor?.id || actor?.username || ""),
+    actorName: String(actor?.name || actor?.username || ""),
+    actorUsername: String(actor?.username || ""),
+    view: String(document.body?.dataset?.view || ""),
+    scopes: normalizedScopes,
+    baseRevision: Number(remoteRevision || 0),
+    baseData,
+    data: localData,
+   }),
+  }, SYNC_TIMEOUT_MS);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) {
+   const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);
+   error.code = result.error || `http_${response.status}`;
+   error.protocolVersion = Number(result.protocolVersion || 0);
+   throw error;
+  }
+
+  applyRemoteSyncMetadata(result);
+  remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
+
+  // O backend devolve os campos autoritativos depois do COMMIT. Atualize a base
+  // sempre; a UI so e substituida se o usuario nao fez uma nova edicao enquanto
+  // a requisicao estava em andamento.
+  if (!remoteSyncBaseState) remoteSyncBaseState = normalizeState({});
+  if (result.data && typeof result.data === "object") {
+   Object.entries(result.data).forEach(([field, value]) => {
+    remoteSyncBaseState[field] = cloneStateValue(value);
+   });
+  }
+
+  if (capturedRevision === localStateRevision) {
+   if (result.data && typeof result.data === "object") {
+    Object.entries(result.data).forEach(([field, value]) => {
+     state[field] = cloneStateValue(value);
+    });
+   }
+   normalizedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
+   saveSyncOutbox();
+   saveLocalState();
+   renderAll();
+   renderUsers();
+  } else {
+   // Uma nova edicao ocorreu durante o POST. Ela permanece no state e sera enviada
+   // em uma segunda transacao, usando como base o COMMIT que acabou de confirmar.
+   normalizedScopes.forEach((scope) => pendingSyncScopes.add(scope));
+   syncQueued = true;
+  }
+
+  activeSyncBatch = null;
+  setSyncStatus(result.noChanges ? "Nenhuma alteração nova para enviar" : `Gravado no servidor · revisão ${result.revision}`, "ok");
+  return result;
+ } catch (error) {
+  console.error("Falha ao gravar no servidor:", error);
+  scopes.forEach((scope) => pendingSyncScopes.add(scope));
+  saveSyncOutbox();
+  activeSyncBatch = null;
+  const message = error.code === "scope_forbidden"
+   ? "Seu usuário não possui permissão para salvar neste módulo."
+   : error.code === "client_update_required"
+    ? "A aplicação foi atualizada. Recarregue a página com Ctrl+F5."
+    : `Falha ao salvar no servidor: ${error.message || "erro desconhecido"}`;
+  setSyncStatus(message, "error");
+  toast(message);
   if (options.rethrow) throw error;
+  return { ok: false, error: error.code || "sync_failed" };
  } finally {
   syncInFlight = false;
-  if (syncQueued) scheduleRemoteSync(Array.from(pendingSyncScopes));
-  if (realtimeRefreshQueued) {
+  const shouldRunAgain = syncQueued || pendingSyncScopes.size > 0;
+  syncQueued = false;
+  if (shouldRunAgain) {
+   window.clearTimeout(syncTimer);
+   syncTimer = window.setTimeout(pushToSheets, 80);
+  } else if (realtimeRefreshQueued) {
    window.clearTimeout(realtimeRefreshTimer);
-   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 80);
+   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 20);
   }
  }
 }
