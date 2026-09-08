@@ -136,6 +136,76 @@ async function migrateFinancePayablesV23() {
   });
 }
 
+
+async function migrateBackupSnapshotV243() {
+  await migrate();
+  const markerField = "__migration_v243_backup_2026_09_08";
+  const snapshotFile = path.resolve(__dirname, "../data/backup-snapshot-v243.json");
+  if (!fs.existsSync(snapshotFile)) return { applied: false, reason: "snapshot_missing" };
+  const snapshot = JSON.parse(fs.readFileSync(snapshotFile, "utf8"));
+  const snapshotData = snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : null;
+  if (!snapshotData || !Object.keys(snapshotData).length) return { applied: false, reason: "snapshot_invalid" };
+
+  return transaction(async (client) => {
+    await client.query("select pg_advisory_xact_lock($1)", [74291031]);
+    const marker = await client.query(`select data from ${T.fields} where field=$1`, [markerField]);
+    if (marker.rowCount) return { applied: false, reason: "already_applied", marker: marker.rows[0].data };
+
+    const currentMeta = await meta(client);
+    const beforeRows = await client.query(`select field,data from ${T.fields}`);
+    const before = {};
+    for (const row of beforeRows.rows) before[row.field] = row.data;
+    await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb)`, [currentMeta.revision, JSON.stringify(before)]);
+
+    const revision = currentMeta.revision + 1;
+    const changedFields = [];
+    for (const [field, value] of Object.entries(snapshotData)) {
+      await client.query(
+        `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())
+         on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,
+        [field, JSON.stringify(value), revision]
+      );
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, field]);
+      changedFields.push(field);
+    }
+
+    const counts = {};
+    for (const [field, value] of Object.entries(snapshotData)) {
+      if (Array.isArray(value)) counts[field] = value.length;
+    }
+    const markerData = {
+      source: String(snapshot.source || "backup-2026-09-08"),
+      sourceRevision: Number(snapshot.sourceRevision || 0),
+      sourceUpdatedAt: String(snapshot.sourceUpdatedAt || ""),
+      appliedAt: new Date().toISOString(),
+      restoredFields: changedFields.length,
+      counts,
+      previousRevision: currentMeta.revision,
+      appliedRevision: revision,
+    };
+    await client.query(
+      `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())`,
+      [markerField, JSON.stringify(markerData), revision]
+    );
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+
+    const event = {
+      type: "state:changed",
+      mutationId: `migration-v243-${revision}`,
+      scopes: ["all"],
+      changedFields,
+      actorId: "system",
+      actorName: "Migração backup 2026-09-08",
+      actorUsername: "system",
+      view: "migration",
+      operationCount: changedFields.length,
+      revision,
+    };
+    await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify(event)]);
+    return { applied: true, ...markerData };
+  });
+}
+
 async function meta(client=db()) {
   const r=await client.query(`select revision,updated_at from ${T.meta} where id=1`);
   const revision=Number(r.rows[0]?.revision||0), updatedAt=r.rows[0]?.updated_at?new Date(r.rows[0].updated_at).toISOString():"";
@@ -279,4 +349,4 @@ async function bootstrap(data,actor={}){
   return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,scopes:["all"],baseData:{},data:data||{}});
 }
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
