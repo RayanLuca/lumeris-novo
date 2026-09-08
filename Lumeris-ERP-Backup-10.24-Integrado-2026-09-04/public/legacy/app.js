@@ -3175,6 +3175,20 @@ function syncChecksum(value) {
  return hash.toString(16).padStart(8, "0");
 }
 
+// Usuários recebidos do servidor nunca incluem salt/passwordHash.
+// normalizeState adiciona esses campos como strings vazias para compatibilidade da UI,
+// então o checksum de concorrência do módulo de usuários precisa ignorá-los também.
+// Isso mantém o checksum do cliente idêntico ao recordChecksum("users", ...) do backend.
+function userSyncPublicRecord(value) {
+ if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+ const { salt: _salt, passwordHash: _passwordHash, ...publicValue } = value;
+ return publicValue;
+}
+
+function userSyncChecksum(value) {
+ return syncChecksum(userSyncPublicRecord(value));
+}
+
 function syncRecordContentCanonical(value) {
  if (!value || typeof value !== "object" || Array.isArray(value)) return syncCanonical(value);
  const { updatedAt: _ignoredUpdatedAt, ...content } = value;
@@ -4554,7 +4568,7 @@ async function persistUserUpsertImmediately(userData, allowRetry = true) {
     id: targetId,
     value: cloneStateValue(userData),
     baseExists: Boolean(current),
-    baseChecksum: current ? syncChecksum(current) : "",
+    baseChecksum: current ? userSyncChecksum(current) : "",
    }],
    baseVersion: latest.version || "",
   }),
@@ -4613,7 +4627,7 @@ async function persistUserDeleteImmediately(userId, allowRetry = true) {
     type: "delete",
     id: String(userId),
     baseExists: true,
-    baseChecksum: syncChecksum(current),
+    baseChecksum: userSyncChecksum(current),
    }],
    baseVersion: latest.version || "",
   }),
