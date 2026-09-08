@@ -112,7 +112,7 @@ app.all("/api/sync", async (req, res, next) => {
     if (req.method === "POST") {
       try {
         const payload = JSON.parse(bodyText || "{}");
-        if (payload.ok && payload.committed && payload.revision && getStorageMode() === "local-json") {
+        if (payload.ok && payload.committed && payload.revision) {
           const requestBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (_) { return {}; } })() : (req.body || {});
           const changedScopes = Array.isArray(requestBody.scopes) ? requestBody.scopes : [requestBody.scopes].filter(Boolean);
           io.emit("state:changed", {

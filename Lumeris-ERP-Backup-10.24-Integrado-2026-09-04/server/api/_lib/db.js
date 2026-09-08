@@ -134,7 +134,7 @@ async function localQuery(store, text, params = []) {
     return localResult([{ revision: s.revision, version: s.version, updated_at: asDate(s.updated_at), maintenance: clone(s.data?.maintenance || null) }]);
   }
 
-  if (sql.startsWith("select revision, version, updated_at, data from sync_state")) {
+  if (sql.startsWith("select revision") && sql.includes("from sync_state")) {
     const s = store.sync_state;
     return localResult([{ revision: s.revision, version: s.version, updated_at: asDate(s.updated_at), data: clone(s.data) }]);
   }
@@ -144,12 +144,16 @@ async function localQuery(store, text, params = []) {
     return localResult([{ revision: s.revision, data: clone(s.data) }]);
   }
 
-  if (sql.startsWith("select 1 from sync_mutations where mutation_id = $1")) {
+  if (sql.startsWith("select data from sync_state")) {
+    return localResult([{ data: clone(store.sync_state.data) }]);
+  }
+
+  if (sql.startsWith("select 1 from sync_mutations where mutation_id")) {
     const found = store.sync_mutations.some((x) => x.mutation_id === String(params[0] || ""));
     return localResult(found ? [{ "?column?": 1 }] : []);
   }
 
-  if (sql.startsWith("update sync_state set revision = $1, version = $2, updated_at = $3, data = $4")) {
+  if (sql.startsWith("update sync_state set revision")) {
     store.sync_state = {
       id: 1,
       revision: Number(params[0] || 0),
@@ -157,6 +161,10 @@ async function localQuery(store, text, params = []) {
       updated_at: params[2] ? new Date(params[2]).toISOString() : null,
       data: parseJsonParam(params[3]),
     };
+    return localResult([], 1);
+  }
+
+  if (sql.startsWith("insert into sync_revision_fields") || sql.startsWith("delete from sync_revision_fields")) {
     return localResult([], 1);
   }
 
