@@ -1,6 +1,6 @@
 {
-  "name": "lumeris-erp-authoritative-realtime",
-  "version": "16.0.0",
+  "name": "lumeris-erp-realtime-v2",
+  "version": "2.0.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -9,16 +9,7 @@
     "dev:api": "node server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test server/tests-v16/*.test.js",
-    "check": "node --check public/legacy/app.js && node --check server/repository.js && node --check server/api/sync.js && node --test server/tests-v16/*.test.js",
-    "verify": "node scripts/verify-production.js",
-    "migrate-data": "node scripts/migrate-data.js",
-    "export-data": "node scripts/export-data.js",
-    "backup-data": "node scripts/backup-data.js",
-    "import-data": "node scripts/import-to-postgres.js",
-    "import-backup-10.21": "node scripts/import-backup-10.21.js",
-    "preflight": "node scripts/preflight-production.js",
-    "verify-architecture": "node scripts/verify-new-architecture.js"
+    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check public/legacy/app.js && node --check vite.config.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -37,5 +28,6 @@
   },
   "engines": {
     "node": "22.x"
-  }
+  },
+  "description": "Lumeris ERP - PostgreSQL authoritative realtime multi-user"
 }

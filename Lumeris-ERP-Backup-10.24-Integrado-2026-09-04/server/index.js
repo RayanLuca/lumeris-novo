@@ -1,265 +1,40 @@
 "use strict";
-
-const path = require("path");
-const http = require("http");
-const express = require("express");
-const cors = require("cors");
-const { Server } = require("socket.io");
-
+const fs=require("fs"), path=require("path"), http=require("http"), express=require("express"), cors=require("cors");
+const {Server}=require("socket.io");
+function loadEnv(){const p=path.resolve(process.cwd(),".env"); if(!fs.existsSync(p))return; for(const line of fs.readFileSync(p,"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/); if(!m||process.env[m[1]]!==undefined)continue; let v=m[2]; if((v.startsWith('"')&&v.endsWith('"'))||(v.startsWith("'")&&v.endsWith("'")))v=v.slice(1,-1); process.env[m[1]]=v;}}
 loadEnv();
-const { getStorageMode, ensureSchema, query, LOCAL_FILE } = require("./api/_lib/db");
-const { createCollaborationManager } = require("./enterprise/collaboration");
-const auth = require("./enterprise/auth");
-const { startRealtimeBus } = require("./enterprise/realtime-bus");
-const syncHandlerModule = require("./api/sync");
-const repository = require("./repository");
+const {db,migrate,createListener}=require("./core/database");
+const store=require("./core/state-store");
+const auth=require("./core/auth");
+const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
+const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
+const allow=(origin,cb)=>cb(null,!origin||origins.has(origin));
+app.use(cors({origin:allow,credentials:true})); app.use(express.json({limit:"35mb"})); app.use(express.text({type:["text/plain","application/*+json"],limit:"35mb"}));
+const io=new Server(server,{path:"/realtime",cors:{origin:allow,credentials:true},transports:["websocket","polling"]});
+io.use(async(socket,next)=>{try{const u=await auth.validate(socket.handshake.auth?.token||""); if(!u)return next(new Error("authentication_required")); socket.data.auth=u; next();}catch{next(new Error("authentication_required"));}});
+io.on("connection",async socket=>{const m=await store.meta().catch(()=>({revision:0,version:"0:",updatedAt:""})); socket.emit("realtime:ready",m); socket.emit("state:heartbeat",m);});
+setInterval(async()=>{try{io.emit("state:heartbeat",await store.meta());}catch{}},30000).unref();
 
-const app = express();
-const server = http.createServer(app);
-const PORT = Number(process.env.PORT || 8787);
-const WEB_ORIGIN = process.env.WEB_ORIGIN || "http://localhost:5173";
+app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",realtime:"postgres-listen-notify",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
+app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
+app.post("/api/auth/login",auth.login);
+app.use("/api",auth.middleware);
 
-const allowedOrigins = new Set(String(process.env.WEB_ORIGIN || "http://localhost:5173").split(",").map((value) => value.trim()).filter(Boolean));
-const corsOrigin = (origin, callback) => callback(null, !origin || allowedOrigins.has(origin));
-app.use(cors({ origin: corsOrigin, credentials: true }));
-app.use(express.json({ limit: "25mb" }));
-app.use(express.text({ type: ["text/plain", "application/*+json"], limit: "25mb" }));
+app.get("/api/sync",async(req,res,next)=>{try{const m=await store.meta(); const maintenance=(await store.getState(["maintenance"])).maintenance||{enabled:false,message:""}; const known=Number(req.query.knownRevision??-1); if(known===m.revision)return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); if(String(req.query.maintenance||"")==="1")return res.json({ok:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); if(known>=0&&String(req.query.partial||"")==="fields-v1"){const fields=await store.changedFieldsSince(known); if(fields.length)return res.json({ok:true,initialized:true,partial:"fields-v1",changedFields:fields,data:await store.getState(fields),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});} res.json({ok:true,initialized:m.revision>0,data:await store.getState(),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});}catch(e){next(e);}});
+app.post("/api/sync",async(req,res,next)=>{try{const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; if(Number(body.protocolVersion||0)!==store.PROTOCOL_VERSION)return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:store.PROTOCOL_VERSION}); const scopes=Array.isArray(body.scopes)?body.scopes:[body.scopes].filter(Boolean); if(body.action!=="sync.bootstrap"&&!scopes.every(s=>auth.canScope(req.auth,s)))return res.status(403).json({ok:false,error:"scope_forbidden"}); const actor={...body,actorId:req.auth.sub,actorName:req.auth.name,actorUsername:req.auth.username}; let result; if(body.action==="sync.bootstrap")result=await store.bootstrap(body.data||{},actor); else if(body.action==="sync.merge")result=await store.merge(actor); else return res.status(400).json({ok:false,error:"unsupported_action"}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
 
-const io = new Server(server, {
-  path: "/realtime",
-  cors: { origin: corsOrigin, credentials: true },
-  transports: ["websocket", "polling"],
-});
+app.get("/api/data",async(_req,res,next)=>{try{res.json({ok:true,data:await store.getState(),...(await store.meta())});}catch(e){next(e);}});
+for(const [route,field] of Object.entries({people:"people",stockItems:"stockItems",stock:"stockItems",transactions:"transactions",sales:"sales",opportunities:"opportunities",users:"users",projects:"projects",invoices:"invoices",protocols:"protocols",pipelines:"crmPipelines"})) app.get(`/api/data/${route}`,async(_req,res,next)=>{try{const d=await store.getState([field]);res.json({ok:true,data:d[field]||[],[field]:d[field]||[]});}catch(e){next(e);}});
 
-const collaboration = createCollaborationManager(io);
-const realtimeBus = startRealtimeBus(io);
-io.use(async (socket, next) => {
-  try {
-    const identity = await auth.validateTokenUser(socket.handshake.auth?.token || "");
-    if (!identity) return next(new Error("authentication_required"));
-    socket.data.auth = identity;
-    next();
-  } catch (_) { next(new Error("authentication_required")); }
-});
-io.on("connection", (socket) => {
-  collaboration.registerSocket(socket);
-  // Envia a revisao atual assim que o cliente autentica. Isso fecha a janela entre
-  // abrir/reconectar o Socket.IO e receber a proxima alteracao de outro usuario.
-  repository.getMeta()
-    .then((meta) => {
-      socket.emit("realtime:ready", { ok:true, enterprise:true, protocolVersion:syncHandlerModule.SYNC_PROTOCOL_VERSION, ...meta });
-    })
-    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: syncHandlerModule.SYNC_PROTOCOL_VERSION }));
-});
+function mount(route,handler){app.all(route,async(req,res,next)=>{try{await handler(req,res);}catch(e){next(e);}});}
+mount("/api/proposals/generate",require("./api/proposal-generate")); mount("/api/proposal-generate",require("./api/proposal-generate")); mount("/api/proposal/generate",require("./api/proposal-generate"));
+app.get("/api/proposals",(_req,res)=>res.json({ok:true,generate:"/api/proposals/generate",types:["IE","IEP","IEV","MN"]}));
+for(const name of ["health","inter","receita","santander"]){try{mount(`/api/bank/${name}`,require(`./api/bank/${name}`));}catch{}}
 
-// Heartbeat de revisao: Socket.IO continua sendo o caminho instantaneo, mas este
-// sinal periodico garante convergencia mesmo se um evento isolado for perdido pelo
-// navegador, proxy ou uma oscilacao curta de rede. Uma unica consulta atende todos
-// os clientes conectados, evitando polling individual agressivo.
-let realtimeHeartbeatBusy = false;
-const realtimeHeartbeatTimer = setInterval(async () => {
-  if (realtimeHeartbeatBusy || collaboration.presencePayload().online < 1) return;
-  realtimeHeartbeatBusy = true;
-  try {
-    const meta = await repository.getMeta();
-    io.emit("state:heartbeat", meta);
-  } catch (error) {
-    console.warn("Heartbeat realtime indisponivel:", error.message);
-  } finally {
-    realtimeHeartbeatBusy = false;
-  }
-}, Number(process.env.REALTIME_HEARTBEAT_MS || 5000));
-realtimeHeartbeatTimer.unref?.();
+app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});
 
-function healthPayload() {
-  return {
-    ok: true,
-    service: "lumeris-erp-react-realtime",
-    realtime: true,
-    storage: getStorageMode(),
-    authoritativeStore: getStorageMode() === "postgres" ? "postgresql" : "unavailable",
-    protocolVersion: syncHandlerModule.SYNC_PROTOCOL_VERSION,
-    enterprise: true,
-    onlineClients: collaboration.presencePayload().online,
-    realtimeBus: realtimeBus.state(),
-    uptimeSeconds: Math.round(process.uptime()),
-  };
-}
-app.get("/health", (_req, res) => res.json(healthPayload()));
-app.get("/api/health", async (_req, res) => {
-  const payload = healthPayload();
-  try {
-    const meta = await repository.getMeta();
-    payload.database = { ok:true, architecture:"normalized-record-store", ...meta };
-    return res.json(payload);
-  } catch (error) {
-    payload.ok = false;
-    payload.database = { ok: false, error: error.message || "database_unavailable" };
-    return res.status(503).json(payload);
-  }
-});
-app.post("/api/auth/login", auth.login);
-app.use("/api", auth.authenticate);
+const dist=path.resolve(process.cwd(),"dist"); app.use(express.static(dist,{index:false,maxAge:"1h"})); app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")||req.path==="/health")return next(); const index=path.join(dist,"index.html"); if(fs.existsSync(index))return res.sendFile(index); next();});
+app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({ok:false,error:"server_error",message:process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err)});});
 
-const syncHandler = syncHandlerModule;
-app.all("/api/sync", async (req, res, next) => {
-  req.query = req.query || {};
-  const originalEnd = res.end.bind(res);
-  let bodyText = "";
-  res.end = function patchedEnd(chunk, encoding, cb) {
-    if (chunk) bodyText += Buffer.isBuffer(chunk) ? chunk.toString(encoding || "utf8") : String(chunk);
-    const result = originalEnd(chunk, encoding, cb);
-    if (req.method === "POST") {
-      try {
-        const payload = JSON.parse(bodyText || "{}");
-        if (payload.ok && payload.committed && payload.revision) {
-          const requestBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (_) { return {}; } })() : (req.body || {});
-          const changedScopes = Array.isArray(requestBody.scopes) ? requestBody.scopes : [requestBody.scopes].filter(Boolean);
-          io.emit("state:changed", {
-            revision: Number(payload.revision), version: payload.version || "",
-            updatedAt: payload.updatedAt || new Date().toISOString(), mutationId: payload.mutationId || "", scopes: changedScopes,
-          });
-        }
-      } catch (_) {}
-    }
-    return result;
-  };
-  if (req.method === "POST" && req.body && typeof req.body === "object") {
-    req.body.actorId = req.auth.sub;
-    req.body.actorName = req.auth.name;
-    req.body.actorUsername = req.auth.username;
-    const scopes = Array.isArray(req.body.scopes) ? req.body.scopes : [req.body.scopes].filter(Boolean);
-    const allowed = scopes.every((scope) => {
-      if (req.auth.role === "administrador") return true;
-      if (scope === "crm") return auth.hasSector(req.auth, "comercial", "vendas", "diretoria");
-      if (scope === "financeiro") return auth.hasSector(req.auth, "financeiro", "diretoria");
-      if (["protocolo", "estoque", "projetos"].includes(scope)) return auth.hasSector(req.auth, "projetos", "engenharia", "instaladores", "diretoria");
-      return false;
-    });
-    if (!allowed) return res.status(403).json({ ok: false, error: "scope_forbidden" });
-  }
-  try { await syncHandler(req, res); } catch (error) { next(error); }
-});
-
-mountHandler("/api/bank/health", require("./api/bank/health"), ["administrador", "usuario"]);
-mountHandler("/api/bank/inter", require("./api/bank/inter"), ["administrador", "usuario"]);
-mountHandler("/api/bank/receita", require("./api/bank/receita"), ["administrador", "usuario"]);
-mountHandler("/api/bank/santander", require("./api/bank/santander"), ["administrador", "usuario"]);
-mountHandler("/api/admin/reconcile-attachments", require("./api/admin/reconcile-attachments"));
-mountHandler("/api/admin/audit", require("./api/admin/audit"), ["administrador"]);
-mountRealtimeAdminHandler("/api/admin/backups", require("./api/admin/backups"));
-
-// ✨ NOVO: Rotas de dados (frontend busca dados reais do backend)
-const dataRouter = require("./api/data");
-app.use("/api", dataRouter);
-const proposalHandler = require("./api/proposal-generate");
-mountHandler("/api/proposals/generate", proposalHandler, ["administrador", "gerente_comercial", "usuario"]);
-mountHandler("/api/proposal-generate", proposalHandler, ["administrador", "gerente_comercial", "usuario"]);
-mountHandler("/api/proposal/generate", proposalHandler, ["administrador", "gerente_comercial", "usuario"]);
-app.get("/api/proposals", (_req, res) => res.json({ ok: true, generate: "/api/proposals/generate", types: ["IE", "IEP", "IEV", "MN"] }));
-
-function mountRealtimeAdminHandler(route, handler) {
-  app.all(route, async (req, res, next) => {
-    req.query = req.query || {};
-    const originalEnd = res.end.bind(res);
-    let bodyText = "";
-    res.end = function(chunk, encoding, cb) {
-      if (chunk) bodyText += Buffer.isBuffer(chunk) ? chunk.toString(encoding || "utf8") : String(chunk);
-      const result = originalEnd(chunk, encoding, cb);
-      try {
-        const payload = JSON.parse(bodyText || "{}");
-        if (payload.ok && payload.committed && payload.revision && getStorageMode() === "local-json") io.emit("state:changed", { revision: Number(payload.revision), version: payload.version || "", updatedAt: payload.updatedAt || new Date().toISOString(), restored: true });
-      } catch (_) {}
-      return result;
-    };
-    try { await handler(req, res); } catch (error) { next(error); }
-  });
-}
-
-function mountHandler(route, handler, roles = null) {
-  app.all(route, async (req, res, next) => {
-    req.query = req.query || {};
-    if (roles && !roles.includes(req.auth?.role)) return res.status(403).json({ ok: false, error: "forbidden" });
-    try { await handler(req, res); } catch (error) { next(error); }
-  });
-}
-
-const dist = path.resolve(__dirname, "..", "dist");
-app.use(express.static(dist, {
-  index: false,
-  setHeaders(res, filePath) {
-    const normalized = filePath.replace(/\\/g, "/");
-    if (normalized.endsWith("/index.html") || normalized.includes("/legacy/") || normalized.endsWith("/api-service.js")) {
-      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-    } else if (/\/assets\/.*\.[a-f0-9]{8,}\./i.test(normalized)) {
-      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    }
-  },
-}));
-app.get("*", (req, res, next) => {
-  if (req.path.startsWith("/api/") || req.path === "/health") return next();
-  res.sendFile(path.join(dist, "index.html"), (error) => { if (error) next(); });
-});
-
-app.use((error, _req, res, _next) => {
-  console.error(error);
-  if (!res.headersSent) res.status(500).json({ ok: false, error: error.message || "internal_error" });
-});
-
-if (require.main === module) {
-  if (!process.env.DATABASE_URL && !process.env.POSTGRES_URL && !process.env.POSTGRES_PRISMA_URL) {
-    throw new Error("DATABASE_URL obrigatoria. O backend v15 usa PostgreSQL como unica fonte de verdade.");
-  }
-  if (process.env.NODE_ENV === "production" && (!process.env.ADMIN_TOKEN || !process.env.AUTH_SECRET)) {
-    throw new Error("ADMIN_TOKEN e AUTH_SECRET sao obrigatorios em producao.");
-  }
-  ensureSchema()
-    .then(() => repository.ensureRepositorySchema())
-    .then(() => {
-      server.listen(PORT, "0.0.0.0", () => {
-        console.log(`Lumeris ERP API + realtime em http://localhost:${PORT}`);
-        console.log(`Armazenamento ativo: ${getStorageMode()}`);
-        console.log(`Fonte de verdade: PostgreSQL`);
-        console.log(`Frontend dev esperado em ${WEB_ORIGIN}`);
-        if (process.env.NODE_ENV === "production" && !process.env.ADMIN_TOKEN) {
-          console.warn("ATENCAO: configure ADMIN_TOKEN para proteger rotas administrativas.");
-        }
-      });
-    })
-    .catch((error) => {
-      console.error("Falha ao preparar armazenamento:", error);
-      process.exitCode = 1;
-    });
-}
-
-let shuttingDown = false;
-async function gracefulShutdown(signal) {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.log(`Encerrando Lumeris ERP (${signal})...`);
-  try { collaboration.stop?.(); } catch (_) {}
-  try { await realtimeBus.stop?.(); } catch (_) {}
-  server.close(() => process.exit(0));
-  const timer = setTimeout(() => process.exit(1), 10000);
-  timer.unref?.();
-}
-process.once("SIGTERM", () => gracefulShutdown("SIGTERM"));
-process.once("SIGINT", () => gracefulShutdown("SIGINT"));
-
-function loadEnv() {
-  const fs = require("fs");
-  const envPath = path.resolve(__dirname, "..", ".env");
-  if (!fs.existsSync(envPath)) return;
-  for (const rawLine of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    const i = line.indexOf("=");
-    if (i < 1) continue;
-    const key = line.slice(0, i).trim();
-    let value = line.slice(i + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
-    if (process.env[key] == null) process.env[key] = value;
-  }
-}
-
-module.exports = { app, server, io, collaboration, realtimeBus };
+async function start(){await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); await createListener("lumeris_state_changed",payload=>io.emit("state:changed",payload)); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + realtime.`));}
+start().catch(e=>{console.error("Falha ao iniciar:",e.message);process.exit(1);});
