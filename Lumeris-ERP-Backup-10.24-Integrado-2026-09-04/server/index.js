@@ -77,6 +77,7 @@ function healthPayload() {
     service: "lumeris-erp-react-realtime",
     realtime: true,
     storage: getStorageMode(),
+    authoritativeStore: getStorageMode() === "postgres" ? "postgresql" : "unavailable",
     protocolVersion: syncHandlerModule.SYNC_PROTOCOL_VERSION,
     enterprise: true,
     onlineClients: collaboration.presencePayload().online,
@@ -206,8 +207,8 @@ app.use((error, _req, res, _next) => {
 });
 
 if (require.main === module) {
-  if (process.env.NODE_ENV === "production" && (!process.env.DATABASE_URL && !process.env.POSTGRES_URL)) {
-    throw new Error("DATABASE_URL obrigatoria em producao; armazenamento local foi bloqueado.");
+  if (!process.env.DATABASE_URL && !process.env.POSTGRES_URL && !process.env.POSTGRES_PRISMA_URL) {
+    throw new Error("DATABASE_URL obrigatoria. O backend v15 usa PostgreSQL como unica fonte de verdade.");
   }
   if (process.env.NODE_ENV === "production" && (!process.env.ADMIN_TOKEN || !process.env.AUTH_SECRET)) {
     throw new Error("ADMIN_TOKEN e AUTH_SECRET sao obrigatorios em producao.");
@@ -218,11 +219,8 @@ if (require.main === module) {
       server.listen(PORT, "0.0.0.0", () => {
         console.log(`Lumeris ERP API + realtime em http://localhost:${PORT}`);
         console.log(`Armazenamento ativo: ${getStorageMode()}`);
-        if (getStorageMode() === "local-json") console.log(`Dados locais compartilhados: ${LOCAL_FILE}`);
+        console.log(`Fonte de verdade: PostgreSQL`);
         console.log(`Frontend dev esperado em ${WEB_ORIGIN}`);
-        if (process.env.NODE_ENV === "production" && getStorageMode() !== "postgres") {
-          console.warn("ATENCAO: producao esta usando JSON local. Configure DATABASE_URL para uso comercial.");
-        }
         if (process.env.NODE_ENV === "production" && !process.env.ADMIN_TOKEN) {
           console.warn("ATENCAO: configure ADMIN_TOKEN para proteger rotas administrativas.");
         }

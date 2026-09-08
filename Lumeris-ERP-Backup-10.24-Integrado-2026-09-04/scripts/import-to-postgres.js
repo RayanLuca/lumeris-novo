@@ -1,110 +1,110 @@
 #!/usr/bin/env node
 "use strict";
 
-/**
- * Script para importar dados do realtime-store.json para PostgreSQL
- * Isto popula o banco de dados do backend com os dados já exportados
- */
-
 const fs = require("fs");
 const path = require("path");
-const { Pool } = require("pg");
 
-// Configuração do banco
-const pool = new Pool({
-  connectionString:
-    process.env.DATABASE_URL ||
-    "postgresql://lumeris:lumeris_local_change_me@localhost:5432/lumeris",
-});
+const force = process.argv.includes("--force");
+const dryRun = process.argv.includes("--dry-run");
+const sourceArg = process.argv.find((arg) => arg.startsWith("--source="));
+const source = sourceArg
+  ? path.resolve(process.cwd(), sourceArg.slice("--source=".length))
+  : path.resolve(__dirname, "../server/data/realtime-store.json");
 
-async function importData() {
-  const client = await pool.connect();
-
-  try {
-    console.log("📥 Importando dados do realtime-store.json para PostgreSQL...\n");
-
-    // Ler arquivo de dados
-    const dataPath = path.resolve(__dirname, "../server/data/realtime-store.json");
-    if (!fs.existsSync(dataPath)) {
-      console.error("❌ Arquivo não encontrado:", dataPath);
-      process.exit(1);
-    }
-
-    const store = JSON.parse(fs.readFileSync(dataPath, "utf8"));
-    const data = store.sync_state?.data || {};
-    const revision = store.sync_state?.revision || 0;
-    const version = store.sync_state?.version || "0:";
-    const updatedAt = store.sync_state?.updated_at || new Date().toISOString();
-
-    console.log(`✅ Dados carregados do arquivo`);
-    console.log(`   Revisão: ${revision}`);
-    console.log(`   Versão: ${version}`);
-    console.log(`   Atualizado: ${updatedAt}\n`);
-
-    // Iniciar transação
-    await client.query("BEGIN");
-
-    // Criar tabela sync_state se não existir
-    const createTableSQL = `
-      CREATE TABLE IF NOT EXISTS sync_state (
-        id SERIAL PRIMARY KEY,
-        revision INTEGER DEFAULT 0,
-        version TEXT DEFAULT '0:',
-        updated_at TIMESTAMP,
-        data JSONB DEFAULT '{}'
-      );
-    `;
-
-    await client.query(createTableSQL);
-    console.log("✅ Tabela sync_state verificada/criada");
-
-    // Limpar tabela sync_state (se existir)
-    try {
-      await client.query("DELETE FROM sync_state WHERE id = 1");
-    } catch (e) {
-      // Tabela pode não existir, é ok
-      console.warn("⚠️  Não foi possível limpar sync_state (pode não existir)");
-    }
-
-    // Inserir dados na tabela sync_state
-    const insertSyncState = `
-      INSERT INTO sync_state (id, revision, version, updated_at, data)
-      VALUES (1, $1, $2, $3, $4)
-      ON CONFLICT (id) DO UPDATE SET 
-        revision = $1, 
-        version = $2, 
-        updated_at = $3, 
-        data = $4
-    `;
-
-    await client.query(insertSyncState, [revision, version, updatedAt, JSON.stringify(data)]);
-
-    console.log("✅ Dados do sync_state inseridos com sucesso");
-
-    // Mostrar resumo dos dados importados
-    console.log("\n📊 Resumo dos dados importados:");
-    Object.entries(data).forEach(([entity, records]) => {
-      const count = Array.isArray(records) ? records.length : Object.keys(records).length;
-      if (count > 0) {
-        console.log(`   ✅ ${entity}: ${count} registros`);
-      }
-    });
-
-    // Commit da transação
-    await client.query("COMMIT");
-
-    console.log("\n✨ Importação concluída com sucesso!");
-    console.log("🎉 Os dados estão prontos para usar no frontend!\n");
-
-  } catch (error) {
-    await client.query("ROLLBACK");
-    console.error("❌ Erro ao importar dados:", error.message);
-    process.exit(1);
-  } finally {
-    client.release();
-    await pool.end();
-  }
+if (!fs.existsSync(source)) {
+  console.error(`ERRO: arquivo de origem nao encontrado: ${source}`);
+  process.exit(1);
 }
 
-// Executar
-importData().catch(console.error);
+const store = JSON.parse(fs.readFileSync(source, "utf8"));
+const snapshot = store?.sync_state || {};
+const data = snapshot.data && typeof snapshot.data === "object" ? snapshot.data : {};
+const revision = Number(snapshot.revision || 0);
+const version = String(snapshot.version || `${revision}:import`);
+const updatedAt = snapshot.updated_at || new Date().toISOString();
+const total = Object.values(data).reduce((sum, value) => sum + (Array.isArray(value) ? value.length : (value == null ? 0 : 1)), 0);
+
+console.log(`Origem: ${source}`);
+console.log(`Revisao: ${revision}`);
+console.log(`Campos: ${Object.keys(data).length}`);
+console.log(`Registros/valores: ${total}`);
+if (dryRun) {
+  console.log("DRY RUN: nenhuma gravacao realizada.");
+  process.exit(0);
+}
+
+if (!process.env.DATABASE_URL && !process.env.POSTGRES_URL && !process.env.POSTGRES_PRISMA_URL) {
+  console.error("ERRO: defina DATABASE_URL antes da importacao.");
+  process.exit(1);
+}
+
+const db = require("../server/api/_lib/db");
+const repository = require("../server/repository");
+
+(async () => {
+  await db.ensureSchema();
+  const pool = db.getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(`
+      create table if not exists app_meta (
+        id integer primary key default 1 check (id = 1),
+        revision bigint not null default 0,
+        version text not null default '0:',
+        updated_at timestamptz not null default now()
+      );
+      create table if not exists app_records (
+        entity_type text not null,
+        record_id text not null,
+        data jsonb not null,
+        sort_order bigint not null default 0,
+        row_version bigint not null default 0,
+        updated_at timestamptz not null default now(),
+        primary key (entity_type, record_id)
+      );
+      create table if not exists app_singletons (
+        key text primary key,
+        data jsonb,
+        row_version bigint not null default 0,
+        updated_at timestamptz not null default now()
+      );
+    `);
+    const current = await client.query(`select
+      (select count(*)::int from app_records) as records,
+      (select count(*)::int from app_singletons) as singletons`);
+    const hasData = Number(current.rows[0]?.records || 0) + Number(current.rows[0]?.singletons || 0) > 0;
+    if (hasData && !force) {
+      throw new Error("O banco ja possui dados. Para substituir conscientemente, execute novamente com --force.");
+    }
+    if (force) {
+      await client.query("delete from app_records");
+      await client.query("delete from app_singletons");
+      await client.query("delete from app_mutations");
+      await client.query("delete from app_revision_fields");
+      await client.query("delete from realtime_events");
+      await client.query("delete from app_meta where id=1");
+    }
+    await client.query(
+      `insert into sync_state(id,revision,version,updated_at,data) values(1,$1,$2,$3,$4)
+       on conflict(id) do update set revision=excluded.revision,version=excluded.version,updated_at=excluded.updated_at,data=excluded.data`,
+      [revision, version, updatedAt, JSON.stringify(data)]
+    );
+    await client.query("commit");
+  } catch (error) {
+    try { await client.query("rollback"); } catch (_) {}
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  await repository.ensureRepositorySchema();
+  const meta = await repository.getMeta();
+  const imported = await repository.getState();
+  const importedTotal = Object.values(imported).reduce((sum, value) => sum + (Array.isArray(value) ? value.length : (value == null ? 0 : 1)), 0);
+  console.log(`Importacao concluida. Revisao ${meta.revision}; ${importedTotal} registros/valores disponiveis no PostgreSQL.`);
+  await db.getPool().end();
+})().catch((error) => {
+  console.error("Falha na importacao:", error.message || error);
+  process.exit(1);
+});

@@ -28,8 +28,8 @@ function resolveConnectionString(env = process.env) {
 }
 
 const CONNECTION_STRING = resolveConnectionString();
-const FORCE_LOCAL = String(process.env.STORAGE_MODE || "").toLowerCase() === "local";
-const STORAGE_MODE = !FORCE_LOCAL && CONNECTION_STRING ? "postgres" : "local-json";
+const ALLOW_LOCAL = String(process.env.ALLOW_LOCAL_STORAGE || "").toLowerCase() === "true" && process.env.NODE_ENV !== "production";
+const STORAGE_MODE = CONNECTION_STRING ? "postgres" : (ALLOW_LOCAL ? "local-json" : "unconfigured");
 const LOCAL_FILE = process.env.LOCAL_DATA_FILE || path.resolve(__dirname, "../../data/realtime-store.json");
 
 let pool = null;
@@ -43,7 +43,7 @@ function getStorageMode() {
 
 function getPool() {
   if (STORAGE_MODE !== "postgres") {
-    throw new Error("PostgreSQL nao esta ativo; o servidor esta usando armazenamento JSON local compartilhado.");
+    throw new Error("PostgreSQL obrigatorio. Configure DATABASE_URL antes de iniciar o backend.");
   }
   if (!pool) {
     if (!Pool) ({ Pool } = require("pg"));
@@ -207,6 +207,9 @@ async function localQuery(store, text, params = []) {
 }
 
 async function ensureSchema() {
+  if (STORAGE_MODE === "unconfigured") {
+    throw new Error("DATABASE_URL nao configurada. O backend v15 nao inicia sem PostgreSQL para evitar dados isolados por instancia/navegador.");
+  }
   if (STORAGE_MODE === "local-json") {
     loadLocalStore();
     return;
