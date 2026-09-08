@@ -2508,9 +2508,8 @@ normalized.salesTargets = normalized.salesTargets
   normalized.bankAccounts = [...inferred.values()];
  }
 
- applyFinanceReceivablesImports(normalized);
- applyFinancePayablesImports(normalized);
-
+ // v2.3: imports históricos não são mais reaplicados a cada normalização.
+ // O PostgreSQL é a fonte da verdade; isso impede lançamentos excluídos de ressurgirem após F5.
  return normalized;
 }
 
@@ -5212,7 +5211,7 @@ function normalizeOpportunityAttachments(value) {
   type: item.type || "outro",
   name: item.name || "",
   url: item.url || "",
-  notes: item.notes || "",
+  notes: item?.notes || "",
   createdAt: item.createdAt || new Date().toISOString(),
  })) : [];
 }
@@ -5521,7 +5520,7 @@ function readOpportunityAttachmentsFromForm() {
    type: item.type || "outro",
    name: item.name || "",
    url: item.url || "",
-   notes: item.notes || "",
+   notes: item?.notes || "",
    createdAt: item.createdAt || new Date().toISOString(),
   };
  }).filter((item) => item.name || item.url || item.notes);
@@ -6219,7 +6218,7 @@ function openOpportunityDialog(item = null) {
  els.opportunityTags.value = normalizeTags(item.tags).join(", ");
  els.opportunityNextActivity.value = item.nextActivityDate || "";
  els.opportunityPendingActivity.checked = Boolean(item.pendingActivity);
- els.opportunityNotes.value = item.notes || "";
+ els.opportunityNotes.value = item?.notes || "";
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  renderOpportunityHistory(item.id || "");
  els.opportunityDialog.showModal();
@@ -7059,7 +7058,7 @@ function transactionRow(item, type) {
 
 function matchesTransaction(item, search, statusFilter) {
  const sourceValues = Object.values(item.sourceData || {}).join(" ");
- const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${item.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
+ const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${item?.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
  const status = isOverdue(item) ? "vencido" : item.status;
  return (!search || haystack.includes(search)) && (statusFilter === "todos" || statusFilter === status);
 }
@@ -7085,7 +7084,7 @@ function bankMovementProjectLabel(movement) {
  return `Rateio entre ${allocations.length} projetos`;
 }
 
-function handleTransactionAction(action, id) {
+async function handleTransactionAction(action, id) {
  const item = state.transactions.find((transaction) => transaction.id === id);
  if (!item) return;
 
@@ -7095,24 +7094,41 @@ function handleTransactionAction(action, id) {
  }
 
  if (action === "delete") {
+  const previousState = normalizeState(cloneStateValue(state));
   state.bankMovements
    .filter((movement) => movement.transactionId === id)
    .forEach((movement) => {
     movement.transactionId = "";
    });
   state.transactions = state.transactions.filter((transaction) => transaction.id !== id);
-  persist("financeiro");
   renderAll();
-  toast("Lançamento excluído.");
+  try {
+   await persistAndConfirm("financeiro");
+   toast("Lançamento excluído definitivamente e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao excluir lançamento financeiro", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A exclusão não foi confirmada no servidor e foi revertida.");
+  }
   return;
  }
 
  if (action === "toggle") {
+  const previousState = normalizeState(cloneStateValue(state));
   item.status = item.status === "aberto" ? (item.type === "receber" ? "recebido" : "pago") : "aberto";
   item.paidDate = item.status === "aberto" ? "" : todayIso;
-  persist("financeiro");
+  item.updatedAt = new Date().toISOString();
   renderAll();
-  toast("Status atualizado.");
+  try {
+   await persistAndConfirm("financeiro");
+   toast("Status atualizado e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao atualizar status financeiro", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A alteração não foi confirmada no servidor e foi revertida.");
+  }
  }
 }
 
@@ -11871,7 +11887,7 @@ function hydrateBankAccountFilter() {
 }
 
 function bankMovementCategories(item) {
- const categories = [cleanText(item.category || "")];
+ const categories = [cleanText(item?.category || "")];
  normalizeAllocations(item).forEach((allocation) => categories.push(cleanText(allocation.category || "")));
  return [...new Set(categories.filter(Boolean))];
 }
@@ -12632,7 +12648,7 @@ function isStockItemActive(item) {
 
 function stockCategoryList() {
  return [...new Set(state.stockItems
-  .map((item) => String(item.category || "").trim())
+  .map((item) => String(item?.category || "").trim())
   .filter(Boolean))]
   .sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
@@ -12975,7 +12991,7 @@ function applyLatestStockCatalog(payload = stockImportPayload()) {
   if (usedIndexes.has(index) || !isStockItemActive(item)) return;
   const key = stockCatalogKey(item);
   const code = normalizeStockCatalogText(item.internalCode);
-  const importedFromCatalog = item.source === payload.sourceFile || String(item.notes || "").includes("Controle Estoque Iluminar");
+  const importedFromCatalog = item.source === payload.sourceFile || String(item?.notes || "").includes("Controle Estoque Iluminar");
   const staleSameCode = importedFromCatalog && code && sourceCodes.get(code)?.length === 1;
   if (!sourceKeys.has(key) && !staleSameCode) return;
   existingItems[index] = { ...item, active: false, updatedAt: snapshotAt };
@@ -13596,8 +13612,9 @@ function resetStockItemForm() {
  toggleNewStockCategoryField();
 }
 
-function saveStockItem(event) {
+async function saveStockItem(event) {
  event.preventDefault();
+ const previousState = normalizeState(cloneStateValue(state));
  const id = els.stockItemId.value || crypto.randomUUID();
  const existing = state.stockItems.find((item) => item.id === id);
  const category = els.stockCategory.value === "__new__" ? els.stockNewCategory.value.trim() : els.stockCategory.value.trim();
@@ -13630,11 +13647,17 @@ function saveStockItem(event) {
  const index = state.stockItems.findIndex((entry) => entry.id === id);
  if (index >= 0) state.stockItems[index] = item;
  else state.stockItems.push(item);
-
- persist("estoque");
  renderAll();
- resetStockItemForm();
- toast("Item de estoque salvo.");
+ try {
+  await persistAndConfirm("estoque");
+  resetStockItemForm();
+  toast("Item de estoque salvo no servidor e sincronizado.");
+ } catch (error) {
+  console.error("Falha ao salvar item de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O item não foi confirmado no servidor. A alteração foi revertida.");
+ }
 }
 
 function renderStockItems() {
@@ -13703,7 +13726,7 @@ function stockItemRow(item) {
   </tr>`;
 }
 
-function handleStockItemAction(action, id) {
+async function handleStockItemAction(action, id) {
  const item = state.stockItems.find((entry) => entry.id === id);
  if (!item) return;
 
@@ -13742,11 +13765,19 @@ function handleStockItemAction(action, id) {
  }
 
  if (action === "toggle-active") {
+  const previousState = normalizeState(cloneStateValue(state));
   item.active = !isStockItemActive(item);
   item.updatedAt = new Date().toISOString();
-  persist("estoque");
   renderAll();
-  toast(item.active ? "Item ativado." : "Item inativado.");
+  try {
+   await persistAndConfirm("estoque");
+   toast(item.active ? "Item ativado e sincronizado." : "Item inativado e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao alterar status do item", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A alteração não foi confirmada no servidor e foi revertida.");
+  }
   return;
  }
 
@@ -13756,10 +13787,18 @@ function handleStockItemAction(action, id) {
    toast("Não é possível excluir: item tem movimentações ou saldo em estoque. Inative-o em vez disso.");
    return;
   }
+  const previousState = normalizeState(cloneStateValue(state));
   state.stockItems = state.stockItems.filter((entry) => entry.id !== id);
-  persist("estoque");
   renderAll();
-  toast("Item excluído.");
+  try {
+   await persistAndConfirm("estoque");
+   toast("Item excluído definitivamente e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao excluir item de estoque", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A exclusão não foi confirmada no servidor e foi revertida.");
+  }
  }
 }
 
@@ -13777,7 +13816,7 @@ function resetStockEntryForm() {
  refreshSearchableSelect(els.stockEntryProject);
 }
 
-function saveStockEntry(event) {
+async function saveStockEntry(event) {
  event.preventDefault();
  const item = state.stockItems.find((entry) => entry.id === els.stockEntryItem.value);
  if (!item) {
@@ -13792,6 +13831,7 @@ function saveStockEntry(event) {
   return;
  }
 
+ const previousState = normalizeState(cloneStateValue(state));
  const balanceBefore = item.quantity;
  const newQuantity = roundCurrency(balanceBefore + quantity);
  const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * item.averageCost + quantity * unitCost) / newQuantity) : 0;
@@ -13818,13 +13858,20 @@ function saveStockEntry(event) {
   notes: els.stockEntryNotes.value.trim(),
  });
 
- persist("estoque");
  renderAll();
- els.stockFilterItem.value = item.id;
- refreshSearchableSelect(els.stockFilterItem);
- renderStock();
- resetStockEntryForm();
- toast("Entrada de material registrada. Custo médio recalculado.");
+ try {
+  await persistAndConfirm("estoque");
+  els.stockFilterItem.value = item.id;
+  refreshSearchableSelect(els.stockFilterItem);
+  renderStock();
+  resetStockEntryForm();
+  toast("Entrada registrada no servidor e sincronizada. Custo médio recalculado.");
+ } catch (error) {
+  console.error("Falha ao registrar entrada de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("A entrada não foi confirmada no servidor e foi revertida.");
+ }
 }
 
 function renderStockEntryList() {
@@ -13874,7 +13921,7 @@ function createProjectFromStockExitDialog() {
  els.quickProjectName.focus();
 }
 
-function saveStockExit(event) {
+async function saveStockExit(event) {
  event.preventDefault();
  const item = state.stockItems.find((entry) => entry.id === els.stockExitItem.value);
  if (!item) {
@@ -13898,6 +13945,7 @@ function saveStockExit(event) {
   toast("Selecione ou cadastre o projeto de destino.");
   return;
  }
+ const previousState = normalizeState(cloneStateValue(state));
  const balanceBefore = item.quantity;
  const unitCost = item.averageCost;
  const totalCost = roundCurrency(quantity * unitCost);
@@ -13955,10 +14003,17 @@ function saveStockExit(event) {
   notes: els.stockExitNotes.value.trim(),
  });
 
- persist(["estoque", "financeiro", "projetos"]);
  renderAll();
- resetStockExitForm();
- toast("Saída de material registrada.");
+ try {
+  await persistAndConfirm(["estoque", "financeiro", "projetos"]);
+  resetStockExitForm();
+  toast("Saída registrada no servidor e sincronizada.");
+ } catch (error) {
+  console.error("Falha ao registrar saída de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("A saída não foi confirmada no servidor e foi revertida.");
+ }
 }
 
 function renderStockExitList() {
@@ -16568,21 +16623,21 @@ async function handlePersonAction(action, id) {
 
 function openTransactionDialog(item = null) {
  els.transactionForm.reset();
- els.transactionId.value = item.id || "";
- els.transactionType.value = item.type || "receber";
+ els.transactionId.value = item?.id || "";
+ els.transactionType.value = item?.type || (document.body?.dataset?.view === "pagar" ? "pagar" : "receber");
  hydratePersonOptions();
  hydrateProjectOptions();
  hydrateStatusOptions();
- els.transactionPerson.value = item.personId || els.transactionPerson.value;
- els.transactionDescription.value = item.description || "";
- els.transactionCategory.value = item.category || "";
- els.transactionDreGroup.value = item.dreGroup || defaultDreGroup(els.transactionType.value);
- els.transactionDueDate.value = item.dueDate || todayIso;
- els.transactionAmount.value = item.amount || "";
- els.transactionStatus.value = item.status || "aberto";
- els.transactionPaidDate.value = item.paidDate || "";
- els.transactionDirectProjectCost.checked = Boolean(item.directProjectCost);
- const allocations = item.allocations || [];
+ els.transactionPerson.value = item?.personId || els.transactionPerson.value;
+ els.transactionDescription.value = item?.description || "";
+ els.transactionCategory.value = item?.category || "";
+ els.transactionDreGroup.value = item?.dreGroup || defaultDreGroup(els.transactionType.value);
+ els.transactionDueDate.value = item?.dueDate || todayIso;
+ els.transactionAmount.value = item?.amount || "";
+ els.transactionStatus.value = item?.status || "aberto";
+ els.transactionPaidDate.value = item?.paidDate || "";
+ els.transactionDirectProjectCost.checked = Boolean(item?.directProjectCost);
+ const allocations = item?.allocations || [];
  els.transactionProjectMode.value = allocations.length > 1 ? "split" : allocations.length === 1 ? "single" : "none";
  els.transactionProject.value = allocations[0]?.projectId || "";
  els.transactionUseInstallments.checked = false;
@@ -16593,15 +16648,16 @@ function openTransactionDialog(item = null) {
  renderAllocationControls();
  renderAllocationRows(allocations);
  updateTransactionInstallmentUi();
- els.transactionNotes.value = item.notes || "";
+ els.transactionNotes.value = item?.notes || "";
  els.transactionTitle.textContent = item ? "Editar lançamento" : "Novo lançamento";
  els.transactionDialog.showModal();
 }
 
-function saveTransaction() {
+async function saveTransaction() {
  const type = els.transactionType.value;
  if (!guardViewAccess(type === "receber" ? "receber" : "pagar")) return;
  const status = els.transactionStatus.value;
+ const previousState = normalizeState(cloneStateValue(state));
  const existing = state.transactions.find((item) => item.id === els.transactionId.value);
  const allocations = getTransactionAllocations();
  if (!validateAllocations(Number(els.transactionAmount.value), allocations)) {
@@ -16616,7 +16672,7 @@ function saveTransaction() {
   (Number(els.transactionInstallments.value || 1) > 1 || Number(els.transactionEntryAmount.value || 0) > 0);
 
  if (shouldGenerateInstallments) {
-  saveTransactionInstallments(type, status, allocations);
+  await saveTransactionInstallments(type, status, allocations);
   return;
  }
 
@@ -16651,13 +16707,21 @@ function saveTransaction() {
  if (index >= 0) state.transactions[index] = data;
  else state.transactions.push(data);
 
- persist("financeiro");
  renderAll();
- els.transactionDialog.close();
- toast("Lançamento salvo.");
+ try {
+  await persistAndConfirm("financeiro");
+  els.transactionDialog.close();
+  toast("Lançamento salvo no servidor e sincronizado.");
+ } catch (error) {
+  console.error("Falha ao salvar lançamento financeiro", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O lançamento não foi confirmado no servidor e foi revertido.");
+ }
 }
 
-function saveTransactionInstallments(type, status, allocations) {
+async function saveTransactionInstallments(type, status, allocations) {
+ const previousState = normalizeState(cloneStateValue(state));
  const total = Number(els.transactionAmount.value);
  let installments = getEditedTransactionInstallments();
  if (!installments.length) {
@@ -16698,10 +16762,17 @@ function saveTransactionInstallments(type, status, allocations) {
   });
  });
 
- persist("financeiro");
  renderAll();
- els.transactionDialog.close();
- toast(`${count} previs?es geradas em contas a receber.`);
+ try {
+  await persistAndConfirm("financeiro");
+  els.transactionDialog.close();
+  toast(`${count} previsões geradas, salvas e sincronizadas.`);
+ } catch (error) {
+  console.error("Falha ao salvar parcelas", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("As parcelas não foram confirmadas no servidor e foram revertidas.");
+ }
 }
 
 function scaleAllocations(allocations, installmentAmount, totalAmount) {

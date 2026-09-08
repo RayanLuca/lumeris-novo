@@ -20,7 +20,7 @@ export default function PagarPage() {
             {"Vencido"}
           </option>
         </select>
-        <select id={"pagarPeriodMode"} aria-label={"Período das contas a pagar"}>
+        <select id={"pagarPeriodMode"} defaultValue={"todos"} aria-label={"Período das contas a pagar"}>
           <option value={"mes_atual"}>
             {"Mês atual"}
           </option>

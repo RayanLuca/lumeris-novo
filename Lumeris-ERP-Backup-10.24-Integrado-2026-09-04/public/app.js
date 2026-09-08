@@ -1,6 +1,7 @@
-﻿const STORAGE_KEY = "financeiro-lumeris-v3";
+const STORAGE_KEY = "financeiro-lumeris-v3";
 const LEGACY_STORAGE_KEYS = ["financeiro-lumeris-v2", "financeiro-lumeris-v1"];
 const CRM_RANKING = window.LumerisCrmRanking;
+const PROPOSAL_ENGINE = window.LumerisProposalEngine;
 
 // GitHub Pages e Vercel publicam o mesmo branch/app.js. Enquanto os dois
 // sistemas convivem, o GitHub Pages (host legado) continua falando com o
@@ -22,20 +23,23 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 800;
+const SYNC_DEBOUNCE_MS = 20;
 const SYNC_TIMEOUT_MS = 90000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
-// Versao 10 exige recibo remoto e identidade unica de clientes antes de a
+// Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
+// Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 10;
+const SYNC_PROTOCOL_VERSION = 21;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
 const SYNC_BASE_METADATA_STORAGE_KEY = "financeiro-lumeris-sync-base-metadata-v1";
 const SYNC_BATCH_STORAGE_KEY = "financeiro-lumeris-sync-batch-v1";
+const LOCAL_CACHE_MODE_KEY = "financeiro-lumeris-server-authoritative-v11";
+const SYNC_RUNTIME_VERSION_KEY = "financeiro-lumeris-sync-runtime-version";
 const EMBEDDED_SYNC_STATE_KEY = "__lumerisSyncState";
 const FORCE_MAINTENANCE_MODE = false;
 const FORCE_MAINTENANCE_MESSAGE = "Sistema em manutencao para ajustes. Por favor, aguarde a liberacao.";
@@ -48,7 +52,7 @@ let syncQueued = false;
 let pendingSyncScopes = new Set();
 let remoteSyncBaseState = null;
 let activeSyncBatch = null;
-let remoteProtocolVersion = 1;
+let remoteProtocolVersion = 0;
 let localStateRevision = 0;
 let syncConflictBlocked = false;
 let activeSyncConflict = null;
@@ -57,12 +61,36 @@ let remoteInitRetryTimer = null;
 let maintenancePollInFlight = false;
 let remoteRefreshOnNavigationEnabled = false;
 let automaticSyncFollowUpCount = 0;
+// Estado separado para atualizacoes recebidas por Socket.IO. Nao reutilize syncQueued:
+// syncQueued pertence a gravacoes LOCAIS e misturar as duas filas podia fazer uma
+// atualizacao de outro usuario se perder enquanto este navegador estava sincronizando.
+let realtimeRefreshQueued = false;
+let realtimeRequestedRevision = 0;
+let realtimeRefreshTimer = null;
+let realtimeFallbackTimer = null;
 
 const AUTH_STORAGE_KEY = "financeiro-lumeris-session";
+const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
 const MASTER_USERNAME = "adm";
 const MASTER_USER_ID = "master-adm";
-const MASTER_INITIAL_PASSWORD = "7695988";
-const DEFAULT_USER_PASSWORD = "Lumeris-2026";
+const MASTER_INITIAL_PASSWORD = ""; // v9: nunca embutir senha administrativa no navegador
+const DEFAULT_USER_PASSWORD = ""; // v9: cada novo usuario deve receber uma senha explicita
+
+const DEFAULT_PROPOSAL_PRICING_CONFIG = Object.freeze({
+ generationFactor: Number(PROPOSAL_ENGINE?.DEFAULT_GENERATION_FACTOR || 105),
+ distanceKm: 100,
+ laborPerPanel: Number(PROPOSAL_ENGINE?.DEFAULT_PRICING_RULES?.laborPerPanel || 80),
+ extraCost: 0,
+ materialSmall: 550,
+ materialMedium: 1455,
+ materialLarge: 6100,
+ taxPercent: Number(PROPOSAL_ENGINE?.DEFAULT_PRICING_RULES?.taxPercent || 5),
+ commissionPercent: Number(PROPOSAL_ENGINE?.DEFAULT_PRICING_RULES?.commissionPercent || 5),
+ targetMarginPercent: Number(PROPOSAL_ENGINE?.DEFAULT_PRICING_RULES?.targetMarginPercent || 20),
+ priceAdjustmentPercent: 0,
+ distanceRatePerKm: Number(PROPOSAL_ENGINE?.DEFAULT_PRICING_RULES?.distanceRatePerKm || 0),
+ distanceFixedCost: Number(PROPOSAL_ENGINE?.DEFAULT_PRICING_RULES?.distanceFixedCost || 0),
+});
 
 const SEARCH_ICON_SVG = '<svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>';
 const SEARCHABLE_SELECT_RESULT_LIMIT = 100;
@@ -146,12 +174,13 @@ const SECTOR_ALLOWED_VIEWS = {
 };
 
 const SAVE_SCOPE_FIELDS = {
- crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "sellers", "interactions", "tasks"],
+ crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "interactions", "tasks"],
+ vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
  projetos: ["projects", "costCenters", "installations", "installationWorkers"],
- config: ["users", "maintenance"],
+ config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
 const SHARED_SYNC_FIELDS = ["people"];
@@ -273,6 +302,7 @@ let currentCrmTab = "followup";
 let currentCrmView = "kanban";
 let pendingOpportunityConversion = null;
 let pendingWonOpportunity = null;
+let selectedProposalTemplate = "";
 let technicalReportDraftPhotos = [];
 let opportunityAttachmentsDraft = [];
 let driveAutomationCapability = null;
@@ -324,10 +354,46 @@ const todayIso = toIso(today);
 const currentMonthStart = toIso(startOfMonth(today));
 const currentMonthEnd = toIso(endOfMonth(today));
 
+
+function prepareSyncRuntimeForCurrentProtocol() {
+ try {
+  const previous = Number(localStorage.getItem(SYNC_RUNTIME_VERSION_KEY) || 0);
+  if (previous !== SYNC_PROTOCOL_VERSION) {
+   // Lotes/conflitos de builds antigos podem referenciar checksums que ja nao
+   // existem. Nao os reutilize em uma versao de protocolo diferente.
+   localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+   localStorage.removeItem(SYNC_OUTBOX_STORAGE_KEY);
+   localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
+   localStorage.removeItem(SYNC_BASE_METADATA_STORAGE_KEY);
+   activeSyncBatch = null;
+   activeSyncConflict = null;
+   syncConflictBlocked = false;
+   pendingSyncScopes.clear();
+   try {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (cached && typeof cached === "object") {
+     cached[EMBEDDED_SYNC_STATE_KEY] = { pendingScopes: [], conflict: null };
+     localStorage.setItem(STORAGE_KEY, JSON.stringify(cached));
+    }
+   } catch (_) {}
+  }
+  localStorage.setItem(SYNC_RUNTIME_VERSION_KEY, String(SYNC_PROTOCOL_VERSION));
+ } catch (error) {
+  console.warn("Nao foi possivel atualizar metadados locais do protocolo", error);
+ }
+}
+
+prepareSyncRuntimeForCurrentProtocol();
 const state = loadState();
 // Base imutavel da sessao. Se o usuario editar antes do primeiro carregamento
 // remoto terminar, calculamos somente o que ele mudou nesta sessao.
 const sessionStartState = normalizeState(cloneStateValue(state));
+// Desde a v8 o servidor/PostgreSQL e a fonte da verdade. Snapshots completos de
+// 10+ MB no localStorage ultrapassavam a cota do navegador e bloqueavam o
+// recebimento de atualizacoes em outro navegador. Depois de carregar o legado em
+// memoria, liberamos esses snapshots pesados e mantemos localmente somente fila,
+// lote pendente e um bootstrap pequeno de sessao/configuracao.
+releaseLegacyHeavyStorage();
 
 const els = {
  viewTitle: document.querySelector("#viewTitle"),
@@ -353,6 +419,17 @@ const els = {
  sessionUserRole: document.querySelector("#sessionUserRole"),
  logoutBtn: document.querySelector("#logoutBtn"),
  topbarLogoutBtn: document.querySelector("#topbarLogoutBtn"),
+ navProposalSettings: document.querySelector("#navProposalSettings"),
+ proposalSettingsForm: document.querySelector("#proposalSettingsForm"),
+ proposalSettingLaborPerPanel: document.querySelector("#proposalSettingLaborPerPanel"),
+ proposalSettingExtraCost: document.querySelector("#proposalSettingExtraCost"),
+ proposalSettingMaterialSmall: document.querySelector("#proposalSettingMaterialSmall"),
+ proposalSettingMaterialMedium: document.querySelector("#proposalSettingMaterialMedium"),
+ proposalSettingMaterialLarge: document.querySelector("#proposalSettingMaterialLarge"),
+ proposalSettingTaxPercent: document.querySelector("#proposalSettingTaxPercent"),
+ proposalSettingCommissionPercent: document.querySelector("#proposalSettingCommissionPercent"),
+ proposalSettingTargetMarginPercent: document.querySelector("#proposalSettingTargetMarginPercent"),
+ proposalSettingDistanceRatePerKm: document.querySelector("#proposalSettingDistanceRatePerKm"),
  userForm: document.querySelector("#userForm"),
  userId: document.querySelector("#userId"),
  userName: document.querySelector("#userName"),
@@ -627,7 +704,23 @@ const els = {
  crmMapDialog: document.querySelector("#crmMapDialog"),
  crmMapList: document.querySelector("#crmMapList"),
  openCrmRouteBtn: document.querySelector("#openCrmRouteBtn"),
+ proposalCode: document.querySelector("#proposalCode"),
+ proposalDate: document.querySelector("#proposalDate"),
+ proposalValidity: document.querySelector("#proposalValidity"),
+ proposalCity: document.querySelector("#proposalCity"),
+ proposalLocationAddress: document.querySelector("#proposalLocationAddress"),
+ proposalServiceEntrance: document.querySelector("#proposalServiceEntrance"),
+ proposalLatitude: document.querySelector("#proposalLatitude"),
+ proposalServiceEntranceNotes: document.querySelector("#proposalServiceEntranceNotes"),
+ proposalInverterPower: document.querySelector("#proposalInverterPower"),
+ proposalAvailability: document.querySelector("#proposalAvailability"),
+ proposalInstallationScope: document.querySelector("#proposalInstallationScope"),
+ proposalNotIncluded: document.querySelector("#proposalNotIncluded"),
  proposalConsumption: document.querySelector("#proposalConsumption"),
+ applyProposalConsumptionAverageBtn: document.querySelector("#applyProposalConsumptionAverageBtn"),
+ proposalGenerationFactor: document.querySelector("#proposalGenerationFactor"),
+ proposalRecommendedPower: document.querySelector("#proposalRecommendedPower"),
+ applyProposalRecommendedPowerBtn: document.querySelector("#applyProposalRecommendedPowerBtn"),
  proposalGeneration: document.querySelector("#proposalGeneration"),
  proposalMonthlyRows: document.querySelector("#proposalMonthlyRows"),
  proposalPower: document.querySelector("#proposalPower"),
@@ -641,6 +734,15 @@ const els = {
  proposalBattery: document.querySelector("#proposalBattery"),
  proposalTariff: document.querySelector("#proposalTariff"),
  proposalPaymentTerms: document.querySelector("#proposalPaymentTerms"),
+ proposalClientDocument: document.querySelector("#proposalClientDocument"),
+ proposalSellerContact: document.querySelector("#proposalSellerContact"),
+ proposalInstallationAddress: document.querySelector("#proposalInstallationAddress"),
+ proposalCityState: document.querySelector("#proposalCityState"),
+ proposalElectricalStandard: document.querySelector("#proposalElectricalStandard"),
+ proposalInverterPowerKw: document.querySelector("#proposalInverterPowerKw"),
+ proposalServiceDescription: document.querySelector("#proposalServiceDescription"),
+ proposalMaterialDescription: document.querySelector("#proposalMaterialDescription"),
+ proposalMaterialQuantity: document.querySelector("#proposalMaterialQuantity"),
  proposalDeliveryDeadline: document.querySelector("#proposalDeliveryDeadline"),
  proposalInvestment: document.querySelector("#proposalInvestment"),
  proposalKitProvider: document.querySelector("#proposalKitProvider"),
@@ -653,7 +755,17 @@ const els = {
  proposalCommissionPercent: document.querySelector("#proposalCommissionPercent"),
  proposalTargetMarginPercent: document.querySelector("#proposalTargetMarginPercent"),
  proposalPriceAdjustmentPercent: document.querySelector("#proposalPriceAdjustmentPercent"),
+ proposalDistanceRatePerKm: document.querySelector("#proposalDistanceRatePerKm"),
+ proposalDistanceFixedCost: document.querySelector("#proposalDistanceFixedCost"),
+ proposalProjectExtraCost: document.querySelector("#proposalProjectExtraCost"),
+ proposalManagerFields: Array.from(document.querySelectorAll("[data-proposal-manager-only]")),
+ proposalPricingTitle: document.querySelector("#proposalPricingTitle"),
+ proposalPricingDescription: document.querySelector("#proposalPricingDescription"),
+ proposalPricingPolicyNotice: document.querySelector("#proposalPricingPolicyNotice"),
+ applyCurrentProposalSettingsBtn: document.querySelector("#applyCurrentProposalSettingsBtn"),
  proposalPricingResult: document.querySelector("#proposalPricingResult"),
+ proposalExtraItem1Name: document.querySelector("#proposalExtraItem1Name"), proposalExtraItem1Detail: document.querySelector("#proposalExtraItem1Detail"), proposalExtraItem1Extra: document.querySelector("#proposalExtraItem1Extra"), proposalExtraItem1Quantity: document.querySelector("#proposalExtraItem1Quantity"),
+ proposalExtraItem2Name: document.querySelector("#proposalExtraItem2Name"), proposalExtraItem2Detail: document.querySelector("#proposalExtraItem2Detail"), proposalExtraItem2Extra: document.querySelector("#proposalExtraItem2Extra"), proposalExtraItem2Quantity: document.querySelector("#proposalExtraItem2Quantity"),
  proposalAcceptanceData: document.querySelector("#proposalAcceptanceData"),
  proposalNotes: document.querySelector("#proposalNotes"),
  generateOpportunityProposalBtn: document.querySelector("#generateOpportunityProposalBtn"),
@@ -922,6 +1034,7 @@ const viewNames = {
  crm: "CRM",
  pessoas: "Clientes e fornecedores",
  relatorios: "Relatórios financeiros",
+ configpropostas: "Configuração de propostas",
  usuarios: "Usuários",
 };
 
@@ -961,6 +1074,112 @@ boot().catch((error) => {
  els.loginSubmit.textContent = "Entrar";
 });
 
+// React/Node realtime bridge: o backend emite a revisao confirmada no Postgres
+// assim que qualquer modulo e gravado. Cada navegador busca a revisao nova e
+// reaplica TODO o estado compartilhado (CRM, financeiro, estoque, projetos,
+// protocolos, instalacoes, pessoas, usuarios e configuracoes).
+function queueRealtimeRefresh(detail = {}) {
+ const incomingRevision = Number(detail?.revision || 0);
+ if (incomingRevision) realtimeRequestedRevision = Math.max(realtimeRequestedRevision, incomingRevision);
+ if (incomingRevision && incomingRevision <= Number(remoteRevision || 0)) return;
+ realtimeRefreshQueued = true;
+ window.clearTimeout(realtimeRefreshTimer);
+ realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 60);
+}
+
+async function flushRealtimeRefresh() {
+ window.clearTimeout(realtimeRefreshTimer);
+ realtimeRefreshTimer = null;
+ if (!realtimeRefreshQueued) return;
+ // Nunca aplique uma fotografia remota enquanto existe alteracao local aguardando POST.
+ // Esse era o principal motivo de cadastros novos desaparecerem antes de chegar ao Neon:
+ // o evento de outro usuario podia sobrescrever o state durante os poucos ms de debounce.
+ if (remoteInitInFlight || syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer) {
+  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 80);
+  return;
+ }
+ if (realtimeRequestedRevision && realtimeRequestedRevision <= Number(remoteRevision || 0)) {
+  realtimeRefreshQueued = false;
+  realtimeRequestedRevision = 0;
+  return;
+ }
+ try {
+  await initRemoteSync({ background: true, realtime: true });
+  renderAll();
+  renderUsers();
+  realtimeRefreshQueued = realtimeRequestedRevision > Number(remoteRevision || 0);
+  if (!realtimeRefreshQueued) realtimeRequestedRevision = 0;
+  setSyncStatus("Atualizado em tempo real", "ok");
+ } catch (error) {
+  realtimeRefreshQueued = true;
+  console.warn("Falha ao aplicar atualizacao em tempo real:", error);
+ } finally {
+  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 500);
+ }
+}
+
+window.addEventListener("lumeris:remote-update", (event) => {
+ queueRealtimeRefresh(event?.detail || {});
+});
+
+// O servidor informa a revisao atual ao concluir cada autenticacao/reconexao.
+window.addEventListener("lumeris:realtime-ready", (event) => {
+ const detail = event?.detail || {};
+ if (Number(detail.revision || 0) > Number(remoteRevision || 0)) queueRealtimeRefresh(detail);
+});
+
+// Abas em segundo plano podem ser congeladas pelo navegador. Ao voltar para a
+// aplicacao, valide a revisao do servidor imediatamente para nunca operar em uma
+// tela antiga sem perceber.
+let realtimeResumeTimer = null;
+function refreshRealtimeAfterResume() {
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+ window.clearTimeout(realtimeResumeTimer);
+ realtimeResumeTimer = window.setTimeout(() => initRemoteSync({ background: true, realtimeResume: true }).catch(() => {}), 80);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshRealtimeAfterResume(); });
+window.addEventListener("focus", refreshRealtimeAfterResume);
+window.addEventListener("online", refreshRealtimeAfterResume);
+
+function startRealtimeFallback() {
+ if (realtimeFallbackTimer) return;
+ // Fallback somente quando o WebSocket cai. Evita que uma oscilacao de rede deixe
+ // um usuario com dados antigos, sem transformar o sistema em polling continuo.
+ realtimeFallbackTimer = window.setInterval(() => {
+  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+  initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
+ }, 5000);
+}
+
+function stopRealtimeFallback() {
+ if (!realtimeFallbackTimer) return;
+ window.clearInterval(realtimeFallbackTimer);
+ realtimeFallbackTimer = null;
+}
+
+let realtimeConsistencyTimer = null;
+function startRealtimeConsistencyHeartbeat() {
+ if (realtimeConsistencyTimer) return;
+ realtimeConsistencyTimer = window.setInterval(() => {
+  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+  // Mesmo com Socket.IO conectado, valide a revisao periodicamente. Isso cobre
+  // proxy, suspensao de aba e perda isolada de evento sem depender de F5.
+  initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
+ }, 4000);
+}
+
+window.addEventListener("lumeris:realtime-status", (event) => {
+ if (event?.detail?.connected) {
+  stopRealtimeFallback();
+  if (!syncInFlight) setSyncStatus("Tempo real conectado", "ok");
+  // Ao reconectar, confira imediatamente se alguma revisao foi perdida durante a queda.
+  initRemoteSync({ background: true, realtimeReconnect: true }).catch(() => {});
+ } else {
+  startRealtimeFallback();
+  if (!syncInFlight) setSyncStatus("Reconectando tempo real...", "syncing");
+ }
+});
+
 async function boot() {
  try {
   bindEvents();
@@ -978,14 +1197,19 @@ async function boot() {
    startSalesRankingTvClock();
    return;
   }
-  if (ensureSalesTargetCompatibilityEntries()) persist("crm", { resolveConflict: false });
+  if (ensureSalesTargetCompatibilityEntries()) persist("vendas", { resolveConflict: false });
   renderAll();
-  await ensureMasterUser({ save: false });
   renderUsers();
+  const hasAuthenticatedSession = Boolean(sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) && getSession());
+  if (!hasAuthenticatedSession) {
+   clearSession();
+   showLogin();
+   return;
+  }
   restoreSessionOrShowLogin();
+  startRealtimeConsistencyHeartbeat();
   initRemoteSync()
    .then(async () => {
-    await ensureMasterUser({ save: true });
     ensureIluminarStockLoaded();
     renderAll();
     renderUsers();
@@ -1029,10 +1253,11 @@ function bindEvents() {
  els.maintenanceLogoutBtn.addEventListener("click", handleLogout);
  els.maintenanceToggleBtn.addEventListener("click", openMaintenanceControl);
  els.maintenanceControlForm.addEventListener("submit", saveMaintenanceControl);
+ els.proposalSettingsForm?.addEventListener("submit", saveProposalSettings);
  els.userForm.addEventListener("submit", saveUser);
  els.userRole.addEventListener("change", updateUserSectorUi);
  els.toggleUserPasswordBtn.addEventListener("click", toggleUserPasswordVisibility);
- els.userPassword.value = DEFAULT_USER_PASSWORD;
+ els.userPassword.value = "";
  enhanceSearchableSelect(els.opportunityPerson, { placeholder: "Digite o nome do cliente" });
  enhanceSearchableSelect(els.opportunityUnit, { placeholder: "Buscar unidade" });
  enhanceSearchableSelect(els.opportunityPipeline, { placeholder: "Buscar pipeline" });
@@ -1147,6 +1372,7 @@ function bindEvents() {
  els.opportunityForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.submitter?.value === "cancel") {
+   releaseOpportunityEnterpriseLock(els.opportunityId?.value);
    els.opportunityDialog.close();
    return;
   }
@@ -1259,6 +1485,12 @@ function bindEvents() {
  els.opportunityAttachmentDropzone.addEventListener("drop", handleOpportunityAttachmentDrop);
  els.opportunityAttachmentDropzone.addEventListener("paste", handleOpportunityAttachmentPaste);
  els.generateOpportunityProposalBtn.addEventListener("click", generateOpportunityProposalPdf);
+ els.applyCurrentProposalSettingsBtn?.addEventListener("click", applyCurrentProposalSettingsToForm);
+ els.applyProposalConsumptionAverageBtn?.addEventListener("click", applyProposalConsumptionAverageToMonths);
+ els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
+ els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
+ els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
+ document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
  });
@@ -1390,13 +1622,13 @@ function bindEvents() {
   els.saleCustomDaysWrap.classList.toggle("hidden", els.saleInterval.value !== "custom");
  });
 
- els.saleForm.addEventListener("submit", (event) => {
+ els.saleForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.submitter.value === "cancel") {
    els.saleDialog.close();
    return;
   }
-  saveSale();
+  await saveSale();
  });
 
  els.saleInstallmentsForm.addEventListener("submit", (event) => {
@@ -1521,13 +1753,13 @@ function bindEvents() {
  document.querySelector("#newProtocolBtn").addEventListener("click", () => openProtocolDialog());
  document.querySelector("#newProtocolInlineBtn").addEventListener("click", () => openProtocolDialog());
  document.querySelector("#protocolSettingsBtn").addEventListener("click", openProtocolSettingsDialog);
- els.protocolForm.addEventListener("submit", async (event) => {
+ els.protocolForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (event.submitter.value === "cancel") {
    els.protocolDialog.close();
    return;
   }
-  await saveProtocol(event.submitter);
+  saveProtocol();
  });
  els.newProtocolCustomerBtn.addEventListener("click", createPersonFromProtocolDialog);
  [
@@ -1575,13 +1807,14 @@ function loadState() {
   (embeddedSync?.pendingScopes || []).forEach((scope) => {
    if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
   });
-  if (embeddedSync?.conflict && typeof embeddedSync.conflict === "object") {
-   activeSyncConflict = {
-    scopes: (embeddedSync.conflict.scopes || []).filter((scope) => scope === "all" || SAVE_SCOPE_FIELDS[scope]),
-    detail: String(embeddedSync.conflict.detail || "um registro"),
-    createdAt: String(embeddedSync.conflict.createdAt || ""),
-   };
-   syncConflictBlocked = true;
+  // v10: conflitos de uma sessao/build anterior nunca podem bloquear o ERP inteiro.
+  // O PostgreSQL e a fonte da verdade; conflitos atuais sao reconciliados por registro
+  // na propria tentativa de sincronizacao.
+  if (embeddedSync?.conflict) {
+   activeSyncConflict = null;
+   syncConflictBlocked = false;
+   try { localStorage.removeItem(SYNC_BATCH_STORAGE_KEY); } catch (_) {}
+   activeSyncBatch = null;
   }
   const normalized = normalizeState(parsed);
   if (activeSyncConflict && isRecoverableFinanceImportPeopleConflict(activeSyncConflict.detail)) {
@@ -1636,8 +1869,28 @@ function loadState() {
   protocolActivityTypes: [],
   protocols: [],
   protocolHistory: [],
+  proposalPricingConfig: DEFAULT_PROPOSAL_PRICING_CONFIG,
   maintenance: { enabled: false, message: "", startedAt: "", startedBy: "" },
  });
+}
+
+
+function normalizeProposalPricingConfig(input = {}) {
+ const source = input && typeof input === "object" ? input : {};
+ const nonNegative = (field) => {
+  const value = Number(source[field]);
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_PROPOSAL_PRICING_CONFIG[field];
+ };
+ const adjustment = Number(source.priceAdjustmentPercent);
+ return {
+  generationFactor: nonNegative("generationFactor"), distanceKm: nonNegative("distanceKm"),
+  laborPerPanel: nonNegative("laborPerPanel"), extraCost: nonNegative("extraCost"),
+  materialSmall: nonNegative("materialSmall"), materialMedium: nonNegative("materialMedium"), materialLarge: nonNegative("materialLarge"),
+  taxPercent: nonNegative("taxPercent"), commissionPercent: nonNegative("commissionPercent"), targetMarginPercent: nonNegative("targetMarginPercent"),
+  priceAdjustmentPercent: Number.isFinite(adjustment) ? adjustment : DEFAULT_PROPOSAL_PRICING_CONFIG.priceAdjustmentPercent,
+  distanceRatePerKm: nonNegative("distanceRatePerKm"), distanceFixedCost: nonNegative("distanceFixedCost"),
+  updatedAt: String(source.updatedAt || ""), updatedBy: String(source.updatedBy || ""),
+ };
 }
 
 function normalizeState(data) {
@@ -1674,6 +1927,7 @@ function normalizeState(data) {
   protocolActivityTypes: Array.isArray(data.protocolActivityTypes) ? data.protocolActivityTypes : [],
   protocols: Array.isArray(data.protocols) ? data.protocols : [],
   protocolHistory: Array.isArray(data.protocolHistory) ? data.protocolHistory : [],
+  proposalPricingConfig: normalizeProposalPricingConfig(data.proposalPricingConfig),
   maintenance: data.maintenance && typeof data.maintenance === "object"
    ? {
      enabled: Boolean(data.maintenance.enabled),
@@ -2254,9 +2508,8 @@ normalized.salesTargets = normalized.salesTargets
   normalized.bankAccounts = [...inferred.values()];
  }
 
- applyFinanceReceivablesImports(normalized);
- applyFinancePayablesImports(normalized);
-
+ // v2.3: imports históricos não são mais reaplicados a cada normalização.
+ // O PostgreSQL é a fonte da verdade; isso impede lançamentos excluídos de ressurgirem após F5.
  return normalized;
 }
 
@@ -2521,12 +2774,11 @@ function persist(scopes, options = {}) {
  if (discardNoopPendingSyncScopes(normalizedScopes)) return true;
  normalizedScopes.forEach((scope) => pendingSyncScopes.add(scope));
  localStateRevision += 1;
- if (!saveLocalState()) {
-  syncConflictBlocked = true;
-  setSyncStatus("Sem espaço local para salvar com segurança.", "error");
-  toast("Não foi possível salvar neste computador. Libere espaço do navegador e tente novamente.");
-  return false;
- }
+ // v13: PostgreSQL e a unica persistencia obrigatoria. O cache do navegador nao
+ // participa da decisao de salvar e nunca pode impedir um cadastro empresarial.
+ saveLocalState();
+ // v14: o estado empresarial fica em memoria e e enviado diretamente ao backend.
+ // Nao existe mais lote/diff persistido no navegador como requisito para salvar.
  scheduleRemoteSync(normalizedScopes);
  return true;
 }
@@ -2603,17 +2855,47 @@ async function persistAndConfirm(scopes) {
  return acknowledgement;
 }
 
+function pendingOperationsForRemoteRefresh(storedBase, initStartState, initStartRevision) {
+ const batch = loadSyncBatch();
+ if (batch?.operations?.length) return cloneStateValue(batch.operations);
+ const scopes = Array.from(pendingSyncScopes);
+ if (!scopes.length) return [];
+ const currentLocalState = normalizeState(cloneStateValue(state));
+ if (storedBase) return buildSyncOperations(storedBase, currentLocalState, scopes);
+ // Enquanto a primeira leitura remota esta em andamento, o usuario ainda pode
+ // criar/editar algo. Como o cache v8 e propositalmente compacto, NUNCA use
+ // loadState() como origem desses dados pendentes: isso apagaria cadastros novos.
+ // Compare o estado em memoria do inicio da leitura com o estado atual e reaplique
+ // apenas as mudancas feitas durante essa janela sobre a resposta do servidor.
+ if (Number(localStateRevision || 0) !== Number(initStartRevision || 0)) {
+  return buildSyncOperations(initStartState, currentLocalState, scopes);
+ }
+ return [];
+}
+
 async function initRemoteSync(options = {}) {
+ // Atualizacoes de background nunca podem substituir uma edicao local que ainda
+ // esta aguardando confirmacao. O POST local tem prioridade; ao terminar, a fila
+ // realtime busca a revisao mais nova e converge com o PostgreSQL.
+ if (options.background && (syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer)) {
+  realtimeRefreshQueued = true;
+  return;
+ }
  if (!SHEETS_ENDPOINT) {
   setSyncStatus("Somente neste navegador (Sheets não configurado)", "offline");
   return;
  }
  if (remoteInitInFlight) return;
 
+ const initStartState = normalizeState(cloneStateValue(state));
+ const initStartRevision = localStateRevision;
  remoteInitInFlight = true;
  restorePendingSyncScopes();
- const storedBase = loadStoredSyncBase();
- const storedBaseMetadata = loadStoredSyncBaseMetadata();
+ const inMemoryBase = remoteSyncBaseState;
+ const storedBase = inMemoryBase || loadStoredSyncBase();
+ const storedBaseMetadata = inMemoryBase
+  ? { version: remoteVersion, revision: remoteRevision, updatedAt: remoteUpdatedAt, protocolVersion: remoteProtocolVersion || SYNC_PROTOCOL_VERSION }
+  : loadStoredSyncBaseMetadata();
  const backgroundRetry = options.background === true;
  if (!backgroundRetry) setSyncStatus("Verificando atualizações compartilhadas...", "syncing");
  const slowLoadNotice = window.setTimeout(() => {
@@ -2640,11 +2922,8 @@ async function initRemoteSync(options = {}) {
      result.protocolVersion || storedBaseMetadata?.protocolVersion || remoteProtocolVersion || 1
    );
    remoteSyncBaseState = storedBase;
-   const localState = loadState();
    const pendingScopesDuringLoad = Array.from(pendingSyncScopes);
-   const pendingOperations = pendingScopesDuringLoad.length
-    ? buildSyncOperations(storedBase, localState, pendingScopesDuringLoad)
-    : [];
+   const pendingOperations = pendingOperationsForRemoteRefresh(storedBase, initStartState, initStartRevision);
     const syncedState = pendingOperations.length
      ? normalizeState(rebaseSyncOperationsLocally(storedBase, pendingOperations))
     : storedBase;
@@ -2672,12 +2951,8 @@ async function initRemoteSync(options = {}) {
     ? { ...cloneStateValue(storedBase), ...cloneStateValue(result.data) }
     : result.data;
    const remoteState = normalizeState(remotePayload);
-   const localState = loadState();
    const pendingScopesDuringLoad = Array.from(pendingSyncScopes);
-   const pendingBase = storedBase || sessionStartState;
-   const pendingOperations = pendingScopesDuringLoad.length
-    ? buildSyncOperations(pendingBase, localState, pendingScopesDuringLoad)
-    : [];
+   const pendingOperations = pendingOperationsForRemoteRefresh(storedBase, initStartState, initStartRevision);
      const syncedState = pendingOperations.length
       ? normalizeState(rebaseSyncOperationsLocally(remoteState, pendingOperations))
      : remoteState;
@@ -2691,6 +2966,26 @@ async function initRemoteSync(options = {}) {
     if (syncConflictBlocked && activeSyncConflict) {
      setSyncStatus(`Conflito aguardando revisão: ${activeSyncConflict.detail}. Dados locais preservados.`, "error");
     }
+  } else if (Number(result.revision || 0) === 0) {
+   // Banco novo: o primeiro navegador envia o retrato completo que ja existe
+   // localmente. O servidor aceita isso somente se a base estiver vazia.
+   // Assim nenhum dado atual do navegador e perdido na primeira configuracao.
+   setSyncStatus("Inicializando base compartilhada...", "syncing");
+   const bootstrapped = await bootstrapRemoteState(loadState());
+   applyRemoteSyncMetadata(bootstrapped);
+   remoteProtocolVersion = Number(bootstrapped.protocolVersion || SYNC_PROTOCOL_VERSION);
+   if (bootstrapped.alreadyInitialized && bootstrapped.data) {
+    remoteSyncBaseState = normalizeState(bootstrapped.data);
+    Object.assign(state, cloneStateValue(remoteSyncBaseState));
+   } else {
+    remoteSyncBaseState = normalizeState(loadState());
+   }
+   if (!saveLocalState()) throw localSyncPersistenceError();
+   if (!storeSyncBase(remoteSyncBaseState)) throw localSyncPersistenceError();
+   renderAll();
+   renderUsers();
+   updateMaintenanceControlUi();
+   setSyncStatus(`Base compartilhada pronta · revisão ${bootstrapped.revision || 1}`, "ok");
   }
   if (!enforceMaintenanceMode()) {
    if (!pendingSyncScopes.size) setSyncStatus("Sincronizado com a nuvem", "ok");
@@ -2743,7 +3038,26 @@ function scheduleRemoteInitializationRetry() {
 function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  const controller = new AbortController();
  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
- return fetch(url, { ...options, signal: controller.signal }).finally(() => window.clearTimeout(timeout));
+ const requestUrl = new URL(url, window.location.origin);
+ const headers = new Headers(options.headers || {});
+ // Todas as rotas /api (exceto login) sao protegidas pelo backend. Versoes
+ // anteriores faziam o login corretamente, mas o motor legado de sync usava
+ // fetch() sem Bearer token, o que podia transformar gravacoes em 401 silencioso.
+ if (requestUrl.origin === window.location.origin && requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/api/auth/login") {
+  const token = sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+ }
+ return fetch(requestUrl.toString(), { ...options, headers, signal: controller.signal })
+  .then((response) => {
+   if (response.status === 401 && requestUrl.pathname !== "/api/auth/login") {
+    sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    clearSession();
+    setSyncStatus("Sessao expirada. Entre novamente para continuar.", "error");
+    window.setTimeout(showLogin, 0);
+   }
+   return response;
+  })
+  .finally(() => window.clearTimeout(timeout));
 }
 
 function normalizeMaintenanceState(value) {
@@ -2819,7 +3133,8 @@ function normalizePersistScopes(scopes) {
 
 function inferPersistScopes() {
  const view = document.body.dataset.view || "";
- if (["crm", "vendas"].includes(view)) return ["crm"];
+ if (view === "crm") return ["crm"];
+ if (view === "vendas") return ["vendas"];
  if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
@@ -3092,32 +3407,69 @@ async function resolveInactiveDuplicateStockConflicts(conflicts, scopes) {
  return true;
 }
 
-async function rebaseAfterRecordConflict(scopes, detail) {
+async function reconcileRecordConflictsAutomatically(conflicts, scopes) {
  const previousBase = remoteSyncBaseState || loadStoredSyncBase() || {};
  const latest = await fetchRemoteState();
  const latestRemoteState = normalizeState(latest.data || {});
  const currentLocalState = normalizeState(cloneStateValue(state));
  const rebaseScopes = normalizePersistScopes([...scopes, ...Array.from(pendingSyncScopes)]);
  const localOperations = buildSyncOperations(previousBase, currentLocalState, rebaseScopes);
- const rebasedLocalState = normalizeState(
-  rebaseSyncOperationsLocally(latestRemoteState, localOperations)
- );
+ const conflictList = Array.isArray(conflicts) ? conflicts.filter(Boolean) : [];
+ const conflictKeys = new Set(conflictList.map((conflict) => `${String(conflict.field || "")}:${String(conflict.id || "*")}`));
+
+ // Somente o registro efetivamente em conflito volta para a versao confirmada no
+ // servidor. Alteracoes locais em qualquer outro registro continuam na fila e sao
+ // reenviadas automaticamente. Um conflito de estoque jamais bloqueia CRM,
+ // projetos, financeiro ou qualquer outra tela.
+ const operationsToKeep = localOperations.filter((operation) => {
+  const exactKey = `${String(operation.field || "")}:${String(operation.id || "*")}`;
+  const scalarKey = `${String(operation.field || "")}:*`;
+  return !conflictKeys.has(exactKey) && !conflictKeys.has(scalarKey);
+ });
+ const rebasedLocalState = normalizeState(rebaseSyncOperationsLocally(latestRemoteState, operationsToKeep));
 
  applyRemoteSyncMetadata(latest);
  remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
- activeSyncConflict = {
-  scopes: normalizePersistScopes(scopes),
-  detail: String(detail || "um registro"),
-  createdAt: new Date().toISOString(),
- };
- syncConflictBlocked = true;
- Object.assign(state, rebasedLocalState);
- if (!saveLocalState()) throw localSyncPersistenceError();
- renderAll();
  remoteSyncBaseState = latestRemoteState;
- if (!storeSyncBase(latestRemoteState)) throw localSyncPersistenceError();
- if (!clearSyncBatch()) throw localSyncPersistenceError();
- return true;
+ Object.assign(state, rebasedLocalState);
+ activeSyncConflict = null;
+ syncConflictBlocked = false;
+ clearSyncBatch();
+ saveLocalState();
+ storeSyncBase(latestRemoteState);
+ renderAll();
+ renderUsers();
+
+ // Mantem somente escopos que ainda possuem diferencas reais depois da conciliacao.
+ const remainingScopes = rebaseScopes.filter((scope) =>
+  buildSyncOperations(latestRemoteState, rebasedLocalState, [scope]).length > 0
+ );
+ pendingSyncScopes = new Set(remainingScopes);
+ saveSyncOutbox();
+ if (remainingScopes.length) scheduleRemoteSync(remainingScopes);
+ return { resolved: true, dropped: conflictList, remainingScopes };
+}
+
+async function bootstrapRemoteState(localState) {
+ const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+   action: "sync.bootstrap",
+   protocolVersion: SYNC_PROTOCOL_VERSION,
+   mutationId: `${syncClientId()}-bootstrap-${Date.now()}`,
+   clientId: syncClientId(),
+   data: normalizeState(cloneStateValue(localState || state)),
+  }),
+ }, SYNC_TIMEOUT_MS);
+ const result = await response.json();
+ if (!result.ok) {
+  const error = new Error(result.error || "Falha ao inicializar base compartilhada");
+  error.code = result.error || "bootstrap_failed";
+  error.protocolVersion = Number(result.protocolVersion || 0);
+  throw error;
+ }
+ return result;
 }
 
 async function fetchRemoteState(knownVersion, knownRevision) {
@@ -3134,13 +3486,25 @@ async function fetchRemoteState(knownVersion, knownRevision) {
  return result;
 }
 
+let memorySyncClientId = "";
 function syncClientId() {
- let id = localStorage.getItem(SYNC_CLIENT_STORAGE_KEY);
- if (!id) {
-  id = crypto.randomUUID();
-  localStorage.setItem(SYNC_CLIENT_STORAGE_KEY, id);
+ if (memorySyncClientId) return memorySyncClientId;
+ try {
+  let id = localStorage.getItem(SYNC_CLIENT_STORAGE_KEY);
+  if (!id) {
+   id = crypto.randomUUID();
+   localStorage.setItem(SYNC_CLIENT_STORAGE_KEY, id);
+  }
+  memorySyncClientId = id;
+  return id;
+ } catch (error) {
+  // Navegadores em modo privado, quota cheia ou politicas corporativas podem
+  // bloquear localStorage. A identidade da aba continua valida em memoria e
+  // jamais deve impedir um COMMIT no PostgreSQL.
+  memorySyncClientId = crypto.randomUUID();
+  console.warn("Identidade persistente do navegador indisponivel; usando identidade da sessao", error);
+  return memorySyncClientId;
  }
- return id;
 }
 
 function saveSyncOutbox() {
@@ -3155,8 +3519,8 @@ function saveSyncOutbox() {
   }));
   return true;
  } catch (error) {
-  console.error("Nao foi possivel persistir a fila local de sincronizacao", error);
-  return false;
+  console.warn("Fila local persistente indisponível; sincronização continuará em memória", error);
+  return true;
  }
 }
 
@@ -3167,108 +3531,132 @@ function localSyncPersistenceError() {
 }
 
 function restorePendingSyncScopes() {
+ // v14: nunca restaure mutacoes antigas do navegador. Tambem nao apague uma
+ // alteracao que tenha sido criada em memoria enquanto a leitura remota estava
+ // em andamento. Apenas descarte marcadores persistidos de builds anteriores.
+ activeSyncBatch = null;
  try {
-  const stored = JSON.parse(localStorage.getItem(SYNC_OUTBOX_STORAGE_KEY) || "null");
-  (stored?.scopes || []).forEach((scope) => {
-   if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
-  });
+  localStorage.removeItem(SYNC_OUTBOX_STORAGE_KEY);
+  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+ } catch (_) {}
+}
+
+function compactLocalBootstrapState(source) {
+ const input = source && typeof source === "object" ? source : {};
+ return {
+  users: cloneStateValue(input.users || []),
+  maintenance: normalizeMaintenanceState(input.maintenance),
+  proposalPricingConfig: cloneStateValue(input.proposalPricingConfig || DEFAULT_PROPOSAL_PRICING_CONFIG),
+  [EMBEDDED_SYNC_STATE_KEY]: {
+   pendingScopes: Array.from(pendingSyncScopes),
+   conflict: null,
+  },
+ };
+}
+
+function releaseLegacyHeavyStorage() {
+ try {
+  // O snapshot atual ja foi carregado em memoria. Se houver alteracao pendente
+  // de uma versao antiga, preserve temporariamente esse snapshot ate o primeiro
+  // envio; caso contrario remova-o agora para liberar a cota do navegador.
+  const hasPendingRecovery = Boolean(
+   pendingSyncScopes.size ||
+   localStorage.getItem(SYNC_BATCH_STORAGE_KEY) ||
+   localStorage.getItem(SYNC_OUTBOX_STORAGE_KEY)
+  );
+  localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
+  LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+  if (!hasPendingRecovery) localStorage.removeItem(STORAGE_KEY);
+  localStorage.setItem(LOCAL_CACHE_MODE_KEY, "server-authoritative-v11");
  } catch (error) {
-  console.error("Fila local de sincronizacao invalida", error);
+  console.warn("Nao foi possivel limpar completamente o cache legado", error);
  }
- const batch = loadSyncBatch();
- (batch?.scopes || []).forEach((scope) => {
-  if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
- });
 }
 
 function saveLocalState() {
+ // O PostgreSQL e a fonte da verdade. O navegador guarda apenas informacoes
+ // pequenas necessarias para restaurar sessao/configuracao e a fila pendente.
  try {
-  const payload = cloneStateValue(state);
-  payload[EMBEDDED_SYNC_STATE_KEY] = {
-   pendingScopes: Array.from(pendingSyncScopes),
-   conflict: activeSyncConflict ? cloneStateValue(activeSyncConflict) : null,
-  };
+  const payload = compactLocalBootstrapState(state);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
   return true;
  } catch (error) {
-  console.error("Nao foi possivel guardar os dados locais do ERP", error);
-  return false;
+  // Uma falha no cache local nunca deve impedir uma gravacao no servidor nem
+  // bloquear a recepcao de uma atualizacao de outro usuario.
+  console.warn("Cache local indisponivel; continuando em modo servidor-autoritativo", error);
+  try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(SYNC_BASE_STORAGE_KEY); } catch (_) {}
+  return true;
  }
 }
 
 function loadSyncBatch() {
- if (activeSyncBatch) return activeSyncBatch;
- try {
-  const stored = JSON.parse(localStorage.getItem(SYNC_BATCH_STORAGE_KEY) || "null");
-  if (!stored || !stored.mutationId || !Array.isArray(stored.operations) || !stored.operations.length) return null;
-  activeSyncBatch = {
-   mutationId: String(stored.mutationId),
-   scopes: normalizePersistScopes(stored.scopes),
-   operations: stored.operations,
-   baseVersion: String(stored.baseVersion || ""),
-   createdAt: String(stored.createdAt || ""),
-  };
-  return activeSyncBatch;
- } catch (error) {
-  console.error("Lote local de sincronizacao invalido", error);
-  return null;
- }
+ // v13: a fila ativa vive somente em memoria. Nao restauramos mutacoes antigas
+ // de localStorage porque elas podem pertencer a outra revisao/protocolo e
+ // reintroduzir exclusoes/conflitos ja resolvidos.
+ return activeSyncBatch;
 }
 
-function createSyncBatch(scopes, operations) {
+function createSyncBatch(scopes, operations, options = {}) {
+ const existing = options.reuseMutationId ? loadSyncBatch() : null;
+ const nextBatch = {
+  mutationId: existing?.mutationId || `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
+  scopes: normalizePersistScopes(scopes),
+  operations: cloneStateValue(operations),
+  baseVersion: remoteVersion || existing?.baseVersion || "",
+  createdAt: existing?.createdAt || new Date().toISOString(),
+ };
+ // v9: o lote em memoria e a fonte imediata para o POST. localStorage e apenas
+ // recuperação opcional após fechar a aba; quota cheia nunca pode impedir COMMIT.
+ activeSyncBatch = nextBatch;
+ // Apenas um marcador pequeno pode ficar no navegador. O payload empresarial
+ // completo nunca depende de localStorage.
  try {
-  const nextBatch = {
-   mutationId: `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
-   scopes: normalizePersistScopes(scopes),
-   operations: cloneStateValue(operations),
-   baseVersion: remoteVersion || "",
-   createdAt: new Date().toISOString(),
-  };
-  localStorage.setItem(SYNC_BATCH_STORAGE_KEY, JSON.stringify(nextBatch));
-  activeSyncBatch = nextBatch;
-  return activeSyncBatch;
- } catch (error) {
-  console.error("Nao foi possivel persistir o lote exato de sincronizacao", error);
-  activeSyncBatch = null;
-  throw localSyncPersistenceError();
- }
+  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+ } catch (_) {}
+ return activeSyncBatch;
+}
+
+function snapshotPendingOperations(scopes) {
+ if (!remoteSyncBaseState || syncInFlight) return true;
+ const normalizedScopes = normalizePersistScopes(scopes);
+ const localSnapshot = normalizeState(cloneStateValue(state));
+ const operations = buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
+ if (!operations.length) return true;
+ createSyncBatch(normalizedScopes, operations, { reuseMutationId: true });
+ return true;
 }
 
 function clearSyncBatch() {
- try {
-  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
-  activeSyncBatch = null;
-  return true;
- } catch (error) {
-  console.warn("Nao foi possivel remover o lote confirmado de sincronizacao", error);
-  return false;
- }
+ activeSyncBatch = null;
+ try { localStorage.removeItem(SYNC_BATCH_STORAGE_KEY); }
+ catch (error) { console.warn("Não foi possível limpar a cópia persistente do lote confirmado", error); }
+ return true;
 }
 
-function storeSyncBase(baseState) {
+function storeSyncBase(_baseState) {
+ // A base completa permanece apenas em memoria. Gravar o ERP inteiro duas vezes
+ // (estado + base de sync) no localStorage era a causa do erro de cota visto no
+ // Edge/Chrome e impedia initRemoteSync de aplicar revisoes novas.
  try {
-  localStorage.setItem(SYNC_BASE_STORAGE_KEY, JSON.stringify(baseState));
+  localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
   localStorage.setItem(SYNC_BASE_METADATA_STORAGE_KEY, JSON.stringify({
    version: remoteVersion || (remoteUpdatedAt ? `legacy:${remoteUpdatedAt}` : ""),
    revision: Number(remoteRevision || 0),
    updatedAt: remoteUpdatedAt || "",
-   protocolVersion: Number(remoteProtocolVersion || 1),
+   protocolVersion: Number(remoteProtocolVersion || SYNC_PROTOCOL_VERSION),
   }));
   return true;
  } catch (error) {
-  console.warn("Nao foi possivel guardar a base local de sincronizacao", error);
-  return false;
+  console.warn("Metadados locais de sincronizacao indisponiveis", error);
+  return true;
  }
 }
 
 function loadStoredSyncBase() {
- try {
-  const stored = localStorage.getItem(SYNC_BASE_STORAGE_KEY);
-  return stored ? normalizeState(JSON.parse(stored)) : null;
- } catch (error) {
-  console.error("Base local de sincronizacao invalida", error);
-  return null;
- }
+ // v8: sempre obtenha a base atual do servidor. Isso garante convergencia entre
+ // navegadores e evita confiar em um snapshot local grande/obsoleto.
+ return null;
 }
 
 function loadStoredSyncBaseMetadata() {
@@ -3279,7 +3667,7 @@ function loadStoredSyncBaseMetadata() {
    version: String(stored.version || ""),
    revision: Number(stored.revision || 0),
    updatedAt: String(stored.updatedAt || ""),
-   protocolVersion: Number(stored.protocolVersion || 1),
+   protocolVersion: Number(stored.protocolVersion || SYNC_PROTOCOL_VERSION),
   };
  } catch (error) {
   console.error("Metadados da base local de sincronizacao invalidos", error);
@@ -3291,204 +3679,142 @@ function scheduleRemoteSync(scopes) {
  if (!SHEETS_ENDPOINT) return false;
  normalizePersistScopes(scopes).forEach((scope) => pendingSyncScopes.add(scope));
  if (discardNoopPendingSyncScopes(Array.from(pendingSyncScopes))) return false;
- if (!saveLocalState() || !saveSyncOutbox()) {
-  syncConflictBlocked = true;
-  setSyncStatus("Sem espaço local para sincronização segura. Dados preservados neste computador.", "error");
-  toast("Libere espaço do navegador e salve novamente. Nenhum dado foi enviado ou perdido.");
-  return false;
- }
- if (activeSyncConflict) {
-  syncConflictBlocked = true;
-  setSyncStatus(`Conflito aguardando revisão: ${activeSyncConflict.detail}. Dados locais preservados.`, "error");
-  return false;
- }
+ saveLocalState();
+ saveSyncOutbox();
+ // v14: sem activeSyncBatch. A proxima requisicao compara o snapshot local com a
+ // ultima fotografia autoritativa e o servidor calcula/mescla as mudancas por registro.
+ activeSyncBatch = null;
  if (syncInFlight) {
   syncQueued = true;
-  setSyncStatus("Salvo localmente. Aguardando sincronizacao...", "syncing");
+  setSyncStatus("Alteração preparada. Aguardando servidor...", "syncing");
   return true;
  }
  window.clearTimeout(syncTimer);
- setSyncStatus("Salvo localmente. Sincronizando...", "syncing");
+ setSyncStatus("Enviando alteração ao servidor...", "syncing");
  syncTimer = window.setTimeout(pushToSheets, SYNC_DEBOUNCE_MS);
  return true;
 }
 
 async function pushToSheets(options = {}) {
- if (activeSyncConflict) {
-  syncConflictBlocked = true;
-  setSyncStatus(`Conflito aguardando revisão: ${activeSyncConflict.detail}. Dados locais preservados.`, "error");
-  if (options.rethrow) {
-   const error = new Error("Existe um conflito aguardando revisão");
-   error.code = "record_conflict";
-   throw error;
-  }
-  return null;
- }
  if (syncInFlight) {
   syncQueued = true;
   return { ok: false, queued: true };
  }
-
  syncInFlight = true;
  syncQueued = false;
- syncConflictBlocked = false;
- let scopes = [];
- let localState = null;
- let capturedRevision = localStateRevision;
-
+ syncTimer = null;
+ let syncAttemptFailed = false;
+ const capturedRevision = localStateRevision;
+ const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
-   const storedBatch = loadSyncBatch();
-   scopes = storedBatch?.scopes?.length
-    ? storedBatch.scopes
-    : (pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes());
-   // A fila permanece persistida ate o servidor confirmar a gravacao. Assim, fechar
-   // a aba durante uma requisicao nao perde a indicacao das alteracoes pendentes.
-   if (!saveSyncOutbox()) throw localSyncPersistenceError();
-   localState = normalizeState(cloneStateValue(state));
-   capturedRevision = localStateRevision;
-   window.clearTimeout(syncTimer);
-   setSyncStatus(`Sincronizando ${syncScopeLabel(scopes)} com a nuvem...`, "syncing");
-   if (remoteProtocolVersion < SYNC_PROTOCOL_VERSION) {
-    const error = new Error("Backend desatualizado para sincronizacao segura");
-    error.code = "backend_update_required";
-    throw error;
-   }
-   const result = await pushAtomicPatch(scopes, localState);
-   const confirmedScopes = normalizePersistScopes(result.syncedScopes || scopes);
-   applyRemoteSyncMetadata(result);
-   let stateWasRebased = false;
-   let hasUnsyncedChanges = Boolean(result.localOperationsAfterBatch?.length);
-   if (result.data) {
-    const confirmedRemoteState = normalizeState(result.data);
-    const changesMadeDuringRequest = capturedRevision === localStateRevision
-     ? []
-     : buildSyncOperations(localState, normalizeState(cloneStateValue(state)), Array.from(pendingSyncScopes));
-    // Uma gravacao pode legitimamente precisar de uma rodada complementar
-    // (por exemplo, se havia um lote pendente restaurado). Sem nova edicao do
-    // usuario, porem, nunca pode iniciar uma terceira rodada: divergencias de
-    // normalizacao que mudam a cada resposta criariam um loop infinito e
-    // consumiriam rede, Vercel e banco de dados continuamente.
-    const automaticOperations = capturedRevision === localStateRevision
-     ? (result.localOperationsAfterBatch || [])
-     : [];
-    const allowAutomaticFollowUp = Boolean(
-     automaticOperations.length && automaticSyncFollowUpCount < 1
-    );
-    if (allowAutomaticFollowUp) automaticSyncFollowUpCount += 1;
-    else if (!automaticOperations.length) automaticSyncFollowUpCount = 0;
-    const remainingLocalOperations = [
-     ...(capturedRevision === localStateRevision
-      ? (allowAutomaticFollowUp ? automaticOperations : [])
-      : (result.localOperationsAfterBatch || [])),
-     ...changesMadeDuringRequest,
-    ];
-    hasUnsyncedChanges = remainingLocalOperations.length > 0;
-    remoteSyncBaseState = confirmedRemoteState;
-    if (remainingLocalOperations.length) {
-     Object.assign(state, normalizeState(rebaseSyncOperationsLocally(confirmedRemoteState, remainingLocalOperations)));
-     if (!saveLocalState()) throw localSyncPersistenceError();
-     renderAll();
-     stateWasRebased = true;
-    }
-   } else if (result.appliedOperations) {
-    remoteSyncBaseState = normalizeState(applySyncOperationsLocally(remoteSyncBaseState || {}, result.appliedOperations));
-   }
-   if (!stateWasRebased && capturedRevision === localStateRevision && remoteSyncBaseState) {
-    Object.assign(state, cloneStateValue(remoteSyncBaseState));
-    if (!saveLocalState()) throw localSyncPersistenceError();
-    renderAll();
-   }
-   if (remoteSyncBaseState && !storeSyncBase(remoteSyncBaseState)) throw localSyncPersistenceError();
-   if (capturedRevision === localStateRevision && !hasUnsyncedChanges) {
-    confirmedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
-   }
-   if (hasUnsyncedChanges) syncQueued = true;
-   if (!saveLocalState()) throw localSyncPersistenceError();
-   saveSyncOutbox();
-   if (!clearSyncBatch()) throw localSyncPersistenceError();
-   if (!pendingSyncScopes.size) {
-    setSyncStatus(
-     result.noChanges ? "Nenhuma alteração nova para enviar" : `Gravado na nuvem · revisão ${result.revision}`,
-     "ok",
-    );
-   }
-   return result;
- } catch (error) {
-  console.error(error);
-  scopes.forEach((scope) => pendingSyncScopes.add(scope));
-  saveLocalState();
-  saveSyncOutbox();
-  if (error.code === "maintenance_active") {
-   syncConflictBlocked = true;
-   if (error.maintenance) {
-    state.maintenance = normalizeMaintenanceState(error.maintenance);
-    saveLocalState();
-   }
-   setSyncStatus("Sistema em manutenção - dados preservados neste computador", "error");
-   toast(error.userMessage || "O administrador ativou a manutenção. Seus dados locais foram preservados.");
-   showMaintenance();
-  } else if (error.code === "record_conflict") {
-   let resolvedDuplicatePerson = false;
-   let resolvedInactiveDuplicate = false;
-   let duplicateResolutionError = null;
-   try {
-    resolvedDuplicatePerson = await resolveSemanticDuplicatePersonConflicts(error.conflicts);
-    if (!resolvedDuplicatePerson) {
-     resolvedInactiveDuplicate = await resolveInactiveDuplicateStockConflicts(error.conflicts, scopes);
-    }
-   } catch (resolutionError) {
-    console.error("Falha ao reconciliar cadastro duplicado", resolutionError);
-    duplicateResolutionError = resolutionError;
-   }
-   if (resolvedDuplicatePerson || resolvedInactiveDuplicate) {
-     syncConflictBlocked = false;
-     if (!clearSyncBatch()) {
-      syncConflictBlocked = true;
-      setSyncStatus("Sem espaço local para concluir a conciliação. Lote preservado.", "error");
-      toast("Libere espaço do navegador e tente novamente.");
-     } else {
-      setSyncStatus(resolvedDuplicatePerson
-       ? "Cliente existente localizado. Finalizando sincronização..."
-       : "Cópia inativa do estoque conciliada. Finalizando sincronização...", "syncing");
-      toast(resolvedDuplicatePerson
-       ? "Este cliente já existia. O cadastro único foi reutilizado automaticamente."
-       : "Uma cópia antiga e inativa do estoque foi conciliada sem alterar o item ativo.");
-      scheduleRemoteSync(Array.from(pendingSyncScopes));
-     }
-   } else if (duplicateResolutionError?.code === "local_batch_persist_failed") {
-    syncConflictBlocked = true;
-    setSyncStatus("Sem espaço local para conciliar com segurança. Dados preservados neste computador.", "error");
-    toast("Libere espaço do navegador e salve novamente. O lote pendente foi preservado.");
-   } else {
-     const target = error.conflicts?.[0];
-     const detail = target ? `${target.field}${target.id ? ` (${target.id})` : ""}` : "um registro";
-     let conflictRebased = false;
-     try {
-      conflictRebased = await rebaseAfterRecordConflict(scopes, detail);
-     } catch (rebaseError) {
-      console.error("Falha ao atualizar a base depois do conflito", rebaseError);
-     }
-     syncConflictBlocked = true;
-     setSyncStatus(`Conflito no mesmo registro: ${detail}. Dados locais preservados.`, "error");
-     toast(conflictRebased
-      ? "Outro usuário alterou o mesmo registro. A versão atual foi carregada; revise e salve novamente."
-      : "Outro usuário alterou o mesmo registro. Seus dados continuam salvos neste computador.");
-   }
-    } else if (error.code === "local_batch_persist_failed") {
-     syncConflictBlocked = true;
-     setSyncStatus("Sem espaço local para sincronização segura. Dados preservados neste computador.", "error");
-     toast("Libere espaço do navegador e salve novamente. Nenhum dado foi enviado ou perdido.");
-    } else if (error.code === "backend_update_required" || error.code === "client_update_required") {
-    syncConflictBlocked = true;
-    setSyncStatus("Atualização de segurança pendente. Dados preservados neste computador.", "error");
-    toast("Salvamento remoto bloqueado até a atualização segura do sistema.");
-   } else {
-   setSyncStatus("Erro ao sincronizar. Dados locais preservados; troque de tela ou salve novamente para tentar.", "error");
+  // Sempre parta de uma fotografia confirmada pelo servidor. O navegador nunca
+  // decide sozinho qual e a base persistida.
+  if (!remoteSyncBaseState) {
+   const latest = await fetchRemoteState();
+   applyRemoteSyncMetadata(latest);
+   remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+   remoteSyncBaseState = normalizeState(latest.data || {});
   }
+
+  const normalizedScopes = normalizePersistScopes(scopes);
+  const fields = syncFieldsForScopes(normalizedScopes);
+  const localSnapshot = normalizeState(cloneStateValue(state));
+  const baseData = {};
+  const localData = {};
+  fields.forEach((field) => {
+   baseData[field] = cloneStateValue(remoteSyncBaseState?.[field]);
+   localData[field] = cloneStateValue(localSnapshot?.[field]);
+  });
+
+  const actor = currentSessionUser();
+  const mutationId = `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
+  setSyncStatus(`Gravando ${syncScopeLabel(normalizedScopes)} no servidor...`, "syncing");
+  const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({
+    action: "sync.merge",
+    protocolVersion: SYNC_PROTOCOL_VERSION,
+    mutationId,
+    clientId: syncClientId(),
+    actorId: String(actor?.id || actor?.username || ""),
+    actorName: String(actor?.name || actor?.username || ""),
+    actorUsername: String(actor?.username || ""),
+    view: String(document.body?.dataset?.view || ""),
+    scopes: normalizedScopes,
+    baseRevision: Number(remoteRevision || 0),
+    baseData,
+    data: localData,
+   }),
+  }, SYNC_TIMEOUT_MS);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) {
+   const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);
+   error.code = result.error || `http_${response.status}`;
+   error.protocolVersion = Number(result.protocolVersion || 0);
+   throw error;
+  }
+
+  applyRemoteSyncMetadata(result);
+  remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
+
+  // O backend devolve os campos autoritativos depois do COMMIT. Atualize a base
+  // sempre; a UI so e substituida se o usuario nao fez uma nova edicao enquanto
+  // a requisicao estava em andamento.
+  if (!remoteSyncBaseState) remoteSyncBaseState = normalizeState({});
+  if (result.data && typeof result.data === "object") {
+   Object.entries(result.data).forEach(([field, value]) => {
+    remoteSyncBaseState[field] = cloneStateValue(value);
+   });
+  }
+
+  if (capturedRevision === localStateRevision) {
+   if (result.data && typeof result.data === "object") {
+    Object.entries(result.data).forEach(([field, value]) => {
+     state[field] = cloneStateValue(value);
+    });
+   }
+   normalizedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
+   saveSyncOutbox();
+   saveLocalState();
+   renderAll();
+   renderUsers();
+  } else {
+   // Uma nova edicao ocorreu durante o POST. Ela permanece no state e sera enviada
+   // em uma segunda transacao, usando como base o COMMIT que acabou de confirmar.
+   normalizedScopes.forEach((scope) => pendingSyncScopes.add(scope));
+   syncQueued = true;
+  }
+
+  activeSyncBatch = null;
+  setSyncStatus(result.noChanges ? "Nenhuma alteração nova para enviar" : `Gravado no servidor · revisão ${result.revision}`, "ok");
+  return result;
+ } catch (error) {
+  syncAttemptFailed = true;
+  console.error("Falha ao gravar no servidor:", error);
+  scopes.forEach((scope) => pendingSyncScopes.add(scope));
+  saveSyncOutbox();
+  activeSyncBatch = null;
+  const message = error.code === "scope_forbidden"
+   ? "Seu usuário não possui permissão para salvar neste módulo."
+   : error.code === "client_update_required"
+    ? "A aplicação foi atualizada. Recarregue a página com Ctrl+F5."
+    : `Falha ao salvar no servidor: ${error.message || "erro desconhecido"}`;
+  setSyncStatus(message, "error");
+  toast(message);
   if (options.rethrow) throw error;
+  return { ok: false, error: error.code || "sync_failed" };
  } finally {
   syncInFlight = false;
-  if (syncQueued && !syncConflictBlocked) scheduleRemoteSync(Array.from(pendingSyncScopes));
+  const shouldRunAgain = syncQueued || pendingSyncScopes.size > 0;
+  syncQueued = false;
+  if (shouldRunAgain) {
+   window.clearTimeout(syncTimer);
+   syncTimer = window.setTimeout(pushToSheets, syncAttemptFailed ? 3000 : 80);
+  } else if (realtimeRefreshQueued) {
+   window.clearTimeout(realtimeRefreshTimer);
+   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 20);
+  }
  }
 }
 
@@ -3528,6 +3854,7 @@ async function pushAtomicPatch(scopes, localState) {
  const actor = currentSessionUser();
  const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
   method: "POST",
+  headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     action: "sync.patch",
     protocolVersion: SYNC_PROTOCOL_VERSION,
@@ -3549,6 +3876,7 @@ async function pushAtomicPatch(scopes, localState) {
   error.conflicts = result.conflicts || [];
   error.maintenance = result.maintenance || null;
   error.userMessage = result.message || "";
+  error.protocolVersion = Number(result.protocolVersion || 0);
   throw error;
  }
  LumerisSyncConfirmation.assertSyncAcknowledgement(result, {
@@ -3565,7 +3893,8 @@ async function pushAtomicPatch(scopes, localState) {
 
 function syncScopeLabel(scopes) {
  const labels = {
-  crm: "CRM/Vendas",
+  crm: "CRM privado",
+  vendas: "Vendas",
   financeiro: "Financeiro",
   protocolo: "Protocolo",
   estoque: "Estoque",
@@ -3630,15 +3959,12 @@ async function ensureMasterUser({ save = true } = {}) {
   }
  }
 
- const storedPasswordHash = master.salt ? await hashPassword(MASTER_INITIAL_PASSWORD, master.salt) : "";
- const passwordNeedsReset = master.passwordHash !== storedPasswordHash;
- const salt = passwordNeedsReset ? randomSalt() : master.salt;
- const passwordHash = passwordNeedsReset ? await hashPassword(MASTER_INITIAL_PASSWORD, salt) : master.passwordHash;
+ const salt = master.salt || "";
+ const passwordHash = master.passwordHash || "";
 
  if (
   master.name !== "Administrador" ||
   master.username !== MASTER_USERNAME ||
-  passwordNeedsReset ||
   master.role !== "administrador" ||
   JSON.stringify(normalizeUserSectors(master)) !== JSON.stringify(DEFAULT_USER_SECTORS) ||
   master.active !== true
@@ -3803,6 +4129,7 @@ async function persistMaintenanceStateImmediately(nextMaintenance, allowRetry = 
   const mutationId = crypto.randomUUID();
   const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
    method: "POST",
+   headers: { "Content-Type": "application/json" },
    body: JSON.stringify({
     action: "sync.patch",
     protocolVersion: SYNC_PROTOCOL_VERSION,
@@ -3904,6 +4231,7 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
+ if (baseView === "configpropostas") return isCommercialManager();
  if (baseView === "usuarios") return false;
  return allowedViewsForSectors(currentUserSectors()).includes(baseView);
 }
@@ -4007,7 +4335,7 @@ function readOpportunityOwnerFromForm() {
  return { owner: user ? (user.name || user.username) : "", ownerUserId: user ? user.id : "" };
 }
 function restoreSessionOrShowLogin() {
- if (currentSessionUser()) {
+ if (sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) && currentSessionUser()) {
   showApp();
  } else {
   clearSession();
@@ -4051,62 +4379,88 @@ function updateSessionUi() {
 }
 
 function isMasterCredentials(username, password) {
- return normalizeLoginText(username) === MASTER_USERNAME && password.trim() === MASTER_INITIAL_PASSWORD;
+ return false; // v9: autenticacao master existe somente no backend
+}
+
+async function refreshUsersBeforeLogin() {
+ if (!SHEETS_ENDPOINT) return false;
+ try {
+  const latest = await fetchRemoteState();
+  applyRemoteSyncMetadata(latest);
+  remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
+  if (!latest.data) return false;
+
+  const remoteState = normalizeState(latest.data);
+  state.users = cloneStateValue(remoteState.users || []);
+  state.maintenance = normalizeMaintenanceState(remoteState.maintenance);
+
+  // Atualize também a base usada pelo motor de sincronização, sem substituir
+  // alterações locais de outros módulos apenas porque alguém abriu o login.
+  if (remoteSyncBaseState) {
+   remoteSyncBaseState.users = cloneStateValue(remoteState.users || []);
+   remoteSyncBaseState.maintenance = normalizeMaintenanceState(remoteState.maintenance);
+  } else {
+   remoteSyncBaseState = remoteState;
+  }
+  if (!saveLocalState()) throw localSyncPersistenceError();
+  if (remoteSyncBaseState && !storeSyncBase(remoteSyncBaseState)) throw localSyncPersistenceError();
+  renderUsers();
+  return true;
+ } catch (error) {
+  console.warn("Não foi possível atualizar os usuários antes do login:", error);
+  return false;
+ }
 }
 
 async function handleLogin(event) {
  event.preventDefault();
  const username = els.loginUsername.value.trim();
  const password = els.loginPassword.value.trim();
- const normalizedUsername = normalizeLoginText(username);
-
+ els.loginSubmit.disabled = true;
+ els.loginSubmit.textContent = "Entrando...";
  try {
-  if (isMasterCredentials(username, password)) {
-   await ensureMasterUser({ save: false });
-   const master = state.users.find((item) => normalizeLoginText(item.username) === MASTER_USERNAME);
-   els.loginError.textContent = "";
-   setSession(master);
-   showApp();
-   return;
-  }
-
-  const user = state.users.find((item) =>
-   normalizeLoginText(item.username) === normalizedUsername ||
-   normalizeLoginText(item.name) === normalizedUsername
-  );
-
-  if (!user || !user.active) {
+  const response = await fetch("/api/auth/login", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ username, password }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok || !result.token || !result.user) {
    els.loginError.textContent = "Usuário ou senha inválidos.";
    return;
   }
-
-  if (!user.salt || !user.passwordHash) {
-   els.loginError.textContent = "Senha não cadastrada. Entre como administrador, edite o usuário e informe a senha novamente.";
-   return;
+  sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, result.token);
+  const user = { ...result.user };
+  if (result.bootstrap) {
+   user.salt = randomSalt();
+   user.passwordHash = await hashPassword(password, user.salt);
+   user.createdAt = new Date().toISOString();
+   user.updatedAt = user.createdAt;
   }
-
-  const hash = await hashPassword(password, user.salt);
-  if (hash !== user.passwordHash) {
-   els.loginError.textContent = "Usuário ou senha inválidos.";
-   return;
-  }
-
+  const existingIndex = state.users.findIndex((item) => item.id === user.id);
+  if (existingIndex >= 0) state.users[existingIndex] = { ...state.users[existingIndex], ...user };
+  else state.users.push(user);
+  setSession(user);
+  window.dispatchEvent(new CustomEvent("lumeris:authenticated", { detail: { token: result.token } }));
+  await initRemoteSync();
   if (isMaintenanceActive()) {
-   setSession(user);
    showMaintenance();
    return;
   }
-
   els.loginError.textContent = "";
-  setSession(user);
   showApp();
  } catch (error) {
   console.error(error);
   els.loginError.textContent = "Não foi possível entrar. Recarregue a página e tente novamente.";
+ } finally {
+  els.loginSubmit.disabled = false;
+  els.loginSubmit.textContent = "Entrar";
  }
 }
 
 function handleLogout() {
+ sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+ window.dispatchEvent(new Event("lumeris:logged-out"));
  clearSession();
  showLogin();
 }
@@ -4171,7 +4525,7 @@ async function saveUser(event) {
  const id = els.userId.value || crypto.randomUUID();
  const username = els.userUsername.value.trim();
  const existing = state.users.find((item) => item.id === id);
- const password = els.userPassword.value.trim() || (!existing ? DEFAULT_USER_PASSWORD : "");
+ const password = els.userPassword.value.trim();
 
  const usernameTaken = state.users.some((item) => item.id !== id && normalizeLoginText(item.username) === normalizeLoginText(username));
  if (usernameTaken) {
@@ -4179,7 +4533,7 @@ async function saveUser(event) {
   return;
  }
 
- if ((!existing || !existing.passwordHash || !existing.salt) && !password) {
+ if (!existing && !password) {
   toast("Informe uma senha para este usuário.");
   return;
  }
@@ -4218,29 +4572,28 @@ async function saveUser(event) {
  if (index >= 0) state.users[index] = data;
  else state.users.push(data);
 
- const submitButton = event.submitter;
- if (submitButton) submitButton.disabled = true;
- try {
-  await persistAndConfirm("config");
- } catch (error) {
-  console.error("Usuário preservado localmente, mas não confirmado na nuvem", error);
-  toast("Alteração preservada neste computador, mas ainda não confirmada na nuvem. Salve novamente antes de fechar a tela.");
-  return;
- } finally {
-  if (submitButton) submitButton.disabled = false;
- }
-
- els.userForm.reset();
- els.userId.value = "";
- els.userPasswordLabel.textContent = "Senha";
- els.userPassword.value = DEFAULT_USER_PASSWORD;
- setUserPasswordVisibility(false);
- els.userActive.checked = true;
- setUserSectorFields(DEFAULT_USER_SECTORS);
- updateUserSectorUi();
  renderUsers();
  updateSessionUi();
- toast("Usuário gravado na nuvem.");
+ setSyncStatus("Salvando usuário na nuvem...", "syncing");
+ try {
+  const confirmation = await persistAndConfirm("config");
+  els.userForm.reset();
+  els.userId.value = "";
+  els.userPasswordLabel.textContent = "Senha";
+  els.userPassword.value = "";
+  setUserPasswordVisibility(false);
+  els.userActive.checked = true;
+  setUserSectorFields(DEFAULT_USER_SECTORS);
+  updateUserSectorUi();
+  renderUsers();
+  updateSessionUi();
+  toast(`Usuário salvo e sincronizado · revisão ${confirmation.revision}.`);
+ } catch (error) {
+  console.error("Falha ao confirmar usuário no servidor:", error);
+  // A alteração continua preservada localmente e na fila de sync, mas não
+  // exibimos sucesso remoto enquanto o PostgreSQL não confirmar.
+  toast("Usuário preservado neste navegador, mas ainda não foi confirmado na nuvem. Tente salvar novamente.");
+ }
 }
 
 async function handleUserAction(action, id) {
@@ -4252,14 +4605,20 @@ async function handleUserAction(action, id) {
  if (!user) return;
 
  if (action === "reset-password") {
-  const confirmed = window.confirm(`Redefinir a senha de ${user.name || user.username} para ${DEFAULT_USER_PASSWORD}?`);
-  if (!confirmed) return;
+  const temporaryPassword = window.prompt(`Digite uma nova senha temporária para ${user.name || user.username}:`, "");
+  if (!temporaryPassword) return;
+  if (temporaryPassword.length < 8) { toast("A senha deve ter pelo menos 8 caracteres."); return; }
   user.salt = randomSalt();
-  user.passwordHash = await hashPassword(DEFAULT_USER_PASSWORD, user.salt);
+  user.passwordHash = await hashPassword(temporaryPassword, user.salt);
   user.updatedAt = new Date().toISOString();
-  persist("config");
-  renderUsers();
-  toast(`Senha redefinida para ${DEFAULT_USER_PASSWORD}.`);
+  try {
+   const confirmation = await persistAndConfirm("config");
+   renderUsers();
+   toast(`Senha redefinida e confirmada na nuvem · revisão ${confirmation.revision}.`);
+  } catch (error) {
+   console.error("Falha ao redefinir senha", error);
+   toast("A nova senha ainda não foi confirmada no servidor.");
+  }
   return;
  }
 
@@ -4287,10 +4646,18 @@ async function handleUserAction(action, id) {
   return;
  }
 
+ const previousUsers = cloneStateValue(state.users);
  state.users = state.users.filter((item) => item.id !== id);
- persist("config");
  renderUsers();
-toast("Usuário excluído.");
+ try {
+  const confirmation = await persistAndConfirm("config");
+  toast(`Usuário excluído e confirmado · revisão ${confirmation.revision}.`);
+ } catch (error) {
+  console.error("Falha ao excluir usuário", error);
+  state.users = previousUsers;
+  renderUsers();
+  toast("A exclusão não foi confirmada no servidor e foi revertida nesta tela.");
+ }
 }
 
 function enhanceSearchableSelect(selectEl, { placeholder = "Buscar" } = {}) {
@@ -4449,6 +4816,32 @@ function enhanceSearchableSelect(selectEl, { placeholder = "Buscar" } = {}) {
  };
 }
 
+
+function proposalPricingConfig() { return normalizeProposalPricingConfig(state.proposalPricingConfig); }
+function canManageProposalRules() { return isAdmin() || isCommercialManager(); }
+function renderProposalSettings() {
+ if (!els.proposalSettingsForm || !canManageProposalRules()) return;
+ const config = proposalPricingConfig();
+ [[els.proposalSettingLaborPerPanel,config.laborPerPanel],[els.proposalSettingExtraCost,config.extraCost],[els.proposalSettingMaterialSmall,config.materialSmall],[els.proposalSettingMaterialMedium,config.materialMedium],[els.proposalSettingMaterialLarge,config.materialLarge],[els.proposalSettingTaxPercent,config.taxPercent],[els.proposalSettingCommissionPercent,config.commissionPercent],[els.proposalSettingTargetMarginPercent,config.targetMarginPercent],[els.proposalSettingDistanceRatePerKm,config.distanceRatePerKm]].forEach(([field,value])=>{if(field) field.value=String(value);});
+}
+async function saveProposalSettings(event) {
+ event.preventDefault();
+ if (!canManageProposalRules()) return toast("Apenas administrador ou gerente comercial pode alterar estas configurações.");
+ const val=(field)=>Math.max(0,Number(field?.value||0));
+ const next=normalizeProposalPricingConfig({...proposalPricingConfig(),laborPerPanel:val(els.proposalSettingLaborPerPanel),extraCost:val(els.proposalSettingExtraCost),materialSmall:val(els.proposalSettingMaterialSmall),materialMedium:val(els.proposalSettingMaterialMedium),materialLarge:val(els.proposalSettingMaterialLarge),taxPercent:val(els.proposalSettingTaxPercent),commissionPercent:val(els.proposalSettingCommissionPercent),targetMarginPercent:val(els.proposalSettingTargetMarginPercent),distanceRatePerKm:val(els.proposalSettingDistanceRatePerKm),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""});
+ if (next.taxPercent + next.commissionPercent + next.targetMarginPercent >= 100) return toast("Imposto, comissão e margem mínima devem somar menos de 100%.");
+ state.proposalPricingConfig=next; renderProposalSettings(); await persistAndConfirm("config"); toast("Configurações de propostas salvas.");
+}
+function applyProposalDefaultsToCurrentForm() {
+ const config=proposalPricingConfig();
+ if(els.proposalLaborPerPanel && !Number(els.proposalLaborPerPanel.value)) els.proposalLaborPerPanel.value=config.laborPerPanel;
+ if(els.proposalExtraCost && !Number(els.proposalExtraCost.value)) els.proposalExtraCost.value=config.extraCost;
+ if(els.proposalTaxPercent && !Number(els.proposalTaxPercent.value)) els.proposalTaxPercent.value=config.taxPercent;
+ if(els.proposalCommissionPercent && !Number(els.proposalCommissionPercent.value)) els.proposalCommissionPercent.value=config.commissionPercent;
+ if(els.proposalTargetMarginPercent && !Number(els.proposalTargetMarginPercent.value)) els.proposalTargetMarginPercent.value=config.targetMarginPercent;
+ if(els.proposalInstallMaterialCost && !Number(els.proposalInstallMaterialCost.value)) els.proposalInstallMaterialCost.value=defaultProposalMaterialCost(els.proposalModuleQuantity?.value);
+}
+
 function refreshSearchableSelect(selectEl) {
  selectEl._searchableRefresh?.();
 }
@@ -4569,6 +4962,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
   pessoas: () => safeRender("cadastros", renderPeople),
+  configpropostas: () => safeRender("configuração de propostas", renderProposalSettings),
   usuarios: () => safeRender("usuarios", renderUsers),
   relatorios: () => safeRender("relatorios", renderReports),
  };
@@ -4817,7 +5211,7 @@ function normalizeOpportunityAttachments(value) {
   type: item.type || "outro",
   name: item.name || "",
   url: item.url || "",
-  notes: item.notes || "",
+  notes: item?.notes || "",
   createdAt: item.createdAt || new Date().toISOString(),
  })) : [];
 }
@@ -5126,7 +5520,7 @@ function readOpportunityAttachmentsFromForm() {
    type: item.type || "outro",
    name: item.name || "",
    url: item.url || "",
-   notes: item.notes || "",
+   notes: item?.notes || "",
    createdAt: item.createdAt || new Date().toISOString(),
   };
  }).filter((item) => item.name || item.url || item.notes);
@@ -5188,10 +5582,11 @@ function renderOpportunityAttachmentRows() {
 
 function defaultProposalMaterialCost(moduleQuantity) {
  const qty = Number(moduleQuantity || 0);
+ const config = proposalPricingConfig();
  if (!qty) return 0;
- if (qty < 8) return 550;
- if (qty < 26) return 1455;
- return 6100;
+ if (qty < 8) return config.materialSmall;
+ if (qty < 26) return config.materialMedium;
+ return config.materialLarge;
 }
 
 function readProposalPricingFromForm() {
@@ -5201,9 +5596,12 @@ function readProposalPricingFromForm() {
   kitProvider: els.proposalKitProvider.value.trim() || "",
   kitValue: Number(els.proposalKitValue.value || 0),
   distanceKm: Number(els.proposalDistanceKm.value || 0),
+  distanceRatePerKm: Number(els.proposalDistanceRatePerKm?.value || proposalPricingConfig().distanceRatePerKm || 0),
+  distanceFixedCost: Number(els.proposalDistanceFixedCost?.value || proposalPricingConfig().distanceFixedCost || 0),
   laborPerPanel: Number(els.proposalLaborPerPanel.value || 80),
   installMaterialCost: materialValue === "" || materialValue == null ? defaultProposalMaterialCost(moduleQuantity) : Number(materialValue || 0),
   extraCost: Number(els.proposalExtraCost.value || 0),
+  projectExtraCost: Number(els.proposalProjectExtraCost?.value || 0),
   taxPercent: Number(els.proposalTaxPercent.value || 5),
   commissionPercent: Number(els.proposalCommissionPercent.value || 5),
   targetMarginPercent: Number(els.proposalTargetMarginPercent.value || 20),
@@ -5213,10 +5611,10 @@ function readProposalPricingFromForm() {
 
 function calculateProposalPricing(pricing = {}, saleValueInput = 0, moduleQuantityInput = 0) {
  const moduleQuantity = Number(moduleQuantityInput || els.proposalModuleQuantity.value || 0);
- const distanceCost = Number(pricing.distanceKm || 0) > 0 ? Number(pricing.distanceKm || 0) * 0.95 + 80 : 0;
+ const distanceCost = Number(pricing.distanceKm || 0) > 0 ? Number(pricing.distanceKm || 0) * Number(pricing.distanceRatePerKm || 0.95) + Number(pricing.distanceFixedCost || 80) : 0;
  const laborCost = moduleQuantity * Number(pricing.laborPerPanel || 0);
  const materialCost = Number(pricing.installMaterialCost || 0);
- const fixedCost = Number(pricing.kitValue || 0) + distanceCost + laborCost + materialCost + Number(pricing.extraCost || 0);
+ const fixedCost = Number(pricing.kitValue || 0) + distanceCost + laborCost + materialCost + Number(pricing.extraCost || 0) + Number(pricing.projectExtraCost || 0);
  const variableRate = (Number(pricing.taxPercent || 0) + Number(pricing.commissionPercent || 0)) / 100;
  const targetMargin = Number(pricing.targetMarginPercent || 0) / 100;
  const denominator = Math.max(0.01, 1 - variableRate - targetMargin);
@@ -5281,7 +5679,8 @@ function readOpportunityProposalFromForm() {
  const monthlyAdjustmentPercent = [...(els.proposalMonthlyRows.querySelectorAll("[data-proposal-adjustment-month]") || [])].map((input) => Number(input.value || 0));
  const monthlyGeneration = [...(els.proposalMonthlyRows.querySelectorAll("[data-proposal-generation-month]") || [])].map((input) => Number(input.value || 0));
  return {
-  consumptionKwh: Number(els.proposalConsumption.value || 0),
+  templateType: selectedProposalTemplate || "", code: els.proposalCode?.value.trim() || "", date: els.proposalDate?.value || "", validity: els.proposalValidity?.value.trim() || "", city: els.proposalCity?.value.trim() || "", locationAddress: els.proposalLocationAddress?.value.trim() || "", serviceEntrance: els.proposalServiceEntrance?.value.trim() || "", latitude: els.proposalLatitude?.value.trim() || "", serviceEntranceNotes: els.proposalServiceEntranceNotes?.value.trim() || "", inverterPower: els.proposalInverterPower?.value.trim() || "", availability: els.proposalAvailability?.value.trim() || "", installationScope: els.proposalInstallationScope?.value.trim() || "", notIncluded: els.proposalNotIncluded?.value.trim() || "",
+  consumptionKwh: Number(els.proposalConsumption.value || 0), generationFactor: Number(els.proposalGenerationFactor?.value || proposalPricingConfig().generationFactor),
   generationKwh: Number(els.proposalGeneration.value || 0),
   monthlyConsumption,
   monthlyAdjustmentPercent,
@@ -5297,10 +5696,20 @@ function readOpportunityProposalFromForm() {
   battery: els.proposalBattery.value.trim() || "",
   tariff: Number(els.proposalTariff.value || 0),
   paymentTerms: els.proposalPaymentTerms.value.trim() || "",
+  clientDocument: els.proposalClientDocument?.value.trim() || "",
+  sellerContact: els.proposalSellerContact?.value.trim() || "",
+  installationAddress: els.proposalInstallationAddress?.value.trim() || "",
+  cityState: els.proposalCityState?.value.trim() || "",
+  electricalStandard: els.proposalElectricalStandard?.value.trim() || "",
+  inverterPowerKw: Number(els.proposalInverterPowerKw?.value || 0),
+  serviceDescription: els.proposalServiceDescription?.value.trim() || "",
+  materialDescription: els.proposalMaterialDescription?.value.trim() || "",
+  materialQuantity: Number(els.proposalMaterialQuantity?.value || 0),
   deliveryDeadline: els.proposalDeliveryDeadline.value.trim() || "",
   investment: Number(els.proposalInvestment.value || 0),
   pricing: readProposalPricingFromForm(),
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
+  extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
   notes: els.proposalNotes.value.trim() || "",
  };
 }
@@ -5346,7 +5755,8 @@ function renderProposalMonthlyRows(proposal = {}) {
 function recalculateProposalGenerationFromPower() {
  if (!els.proposalMonthlyRows) return;
  const powerKwp = Number(els.proposalPower.value || 0);
- const baseGeneration = powerKwp * 100;
+ const generationFactor = Number(els.proposalGenerationFactor?.value || proposalPricingConfig().generationFactor || 105);
+ const baseGeneration = powerKwp * generationFactor;
  const generationInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-generation-month]")];
  const adjustmentInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-adjustment-month]")];
  generationInputs.forEach((input, index) => {
@@ -5375,6 +5785,8 @@ function bindProposalMonthlyEvents() {
 
 function setOpportunityProposalForm(proposal = {}) {
  if (!els.proposalConsumption) return;
+ if(els.proposalCode) els.proposalCode.value=proposal.code||""; if(els.proposalDate) els.proposalDate.value=proposal.date||""; if(els.proposalValidity) els.proposalValidity.value=proposal.validity||""; if(els.proposalCity) els.proposalCity.value=proposal.city||""; if(els.proposalLocationAddress) els.proposalLocationAddress.value=proposal.locationAddress||""; if(els.proposalServiceEntrance) els.proposalServiceEntrance.value=proposal.serviceEntrance||""; if(els.proposalLatitude) els.proposalLatitude.value=proposal.latitude||""; if(els.proposalServiceEntranceNotes) els.proposalServiceEntranceNotes.value=proposal.serviceEntranceNotes||""; if(els.proposalInverterPower) els.proposalInverterPower.value=proposal.inverterPower||""; if(els.proposalAvailability) els.proposalAvailability.value=proposal.availability||""; if(els.proposalInstallationScope) els.proposalInstallationScope.value=proposal.installationScope||""; if(els.proposalNotIncluded) els.proposalNotIncluded.value=proposal.notIncluded||"";
+ if(els.proposalGenerationFactor) els.proposalGenerationFactor.value=proposal.generationFactor||proposalPricingConfig().generationFactor;
  els.proposalConsumption.value = proposal.consumptionKwh || "";
  els.proposalGeneration.value = proposal.generationKwh || "";
  renderProposalMonthlyRows(proposal);
@@ -5389,12 +5801,24 @@ function setOpportunityProposalForm(proposal = {}) {
  els.proposalBattery.value = proposal.battery || "";
  els.proposalTariff.value = proposal.tariff || "";
  els.proposalPaymentTerms.value = proposal.paymentTerms || "";
+ if (els.proposalClientDocument) els.proposalClientDocument.value = proposal.clientDocument || "";
+ if (els.proposalSellerContact) els.proposalSellerContact.value = proposal.sellerContact || "";
+ if (els.proposalInstallationAddress) els.proposalInstallationAddress.value = proposal.installationAddress || "";
+ if (els.proposalCityState) els.proposalCityState.value = proposal.cityState || "";
+ if (els.proposalElectricalStandard) els.proposalElectricalStandard.value = proposal.electricalStandard || "";
+ if (els.proposalInverterPowerKw) els.proposalInverterPowerKw.value = proposal.inverterPowerKw || "";
+ if (els.proposalServiceDescription) els.proposalServiceDescription.value = proposal.serviceDescription || "";
+ if (els.proposalMaterialDescription) els.proposalMaterialDescription.value = proposal.materialDescription || "";
+ if (els.proposalMaterialQuantity) els.proposalMaterialQuantity.value = proposal.materialQuantity || "";
  els.proposalDeliveryDeadline.value = proposal.deliveryDeadline || "";
  els.proposalInvestment.value = proposal.investment || "";
  const pricing = proposal.pricing || {};
  if (els.proposalKitProvider) els.proposalKitProvider.value = pricing.kitProvider || "";
  if (els.proposalKitValue) els.proposalKitValue.value = pricing.kitValue || "";
- if (els.proposalDistanceKm) els.proposalDistanceKm.value = pricing.distanceKm ?? 100;
+ if (els.proposalDistanceKm) els.proposalDistanceKm.value = pricing.distanceKm ?? proposalPricingConfig().distanceKm;
+ if (els.proposalDistanceRatePerKm) els.proposalDistanceRatePerKm.value = pricing.distanceRatePerKm ?? proposalPricingConfig().distanceRatePerKm;
+ if (els.proposalDistanceFixedCost) els.proposalDistanceFixedCost.value = pricing.distanceFixedCost ?? proposalPricingConfig().distanceFixedCost;
+ if (els.proposalProjectExtraCost) els.proposalProjectExtraCost.value = pricing.projectExtraCost || "";
  if (els.proposalLaborPerPanel) els.proposalLaborPerPanel.value = pricing.laborPerPanel ?? 80;
  if (els.proposalInstallMaterialCost) els.proposalInstallMaterialCost.value = pricing.installMaterialCost || "";
  if (els.proposalExtraCost) els.proposalExtraCost.value = pricing.extraCost || "";
@@ -5402,10 +5826,24 @@ function setOpportunityProposalForm(proposal = {}) {
  if (els.proposalCommissionPercent) els.proposalCommissionPercent.value = pricing.commissionPercent ?? 5;
  if (els.proposalTargetMarginPercent) els.proposalTargetMarginPercent.value = pricing.targetMarginPercent ?? 20;
  if (els.proposalPriceAdjustmentPercent) els.proposalPriceAdjustmentPercent.value = pricing.priceAdjustmentPercent ?? 0;
+ applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(false);
  els.proposalAcceptanceData.value = proposal.acceptanceData || "";
  els.proposalNotes.value = proposal.notes || "";
+ const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
+ applyProposalPermissionUi();
 }
+
+
+function applyProposalPermissionUi() {
+ const canManage=canManageProposalRules();
+ (els.proposalManagerFields||[]).forEach((field)=>field.classList.toggle("hidden",!canManage));
+ if(els.proposalPricingPolicyNotice) els.proposalPricingPolicyNotice.textContent=canManage?"Visão gerencial: os parâmetros abaixo podem ser ajustados por proposta.":"Visão do vendedor: custos e margem são definidos pela gerência.";
+}
+function updateProposalRecommendedPower(){ if(!els.proposalRecommendedPower||!PROPOSAL_ENGINE)return; const value=PROPOSAL_ENGINE.calculateRecommendedPowerKwp(els.proposalConsumption?.value,els.proposalGenerationFactor?.value); els.proposalRecommendedPower.value=value>0?value.toFixed(2):""; }
+function applyProposalRecommendedPower(){ const value=Number(els.proposalRecommendedPower?.value||0); if(value<=0)return toast("Informe consumo e fator de geração válidos."); els.proposalPower.value=value.toFixed(2); recalculateProposalGenerationFromPower(); }
+function applyProposalConsumptionAverageToMonths(){ if(!PROPOSAL_ENGINE)return; const values=PROPOSAL_ENGINE.distributeMonthlyAverage(els.proposalConsumption?.value); if(!values.length)return toast("Informe uma média de consumo válida."); [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-consumption-month]")].forEach((input,index)=>input.value=String(values[index]||"")); }
+function applyCurrentProposalSettingsToForm(){ if(!canManageProposalRules())return toast("Acesso restrito à gerência comercial."); const c=proposalPricingConfig(); if(els.proposalGenerationFactor)els.proposalGenerationFactor.value=c.generationFactor; if(els.proposalLaborPerPanel)els.proposalLaborPerPanel.value=c.laborPerPanel; if(els.proposalInstallMaterialCost)els.proposalInstallMaterialCost.value=defaultProposalMaterialCost(els.proposalModuleQuantity?.value); if(els.proposalExtraCost)els.proposalExtraCost.value=c.extraCost; if(els.proposalTaxPercent)els.proposalTaxPercent.value=c.taxPercent; if(els.proposalCommissionPercent)els.proposalCommissionPercent.value=c.commissionPercent; if(els.proposalTargetMarginPercent)els.proposalTargetMarginPercent.value=c.targetMarginPercent; if(els.proposalDistanceRatePerKm)els.proposalDistanceRatePerKm.value=c.distanceRatePerKm; if(els.proposalDistanceFixedCost)els.proposalDistanceFixedCost.value=c.distanceFixedCost; updateProposalRecommendedPower(); updateProposalPricingUi(true); }
 
 function inverterWarrantyLabel(type) {
  if (type === "microinversor") return "Micro inversor: 15 anos";
@@ -5606,16 +6044,117 @@ function currentOpportunityDraftFromForm() {
  };
 }
 
-function generateOpportunityProposalPdf() {
+function selectProposalTemplate(type, button) {
+ selectedProposalTemplate = String(type || "").toUpperCase();
+ document.querySelectorAll("[data-proposal-template]").forEach((item) => {
+  item.setAttribute("aria-pressed", item === button ? "true" : "false");
+ });
+ toast(`Template ${selectedProposalTemplate} selecionado. Clique em Imprimir / PDF para gerar o arquivo.`);
+}
+
+async function generateOpportunityProposalPdf() {
  const opportunity = currentOpportunityDraftFromForm();
- const proposal = readOpportunityProposalFromForm();
- const win = window.open("", "_blank");
- if (!win) {
-  toast("Permita pop-ups para gerar a proposta.");
+ if (!opportunity.id || !state.opportunities.some((item) => item.id === opportunity.id)) {
+  toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
   return;
  }
- win.document.write(proposalHtml(opportunity, proposal));
- win.document.close();
+ const proposal = readOpportunityProposalFromForm();
+ const templateType = selectedProposalTemplate || "IE";
+ const person = state.people.find((item) => item.id === opportunity.personId) || {};
+ const proposalDate = proposal.date ? new Date(`${proposal.date}T12:00:00`) : new Date();
+ const proposalDateLong = Number.isNaN(proposalDate.getTime()) ? new Date().toLocaleDateString("pt-BR") : proposalDate.toLocaleDateString("pt-BR");
+ try {
+  if (templateType === "MN") {
+   const win = window.open("", "_blank");
+   if (!win) return toast("Permita pop-ups para gerar a proposta.");
+   win.document.write(proposalHtml(opportunity, proposal)); win.document.close();
+   toast("Proposta MN aberta para impressão em PDF.");
+   return;
+  }
+  if (!window.PDFLib || !window.LumerisProposalPdf || !window.LumerisProposalEngine) throw new Error("Gerador oficial indisponível");
+  const monthlyConsumption = proposal.monthlyConsumption?.some(Number) ? proposal.monthlyConsumption.map(Number) : PROPOSAL_MONTHS.map(() => Number(proposal.consumptionKwh || 0));
+  const monthlyGeneration = proposal.monthlyGeneration?.some(Number) ? proposal.monthlyGeneration.map(Number) : PROPOSAL_MONTHS.map(() => Number(proposal.generationKwh || 0));
+  const annualGeneration = monthlyGeneration.reduce((total, value) => total + Number(value || 0), 0);
+  const payback = window.LumerisProposalEngine.calculatePayback({ annualGenerationKwh: annualGeneration, tariff: Number(proposal.tariff || 0), investment: Number(proposal.investment || opportunity.value || 0) });
+  const owner = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm().owner : "";
+  const data = {
+    proposalCode: proposal.code || opportunity.number || opportunity.title || `LEV-${new Date().toISOString().slice(0, 10)}`,
+    proposalDateLong, validity: proposal.validity || "3 dias",
+   client: person.name || personName(opportunity.personId), clientDocument: proposal.clientDocument || person.document || "A informar",
+    clientAddress: proposal.locationAddress || proposal.installationAddress || opportunity.location?.address || "A informar", clientCity: proposal.cityState || proposal.city || "A informar",
+    address: proposal.locationAddress || proposal.installationAddress || "A informar", city: proposal.cityState || proposal.city || "A informar", serviceEntrance: proposal.serviceEntrance || proposal.electricalStandard || "A confirmar",
+    latitude: proposal.latitude || "A confirmar", serviceEntranceNotes: proposal.serviceEntranceNotes || "", powerKwp: proposal.powerKwp, moduleBrand: proposal.moduleBrand || "A definir",
+   modulePowerWp: proposal.modulePowerWp, moduleQuantity: proposal.moduleQuantity, inverterBrand: proposal.inverterBrand || "A definir",
+   inverterPower: proposal.inverterPowerKw || "A definir", inverterQuantity: proposal.inverterQuantity, inverterWarranty: "Conforme fabricante",
+   roofType: proposal.roofType || "A definir", monthlyConsumption, monthlyGeneration,
+   avgConsumption: monthlyConsumption.reduce((a,b)=>a+b,0)/Math.max(1,monthlyConsumption.length), avgGeneration: monthlyGeneration.reduce((a,b)=>a+b,0)/Math.max(1,monthlyGeneration.length),
+   investment: Number(proposal.investment || opportunity.value || 0), paybackMilestones: payback.milestones, paybackProjection: payback.projection, paybackYearExact: payback.paybackYearExact,
+  availability: proposal.availability || "A confirmar", paymentTerms: proposal.paymentTerms || "A negociar", deliveryDeadline: proposal.deliveryDeadline || "A confirmar",
+  installationScope: proposal.installationScope || proposal.serviceDescription || "Fornecimento e instalação do sistema fotovoltaico.", notIncluded: proposal.notIncluded || proposal.notes || "", notes: proposal.notes || "",
+   seller: owner || currentSessionUser()?.name || "Lumeris Engenharia", extraEquipment: [],
+  };
+  const templateResponse = await fetch("/assets/proposals/lev-template.pdf", { cache: "force-cache" });
+  if (!templateResponse.ok) throw new Error("Template LEV não encontrado");
+  const bytes = await window.LumerisProposalPdf.createLevPdf({ PDFLib: window.PDFLib, templateBytes: await templateResponse.arrayBuffer(), data });
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob); const link = document.createElement("a");
+  link.href = url; link.download = `${templateType}-${String(data.proposalCode).replace(/[^a-zA-Z0-9_-]+/g,"-")}-${String(data.client).replace(/[^a-zA-Z0-9_-]+/g,"-")}.pdf`;
+  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast("Proposta PDF oficial gerada com sucesso.");
+ } catch (error) {
+  console.error("Falha no PDF oficial, usando impressão compatível:", error);
+  const win = window.open("", "_blank");
+  if (!win) return toast("Permita pop-ups para gerar a proposta.");
+  win.document.write(proposalHtml(opportunity, proposal)); win.document.close();
+ }
+}
+
+async function generateOpportunityProposalExcel(type, button = null) {
+ const opportunity = currentOpportunityDraftFromForm();
+ const proposal = readOpportunityProposalFromForm();
+ const person = state.people.find((item) => item.id === opportunity.personId) || {};
+ const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
+ const payload = {
+  type,
+  opportunityNumber: opportunity.number || opportunity.title || "",
+  title: opportunity.title || "",
+  value: opportunity.value || proposal.investment || 0,
+  clientName: person.name || personName(opportunity.personId) || "",
+  document: person.document || "",
+  phone: els.opportunityPhone?.value.trim() || person.contact || "",
+  address: proposal.installationAddress || "",
+  cityState: proposal.cityState || "",
+  sellerName: ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
+  proposal,
+ };
+ const originalLabel = button?.textContent || "Gerar";
+ if (button) { button.disabled = true; button.textContent = `Gerando ${type}...`; }
+ try {
+  const response = await fetch("/api/proposals/generate", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+   let detail = "";
+   try { detail = (await response.json())?.error || ""; } catch (_) {}
+   throw new Error(detail || `Falha HTTP ${response.status}`);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.xlsx`;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(`Proposta ${type} gerada com o template da empresa.`);
+ } catch (error) {
+  console.error(`Falha ao gerar proposta ${type}:`, error);
+  toast(`Não foi possível gerar a proposta ${type}: ${error.message || "erro desconhecido"}`);
+ } finally {
+  if (button) { button.disabled = false; button.textContent = originalLabel; }
+ }
 }
 
 function openCurrentOpportunityMap() {
@@ -5679,7 +6218,7 @@ function openOpportunityDialog(item = null) {
  els.opportunityTags.value = normalizeTags(item.tags).join(", ");
  els.opportunityNextActivity.value = item.nextActivityDate || "";
  els.opportunityPendingActivity.checked = Boolean(item.pendingActivity);
- els.opportunityNotes.value = item.notes || "";
+ els.opportunityNotes.value = item?.notes || "";
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  renderOpportunityHistory(item.id || "");
  els.opportunityDialog.showModal();
@@ -5961,6 +6500,7 @@ function renderDashboard() {
 
  renderDashboardSalesManagement();
  renderDashboardProtocolManagement();
+ renderDashboardStockManagement();
  renderDashboardInstallationManagement();
 
  document.querySelector("#kpiReceberAberto").textContent = money(receberAberto);
@@ -6096,6 +6636,10 @@ function renderDashboardSalesManagement() {
     <div><strong>${money(seller.total)}</strong><small>${dashboardPercentage(seller.target > 0 ? (seller.total / seller.target) * 100 : 0, 2)} da meta</small></div>
    </article>`).join("")}`
   : emptyMessage("Nenhuma venda registrada no Rank Vendas para este mês.");
+ const generatedProposals = opportunitiesVisibleToCurrentUser().filter((opportunity) => String(opportunity.proposalFirstGeneratedAt || "").slice(0, 7) === period);
+ const proposalGroups = new Map(); generatedProposals.forEach((opportunity)=>{const name=opportunityOwnerDisplay(opportunity)||"Sem vendedor"; const row=proposalGroups.get(name)||{name,count:0}; row.count+=1; proposalGroups.set(name,row);});
+ const proposalTotalEl=document.querySelector("#dashboardProposalTotal"); if(proposalTotalEl) proposalTotalEl.textContent=String(generatedProposals.length);
+ const proposalSellersEl=document.querySelector("#dashboardProposalSellers"); if(proposalSellersEl) proposalSellersEl.innerHTML=[...proposalGroups.values()].sort((a,b)=>b.count-a.count).map((row)=>`<article class="management-proposal-seller"><span>${escapeHtml(row.name)}</span><strong>${row.count}</strong><small>proposta(s)</small></article>`).join("") || emptyMessage("Nenhuma proposta gerada neste mês.");
  document.querySelector("#dashboardFlowSales").textContent = String(entries.length);
 }
 
@@ -6137,6 +6681,42 @@ function renderDashboardProtocolManagement() {
   </ul>
   <small>${released.length} protocolo(s) já liberaram a próxima etapa operacional.</small>`;
  document.querySelector("#dashboardFlowProtocols").textContent = String(open.length);
+}
+
+function stockDashboardSummary() {
+ const items = Array.isArray(state.stockItems) ? state.stockItems : [];
+ const activeItems = items.filter(isStockItemActive);
+ const inactiveItems = items.filter((item) => !isStockItemActive(item));
+ const zeroItems = activeItems.filter((item) => Number(item.quantity || 0) <= 0);
+ const belowMinimumItems = activeItems.filter((item) => Number(item.quantity || 0) > 0 && Number(item.quantity || 0) < Number(item.minQuantity || 0));
+ const aboveMaximumItems = activeItems.filter((item) => Number(item.maxQuantity || 0) > 0 && Number(item.quantity || 0) > Number(item.maxQuantity || 0));
+ const healthyItems = activeItems.filter((item) => !zeroItems.includes(item) && !belowMinimumItems.includes(item) && !aboveMaximumItems.includes(item));
+ const purchaseNeedItems = activeItems.filter((item) => Number(item.quantity || 0) < Number(item.minQuantity || 0));
+ const monthMovements = state.stockMovements.filter((movement) => !isOperationalTestStockMovement(movement) && isInPeriod(movement.date, currentMonthStart, currentMonthEnd));
+ const entries = monthMovements.filter((movement) => movement.type === "entrada");
+ const exits = monthMovements.filter((movement) => movement.type === "saida");
+ return { items, activeItems, inactiveItems, zeroItems, belowMinimumItems, aboveMaximumItems, healthyItems, purchaseNeedItems,
+  totalValue: sum(activeItems.map((item) => Number(item.quantity || 0) * Number(item.averageCost || 0))), entries, exits,
+  purchasedValue: sum(entries.map((movement) => Number(movement.totalCost || 0))), requestedValue: sum(exits.map((movement) => Number(movement.totalCost || 0))) };
+}
+
+function renderDashboardStockManagement() {
+ const summary = stockDashboardSummary(); const totalItems = summary.items.length;
+ document.querySelector("#dashboardStockPeriod").textContent = monthLabel(todayIso.slice(0, 7));
+ document.querySelector("#dashboardStockKpis").innerHTML = [
+  dashboardManagementKpi("Valor total em estoque", money(summary.totalValue), `${summary.activeItems.length} itens ativos`),
+  dashboardManagementKpi("Itens ativos", summary.activeItems.length, `${totalItems} cadastrados`, "ok"),
+  dashboardManagementKpi("Abaixo do mínimo", summary.belowMinimumItems.length, "Precisam de atenção", summary.belowMinimumItems.length ? "warn" : "ok"),
+  dashboardManagementKpi("Itens zerados", summary.zeroItems.length, "Sem saldo disponível", summary.zeroItems.length ? "danger" : "ok"),
+  dashboardManagementKpi("Acima do máximo", summary.aboveMaximumItems.length, "Saldo superior ao máximo", summary.aboveMaximumItems.length ? "warn" : "ok"),
+  dashboardManagementKpi("Itens inativos", summary.inactiveItems.length, "Cadastros preservados"),
+  dashboardManagementKpi("Requisitado no mês", money(summary.requestedValue), `${summary.exits.length} saídas`),
+  dashboardManagementKpi("Comprado no mês", money(summary.purchasedValue), `${summary.entries.length} entradas`),
+ ].join("");
+ const rows = [{label:"Disponíveis dentro dos níveis",count:summary.healthyItems.length,tone:"highlight"},{label:"Abaixo do mínimo",count:summary.belowMinimumItems.length,tone:"warn"},{label:"Zerados",count:summary.zeroItems.length,tone:"danger"},{label:"Acima do máximo",count:summary.aboveMaximumItems.length,tone:"warn"},{label:"Inativos",count:summary.inactiveItems.length,tone:"neutral"}];
+ document.querySelector("#dashboardStockStatuses").innerHTML = totalItems ? rows.map((row) => dashboardStatusBar(row.label,row.count,totalItems,row.tone)).join("") : emptyMessage("Nenhum item cadastrado no estoque.");
+ document.querySelector("#dashboardStockFocus").innerHTML = `<span class="management-focus-label">Atenção do estoque</span><strong>${summary.purchaseNeedItems.length}</strong><h3>itens precisam de reposição</h3><ul><li><b>${summary.belowMinimumItems.length}</b> abaixo do mínimo</li><li><b>${summary.zeroItems.length}</b> zerados</li><li><b>${summary.inactiveItems.length}</b> inativos</li></ul><small>${money(summary.requestedValue)} requisitado e ${money(summary.purchasedValue)} comprado no mês.</small>`;
+ document.querySelector("#dashboardFlowStock").textContent = String(summary.activeItems.length);
 }
 
 function renderDashboardInstallationManagement() {
@@ -6478,7 +7058,7 @@ function transactionRow(item, type) {
 
 function matchesTransaction(item, search, statusFilter) {
  const sourceValues = Object.values(item.sourceData || {}).join(" ");
- const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${item.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
+ const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${item?.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
  const status = isOverdue(item) ? "vencido" : item.status;
  return (!search || haystack.includes(search)) && (statusFilter === "todos" || statusFilter === status);
 }
@@ -6504,7 +7084,7 @@ function bankMovementProjectLabel(movement) {
  return `Rateio entre ${allocations.length} projetos`;
 }
 
-function handleTransactionAction(action, id) {
+async function handleTransactionAction(action, id) {
  const item = state.transactions.find((transaction) => transaction.id === id);
  if (!item) return;
 
@@ -6514,24 +7094,41 @@ function handleTransactionAction(action, id) {
  }
 
  if (action === "delete") {
+  const previousState = normalizeState(cloneStateValue(state));
   state.bankMovements
    .filter((movement) => movement.transactionId === id)
    .forEach((movement) => {
     movement.transactionId = "";
    });
   state.transactions = state.transactions.filter((transaction) => transaction.id !== id);
-  persist("financeiro");
   renderAll();
-  toast("Lançamento excluído.");
+  try {
+   await persistAndConfirm("financeiro");
+   toast("Lançamento excluído definitivamente e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao excluir lançamento financeiro", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A exclusão não foi confirmada no servidor e foi revertida.");
+  }
   return;
  }
 
  if (action === "toggle") {
+  const previousState = normalizeState(cloneStateValue(state));
   item.status = item.status === "aberto" ? (item.type === "receber" ? "recebido" : "pago") : "aberto";
   item.paidDate = item.status === "aberto" ? "" : todayIso;
-  persist("financeiro");
+  item.updatedAt = new Date().toISOString();
   renderAll();
-  toast("Status atualizado.");
+  try {
+   await persistAndConfirm("financeiro");
+   toast("Status atualizado e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao atualizar status financeiro", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A alteração não foi confirmada no servidor e foi revertida.");
+  }
  }
 }
 
@@ -6789,7 +7386,7 @@ async function saveSalesRankMonthlyGoal() {
  ensureSalesTargetCompatibilityEntries();
  els.saveSalesRankGoalBtn.disabled = true;
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   renderManualSalesRanking();
   toast(`Meta de ${monthLabel(period)} gravada na nuvem.`);
  } catch (error) {
@@ -6922,7 +7519,7 @@ async function saveManualSalesRankEntry(event) {
  }
  let confirmed = false;
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   confirmed = true;
   resetManualSalesRankForm(period);
   els.salesRankFilterPeriod.value = period;
@@ -7087,7 +7684,7 @@ async function handleSalesRankListAction(event) {
  }
  button.disabled = true;
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   renderManualSalesRanking();
   toast(`Meta individual de ${seller} gravada na nuvem.`);
  } catch (error) {
@@ -7129,7 +7726,7 @@ async function handleManualSalesRankAction(event) {
  if (els.salesRankEntryId.value === entry.id) resetManualSalesRankForm(entry.period);
  renderManualSalesRanking();
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   toast(automaticEntry ? "Lançamento automático retirado do ranking e preservado para auditoria." : "Lançamento excluído e remoção gravada na nuvem.");
  } catch (error) {
   console.error("Exclusão do ranking não confirmada", error);
@@ -7351,7 +7948,7 @@ function saveSaleInstallmentChanges() {
  sale.entryAmount = entryRows[0]?.amount || 0;
  sale.balanceInstallments = balanceRows.length;
  sale.updatedAt = new Date().toISOString();
- persist(["crm", "financeiro"]);
+ persist(["vendas", "financeiro"]);
  renderAll();
  els.saleInstallmentsDialog.close();
  toast("Parcelas atualizadas no A Receber.");
@@ -7387,7 +7984,7 @@ function openSaleDialog() {
  els.saleDialog.showModal();
 }
 
-function saveSale() {
+async function saveSale() {
  if (!canAccessView("vendas") && !canAccessView("crm")) {
   toast("Acesso restrito para o seu perfil.");
   return;
@@ -7456,11 +8053,17 @@ function saveSale() {
   });
  });
 
- persist(["crm", "financeiro"]);
  renderAll();
- els.saleDialog.close();
- setView("vendas");
- toast("Venda parcelada cadastrada e parcelas geradas.");
+ try {
+  await persistAndConfirm(["vendas", "financeiro"]);
+  els.saleDialog.close();
+  setView("vendas");
+  toast("Venda cadastrada, parcelas geradas e gravação confirmada para todos os usuários.");
+ } catch (error) {
+  console.error("Venda não confirmada no servidor", error);
+  setSyncStatus("Venda ainda não confirmada no servidor", "error");
+  toast("A venda ficou preservada neste computador, mas ainda não foi confirmada no servidor.");
+ }
 }
 
 function renderInstallmentPreview() {
@@ -8788,7 +9391,7 @@ function openProtocolDialog(protocol = null) {
  els.protocolDialog.showModal();
 }
 
-async function saveProtocol(submitButton = null) {
+function saveProtocol() {
  const id = els.protocolId.value || crypto.randomUUID();
  const existing = state.protocols.find((item) => item.id === id);
  const now = new Date().toISOString();
@@ -8833,21 +9436,12 @@ async function saveProtocol(submitButton = null) {
   releaseProjectFromHomologation(data.projectId);
  }
 
- if (submitButton) submitButton.disabled = true;
- try {
-  await persistAndConfirm(releasesProject ? ["protocolo", "projetos"] : "protocolo");
- } catch (error) {
-  console.error("Protocolo preservado localmente, mas não confirmado na nuvem", error);
-  toast("Alteração preservada neste computador, mas ainda não confirmada na nuvem. Salve novamente antes de fechar a tela.");
-  return;
- } finally {
-  if (submitButton) submitButton.disabled = false;
- }
+ persist(releasesProject ? ["protocolo", "projetos"] : "protocolo");
  els.protocolDialog.close();
  clearProtocolFilters();
  setProtocolTab("tabela");
  renderAll();
- toast("Protocolo gravado na nuvem.");
+ toast("Protocolo salvo.");
 }
 
 function addProtocolHistory(protocolId, action, fromStatus, toStatus, notes = "") {
@@ -10052,7 +10646,7 @@ function renderInstallations() {
  });
 }
 
-async function saveInstallation(event) {
+function saveInstallation(event) {
  event.preventDefault();
  const id = els.installationId.value || crypto.randomUUID();
  const existing = state.installations.find((item) => item.id === id);
@@ -10101,21 +10695,11 @@ async function saveInstallation(event) {
  syncProjectFromInstallation(data);
  mirrorSiblingInstallationStatus(data);
 
- const submitButton = event.submitter;
- if (submitButton) submitButton.disabled = true;
- try {
-  await persistAndConfirm("projetos");
- } catch (error) {
-  console.error("Instalação preservada localmente, mas não confirmada na nuvem", error);
-  toast("Alteração preservada neste computador, mas ainda não confirmada na nuvem. Salve novamente antes de fechar a tela.");
-  return;
- } finally {
-  if (submitButton) submitButton.disabled = false;
- }
+ persist("projetos");
  renderAll();
  resetInstallationForm();
  setInstallationFormVisible(false);
- toast("Serviço gravado na nuvem.");
+ toast("Serviço salvo.");
 }
 
 function syncProjectFromInstallation(installation) {
@@ -11303,7 +11887,7 @@ function hydrateBankAccountFilter() {
 }
 
 function bankMovementCategories(item) {
- const categories = [cleanText(item.category || "")];
+ const categories = [cleanText(item?.category || "")];
  normalizeAllocations(item).forEach((allocation) => categories.push(cleanText(allocation.category || "")));
  return [...new Set(categories.filter(Boolean))];
 }
@@ -11799,16 +12383,23 @@ async function readBankBulkWorkbook(file) {
  if (extension === "csv") {
   return { classificacoes: parseCsvObjects(await file.text()), rateios: [] };
  }
- if (!window.XLSX) {
+ if (!window.LumerisReadXlsxFile) {
   throw new Error("Leitor XLSX não carregado. Abra online ou salve a planilha como CSV.");
  }
- const buffer = await file.arrayBuffer();
- const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
- const classSheet = workbook.Sheets.Classificacoes || workbook.Sheets["Classificações"] || workbook.Sheets[workbook.SheetNames[0]];
- const splitSheet = workbook.Sheets.Rateios || workbook.Sheets[workbook.SheetNames.find((name) => normalizeText(name) === "rateios")];
+ if (file.size > 10 * 1024 * 1024) throw new Error("A planilha excede o limite seguro de 10 MB.");
+ const rowsToObjects = (rows) => {
+  if (!rows?.length) return [];
+  const headers = rows[0].map((header) => cleanText(String(header || "")));
+  return rows.slice(1).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
+ };
+ let classificationRows;
+ try { classificationRows = await window.LumerisReadXlsxFile(file, { sheet: "Classificacoes" }); }
+ catch (_) { try { classificationRows = await window.LumerisReadXlsxFile(file, { sheet: "Classificações" }); } catch (_) { classificationRows = await window.LumerisReadXlsxFile(file); } }
+ let splitRows = [];
+ try { splitRows = await window.LumerisReadXlsxFile(file, { sheet: "Rateios" }); } catch (_) {}
  return {
-  classificacoes: XLSX.utils.sheet_to_json(classSheet, { defval: "" }),
-  rateios: splitSheet ? XLSX.utils.sheet_to_json(splitSheet, { defval: "" }) : [],
+  classificacoes: rowsToObjects(classificationRows),
+  rateios: rowsToObjects(splitRows),
  };
 }
 
@@ -12057,7 +12648,7 @@ function isStockItemActive(item) {
 
 function stockCategoryList() {
  return [...new Set(state.stockItems
-  .map((item) => String(item.category || "").trim())
+  .map((item) => String(item?.category || "").trim())
   .filter(Boolean))]
   .sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
@@ -12400,7 +12991,7 @@ function applyLatestStockCatalog(payload = stockImportPayload()) {
   if (usedIndexes.has(index) || !isStockItemActive(item)) return;
   const key = stockCatalogKey(item);
   const code = normalizeStockCatalogText(item.internalCode);
-  const importedFromCatalog = item.source === payload.sourceFile || String(item.notes || "").includes("Controle Estoque Iluminar");
+  const importedFromCatalog = item.source === payload.sourceFile || String(item?.notes || "").includes("Controle Estoque Iluminar");
   const staleSameCode = importedFromCatalog && code && sourceCodes.get(code)?.length === 1;
   if (!sourceKeys.has(key) && !staleSameCode) return;
   existingItems[index] = { ...item, active: false, updatedAt: snapshotAt };
@@ -13021,8 +13612,9 @@ function resetStockItemForm() {
  toggleNewStockCategoryField();
 }
 
-function saveStockItem(event) {
+async function saveStockItem(event) {
  event.preventDefault();
+ const previousState = normalizeState(cloneStateValue(state));
  const id = els.stockItemId.value || crypto.randomUUID();
  const existing = state.stockItems.find((item) => item.id === id);
  const category = els.stockCategory.value === "__new__" ? els.stockNewCategory.value.trim() : els.stockCategory.value.trim();
@@ -13055,11 +13647,17 @@ function saveStockItem(event) {
  const index = state.stockItems.findIndex((entry) => entry.id === id);
  if (index >= 0) state.stockItems[index] = item;
  else state.stockItems.push(item);
-
- persist("estoque");
  renderAll();
- resetStockItemForm();
- toast("Item de estoque salvo.");
+ try {
+  await persistAndConfirm("estoque");
+  resetStockItemForm();
+  toast("Item de estoque salvo no servidor e sincronizado.");
+ } catch (error) {
+  console.error("Falha ao salvar item de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O item não foi confirmado no servidor. A alteração foi revertida.");
+ }
 }
 
 function renderStockItems() {
@@ -13128,7 +13726,7 @@ function stockItemRow(item) {
   </tr>`;
 }
 
-function handleStockItemAction(action, id) {
+async function handleStockItemAction(action, id) {
  const item = state.stockItems.find((entry) => entry.id === id);
  if (!item) return;
 
@@ -13167,11 +13765,19 @@ function handleStockItemAction(action, id) {
  }
 
  if (action === "toggle-active") {
+  const previousState = normalizeState(cloneStateValue(state));
   item.active = !isStockItemActive(item);
   item.updatedAt = new Date().toISOString();
-  persist("estoque");
   renderAll();
-  toast(item.active ? "Item ativado." : "Item inativado.");
+  try {
+   await persistAndConfirm("estoque");
+   toast(item.active ? "Item ativado e sincronizado." : "Item inativado e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao alterar status do item", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A alteração não foi confirmada no servidor e foi revertida.");
+  }
   return;
  }
 
@@ -13181,10 +13787,18 @@ function handleStockItemAction(action, id) {
    toast("Não é possível excluir: item tem movimentações ou saldo em estoque. Inative-o em vez disso.");
    return;
   }
+  const previousState = normalizeState(cloneStateValue(state));
   state.stockItems = state.stockItems.filter((entry) => entry.id !== id);
-  persist("estoque");
   renderAll();
-  toast("Item excluído.");
+  try {
+   await persistAndConfirm("estoque");
+   toast("Item excluído definitivamente e sincronizado.");
+  } catch (error) {
+   console.error("Falha ao excluir item de estoque", error);
+   Object.assign(state, previousState);
+   renderAll();
+   toast("A exclusão não foi confirmada no servidor e foi revertida.");
+  }
  }
 }
 
@@ -13202,7 +13816,7 @@ function resetStockEntryForm() {
  refreshSearchableSelect(els.stockEntryProject);
 }
 
-function saveStockEntry(event) {
+async function saveStockEntry(event) {
  event.preventDefault();
  const item = state.stockItems.find((entry) => entry.id === els.stockEntryItem.value);
  if (!item) {
@@ -13217,6 +13831,7 @@ function saveStockEntry(event) {
   return;
  }
 
+ const previousState = normalizeState(cloneStateValue(state));
  const balanceBefore = item.quantity;
  const newQuantity = roundCurrency(balanceBefore + quantity);
  const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * item.averageCost + quantity * unitCost) / newQuantity) : 0;
@@ -13243,13 +13858,20 @@ function saveStockEntry(event) {
   notes: els.stockEntryNotes.value.trim(),
  });
 
- persist("estoque");
  renderAll();
- els.stockFilterItem.value = item.id;
- refreshSearchableSelect(els.stockFilterItem);
- renderStock();
- resetStockEntryForm();
- toast("Entrada de material registrada. Custo médio recalculado.");
+ try {
+  await persistAndConfirm("estoque");
+  els.stockFilterItem.value = item.id;
+  refreshSearchableSelect(els.stockFilterItem);
+  renderStock();
+  resetStockEntryForm();
+  toast("Entrada registrada no servidor e sincronizada. Custo médio recalculado.");
+ } catch (error) {
+  console.error("Falha ao registrar entrada de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("A entrada não foi confirmada no servidor e foi revertida.");
+ }
 }
 
 function renderStockEntryList() {
@@ -13299,7 +13921,7 @@ function createProjectFromStockExitDialog() {
  els.quickProjectName.focus();
 }
 
-function saveStockExit(event) {
+async function saveStockExit(event) {
  event.preventDefault();
  const item = state.stockItems.find((entry) => entry.id === els.stockExitItem.value);
  if (!item) {
@@ -13323,6 +13945,7 @@ function saveStockExit(event) {
   toast("Selecione ou cadastre o projeto de destino.");
   return;
  }
+ const previousState = normalizeState(cloneStateValue(state));
  const balanceBefore = item.quantity;
  const unitCost = item.averageCost;
  const totalCost = roundCurrency(quantity * unitCost);
@@ -13380,10 +14003,17 @@ function saveStockExit(event) {
   notes: els.stockExitNotes.value.trim(),
  });
 
- persist(["estoque", "financeiro", "projetos"]);
  renderAll();
- resetStockExitForm();
- toast("Saída de material registrada.");
+ try {
+  await persistAndConfirm(["estoque", "financeiro", "projetos"]);
+  resetStockExitForm();
+  toast("Saída registrada no servidor e sincronizada.");
+ } catch (error) {
+  console.error("Falha ao registrar saída de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("A saída não foi confirmada no servidor e foi revertida.");
+ }
 }
 
 function renderStockExitList() {
@@ -13638,7 +14268,7 @@ function renderSellerList() {
    const seller = state.sellers.find((entry) => entry.id === button.dataset.id);
    if (!seller) return;
    seller.active = !seller.active;
-   persist("crm");
+   persist("vendas");
    renderSellerList();
    renderAll();
   });
@@ -13653,7 +14283,7 @@ function addSeller() {
  }
  state.sellers.push({ id: crypto.randomUUID(), name, active: true });
  els.sellerName.value = "";
- persist("crm");
+ persist("vendas");
  renderSellerList();
  renderAll();
  toast("Vendedor adicionado.");
@@ -13678,8 +14308,30 @@ function hydrateOpportunityPersonSuggestions() {
  els.opportunityPersonSuggestions.innerHTML = clients.map((person) => `<option value="${escapeHtml(person.name)}"></option>`).join("");
 }
 
-function openOpportunityDialog(item = null) {
+async function acquireOpportunityEnterpriseLock(opportunity) {
+ if (!opportunity?.id || !window.LumerisCollaboration?.acquire) return { ok: true };
+ const user = currentSessionUser?.() || {};
+ const result = await window.LumerisCollaboration.acquire("crm-opportunity", opportunity.id, {
+  actorId: user.id || "", actorName: user.name || user.username || "Usuário", view: "crm",
+ });
+ if (!result?.ok) {
+  const owner = result?.lock?.actorName || "outro usuário";
+  toast(`Esta oportunidade está sendo editada por ${owner}. Tente novamente em instantes.`);
+ }
+ return result || { ok: false };
+}
+
+function releaseOpportunityEnterpriseLock(id) {
+ if (!id || !window.LumerisCollaboration?.release) return;
+ window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
+}
+
+async function openOpportunityDialog(item = null) {
  const opportunity = item || {};
+ if (opportunity.id) {
+  const lock = await acquireOpportunityEnterpriseLock(opportunity);
+  if (!lock.ok) return;
+ }
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
   return;
@@ -13710,6 +14362,13 @@ function openOpportunityDialog(item = null) {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
+ selectedProposalTemplate = opportunity.proposal?.templateType || "";
+ document.querySelectorAll("[data-proposal-template]").forEach((button) => {
+  button.setAttribute("aria-pressed", button.dataset.proposalTemplate === selectedProposalTemplate ? "true" : "false");
+ });
+ const opportunityPersonRecord = state.people.find((person) => person.id === opportunity.personId);
+ if (els.proposalClientDocument && !els.proposalClientDocument.value) els.proposalClientDocument.value = opportunityPersonRecord?.document || "";
+ if (els.proposalInstallationAddress && !els.proposalInstallationAddress.value && opportunity.location?.address && !/^https?:\/\//i.test(opportunity.location.address)) els.proposalInstallationAddress.value = opportunity.location.address;
  refreshSearchableSelects(
   els.opportunityPerson,
   els.opportunityUnit,
@@ -13812,6 +14471,7 @@ async function saveOpportunity(submitButton = null) {
   await persistAndConfirm("crm");
   const confirmedOpportunity = state.opportunities.find((item) => item.id === id) || data;
   renderAll();
+  releaseOpportunityEnterpriseLock(id);
   els.opportunityDialog.close();
   toast("Oportunidade gravada na nuvem.");
   if (confirmedOpportunity.stage === "ganho" && (!existing || existing.stage !== "ganho") && !confirmedOpportunity.installationId && !confirmedOpportunity.contractId) {
@@ -13836,6 +14496,7 @@ async function deleteOpportunity() {
    els.opportunityDeleteBtn.disabled = true;
    try {
     await persistAndConfirm("crm");
+    releaseOpportunityEnterpriseLock(id);
     els.opportunityDialog.close();
     renderAll();
     toast("Exclusão gravada na nuvem.");
@@ -14096,7 +14757,7 @@ async function changeOpportunityStage(opportunity, newStage) {
  if (newStage === "ganho" && !opportunity.wonAt) opportunity.wonAt = now;
  if (newStage === "perdido" && !opportunity.lostAt) opportunity.lostAt = now;
  syncOpportunitySalesRank(opportunity, { createIfMissing: newStage === "ganho" && !wasWon, now });
- await persistAndConfirm("crm");
+ await persistAndConfirm(["crm", "vendas"]);
  renderAll();
 }
 
@@ -14694,7 +15355,7 @@ function completeOpportunityWonFlow(opportunity, settings = {}) {
  opportunity.postWinCompletedAt = opportunity.postWinCompletedAt || now;
  opportunity.postWinUpdatedAt = now;
  opportunity.updatedAt = now;
- persist(["crm", "financeiro", "projetos", "protocolo"]);
+ persist(["crm", "vendas", "financeiro", "projetos", "protocolo"]);
  pendingWonOpportunity = null;
  els.opportunityWonDialog.close();
  renderAll();
@@ -15892,7 +16553,7 @@ function renderPeople() {
  });
 }
 
-function savePerson() {
+async function savePerson() {
  const data = {
   id: els.personId.value || crypto.randomUUID(),
   type: els.personType.value,
@@ -15908,12 +16569,18 @@ function savePerson() {
 
  els.personForm.reset();
  els.personId.value = "";
- persist(result.consolidated ? "all" : "financeiro");
  renderAll();
- toast(result.reused ? "Cadastro já existente reutilizado e atualizado." : "Cadastro salvo.");
+ try {
+  await persistAndConfirm(result.consolidated ? "all" : "financeiro");
+  toast(result.reused ? "Cadastro já existente reutilizado e confirmado na nuvem." : "Cadastro salvo e confirmado na nuvem.");
+ } catch (error) {
+  console.error("Falha ao confirmar cadastro no servidor", error);
+  setSyncStatus("Cadastro ainda não confirmado no servidor", "error");
+  toast("O cadastro não foi confirmado na nuvem. Aguarde a reconexão e tente salvar novamente.");
+ }
 }
 
-function handlePersonAction(action, id) {
+async function handlePersonAction(action, id) {
  const person = state.people.find((item) => item.id === id);
  if (!person) return;
 
@@ -15943,28 +16610,34 @@ function handlePersonAction(action, id) {
  }
 
  state.people = state.people.filter((item) => item.id !== id);
- persist("financeiro");
  renderAll();
- toast("Cadastro excluído.");
+ try {
+  await persistAndConfirm("financeiro");
+  toast("Cadastro excluído definitivamente e remoção confirmada para todos os usuários.");
+ } catch (error) {
+  console.error("Exclusão do cadastro não confirmada", error);
+  setSyncStatus("Exclusão ainda não confirmada no servidor", "error");
+  toast("A exclusão não foi confirmada no servidor. Aguarde a reconexão antes de atualizar a página.");
+ }
 }
 
 function openTransactionDialog(item = null) {
  els.transactionForm.reset();
- els.transactionId.value = item.id || "";
- els.transactionType.value = item.type || "receber";
+ els.transactionId.value = item?.id || "";
+ els.transactionType.value = item?.type || (document.body?.dataset?.view === "pagar" ? "pagar" : "receber");
  hydratePersonOptions();
  hydrateProjectOptions();
  hydrateStatusOptions();
- els.transactionPerson.value = item.personId || els.transactionPerson.value;
- els.transactionDescription.value = item.description || "";
- els.transactionCategory.value = item.category || "";
- els.transactionDreGroup.value = item.dreGroup || defaultDreGroup(els.transactionType.value);
- els.transactionDueDate.value = item.dueDate || todayIso;
- els.transactionAmount.value = item.amount || "";
- els.transactionStatus.value = item.status || "aberto";
- els.transactionPaidDate.value = item.paidDate || "";
- els.transactionDirectProjectCost.checked = Boolean(item.directProjectCost);
- const allocations = item.allocations || [];
+ els.transactionPerson.value = item?.personId || els.transactionPerson.value;
+ els.transactionDescription.value = item?.description || "";
+ els.transactionCategory.value = item?.category || "";
+ els.transactionDreGroup.value = item?.dreGroup || defaultDreGroup(els.transactionType.value);
+ els.transactionDueDate.value = item?.dueDate || todayIso;
+ els.transactionAmount.value = item?.amount || "";
+ els.transactionStatus.value = item?.status || "aberto";
+ els.transactionPaidDate.value = item?.paidDate || "";
+ els.transactionDirectProjectCost.checked = Boolean(item?.directProjectCost);
+ const allocations = item?.allocations || [];
  els.transactionProjectMode.value = allocations.length > 1 ? "split" : allocations.length === 1 ? "single" : "none";
  els.transactionProject.value = allocations[0]?.projectId || "";
  els.transactionUseInstallments.checked = false;
@@ -15975,15 +16648,16 @@ function openTransactionDialog(item = null) {
  renderAllocationControls();
  renderAllocationRows(allocations);
  updateTransactionInstallmentUi();
- els.transactionNotes.value = item.notes || "";
+ els.transactionNotes.value = item?.notes || "";
  els.transactionTitle.textContent = item ? "Editar lançamento" : "Novo lançamento";
  els.transactionDialog.showModal();
 }
 
-function saveTransaction() {
+async function saveTransaction() {
  const type = els.transactionType.value;
  if (!guardViewAccess(type === "receber" ? "receber" : "pagar")) return;
  const status = els.transactionStatus.value;
+ const previousState = normalizeState(cloneStateValue(state));
  const existing = state.transactions.find((item) => item.id === els.transactionId.value);
  const allocations = getTransactionAllocations();
  if (!validateAllocations(Number(els.transactionAmount.value), allocations)) {
@@ -15998,7 +16672,7 @@ function saveTransaction() {
   (Number(els.transactionInstallments.value || 1) > 1 || Number(els.transactionEntryAmount.value || 0) > 0);
 
  if (shouldGenerateInstallments) {
-  saveTransactionInstallments(type, status, allocations);
+  await saveTransactionInstallments(type, status, allocations);
   return;
  }
 
@@ -16033,13 +16707,21 @@ function saveTransaction() {
  if (index >= 0) state.transactions[index] = data;
  else state.transactions.push(data);
 
- persist("financeiro");
  renderAll();
- els.transactionDialog.close();
- toast("Lançamento salvo.");
+ try {
+  await persistAndConfirm("financeiro");
+  els.transactionDialog.close();
+  toast("Lançamento salvo no servidor e sincronizado.");
+ } catch (error) {
+  console.error("Falha ao salvar lançamento financeiro", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O lançamento não foi confirmado no servidor e foi revertido.");
+ }
 }
 
-function saveTransactionInstallments(type, status, allocations) {
+async function saveTransactionInstallments(type, status, allocations) {
+ const previousState = normalizeState(cloneStateValue(state));
  const total = Number(els.transactionAmount.value);
  let installments = getEditedTransactionInstallments();
  if (!installments.length) {
@@ -16080,10 +16762,17 @@ function saveTransactionInstallments(type, status, allocations) {
   });
  });
 
- persist("financeiro");
  renderAll();
- els.transactionDialog.close();
- toast(`${count} previs?es geradas em contas a receber.`);
+ try {
+  await persistAndConfirm("financeiro");
+  els.transactionDialog.close();
+  toast(`${count} previsões geradas, salvas e sincronizadas.`);
+ } catch (error) {
+  console.error("Falha ao salvar parcelas", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("As parcelas não foram confirmadas no servidor e foram revertidas.");
+ }
 }
 
 function scaleAllocations(allocations, installmentAmount, totalAmount) {
@@ -16155,7 +16844,7 @@ function createSupplierFromStockEntryDialog() {
  els.quickPersonName.focus();
 }
 
-function saveQuickPersonFromTransaction() {
+async function saveQuickPersonFromTransaction() {
  const candidate = {
   id: crypto.randomUUID(),
   type: els.quickPersonType.value,
@@ -16169,7 +16858,21 @@ function saveQuickPersonFromTransaction() {
   return;
  }
  const person = result.person;
- persist(result.consolidated ? "all" : "config");
+ const previousState = normalizeState(cloneStateValue(remoteSyncBaseState || state));
+ const targetScope = quickPersonTarget === "transaction" ? "financeiro"
+  : quickPersonTarget === "opportunity" ? "crm"
+  : quickPersonTarget === "stockEntrySupplier" ? "estoque"
+  : quickPersonTarget === "protocol" ? "protocolo"
+  : "projetos";
+ try {
+  await persistAndConfirm(targetScope);
+ } catch (error) {
+  console.error("Falha ao confirmar cadastro rápido", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O cadastro não foi confirmado no servidor e foi revertido. Tente novamente.");
+  return;
+ }
  hydratePersonOptions();
  hydrateSalePeople();
  hydrateProjectOptions();
@@ -16198,7 +16901,7 @@ function saveQuickPersonFromTransaction() {
  }
  els.quickPersonDialog.close();
  quickPersonTarget = "transaction";
- toast(result.reused ? "Cadastro existente localizado e selecionado." : "Cadastro salvo e selecionado.");
+ toast(result.reused ? "Cadastro existente localizado e selecionado." : "Cadastro salvo na nuvem e selecionado.");
 }
 
 function createProjectFromTransactionDialog() {

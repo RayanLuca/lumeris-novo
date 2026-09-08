@@ -76,6 +76,58 @@ async function seedIfEmpty() {
   });
   return true;
 }
+
+async function migrateFinancePayablesV23() {
+  await migrate();
+  const markerField = "__migration_v23_finance_payables";
+  const seedFile = path.resolve(__dirname, "../data/payables-v23-seed.json");
+  if (!fs.existsSync(seedFile)) return { applied: false, reason: "seed_missing" };
+  const seed = JSON.parse(fs.readFileSync(seedFile, "utf8"));
+  return transaction(async (client) => {
+    await client.query("select pg_advisory_xact_lock($1)", [74291031]);
+    const marker = await client.query(`select data from ${T.fields} where field=$1`, [markerField]);
+    if (marker.rowCount) return { applied: false, reason: "already_applied", marker: marker.rows[0].data };
+
+    const currentMeta = await meta(client);
+    const revision = currentMeta.revision + 1;
+    const peopleRow = await client.query(`select data from ${T.fields} where field='people'`);
+    const txRow = await client.query(`select data from ${T.fields} where field='transactions'`);
+    const people = Array.isArray(peopleRow.rows[0]?.data) ? clone(peopleRow.rows[0].data) : [];
+    const transactions = Array.isArray(txRow.rows[0]?.data) ? clone(txRow.rows[0].data) : [];
+
+    const peopleIds = new Set(people.map((item) => String(item?.id || "")));
+    const txIds = new Set(transactions.map((item) => String(item?.id || "")));
+    const importKeys = new Set(transactions.map((item) => String(item?.importSourceKey || "")).filter(Boolean));
+    let peopleAdded = 0;
+    let transactionsAdded = 0;
+
+    for (const person of Array.isArray(seed.people) ? seed.people : []) {
+      const id = String(person?.id || "");
+      if (!id || peopleIds.has(id)) continue;
+      people.push(clone(person)); peopleIds.add(id); peopleAdded += 1;
+    }
+    for (const item of Array.isArray(seed.transactions) ? seed.transactions : []) {
+      const id = String(item?.id || "");
+      const key = String(item?.importSourceKey || "");
+      if (!id || txIds.has(id) || (key && importKeys.has(key))) continue;
+      transactions.push(clone(item)); txIds.add(id); if (key) importKeys.add(key); transactionsAdded += 1;
+    }
+
+    if (peopleAdded) {
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('people',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify(people), revision]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,'people') on conflict do nothing`, [revision]);
+    }
+    if (transactionsAdded) {
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('transactions',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify(transactions), revision]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,'transactions') on conflict do nothing`, [revision]);
+    }
+    const markerData = { version: String(seed.version || "v2.3"), peopleAdded, transactionsAdded, appliedAt: new Date().toISOString() };
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())`, [markerField, JSON.stringify(markerData), revision]);
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+    return { applied: true, ...markerData };
+  });
+}
+
 async function meta(client=db()) {
   const r=await client.query(`select revision,updated_at from ${T.meta} where id=1`);
   const revision=Number(r.rows[0]?.revision||0), updatedAt=r.rows[0]?.updated_at?new Date(r.rows[0].updated_at).toISOString():"";
@@ -216,4 +268,4 @@ async function bootstrap(data,actor={}){
   return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,scopes:["all"],baseData:{},data:data||{}});
 }
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,fieldsForScopes,seedIfEmpty,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
