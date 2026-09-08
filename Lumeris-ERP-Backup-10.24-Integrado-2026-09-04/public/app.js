@@ -1185,14 +1185,16 @@ async function boot() {
   bindEvents();
   setDefaultReportPeriod();
   if (isSalesRankingTvMode()) {
-   // A TV abre somente o retrato salvo neste computador. Assim, até uma
-   // extensão que recarregue a página não gera leituras no banco de dados.
-   Object.assign(state, loadState());
-   const storedMetadata = loadStoredSyncBaseMetadata();
-   const storedUpdatedAt = storedMetadata?.updatedAt ? new Date(storedMetadata.updatedAt) : null;
-   rankingTvLastDataRefreshAt = storedUpdatedAt && !Number.isNaN(storedUpdatedAt.getTime())
-    ? storedUpdatedAt
-    : null;
+   // v2.4: TV Mês/Ano deve usar exatamente a mesma fonte de verdade do Rank Vendas.
+   // O cache local empresarial é propositalmente compacto e não contém mais
+   // salesRankingEntries; por isso a TV ficava vazia mesmo com o ranking principal
+   // correto. Busque o snapshot atual do PostgreSQL antes de renderizar a TV.
+   try {
+    await loadSalesRankingTvStateFromServer();
+   } catch (error) {
+    console.warn("Não foi possível carregar o ranking da TV pelo servidor; usando cache disponível.", error);
+    Object.assign(state, loadState());
+   }
    renderSalesRankingTvMode();
    startSalesRankingTvClock();
    return;
@@ -15809,6 +15811,35 @@ function isSalesRankingTvMode() {
  return params.get("tv") === "ranking" && params.get("tvkey") === "tv-20260818-r2";
 }
 
+async function loadSalesRankingTvStateFromServer() {
+ // Comece apenas com o cache mínimo para manter compatibilidade/offline.
+ Object.assign(state, loadState());
+ if (window.location.protocol === "file:" || !SHEETS_ENDPOINT) return false;
+
+ // Em alguns navegadores a nova aba não herda sessionStorage. Como a TV é aberta
+ // pelo próprio ERP e permanece na mesma origem, recupere a sessão do opener sem
+ // expor token na URL.
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)) {
+  try {
+   const openerToken = window.opener?.sessionStorage?.getItem(ACCESS_TOKEN_STORAGE_KEY);
+   if (openerToken) sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, openerToken);
+  } catch (_) {}
+ }
+
+ if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)) {
+  throw new Error("Sessão não disponível para consultar o ranking da TV.");
+ }
+
+ const result = await fetchRemoteState();
+ if (!result?.data) return false;
+ applyRemoteSyncMetadata(result);
+ remoteProtocolVersion = Number(result.protocolVersion || remoteProtocolVersion || 1);
+ Object.assign(state, normalizeState(result.data));
+ const updatedAt = result.updatedAt ? new Date(result.updatedAt) : new Date();
+ rankingTvLastDataRefreshAt = Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt;
+ return true;
+}
+
 async function refreshSalesRankingTvMode() {
  if (rankingTvRefreshInFlight) return;
  rankingTvRefreshInFlight = true;
@@ -15820,10 +15851,10 @@ async function refreshSalesRankingTvMode() {
  try {
   if (window.location.protocol === "file:") {
    Object.assign(state, loadState());
+   rankingTvLastDataRefreshAt = new Date();
   } else if (SHEETS_ENDPOINT) {
-   await initRemoteSync();
+   await loadSalesRankingTvStateFromServer();
   }
-  rankingTvLastDataRefreshAt = new Date();
   renderSalesRankingTvMode();
  } catch (error) {
   console.warn("Não foi possível atualizar o ranking da TV:", error);
