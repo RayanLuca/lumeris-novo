@@ -27,7 +27,9 @@ module.exports = async function syncHandler(req,res) {
   }
   if (req.method !== "POST") return res.status(405).json({ok:false,error:"method_not_allowed"});
   const body = typeof req.body === "string" ? (()=>{try{return JSON.parse(req.body)}catch{return {}}})() : (req.body||{});
-  if (Number(body.protocolVersion||0) !== SYNC_PROTOCOL_VERSION) {
+  const clientProtocolVersion = Number(body.protocolVersion || 0);
+  const supportsLegacyFrontend = clientProtocolVersion === 10;
+  if (clientProtocolVersion !== SYNC_PROTOCOL_VERSION && !supportsLegacyFrontend) {
     return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:SYNC_PROTOCOL_VERSION});
   }
   if (body.action === "sync.bootstrap") {

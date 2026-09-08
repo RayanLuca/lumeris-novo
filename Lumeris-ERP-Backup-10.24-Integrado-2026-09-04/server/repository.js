@@ -215,7 +215,65 @@ async function getState(fields = null, client = null, options = {}) {
   return state;
 }
 
+async function applyLegacyLocalPatch(payload) {
+  return withTransaction(async (client) => {
+      const mutationId = String(payload.mutationId || crypto.randomUUID());
+      const operations = Array.isArray(payload.operations) ? payload.operations : [];
+      const scopes = Array.isArray(payload.scopes) ? payload.scopes : [payload.scopes].filter(Boolean);
+      const duplicate = await client.query(`select 1 from sync_mutations where mutation_id = $1`, [mutationId]);
+      const currentResult = await client.query(`select revision, version, updated_at, data from sync_state where id = 1`);
+      const current = currentResult.rows[0] || { revision: 0, version: "0:", data: {} };
+      if (duplicate.rowCount) {
+        return {
+          ok: true, committed: true, duplicate: true, mutationId,
+          revision: Number(current.revision || 0), version: String(current.version || "0:"),
+          updatedAt: current.updated_at?.toISOString?.() || current.updated_at || "",
+          operationCount: operations.length, syncedScopes: scopes,
+        };
+      }
+
+      const nextData = JSON.parse(JSON.stringify(current.data || {}));
+      for (const operation of operations) {
+        const field = String(operation.field || "").trim();
+        if (!field) continue;
+        if (operation.type === "replace") {
+          nextData[field] = operation.value ?? null;
+          continue;
+        }
+        if (!Array.isArray(nextData[field])) nextData[field] = [];
+        const id = String(operation.id || "").trim();
+        if (!id) continue;
+        const index = nextData[field].findIndex((item) => item && String(item.id || "") === id);
+        if (operation.type === "delete") {
+          if (index >= 0) nextData[field].splice(index, 1);
+          continue;
+        }
+        if (operation.type !== "upsert") continue;
+        const currentValue = index >= 0 ? nextData[field][index] : null;
+        const value = currentValue && operation.baseValue
+          ? mergeRecordChanges(currentValue, operation.baseValue, operation.value || {})
+          : (operation.value || {});
+        if (index >= 0) nextData[field][index] = value;
+        else nextData[field].push(value);
+      }
+
+      const revision = Number(current.revision || 0) + 1;
+      const updatedAt = new Date().toISOString();
+      const version = `${revision}:${updatedAt}`;
+      await client.query(
+        `update sync_state set revision = $1, version = $2, updated_at = $3, data = $4 where id = 1`,
+        [revision, version, updatedAt, JSON.stringify(nextData)]
+      );
+      await client.query(
+        `insert into sync_mutations(mutation_id, client_id, actor_id, actor_name, actor_username, view, scopes, operation_count) values($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [mutationId, String(payload.clientId || ""), String(payload.actorId || ""), String(payload.actorName || ""), String(payload.actorUsername || ""), String(payload.view || ""), JSON.stringify(scopes), operations.length]
+      );
+      return { ok: true, committed: true, mutationId, revision, version, updatedAt, operationCount: operations.length, syncedScopes: scopes };
+  });
+}
+
 async function applyMutation(payload) {
+  if (getStorageMode() === "local-json") return applyLegacyLocalPatch(payload);
   const pool = getPool();
   const mutationId = String(payload.mutationId || crypto.randomUUID());
   const operations = Array.isArray(payload.operations) ? payload.operations : [];
