@@ -10,6 +10,17 @@ const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
 const BACKUP_RETENTION = 576;
 const MUTATION_RETENTION_DAYS = 30;
 
+const PARTIAL_SCOPE_FIELDS = Object.freeze({
+  crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "sellers", "interactions", "tasks"],
+  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
+  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
+  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
+  projetos: ["projects", "costCenters", "installations", "installationWorkers"],
+  config: ["users", "maintenance", "proposalPricingConfig"],
+});
+const PARTIAL_SHARED_FIELDS = ["people"];
+
+
 module.exports = async function handler(req, res) {
   try {
     if (req.method === "GET") return await handleGet(req, res);
@@ -55,6 +66,11 @@ async function handleGet(req, res) {
         syncMode: "atomic-record-patch",
       });
     }
+
+    if (q.partial === "fields-v1" && Number(q.knownRevision || 0) > 0 && Number(q.knownRevision || 0) < meta.revision) {
+      const partial = await readPartialSinceRevision(Number(q.knownRevision || 0), meta);
+      if (partial) return sendJson(res, 200, partial);
+    }
   }
 
   const stored = await readFullRow();
@@ -96,6 +112,56 @@ async function readMetaRow() {
   );
   const row = result.rows[0];
   return normalizeMetaRow(row);
+}
+
+async function readPartialSinceRevision(knownRevision, meta) {
+  const events = await query(
+    `select revision, scopes from realtime_events where revision > $1 and revision <= $2 order by revision asc`,
+    [knownRevision, meta.revision]
+  );
+  if (!events.rowCount) return null;
+
+  const revisions = new Set(events.rows.map((row) => Number(row.revision || 0)).filter(Boolean));
+  // Se faltou alguma revisao no historico, nao arrisque um delta incompleto.
+  for (let revision = knownRevision + 1; revision <= meta.revision; revision += 1) {
+    if (!revisions.has(revision)) return null;
+  }
+
+  const scopes = new Set();
+  for (const row of events.rows) {
+    const rowScopes = Array.isArray(row.scopes) ? row.scopes : [];
+    rowScopes.forEach((scope) => scopes.add(String(scope || "")));
+  }
+  if (!scopes.size || scopes.has("all")) return null;
+
+  const fields = new Set(PARTIAL_SHARED_FIELDS);
+  for (const scope of scopes) {
+    const mapped = PARTIAL_SCOPE_FIELDS[scope];
+    if (!mapped) return null;
+    mapped.forEach((field) => fields.add(field));
+  }
+
+  const selectedFields = Array.from(fields);
+  const expressions = selectedFields.map((field, index) => `data -> $${index + 1} as f${index}`);
+  const result = await query(
+    `select ${expressions.join(", ")} from sync_state where id = 1`,
+    selectedFields
+  );
+  const row = result.rows[0] || {};
+  const data = {};
+  selectedFields.forEach((field, index) => { data[field] = row[`f${index}`]; });
+
+  return {
+    ok: true,
+    partial: "fields-v1",
+    data,
+    changedScopes: Array.from(scopes),
+    updatedAt: meta.updatedAt || "",
+    version: meta.version || "",
+    revision: meta.revision || 0,
+    protocolVersion: engine.SYNC_PROTOCOL_VERSION,
+    syncMode: "atomic-record-patch",
+  };
 }
 
 async function readFullRow() {

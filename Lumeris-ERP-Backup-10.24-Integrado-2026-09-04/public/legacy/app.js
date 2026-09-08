@@ -23,7 +23,7 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 800;
+const SYNC_DEBOUNCE_MS = 120;
 const SYNC_TIMEOUT_MS = 90000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
@@ -31,12 +31,13 @@ const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 10 exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 11;
+const SYNC_PROTOCOL_VERSION = 12;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
 const SYNC_BASE_METADATA_STORAGE_KEY = "financeiro-lumeris-sync-base-metadata-v1";
 const SYNC_BATCH_STORAGE_KEY = "financeiro-lumeris-sync-batch-v1";
+const LOCAL_CACHE_MODE_KEY = "financeiro-lumeris-server-authoritative-v8";
 const EMBEDDED_SYNC_STATE_KEY = "__lumerisSyncState";
 const FORCE_MAINTENANCE_MODE = false;
 const FORCE_MAINTENANCE_MESSAGE = "Sistema em manutencao para ajustes. Por favor, aguarde a liberacao.";
@@ -354,6 +355,12 @@ const state = loadState();
 // Base imutavel da sessao. Se o usuario editar antes do primeiro carregamento
 // remoto terminar, calculamos somente o que ele mudou nesta sessao.
 const sessionStartState = normalizeState(cloneStateValue(state));
+// Desde a v8 o servidor/PostgreSQL e a fonte da verdade. Snapshots completos de
+// 10+ MB no localStorage ultrapassavam a cota do navegador e bloqueavam o
+// recebimento de atualizacoes em outro navegador. Depois de carregar o legado em
+// memoria, liberamos esses snapshots pesados e mantemos localmente somente fila,
+// lote pendente e um bootstrap pequeno de sessao/configuracao.
+releaseLegacyHeavyStorage();
 
 const els = {
  viewTitle: document.querySelector("#viewTitle"),
@@ -2810,8 +2817,11 @@ async function initRemoteSync(options = {}) {
 
  remoteInitInFlight = true;
  restorePendingSyncScopes();
- const storedBase = loadStoredSyncBase();
- const storedBaseMetadata = loadStoredSyncBaseMetadata();
+ const inMemoryBase = remoteSyncBaseState;
+ const storedBase = inMemoryBase || loadStoredSyncBase();
+ const storedBaseMetadata = inMemoryBase
+  ? { version: remoteVersion, revision: remoteRevision, updatedAt: remoteUpdatedAt, protocolVersion: remoteProtocolVersion || SYNC_PROTOCOL_VERSION }
+  : loadStoredSyncBaseMetadata();
  const backgroundRetry = options.background === true;
  if (!backgroundRetry) setSyncStatus("Verificando atualizações compartilhadas...", "syncing");
  const slowLoadNotice = window.setTimeout(() => {
@@ -3421,18 +3431,52 @@ function restorePendingSyncScopes() {
  });
 }
 
-function saveLocalState() {
- try {
-  const payload = cloneStateValue(state);
-  payload[EMBEDDED_SYNC_STATE_KEY] = {
+function compactLocalBootstrapState(source) {
+ const input = source && typeof source === "object" ? source : {};
+ return {
+  users: cloneStateValue(input.users || []),
+  maintenance: normalizeMaintenanceState(input.maintenance),
+  proposalPricingConfig: cloneStateValue(input.proposalPricingConfig || DEFAULT_PROPOSAL_PRICING_CONFIG),
+  [EMBEDDED_SYNC_STATE_KEY]: {
    pendingScopes: Array.from(pendingSyncScopes),
    conflict: activeSyncConflict ? cloneStateValue(activeSyncConflict) : null,
-  };
+  },
+ };
+}
+
+function releaseLegacyHeavyStorage() {
+ try {
+  // O snapshot atual ja foi carregado em memoria. Se houver alteracao pendente
+  // de uma versao antiga, preserve temporariamente esse snapshot ate o primeiro
+  // envio; caso contrario remova-o agora para liberar a cota do navegador.
+  const hasPendingRecovery = Boolean(
+   pendingSyncScopes.size ||
+   localStorage.getItem(SYNC_BATCH_STORAGE_KEY) ||
+   localStorage.getItem(SYNC_OUTBOX_STORAGE_KEY)
+  );
+  localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
+  LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+  if (!hasPendingRecovery) localStorage.removeItem(STORAGE_KEY);
+  localStorage.setItem(LOCAL_CACHE_MODE_KEY, "server-authoritative-v8");
+ } catch (error) {
+  console.warn("Nao foi possivel limpar completamente o cache legado", error);
+ }
+}
+
+function saveLocalState() {
+ // O PostgreSQL e a fonte da verdade. O navegador guarda apenas informacoes
+ // pequenas necessarias para restaurar sessao/configuracao e a fila pendente.
+ try {
+  const payload = compactLocalBootstrapState(state);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
   return true;
  } catch (error) {
-  console.error("Nao foi possivel guardar os dados locais do ERP", error);
-  return false;
+  // Uma falha no cache local nunca deve impedir uma gravacao no servidor nem
+  // bloquear a recepcao de uma atualizacao de outro usuario.
+  console.warn("Cache local indisponivel; continuando em modo servidor-autoritativo", error);
+  try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(SYNC_BASE_STORAGE_KEY); } catch (_) {}
+  return true;
  }
 }
 
@@ -3455,14 +3499,15 @@ function loadSyncBatch() {
  }
 }
 
-function createSyncBatch(scopes, operations) {
+function createSyncBatch(scopes, operations, options = {}) {
  try {
+  const existing = options.reuseMutationId ? loadSyncBatch() : null;
   const nextBatch = {
-   mutationId: `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
+   mutationId: existing?.mutationId || `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
    scopes: normalizePersistScopes(scopes),
    operations: cloneStateValue(operations),
-   baseVersion: remoteVersion || "",
-   createdAt: new Date().toISOString(),
+   baseVersion: remoteVersion || existing?.baseVersion || "",
+   createdAt: existing?.createdAt || new Date().toISOString(),
   };
   localStorage.setItem(SYNC_BATCH_STORAGE_KEY, JSON.stringify(nextBatch));
   activeSyncBatch = nextBatch;
@@ -3471,6 +3516,29 @@ function createSyncBatch(scopes, operations) {
   console.error("Nao foi possivel persistir o lote exato de sincronizacao", error);
   activeSyncBatch = null;
   throw localSyncPersistenceError();
+ }
+}
+
+function snapshotPendingOperations(scopes) {
+ if (!remoteSyncBaseState || syncInFlight) return true;
+ const normalizedScopes = normalizePersistScopes(scopes);
+ const localSnapshot = normalizeState(cloneStateValue(state));
+ const operations = buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
+ if (!operations.length) return true;
+ try {
+  createSyncBatch(normalizedScopes, operations, { reuseMutationId: true });
+  return true;
+ } catch (error) {
+  // Tente liberar qualquer snapshot antigo que ainda esteja ocupando a cota e
+  // grave novamente apenas o lote pequeno com as alteracoes reais.
+  try {
+   localStorage.removeItem(STORAGE_KEY);
+   localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
+   createSyncBatch(normalizedScopes, operations, { reuseMutationId: true });
+   return true;
+  } catch (_) {
+   return false;
+  }
  }
 }
 
@@ -3485,30 +3553,29 @@ function clearSyncBatch() {
  }
 }
 
-function storeSyncBase(baseState) {
+function storeSyncBase(_baseState) {
+ // A base completa permanece apenas em memoria. Gravar o ERP inteiro duas vezes
+ // (estado + base de sync) no localStorage era a causa do erro de cota visto no
+ // Edge/Chrome e impedia initRemoteSync de aplicar revisoes novas.
  try {
-  localStorage.setItem(SYNC_BASE_STORAGE_KEY, JSON.stringify(baseState));
+  localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
   localStorage.setItem(SYNC_BASE_METADATA_STORAGE_KEY, JSON.stringify({
    version: remoteVersion || (remoteUpdatedAt ? `legacy:${remoteUpdatedAt}` : ""),
    revision: Number(remoteRevision || 0),
    updatedAt: remoteUpdatedAt || "",
-   protocolVersion: Number(remoteProtocolVersion || 1),
+   protocolVersion: Number(remoteProtocolVersion || SYNC_PROTOCOL_VERSION),
   }));
   return true;
  } catch (error) {
-  console.warn("Nao foi possivel guardar a base local de sincronizacao", error);
-  return false;
+  console.warn("Metadados locais de sincronizacao indisponiveis", error);
+  return true;
  }
 }
 
 function loadStoredSyncBase() {
- try {
-  const stored = localStorage.getItem(SYNC_BASE_STORAGE_KEY);
-  return stored ? normalizeState(JSON.parse(stored)) : null;
- } catch (error) {
-  console.error("Base local de sincronizacao invalida", error);
-  return null;
- }
+ // v8: sempre obtenha a base atual do servidor. Isso garante convergencia entre
+ // navegadores e evita confiar em um snapshot local grande/obsoleto.
+ return null;
 }
 
 function loadStoredSyncBaseMetadata() {
@@ -3519,7 +3586,7 @@ function loadStoredSyncBaseMetadata() {
    version: String(stored.version || ""),
    revision: Number(stored.revision || 0),
    updatedAt: String(stored.updatedAt || ""),
-   protocolVersion: Number(stored.protocolVersion || 1),
+   protocolVersion: Number(stored.protocolVersion || SYNC_PROTOCOL_VERSION),
   };
  } catch (error) {
   console.error("Metadados da base local de sincronizacao invalidos", error);
@@ -3531,10 +3598,11 @@ function scheduleRemoteSync(scopes) {
  if (!SHEETS_ENDPOINT) return false;
  normalizePersistScopes(scopes).forEach((scope) => pendingSyncScopes.add(scope));
  if (discardNoopPendingSyncScopes(Array.from(pendingSyncScopes))) return false;
- if (!saveLocalState() || !saveSyncOutbox()) {
+ saveLocalState();
+ if (!saveSyncOutbox() || !snapshotPendingOperations(Array.from(pendingSyncScopes))) {
   syncConflictBlocked = true;
-  setSyncStatus("Sem espaço local para sincronização segura. Dados preservados neste computador.", "error");
-  toast("Libere espaço do navegador e salve novamente. Nenhum dado foi enviado ou perdido.");
+  setSyncStatus("Não foi possível preservar a fila local. Tente salvar novamente.", "error");
+  toast("A fila de alterações não pôde ser preparada. Tente salvar novamente.");
   return false;
  }
  if (activeSyncConflict) {
@@ -3544,11 +3612,11 @@ function scheduleRemoteSync(scopes) {
  }
  if (syncInFlight) {
   syncQueued = true;
-  setSyncStatus("Salvo localmente. Aguardando sincronizacao...", "syncing");
+  setSyncStatus("Alteração preparada. Aguardando servidor...", "syncing");
   return true;
  }
  window.clearTimeout(syncTimer);
- setSyncStatus("Salvo localmente. Sincronizando...", "syncing");
+ setSyncStatus("Enviando alteração ao servidor...", "syncing");
  syncTimer = window.setTimeout(pushToSheets, SYNC_DEBOUNCE_MS);
  return true;
 }
@@ -3716,7 +3784,7 @@ async function pushToSheets(options = {}) {
    }
     } else if (error.code === "local_batch_persist_failed") {
      syncConflictBlocked = true;
-     setSyncStatus("Sem espaço local para sincronização segura. Dados preservados neste computador.", "error");
+     setSyncStatus("Falha ao preparar a fila de sincronização. Tente novamente.", "error");
      toast("Libere espaço do navegador e salve novamente. Nenhum dado foi enviado ou perdido.");
     } else if (error.code === "backend_update_required" || error.code === "client_update_required") {
     // Uma incompatibilidade de versao nao e um conflito de dados. Nao deixe a

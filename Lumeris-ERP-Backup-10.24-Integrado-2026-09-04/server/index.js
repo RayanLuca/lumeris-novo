@@ -45,12 +45,12 @@ io.on("connection", (socket) => {
     .then((result) => {
       const row = result.rows[0] || {};
       socket.emit("realtime:ready", {
-        ok: true, enterprise: true, protocolVersion: 11,
+        ok: true, enterprise: true, protocolVersion: 12,
         revision: Number(row.revision || 0), version: String(row.version || ""),
         updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
       });
     })
-    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 11 }));
+    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: 12 }));
 });
 
 // Heartbeat de revisao: Socket.IO continua sendo o caminho instantaneo, mas este
@@ -83,7 +83,7 @@ function healthPayload() {
     service: "lumeris-erp-react-realtime",
     realtime: true,
     storage: getStorageMode(),
-    protocolVersion: 11,
+    protocolVersion: 12,
     enterprise: true,
     onlineClients: collaboration.presencePayload().online,
     realtimeBus: realtimeBus.state(),
