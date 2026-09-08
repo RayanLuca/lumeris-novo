@@ -7,10 +7,10 @@ const app = fs.readFileSync(path.resolve(__dirname,"../../public/legacy/app.js")
 const reactApp = fs.readFileSync(path.resolve(__dirname,"../../src/App.jsx"),"utf8");
 const sync = fs.readFileSync(path.resolve(__dirname,"../api/sync.js"),"utf8");
 
-test("v14 usa protocolo 19 em frontend e backend",()=>{
+test("v15.1 usa protocolo 19 em frontend e backend",()=>{
   assert.match(app,/SYNC_PROTOCOL_VERSION = 19/);
   assert.match(sync,/SYNC_PROTOCOL_VERSION = 19/);
-  assert.match(reactApp,/14\.0\.0-reliable-sync/);
+  assert.match(reactApp,/15\.1\.0-render-sync-fix/);
 });
 
 test("atualizacao remota aguarda qualquer gravacao local pendente",()=>{
