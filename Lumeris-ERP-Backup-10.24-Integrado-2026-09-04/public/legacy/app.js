@@ -4518,6 +4518,127 @@ function renderUsers() {
  });
 }
 
+async function persistUserUpsertImmediately(userData, allowRetry = true) {
+ const latest = await fetchRemoteState();
+ applyRemoteSyncMetadata(latest);
+ remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+ const latestState = normalizeState(latest.data || {});
+ const remoteUsers = Array.isArray(latestState.users) ? latestState.users : [];
+ const targetId = String(userData?.id || "");
+ const normalizedUsername = normalizeLoginText(userData?.username || "");
+ const duplicate = remoteUsers.find((item) => String(item?.id || "") !== targetId && normalizeLoginText(item?.username) === normalizedUsername);
+ if (duplicate) {
+  const error = new Error("Já existe um usuário com esse login.");
+  error.code = "username_taken";
+  throw error;
+ }
+ const current = remoteUsers.find((item) => String(item?.id || "") === targetId);
+ const actor = currentSessionUser();
+ const mutationId = `${syncClientId()}-user-${Date.now()}-${crypto.randomUUID()}`;
+ const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+   action: "sync.patch",
+   protocolVersion: SYNC_PROTOCOL_VERSION,
+   mutationId,
+   clientId: syncClientId(),
+   actorId: String(actor?.id || actor?.username || ""),
+   actorName: String(actor?.name || actor?.username || ""),
+   actorUsername: String(actor?.username || ""),
+   view: "usuarios",
+   scopes: ["config"],
+   operations: [{
+    field: "users",
+    type: "upsert",
+    id: targetId,
+    value: cloneStateValue(userData),
+    baseExists: Boolean(current),
+    baseChecksum: current ? syncChecksum(current) : "",
+   }],
+   baseVersion: latest.version || "",
+  }),
+ }, SYNC_TIMEOUT_MS);
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result.ok) {
+  if (result.error === "record_conflict" && allowRetry) return persistUserUpsertImmediately(userData, false);
+  const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);
+  error.code = result.error || `http_${response.status}`;
+  error.conflicts = result.conflicts || [];
+  throw error;
+ }
+ LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
+ applyRemoteSyncMetadata(result);
+ const confirmedUsers = Array.isArray(result.data?.users) ? result.data.users : remoteUsers;
+ latestState.users = cloneStateValue(confirmedUsers);
+ remoteSyncBaseState = latestState;
+ state.users = cloneStateValue(confirmedUsers);
+ saveLocalState();
+ renderUsers();
+ updateSessionUi();
+ setSyncStatus(`Gravado no servidor · revisão ${result.revision}`, "ok");
+ return result;
+}
+
+async function persistUserDeleteImmediately(userId, allowRetry = true) {
+ const latest = await fetchRemoteState();
+ applyRemoteSyncMetadata(latest);
+ remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+ const latestState = normalizeState(latest.data || {});
+ const remoteUsers = Array.isArray(latestState.users) ? latestState.users : [];
+ const current = remoteUsers.find((item) => String(item?.id || "") === String(userId || ""));
+ if (!current) {
+  remoteSyncBaseState = latestState;
+  state.users = cloneStateValue(remoteUsers);
+  renderUsers();
+  return { ok: true, noChanges: true, revision: latest.revision, version: latest.version };
+ }
+ const actor = currentSessionUser();
+ const mutationId = `${syncClientId()}-user-delete-${Date.now()}-${crypto.randomUUID()}`;
+ const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+   action: "sync.patch",
+   protocolVersion: SYNC_PROTOCOL_VERSION,
+   mutationId,
+   clientId: syncClientId(),
+   actorId: String(actor?.id || actor?.username || ""),
+   actorName: String(actor?.name || actor?.username || ""),
+   actorUsername: String(actor?.username || ""),
+   view: "usuarios",
+   scopes: ["config"],
+   operations: [{
+    field: "users",
+    type: "delete",
+    id: String(userId),
+    baseExists: true,
+    baseChecksum: syncChecksum(current),
+   }],
+   baseVersion: latest.version || "",
+  }),
+ }, SYNC_TIMEOUT_MS);
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result.ok) {
+  if (result.error === "record_conflict" && allowRetry) return persistUserDeleteImmediately(userId, false);
+  const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);
+  error.code = result.error || `http_${response.status}`;
+  error.conflicts = result.conflicts || [];
+  throw error;
+ }
+ LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
+ applyRemoteSyncMetadata(result);
+ const confirmedUsers = Array.isArray(result.data?.users) ? result.data.users : remoteUsers.filter((item) => String(item?.id || "") !== String(userId));
+ latestState.users = cloneStateValue(confirmedUsers);
+ remoteSyncBaseState = latestState;
+ state.users = cloneStateValue(confirmedUsers);
+ saveLocalState();
+ renderUsers();
+ updateSessionUi();
+ setSyncStatus(`Gravado no servidor · revisão ${result.revision}`, "ok");
+ return result;
+}
+
 async function saveUser(event) {
  event.preventDefault();
  if (!isAdmin()) {
@@ -4570,6 +4691,7 @@ async function saveUser(event) {
   updatedAt: new Date().toISOString(),
  };
 
+ const previousUsers = cloneStateValue(state.users);
  const index = state.users.findIndex((item) => item.id === id);
  if (index >= 0) state.users[index] = data;
  else state.users.push(data);
@@ -4578,7 +4700,7 @@ async function saveUser(event) {
  updateSessionUi();
  setSyncStatus("Salvando usuário na nuvem...", "syncing");
  try {
-  const confirmation = await persistAndConfirm("config");
+  const confirmation = await persistUserUpsertImmediately(data);
   els.userForm.reset();
   els.userId.value = "";
   els.userPasswordLabel.textContent = "Senha";
@@ -4592,9 +4714,11 @@ async function saveUser(event) {
   toast(`Usuário salvo e sincronizado · revisão ${confirmation.revision}.`);
  } catch (error) {
   console.error("Falha ao confirmar usuário no servidor:", error);
-  // A alteração continua preservada localmente e na fila de sync, mas não
-  // exibimos sucesso remoto enquanto o PostgreSQL não confirmar.
-  toast("Usuário preservado neste navegador, mas ainda não foi confirmado na nuvem. Tente salvar novamente.");
+  state.users = previousUsers;
+  renderUsers();
+  updateSessionUi();
+  if (error.code === "username_taken") toast("Já existe um usuário com esse login.");
+  else toast("O usuário não foi confirmado no servidor e a alteração foi revertida nesta tela.");
  }
 }
 
@@ -4610,16 +4734,19 @@ async function handleUserAction(action, id) {
   const temporaryPassword = window.prompt(`Digite uma nova senha temporária para ${user.name || user.username}:`, "");
   if (!temporaryPassword) return;
   if (temporaryPassword.length < 8) { toast("A senha deve ter pelo menos 8 caracteres."); return; }
+  const previousUsers = cloneStateValue(state.users);
   user.salt = randomSalt();
   user.passwordHash = await hashPassword(temporaryPassword, user.salt);
   user.updatedAt = new Date().toISOString();
   try {
-   const confirmation = await persistAndConfirm("config");
+   const confirmation = await persistUserUpsertImmediately(cloneStateValue(user));
    renderUsers();
    toast(`Senha redefinida e confirmada na nuvem · revisão ${confirmation.revision}.`);
   } catch (error) {
    console.error("Falha ao redefinir senha", error);
-   toast("A nova senha ainda não foi confirmada no servidor.");
+   state.users = previousUsers;
+   renderUsers();
+   toast("A nova senha não foi confirmada no servidor e a alteração foi revertida.");
   }
   return;
  }
@@ -4652,7 +4779,7 @@ async function handleUserAction(action, id) {
  state.users = state.users.filter((item) => item.id !== id);
  renderUsers();
  try {
-  const confirmation = await persistAndConfirm("config");
+  const confirmation = await persistUserDeleteImmediately(id);
   toast(`Usuário excluído e confirmado · revisão ${confirmation.revision}.`);
  } catch (error) {
   console.error("Falha ao excluir usuário", error);
