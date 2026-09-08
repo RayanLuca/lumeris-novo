@@ -8,5 +8,5 @@ const sidebar=fs.readFileSync(path.join(root,"src/components/layout/Sidebar.jsx"
 test("v12 autentica chamadas same-origin e API",()=>{assert.match(app,/headers\.set\("Authorization", `Bearer \$\{token\}`\)/);assert.match(server,/app\.use\("\/api", auth\.authenticate\)/);});
 test("v12 reconcilia salto de revisao no cliente",()=>{assert.match(app,/revisionBeforePush/);assert.match(app,/latestAfterConcurrentCommit = await fetchRemoteState\(\)/);});
 test("v12 nao depende de localStorage para identidade",()=>{assert.match(app,/memorySyncClientId = crypto\.randomUUID\(\)/);});
-test("frontend, backend e socket anunciam protocolo 17",()=>{assert.match(app,/SYNC_PROTOCOL_VERSION = 17/);assert.match(sync,/SYNC_PROTOCOL_VERSION = 17/);assert.match(server,/syncHandlerModule\.SYNC_PROTOCOL_VERSION/);});
-test("build visivel identifica v12",()=>{assert.match(sidebar,/Enterprise v12\.0/);});
+test("frontend, backend e socket anunciam protocolo 18",()=>{assert.match(app,/SYNC_PROTOCOL_VERSION = 18/);assert.match(sync,/SYNC_PROTOCOL_VERSION = 18/);assert.match(server,/syncHandlerModule\.SYNC_PROTOCOL_VERSION/);});
+test("build visivel identifica v13",()=>{assert.match(sidebar,/Enterprise Clean Realtime v13\.0/);});

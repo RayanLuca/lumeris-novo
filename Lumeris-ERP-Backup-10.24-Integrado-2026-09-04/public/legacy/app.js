@@ -23,7 +23,7 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 120;
+const SYNC_DEBOUNCE_MS = 20;
 const SYNC_TIMEOUT_MS = 90000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
@@ -32,7 +32,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 17;
+const SYNC_PROTOCOL_VERSION = 18;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -1090,8 +1090,11 @@ async function flushRealtimeRefresh() {
  window.clearTimeout(realtimeRefreshTimer);
  realtimeRefreshTimer = null;
  if (!realtimeRefreshQueued) return;
- if (remoteInitInFlight || syncInFlight) {
-  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 120);
+ // Nunca aplique uma fotografia remota enquanto existe alteracao local aguardando POST.
+ // Esse era o principal motivo de cadastros novos desaparecerem antes de chegar ao Neon:
+ // o evento de outro usuario podia sobrescrever o state durante os poucos ms de debounce.
+ if (remoteInitInFlight || syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer) {
+  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 80);
   return;
  }
  if (realtimeRequestedRevision && realtimeRequestedRevision <= Number(remoteRevision || 0)) {
@@ -2771,12 +2774,11 @@ function persist(scopes, options = {}) {
  if (discardNoopPendingSyncScopes(normalizedScopes)) return true;
  normalizedScopes.forEach((scope) => pendingSyncScopes.add(scope));
  localStateRevision += 1;
- if (!saveLocalState()) {
-  syncConflictBlocked = true;
-  setSyncStatus("Sem espaço local para salvar com segurança.", "error");
-  toast("Não foi possível salvar neste computador. Libere espaço do navegador e tente novamente.");
-  return false;
- }
+ // v13: PostgreSQL e a unica persistencia obrigatoria. O cache do navegador nao
+ // participa da decisao de salvar e nunca pode impedir um cadastro empresarial.
+ saveLocalState();
+ // Capture a mutacao imediatamente, antes de qualquer evento remoto poder alterar o state.
+ snapshotPendingOperations(normalizedScopes);
  scheduleRemoteSync(normalizedScopes);
  return true;
 }
@@ -2872,6 +2874,13 @@ function pendingOperationsForRemoteRefresh(storedBase, initStartState, initStart
 }
 
 async function initRemoteSync(options = {}) {
+ // Atualizacoes de background nunca podem substituir uma edicao local que ainda
+ // esta aguardando confirmacao. O POST local tem prioridade; ao terminar, a fila
+ // realtime busca a revisao mais nova e converge com o PostgreSQL.
+ if (options.background && (syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer)) {
+  realtimeRefreshQueued = true;
+  return;
+ }
  if (!SHEETS_ENDPOINT) {
   setSyncStatus("Somente neste navegador (Sheets não configurado)", "offline");
   return;
@@ -3585,22 +3594,10 @@ function saveLocalState() {
 }
 
 function loadSyncBatch() {
- if (activeSyncBatch) return activeSyncBatch;
- try {
-  const stored = JSON.parse(localStorage.getItem(SYNC_BATCH_STORAGE_KEY) || "null");
-  if (!stored || !stored.mutationId || !Array.isArray(stored.operations) || !stored.operations.length) return null;
-  activeSyncBatch = {
-   mutationId: String(stored.mutationId),
-   scopes: normalizePersistScopes(stored.scopes),
-   operations: stored.operations,
-   baseVersion: String(stored.baseVersion || ""),
-   createdAt: String(stored.createdAt || ""),
-  };
-  return activeSyncBatch;
- } catch (error) {
-  console.error("Lote local de sincronizacao invalido", error);
-  return null;
- }
+ // v13: a fila ativa vive somente em memoria. Nao restauramos mutacoes antigas
+ // de localStorage porque elas podem pertencer a outra revisao/protocolo e
+ // reintroduzir exclusoes/conflitos ja resolvidos.
+ return activeSyncBatch;
 }
 
 function createSyncBatch(scopes, operations, options = {}) {
@@ -3615,11 +3612,11 @@ function createSyncBatch(scopes, operations, options = {}) {
  // v9: o lote em memoria e a fonte imediata para o POST. localStorage e apenas
  // recuperação opcional após fechar a aba; quota cheia nunca pode impedir COMMIT.
  activeSyncBatch = nextBatch;
+ // Apenas um marcador pequeno pode ficar no navegador. O payload empresarial
+ // completo nunca depende de localStorage.
  try {
-  localStorage.setItem(SYNC_BATCH_STORAGE_KEY, JSON.stringify(nextBatch));
- } catch (error) {
-  console.warn("Fila persistente indisponível; enviando lote pela memória desta aba", error);
- }
+  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
+ } catch (_) {}
  return activeSyncBatch;
 }
 
@@ -3687,11 +3684,12 @@ function scheduleRemoteSync(scopes) {
  if (discardNoopPendingSyncScopes(Array.from(pendingSyncScopes))) return false;
  saveLocalState();
  saveSyncOutbox();
- snapshotPendingOperations(Array.from(pendingSyncScopes));
+ if (!activeSyncBatch) snapshotPendingOperations(Array.from(pendingSyncScopes));
  if (activeSyncConflict) {
-  syncConflictBlocked = true;
-  setSyncStatus(`Conflito aguardando revisão: ${activeSyncConflict.detail}. Dados locais preservados.`, "error");
-  return false;
+  // v13: conflitos antigos nao bloqueiam o ERP inteiro. O repository faz merge
+  // por campo/registro e a versao confirmada no servidor segue como autoridade.
+  activeSyncConflict = null;
+  syncConflictBlocked = false;
  }
  if (syncInFlight) {
   syncQueued = true;
@@ -3706,14 +3704,8 @@ function scheduleRemoteSync(scopes) {
 
 async function pushToSheets(options = {}) {
  if (activeSyncConflict) {
-  syncConflictBlocked = true;
-  setSyncStatus(`Conflito aguardando revisão: ${activeSyncConflict.detail}. Dados locais preservados.`, "error");
-  if (options.rethrow) {
-   const error = new Error("Existe um conflito aguardando revisão");
-   error.code = "record_conflict";
-   throw error;
-  }
-  return null;
+  activeSyncConflict = null;
+  syncConflictBlocked = false;
  }
  if (syncInFlight) {
   syncQueued = true;

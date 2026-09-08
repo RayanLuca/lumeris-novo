@@ -25,12 +25,12 @@ test("people creation waits for cloud acknowledgement", () => {
   assert.match(body, /confirmado na nuvem/);
 });
 
-test("client and server share protocol 17 and normalized repository", () => {
+test("client and server share protocol 18 and normalized repository", () => {
   const app = fs.readFileSync(path.join(root, "public/legacy/app.js"), "utf8");
   const sync = fs.readFileSync(path.join(root, "server/api/sync.js"), "utf8");
   const repository = fs.readFileSync(path.join(root, "server/repository.js"), "utf8");
-  assert.match(app, /SYNC_PROTOCOL_VERSION = 17/);
-  assert.match(sync, /SYNC_PROTOCOL_VERSION = 17/);
+  assert.match(app, /SYNC_PROTOCOL_VERSION = 18/);
+  assert.match(sync, /SYNC_PROTOCOL_VERSION = 18/);
   assert.match(repository, /app_records/);
   assert.match(repository, /app_singletons/);
 });
