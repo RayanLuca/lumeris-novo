@@ -8,8 +8,8 @@ const path = require("node:path");
 const appPath = path.resolve(__dirname, "../../public/legacy/app.js");
 const source = fs.readFileSync(appPath, "utf8");
 
-test("frontend posts protocol 16 to sync.patch", () => {
-  assert.match(source, /const SYNC_PROTOCOL_VERSION = 16;/);
+test("frontend posts protocol 17 to sync.patch", () => {
+  assert.match(source, /const SYNC_PROTOCOL_VERSION = 17;/);
   assert.match(source, /action:\s*"sync\.patch"/);
   assert.match(source, /protocolVersion:\s*SYNC_PROTOCOL_VERSION/);
 });

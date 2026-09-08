@@ -32,7 +32,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 16;
+const SYNC_PROTOCOL_VERSION = 17;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";

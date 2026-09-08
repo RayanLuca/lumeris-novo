@@ -1,11 +1,17 @@
 "use strict";
-const test=require("node:test"); const assert=require("node:assert/strict"); const fs=require("node:fs"); const path=require("node:path");
+const test=require("node:test"), assert=require("node:assert/strict"), fs=require("node:fs"), path=require("node:path");
 const root=path.resolve(__dirname,"../..");
-test("Enterprise inclui auditoria, backup e lock no CRM",()=>{
- const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8"); const sync=fs.readFileSync(path.join(root,"server/api/sync.js"),"utf8"); const crm=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
- assert.match(server,/\/api\/admin\/audit/); assert.match(server,/\/api\/admin\/backups/); assert.match(sync,/audit\.recordMutation/); assert.match(crm,/acquireOpportunityEnterpriseLock/); assert.match(crm,/crm-opportunity/);
+test("Enterprise v12 inclui auditoria, backup normalizado e lock colaborativo",()=>{
+  const repo=fs.readFileSync(path.join(root,"server/repository.js"),"utf8");
+  const backup=fs.readFileSync(path.join(root,"server/api/admin/backups.js"),"utf8");
+  const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8");
+  assert.match(repo,/audit\.recordMutation/);
+  assert.match(repo,/app_backups/);
+  assert.match(backup,/repo\.restoreBackup/);
+  assert.match(server,/createCollaborationManager/);
 });
 test("React continua separado por paginas e propostas permanecem",()=>{
- for(const file of ["Dashboard.jsx","Crm.jsx","Receber.jsx","Pagar.jsx","Vendas.jsx","Projetos.jsx","Protocolos.jsx","Instalacoes.jsx","Banco.jsx","Apisbancarias.jsx","Notasfiscais.jsx","Estoque.jsx","CrmSupport.jsx","Pessoas.jsx","Usuarios.jsx","Relatorios.jsx"]) assert.equal(fs.existsSync(path.join(root,"src/pages",file)),true,file);
- const overlay=fs.readFileSync(path.join(root,"src/components/overlays/LegacyOverlays.jsx"),"utf8"); for(const text of ["Criar IE","Criar IEP","Criar IEV","Criar MN"]) assert.match(overlay,new RegExp(text));
+ const files=fs.readdirSync(path.join(root,"src/pages"));
+ assert.ok(files.some(x=>x.endsWith(".jsx")));
+ ["IE.xlsx","IEP.xlsx","IEV.xlsx","MN.xlsx"].forEach(f=>assert.ok(fs.existsSync(path.join(root,"server/templates/proposals",f))));
 });

@@ -1,386 +1,42 @@
 "use strict";
+const repo = require("../repository");
+const SYNC_PROTOCOL_VERSION = 17;
 
-const { withTransaction, query } = require("./_lib/db");
-const engine = require("./_lib/syncEngine");
-const { getJsonBody, sendJson } = require("./_lib/http");
-const audit = require("../enterprise/audit");
-const { publishRealtimeEvent } = require("../enterprise/realtime-bus");
-
-const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
-const BACKUP_RETENTION = 576;
-const MUTATION_RETENTION_DAYS = 30;
-
-const PARTIAL_SCOPE_FIELDS = Object.freeze({
-  crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
-  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
-  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
-  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
-  projetos: ["projects", "costCenters", "installations", "installationWorkers"],
-  config: ["users", "maintenance", "proposalPricingConfig"],
-});
-const PARTIAL_SHARED_FIELDS = ["people"];
-
-function safeUsers(users) {
-  return Array.isArray(users) ? users.map(({ passwordHash, salt, ...user }) => user) : [];
-}
-
-function safeSyncData(data) {
-  if (!data || typeof data !== "object") return data;
-  return { ...data, users: safeUsers(data.users) };
-}
-
-
-module.exports = async function handler(req, res) {
-  try {
-    if (req.method === "GET") return await handleGet(req, res);
-    if (req.method === "POST") return await handlePost(req, res);
-    return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
-  } catch (error) {
-    console.error(error);
-    return sendJson(res, 500, { ok: false, error: error.message || "internal_error" });
-  }
-};
-
-async function handleGet(req, res) {
-  const q = req.query || {};
-
-  if (q.meta === "1") {
-    const meta = await readMetaRow();
-    return sendJson(res, 200, { ok: true, syncMetadata: meta, protocolVersion: engine.SYNC_PROTOCOL_VERSION });
-  }
-
-  if (q.maintenance === "1") {
-    const meta = await readMetaRow();
-    return sendJson(res, 200, {
-      ok: true,
-      maintenance: meta.maintenance || engine.defaultMaintenanceState(),
-      updatedAt: meta.updatedAt || "",
-      version: meta.version || "",
-      revision: meta.revision || 0,
-      protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-    });
-  }
-
-  if (typeof q.knownVersion !== "undefined") {
-    const meta = await readMetaRow();
-    if (meta.initialized && String(q.knownVersion || "") === String(meta.version || "")) {
-      return sendJson(res, 200, {
-        ok: true,
-        notModified: true,
-        updatedAt: meta.updatedAt || "",
-        version: meta.version || "",
-        revision: meta.revision || 0,
-        maintenance: meta.maintenance || engine.defaultMaintenanceState(),
-        protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-        syncMode: "atomic-record-patch",
-      });
+module.exports = async function syncHandler(req,res) {
+  await repo.ensureRepositorySchema();
+  if (req.method === "GET") {
+    const meta = await repo.getMeta();
+    const maintenanceState = await repo.getState(["maintenance"]);
+    const maintenance = maintenanceState.maintenance || { enabled:false, message:"", startedAt:"", startedBy:"" };
+    const knownRevision = Number(req.query?.knownRevision ?? -1);
+    if (knownRevision >= 0 && knownRevision === meta.revision) {
+      return res.json({ ok:true, notModified:true, ...meta, maintenance, protocolVersion:SYNC_PROTOCOL_VERSION });
     }
-
-    if (q.partial === "fields-v1" && Number(q.knownRevision || 0) > 0 && Number(q.knownRevision || 0) < meta.revision) {
-      const partial = await readPartialSinceRevision(Number(q.knownRevision || 0), meta);
-      if (partial) return sendJson(res, 200, partial);
+    if (String(req.query?.maintenance || "") === "1") {
+      return res.json({ ok:true, ...meta, maintenance, protocolVersion:SYNC_PROTOCOL_VERSION });
     }
+    if (knownRevision >= 0 && String(req.query?.partial || "") === "fields-v1") {
+      const fields = await repo.fieldsChangedSince(knownRevision);
+      if (Array.isArray(fields) && fields.length) {
+        const data = await repo.getState(fields);
+        return res.json({ ok:true, initialized:true, partial:"fields-v1", changedFields:fields, ...meta, maintenance, data, protocolVersion:SYNC_PROTOCOL_VERSION });
+      }
+    }
+    const data = await repo.getState();
+    return res.json({ ok:true, initialized:meta.revision>0, ...meta, maintenance, data, protocolVersion:SYNC_PROTOCOL_VERSION });
   }
-
-  const stored = await readFullRow();
-  return sendJson(res, 200, {
-    ok: true,
-    data: safeSyncData(stored.data),
-    updatedAt: stored.updatedAt,
-    version: stored.version,
-    revision: stored.revision,
-    protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-    syncMode: "atomic-record-patch",
-  });
-}
-
-async function handlePost(req, res) {
-  const body = getJsonBody(req);
-
+  if (req.method !== "POST") return res.status(405).json({ok:false,error:"method_not_allowed"});
+  const body = typeof req.body === "string" ? (()=>{try{return JSON.parse(req.body)}catch{return {}}})() : (req.body||{});
+  if (Number(body.protocolVersion||0) !== SYNC_PROTOCOL_VERSION) {
+    return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:SYNC_PROTOCOL_VERSION});
+  }
   if (body.action === "sync.bootstrap") {
-    const result = await runBootstrap(body);
-    return sendJson(res, 200, result);
+    const result = await repo.bootstrapState(body.data || {}, body);
+    return res.json({ ...result, protocolVersion:SYNC_PROTOCOL_VERSION });
   }
-
-  if (body.action !== "sync.patch") {
-    return sendJson(res, 200, {
-      ok: false,
-      error: "client_update_required",
-      message: "Atualize a pagina para usar a sincronizacao segura por registro.",
-      protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-    });
-  }
-
-  const result = await runSyncPatch(body);
-  return sendJson(res, 200, result);
-}
-
-async function readMetaRow() {
-  const result = await query(
-    `select revision, version, updated_at, data -> 'maintenance' as maintenance from sync_state where id = 1`
-  );
-  const row = result.rows[0];
-  return normalizeMetaRow(row);
-}
-
-async function readPartialSinceRevision(knownRevision, meta) {
-  const events = await query(
-    `select revision, scopes from realtime_events where revision > $1 and revision <= $2 order by revision asc`,
-    [knownRevision, meta.revision]
-  );
-  if (!events.rowCount) return null;
-
-  const revisions = new Set(events.rows.map((row) => Number(row.revision || 0)).filter(Boolean));
-  // Se faltou alguma revisao no historico, nao arrisque um delta incompleto.
-  for (let revision = knownRevision + 1; revision <= meta.revision; revision += 1) {
-    if (!revisions.has(revision)) return null;
-  }
-
-  const scopes = new Set();
-  for (const row of events.rows) {
-    const rowScopes = Array.isArray(row.scopes) ? row.scopes : [];
-    rowScopes.forEach((scope) => scopes.add(String(scope || "")));
-  }
-  if (!scopes.size || scopes.has("all")) return null;
-
-  const fields = new Set(PARTIAL_SHARED_FIELDS);
-  for (const scope of scopes) {
-    const mapped = PARTIAL_SCOPE_FIELDS[scope];
-    if (!mapped) return null;
-    mapped.forEach((field) => fields.add(field));
-  }
-
-  const selectedFields = Array.from(fields);
-  const expressions = selectedFields.map((field, index) => `data -> $${index + 1} as f${index}`);
-  const result = await query(
-    `select ${expressions.join(", ")} from sync_state where id = 1`,
-    selectedFields
-  );
-  const row = result.rows[0] || {};
-  const data = {};
-  selectedFields.forEach((field, index) => { data[field] = field === "users" ? safeUsers(row[`f${index}`]) : row[`f${index}`]; });
-
-  return {
-    ok: true,
-    partial: "fields-v1",
-    data,
-    changedScopes: Array.from(scopes),
-    updatedAt: meta.updatedAt || "",
-    version: meta.version || "",
-    revision: meta.revision || 0,
-    protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-    syncMode: "atomic-record-patch",
-  };
-}
-
-async function readFullRow() {
-  const result = await query(`select revision, version, updated_at, data from sync_state where id = 1`);
-  const row = result.rows[0];
-  return {
-    revision: Number(row.revision || 0),
-    version: row.version || engine.syncVersion(0, ""),
-    updatedAt: row.updated_at ? row.updated_at.toISOString() : "",
-    data: row.data || null,
-  };
-}
-
-function normalizeMetaRow(row) {
-  const revision = Number(row?.revision || 0);
-  const updatedAt = row?.updated_at ? row.updated_at.toISOString() : "";
-  const version = row?.version || engine.syncVersion(revision, updatedAt);
-  return {
-    initialized: Boolean(revision || updatedAt),
-    revision,
-    version,
-    updatedAt,
-    maintenance: row?.maintenance || engine.defaultMaintenanceState(),
-  };
-}
-
-
-async function runBootstrap(body) {
-  return withTransaction(async (client) => {
-    const storedResult = await client.query(
-      `select revision, version, updated_at, data from sync_state where id = 1 for update`
-    );
-    const storedRow = storedResult.rows[0] || {};
-    const currentRevision = Number(storedRow.revision || 0);
-    const existingData = storedRow.data || null;
-
-    // Bootstrap so e permitido em uma base realmente vazia. Isso impede que
-    // um navegador novo substitua dados comerciais que ja existem.
-    if (existingData || currentRevision > 0) {
-      return {
-        ok: true,
-        committed: false,
-        alreadyInitialized: true,
-        revision: currentRevision,
-        version: storedRow.version || engine.syncVersion(currentRevision, storedRow.updated_at || ""),
-        updatedAt: storedRow.updated_at ? storedRow.updated_at.toISOString() : "",
-        data: safeSyncData(existingData),
-        protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-      };
-    }
-
-    if (Number(body.protocolVersion || 0) < engine.SYNC_PROTOCOL_VERSION) {
-      return { ok: false, error: "client_update_required", protocolVersion: engine.SYNC_PROTOCOL_VERSION };
-    }
-    if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
-      return { ok: false, error: "invalid_bootstrap_data", protocolVersion: engine.SYNC_PROTOCOL_VERSION };
-    }
-
-    const now = new Date();
-    const nextRevision = 1;
-    const nextVersion = engine.syncVersion(nextRevision, now.toISOString());
-    const mutationId = String(body.mutationId || `bootstrap-${Date.now()}`);
-
-    await client.query(
-      `update sync_state set revision = $1, version = $2, updated_at = $3, data = $4 where id = 1`,
-      [nextRevision, nextVersion, now.toISOString(), JSON.stringify(body.data)]
-    );
-    await client.query(
-      `insert into sync_mutations (mutation_id, client_id, actor_id, actor_name, actor_username, view, scopes, operation_count)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
-       on conflict (mutation_id) do nothing`,
-      [mutationId, String(body.clientId || ""), "", "Bootstrap", "", "boot", JSON.stringify(["all"]), 1]
-    );
-
-    await publishRealtimeEvent(client, {
-      type: "state:changed", revision: nextRevision, version: nextVersion, updatedAt: now.toISOString(),
-      mutationId, scopes: ["all"], actorName: "Bootstrap", view: "boot", operationCount: 1,
-    });
-
-    return {
-      ok: true, committed: true, bootstrapped: true, mutationId, operationCount: 1,
-      updatedAt: now.toISOString(), version: nextVersion, revision: nextRevision,
-      protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-    };
-  });
-}
-
-async function runSyncPatch(body) {
-  return withTransaction(async (client) => {
-    const storedResult = await client.query(
-      `select revision, version, updated_at, data from sync_state where id = 1 for update`
-    );
-    const storedRow = storedResult.rows[0];
-    const stored = {
-      revision: Number(storedRow.revision || 0),
-      version: storedRow.version || engine.syncVersion(0, ""),
-      updatedAt: storedRow.updated_at ? storedRow.updated_at.toISOString() : "",
-      data: storedRow.data || null,
-    };
-
-    const mutationId = String(body.mutationId || "").trim();
-    let mutationAlreadyApplied = false;
-    if (mutationId) {
-      const existing = await client.query(`select 1 from sync_mutations where mutation_id = $1`, [mutationId]);
-      mutationAlreadyApplied = existing.rowCount > 0;
-    }
-
-    const result = engine.computeSyncPatch(body, stored, { mutationAlreadyApplied });
-    if (!result.ok) return result;
-
-    if (result.idempotent || result.skipWrite) {
-      delete result.skipWrite;
-      // O cliente ja possui o estado usado para montar o patch. Devolver todo
-      // o JSON do ERP em cada confirmacao fazia uma alteracao pequena transferir
-      // novamente a base inteira e multiplicava o consumo de rede.
-      delete result.data;
-      return {
-        ...result,
-        committed: true,
-        mutationId,
-        operationCount: Array.isArray(body.operations) ? body.operations.length : 0,
-      };
-    }
-
-    const now = new Date();
-    const nextRevision = stored.revision + 1;
-    const nextVersion = engine.syncVersion(nextRevision, now.toISOString());
-
-    await maybeCreateBackup(client, stored);
-
-    await client.query(
-      `update sync_state set revision = $1, version = $2, updated_at = $3, data = $4 where id = 1`,
-      [nextRevision, nextVersion, now.toISOString(), JSON.stringify(result.nextData)]
-    );
-
-    await client.query(
-      `insert into sync_mutations (mutation_id, client_id, actor_id, actor_name, actor_username, view, scopes, operation_count)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
-       on conflict (mutation_id) do nothing`,
-      [
-        mutationId,
-        String(body.clientId || ""),
-        String(body.actorId || ""),
-        String(body.actorName || ""),
-        String(body.actorUsername || "").trim().toLowerCase(),
-        String(body.view || ""),
-        JSON.stringify(engine.normalizeSyncScopes(body.scopes)),
-        Array.isArray(body.operations) ? body.operations.length : 0,
-      ]
-    );
-
-    await pruneOldMutations(client);
-
-    await audit.recordMutation({
-      mutationId,
-      actorId: String(body.actorId || ""),
-      actorName: String(body.actorName || ""),
-      actorUsername: String(body.actorUsername || "").trim().toLowerCase(),
-      clientId: String(body.clientId || ""),
-      view: String(body.view || ""),
-      scopes: engine.normalizeSyncScopes(body.scopes),
-      baseRevision: Number(body.baseRevision || stored.revision || 0),
-      revision: nextRevision,
-      operations: Array.isArray(body.operations) ? body.operations : [],
-    }, { client });
-
-    await publishRealtimeEvent(client, {
-      type: "state:changed",
-      revision: nextRevision,
-      version: nextVersion,
-      updatedAt: now.toISOString(),
-      mutationId,
-      scopes: engine.normalizeSyncScopes(body.scopes),
-      actorId: String(body.actorId || ""),
-      actorName: String(body.actorName || ""),
-      actorUsername: String(body.actorUsername || "").trim().toLowerCase(),
-      view: String(body.view || ""),
-      operationCount: Array.isArray(body.operations) ? body.operations.length : 0,
-    });
-
-    return {
-      ok: true,
-      committed: true,
-      mutationId,
-      operationCount: Array.isArray(body.operations) ? body.operations.length : 0,
-      updatedAt: now.toISOString(),
-      version: nextVersion,
-      revision: nextRevision,
-      protocolVersion: engine.SYNC_PROTOCOL_VERSION,
-    };
-  });
-}
-
-async function maybeCreateBackup(client, stored) {
-  const last = await client.query(`select created_at from sync_state_backups order by created_at desc limit 1`);
-  const lastAt = last.rows[0]?.created_at ? new Date(last.rows[0].created_at).getTime() : 0;
-  if (lastAt && Date.now() - lastAt < BACKUP_INTERVAL_MS) return;
-
-  await client.query(
-    `insert into sync_state_backups (revision, version, updated_at, data) values ($1, $2, $3, $4)`,
-    [stored.revision, stored.version, stored.updatedAt || null, JSON.stringify(stored.data)]
-  );
-  await client.query(
-    `delete from sync_state_backups where id in (
-       select id from sync_state_backups order by created_at desc offset $1
-     )`,
-    [BACKUP_RETENTION]
-  );
-}
-
-async function pruneOldMutations(client) {
-  await client.query(`delete from sync_mutations where created_at < now() - interval '${MUTATION_RETENTION_DAYS} days'`);
-}
+  if (body.action !== "sync.patch") return res.status(400).json({ok:false,error:"unsupported_action"});
+  if (!body.mutationId || !Array.isArray(body.operations)) return res.status(400).json({ok:false,error:"invalid_mutation"});
+  const result = await repo.applyMutation(body);
+  return res.json({ ...result, protocolVersion:SYNC_PROTOCOL_VERSION });
+};
+module.exports.SYNC_PROTOCOL_VERSION = SYNC_PROTOCOL_VERSION;

@@ -11,7 +11,8 @@ const { getStorageMode, ensureSchema, query, LOCAL_FILE } = require("./api/_lib/
 const { createCollaborationManager } = require("./enterprise/collaboration");
 const auth = require("./enterprise/auth");
 const { startRealtimeBus } = require("./enterprise/realtime-bus");
-const syncEngine = require("./api/_lib/syncEngine");
+const syncHandlerModule = require("./api/sync");
+const repository = require("./repository");
 
 const app = express();
 const server = http.createServer(app);
@@ -32,26 +33,23 @@ const io = new Server(server, {
 
 const collaboration = createCollaborationManager(io);
 const realtimeBus = startRealtimeBus(io);
-io.use((socket, next) => {
-  const identity = auth.verifyToken(socket.handshake.auth?.token || "");
-  if (!identity) return next(new Error("authentication_required"));
-  socket.data.auth = identity;
-  next();
+io.use(async (socket, next) => {
+  try {
+    const identity = await auth.validateTokenUser(socket.handshake.auth?.token || "");
+    if (!identity) return next(new Error("authentication_required"));
+    socket.data.auth = identity;
+    next();
+  } catch (_) { next(new Error("authentication_required")); }
 });
 io.on("connection", (socket) => {
   collaboration.registerSocket(socket);
   // Envia a revisao atual assim que o cliente autentica. Isso fecha a janela entre
   // abrir/reconectar o Socket.IO e receber a proxima alteracao de outro usuario.
-  query(`select revision, version, updated_at, data -> 'maintenance' as maintenance from sync_state where id = 1`)
-    .then((result) => {
-      const row = result.rows[0] || {};
-      socket.emit("realtime:ready", {
-        ok: true, enterprise: true, protocolVersion: syncEngine.SYNC_PROTOCOL_VERSION,
-        revision: Number(row.revision || 0), version: String(row.version || ""),
-        updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
-      });
+  repository.getMeta()
+    .then((meta) => {
+      socket.emit("realtime:ready", { ok:true, enterprise:true, protocolVersion:syncHandlerModule.SYNC_PROTOCOL_VERSION, ...meta });
     })
-    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: syncEngine.SYNC_PROTOCOL_VERSION }));
+    .catch(() => socket.emit("realtime:ready", { ok: true, enterprise: true, protocolVersion: syncHandlerModule.SYNC_PROTOCOL_VERSION }));
 });
 
 // Heartbeat de revisao: Socket.IO continua sendo o caminho instantaneo, mas este
@@ -63,13 +61,8 @@ const realtimeHeartbeatTimer = setInterval(async () => {
   if (realtimeHeartbeatBusy || collaboration.presencePayload().online < 1) return;
   realtimeHeartbeatBusy = true;
   try {
-    const result = await query(`select revision, version, updated_at, data -> 'maintenance' as maintenance from sync_state where id = 1`);
-    const row = result.rows[0] || {};
-    io.emit("state:heartbeat", {
-      revision: Number(row.revision || 0),
-      version: String(row.version || ""),
-      updatedAt: row.updated_at?.toISOString?.() || row.updated_at || "",
-    });
+    const meta = await repository.getMeta();
+    io.emit("state:heartbeat", meta);
   } catch (error) {
     console.warn("Heartbeat realtime indisponivel:", error.message);
   } finally {
@@ -84,7 +77,7 @@ function healthPayload() {
     service: "lumeris-erp-react-realtime",
     realtime: true,
     storage: getStorageMode(),
-    protocolVersion: syncEngine.SYNC_PROTOCOL_VERSION,
+    protocolVersion: syncHandlerModule.SYNC_PROTOCOL_VERSION,
     enterprise: true,
     onlineClients: collaboration.presencePayload().online,
     realtimeBus: realtimeBus.state(),
@@ -95,9 +88,8 @@ app.get("/health", (_req, res) => res.json(healthPayload()));
 app.get("/api/health", async (_req, res) => {
   const payload = healthPayload();
   try {
-    const check = await query(`select revision, version from sync_state where id = 1`);
-    const row = check.rows[0] || {};
-    payload.database = { ok: true, revision: Number(row.revision || 0), version: String(row.version || "") };
+    const meta = await repository.getMeta();
+    payload.database = { ok:true, architecture:"normalized-record-store", ...meta };
     return res.json(payload);
   } catch (error) {
     payload.ok = false;
@@ -108,7 +100,7 @@ app.get("/api/health", async (_req, res) => {
 app.post("/api/auth/login", auth.login);
 app.use("/api", auth.authenticate);
 
-const syncHandler = require("./api/sync");
+const syncHandler = syncHandlerModule;
 app.all("/api/sync", async (req, res, next) => {
   req.query = req.query || {};
   const originalEnd = res.end.bind(res);
@@ -221,6 +213,7 @@ if (require.main === module) {
     throw new Error("ADMIN_TOKEN e AUTH_SECRET sao obrigatorios em producao.");
   }
   ensureSchema()
+    .then(() => repository.ensureRepositorySchema())
     .then(() => {
       server.listen(PORT, "0.0.0.0", () => {
         console.log(`Lumeris ERP API + realtime em http://localhost:${PORT}`);

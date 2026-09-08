@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const { query } = require("../api/_lib/db");
+const repository = require("../repository");
 
 const TOKEN_TTL_SECONDS = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 8 * 60 * 60);
 
@@ -55,11 +56,33 @@ function bearer(req) {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
-function authenticate(req, res, next) {
-  const auth = verifyToken(bearer(req));
-  if (!auth) return res.status(401).json({ ok: false, error: "authentication_required" });
-  req.auth = auth;
-  next();
+async function validateTokenUser(token) {
+  const payload = verifyToken(token);
+  if (!payload) return null;
+  try {
+    const allUsers = await users();
+    if (!allUsers.length) return payload;
+    const current = allUsers.find((item) => String(item.id || "") === String(payload.sub || ""));
+    if (!current || !current.active) return null;
+    return {
+      ...payload,
+      username: String(current.username || payload.username || "").toLowerCase(),
+      name: String(current.name || payload.name || ""),
+      role: String(current.role || payload.role || "usuario"),
+      sectors: Array.isArray(current.sectors) ? current.sectors : [],
+    };
+  } catch (_) {
+    return payload;
+  }
+}
+
+async function authenticate(req, res, next) {
+  try {
+    const auth = await validateTokenUser(bearer(req));
+    if (!auth) return res.status(401).json({ ok: false, error: "authentication_required" });
+    req.auth = auth;
+    next();
+  } catch (error) { next(error); }
 }
 
 function requireRole(...roles) {
@@ -79,8 +102,14 @@ function hashPassword(password, salt) {
 }
 
 async function users() {
-  const result = await query("select revision, version, updated_at, data from sync_state where id = 1");
-  return Array.isArray(result.rows[0]?.data?.users) ? result.rows[0].data.users : [];
+  try {
+    await repository.ensureRepositorySchema();
+    const state = await repository.getState(["users"], null, { includeSecrets: true });
+    return Array.isArray(state.users) ? state.users : [];
+  } catch (_) {
+    const result = await query("select revision, version, updated_at, data from sync_state where id = 1");
+    return Array.isArray(result.rows[0]?.data?.users) ? result.rows[0].data.users : [];
+  }
 }
 
 async function login(req, res) {
@@ -115,4 +144,4 @@ async function login(req, res) {
   });
 }
 
-module.exports = { authenticate, requireRole, hasSector, issueToken, verifyToken, login };
+module.exports = { authenticate, requireRole, hasSector, issueToken, verifyToken, validateTokenUser, login };

@@ -1,15 +1,12 @@
 "use strict";
-
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-
-test("realtime incremental entrega somente campos dos escopos alterados", () => {
-  const sync = fs.readFileSync(path.resolve(__dirname, "../api/sync.js"), "utf8");
-  assert.match(sync, /readPartialSinceRevision/);
-  assert.match(sync, /partial:\s*"fields-v1"/);
-  assert.match(sync, /realtime_events/);
-  assert.match(sync, /PARTIAL_SHARED_FIELDS = \["people"\]/);
-  assert.match(sync, /data -> \$\$\{index \+ 1\}/);
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+test("v12 grava apenas os registros alterados em PostgreSQL",()=>{
+ const repo=fs.readFileSync(path.resolve(__dirname,"../repository.js"),"utf8");
+ assert.match(repo,/primary key \(entity_type, record_id\)/);
+ const start=repo.indexOf("async function applyMutation");
+ const end=repo.indexOf("async function fieldsChangedSince",start);
+ const mutation=repo.slice(start,end);
+ assert.match(mutation,/delete from app_records where entity_type=\$1 and record_id=\$2/);
+ assert.match(mutation,/on conflict\(entity_type,record_id\) do update/);
+ assert.doesNotMatch(mutation,/update sync_state set revision/);
 });

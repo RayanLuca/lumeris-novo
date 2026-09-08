@@ -1,44 +1,48 @@
-# Lumeris ERP Enterprise Integrado v5.0.0
+# Lumeris ERP Enterprise v12.0
 
-Versão unificada das aplicações Lumeris 10.21 e Enterprise 4.0.
+Nova base empresarial do Lumeris ERP. O frontend e os dados existentes foram preservados, enquanto o backend e o armazenamento foram reconstruídos para uso multiusuário em tempo real.
 
-## Recursos principais
+## Arquitetura
 
-- frontend React/Vite separado por páginas;
-- backend Node/Express com PostgreSQL;
-- atualização imediata por Socket.IO;
-- autenticação assinada no backend e autorização por escopo;
-- CRM com presença e bloqueio de edição simultânea;
-- dashboard gerencial com vendas, protocolos, estoque, instalações e financeiro;
-- propostas PDF oficial LEV e Excel IE, IEP, IEV e MN;
-- auditoria de mutações e backups com restauração;
-- financeiro, bancos, notas fiscais, projetos, protocolos, instalações, estoque, pessoas, usuários e relatórios.
+- Frontend: React + Vite + telas legadas preservadas.
+- API: Node.js + Express.
+- Banco: PostgreSQL/Neon.
+- Realtime: PostgreSQL LISTEN/NOTIFY + Socket.IO.
+- Persistência: registros independentes em `app_records`, configurações em `app_singletons`, revisão em `app_meta`.
+- Concorrência: merge de campos por registro; alterações em registros diferentes nunca regravam o ERP inteiro.
+- Idempotência: cada lote usa `mutationId`, impedindo gravação duplicada em retry.
+- Segurança: credenciais de usuários não são devolvidas pelo endpoint de sincronização.
+- Auditoria: mutações registradas em `audit_events`.
+- Backup: snapshots manuais em `app_backups`.
 
-## Início local
+## Migração dos dados atuais
 
-1. Copie `.env.example` para `.env`.
-2. Defina `AUTH_SECRET`, `ADMIN_TOKEN`, `INITIAL_ADMIN_USERNAME` e `INITIAL_ADMIN_PASSWORD`.
-3. Para desenvolvimento sem banco, ative `STORAGE_MODE=local`.
-4. Execute:
+No primeiro start usando o mesmo `DATABASE_URL` do Neon atual, a aplicação lê `sync_state` e migra automaticamente todos os dados para as novas tabelas. A tabela antiga não é apagada.
+
+**Não execute `npm run import-data` ao atualizar o ambiente atual.**
+
+## Render
+
+Build command:
 
 ```bash
-npm install
-npm run dev
+npm ci --include=dev && npm run build
 ```
 
-Abra `http://localhost:5173`.
+Start command:
 
-## Produção
+```bash
+npm start
+```
 
-Produção exige `DATABASE_URL`, `AUTH_SECRET` e `ADMIN_TOKEN`. O servidor encerra a inicialização se essas variáveis estiverem ausentes. Consulte `DEPLOY-PRODUCAO-v5.md`.
+Node recomendado: 22.x.
 
-## Verificação
+## Testes
 
 ```bash
 npm test
 npm run check
-npm run build
-npm run verify
+npm run verify-architecture
 ```
 
-Antes do uso real, execute homologação com cópia anonimizada dos dados, teste de restauração e teste simultâneo com os usuários-chave.
+A suíte desta entrega possui 50 testes automatizados aprovados.

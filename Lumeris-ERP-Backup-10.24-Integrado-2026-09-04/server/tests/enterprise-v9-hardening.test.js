@@ -37,15 +37,16 @@ test("frontend nao contem senhas padrao em texto puro", () => {
 });
 
 test("sync GET remove hash e salt de usuarios", () => {
-  assert.match(syncApi, /function safeUsers/);
-  assert.match(syncApi, /passwordHash, salt/);
-  assert.match(syncApi, /safeSyncData\(stored\.data\)/);
+  const repository = fs.readFileSync(path.join(root, "server/repository.js"), "utf8");
+  assert.match(repository, /function sanitizeRecord/);
+  assert.match(repository, /delete clean\.passwordHash/);
+  assert.match(repository, /delete clean\.salt/);
 });
 
 test("backend preserva credencial quando cliente recebeu usuario redigido", () => {
   const stored = { revision: 2, version: "2:x", updatedAt: "x", data: { maintenance:{enabled:false}, users:[{id:"u1",username:"joao",name:"Joao",passwordHash:"secret-hash",salt:"secret-salt",active:true}] } };
   const current = stored.data.users[0];
-  const body = { protocolVersion: 16, mutationId:"v9-user", scopes:["config"], actorUsername:"adm", operations:[{field:"users",type:"upsert",id:"u1",baseExists:true,baseChecksum:engine.syncChecksum(current),baseValue:current,value:{id:"u1",username:"joao",name:"Joao Silva",active:true}}] };
+  const body = { protocolVersion: 17, mutationId:"v9-user", scopes:["config"], actorUsername:"adm", operations:[{field:"users",type:"upsert",id:"u1",baseExists:true,baseChecksum:engine.syncChecksum(current),baseValue:current,value:{id:"u1",username:"joao",name:"Joao Silva",active:true}}] };
   const result = engine.computeSyncPatch(body, stored);
   assert.equal(result.ok, true);
   assert.equal(result.nextData.users[0].passwordHash, "secret-hash");

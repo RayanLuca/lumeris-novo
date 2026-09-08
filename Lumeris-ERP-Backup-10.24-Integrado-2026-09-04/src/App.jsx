@@ -6,8 +6,8 @@ import MaintenanceScreen from './components/auth/MaintenanceScreen';
 import AppLayout from './components/layout/AppLayout';
 import LegacyOverlays from './components/overlays/LegacyOverlays';
 
-const APP_BUILD = '11.0.0-enterprise-stable';
-const LEGACY_SCRIPTS = ['/api-service.js','/legacy/load-backend-data.js','/assets/vendor/pdf-lib.min.js','/legacy/proposal-engine.js','/legacy/proposal-pdf.js','/legacy/person-identity.js','/legacy/sync-confirmation.js','/legacy/crm-ranking.js','/legacy/app.js'].map((src)=>`${src}?v=${encodeURIComponent(APP_BUILD)}`);
+const APP_BUILD = '12.0.0-new-architecture';
+const LEGACY_SCRIPTS = ['/api-service.js','/assets/vendor/pdf-lib.min.js','/legacy/proposal-engine.js','/legacy/proposal-pdf.js','/legacy/person-identity.js','/legacy/sync-confirmation.js','/legacy/crm-ranking.js','/legacy/app.js'].map((src)=>`${src}?v=${encodeURIComponent(APP_BUILD)}`);
 function loadScript(src) { return new Promise((resolve,reject)=>{ if(document.querySelector(`script[data-lumeris-src="${src}"]`)) return resolve(); const script=document.createElement('script'); script.src=src; script.async=false; script.dataset.lumerisSrc=src; script.onload=resolve; script.onerror=()=>reject(new Error(`Falha ao carregar ${src}`)); document.body.appendChild(script); }); }
 export default function App() {
   const loaded=useRef(false); const [error,setError]=useState('');
