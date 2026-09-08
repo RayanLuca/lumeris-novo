@@ -56,14 +56,6 @@ function preserveUserSecrets(current, next) {
   if (!out.passwordHash && current.passwordHash) out.passwordHash = current.passwordHash;
   return out;
 }
-function userPublicRecord(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
-  const { salt, passwordHash, ...publicValue } = value;
-  return publicValue;
-}
-function recordChecksum(field, value) {
-  return syncChecksum(field === "users" ? userPublicRecord(value) : value);
-}
 async function seedIfEmpty() {
   await migrate();
   const count = await db().query(`select count(*)::int as n from ${T.fields}`);
@@ -220,18 +212,15 @@ async function applyPatch(payload){
       const current=index>=0?holder.value[index]:undefined;
       if(op.type==="delete"){
         if(index<0) continue;
-        if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+        if(op.baseChecksum&&syncChecksum(current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
         holder.value.splice(index,1); changedLogical.add(field); continue;
       }
       if(op.type==="upsert"){
         if(op.baseExists){
           if(index<0){ conflicts.push({field,id,reason:"deleted_after_base"}); continue; }
-          if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+          if(op.baseChecksum&&syncChecksum(current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
         } else if(index>=0){
-          const sameValue = field === "users"
-            ? canon(userPublicRecord(current)) === canon(userPublicRecord(op.value))
-            : canon(current) === canon(op.value);
-          if(sameValue) continue;
+          if(canon(current)===canon(op.value)) continue;
           conflicts.push({field,id,reason:"created_after_base"}); continue;
         }
         let next=clone(op.value);
