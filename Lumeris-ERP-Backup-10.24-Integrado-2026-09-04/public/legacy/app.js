@@ -31,7 +31,7 @@ const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 10 exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 12;
+const SYNC_PROTOCOL_VERSION = 14;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -71,8 +71,8 @@ const AUTH_STORAGE_KEY = "financeiro-lumeris-session";
 const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
 const MASTER_USERNAME = "adm";
 const MASTER_USER_ID = "master-adm";
-const MASTER_INITIAL_PASSWORD = "7695988";
-const DEFAULT_USER_PASSWORD = "Lumeris-2026";
+const MASTER_INITIAL_PASSWORD = ""; // v9: nunca embutir senha administrativa no navegador
+const DEFAULT_USER_PASSWORD = ""; // v9: cada novo usuario deve receber uma senha explicita
 
 const DEFAULT_PROPOSAL_PRICING_CONFIG = Object.freeze({
  generationFactor: Number(PROPOSAL_ENGINE?.DEFAULT_GENERATION_FACTOR || 105),
@@ -1209,7 +1209,7 @@ function bindEvents() {
  els.userForm.addEventListener("submit", saveUser);
  els.userRole.addEventListener("change", updateUserSectorUi);
  els.toggleUserPasswordBtn.addEventListener("click", toggleUserPasswordVisibility);
- els.userPassword.value = DEFAULT_USER_PASSWORD;
+ els.userPassword.value = "";
  enhanceSearchableSelect(els.opportunityPerson, { placeholder: "Digite o nome do cliente" });
  enhanceSearchableSelect(els.opportunityUnit, { placeholder: "Buscar unidade" });
  enhanceSearchableSelect(els.opportunityPipeline, { placeholder: "Buscar pipeline" });
@@ -2808,6 +2808,24 @@ async function persistAndConfirm(scopes) {
  return acknowledgement;
 }
 
+function pendingOperationsForRemoteRefresh(storedBase, initStartState, initStartRevision) {
+ const batch = loadSyncBatch();
+ if (batch?.operations?.length) return cloneStateValue(batch.operations);
+ const scopes = Array.from(pendingSyncScopes);
+ if (!scopes.length) return [];
+ const currentLocalState = normalizeState(cloneStateValue(state));
+ if (storedBase) return buildSyncOperations(storedBase, currentLocalState, scopes);
+ // Enquanto a primeira leitura remota esta em andamento, o usuario ainda pode
+ // criar/editar algo. Como o cache v8 e propositalmente compacto, NUNCA use
+ // loadState() como origem desses dados pendentes: isso apagaria cadastros novos.
+ // Compare o estado em memoria do inicio da leitura com o estado atual e reaplique
+ // apenas as mudancas feitas durante essa janela sobre a resposta do servidor.
+ if (Number(localStateRevision || 0) !== Number(initStartRevision || 0)) {
+  return buildSyncOperations(initStartState, currentLocalState, scopes);
+ }
+ return [];
+}
+
 async function initRemoteSync(options = {}) {
  if (!SHEETS_ENDPOINT) {
   setSyncStatus("Somente neste navegador (Sheets não configurado)", "offline");
@@ -2815,6 +2833,8 @@ async function initRemoteSync(options = {}) {
  }
  if (remoteInitInFlight) return;
 
+ const initStartState = normalizeState(cloneStateValue(state));
+ const initStartRevision = localStateRevision;
  remoteInitInFlight = true;
  restorePendingSyncScopes();
  const inMemoryBase = remoteSyncBaseState;
@@ -2848,11 +2868,8 @@ async function initRemoteSync(options = {}) {
      result.protocolVersion || storedBaseMetadata?.protocolVersion || remoteProtocolVersion || 1
    );
    remoteSyncBaseState = storedBase;
-   const localState = loadState();
    const pendingScopesDuringLoad = Array.from(pendingSyncScopes);
-   const pendingOperations = pendingScopesDuringLoad.length
-    ? buildSyncOperations(storedBase, localState, pendingScopesDuringLoad)
-    : [];
+   const pendingOperations = pendingOperationsForRemoteRefresh(storedBase, initStartState, initStartRevision);
     const syncedState = pendingOperations.length
      ? normalizeState(rebaseSyncOperationsLocally(storedBase, pendingOperations))
     : storedBase;
@@ -2880,12 +2897,8 @@ async function initRemoteSync(options = {}) {
     ? { ...cloneStateValue(storedBase), ...cloneStateValue(result.data) }
     : result.data;
    const remoteState = normalizeState(remotePayload);
-   const localState = loadState();
    const pendingScopesDuringLoad = Array.from(pendingSyncScopes);
-   const pendingBase = storedBase || sessionStartState;
-   const pendingOperations = pendingScopesDuringLoad.length
-    ? buildSyncOperations(pendingBase, localState, pendingScopesDuringLoad)
-    : [];
+   const pendingOperations = pendingOperationsForRemoteRefresh(storedBase, initStartState, initStartRevision);
      const syncedState = pendingOperations.length
       ? normalizeState(rebaseSyncOperationsLocally(remoteState, pendingOperations))
      : remoteState;
@@ -3405,8 +3418,8 @@ function saveSyncOutbox() {
   }));
   return true;
  } catch (error) {
-  console.error("Nao foi possivel persistir a fila local de sincronizacao", error);
-  return false;
+  console.warn("Fila local persistente indisponível; sincronização continuará em memória", error);
+  return true;
  }
 }
 
@@ -3500,23 +3513,23 @@ function loadSyncBatch() {
 }
 
 function createSyncBatch(scopes, operations, options = {}) {
+ const existing = options.reuseMutationId ? loadSyncBatch() : null;
+ const nextBatch = {
+  mutationId: existing?.mutationId || `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
+  scopes: normalizePersistScopes(scopes),
+  operations: cloneStateValue(operations),
+  baseVersion: remoteVersion || existing?.baseVersion || "",
+  createdAt: existing?.createdAt || new Date().toISOString(),
+ };
+ // v9: o lote em memoria e a fonte imediata para o POST. localStorage e apenas
+ // recuperação opcional após fechar a aba; quota cheia nunca pode impedir COMMIT.
+ activeSyncBatch = nextBatch;
  try {
-  const existing = options.reuseMutationId ? loadSyncBatch() : null;
-  const nextBatch = {
-   mutationId: existing?.mutationId || `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
-   scopes: normalizePersistScopes(scopes),
-   operations: cloneStateValue(operations),
-   baseVersion: remoteVersion || existing?.baseVersion || "",
-   createdAt: existing?.createdAt || new Date().toISOString(),
-  };
   localStorage.setItem(SYNC_BATCH_STORAGE_KEY, JSON.stringify(nextBatch));
-  activeSyncBatch = nextBatch;
-  return activeSyncBatch;
  } catch (error) {
-  console.error("Nao foi possivel persistir o lote exato de sincronizacao", error);
-  activeSyncBatch = null;
-  throw localSyncPersistenceError();
+  console.warn("Fila persistente indisponível; enviando lote pela memória desta aba", error);
  }
+ return activeSyncBatch;
 }
 
 function snapshotPendingOperations(scopes) {
@@ -3525,32 +3538,15 @@ function snapshotPendingOperations(scopes) {
  const localSnapshot = normalizeState(cloneStateValue(state));
  const operations = buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
  if (!operations.length) return true;
- try {
-  createSyncBatch(normalizedScopes, operations, { reuseMutationId: true });
-  return true;
- } catch (error) {
-  // Tente liberar qualquer snapshot antigo que ainda esteja ocupando a cota e
-  // grave novamente apenas o lote pequeno com as alteracoes reais.
-  try {
-   localStorage.removeItem(STORAGE_KEY);
-   localStorage.removeItem(SYNC_BASE_STORAGE_KEY);
-   createSyncBatch(normalizedScopes, operations, { reuseMutationId: true });
-   return true;
-  } catch (_) {
-   return false;
-  }
- }
+ createSyncBatch(normalizedScopes, operations, { reuseMutationId: true });
+ return true;
 }
 
 function clearSyncBatch() {
- try {
-  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
-  activeSyncBatch = null;
-  return true;
- } catch (error) {
-  console.warn("Nao foi possivel remover o lote confirmado de sincronizacao", error);
-  return false;
- }
+ activeSyncBatch = null;
+ try { localStorage.removeItem(SYNC_BATCH_STORAGE_KEY); }
+ catch (error) { console.warn("Não foi possível limpar a cópia persistente do lote confirmado", error); }
+ return true;
 }
 
 function storeSyncBase(_baseState) {
@@ -3599,12 +3595,8 @@ function scheduleRemoteSync(scopes) {
  normalizePersistScopes(scopes).forEach((scope) => pendingSyncScopes.add(scope));
  if (discardNoopPendingSyncScopes(Array.from(pendingSyncScopes))) return false;
  saveLocalState();
- if (!saveSyncOutbox() || !snapshotPendingOperations(Array.from(pendingSyncScopes))) {
-  syncConflictBlocked = true;
-  setSyncStatus("Não foi possível preservar a fila local. Tente salvar novamente.", "error");
-  toast("A fila de alterações não pôde ser preparada. Tente salvar novamente.");
-  return false;
- }
+ saveSyncOutbox();
+ snapshotPendingOperations(Array.from(pendingSyncScopes));
  if (activeSyncConflict) {
   syncConflictBlocked = true;
   setSyncStatus(`Conflito aguardando revisão: ${activeSyncConflict.detail}. Dados locais preservados.`, "error");
@@ -3951,15 +3943,12 @@ async function ensureMasterUser({ save = true } = {}) {
   }
  }
 
- const storedPasswordHash = master.salt ? await hashPassword(MASTER_INITIAL_PASSWORD, master.salt) : "";
- const passwordNeedsReset = master.passwordHash !== storedPasswordHash;
- const salt = passwordNeedsReset ? randomSalt() : master.salt;
- const passwordHash = passwordNeedsReset ? await hashPassword(MASTER_INITIAL_PASSWORD, salt) : master.passwordHash;
+ const salt = master.salt || "";
+ const passwordHash = master.passwordHash || "";
 
  if (
   master.name !== "Administrador" ||
   master.username !== MASTER_USERNAME ||
-  passwordNeedsReset ||
   master.role !== "administrador" ||
   JSON.stringify(normalizeUserSectors(master)) !== JSON.stringify(DEFAULT_USER_SECTORS) ||
   master.active !== true
@@ -4374,7 +4363,7 @@ function updateSessionUi() {
 }
 
 function isMasterCredentials(username, password) {
- return normalizeLoginText(username) === MASTER_USERNAME && password.trim() === MASTER_INITIAL_PASSWORD;
+ return false; // v9: autenticacao master existe somente no backend
 }
 
 async function refreshUsersBeforeLogin() {
@@ -4520,7 +4509,7 @@ async function saveUser(event) {
  const id = els.userId.value || crypto.randomUUID();
  const username = els.userUsername.value.trim();
  const existing = state.users.find((item) => item.id === id);
- const password = els.userPassword.value.trim() || (!existing ? DEFAULT_USER_PASSWORD : "");
+ const password = els.userPassword.value.trim();
 
  const usernameTaken = state.users.some((item) => item.id !== id && normalizeLoginText(item.username) === normalizeLoginText(username));
  if (usernameTaken) {
@@ -4528,7 +4517,7 @@ async function saveUser(event) {
   return;
  }
 
- if ((!existing || !existing.passwordHash || !existing.salt) && !password) {
+ if (!existing && !password) {
   toast("Informe uma senha para este usuário.");
   return;
  }
@@ -4575,7 +4564,7 @@ async function saveUser(event) {
   els.userForm.reset();
   els.userId.value = "";
   els.userPasswordLabel.textContent = "Senha";
-  els.userPassword.value = DEFAULT_USER_PASSWORD;
+  els.userPassword.value = "";
   setUserPasswordVisibility(false);
   els.userActive.checked = true;
   setUserSectorFields(DEFAULT_USER_SECTORS);
@@ -4600,14 +4589,20 @@ async function handleUserAction(action, id) {
  if (!user) return;
 
  if (action === "reset-password") {
-  const confirmed = window.confirm(`Redefinir a senha de ${user.name || user.username} para ${DEFAULT_USER_PASSWORD}?`);
-  if (!confirmed) return;
+  const temporaryPassword = window.prompt(`Digite uma nova senha temporária para ${user.name || user.username}:`, "");
+  if (!temporaryPassword) return;
+  if (temporaryPassword.length < 8) { toast("A senha deve ter pelo menos 8 caracteres."); return; }
   user.salt = randomSalt();
-  user.passwordHash = await hashPassword(DEFAULT_USER_PASSWORD, user.salt);
+  user.passwordHash = await hashPassword(temporaryPassword, user.salt);
   user.updatedAt = new Date().toISOString();
-  persist("config");
-  renderUsers();
-  toast(`Senha redefinida para ${DEFAULT_USER_PASSWORD}.`);
+  try {
+   const confirmation = await persistAndConfirm("config");
+   renderUsers();
+   toast(`Senha redefinida e confirmada na nuvem · revisão ${confirmation.revision}.`);
+  } catch (error) {
+   console.error("Falha ao redefinir senha", error);
+   toast("A nova senha ainda não foi confirmada no servidor.");
+  }
   return;
  }
 
@@ -4635,10 +4630,18 @@ async function handleUserAction(action, id) {
   return;
  }
 
+ const previousUsers = cloneStateValue(state.users);
  state.users = state.users.filter((item) => item.id !== id);
- persist("config");
  renderUsers();
-toast("Usuário excluído.");
+ try {
+  const confirmation = await persistAndConfirm("config");
+  toast(`Usuário excluído e confirmado · revisão ${confirmation.revision}.`);
+ } catch (error) {
+  console.error("Falha ao excluir usuário", error);
+  state.users = previousUsers;
+  renderUsers();
+  toast("A exclusão não foi confirmada no servidor e foi revertida nesta tela.");
+ }
 }
 
 function enhanceSearchableSelect(selectEl, { placeholder = "Buscar" } = {}) {
@@ -16472,7 +16475,7 @@ function renderPeople() {
  });
 }
 
-function savePerson() {
+async function savePerson() {
  const data = {
   id: els.personId.value || crypto.randomUUID(),
   type: els.personType.value,
@@ -16488,9 +16491,15 @@ function savePerson() {
 
  els.personForm.reset();
  els.personId.value = "";
- persist(result.consolidated ? "all" : "financeiro");
  renderAll();
- toast(result.reused ? "Cadastro já existente reutilizado e atualizado." : "Cadastro salvo.");
+ try {
+  await persistAndConfirm(result.consolidated ? "all" : "financeiro");
+  toast(result.reused ? "Cadastro já existente reutilizado e confirmado na nuvem." : "Cadastro salvo e confirmado na nuvem.");
+ } catch (error) {
+  console.error("Falha ao confirmar cadastro no servidor", error);
+  setSyncStatus("Cadastro ainda não confirmado no servidor", "error");
+  toast("O cadastro não foi confirmado na nuvem. Aguarde a reconexão e tente salvar novamente.");
+ }
 }
 
 function handlePersonAction(action, id) {
@@ -16735,7 +16744,7 @@ function createSupplierFromStockEntryDialog() {
  els.quickPersonName.focus();
 }
 
-function saveQuickPersonFromTransaction() {
+async function saveQuickPersonFromTransaction() {
  const candidate = {
   id: crypto.randomUUID(),
   type: els.quickPersonType.value,
@@ -16749,7 +16758,21 @@ function saveQuickPersonFromTransaction() {
   return;
  }
  const person = result.person;
- persist(result.consolidated ? "all" : "config");
+ const previousState = normalizeState(cloneStateValue(remoteSyncBaseState || state));
+ const targetScope = quickPersonTarget === "transaction" ? "financeiro"
+  : quickPersonTarget === "opportunity" ? "crm"
+  : quickPersonTarget === "stockEntrySupplier" ? "estoque"
+  : quickPersonTarget === "protocol" ? "protocolo"
+  : "projetos";
+ try {
+  await persistAndConfirm(targetScope);
+ } catch (error) {
+  console.error("Falha ao confirmar cadastro rápido", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O cadastro não foi confirmado no servidor e foi revertido. Tente novamente.");
+  return;
+ }
  hydratePersonOptions();
  hydrateSalePeople();
  hydrateProjectOptions();
@@ -16778,7 +16801,7 @@ function saveQuickPersonFromTransaction() {
  }
  els.quickPersonDialog.close();
  quickPersonTarget = "transaction";
- toast(result.reused ? "Cadastro existente localizado e selecionado." : "Cadastro salvo e selecionado.");
+ toast(result.reused ? "Cadastro existente localizado e selecionado." : "Cadastro salvo na nuvem e selecionado.");
 }
 
 function createProjectFromTransactionDialog() {

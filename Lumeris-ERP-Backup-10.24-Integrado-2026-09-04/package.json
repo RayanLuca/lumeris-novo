@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-enterprise-integrado",
-  "version": "8.0.0",
+  "version": "9.0.0",
   "private": true,
   "type": "commonjs",
   "scripts": {

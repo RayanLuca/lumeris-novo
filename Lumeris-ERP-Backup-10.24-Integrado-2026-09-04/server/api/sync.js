@@ -11,7 +11,7 @@ const BACKUP_RETENTION = 576;
 const MUTATION_RETENTION_DAYS = 30;
 
 const PARTIAL_SCOPE_FIELDS = Object.freeze({
-  crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "sellers", "interactions", "tasks"],
+  crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
   financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
   protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
   estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
@@ -19,6 +19,15 @@ const PARTIAL_SCOPE_FIELDS = Object.freeze({
   config: ["users", "maintenance", "proposalPricingConfig"],
 });
 const PARTIAL_SHARED_FIELDS = ["people"];
+
+function safeUsers(users) {
+  return Array.isArray(users) ? users.map(({ passwordHash, salt, ...user }) => user) : [];
+}
+
+function safeSyncData(data) {
+  if (!data || typeof data !== "object") return data;
+  return { ...data, users: safeUsers(data.users) };
+}
 
 
 module.exports = async function handler(req, res) {
@@ -76,7 +85,7 @@ async function handleGet(req, res) {
   const stored = await readFullRow();
   return sendJson(res, 200, {
     ok: true,
-    data: stored.data,
+    data: safeSyncData(stored.data),
     updatedAt: stored.updatedAt,
     version: stored.version,
     revision: stored.revision,
@@ -149,7 +158,7 @@ async function readPartialSinceRevision(knownRevision, meta) {
   );
   const row = result.rows[0] || {};
   const data = {};
-  selectedFields.forEach((field, index) => { data[field] = row[`f${index}`]; });
+  selectedFields.forEach((field, index) => { data[field] = field === "users" ? safeUsers(row[`f${index}`]) : row[`f${index}`]; });
 
   return {
     ok: true,
@@ -208,7 +217,7 @@ async function runBootstrap(body) {
         revision: currentRevision,
         version: storedRow.version || engine.syncVersion(currentRevision, storedRow.updated_at || ""),
         updatedAt: storedRow.updated_at ? storedRow.updated_at.toISOString() : "",
-        data: existingData,
+        data: safeSyncData(existingData),
         protocolVersion: engine.SYNC_PROTOCOL_VERSION,
       };
     }

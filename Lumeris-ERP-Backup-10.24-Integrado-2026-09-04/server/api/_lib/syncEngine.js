@@ -9,7 +9,7 @@ const personIdentity = require("../../person-identity");
 // Incrementar esta versao bloqueia escritores antigos no servidor. Isso e
 // intencional: uma TV/aba com JavaScript em cache nao pode continuar gerando
 // gravacoes depois que o mecanismo de sincronizacao foi corrigido.
-const SYNC_PROTOCOL_VERSION = 12;
+const SYNC_PROTOCOL_VERSION = 14;
 
 const SYNC_SCOPE_FIELDS = {
   crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
@@ -17,7 +17,7 @@ const SYNC_SCOPE_FIELDS = {
   protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
   estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
   projetos: ["projects", "costCenters", "installations", "installationWorkers"],
-  config: ["users", "maintenance"],
+  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 const SYNC_SHARED_FIELDS = ["people"];
 
@@ -176,6 +176,13 @@ function applyOneSyncOperation(state, operation, allowedFields) {
   const incoming = cloneSyncValue(operation.value);
   if (!incoming || String(incoming.id || "") !== id) {
     return { invalid: { field, id, reason: "id_mismatch" } };
+  }
+
+  // Credenciais nunca dependem do snapshot devolvido ao navegador. Quando um
+  // administrador altera apenas nome/permissões, preserve os segredos existentes.
+  if (field === "users" && current) {
+    if (!incoming.passwordHash && current.passwordHash) incoming.passwordHash = current.passwordHash;
+    if (!incoming.salt && current.salt) incoming.salt = current.salt;
   }
 
   if (field === "people" && index < 0) {

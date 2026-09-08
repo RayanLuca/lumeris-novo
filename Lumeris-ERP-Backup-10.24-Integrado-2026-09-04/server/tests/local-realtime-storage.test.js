@@ -35,13 +35,13 @@ test("base local inicializa e compartilha novo usuario entre navegadores", async
     people: [],
   };
   const boot = await call("POST", {
-    action: "sync.bootstrap", protocolVersion: 12, mutationId: "bootstrap-test", clientId: "browser-a", data: initial,
+    action: "sync.bootstrap", protocolVersion: 14, mutationId: "bootstrap-test", clientId: "browser-a", data: initial,
   });
   assert.equal(boot.body.ok, true);
   assert.equal(boot.body.revision, 1);
 
   const create = await call("POST", {
-    action: "sync.patch", protocolVersion: 12, mutationId: "create-user-test", clientId: "browser-a",
+    action: "sync.patch", protocolVersion: 14, mutationId: "create-user-test", clientId: "browser-a",
     scopes: ["config"],
     operations: [{
       field: "users", type: "upsert", id: "user-2", baseExists: false, baseChecksum: "",
