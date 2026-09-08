@@ -4,39 +4,50 @@ const path = require("path");
 const crypto = require("crypto");
 const { db, migrate, transaction, T } = require("./database");
 
-const PROTOCOL_VERSION = 20;
+const PROTOCOL_VERSION = 21;
+const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const SCOPE_FIELDS = {
-  crm: ["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","sales","salesRankingEntries","salesTargets","sellers","interactions","tasks","people"],
+  crm: [...CRM_PRIVATE_FIELDS],
+  vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
   estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion"],
   projetos: ["projects","costCenters","installations","installationWorkers","people"],
   config: ["users","maintenance","proposalPricingConfig"],
 };
-
+const SHARED_FIELDS = new Set(["people"]);
 const clone = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
 const canon = (v) => JSON.stringify(v === undefined ? null : v);
+const actorKey = (actorId) => String(actorId || "").replace(/[^a-zA-Z0-9_.@-]/g, "_") || "anonymous";
+const privateField = (field, actorId) => `crm_user:${actorKey(actorId)}:${field}`;
+const isPrivatePhysical = (field) => String(field || "").startsWith("crm_user:");
+const privateLogical = (field, actorId) => {
+  const prefix = `crm_user:${actorKey(actorId)}:`;
+  return String(field || "").startsWith(prefix) ? String(field).slice(prefix.length) : null;
+};
 function fieldsForScopes(scopes) {
   const list = Array.isArray(scopes) ? scopes : [scopes].filter(Boolean);
   if (list.includes("all")) return null;
   return [...new Set(list.flatMap((s) => SCOPE_FIELDS[s] || []))];
 }
-function stableId(item, index) {
-  if (item && typeof item === "object") {
-    for (const k of ["id","uuid","code","key","username","name"]) if (item[k] != null && item[k] !== "") return String(item[k]);
+function syncChecksum(value) {
+  function canonical(v) {
+    if (v === undefined) return "__undefined__";
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+    return `{${Object.keys(v).sort().map((k)=>`${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
   }
-  return `@${index}:${canon(item)}`;
+  const text = canonical(value);
+  let hash = 2166136261;
+  for (let i=0;i<text.length;i+=1) {
+    hash ^= text.charCodeAt(i);
+    hash = (hash + ((hash<<1)+(hash<<4)+(hash<<7)+(hash<<8)+(hash<<24))) >>> 0;
+  }
+  return hash.toString(16).padStart(8,"0");
 }
-function mergeObject(current, base, local) {
-  if (!base || typeof base !== "object" || Array.isArray(base) || !local || typeof local !== "object" || Array.isArray(local)) return clone(local);
-  const out = { ...(current && typeof current === "object" && !Array.isArray(current) ? clone(current) : {}) };
-  const keys = new Set([...Object.keys(base), ...Object.keys(local)]);
-  for (const key of keys) {
-    const b = base[key], l = local[key];
-    if (canon(b) === canon(l)) continue;
-    if (l === undefined) delete out[key]; else out[key] = clone(l);
-  }
-  return out;
+function stableId(item, index) {
+  if (item && typeof item === "object") for (const k of ["id","uuid","code","key","username","name"]) if (item[k] != null && item[k] !== "") return String(item[k]);
+  return `@${index}:${canon(item)}`;
 }
 function preserveUserSecrets(current, next) {
   if (!current || !next || typeof next !== "object") return next;
@@ -45,34 +56,6 @@ function preserveUserSecrets(current, next) {
   if (!out.passwordHash && current.passwordHash) out.passwordHash = current.passwordHash;
   return out;
 }
-function mergeArray(currentArr, baseArr, localArr, field) {
-  const current = Array.isArray(currentArr) ? currentArr : [];
-  const base = Array.isArray(baseArr) ? baseArr : [];
-  const local = Array.isArray(localArr) ? localArr : [];
-  const c = new Map(current.map((x,i)=>[stableId(x,i),x]));
-  const b = new Map(base.map((x,i)=>[stableId(x,i),x]));
-  const l = new Map(local.map((x,i)=>[stableId(x,i),x]));
-  let changed = false;
-  for (const [id, localItem] of l) {
-    const baseItem = b.get(id), currentItem = c.get(id);
-    if (baseItem !== undefined && canon(baseItem) === canon(localItem)) continue;
-    let next = baseItem !== undefined ? mergeObject(currentItem, baseItem, localItem) : clone(localItem);
-    if (field === "users") next = preserveUserSecrets(currentItem, next);
-    if (canon(currentItem) !== canon(next)) { c.set(id, next); changed = true; }
-  }
-  for (const [id, baseItem] of b) {
-    if (l.has(id) || !c.has(id)) continue;
-    const currentItem = c.get(id);
-    // Delete only when nobody else changed that same record after our base revision.
-    if (canon(currentItem) === canon(baseItem)) { c.delete(id); changed = true; }
-  }
-  const order = local.map((x,i)=>stableId(x,i));
-  const out = []; const seen = new Set();
-  for (const id of order) if (c.has(id)) { out.push(c.get(id)); seen.add(id); }
-  for (const [id, value] of c) if (!seen.has(id)) out.push(value);
-  return { value: out, changed };
-}
-
 async function seedIfEmpty() {
   await migrate();
   const count = await db().query(`select count(*)::int as n from ${T.fields}`);
@@ -85,101 +68,152 @@ async function seedIfEmpty() {
     await client.query("select pg_advisory_xact_lock($1)", [74291031]);
     const again = await client.query(`select count(*)::int as n from ${T.fields}`);
     if (Number(again.rows[0]?.n || 0) > 0) return;
-    for (const [field, value] of Object.entries(data)) {
-      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,1,now())`, [field, JSON.stringify(value)]);
-      await client.query(`insert into ${T.changes}(revision,field) values(1,$1) on conflict do nothing`, [field]);
+    for (const [field,value] of Object.entries(data)) {
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,1,now())`,[field,JSON.stringify(value)]);
+      await client.query(`insert into ${T.changes}(revision,field) values(1,$1) on conflict do nothing`,[field]);
     }
     await client.query(`update ${T.meta} set revision=1,updated_at=now() where id=1`);
   });
   return true;
 }
-
-async function meta(client = db()) {
-  const r = await client.query(`select revision,updated_at from ${T.meta} where id=1`);
-  const revision = Number(r.rows[0]?.revision || 0);
-  const updatedAt = r.rows[0]?.updated_at ? new Date(r.rows[0].updated_at).toISOString() : "";
-  return { revision, updatedAt, version: `${revision}:${updatedAt}` };
+async function meta(client=db()) {
+  const r=await client.query(`select revision,updated_at from ${T.meta} where id=1`);
+  const revision=Number(r.rows[0]?.revision||0), updatedAt=r.rows[0]?.updated_at?new Date(r.rows[0].updated_at).toISOString():"";
+  return {revision,updatedAt,version:`${revision}:${updatedAt}`};
 }
-async function getState(fields = null, includeSecrets = false, client = db()) {
-  let r;
-  if (Array.isArray(fields) && fields.length) r = await client.query(`select field,data from ${T.fields} where field = any($1::text[])`, [fields]);
-  else r = await client.query(`select field,data from ${T.fields}`);
-  const out = {};
-  for (const row of r.rows) out[row.field] = row.data;
-  if (!includeSecrets && Array.isArray(out.users)) out.users = out.users.map(({salt,passwordHash,...u})=>u);
+async function getRaw(fields=null, client=db()) {
+  if (Array.isArray(fields)&&fields.length) return (await client.query(`select field,data from ${T.fields} where field=any($1::text[])`,[fields])).rows;
+  return (await client.query(`select field,data from ${T.fields}`)).rows;
+}
+async function getState(fields=null, includeSecrets=false, client=db()) {
+  const rows=await getRaw(fields,client), out={};
+  for(const row of rows) if(!isPrivatePhysical(row.field)) out[row.field]=row.data;
+  if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
   return out;
 }
-async function changedFieldsSince(revision) {
-  const r = await db().query(`select distinct field from ${T.changes} where revision > $1 order by field`, [Number(revision || 0)]);
-  return r.rows.map((x)=>x.field);
+async function getStateForActor(fields=null, actorId="", includeSecrets=false, client=db()) {
+  const logicalFields = Array.isArray(fields)&&fields.length ? [...new Set(fields)] : null;
+  const globalFields = logicalFields ? logicalFields.filter(f=>!CRM_PRIVATE_FIELDS.has(f)) : null;
+  const privateFields = logicalFields ? logicalFields.filter(f=>CRM_PRIVATE_FIELDS.has(f)) : [...CRM_PRIVATE_FIELDS];
+  const queryFields = logicalFields
+    ? [...globalFields, ...privateFields, ...privateFields.map(f=>privateField(f,actorId))]
+    : null;
+  const rows=await getRaw(queryFields,client), out={}, globalFallback={};
+  for(const row of rows){
+    const logical=privateLogical(row.field,actorId);
+    if(logical) out[logical]=row.data;
+    else if(!isPrivatePhysical(row.field)) { out[row.field]=row.data; if(CRM_PRIVATE_FIELDS.has(row.field)) globalFallback[row.field]=row.data; }
+  }
+  for(const field of privateFields) if(!(field in out)&&field in globalFallback) out[field]=globalFallback[field];
+  if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
+  return out;
 }
-
-async function merge(payload) {
-  const mutationId = String(payload.mutationId || crypto.randomUUID());
-  const scopes = Array.isArray(payload.scopes) ? payload.scopes : [payload.scopes].filter(Boolean);
-  const requestedFields = fieldsForScopes(scopes);
-  return transaction(async (client) => {
-    await client.query("select pg_advisory_xact_lock($1)", [74291031]);
-    const dup = await client.query(`select revision from ${T.mutations} where mutation_id=$1`, [mutationId]);
-    if (dup.rowCount) {
-      const m = await meta(client); const data = await getState(requestedFields, false, client);
-      return { ok:true, committed:true, duplicate:true, mutationId, operationCount:0, syncedScopes:scopes, data, ...m };
-    }
-    const currentMeta = await meta(client);
-    const fields = requestedFields || [...new Set([...Object.keys(payload.baseData||{}), ...Object.keys(payload.data||{})])];
-    const current = await getState(fields, true, client);
-    const changed = [];
-    for (const field of fields) {
-      if (!(field in (payload.data || {}))) continue;
-      const baseValue = payload.baseData?.[field];
-      const localValue = payload.data?.[field];
-      const currentValue = current[field];
-      let next = currentValue, didChange = false;
-      if (Array.isArray(localValue) || Array.isArray(baseValue) || Array.isArray(currentValue)) {
-        const result = mergeArray(currentValue, baseValue, localValue, field); next = result.value; didChange = result.changed;
-      } else if (canon(baseValue) !== canon(localValue)) {
-        next = clone(localValue); didChange = canon(currentValue) !== canon(next);
-      }
-      if (!didChange) continue;
-      changed.push({ field, value: next });
-    }
-    if (!changed.length) {
-      const data = await getState(fields, false, client);
-      return { ok:true, committed:true, noChanges:true, mutationId, operationCount:0, syncedScopes:scopes, data, ...currentMeta };
-    }
-    const revision = currentMeta.revision + 1;
-    for (const item of changed) {
-      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())
-        on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [item.field, JSON.stringify(item.value), revision]);
-      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision,item.field]);
-    }
-    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
-    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields)
-      values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [mutationId,revision,String(payload.clientId||""),String(payload.actorId||""),String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify(changed.map(x=>x.field))]);
-    await client.query(`delete from ${T.changes} where revision < $1`, [Math.max(0, revision - 10000)]);
-    await client.query(`delete from ${T.mutations} where created_at < now() - interval '45 days'`);
-    const finalMeta = await meta(client);
-    const data = await getState(fields, false, client);
-    const event = { type:"state:changed", mutationId, scopes, changedFields:changed.map(x=>x.field), actorId:String(payload.actorId||""), actorName:String(payload.actorName||""), actorUsername:String(payload.actorUsername||""), view:String(payload.view||""), operationCount:changed.length, ...finalMeta };
-    await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify(event)]);
-    return { ok:true, committed:true, mutationId, operationCount:changed.length, syncedScopes:scopes, changedFields:event.changedFields, data, ...finalMeta };
-  });
+async function changedFieldsSince(revision, actorId="") {
+  const r=await db().query(`select distinct field from ${T.changes} where revision>$1 order by field`,[Number(revision||0)]);
+  const out=new Set();
+  for(const row of r.rows){
+    if(!isPrivatePhysical(row.field)) out.add(row.field);
+    else { const logical=privateLogical(row.field,actorId); if(logical) out.add(logical); }
+  }
+  return [...out];
 }
-
-async function bootstrap(data, actor={}) {
-  const m = await meta();
-  if (m.revision > 0) return { ok:true, alreadyInitialized:true, data:await getState(), ...m };
-  return merge({ mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`), clientId:actor.clientId, actorId:actor.actorId, actorName:actor.actorName, actorUsername:actor.actorUsername, scopes:["all"], baseData:{}, data:data||{} });
+async function readLogicalField(field,actorId,client){
+  if(CRM_PRIVATE_FIELDS.has(field)){
+    const pf=privateField(field,actorId);
+    const r=await client.query(`select data from ${T.fields} where field=$1`,[pf]);
+    if(r.rowCount) return {physical:pf,value:r.rows[0].data};
+    const g=await client.query(`select data from ${T.fields} where field=$1`,[field]);
+    return {physical:pf,value:g.rowCount?g.rows[0].data:[]};
+  }
+  const r=await client.query(`select data from ${T.fields} where field=$1`,[field]);
+  return {physical:field,value:r.rowCount?r.rows[0].data:undefined};
 }
-
-async function backup() {
-  return transaction(async client => {
+async function applyPatch(payload){
+  const mutationId=String(payload.mutationId||crypto.randomUUID());
+  const scopes=Array.isArray(payload.scopes)?payload.scopes:[payload.scopes].filter(Boolean);
+  const allowedFields=fieldsForScopes(scopes);
+  const allowed=new Set(allowedFields||Object.values(SCOPE_FIELDS).flat());
+  SHARED_FIELDS.forEach(f=>allowed.add(f));
+  const operations=(Array.isArray(payload.operations)?payload.operations:[]).filter(op=>allowed.has(op?.field));
+  const actorId=String(payload.actorId||"");
+  return transaction(async client=>{
     await client.query("select pg_advisory_xact_lock($1)",[74291031]);
-    const m=await meta(client), data=await getState(null,true,client);
-    const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);
-    await client.query(`delete from ${T.backups} where id in (select id from ${T.backups} order by created_at desc offset 30)`);
-    return r.rows[0];
+    const dup=await client.query(`select revision from ${T.mutations} where mutation_id=$1`,[mutationId]);
+    if(dup.rowCount){ const m=await meta(client); return {ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client),...m}; }
+    const currentMeta=await meta(client), byField=new Map(), changedLogical=new Set(), conflicts=[];
+    for(const op of operations){
+      const field=String(op.field||"");
+      if(!byField.has(field)){
+        const loaded=await readLogicalField(field,actorId,client);
+        byField.set(field,{...loaded,logical:field,value:clone(loaded.value)});
+      }
+      const holder=byField.get(field);
+      if(op.type==="replace"){
+        const currentChecksum=syncChecksum(holder.value);
+        if(op.baseChecksum&&currentChecksum!==String(op.baseChecksum)) { conflicts.push({field,reason:"changed_after_base"}); continue; }
+        if(canon(holder.value)!==canon(op.value)){ holder.value=clone(op.value); changedLogical.add(field); }
+        continue;
+      }
+      if(!Array.isArray(holder.value)) holder.value=[];
+      const id=String(op.id||"");
+      const index=holder.value.findIndex((item,i)=>stableId(item,i)===id || String(item?.id||"")===id);
+      const current=index>=0?holder.value[index]:undefined;
+      if(op.type==="delete"){
+        if(index<0) continue;
+        if(op.baseChecksum&&syncChecksum(current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+        holder.value.splice(index,1); changedLogical.add(field); continue;
+      }
+      if(op.type==="upsert"){
+        if(op.baseExists){
+          if(index<0){ conflicts.push({field,id,reason:"deleted_after_base"}); continue; }
+          if(op.baseChecksum&&syncChecksum(current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+        } else if(index>=0){
+          if(canon(current)===canon(op.value)) continue;
+          conflicts.push({field,id,reason:"created_after_base"}); continue;
+        }
+        let next=clone(op.value);
+        if(field==="users") next=preserveUserSecrets(current,next);
+        if(index>=0) holder.value[index]=next; else holder.value.push(next);
+        changedLogical.add(field);
+      }
+    }
+    if(conflicts.length) return {ok:false,committed:false,error:"record_conflict",conflicts,mutationId,operationCount:operations.length,protocolVersion:PROTOCOL_VERSION,...currentMeta};
+    if(!changedLogical.size){ return {ok:true,committed:true,noChanges:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client),...currentMeta}; }
+    const revision=currentMeta.revision+1, changedPhysical=[];
+    for(const field of changedLogical){
+      const holder=byField.get(field); changedPhysical.push(holder.physical);
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[holder.physical,JSON.stringify(holder.value),revision]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,holder.physical]);
+    }
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[mutationId,revision,String(payload.clientId||""),actorId,String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify([...changedLogical])]);
+    const finalMeta=await meta(client);
+    const privateOnly=[...changedLogical].length>0 && [...changedLogical].every(f=>CRM_PRIVATE_FIELDS.has(f));
+    const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",...finalMeta};
+    await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
+    return {ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:[...changedLogical],data:await getStateForActor(allowedFields,actorId,false,client),...finalMeta};
   });
 }
-
-module.exports = { PROTOCOL_VERSION, SCOPE_FIELDS, fieldsForScopes, seedIfEmpty, meta, getState, changedFieldsSince, merge, bootstrap, backup };
+async function merge(payload){
+  // Compatibilidade com clientes antigos: converte estado/base em operações simples.
+  const fields=fieldsForScopes(payload.scopes)||[...new Set([...Object.keys(payload.baseData||{}),...Object.keys(payload.data||{})])];
+  const operations=[];
+  for(const field of fields){
+    if(!(field in (payload.data||{}))) continue;
+    const base=payload.baseData?.[field], local=payload.data?.[field];
+    if(Array.isArray(base)||Array.isArray(local)){
+      const b=Array.isArray(base)?base:[], l=Array.isArray(local)?local:[];
+      const bm=new Map(b.map((x,i)=>[stableId(x,i),x])), lm=new Map(l.map((x,i)=>[stableId(x,i),x]));
+      for(const [id,v] of lm){const bv=bm.get(id); if(bv!==undefined&&canon(bv)===canon(v))continue; operations.push({field,type:"upsert",id,value:v,baseExists:bv!==undefined,baseChecksum:bv!==undefined?syncChecksum(bv):""});}
+      for(const [id,v] of bm) if(!lm.has(id)) operations.push({field,type:"delete",id,baseExists:true,baseChecksum:syncChecksum(v)});
+    } else if(canon(base)!==canon(local)) operations.push({field,type:"replace",value:local,baseChecksum:syncChecksum(base)});
+  }
+  return applyPatch({...payload,operations});
+}
+async function bootstrap(data,actor={}){
+  const m=await meta();
+  if(m.revision>0)return {ok:true,alreadyInitialized:true,data:await getStateForActor(null,actor.actorId||""),...m};
+  return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,scopes:["all"],baseData:{},data:data||{}});
+}
+async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,fieldsForScopes,seedIfEmpty,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};

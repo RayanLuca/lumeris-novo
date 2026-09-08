@@ -32,7 +32,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 20;
+const SYNC_PROTOCOL_VERSION = 21;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -174,7 +174,8 @@ const SECTOR_ALLOWED_VIEWS = {
 };
 
 const SAVE_SCOPE_FIELDS = {
- crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
+ crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "interactions", "tasks"],
+ vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
@@ -1196,7 +1197,7 @@ async function boot() {
    startSalesRankingTvClock();
    return;
   }
-  if (ensureSalesTargetCompatibilityEntries()) persist("crm", { resolveConflict: false });
+  if (ensureSalesTargetCompatibilityEntries()) persist("vendas", { resolveConflict: false });
   renderAll();
   renderUsers();
   const hasAuthenticatedSession = Boolean(sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) && getSession());
@@ -1621,13 +1622,13 @@ function bindEvents() {
   els.saleCustomDaysWrap.classList.toggle("hidden", els.saleInterval.value !== "custom");
  });
 
- els.saleForm.addEventListener("submit", (event) => {
+ els.saleForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.submitter.value === "cancel") {
    els.saleDialog.close();
    return;
   }
-  saveSale();
+  await saveSale();
  });
 
  els.saleInstallmentsForm.addEventListener("submit", (event) => {
@@ -3133,7 +3134,8 @@ function normalizePersistScopes(scopes) {
 
 function inferPersistScopes() {
  const view = document.body.dataset.view || "";
- if (["crm", "vendas"].includes(view)) return ["crm"];
+ if (view === "crm") return ["crm"];
+ if (view === "vendas") return ["vendas"];
  if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
@@ -3892,7 +3894,8 @@ async function pushAtomicPatch(scopes, localState) {
 
 function syncScopeLabel(scopes) {
  const labels = {
-  crm: "CRM/Vendas",
+  crm: "CRM privado",
+  vendas: "Vendas",
   financeiro: "Financeiro",
   protocolo: "Protocolo",
   estoque: "Estoque",
@@ -7367,7 +7370,7 @@ async function saveSalesRankMonthlyGoal() {
  ensureSalesTargetCompatibilityEntries();
  els.saveSalesRankGoalBtn.disabled = true;
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   renderManualSalesRanking();
   toast(`Meta de ${monthLabel(period)} gravada na nuvem.`);
  } catch (error) {
@@ -7500,7 +7503,7 @@ async function saveManualSalesRankEntry(event) {
  }
  let confirmed = false;
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   confirmed = true;
   resetManualSalesRankForm(period);
   els.salesRankFilterPeriod.value = period;
@@ -7665,7 +7668,7 @@ async function handleSalesRankListAction(event) {
  }
  button.disabled = true;
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   renderManualSalesRanking();
   toast(`Meta individual de ${seller} gravada na nuvem.`);
  } catch (error) {
@@ -7707,7 +7710,7 @@ async function handleManualSalesRankAction(event) {
  if (els.salesRankEntryId.value === entry.id) resetManualSalesRankForm(entry.period);
  renderManualSalesRanking();
  try {
-  await persistAndConfirm("crm");
+  await persistAndConfirm("vendas");
   toast(automaticEntry ? "Lançamento automático retirado do ranking e preservado para auditoria." : "Lançamento excluído e remoção gravada na nuvem.");
  } catch (error) {
   console.error("Exclusão do ranking não confirmada", error);
@@ -7929,7 +7932,7 @@ function saveSaleInstallmentChanges() {
  sale.entryAmount = entryRows[0]?.amount || 0;
  sale.balanceInstallments = balanceRows.length;
  sale.updatedAt = new Date().toISOString();
- persist(["crm", "financeiro"]);
+ persist(["vendas", "financeiro"]);
  renderAll();
  els.saleInstallmentsDialog.close();
  toast("Parcelas atualizadas no A Receber.");
@@ -7965,7 +7968,7 @@ function openSaleDialog() {
  els.saleDialog.showModal();
 }
 
-function saveSale() {
+async function saveSale() {
  if (!canAccessView("vendas") && !canAccessView("crm")) {
   toast("Acesso restrito para o seu perfil.");
   return;
@@ -8034,11 +8037,17 @@ function saveSale() {
   });
  });
 
- persist(["crm", "financeiro"]);
  renderAll();
- els.saleDialog.close();
- setView("vendas");
- toast("Venda parcelada cadastrada e parcelas geradas.");
+ try {
+  await persistAndConfirm(["vendas", "financeiro"]);
+  els.saleDialog.close();
+  setView("vendas");
+  toast("Venda cadastrada, parcelas geradas e gravação confirmada para todos os usuários.");
+ } catch (error) {
+  console.error("Venda não confirmada no servidor", error);
+  setSyncStatus("Venda ainda não confirmada no servidor", "error");
+  toast("A venda ficou preservada neste computador, mas ainda não foi confirmada no servidor.");
+ }
 }
 
 function renderInstallmentPreview() {
@@ -14204,7 +14213,7 @@ function renderSellerList() {
    const seller = state.sellers.find((entry) => entry.id === button.dataset.id);
    if (!seller) return;
    seller.active = !seller.active;
-   persist("crm");
+   persist("vendas");
    renderSellerList();
    renderAll();
   });
@@ -14219,7 +14228,7 @@ function addSeller() {
  }
  state.sellers.push({ id: crypto.randomUUID(), name, active: true });
  els.sellerName.value = "";
- persist("crm");
+ persist("vendas");
  renderSellerList();
  renderAll();
  toast("Vendedor adicionado.");
@@ -14693,7 +14702,7 @@ async function changeOpportunityStage(opportunity, newStage) {
  if (newStage === "ganho" && !opportunity.wonAt) opportunity.wonAt = now;
  if (newStage === "perdido" && !opportunity.lostAt) opportunity.lostAt = now;
  syncOpportunitySalesRank(opportunity, { createIfMissing: newStage === "ganho" && !wasWon, now });
- await persistAndConfirm("crm");
+ await persistAndConfirm(["crm", "vendas"]);
  renderAll();
 }
 
@@ -15291,7 +15300,7 @@ function completeOpportunityWonFlow(opportunity, settings = {}) {
  opportunity.postWinCompletedAt = opportunity.postWinCompletedAt || now;
  opportunity.postWinUpdatedAt = now;
  opportunity.updatedAt = now;
- persist(["crm", "financeiro", "projetos", "protocolo"]);
+ persist(["crm", "vendas", "financeiro", "projetos", "protocolo"]);
  pendingWonOpportunity = null;
  els.opportunityWonDialog.close();
  renderAll();
@@ -16516,7 +16525,7 @@ async function savePerson() {
  }
 }
 
-function handlePersonAction(action, id) {
+async function handlePersonAction(action, id) {
  const person = state.people.find((item) => item.id === id);
  if (!person) return;
 
@@ -16546,9 +16555,15 @@ function handlePersonAction(action, id) {
  }
 
  state.people = state.people.filter((item) => item.id !== id);
- persist("financeiro");
  renderAll();
- toast("Cadastro excluído.");
+ try {
+  await persistAndConfirm("financeiro");
+  toast("Cadastro excluído definitivamente e remoção confirmada para todos os usuários.");
+ } catch (error) {
+  console.error("Exclusão do cadastro não confirmada", error);
+  setSyncStatus("Exclusão ainda não confirmada no servidor", "error");
+  toast("A exclusão não foi confirmada no servidor. Aguarde a reconexão antes de atualizar a página.");
+ }
 }
 
 function openTransactionDialog(item = null) {
