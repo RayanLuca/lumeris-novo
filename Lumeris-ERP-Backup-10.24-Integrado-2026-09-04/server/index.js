@@ -3,7 +3,7 @@ const fs=require("fs"), path=require("path"), http=require("http"), express=requ
 const {Server}=require("socket.io");
 function loadEnv(){const p=path.resolve(process.cwd(),".env"); if(!fs.existsSync(p))return; for(const line of fs.readFileSync(p,"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/); if(!m||process.env[m[1]]!==undefined)continue; let v=m[2]; if((v.startsWith('"')&&v.endsWith('"'))||(v.startsWith("'")&&v.endsWith("'")))v=v.slice(1,-1); process.env[m[1]]=v;}}
 loadEnv();
-const {db,migrate,createListener}=require("./core/database");
+const {db,migrate,createListener,DB_SCHEMA}=require("./core/database");
 const store=require("./core/state-store");
 const auth=require("./core/auth");
 const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
@@ -15,8 +15,8 @@ io.use(async(socket,next)=>{try{const u=await auth.validate(socket.handshake.aut
 io.on("connection",async socket=>{const m=await store.meta().catch(()=>({revision:0,version:"0:",updatedAt:""})); socket.emit("realtime:ready",m); socket.emit("state:heartbeat",m);});
 setInterval(async()=>{try{io.emit("state:heartbeat",await store.meta());}catch{}},30000).unref();
 
-app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",realtime:"postgres-listen-notify",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
-app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
+app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"postgres-listen-notify",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
+app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.post("/api/auth/login",auth.login);
 app.use("/api",auth.middleware);
 
@@ -34,7 +34,8 @@ for(const name of ["health","inter","receita","santander"]){try{mount(`/api/bank
 app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});
 
 const dist=path.resolve(process.cwd(),"dist"); app.use(express.static(dist,{index:false,maxAge:"1h"})); app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")||req.path==="/health")return next(); const index=path.join(dist,"index.html"); if(fs.existsSync(index))return res.sendFile(index); next();});
-app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({ok:false,error:"server_error",message:process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err)});});
+app.use((err,req,res,_next)=>{const requestId=cryptoRandomId(); console.error(`[${requestId}] ${req.method} ${req.originalUrl}`, {message:err?.message,code:err?.code,detail:err?.detail,constraint:err?.constraint,stack:err?.stack}); res.status(500).json({ok:false,error:"server_error",requestId,message:process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err)});});
+function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{return String(Date.now());}}
 
 async function start(){await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); await createListener("lumeris_state_changed",payload=>io.emit("state:changed",payload)); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + realtime.`));}
 start().catch(e=>{console.error("Falha ao iniciar:",e.message);process.exit(1);});

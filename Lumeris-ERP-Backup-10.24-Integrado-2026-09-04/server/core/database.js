@@ -1,6 +1,15 @@
 "use strict";
 const { Pool, Client } = require("pg");
 
+const DB_SCHEMA = "lumeris_realtime_v2";
+const T = Object.freeze({
+  meta: `${DB_SCHEMA}.app_meta`,
+  fields: `${DB_SCHEMA}.app_state_fields`,
+  mutations: `${DB_SCHEMA}.app_mutations`,
+  changes: `${DB_SCHEMA}.app_field_changes`,
+  backups: `${DB_SCHEMA}.app_backups`,
+});
+
 function connectionString() {
   const value = String(process.env.DATABASE_URL || process.env.POSTGRES_URL || "").trim();
   if (!/^postgres(ql)?:\/\//i.test(value)) {
@@ -24,50 +33,118 @@ function db() {
   return pool;
 }
 
-async function migrate() {
-  await db().query(`
-    create table if not exists app_meta (
-      id integer primary key,
-      revision bigint not null default 0,
-      updated_at timestamptz not null default now()
-    );
-    insert into app_meta(id, revision) values(1,0) on conflict(id) do nothing;
-
-    create table if not exists app_state_fields (
-      field text primary key,
-      data jsonb not null default 'null'::jsonb,
-      revision bigint not null default 0,
-      updated_at timestamptz not null default now()
-    );
-
-    create table if not exists app_mutations (
-      mutation_id text primary key,
-      revision bigint not null,
-      client_id text,
-      actor_id text,
-      actor_name text,
-      actor_username text,
-      scopes jsonb not null default '[]'::jsonb,
-      changed_fields jsonb not null default '[]'::jsonb,
-      created_at timestamptz not null default now()
-    );
-    create index if not exists app_mutations_created_at_idx on app_mutations(created_at desc);
-
-    create table if not exists app_field_changes (
-      revision bigint not null,
-      field text not null,
-      created_at timestamptz not null default now(),
-      primary key(revision, field)
-    );
-    create index if not exists app_field_changes_revision_idx on app_field_changes(revision);
-
-    create table if not exists app_backups (
-      id bigserial primary key,
-      revision bigint not null,
-      data jsonb not null,
-      created_at timestamptz not null default now()
-    );
+async function hasPublicLegacyState(client) {
+  const r = await client.query(`
+    select
+      to_regclass('public.app_state_fields') is not null as has_fields,
+      to_regclass('public.app_meta') is not null as has_meta
   `);
+  return r.rows[0] || { has_fields:false, has_meta:false };
+}
+
+async function migrateLegacyStateIntoV2(client) {
+  const count = await client.query(`select count(*)::int as n from ${T.fields}`);
+  if (Number(count.rows[0]?.n || 0) > 0) return false;
+
+  const legacy = await hasPublicLegacyState(client);
+  if (!legacy.has_fields) return false;
+
+  const columns = await client.query(`
+    select column_name from information_schema.columns
+    where table_schema='public' and table_name='app_state_fields'
+  `);
+  const names = new Set(columns.rows.map(r => r.column_name));
+  if (!names.has('field') || !names.has('data')) return false;
+
+  const revisionExpr = names.has('revision') ? 'coalesce(revision,0)' : '0';
+  const updatedExpr = names.has('updated_at') ? 'coalesce(updated_at,now())' : 'now()';
+  await client.query(`
+    insert into ${T.fields}(field,data,revision,updated_at)
+    select field,data,${revisionExpr},${updatedExpr}
+    from public.app_state_fields
+    on conflict(field) do update set
+      data=excluded.data,
+      revision=excluded.revision,
+      updated_at=excluded.updated_at
+  `);
+
+  let legacyRevision = 0;
+  if (legacy.has_meta) {
+    const metaCols = await client.query(`
+      select column_name from information_schema.columns
+      where table_schema='public' and table_name='app_meta'
+    `);
+    if (metaCols.rows.some(r => r.column_name === 'revision')) {
+      const mr = await client.query(`select coalesce(max(revision),0)::bigint as revision from public.app_meta`);
+      legacyRevision = Number(mr.rows[0]?.revision || 0);
+    }
+  }
+  const fr = await client.query(`select coalesce(max(revision),0)::bigint as revision from ${T.fields}`);
+  const revision = Math.max(legacyRevision, Number(fr.rows[0]?.revision || 0), 1);
+  await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+  await client.query(`
+    insert into ${T.changes}(revision,field)
+    select $1,field from ${T.fields}
+    on conflict do nothing
+  `, [revision]);
+  console.log(`Migracao automatica: dados do schema public copiados para ${DB_SCHEMA} na revisao ${revision}.`);
+  return true;
+}
+
+async function migrate() {
+  const client = await db().connect();
+  try {
+    await client.query("begin");
+    await client.query(`create schema if not exists ${DB_SCHEMA}`);
+    await client.query(`
+      create table if not exists ${T.meta} (
+        id integer primary key,
+        revision bigint not null default 0,
+        updated_at timestamptz not null default now()
+      );
+      insert into ${T.meta}(id, revision) values(1,0) on conflict(id) do nothing;
+
+      create table if not exists ${T.fields} (
+        field text primary key,
+        data jsonb not null default 'null'::jsonb,
+        revision bigint not null default 0,
+        updated_at timestamptz not null default now()
+      );
+
+      create table if not exists ${T.mutations} (
+        mutation_id text primary key,
+        revision bigint not null,
+        client_id text,
+        actor_id text,
+        actor_name text,
+        actor_username text,
+        scopes jsonb not null default '[]'::jsonb,
+        changed_fields jsonb not null default '[]'::jsonb,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists app_mutations_created_at_idx_v2 on ${T.mutations}(created_at desc);
+
+      create table if not exists ${T.changes} (
+        revision bigint not null,
+        field text not null,
+        created_at timestamptz not null default now(),
+        primary key(revision, field)
+      );
+      create index if not exists app_field_changes_revision_idx_v2 on ${T.changes}(revision);
+
+      create table if not exists ${T.backups} (
+        id bigserial primary key,
+        revision bigint not null,
+        data jsonb not null,
+        created_at timestamptz not null default now()
+      );
+    `);
+    await migrateLegacyStateIntoV2(client);
+    await client.query("commit");
+  } catch (error) {
+    try { await client.query("rollback"); } catch (_) {}
+    throw error;
+  } finally { client.release(); }
 }
 
 async function transaction(fn) {
@@ -98,4 +175,4 @@ async function createListener(channel, onPayload) {
   return client;
 }
 
-module.exports = { db, migrate, transaction, createListener, connectionString };
+module.exports = { db, migrate, transaction, createListener, connectionString, DB_SCHEMA, T };

@@ -2,7 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { db, migrate, transaction } = require("./database");
+const { db, migrate, transaction, T } = require("./database");
 
 const PROTOCOL_VERSION = 20;
 const SCOPE_FIELDS = {
@@ -75,7 +75,7 @@ function mergeArray(currentArr, baseArr, localArr, field) {
 
 async function seedIfEmpty() {
   await migrate();
-  const count = await db().query("select count(*)::int as n from app_state_fields");
+  const count = await db().query(`select count(*)::int as n from ${T.fields}`);
   if (Number(count.rows[0]?.n || 0) > 0) return false;
   const seedFile = path.resolve(__dirname, "../data/seed-state.json");
   if (!fs.existsSync(seedFile)) return false;
@@ -83,34 +83,34 @@ async function seedIfEmpty() {
   if (!data || typeof data !== "object" || !Object.keys(data).length) return false;
   await transaction(async (client) => {
     await client.query("select pg_advisory_xact_lock($1)", [74291031]);
-    const again = await client.query("select count(*)::int as n from app_state_fields");
+    const again = await client.query(`select count(*)::int as n from ${T.fields}`);
     if (Number(again.rows[0]?.n || 0) > 0) return;
     for (const [field, value] of Object.entries(data)) {
-      await client.query("insert into app_state_fields(field,data,revision,updated_at) values($1,$2::jsonb,1,now())", [field, JSON.stringify(value)]);
-      await client.query("insert into app_field_changes(revision,field) values(1,$1) on conflict do nothing", [field]);
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,1,now())`, [field, JSON.stringify(value)]);
+      await client.query(`insert into ${T.changes}(revision,field) values(1,$1) on conflict do nothing`, [field]);
     }
-    await client.query("update app_meta set revision=1,updated_at=now() where id=1");
+    await client.query(`update ${T.meta} set revision=1,updated_at=now() where id=1`);
   });
   return true;
 }
 
 async function meta(client = db()) {
-  const r = await client.query("select revision,updated_at from app_meta where id=1");
+  const r = await client.query(`select revision,updated_at from ${T.meta} where id=1`);
   const revision = Number(r.rows[0]?.revision || 0);
   const updatedAt = r.rows[0]?.updated_at ? new Date(r.rows[0].updated_at).toISOString() : "";
   return { revision, updatedAt, version: `${revision}:${updatedAt}` };
 }
 async function getState(fields = null, includeSecrets = false, client = db()) {
   let r;
-  if (Array.isArray(fields) && fields.length) r = await client.query("select field,data from app_state_fields where field = any($1::text[])", [fields]);
-  else r = await client.query("select field,data from app_state_fields");
+  if (Array.isArray(fields) && fields.length) r = await client.query(`select field,data from ${T.fields} where field = any($1::text[])`, [fields]);
+  else r = await client.query(`select field,data from ${T.fields}`);
   const out = {};
   for (const row of r.rows) out[row.field] = row.data;
   if (!includeSecrets && Array.isArray(out.users)) out.users = out.users.map(({salt,passwordHash,...u})=>u);
   return out;
 }
 async function changedFieldsSince(revision) {
-  const r = await db().query("select distinct field from app_field_changes where revision > $1 order by field", [Number(revision || 0)]);
+  const r = await db().query(`select distinct field from ${T.changes} where revision > $1 order by field`, [Number(revision || 0)]);
   return r.rows.map((x)=>x.field);
 }
 
@@ -120,7 +120,7 @@ async function merge(payload) {
   const requestedFields = fieldsForScopes(scopes);
   return transaction(async (client) => {
     await client.query("select pg_advisory_xact_lock($1)", [74291031]);
-    const dup = await client.query("select revision from app_mutations where mutation_id=$1", [mutationId]);
+    const dup = await client.query(`select revision from ${T.mutations} where mutation_id=$1`, [mutationId]);
     if (dup.rowCount) {
       const m = await meta(client); const data = await getState(requestedFields, false, client);
       return { ok:true, committed:true, duplicate:true, mutationId, operationCount:0, syncedScopes:scopes, data, ...m };
@@ -149,15 +149,15 @@ async function merge(payload) {
     }
     const revision = currentMeta.revision + 1;
     for (const item of changed) {
-      await client.query(`insert into app_state_fields(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())
         on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [item.field, JSON.stringify(item.value), revision]);
-      await client.query("insert into app_field_changes(revision,field) values($1,$2) on conflict do nothing", [revision,item.field]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision,item.field]);
     }
-    await client.query("update app_meta set revision=$1,updated_at=now() where id=1", [revision]);
-    await client.query(`insert into app_mutations(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields)
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields)
       values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [mutationId,revision,String(payload.clientId||""),String(payload.actorId||""),String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify(changed.map(x=>x.field))]);
-    await client.query("delete from app_field_changes where revision < $1", [Math.max(0, revision - 10000)]);
-    await client.query("delete from app_mutations where created_at < now() - interval '45 days'");
+    await client.query(`delete from ${T.changes} where revision < $1`, [Math.max(0, revision - 10000)]);
+    await client.query(`delete from ${T.mutations} where created_at < now() - interval '45 days'`);
     const finalMeta = await meta(client);
     const data = await getState(fields, false, client);
     const event = { type:"state:changed", mutationId, scopes, changedFields:changed.map(x=>x.field), actorId:String(payload.actorId||""), actorName:String(payload.actorName||""), actorUsername:String(payload.actorUsername||""), view:String(payload.view||""), operationCount:changed.length, ...finalMeta };
@@ -176,8 +176,8 @@ async function backup() {
   return transaction(async client => {
     await client.query("select pg_advisory_xact_lock($1)",[74291031]);
     const m=await meta(client), data=await getState(null,true,client);
-    const r=await client.query("insert into app_backups(revision,data) values($1,$2::jsonb) returning id,revision,created_at",[m.revision,JSON.stringify(data)]);
-    await client.query("delete from app_backups where id in (select id from app_backups order by created_at desc offset 30)");
+    const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);
+    await client.query(`delete from ${T.backups} where id in (select id from ${T.backups} order by created_at desc offset 30)`);
     return r.rows[0];
   });
 }
