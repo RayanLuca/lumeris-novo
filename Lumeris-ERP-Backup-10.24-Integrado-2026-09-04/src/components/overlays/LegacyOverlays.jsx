@@ -365,10 +365,6 @@ export default function LegacyOverlays() {
               {"×"}
             </button>
           </div>
-          <div className={"crm-opportunity-mode-tabs"} id={"crmOpportunityModeTabs"}>
-            <button className={"secondary-btn active"} id={"crmOpportunityDataTab"} type={"button"}>Dados da oportunidade</button>
-            <button className={"primary-btn"} id={"crmOpportunityProposalTab"} type={"button"}>Gerar proposta / PDF</button>
-          </div>
           <input type={"hidden"} id={"opportunityId"} />
           <div className={"form-grid"}>
             <label>
@@ -497,7 +493,7 @@ export default function LegacyOverlays() {
             </small>
             <div className={"attachment-list"} id={"opportunityAttachmentRows"}></div>
           </section>
-          <section className={"panel embedded-panel"} id={"opportunityProposalPanel"}>
+          <section className={"panel embedded-panel"}>
             <div className={"panel-head"}>
               <div>
                 <h2>
@@ -1231,8 +1227,8 @@ export default function LegacyOverlays() {
           </menu>
         </form>
       </dialog>
-      <dialog id={"opportunityDialogLegacy"}>
-        <form method={"dialog"} className={"modal"} id={"opportunityFormLegacy"}>
+      <dialog id={"opportunityDialogLegacyUnused"}>
+        <form method={"dialog"} className={"modal"} id={"opportunityFormLegacyUnused"}>
           <button type={"submit"} className={"hidden"} tabIndex={"-1"} aria-hidden={"true"}></button>
           <div className={"modal-head"}>
             <h2 id={"opportunityFormTitle"}>
@@ -1242,11 +1238,11 @@ export default function LegacyOverlays() {
               {"×"}
             </button>
           </div>
-          <input type={"hidden"} id={"opportunityIdLegacy"} />
+          <input type={"hidden"} id={"opportunityId"} />
           <div className={"form-grid"}>
             <label className={"full"}>
               {"Título "}
-              <input id={"opportunityTitleLegacy"} required maxLength={"120"} />
+              <input id={"opportunityTitle"} required maxLength={"120"} />
             </label>
             <label className={"full"}>
               {"Cliente/Lead "}
@@ -1255,7 +1251,7 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Valor estimado "}
-              <input id={"opportunityValueLegacy"} type={"number"} min={"0"} step={"0.01"} required />
+              <input id={"opportunityValue"} type={"number"} min={"0"} step={"0.01"} required />
             </label>
             <label>
               {"Probabilidade (%) "}
@@ -1271,7 +1267,7 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Estágio "}
-              <select id={"opportunityStageLegacy"}>
+              <select id={"opportunityStage"}>
                 <option value={"prospeccao"}>
                   {"Prospecção"}
                 </option>

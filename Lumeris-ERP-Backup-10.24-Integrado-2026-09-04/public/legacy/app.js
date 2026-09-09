@@ -1487,8 +1487,6 @@ function bindEvents() {
  els.opportunityAttachmentDropzone.addEventListener("drop", handleOpportunityAttachmentDrop);
  els.opportunityAttachmentDropzone.addEventListener("paste", handleOpportunityAttachmentPaste);
  els.generateOpportunityProposalBtn.addEventListener("click", generateOpportunityProposalPdf);
- document.querySelector("#crmOpportunityDataTab")?.addEventListener("click", () => setOpportunityDialogMode("dados"));
- document.querySelector("#crmOpportunityProposalTab")?.addEventListener("click", () => setOpportunityDialogMode("proposta"));
  els.applyCurrentProposalSettingsBtn?.addEventListener("click", applyCurrentProposalSettingsToForm);
  els.applyProposalConsumptionAverageBtn?.addEventListener("click", applyProposalConsumptionAverageToMonths);
  els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
@@ -6367,7 +6365,6 @@ function openOpportunityDialog(item = null) {
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  renderOpportunityHistory(item.id || "");
  els.opportunityDialog.showModal();
- return true;
 }
 
 function saveOpportunity() {
@@ -14472,39 +14469,8 @@ function releaseOpportunityEnterpriseLock(id) {
  window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
 }
 
-function setOpportunityDialogMode(mode = "dados") {
- const form = els.opportunityForm;
- if (!form) return;
- const proposalMode = mode === "proposta";
- form.classList.toggle("crm-proposal-only", proposalMode);
- const dataTab = document.querySelector("#crmOpportunityDataTab");
- const proposalTab = document.querySelector("#crmOpportunityProposalTab");
- dataTab?.classList.toggle("active", !proposalMode);
- proposalTab?.classList.toggle("active", proposalMode);
- if (proposalMode) {
-  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(els.opportunityId?.value || ""));
-  if (els.opportunityTitle) els.opportunityTitle.textContent = `Gerar proposta${opportunity ? ` - ${personName(opportunity.personId)}` : ""}`;
-  const panel = document.querySelector("#opportunityProposalPanel");
-  if (panel) {
-   try { panel.scrollIntoView({ block: "start" }); } catch (_) {}
-   const scroller = form.closest("dialog");
-   if (scroller) scroller.scrollTop = 0;
-  }
- } else {
-  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(els.opportunityId?.value || ""));
-  if (els.opportunityTitle) els.opportunityTitle.textContent = opportunity?.id ? "Editar oportunidade" : "Nova oportunidade";
-  const scroller = form.closest("dialog");
-  if (scroller) scroller.scrollTop = 0;
- }
-}
-
-async function openOpportunityDialog(item = null, options = {}) {
+function openOpportunityDialog(item = null) {
  const opportunity = item || {};
- const skipEnterpriseLock = Boolean(options?.skipEnterpriseLock);
- if (opportunity.id && !skipEnterpriseLock) {
-  const lock = await acquireOpportunityEnterpriseLock(opportunity);
-  if (!lock.ok) return false;
- }
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
   return;
@@ -14553,10 +14519,7 @@ async function openOpportunityDialog(item = null, options = {}) {
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  if (els.opportunityDeleteBtn) els.opportunityDeleteBtn.hidden = !opportunity.id;
  renderOpportunityHistory(opportunity.id || "");
- setOpportunityDialogMode(options?.initialMode === "proposta" ? "proposta" : "dados");
  els.opportunityDialog.showModal();
- if (options?.initialMode === "proposta") window.requestAnimationFrame(() => setOpportunityDialogMode("proposta"));
- return true;
 }
 
 async function saveOpportunity(submitButton = null) {
@@ -14765,29 +14728,25 @@ function renderPipelineBoard() {
  document.querySelectorAll("[data-opportunity-edit]").forEach((el) => {
   el.addEventListener("click", () => {
    const opportunity = state.opportunities.find((item) => item.id === el.dataset.opportunityEdit);
-   if (!opportunity) return;
-   // No Backlog, qualquer oportunidade abre diretamente o mesmo painel
-   // "Gerar proposta / PDF" usado dentro de Nova oportunidade.
-   openOpportunityProposalFromBacklog(opportunity.id);
+   if (opportunity) openOpportunityFromBacklogLikeLegacy(opportunity);
   });
  });
  document.querySelectorAll("[data-opportunity-card]").forEach((card) => {
-  const openCard = (event) => {
+  const openSelectedOpportunity = (event) => {
    if (event?.target?.closest?.("button, select, input, textarea, a, label")) return;
    const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(card.dataset.opportunityCard || ""));
-   if (!opportunity) return;
-   // O card do Backlog sempre abre o gerador de proposta da oportunidade selecionada,
-   // independentemente da etapa atual do funil.
-   openOpportunityProposalFromBacklog(opportunity.id);
+   if (opportunity) openOpportunityFromBacklogLikeLegacy(opportunity);
   };
-  card.addEventListener("click", openCard);
-  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(event); } });
+  card.addEventListener("click", openSelectedOpportunity);
+  card.addEventListener("keydown", (event) => {
+   if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openSelectedOpportunity(event);
+   }
+  });
  });
  document.querySelectorAll("[data-opportunity-stage-select]").forEach((select) => {
   select.addEventListener("change", () => handleStageSelect(select.dataset.opportunityStageSelect, select.value));
- });
- document.querySelectorAll("[data-opportunity-proposal]").forEach((button) => {
-  button.addEventListener("click", () => openOpportunityProposalFromBacklog(button.dataset.opportunityProposal));
  });
  document.querySelectorAll("[data-opportunity-won-flow]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -14805,15 +14764,18 @@ function renderPipelineBoard() {
  setCrmView(currentCrmView);
 }
 
-async function openOpportunityProposalFromBacklog(opportunityId) {
- const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(opportunityId || ""));
- if (!opportunity) {
-  toast("Oportunidade não encontrada. Atualize o CRM e tente novamente.");
-  return;
- }
- const opened = await openOpportunityDialog(opportunity, { skipEnterpriseLock: true, initialMode: "proposta" });
- if (opened === false) return;
- window.requestAnimationFrame(() => setOpportunityDialogMode("proposta"));
+function openOpportunityFromBacklogLikeLegacy(opportunity) {
+ if (!opportunity) return;
+ // Reabre exatamente o mesmo modal usado por "Nova oportunidade",
+ // porém preenchido com a oportunidade selecionada no Backlog.
+ openOpportunityDialog(opportunity);
+ window.requestAnimationFrame(() => {
+  const panel = document.querySelector("#opportunityProposalPanel");
+  const dialog = document.querySelector("#opportunityDialog");
+  if (panel && dialog?.open) {
+   try { panel.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (_) {}
+  }
+ });
 }
 
 function crmPipelineRows() {
@@ -14897,7 +14859,7 @@ function pipelineCard(opportunity) {
  const overdue = hasOverdueOpportunityTask(opportunity);
  const wonFlowComplete = Boolean(opportunity.postWinCompletedAt);
  return `
-  <article class="pipeline-card ${stalled ? "stalled" : ""}" data-opportunity-card="${opportunity.id}" tabindex="0" role="button" aria-label="Abrir ${escapeHtml(personName(opportunity.personId))}">
+  <article class="pipeline-card ${stalled ? "stalled" : ""}" data-opportunity-card="${opportunity.id}" tabindex="0" role="button" aria-label="Abrir oportunidade ${escapeHtml(personName(opportunity.personId))}">
    <button class="pipeline-card-title" type="button" data-opportunity-edit="${opportunity.id}">
     <span>${escapeHtml(personName(opportunity.personId))}</span>
     <small>${escapeHtml(dueText)}</small>
@@ -14911,9 +14873,6 @@ function pipelineCard(opportunity) {
     ${projectText ? `<span>${escapeHtml(projectText)}</span>` : ""}
     ${stalled ? `<span class="warn">+${daysStalled} dias</span>` : ""}
     ${overdue ? `<span class="danger">vencida</span>` : ""}
-   </div>
-   <div class="row-actions pipeline-proposal-actions">
-    <button class="secondary-btn compact-btn" type="button" data-opportunity-proposal="${opportunity.id}">Abrir proposta / PDF</button>
    </div>
    ${opportunity.stage === "ganho" ? `<button class="won-flow-action ${wonFlowComplete ? "complete" : ""}" type="button" data-opportunity-won-flow="${opportunity.id}">${wonFlowComplete ? "Pós-venda enviado - revisar" : "Concluir fluxo de pós-venda"}</button>` : ""}
    <select aria-label="Alterar etapa" data-opportunity-stage-select="${opportunity.id}">
