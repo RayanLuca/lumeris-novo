@@ -1487,6 +1487,8 @@ function bindEvents() {
  els.opportunityAttachmentDropzone.addEventListener("drop", handleOpportunityAttachmentDrop);
  els.opportunityAttachmentDropzone.addEventListener("paste", handleOpportunityAttachmentPaste);
  els.generateOpportunityProposalBtn.addEventListener("click", generateOpportunityProposalPdf);
+ document.querySelector("#crmOpportunityDataTab")?.addEventListener("click", () => setOpportunityDialogMode("dados"));
+ document.querySelector("#crmOpportunityProposalTab")?.addEventListener("click", () => setOpportunityDialogMode("proposta"));
  els.applyCurrentProposalSettingsBtn?.addEventListener("click", applyCurrentProposalSettingsToForm);
  els.applyProposalConsumptionAverageBtn?.addEventListener("click", applyProposalConsumptionAverageToMonths);
  els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
@@ -14470,6 +14472,32 @@ function releaseOpportunityEnterpriseLock(id) {
  window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
 }
 
+function setOpportunityDialogMode(mode = "dados") {
+ const form = els.opportunityForm;
+ if (!form) return;
+ const proposalMode = mode === "proposta";
+ form.classList.toggle("crm-proposal-only", proposalMode);
+ const dataTab = document.querySelector("#crmOpportunityDataTab");
+ const proposalTab = document.querySelector("#crmOpportunityProposalTab");
+ dataTab?.classList.toggle("active", !proposalMode);
+ proposalTab?.classList.toggle("active", proposalMode);
+ if (proposalMode) {
+  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(els.opportunityId?.value || ""));
+  if (els.opportunityTitle) els.opportunityTitle.textContent = `Gerar proposta${opportunity ? ` - ${personName(opportunity.personId)}` : ""}`;
+  const panel = document.querySelector("#opportunityProposalPanel");
+  if (panel) {
+   try { panel.scrollIntoView({ block: "start" }); } catch (_) {}
+   const scroller = form.closest("dialog");
+   if (scroller) scroller.scrollTop = 0;
+  }
+ } else {
+  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(els.opportunityId?.value || ""));
+  if (els.opportunityTitle) els.opportunityTitle.textContent = opportunity?.id ? "Editar oportunidade" : "Nova oportunidade";
+  const scroller = form.closest("dialog");
+  if (scroller) scroller.scrollTop = 0;
+ }
+}
+
 async function openOpportunityDialog(item = null, options = {}) {
  const opportunity = item || {};
  const skipEnterpriseLock = Boolean(options?.skipEnterpriseLock);
@@ -14525,7 +14553,9 @@ async function openOpportunityDialog(item = null, options = {}) {
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  if (els.opportunityDeleteBtn) els.opportunityDeleteBtn.hidden = !opportunity.id;
  renderOpportunityHistory(opportunity.id || "");
+ setOpportunityDialogMode(options?.initialMode === "proposta" ? "proposta" : "dados");
  els.opportunityDialog.showModal();
+ if (options?.initialMode === "proposta") window.requestAnimationFrame(() => setOpportunityDialogMode("proposta"));
  return true;
 }
 
@@ -14744,6 +14774,17 @@ function renderPipelineBoard() {
    openOpportunityDialog(opportunity);
   });
  });
+ document.querySelectorAll("[data-opportunity-card]").forEach((card) => {
+  const openCard = (event) => {
+   if (event?.target?.closest?.("button, select, input, textarea, a, label")) return;
+   const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(card.dataset.opportunityCard || ""));
+   if (!opportunity) return;
+   if (opportunity.stage === "proposta" || opportunity.stageId === "proposta") openOpportunityProposalFromBacklog(opportunity.id);
+   else openOpportunityDialog(opportunity);
+  };
+  card.addEventListener("click", openCard);
+  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(event); } });
+ });
  document.querySelectorAll("[data-opportunity-stage-select]").forEach((select) => {
   select.addEventListener("change", () => handleStageSelect(select.dataset.opportunityStageSelect, select.value));
  });
@@ -14772,17 +14813,9 @@ async function openOpportunityProposalFromBacklog(opportunityId) {
   toast("Oportunidade não encontrada. Atualize o CRM e tente novamente.");
   return;
  }
- // Gerar/visualizar proposta não exige trava exclusiva de edição. Isso evita que um lock
- // antigo impeça o acesso ao PDF, especialmente para administradores em outra máquina.
- const opened = await openOpportunityDialog(opportunity, { skipEnterpriseLock: true });
+ const opened = await openOpportunityDialog(opportunity, { skipEnterpriseLock: true, initialMode: "proposta" });
  if (opened === false) return;
- window.requestAnimationFrame(() => {
-  window.requestAnimationFrame(() => {
-   const proposalPanel = els.generateOpportunityProposalBtn?.closest(".embedded-panel") || els.generateOpportunityProposalBtn;
-   if (proposalPanel?.scrollIntoView) proposalPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-   try { els.generateOpportunityProposalBtn?.focus?.({ preventScroll: true }); } catch (_) {}
-  });
- });
+ window.requestAnimationFrame(() => setOpportunityDialogMode("proposta"));
 }
 
 function crmPipelineRows() {
@@ -14866,7 +14899,7 @@ function pipelineCard(opportunity) {
  const overdue = hasOverdueOpportunityTask(opportunity);
  const wonFlowComplete = Boolean(opportunity.postWinCompletedAt);
  return `
-  <article class="pipeline-card ${stalled ? "stalled" : ""}">
+  <article class="pipeline-card ${stalled ? "stalled" : ""}" data-opportunity-card="${opportunity.id}" tabindex="0" role="button" aria-label="Abrir ${escapeHtml(personName(opportunity.personId))}">
    <button class="pipeline-card-title" type="button" data-opportunity-edit="${opportunity.id}">
     <span>${escapeHtml(personName(opportunity.personId))}</span>
     <small>${escapeHtml(dueText)}</small>
