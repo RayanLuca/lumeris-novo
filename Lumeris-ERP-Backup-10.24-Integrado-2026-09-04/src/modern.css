@@ -1,19 +1,42 @@
 @import url('/legacy/styles.css');
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Manrope", "Segoe UI", sans-serif;
   color-scheme: light;
+  --bg: #f5f6f3;
+  --surface: #ffffff;
+  --surface-soft: #eef1ed;
+  --ink: #17211d;
+  --muted: #66736c;
+  --line: #dce2dd;
+  --primary: #e4b600;
+  --primary-strong: #bd9200;
+  --accent: #0d6b61;
+  --shadow: 0 14px 38px rgba(23, 33, 29, .075);
 }
 
 html, body, #root, #legacy-react-root { min-height: 100%; }
-body { margin: 0; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+button, input, select, textarea { font-family: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(13, 107, 97, .24);
+  outline-offset: 2px;
+}
 
-.app-shell { background: var(--bg) !important; }
+.app-shell {
+  grid-template-columns: 272px minmax(0, 1fr);
+  background: var(--bg) !important;
+}
 .app-shell.sidebar-collapsed { grid-template-columns: 84px minmax(0, 1fr); }
 .sidebar {
-  background: #111111 !important;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  min-height: 100vh;
+  overflow-y: auto;
+  background: #17211d !important;
   border-right: 1px solid rgba(255,255,255,.08) !important;
-  box-shadow: 10px 0 30px rgba(17,17,17,.12);
+  box-shadow: 12px 0 30px rgba(23,33,29,.10);
 }
 .sidebar-toggle {
   align-self: flex-end;
@@ -47,23 +70,28 @@ body { margin: 0; background: var(--bg); }
 .sidebar-collapsed .session-box .ghost-btn::after { content: "SAIR"; font-size: 10px; font-weight: 800; }
 .sidebar .nav-item { border-radius: 10px !important; transition: .18s ease; }
 .sidebar .nav-item:hover { transform: translateX(2px); }
-.sidebar .nav-item.active { background: #f2c300 !important; color: #111111 !important; box-shadow: inset 3px 0 0 #111111, 0 8px 20px rgba(0,0,0,.12); }
+.sidebar .nav-item.active { background: var(--primary) !important; color: #17211d !important; box-shadow: inset 3px 0 0 #17211d, 0 8px 20px rgba(0,0,0,.12); }
 
 .topbar {
+  min-height: 76px;
+  padding: 16px 20px;
+  margin: -28px -28px 24px;
   backdrop-filter: blur(16px);
-  background: rgba(255,255,255,.94) !important;
+  background: rgba(255,255,255,.88) !important;
   border-bottom: 1px solid var(--line) !important;
   position: sticky;
   top: 0;
   z-index: 20;
 }
+.topbar h1 { font-size: clamp(24px, 2.2vw, 32px); letter-spacing: -.02em; }
+.topbar-actions { justify-content: flex-end; }
 .panel, .kpi, .management-inner-panel, .crm-summary-card, .kanban-column, .table-card {
   border-radius: 16px !important;
   border: 1px solid var(--line) !important;
-  box-shadow: 0 8px 24px rgba(17,17,17,.055) !important;
+  box-shadow: var(--shadow) !important;
 }
 button, input, select, textarea { border-radius: 9px !important; }
-.primary-btn { background: var(--primary) !important; color: #111111 !important; box-shadow: 0 6px 18px rgba(17,17,17,.16); }
+.primary-btn { background: var(--primary) !important; color: #17211d !important; box-shadow: 0 6px 18px rgba(17,17,17,.16); font-weight: 800; }
 .primary-btn:hover { background: var(--primary-strong) !important; }
 dialog { border-radius: 18px !important; box-shadow: 0 30px 80px rgba(17,17,17,.25) !important; }
 .sync-status[data-state="ok"]::before,
@@ -116,13 +144,39 @@ dialog { border-radius: 18px !important; box-shadow: 0 30px 80px rgba(17,17,17,.
 .management-area,
 .table-card { min-width: 0; }
 
+.main { overflow-x: clip; }
+.kpi-grid, .dashboard-kpis, .bank-sync-list { min-width: 0; }
+table { max-width: 100%; }
+.table-card, .panel { overflow-x: auto; }
+
 @media (max-width: 1050px) {
+  .app-shell { grid-template-columns: 84px minmax(0, 1fr); }
   .app-shell.sidebar-collapsed { grid-template-columns: 84px minmax(0, 1fr); }
-  .app-shell.sidebar-collapsed .main { padding: 20px; }
+  .app-shell .sidebar { padding: 16px 12px; gap: 18px; }
+  .app-shell .brand { justify-items: center; }
+  .app-shell .brand-logo { width: 56px; height: 56px; }
+  .app-shell .brand > div,
+  .app-shell .nav-group-title,
+  .app-shell .sidebar-actions .maintenance-toggle-btn,
+  .app-shell .sidebar-actions .file-btn,
+  .app-shell .sidebar-actions #exportJson,
+  .app-shell .session-info { display: none; }
+  .app-shell .nav-group + .nav-group { margin-top: 4px; padding-top: 8px; }
+  .app-shell .nav-item { padding: 0; text-align: center; font-size: 0; }
+  .app-shell .nav-item::after { content: attr(data-short); font-size: 11px; font-weight: 800; }
+  .app-shell .sidebar-actions { gap: 6px; }
+  .app-shell .sidebar-actions .ghost-btn,
+  .app-shell .session-box .ghost-btn { padding: 0; font-size: 0; }
+  .app-shell .sidebar-actions .ghost-btn::after { content: "BK"; font-size: 11px; font-weight: 800; }
+  .app-shell .session-box { justify-content: center; }
+  .app-shell .session-box .ghost-btn::after { content: "SAIR"; font-size: 10px; font-weight: 800; }
+  .app-shell .main { padding: 20px; }
+  .app-shell .topbar { margin: -20px -20px 20px; }
 }
 
 @media (max-width: 760px) {
-  .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
+  .app-shell, .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
+  .app-shell .sidebar,
   .sidebar-collapsed .sidebar {
     position: sticky;
     top: 0;
@@ -137,10 +191,10 @@ dialog { border-radius: 18px !important; box-shadow: 0 30px 80px rgba(17,17,17,.
     gap: 10px;
     overflow: visible;
   }
-  .sidebar-collapsed .sidebar-toggle { grid-column: 1; grid-row: 1; }
-  .sidebar-collapsed .brand { grid-column: 2; grid-row: 1; }
-  .sidebar-collapsed .brand-logo { width: 44px; height: 44px; }
-  .sidebar-collapsed .nav-list {
+  .app-shell .sidebar-toggle, .sidebar-collapsed .sidebar-toggle { grid-column: 1; grid-row: 1; }
+  .app-shell .brand, .sidebar-collapsed .brand { grid-column: 2; grid-row: 1; }
+  .app-shell .brand-logo, .sidebar-collapsed .brand-logo { width: 44px; height: 44px; }
+  .app-shell .nav-list, .sidebar-collapsed .nav-list {
     grid-column: 1 / -1;
     grid-row: 2;
     display: flex;
@@ -149,11 +203,24 @@ dialog { border-radius: 18px !important; box-shadow: 0 30px 80px rgba(17,17,17,.
     overflow-x: auto;
     padding-bottom: 2px;
   }
-  .sidebar-collapsed .nav-group,
-  .sidebar-collapsed .nav-group + .nav-group { display: contents; }
-  .sidebar-collapsed .nav-item { flex: 0 0 48px; min-height: 38px; }
-  .sidebar-collapsed .sidebar-actions,
-  .sidebar-collapsed .session-box { display: none; }
-  .app-shell.sidebar-collapsed .main { padding: 14px; }
-  .app-shell.sidebar-collapsed .topbar { top: 72px; }
+  .app-shell .nav-group, .app-shell .nav-group + .nav-group,
+  .sidebar-collapsed .nav-group, .sidebar-collapsed .nav-group + .nav-group { display: contents; }
+  .app-shell .nav-item, .sidebar-collapsed .nav-item { flex: 0 0 48px; min-height: 38px; }
+  .app-shell .sidebar-actions, .app-shell .session-box,
+  .sidebar-collapsed .sidebar-actions, .sidebar-collapsed .session-box { display: none; }
+  .app-shell .main, .app-shell.sidebar-collapsed .main { padding: 14px; }
+  .app-shell .topbar, .app-shell.sidebar-collapsed .topbar { top: 72px; margin: -14px -14px 18px; padding: 14px; }
+  .topbar { align-items: stretch; flex-direction: column; gap: 12px; }
+  .topbar-actions { justify-content: flex-start; }
+  .topbar-actions > button { flex: 1 1 auto; }
+  .dashboard-brand-panel { flex-direction: column; gap: 10px; padding: 20px; text-align: center; }
+  .dashboard-brand-panel img { width: min(100%, 300px); height: 76px; }
+  .kpi-grid, .dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bank-sync-list { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 460px) {
+  .kpi-grid, .dashboard-kpis { grid-template-columns: 1fr; }
+  .topbar-actions > button { flex-basis: 100%; }
+  .login-card, .maintenance-card { padding: 24px 18px; }
 }
