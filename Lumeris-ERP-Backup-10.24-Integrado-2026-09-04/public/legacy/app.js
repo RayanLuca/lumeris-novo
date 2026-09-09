@@ -14766,12 +14766,9 @@ function renderPipelineBoard() {
   el.addEventListener("click", () => {
    const opportunity = state.opportunities.find((item) => item.id === el.dataset.opportunityEdit);
    if (!opportunity) return;
-   // Na etapa Proposta, reproduz o fluxo clássico: clicar no card abre diretamente o gerador.
-   if (opportunity.stage === "proposta" || opportunity.stageId === "proposta") {
-    openOpportunityProposalFromBacklog(opportunity.id);
-    return;
-   }
-   openOpportunityDialog(opportunity);
+   // No Backlog, qualquer oportunidade abre diretamente o mesmo painel
+   // "Gerar proposta / PDF" usado dentro de Nova oportunidade.
+   openOpportunityProposalFromBacklog(opportunity.id);
   });
  });
  document.querySelectorAll("[data-opportunity-card]").forEach((card) => {
@@ -14779,8 +14776,9 @@ function renderPipelineBoard() {
    if (event?.target?.closest?.("button, select, input, textarea, a, label")) return;
    const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(card.dataset.opportunityCard || ""));
    if (!opportunity) return;
-   if (opportunity.stage === "proposta" || opportunity.stageId === "proposta") openOpportunityProposalFromBacklog(opportunity.id);
-   else openOpportunityDialog(opportunity);
+   // O card do Backlog sempre abre o gerador de proposta da oportunidade selecionada,
+   // independentemente da etapa atual do funil.
+   openOpportunityProposalFromBacklog(opportunity.id);
   };
   card.addEventListener("click", openCard);
   card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(event); } });
