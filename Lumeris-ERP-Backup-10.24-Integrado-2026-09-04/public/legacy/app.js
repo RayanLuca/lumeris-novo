@@ -1508,8 +1508,16 @@ function bindEvents() {
   els.proposalCommissionPercent,
   els.proposalTargetMarginPercent,
   els.proposalPriceAdjustmentPercent,
-  els.proposalModuleQuantity,
- ].forEach((field) => field.addEventListener("input", () => updateProposalPricingUi(true)));
+ ].filter(Boolean).forEach((field) => field.addEventListener("input", () => updateProposalPricingUi(true)));
+
+ if (els.proposalModuleQuantity) {
+  els.proposalModuleQuantity.addEventListener("input", () => {
+   if (els.proposalInstallMaterialCost) {
+    els.proposalInstallMaterialCost.value = defaultProposalMaterialCost(els.proposalModuleQuantity.value);
+   }
+   updateProposalPricingUi(true);
+  });
+ }
  els.proposalInvestment.addEventListener("input", () => updateProposalPricingUi(false));
  els.openOpportunityMapBtn.addEventListener("click", openCurrentOpportunityMap);
  els.crmMapBtn.addEventListener("click", openCrmMapDialog);
@@ -5045,14 +5053,34 @@ async function saveProposalSettings(event) {
   toast(error?.code === "record_conflict" ? "As configurações foram alteradas por outro usuário. Tente salvar novamente." : "Não foi possível salvar as configurações de propostas no servidor.");
  }
 }
+async function refreshGlobalProposalPricingConfig() {
+ try {
+  const latest = await fetchRemoteState();
+  applyRemoteSyncMetadata(latest);
+  const remoteState = normalizeState(latest.data || {});
+  const latestConfig = normalizeProposalPricingConfig(remoteState.proposalPricingConfig);
+  state.proposalPricingConfig = latestConfig;
+  if (remoteSyncBaseState && typeof remoteSyncBaseState === "object") {
+   remoteSyncBaseState.proposalPricingConfig = latestConfig;
+  }
+  saveLocalState();
+  return latestConfig;
+ } catch (error) {
+  console.warn("Falha ao atualizar parâmetros gerenciais da proposta; usando configuração local.", error);
+  return proposalPricingConfig();
+ }
+}
+
 function applyProposalDefaultsToCurrentForm() {
  const config=proposalPricingConfig();
- if(els.proposalLaborPerPanel && !Number(els.proposalLaborPerPanel.value)) els.proposalLaborPerPanel.value=config.laborPerPanel;
- if(els.proposalExtraCost && !Number(els.proposalExtraCost.value)) els.proposalExtraCost.value=config.extraCost;
- if(els.proposalTaxPercent && !Number(els.proposalTaxPercent.value)) els.proposalTaxPercent.value=config.taxPercent;
- if(els.proposalCommissionPercent && !Number(els.proposalCommissionPercent.value)) els.proposalCommissionPercent.value=config.commissionPercent;
- if(els.proposalTargetMarginPercent && !Number(els.proposalTargetMarginPercent.value)) els.proposalTargetMarginPercent.value=config.targetMarginPercent;
- if(els.proposalInstallMaterialCost && !Number(els.proposalInstallMaterialCost.value)) els.proposalInstallMaterialCost.value=defaultProposalMaterialCost(els.proposalModuleQuantity?.value);
+ if(els.proposalLaborPerPanel) els.proposalLaborPerPanel.value=config.laborPerPanel;
+ if(els.proposalExtraCost) els.proposalExtraCost.value=config.extraCost;
+ if(els.proposalTaxPercent) els.proposalTaxPercent.value=config.taxPercent;
+ if(els.proposalCommissionPercent) els.proposalCommissionPercent.value=config.commissionPercent;
+ if(els.proposalTargetMarginPercent) els.proposalTargetMarginPercent.value=config.targetMarginPercent;
+ if(els.proposalDistanceRatePerKm) els.proposalDistanceRatePerKm.value=config.distanceRatePerKm;
+ if(els.proposalDistanceFixedCost) els.proposalDistanceFixedCost.value=config.distanceFixedCost;
+ if(els.proposalInstallMaterialCost) els.proposalInstallMaterialCost.value=defaultProposalMaterialCost(els.proposalModuleQuantity?.value);
 }
 
 function refreshSearchableSelect(selectEl) {
@@ -6056,7 +6084,15 @@ function applyProposalPermissionUi() {
 function updateProposalRecommendedPower(){ if(!els.proposalRecommendedPower||!PROPOSAL_ENGINE)return; const value=PROPOSAL_ENGINE.calculateRecommendedPowerKwp(els.proposalConsumption?.value,els.proposalGenerationFactor?.value); els.proposalRecommendedPower.value=value>0?value.toFixed(2):""; }
 function applyProposalRecommendedPower(){ const value=Number(els.proposalRecommendedPower?.value||0); if(value<=0)return toast("Informe consumo e fator de geração válidos."); els.proposalPower.value=value.toFixed(2); recalculateProposalGenerationFromPower(); }
 function applyProposalConsumptionAverageToMonths(){ if(!PROPOSAL_ENGINE)return; const values=PROPOSAL_ENGINE.distributeMonthlyAverage(els.proposalConsumption?.value); if(!values.length)return toast("Informe uma média de consumo válida."); [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-consumption-month]")].forEach((input,index)=>input.value=String(values[index]||"")); }
-function applyCurrentProposalSettingsToForm(){ if(!canManageProposalRules())return toast("Acesso restrito à gerência comercial."); const c=proposalPricingConfig(); if(els.proposalGenerationFactor)els.proposalGenerationFactor.value=c.generationFactor; if(els.proposalLaborPerPanel)els.proposalLaborPerPanel.value=c.laborPerPanel; if(els.proposalInstallMaterialCost)els.proposalInstallMaterialCost.value=defaultProposalMaterialCost(els.proposalModuleQuantity?.value); if(els.proposalExtraCost)els.proposalExtraCost.value=c.extraCost; if(els.proposalTaxPercent)els.proposalTaxPercent.value=c.taxPercent; if(els.proposalCommissionPercent)els.proposalCommissionPercent.value=c.commissionPercent; if(els.proposalTargetMarginPercent)els.proposalTargetMarginPercent.value=c.targetMarginPercent; if(els.proposalDistanceRatePerKm)els.proposalDistanceRatePerKm.value=c.distanceRatePerKm; if(els.proposalDistanceFixedCost)els.proposalDistanceFixedCost.value=c.distanceFixedCost; updateProposalRecommendedPower(); updateProposalPricingUi(true); }
+async function applyCurrentProposalSettingsToForm(){
+ await refreshGlobalProposalPricingConfig();
+ const c=proposalPricingConfig();
+ if(els.proposalGenerationFactor)els.proposalGenerationFactor.value=c.generationFactor;
+ applyProposalDefaultsToCurrentForm();
+ updateProposalRecommendedPower();
+ updateProposalPricingUi(true);
+ toast("Padrões gerenciais atuais aplicados.");
+}
 
 function inverterWarrantyLabel(type) {
  if (type === "microinversor") return "Micro inversor: 15 anos";
@@ -14539,8 +14575,9 @@ function releaseOpportunityEnterpriseLock(id) {
  window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
 }
 
-function openOpportunityDialog(item = null) {
+async function openOpportunityDialog(item = null) {
  const opportunity = item || {};
+ await refreshGlobalProposalPricingConfig();
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
   return;
