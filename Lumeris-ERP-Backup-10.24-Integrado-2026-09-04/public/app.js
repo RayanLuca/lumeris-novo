@@ -6224,6 +6224,7 @@ function openOpportunityDialog(item = null) {
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  renderOpportunityHistory(item.id || "");
  els.opportunityDialog.showModal();
+ return true;
 }
 
 function saveOpportunity() {
@@ -14328,11 +14329,12 @@ function releaseOpportunityEnterpriseLock(id) {
  window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
 }
 
-async function openOpportunityDialog(item = null) {
+async function openOpportunityDialog(item = null, options = {}) {
  const opportunity = item || {};
- if (opportunity.id) {
+ const skipEnterpriseLock = Boolean(options?.skipEnterpriseLock);
+ if (opportunity.id && !skipEnterpriseLock) {
   const lock = await acquireOpportunityEnterpriseLock(opportunity);
-  if (!lock.ok) return;
+  if (!lock.ok) return false;
  }
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
@@ -14383,6 +14385,7 @@ async function openOpportunityDialog(item = null) {
  if (els.opportunityDeleteBtn) els.opportunityDeleteBtn.hidden = !opportunity.id;
  renderOpportunityHistory(opportunity.id || "");
  els.opportunityDialog.showModal();
+ return true;
 }
 
 async function saveOpportunity(submitButton = null) {
@@ -14591,7 +14594,13 @@ function renderPipelineBoard() {
  document.querySelectorAll("[data-opportunity-edit]").forEach((el) => {
   el.addEventListener("click", () => {
    const opportunity = state.opportunities.find((item) => item.id === el.dataset.opportunityEdit);
-   if (opportunity) openOpportunityDialog(opportunity);
+   if (!opportunity) return;
+   // Na etapa Proposta, reproduz o fluxo clássico: clicar no card abre diretamente o gerador.
+   if (opportunity.stage === "proposta" || opportunity.stageId === "proposta") {
+    openOpportunityProposalFromBacklog(opportunity.id);
+    return;
+   }
+   openOpportunityDialog(opportunity);
   });
  });
  document.querySelectorAll("[data-opportunity-stage-select]").forEach((select) => {
@@ -14616,13 +14625,16 @@ function renderPipelineBoard() {
  setCrmView(currentCrmView);
 }
 
-function openOpportunityProposalFromBacklog(opportunityId) {
+async function openOpportunityProposalFromBacklog(opportunityId) {
  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(opportunityId || ""));
  if (!opportunity) {
   toast("Oportunidade não encontrada. Atualize o CRM e tente novamente.");
   return;
  }
- openOpportunityDialog(opportunity);
+ // Gerar/visualizar proposta não exige trava exclusiva de edição. Isso evita que um lock
+ // antigo impeça o acesso ao PDF, especialmente para administradores em outra máquina.
+ const opened = await openOpportunityDialog(opportunity, { skipEnterpriseLock: true });
+ if (opened === false) return;
  window.requestAnimationFrame(() => {
   window.requestAnimationFrame(() => {
    const proposalPanel = els.generateOpportunityProposalBtn?.closest(".embedded-panel") || els.generateOpportunityProposalBtn;
