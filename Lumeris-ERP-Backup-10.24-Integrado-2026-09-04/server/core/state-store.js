@@ -6,6 +6,7 @@ const { db, migrate, transaction, T } = require("./database");
 
 const PROTOCOL_VERSION = 21;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
+const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
   crm: [...CRM_PRIVATE_FIELDS],
   vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
@@ -221,12 +222,30 @@ async function getState(fields=null, includeSecrets=false, client=db()) {
   if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
   return out;
 }
-async function getStateForActor(fields=null, actorId="", includeSecrets=false, client=db()) {
+function mergeRecordsByStableId(arrays) {
+  const merged = new Map();
+  for (const list of arrays) {
+    if (!Array.isArray(list)) continue;
+    list.forEach((item, index) => merged.set(stableId(item, index), clone(item)));
+  }
+  return [...merged.values()];
+}
+async function adminAggregatePrivateField(field, client=db()) {
+  if (!CRM_ADMIN_AGGREGATE_FIELDS.has(field)) return null;
+  const pattern = `crm_user:%:${field}`;
+  const r = await client.query(`select field,data from ${T.fields} where field=$1 or field like $2 order by field`, [field, pattern]);
+  const global = r.rows.find((row) => row.field === field)?.data;
+  const privateLists = r.rows.filter((row) => row.field !== field).map((row) => row.data);
+  return mergeRecordsByStableId([global, ...privateLists]);
+}
+async function getStateForActor(fields=null, actorId="", includeSecrets=false, client=db(), actorRole="") {
   const logicalFields = Array.isArray(fields)&&fields.length ? [...new Set(fields)] : null;
   const globalFields = logicalFields ? logicalFields.filter(f=>!CRM_PRIVATE_FIELDS.has(f)) : null;
   const privateFields = logicalFields ? logicalFields.filter(f=>CRM_PRIVATE_FIELDS.has(f)) : [...CRM_PRIVATE_FIELDS];
+  const aggregateFields = actorRole === "administrador" ? privateFields.filter((f) => CRM_ADMIN_AGGREGATE_FIELDS.has(f)) : [];
+  const normalPrivateFields = privateFields.filter((f) => !aggregateFields.includes(f));
   const queryFields = logicalFields
-    ? [...globalFields, ...privateFields, ...privateFields.map(f=>privateField(f,actorId))]
+    ? [...globalFields, ...normalPrivateFields, ...normalPrivateFields.map(f=>privateField(f,actorId))]
     : null;
   const rows=await getRaw(queryFields,client), out={}, globalFallback={};
   for(const row of rows){
@@ -234,16 +253,24 @@ async function getStateForActor(fields=null, actorId="", includeSecrets=false, c
     if(logical) out[logical]=row.data;
     else if(!isPrivatePhysical(row.field)) { out[row.field]=row.data; if(CRM_PRIVATE_FIELDS.has(row.field)) globalFallback[row.field]=row.data; }
   }
-  for(const field of privateFields) if(!(field in out)&&field in globalFallback) out[field]=globalFallback[field];
+  for(const field of normalPrivateFields) if(!(field in out)&&field in globalFallback) out[field]=globalFallback[field];
+  for (const field of aggregateFields) out[field] = await adminAggregatePrivateField(field, client) || [];
   if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
   return out;
 }
-async function changedFieldsSince(revision, actorId="") {
+async function changedFieldsSince(revision, actorId="", actorRole="") {
   const r=await db().query(`select distinct field from ${T.changes} where revision>$1 order by field`,[Number(revision||0)]);
   const out=new Set();
   for(const row of r.rows){
     if(!isPrivatePhysical(row.field)) out.add(row.field);
-    else { const logical=privateLogical(row.field,actorId); if(logical) out.add(logical); }
+    else {
+      const logicalOwn=privateLogical(row.field,actorId);
+      if(logicalOwn) out.add(logicalOwn);
+      else if(actorRole === "administrador") {
+        const logical = String(row.field).split(":").slice(2).join(":");
+        if (CRM_ADMIN_AGGREGATE_FIELDS.has(logical)) out.add(logical);
+      }
+    }
   }
   return [...out];
 }
@@ -258,6 +285,43 @@ async function readLogicalField(field,actorId,client){
   const r=await client.query(`select data from ${T.fields} where field=$1`,[field]);
   return {physical:field,value:r.rowCount?r.rows[0].data:undefined};
 }
+async function readPhysicalField(physical, client) {
+  const r = await client.query(`select data from ${T.fields} where field=$1`, [physical]);
+  return { physical, value: r.rowCount ? r.rows[0].data : [] };
+}
+async function findAdminOpportunityPhysical(id, baseChecksum, client) {
+  const rows = await client.query(`select field,data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities' order by field`);
+  let fallback = null;
+  for (const row of rows.rows) {
+    if (!Array.isArray(row.data)) continue;
+    const index = row.data.findIndex((item, i) => stableId(item, i) === String(id) || String(item?.id || "") === String(id));
+    if (index < 0) continue;
+    const found = row.data[index];
+    if (!fallback) fallback = row.field;
+    if (!baseChecksum || recordChecksum("opportunities", found) === String(baseChecksum)) return row.field;
+  }
+  return fallback;
+}
+async function holderForOperation(op, actorId, actorRole, client) {
+  const field = String(op.field || "");
+  if (actorRole === "administrador" && field === "opportunities") {
+    let physical = "";
+    if (op.type === "upsert") {
+      const ownerUserId = String(op.value?.ownerUserId || actorId || "");
+      physical = privateField(field, ownerUserId);
+    } else if (op.type === "delete") {
+      physical = await findAdminOpportunityPhysical(op.id, op.baseChecksum, client);
+      if (!physical) physical = privateField(field, actorId);
+    } else {
+      physical = privateField(field, actorId);
+    }
+    const loaded = await readPhysicalField(physical, client);
+    return { ...loaded, logical: field, key: physical };
+  }
+  const loaded = await readLogicalField(field, actorId, client);
+  return { ...loaded, logical: field, key: loaded.physical };
+}
+
 async function applyPatch(payload){
   const mutationId=String(payload.mutationId||crypto.randomUUID());
   const scopes=Array.isArray(payload.scopes)?payload.scopes:[payload.scopes].filter(Boolean);
@@ -266,22 +330,21 @@ async function applyPatch(payload){
   SHARED_FIELDS.forEach(f=>allowed.add(f));
   const operations=(Array.isArray(payload.operations)?payload.operations:[]).filter(op=>allowed.has(op?.field));
   const actorId=String(payload.actorId||"");
+  const actorRole=String(payload.actorRole||"");
   return transaction(async client=>{
     await client.query("select pg_advisory_xact_lock($1)",[74291031]);
     const dup=await client.query(`select revision from ${T.mutations} where mutation_id=$1`,[mutationId]);
-    if(dup.rowCount){ const m=await meta(client); return {ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client),...m}; }
-    const currentMeta=await meta(client), byField=new Map(), changedLogical=new Set(), conflicts=[];
+    if(dup.rowCount){ const m=await meta(client); return {ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...m}; }
+    const currentMeta=await meta(client), byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set(), conflicts=[];
     for(const op of operations){
       const field=String(op.field||"");
-      if(!byField.has(field)){
-        const loaded=await readLogicalField(field,actorId,client);
-        byField.set(field,{...loaded,logical:field,value:clone(loaded.value)});
-      }
-      const holder=byField.get(field);
+      const resolved=await holderForOperation(op,actorId,actorRole,client);
+      if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value)});
+      const holder=byPhysical.get(resolved.key);
       if(op.type==="replace"){
         const currentChecksum=syncChecksum(holder.value);
         if(op.baseChecksum&&currentChecksum!==String(op.baseChecksum)) { conflicts.push({field,reason:"changed_after_base"}); continue; }
-        if(canon(holder.value)!==canon(op.value)){ holder.value=clone(op.value); changedLogical.add(field); }
+        if(canon(holder.value)!==canon(op.value)){ holder.value=clone(op.value); changedLogical.add(field); changedPhysical.add(holder.key); }
         continue;
       }
       if(!Array.isArray(holder.value)) holder.value=[];
@@ -291,7 +354,7 @@ async function applyPatch(payload){
       if(op.type==="delete"){
         if(index<0) continue;
         if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
-        holder.value.splice(index,1); changedLogical.add(field); continue;
+        holder.value.splice(index,1); changedLogical.add(field); changedPhysical.add(holder.key); continue;
       }
       if(op.type==="upsert"){
         if(op.baseExists){
@@ -307,14 +370,14 @@ async function applyPatch(payload){
         let next=clone(op.value);
         if(field==="users") next=preserveUserSecrets(current,next);
         if(index>=0) holder.value[index]=next; else holder.value.push(next);
-        changedLogical.add(field);
+        changedLogical.add(field); changedPhysical.add(holder.key);
       }
     }
     if(conflicts.length) return {ok:false,committed:false,error:"record_conflict",conflicts,mutationId,operationCount:operations.length,protocolVersion:PROTOCOL_VERSION,...currentMeta};
-    if(!changedLogical.size){ return {ok:true,committed:true,noChanges:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client),...currentMeta}; }
-    const revision=currentMeta.revision+1, changedPhysical=[];
-    for(const field of changedLogical){
-      const holder=byField.get(field); changedPhysical.push(holder.physical);
+    if(!changedLogical.size){ return {ok:true,committed:true,noChanges:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...currentMeta}; }
+    const revision=currentMeta.revision+1;
+    for(const physical of changedPhysical){
+      const holder=byPhysical.get(physical);
       await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[holder.physical,JSON.stringify(holder.value),revision]);
       await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,holder.physical]);
     }
@@ -322,9 +385,9 @@ async function applyPatch(payload){
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[mutationId,revision,String(payload.clientId||""),actorId,String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify([...changedLogical])]);
     const finalMeta=await meta(client);
     const privateOnly=[...changedLogical].length>0 && [...changedLogical].every(f=>CRM_PRIVATE_FIELDS.has(f));
-    const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",...finalMeta};
+    const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",adminVisible:Boolean(privateOnly&&[...changedLogical].some(f=>CRM_ADMIN_AGGREGATE_FIELDS.has(f))),...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-    return {ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:[...changedLogical],data:await getStateForActor(allowedFields,actorId,false,client),...finalMeta};
+    return {ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:[...changedLogical],data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...finalMeta};
   });
 }
 async function merge(payload){
@@ -345,8 +408,8 @@ async function merge(payload){
 }
 async function bootstrap(data,actor={}){
   const m=await meta();
-  if(m.revision>0)return {ok:true,alreadyInitialized:true,data:await getStateForActor(null,actor.actorId||""),...m};
-  return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,scopes:["all"],baseData:{},data:data||{}});
+  if(m.revision>0)return {ok:true,alreadyInitialized:true,data:await getStateForActor(null,actor.actorId||"",false,db(),actor.actorRole||""),...m};
+  return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,actorRole:actor.actorRole,scopes:["all"],baseData:{},data:data||{}});
 }
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
