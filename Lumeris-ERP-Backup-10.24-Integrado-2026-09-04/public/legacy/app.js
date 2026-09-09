@@ -4967,13 +4967,83 @@ function renderProposalSettings() {
  const config = proposalPricingConfig();
  [[els.proposalSettingLaborPerPanel,config.laborPerPanel],[els.proposalSettingExtraCost,config.extraCost],[els.proposalSettingMaterialSmall,config.materialSmall],[els.proposalSettingMaterialMedium,config.materialMedium],[els.proposalSettingMaterialLarge,config.materialLarge],[els.proposalSettingTaxPercent,config.taxPercent],[els.proposalSettingCommissionPercent,config.commissionPercent],[els.proposalSettingTargetMarginPercent,config.targetMarginPercent],[els.proposalSettingDistanceRatePerKm,config.distanceRatePerKm]].forEach(([field,value])=>{if(field) field.value=String(value);});
 }
+async function persistProposalPricingConfigImmediately(nextConfig, allowRetry = true) {
+ const latest = await fetchRemoteState();
+ applyRemoteSyncMetadata(latest);
+ remoteProtocolVersion = Number(latest.protocolVersion || 1);
+ if (remoteProtocolVersion < SYNC_PROTOCOL_VERSION) {
+  const error = new Error("Backend desatualizado para configuração de propostas");
+  error.code = "backend_update_required";
+  throw error;
+ }
+ const remoteState = normalizeState(latest.data || {});
+ const normalizedNext = normalizeProposalPricingConfig(nextConfig);
+ const remoteConfig = normalizeProposalPricingConfig(remoteState.proposalPricingConfig);
+ const actor = currentSessionUser();
+ const mutationId = crypto.randomUUID();
+ const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+   action: "sync.patch",
+   protocolVersion: SYNC_PROTOCOL_VERSION,
+   mutationId,
+   clientId: syncClientId(),
+   actorId: String(actor?.id || actor?.username || ""),
+   actorName: String(actor?.name || actor?.username || ""),
+   actorUsername: String(actor?.username || ""),
+   actorRole: String(actor?.role || ""),
+   view: "configpropostas",
+   scopes: ["config"],
+   operations: [{
+    field: "proposalPricingConfig",
+    type: "replace",
+    value: normalizedNext,
+    baseChecksum: syncChecksum(remoteConfig),
+   }],
+   baseVersion: latest.version || "",
+  }),
+ }, SYNC_TIMEOUT_MS);
+ const result = await response.json();
+ if (!result.ok) {
+  if (result.error === "record_conflict" && allowRetry) {
+   return persistProposalPricingConfigImmediately(normalizedNext, false);
+  }
+  const error = new Error(result.message || result.error || "Falha ao salvar configuração de propostas");
+  error.code = result.error || "proposal_config_update_failed";
+  throw error;
+ }
+ LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
+ applyRemoteSyncMetadata(result);
+ const confirmedState = normalizeState(result.data || {});
+ const confirmedConfig = normalizeProposalPricingConfig(confirmedState.proposalPricingConfig || normalizedNext);
+ remoteState.proposalPricingConfig = confirmedConfig;
+ remoteSyncBaseState = remoteState;
+ state.proposalPricingConfig = confirmedConfig;
+ storeSyncBase(remoteState);
+ saveLocalState();
+ return confirmedConfig;
+}
+
 async function saveProposalSettings(event) {
  event.preventDefault();
  if (!canManageProposalRules()) return toast("Apenas administrador ou gerente comercial pode alterar estas configurações.");
  const val=(field)=>Math.max(0,Number(field?.value||0));
+ const previous=normalizeProposalPricingConfig(state.proposalPricingConfig);
  const next=normalizeProposalPricingConfig({...proposalPricingConfig(),laborPerPanel:val(els.proposalSettingLaborPerPanel),extraCost:val(els.proposalSettingExtraCost),materialSmall:val(els.proposalSettingMaterialSmall),materialMedium:val(els.proposalSettingMaterialMedium),materialLarge:val(els.proposalSettingMaterialLarge),taxPercent:val(els.proposalSettingTaxPercent),commissionPercent:val(els.proposalSettingCommissionPercent),targetMarginPercent:val(els.proposalSettingTargetMarginPercent),distanceRatePerKm:val(els.proposalSettingDistanceRatePerKm),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""});
  if (next.taxPercent + next.commissionPercent + next.targetMarginPercent >= 100) return toast("Imposto, comissão e margem mínima devem somar menos de 100%.");
- state.proposalPricingConfig=next; renderProposalSettings(); await persistAndConfirm("config"); toast("Configurações de propostas salvas.");
+ try {
+  state.proposalPricingConfig=next;
+  renderProposalSettings();
+  await persistProposalPricingConfigImmediately(next);
+  renderProposalSettings();
+  toast("Configurações de propostas salvas.");
+ } catch (error) {
+  console.error("Falha ao salvar configurações de propostas", error);
+  state.proposalPricingConfig=previous;
+  renderProposalSettings();
+  toast(error?.code === "record_conflict" ? "As configurações foram alteradas por outro usuário. Tente salvar novamente." : "Não foi possível salvar as configurações de propostas no servidor.");
+ }
 }
 function applyProposalDefaultsToCurrentForm() {
  const config=proposalPricingConfig();
