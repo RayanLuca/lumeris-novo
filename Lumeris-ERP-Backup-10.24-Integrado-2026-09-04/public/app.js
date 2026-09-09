@@ -14597,6 +14597,9 @@ function renderPipelineBoard() {
  document.querySelectorAll("[data-opportunity-stage-select]").forEach((select) => {
   select.addEventListener("change", () => handleStageSelect(select.dataset.opportunityStageSelect, select.value));
  });
+ document.querySelectorAll("[data-opportunity-proposal]").forEach((button) => {
+  button.addEventListener("click", () => openOpportunityProposalFromBacklog(button.dataset.opportunityProposal));
+ });
  document.querySelectorAll("[data-opportunity-won-flow]").forEach((button) => {
   button.addEventListener("click", () => {
    const opportunity = state.opportunities.find((item) => item.id === button.dataset.opportunityWonFlow);
@@ -14611,6 +14614,22 @@ function renderPipelineBoard() {
  });
  renderCrmLeadList();
  setCrmView(currentCrmView);
+}
+
+function openOpportunityProposalFromBacklog(opportunityId) {
+ const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(opportunityId || ""));
+ if (!opportunity) {
+  toast("Oportunidade não encontrada. Atualize o CRM e tente novamente.");
+  return;
+ }
+ openOpportunityDialog(opportunity);
+ window.requestAnimationFrame(() => {
+  window.requestAnimationFrame(() => {
+   const proposalPanel = els.generateOpportunityProposalBtn?.closest(".embedded-panel") || els.generateOpportunityProposalBtn;
+   if (proposalPanel?.scrollIntoView) proposalPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+   try { els.generateOpportunityProposalBtn?.focus?.({ preventScroll: true }); } catch (_) {}
+  });
+ });
 }
 
 function crmPipelineRows() {
@@ -14708,6 +14727,9 @@ function pipelineCard(opportunity) {
     ${projectText ? `<span>${escapeHtml(projectText)}</span>` : ""}
     ${stalled ? `<span class="warn">+${daysStalled} dias</span>` : ""}
     ${overdue ? `<span class="danger">vencida</span>` : ""}
+   </div>
+   <div class="row-actions pipeline-proposal-actions">
+    <button class="secondary-btn compact-btn" type="button" data-opportunity-proposal="${opportunity.id}">Abrir proposta / PDF</button>
    </div>
    ${opportunity.stage === "ganho" ? `<button class="won-flow-action ${wonFlowComplete ? "complete" : ""}" type="button" data-opportunity-won-flow="${opportunity.id}">${wonFlowComplete ? "Pós-venda enviado - revisar" : "Concluir fluxo de pós-venda"}</button>` : ""}
    <select aria-label="Alterar etapa" data-opportunity-stage-select="${opportunity.id}">
