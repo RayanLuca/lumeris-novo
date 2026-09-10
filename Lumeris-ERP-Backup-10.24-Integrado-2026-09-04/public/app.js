@@ -4033,7 +4033,8 @@ function isMaintenanceActive() {
 }
 
 function isMaintenanceController() {
- return currentSessionUser()?.role === "administrador";
+ const sessionUsername = getSession()?.username || "";
+ return normalizeLoginText(sessionUsername || currentSessionUser()?.username || "") === MASTER_USERNAME;
 }
 
 function maintenanceMessage() {
@@ -4054,7 +4055,7 @@ function updateMaintenanceControlUi() {
  if (els.maintenanceControlStatus) {
   els.maintenanceControlStatus.dataset.active = active ? "true" : "false";
   els.maintenanceControlStatus.innerHTML = active
-    ? `<strong>Manutenção ativa</strong>Somente os administradores permanecem com acesso e salvamento liberados.`
+   ? `<strong>Manutenção ativa</strong>Somente o usuário adm permanece com acesso e salvamento liberados.`
    : `<strong>Sistema liberado</strong>Os usuários podem acessar e salvar normalmente.`;
  }
  if (els.maintenanceControlMessage) {
@@ -4070,7 +4071,7 @@ function updateMaintenanceControlUi() {
 
 function openMaintenanceControl() {
  if (!isMaintenanceController()) {
-  toast("Somente administradores podem controlar a manutenção.");
+  toast("Somente o usuário adm pode controlar a manutenção.");
   return;
  }
  updateMaintenanceControlUi();
@@ -4081,7 +4082,7 @@ async function saveMaintenanceControl(event) {
  if (event.submitter?.value === "cancel") return;
  event.preventDefault();
  if (!isMaintenanceController()) {
-  toast("Somente administradores podem controlar a manutenção.");
+  toast("Somente o usuário adm pode controlar a manutenção.");
   return;
  }
  const enabling = !Boolean(state.maintenance.enabled);
@@ -4102,7 +4103,7 @@ async function saveMaintenanceControl(event) {
   updateMaintenanceControlUi();
   els.maintenanceControlDialog.close();
   setSyncStatus("Sincronizado com a nuvem", "ok");
-  toast(enabling ? "Manutenção ativada. Os administradores continuam liberados." : "Manutenção finalizada. Os usuários foram liberados.");
+  toast(enabling ? "Manutenção ativada. O usuário adm continua liberado." : "Manutenção finalizada. Os usuários foram liberados.");
  } catch (error) {
   console.error("Falha ao alterar a manutenção", error);
   setSyncStatus("Não foi possível alterar a manutenção. Tente novamente.", "error");

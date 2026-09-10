@@ -272,8 +272,7 @@ function computeSyncPatch(body, stored, { mutationAlreadyApplied = false } = {})
 
   const activeMaintenance = stored.data && stored.data.maintenance;
   const actorUsername = String(body.actorUsername || "").trim().toLowerCase();
-  const actorRole = String(body.actorRole || "").trim().toLowerCase();
-  if (activeMaintenance && activeMaintenance.enabled && actorRole !== "administrador") {
+  if (activeMaintenance && activeMaintenance.enabled && actorUsername !== "adm") {
     return {
       ok: false,
       error: "maintenance_active",
