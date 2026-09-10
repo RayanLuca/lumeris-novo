@@ -164,13 +164,13 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["dashboard", "receber", "pagar", "banco", "apisbancarias", "notasfiscais", "relatorios", "pessoas"],
+ financeiro: ["dashboard", "financeirogeral", "receber", "pagar", "banco", "apisbancarias", "notasfiscais", "relatorios", "pessoas"],
  comercial: ["crm", "vendas"],
  vendas: ["crm", "vendas"],
  projetos: ["projetos", "protocolos", "instalacoes", "estoque"],
  instaladores: ["instalacoes"],
  engenharia: ["projetos", "protocolos", "instalacoes", "estoque"],
- diretoria: ["projetos", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
+ diretoria: ["financeirogeral", "projetos", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1019,6 +1019,16 @@ const els = {
  quickPersonName: document.querySelector("#quickPersonName"),
  quickPersonDocument: document.querySelector("#quickPersonDocument"),
  quickPersonContact: document.querySelector("#quickPersonContact"),
+ financeControlPeriod: document.querySelector("#financeControlPeriod"),
+ financeControlProject: document.querySelector("#financeControlProject"),
+ financeControlBudgetStatus: document.querySelector("#financeControlBudgetStatus"),
+ financeControlKpis: document.querySelector("#financeControlKpis"),
+ financeControlProjectCount: document.querySelector("#financeControlProjectCount"),
+ financeControlProjectCards: document.querySelector("#financeControlProjectCards"),
+ financeControlCashSummary: document.querySelector("#financeControlCashSummary"),
+ financeControlCashMonths: document.querySelector("#financeControlCashMonths"),
+ financeControlAlerts: document.querySelector("#financeControlAlerts"),
+ financeControlProjectTable: document.querySelector("#financeControlProjectTable"),
  reportStart: document.querySelector("#reportStart"),
  reportEnd: document.querySelector("#reportEnd"),
  dreBasis: document.querySelector("#dreBasis"),
@@ -1027,6 +1037,7 @@ const els = {
 
 const viewNames = {
  dashboard: "Dashboard",
+ financeirogeral: "Controle geral financeiro",
  crm: "Pipeline comercial",
  receber: "Contas a receber",
  pagar: "Contas a pagar",
@@ -1493,6 +1504,9 @@ function bindEvents() {
  updateCrmReportPeriodUi();
 
  els.navItems.forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
+ [els.financeControlPeriod, els.financeControlProject, els.financeControlBudgetStatus].filter(Boolean).forEach((field) => {
+  field.addEventListener("change", renderFinancialControl);
+ });
  document.querySelector("#newTransactionBtn").addEventListener("click", () => openTransactionDialog());
  document.querySelector("#newSaleBtn").addEventListener("click", openSaleDialog);
  document.querySelector("#newSaleInlineBtn").addEventListener("click", openSaleDialog);
@@ -5177,6 +5191,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
  const view = canonicalView(requestedView);
  const renderers = {
   dashboard: () => safeRender("dashboard", renderDashboard),
+  financeirogeral: () => safeRender("controle geral financeiro", renderFinancialControl),
   crm: () => {
    safeRender("opcoes do CRM", hydrateCrmOptions);
    safeRender("CRM", renderCrm);
@@ -11215,6 +11230,255 @@ function renderProjectReports() {
  renderUnallocatedExpenses();
 }
 
+
+function opportunityExpectedProjectCosts(opportunity) {
+ const proposal = opportunity?.proposal || {};
+ const pricing = proposal.pricing || {};
+ const modules = Number(proposal.moduleQuantity || 0);
+ const saleValue = Number(opportunity?.value || proposal.investment || 0);
+ const distanceKm = Number(pricing.distanceKm || 0);
+ const distanceCost = distanceKm > 0
+  ? distanceKm * Number(pricing.distanceRatePerKm || proposalPricingConfig().distanceRatePerKm || 0)
+    + Number(pricing.distanceFixedCost || proposalPricingConfig().distanceFixedCost || 0)
+  : 0;
+ const labor = modules * Number(pricing.laborPerPanel || proposalPricingConfig().laborPerPanel || 0);
+ const installationMaterial = Number(pricing.installMaterialCost || (modules ? defaultProposalMaterialCost(modules) : 0));
+ const fixed = Number(pricing.kitValue || 0) + distanceCost + labor + installationMaterial
+  + Number(pricing.extraCost || 0) + Number(pricing.projectExtraCost || 0);
+ const variable = saleValue * ((Number(pricing.taxPercent || proposalPricingConfig().taxPercent || 0)
+  + Number(pricing.commissionPercent || proposalPricingConfig().commissionPercent || 0)) / 100);
+ return roundCurrency(fixed + variable);
+}
+
+function effectiveProjectExpectedCosts(project) {
+ const explicit = Number(project?.expectedCosts || 0);
+ if (explicit > 0) return explicit;
+ const opportunity = project?.opportunityId
+  ? state.opportunities.find((item) => item.id === project.opportunityId)
+  : state.opportunities.find((item) => item.projectId === project?.id);
+ return opportunityExpectedProjectCosts(opportunity);
+}
+
+function synchronizeWonOpportunityFlowRecords(opportunity) {
+ if (!opportunity) return;
+ const now = new Date().toISOString();
+ const project = opportunity.projectId ? state.projects.find((item) => item.id === opportunity.projectId) : null;
+ const sale = state.sales.find((item) => item.id === opportunity.saleId || item.opportunityId === opportunity.id);
+ const protocol = state.protocols.find((item) => item.id === opportunity.protocolId || item.opportunityId === opportunity.id);
+ const installation = state.installations.find((item) => item.id === opportunity.installationId || item.opportunityId === opportunity.id);
+ const projectId = project?.id || sale?.projectId || protocol?.projectId || installation?.projectId || "";
+ const contractId = opportunity.contractId || sale?.contractId || installation?.contractId || "";
+
+ if (project) {
+  project.opportunityId = opportunity.id;
+  project.customerId = project.customerId || opportunity.personId || "";
+  project.contractId = contractId;
+  project.saleId = sale?.id || project.saleId || "";
+  project.protocolId = protocol?.id || project.protocolId || "";
+  project.installationId = installation?.id || project.installationId || "";
+  if (!Number(project.contractValue || 0)) project.contractValue = Number(opportunity.value || sale?.total || 0);
+  if (!Number(project.expectedCosts || 0)) {
+   const budget = opportunityExpectedProjectCosts(opportunity);
+   if (budget > 0) project.expectedCosts = budget;
+  }
+  if (!Number(project.targetMargin || 0)) project.targetMargin = Number(opportunity.proposal?.pricing?.targetMarginPercent || 20);
+  project.updatedAt = now;
+  upsertCostCenter(project);
+ }
+ if (sale) {
+  sale.opportunityId = opportunity.id;
+  sale.projectId = projectId;
+  sale.personId = sale.personId || opportunity.personId || "";
+  sale.contractId = contractId;
+  sale.protocolId = protocol?.id || sale.protocolId || "";
+  sale.installationId = installation?.id || sale.installationId || "";
+  sale.updatedAt = now;
+  opportunity.saleId = sale.id;
+ }
+ if (protocol) {
+  protocol.opportunityId = opportunity.id;
+  protocol.projectId = projectId;
+  protocol.customerId = protocol.customerId || opportunity.personId || "";
+  protocol.contractId = contractId;
+  protocol.saleId = sale?.id || protocol.saleId || "";
+  protocol.installationId = installation?.id || protocol.installationId || "";
+  protocol.updatedAt = now;
+  opportunity.protocolId = protocol.id;
+ }
+ if (installation) {
+  installation.opportunityId = opportunity.id;
+  installation.projectId = projectId;
+  installation.customerId = installation.customerId || opportunity.personId || "";
+  installation.contractId = contractId;
+  installation.saleId = sale?.id || installation.saleId || "";
+  installation.protocolId = protocol?.id || installation.protocolId || "";
+  installation.updatedAt = now;
+  opportunity.installationId = installation.id;
+ }
+ if (sale) {
+  state.transactions.filter((item) => item.saleId === sale.id || item.opportunityId === opportunity.id).forEach((transaction) => {
+   transaction.opportunityId = opportunity.id;
+   transaction.saleId = sale.id;
+   transaction.projectId = projectId;
+   transaction.personId = transaction.personId || opportunity.personId || "";
+   transaction.contractId = contractId;
+   transaction.protocolId = protocol?.id || transaction.protocolId || "";
+   transaction.installationId = installation?.id || transaction.installationId || "";
+   if (projectId && (!Array.isArray(transaction.allocations) || !transaction.allocations.length)) {
+    transaction.allocations = [{ projectId, amount: Number(transaction.amount || 0), category: transaction.category || "" }];
+   }
+   transaction.updatedAt = now;
+  });
+ }
+ if (installation && projectId) {
+  state.stockMovements.filter((movement) => movement.installationId === installation.id).forEach((movement) => {
+   movement.projectId = projectId;
+   movement.opportunityId = opportunity.id;
+   movement.contractId = contractId;
+  });
+ }
+ state.invoices.forEach((invoice) => {
+  const transaction = invoice.transactionId ? state.transactions.find((item) => item.id === invoice.transactionId) : null;
+  if (!transaction || transaction.opportunityId !== opportunity.id) return;
+  invoice.projectId = projectId;
+  invoice.personId = invoice.personId || opportunity.personId || "";
+  invoice.opportunityId = opportunity.id;
+  invoice.contractId = contractId;
+  invoice.updatedAt = now;
+ });
+ opportunity.projectId = projectId || opportunity.projectId || "";
+ opportunity.updatedAt = now;
+}
+
+function financialControlProjectStatus(project, summary) {
+ const budget = effectiveProjectExpectedCosts(project);
+ if (budget <= 0) return "sem_orcamento";
+ const ratio = Number(summary.costs || 0) / budget;
+ if (ratio > 1) return "estourado";
+ if (ratio >= 0.85) return "atencao";
+ return "saudavel";
+}
+
+function financialControlStatusLabel(status) {
+ return { saudavel:"Dentro do orçamento", atencao:"Atenção", estourado:"Acima do orçamento", sem_orcamento:"Sem orçamento" }[status] || "-";
+}
+
+function financialControlPeriodRange(mode) {
+ const year = todayIso.slice(0,4);
+ const month = todayIso.slice(0,7);
+ if (mode === "mes_atual") return { start:`${month}-01`, end:`${month}-31` };
+ if (mode === "ano_atual") return { start:`${year}-01-01`, end:`${year}-12-31` };
+ return { start:"0000-01-01", end:"9999-12-31" };
+}
+
+function financialControlInPeriod(date, range) {
+ const value = String(date || "").slice(0,10);
+ return Boolean(value && value >= range.start && value <= range.end);
+}
+
+function financialControlRows() {
+ const selectedProject = els.financeControlProject?.value || "todos";
+ const selectedBudgetStatus = els.financeControlBudgetStatus?.value || "todos";
+ return state.projects
+  .filter(isOpenProjectForStockExit)
+  .map((project) => {
+   const summary = projectSummary(project);
+   const budget = effectiveProjectExpectedCosts(project);
+   const budgetStatus = financialControlProjectStatus(project, summary);
+   const budgetUse = budget > 0 ? (Number(summary.costs || 0) / budget) * 100 : 0;
+   const deviation = Number(summary.costs || 0) - budget;
+   const expectedProfit = Number(project.contractValue || summary.invoiced || 0) - budget;
+   const grossProfit = Number(summary.invoiced || project.contractValue || 0) - Number(summary.costs || 0);
+   return { project, summary, budget, budgetStatus, budgetUse, deviation, expectedProfit, grossProfit };
+  })
+  .filter((row) => selectedProject === "todos" || row.project.id === selectedProject)
+  .filter((row) => selectedBudgetStatus === "todos" || row.budgetStatus === selectedBudgetStatus)
+  .sort((a,b) => {
+   const rank={estourado:0,atencao:1,sem_orcamento:2,saudavel:3};
+   return (rank[a.budgetStatus] ?? 9) - (rank[b.budgetStatus] ?? 9) || b.budgetUse-a.budgetUse;
+  });
+}
+
+function hydrateFinancialControlProjectOptions() {
+ if (!els.financeControlProject) return;
+ const current = els.financeControlProject.value || "todos";
+ const projects = state.projects.filter(isOpenProjectForStockExit).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
+ els.financeControlProject.innerHTML = `<option value="todos">Todos os projetos em aberto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
+}
+
+function renderFinancialControl() {
+ if (!els.financeControlKpis) return;
+ hydrateFinancialControlProjectOptions();
+ const rows = financialControlRows();
+ const allOpenRows = state.projects.filter(isOpenProjectForStockExit).map((project)=>({ project, summary:projectSummary(project) }));
+ const periodMode = els.financeControlPeriod?.value || "mes_atual";
+ const range = financialControlPeriodRange(periodMode);
+ const bankAccounts = latestBankAccounts();
+ const bankBalance = bankAccounts.reduce((total, account)=>total+accountTotalBalance(account),0);
+ const bankMovements = state.bankMovements.filter((movement)=>!isSimulatedBankMovement(movement) && financialControlInPeriod(movement.date, range));
+ const cashIn = sum(bankMovements.filter((movement)=>movement.type==="entrada").map((movement)=>Number(movement.amount||0)));
+ const cashOut = sum(bankMovements.filter((movement)=>movement.type==="saida").map((movement)=>Number(movement.amount||0)));
+ const openTransactions = businessTransactions();
+ const receivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto").map((item)=>Number(item.amount||0)));
+ const payable = sum(openTransactions.filter((item)=>item.type==="pagar" && item.status==="aberto").map((item)=>Number(item.amount||0)));
+ const overdueReceivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto" && item.dueDate && item.dueDate < todayIso).map((item)=>Number(item.amount||0)));
+ const overBudgetCount = allOpenRows.filter((row)=>financialControlProjectStatus(row.project,row.summary)==="estourado").length;
+ const totalBudget = sum(rows.map((row)=>row.budget));
+ const totalCosts = sum(rows.map((row)=>Number(row.summary.costs||0)));
+ const projectedCash = bankBalance + receivable - payable;
+
+ els.financeControlKpis.innerHTML = `
+  <article class="financial-kpi positive"><span>Saldo bancário atual</span><strong>${money(bankBalance)}</strong><small>${bankAccounts.length} conta(s) consolidada(s)</small></article>
+  <article class="financial-kpi positive"><span>Entradas de caixa</span><strong>${money(cashIn)}</strong><small>${periodMode==="mes_atual"?"Neste mês":periodMode==="ano_atual"?"Neste ano":"Histórico"}</small></article>
+  <article class="financial-kpi ${cashOut>cashIn?'warning':''}"><span>Saídas de caixa</span><strong>${money(cashOut)}</strong><small>Movimentos bancários efetivos</small></article>
+  <article class="financial-kpi"><span>A receber</span><strong>${money(receivable)}</strong><small>${overdueReceivable>0?`${money(overdueReceivable)} vencido(s)`:"Sem atraso relevante"}</small></article>
+  <article class="financial-kpi ${payable>bankBalance?'warning':''}"><span>A pagar</span><strong>${money(payable)}</strong><small>Compromissos em aberto</small></article>
+  <article class="financial-kpi ${overBudgetCount?'danger':'positive'}"><span>Caixa projetado</span><strong>${money(projectedCash)}</strong><small>${overBudgetCount} projeto(s) acima do orçamento</small></article>`;
+
+ els.financeControlProjectCount.textContent = `${rows.length} projeto(s)`;
+ els.financeControlProjectCards.innerHTML = rows.length ? rows.map((row)=>{
+  const tone = row.budgetStatus==="estourado"?"over":row.budgetStatus==="atencao"?"attention":row.budgetStatus==="sem_orcamento"?"no-budget":"";
+  const width = Math.min(100, Math.max(0,row.budgetUse));
+  return `<article class="financial-project-card ${tone}">
+   <div class="financial-project-card-head"><div><h3>${escapeHtml(projectLabel(row.project))}</h3><small>${escapeHtml(personName(row.project.customerId))} · ${escapeHtml(projectStatusLabel(row.project.status))}</small></div><span class="financial-budget-badge">${financialControlStatusLabel(row.budgetStatus)}</span></div>
+   <div class="financial-project-values"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.summary.costs)}</strong></div><div><span>Desvio</span><strong class="${row.deviation>0?'financial-value-negative':'financial-value-positive'}">${row.budget>0?(row.deviation>0?'+':'')+money(row.deviation):'-'}</strong></div></div>
+   <div class="financial-budget-progress"><i style="width:${width}%"></i></div>
+   <div class="financial-project-footer"><small>${row.budget>0?`${formatNumber(row.budgetUse,1)}% do orçamento utilizado`:'Defina o orçamento inicial do projeto'}</small><button type="button" class="financial-project-open" data-financial-project="${row.project.id}">Abrir projeto</button></div>
+  </article>`;
+ }).join("") : emptyMessage("Nenhum projeto em aberto corresponde aos filtros selecionados.");
+
+ els.financeControlProjectTable.innerHTML = rows.length ? rows.map((row)=>{
+  const tone=row.budgetUse>100?'danger':row.budgetUse>=85?'warning':'';
+  const result=row.grossProfit;
+  return `<tr>
+   <td><strong>${escapeHtml(projectLabel(row.project))}</strong></td><td>${escapeHtml(personName(row.project.customerId))}</td><td>${projectBadge(projectStatusLabel(row.project.status),statusTone(row.project.status))}</td>
+   <td class="money">${money(row.summary.contracted)}</td><td class="money">${money(row.budget)}</td><td class="money">${money(row.summary.costs)}</td><td class="money ${row.deviation>0?'financial-value-negative':'financial-value-positive'}">${row.budget>0?(row.deviation>0?'+':'')+money(row.deviation):'-'}</td>
+   <td><div class="financial-budget-meter ${tone}"><span>${row.budget>0?formatNumber(row.budgetUse,1)+'%':'-'}</span><div><i style="width:${Math.min(100,Math.max(0,row.budgetUse))}%"></i></div></div></td>
+   <td class="money">${money(row.summary.received)}</td><td class="money">${money(row.summary.receivable)}</td><td class="money">${money(row.summary.payable)}</td><td class="${result>=0?'financial-value-positive':'financial-value-negative'}">${money(result)}</td>
+  </tr>`;
+ }).join("") : `<tr><td colspan="12">${emptyMessage("Nenhum projeto para exibir.")}</td></tr>`;
+
+ const netCash = cashIn-cashOut;
+ els.financeControlCashSummary.innerHTML = `<article class="balance"><span>Saldo consolidado</span><strong>${money(bankBalance)}</strong></article><article><span>Entradas</span><strong class="financial-value-positive">${money(cashIn)}</strong></article><article><span>Saídas</span><strong class="financial-value-negative">${money(cashOut)}</strong></article><article><span>Fluxo líquido</span><strong class="${netCash>=0?'financial-value-positive':'financial-value-negative'}">${money(netCash)}</strong></article><article><span>Caixa projetado</span><strong>${money(projectedCash)}</strong></article>`;
+
+ const months = new Map();
+ bankMovements.forEach((movement)=>{ const key=String(movement.date||"").slice(0,7); if(!key)return; if(!months.has(key))months.set(key,{entrada:0,saida:0}); months.get(key)[movement.type]=(months.get(key)[movement.type]||0)+Number(movement.amount||0); });
+ const monthRows=[...months.entries()].sort((a,b)=>b[0].localeCompare(a[0])).slice(0,6);
+ const maxMovement=Math.max(1,...monthRows.flatMap(([,v])=>[v.entrada,v.saida]));
+ els.financeControlCashMonths.innerHTML = monthRows.length ? monthRows.map(([month,v])=>`<div class="financial-cash-month"><strong>${month.slice(5,7)}/${month.slice(0,4)}</strong><div class="financial-cash-bars"><div class="financial-cash-labels"><span>Entradas ${money(v.entrada)}</span><span>Saídas ${money(v.saida)}</span></div><div class="financial-cash-bar in"><i style="width:${Math.round(v.entrada/maxMovement*100)}%"></i></div><div class="financial-cash-bar out"><i style="width:${Math.round(v.saida/maxMovement*100)}%"></i></div></div></div>`).join("") : emptyMessage("Sem movimentos bancários no período selecionado.");
+
+ const alerts=[];
+ allOpenRows.filter((row)=>financialControlProjectStatus(row.project,row.summary)==="estourado").slice(0,5).forEach((row)=>alerts.push({tone:"danger",title:`Projeto acima do orçamento: ${projectLabel(row.project)}`,text:`Custo ${money(row.summary.costs)} para orçamento de ${money(effectiveProjectExpectedCosts(row.project))}.`}));
+ allOpenRows.filter((row)=>effectiveProjectExpectedCosts(row.project)<=0).slice(0,3).forEach((row)=>alerts.push({tone:"warning",title:`Projeto sem orçamento inicial: ${projectLabel(row.project)}`,text:"Defina custos previstos para acompanhar o desvio financeiro corretamente."}));
+ if(overdueReceivable>0) alerts.push({tone:"warning",title:"Contas a receber vencidas",text:`Existem ${money(overdueReceivable)} em recebimentos vencidos.`});
+ if(payable>bankBalance) alerts.push({tone:"danger",title:"Contas a pagar acima do saldo bancário",text:`Compromissos de ${money(payable)} para saldo atual de ${money(bankBalance)}.`});
+ if(!alerts.length) alerts.push({tone:"ok",title:"Financeiro sem alertas críticos",text:"Nenhum estouro de orçamento ou desequilíbrio crítico identificado agora."});
+ els.financeControlAlerts.innerHTML=alerts.map((alert)=>`<article class="financial-alert ${alert.tone}"><strong>${escapeHtml(alert.title)}</strong><span>${escapeHtml(alert.text)}</span></article>`).join("");
+
+ document.querySelectorAll("[data-financial-project]").forEach((button)=>button.addEventListener("click",()=>{ setView("projetos"); setTimeout(()=>openProjectDrawer(button.dataset.financialProject),0); }));
+}
+
 function projectSummary(project) {
  if (isOperationalTestProject(project)) {
   return {
@@ -15582,8 +15846,8 @@ function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
   startDate: closedDate,
   endDate: "",
   contractValue: Number(opportunity.value || 0),
-  expectedCosts: 0,
-  targetMargin: 20,
+  expectedCosts: opportunityExpectedProjectCosts(opportunity),
+  targetMargin: Number(opportunity.proposal?.pricing?.targetMarginPercent || proposalPricingConfig().targetMarginPercent || 20),
   costCenterId: crypto.randomUUID(),
   notes: `Criado automaticamente a partir de oportunidade ganha no CRM. P\u00f3s-venda at\u00e9 ${formatDate(addBusinessDaysIso(closedDate, 2))}.`,
   opportunityId: opportunity.id,
@@ -16002,6 +16266,7 @@ function completeOpportunityWonFlow(opportunity, settings = {}) {
  createInstallationFromWonOpportunity(opportunity, settings);
  ensureProtocolFromWonOpportunity(opportunity, settings);
  ensureReceivablesFromWonOpportunity(opportunity, settings);
+ synchronizeWonOpportunityFlowRecords(opportunity);
  const now = new Date().toISOString();
  syncOpportunitySalesRank(opportunity, { createIfMissing: false, now });
  opportunity.postWinCompletedAt = opportunity.postWinCompletedAt || now;

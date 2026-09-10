@@ -18,6 +18,7 @@ import PessoasPage from '../../pages/Pessoas';
 import UsuariosPage from '../../pages/Usuarios';
 import ConfiguracaoPropostasPage from '../../pages/ConfiguracaoPropostas';
 import RelatoriosPage from '../../pages/Relatorios';
+import FinanceiroGeralPage from '../../pages/FinanceiroGeral';
 
 export default function AppLayout() {
   return (
@@ -27,6 +28,7 @@ export default function AppLayout() {
         <Topbar />
         <DashboardPage />
         <CrmPage />
+        <FinanceiroGeralPage />
         <ReceberPage />
         <PagarPage />
         <VendasPage />

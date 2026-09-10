@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "2.6.2",
+  "version": "2.7.0",
   "private": true,
   "type": "commonjs",
   "scripts": {

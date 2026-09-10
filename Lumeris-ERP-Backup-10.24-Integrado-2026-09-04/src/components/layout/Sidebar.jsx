@@ -57,6 +57,9 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Financeiro"}
           </span>
+          <button className={"nav-item"} data-view={"financeirogeral"} data-short={"FG"} type={"button"}>
+            {"Controle Financeiro"}
+          </button>
           <button className={"nav-item"} data-view={"receber"} data-short={"AR"} type={"button"}>
             {"A Receber"}
           </button>
