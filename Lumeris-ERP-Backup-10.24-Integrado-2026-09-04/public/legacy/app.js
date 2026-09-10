@@ -1390,6 +1390,12 @@ function bindEvents() {
  enhanceSearchableSelect(els.stockExitProject, { placeholder: "Buscar projeto" });
  enhanceSearchableSelect(els.stockFilterProject, { placeholder: "Todos os projetos" });
  enhanceSearchableSelect(els.stockFilterItem, { placeholder: "Todos os itens" });
+ els.protocolProject?.addEventListener("change", fillProtocolFromSelectedProject);
+ els.installationProject?.addEventListener("change", fillInstallationFromSelectedProject);
+ els.stockExitProject?.addEventListener("change", () => {
+  const project = state.projects.find((item) => item.id === els.stockExitProject.value);
+  if (project && !els.stockExitReason.value.trim()) els.stockExitReason.value = `Material destinado ao projeto ${projectLabel(project)}`;
+ });
  els.stockEntryDate.value = todayIso;
  els.stockExitDate.value = todayIso;
  els.stockFilterStart.value = currentMonthStart;
@@ -2084,6 +2090,7 @@ normalized.salesTargets = normalized.salesTargets
   installationId: "",
   protocolId: "",
   saleId: "",
+  processId: "",
   postWinCompletedAt: "",
   location: { address: "", latitude: "", longitude: "" },
   driveFolderUrl: "",
@@ -2192,6 +2199,10 @@ normalized.salesTargets = normalized.salesTargets
   fromLocationId: "",
   toLocationId: "",
   notes: "",
+  processId: "",
+  opportunityId: "",
+  contractId: "",
+  installationId: "",
   createdAt: "",
   ...item,
  }));
@@ -2228,6 +2239,9 @@ normalized.salesTargets = normalized.salesTargets
   conclusion: "",
   opportunityId: "",
   contractId: "",
+  processId: "",
+  saleId: "",
+  protocolId: "",
   createdAt: item.createdAt || item.closedDate || item.scheduledDate || "",
   updatedAt: item.updatedAt || item.createdAt || item.closedDate || item.scheduledDate || "",
   ...item,
@@ -2386,6 +2400,12 @@ normalized.salesTargets = normalized.salesTargets
   targetMargin: 20,
   costCenterId: "",
   notes: "",
+  processId: "",
+  opportunityId: "",
+  contractId: "",
+  saleId: "",
+  protocolId: "",
+  installationId: "",
   ...item,
  }));
 
@@ -2437,6 +2457,11 @@ normalized.salesTargets = normalized.salesTargets
   priority: "media",
   notes: "",
   checklist: [],
+  processId: "",
+  opportunityId: "",
+  contractId: "",
+  saleId: "",
+  installationId: "",
   createdAt: item.createdAt || item.openedAt || "",
   updatedAt: item.updatedAt || item.lastMovementAt || item.createdAt || item.openedAt || "",
   ...item,
@@ -2464,6 +2489,11 @@ normalized.salesTargets = normalized.salesTargets
   projectId: "",
   allocations: [],
   invoiceId: "",
+  processId: "",
+  opportunityId: "",
+  contractId: "",
+  protocolId: "",
+  installationId: "",
   ...item,
  }));
  normalized.transactions.forEach((item) => {
@@ -2558,9 +2588,74 @@ normalized.salesTargets = normalized.salesTargets
   normalized.bankAccounts = [...inferred.values()];
  }
 
+ // v2.7.1: repara e preserva o encadeamento do processo empresarial inteiro.
+ repairIntegratedBusinessFlow(normalized);
+
  // v2.3: imports históricos não são mais reaplicados a cada normalização.
  // O PostgreSQL é a fonte da verdade; isso impede lançamentos excluídos de ressurgirem após F5.
  return normalized;
+}
+
+function repairIntegratedBusinessFlow(target) {
+ const opportunities = Array.isArray(target?.opportunities) ? target.opportunities : [];
+ const projects = Array.isArray(target?.projects) ? target.projects : [];
+ const sales = Array.isArray(target?.sales) ? target.sales : [];
+ const protocols = Array.isArray(target?.protocols) ? target.protocols : [];
+ const installations = Array.isArray(target?.installations) ? target.installations : [];
+ const transactions = Array.isArray(target?.transactions) ? target.transactions : [];
+ const stockMovements = Array.isArray(target?.stockMovements) ? target.stockMovements : [];
+ const invoices = Array.isArray(target?.invoices) ? target.invoices : [];
+
+ const processFor = (opportunity, project) => opportunity?.processId || project?.processId || (opportunity?.id ? `flow:${opportunity.id}` : project?.id ? `project:${project.id}` : "");
+
+ projects.forEach((project) => {
+  const opportunity = opportunities.find((item) => item.id === project.opportunityId) || opportunities.find((item) => item.projectId === project.id);
+  const sale = sales.find((item) => item.id === project.saleId) || sales.find((item) => item.projectId === project.id) || (opportunity ? sales.find((item) => item.opportunityId === opportunity.id) : null);
+  const protocol = protocols.find((item) => item.id === project.protocolId) || protocols.find((item) => item.projectId === project.id) || (opportunity ? protocols.find((item) => item.opportunityId === opportunity.id) : null);
+  const installation = installations.find((item) => item.id === project.installationId) || installations.find((item) => item.projectId === project.id) || (opportunity ? installations.find((item) => item.opportunityId === opportunity.id) : null);
+  const processId = processFor(opportunity, project);
+
+  project.processId = processId;
+  if (opportunity) {
+   opportunity.processId = processId; opportunity.projectId = project.id;
+   project.opportunityId = opportunity.id; project.customerId = project.customerId || opportunity.personId || "";
+  }
+  if (sale) {
+   sale.processId = processId; sale.projectId = project.id; project.saleId = sale.id;
+   if (opportunity) { sale.opportunityId = opportunity.id; opportunity.saleId = sale.id; }
+  }
+  if (protocol) {
+   protocol.processId = processId; protocol.projectId = project.id; project.protocolId = protocol.id;
+   protocol.customerId = protocol.customerId || project.customerId || opportunity?.personId || "";
+   if (opportunity) { protocol.opportunityId = opportunity.id; opportunity.protocolId = protocol.id; }
+  }
+  if (installation) {
+   installation.processId = processId; installation.projectId = project.id; project.installationId = installation.id;
+   installation.customerId = installation.customerId || project.customerId || opportunity?.personId || "";
+   if (opportunity) { installation.opportunityId = opportunity.id; opportunity.installationId = installation.id; }
+  }
+  const contractId = opportunity?.contractId || project.contractId || sale?.contractId || installation?.contractId || protocol?.contractId || "";
+  project.contractId = contractId;
+  [sale, protocol, installation].filter(Boolean).forEach((record) => { record.contractId = record.contractId || contractId; });
+
+  transactions.filter((item) => item.projectId === project.id || (sale && item.saleId === sale.id) || (opportunity && item.opportunityId === opportunity.id)).forEach((item) => {
+   item.processId = processId; item.projectId = project.id;
+   if (opportunity) item.opportunityId = opportunity.id;
+   if (sale) item.saleId = item.saleId || sale.id;
+   item.contractId = item.contractId || contractId;
+   item.protocolId = item.protocolId || protocol?.id || "";
+   item.installationId = item.installationId || installation?.id || "";
+  });
+  stockMovements.filter((item) => item.projectId === project.id || (installation && item.installationId === installation.id)).forEach((item) => {
+   item.processId = processId; item.projectId = project.id;
+   item.opportunityId = item.opportunityId || opportunity?.id || "";
+   item.contractId = item.contractId || contractId;
+   item.installationId = item.installationId || installation?.id || "";
+  });
+  invoices.filter((item) => item.projectId === project.id).forEach((item) => {
+   item.processId = processId; item.opportunityId = item.opportunityId || opportunity?.id || ""; item.contractId = item.contractId || contractId;
+  });
+ });
 }
 
 function isRecoverableFinanceImportPeopleConflict(detail) {
@@ -8499,8 +8594,9 @@ function saveProject() {
  const costCenterId = existing?.costCenterId || crypto.randomUUID();
  const now = new Date().toISOString();
  const project = {
+  ...(existing || {}),
   id,
-  code: "",
+  code: existing?.code || "",
   name: projectNameValue,
   customerId: els.projectCustomer.value,
   status: els.projectStatus.value,
@@ -8521,10 +8617,11 @@ function saveProject() {
 
  upsertCostCenter(project);
  const linkedOpportunity = linkPendingOpportunityToProject(project);
+ synchronizeProjectBusinessFlow(project);
  els.projectForm.reset();
  els.projectId.value = "";
  refreshSearchableSelect(els.projectCustomer);
- persist(linkedOpportunity ? ["projetos", "crm"] : "projetos");
+ persist(["projetos", "crm", "vendas", "protocolo", "financeiro", "estoque"]);
  renderAll();
  els.projectReportSelect.value = project.id;
  renderProjectReports();
@@ -8567,6 +8664,7 @@ function handleProjectAction(action, id) {
  if (!project) return;
 
  if (action === "edit") {
+  synchronizeProjectBusinessFlow(project);
   els.projectId.value = project.id;
   els.projectName.value = project.name;
   els.projectCustomer.value = project.customerId;
@@ -9695,6 +9793,7 @@ function saveProtocol() {
  const now = new Date().toISOString();
  const newStatus = els.protocolStatus.value;
  const data = {
+  ...(existing || {}),
   id,
   internalNumber: existing?.internalNumber || els.protocolInternalNumber.value || nextProtocolInternalNumber(),
   protocolNumber: els.protocolNumber.value.trim().slice(0, 15),
@@ -9733,8 +9832,10 @@ function saveProtocol() {
  if (releasesProject) {
   releaseProjectFromHomologation(data.projectId);
  }
+ const linkedProject = data.projectId ? state.projects.find((project) => project.id === data.projectId) : null;
+ if (linkedProject) synchronizeProjectBusinessFlow(linkedProject);
 
- persist(releasesProject ? ["protocolo", "projetos"] : "protocolo");
+ persist(["protocolo", "projetos", "crm", "vendas", "financeiro"]);
  els.protocolDialog.close();
  clearProtocolFilters();
  setProtocolTab("tabela");
@@ -10217,6 +10318,13 @@ function legacyHandleInstallationAction(action, id) {
 }
 
 function openInstallationForProject(project) {
+ const existing = state.installations.find((item) => item.id === project.installationId || item.projectId === project.id);
+ if (existing) {
+  setView("instalacoes");
+  handleInstallationAction("edit", existing.id);
+  toast("Instalação vinculada ao projeto aberta com os dados já cadastrados.");
+  return;
+ }
  setView("instalacoes");
  resetInstallationForm();
  setInstallationFormVisible(true);
@@ -10224,6 +10332,7 @@ function openInstallationForProject(project) {
  els.installationCustomer.value = project.customerId;
  refreshSearchableSelect(els.installationProject);
  refreshSearchableSelect(els.installationCustomer);
+ fillInstallationFromSelectedProject();
  els.installationServiceType.value = "instalacao_projeto";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
@@ -10324,6 +10433,8 @@ function applyInstallationStockMaterialChanges(installationId, projectId, existi
  const oldMap=new Map((existingMaterials||[]).map((entry)=>[entry.itemId,Number(entry.quantity||0)]));
  const newMap=new Map((nextMaterials||[]).map((entry)=>[entry.itemId,Number(entry.quantity||0)]));
  const ids=new Set([...oldMap.keys(),...newMap.keys()]);
+ const flowProject=projectId ? state.projects.find((project)=>project.id===projectId) : null;
+ const flowOpportunity=flowProject ? state.opportunities.find((opportunity)=>opportunity.id===flowProject.opportunityId || opportunity.projectId===flowProject.id) : null;
  ids.forEach((itemId)=>{
   const item=state.stockItems.find((stock)=>stock.id===itemId);
   if(!item) return;
@@ -10333,13 +10444,13 @@ function applyInstallationStockMaterialChanges(installationId, projectId, existi
   if(delta>0){
    item.quantity=roundCurrency(balanceBefore-delta);
    appendStockMovement({
-    itemId:item.id,type:'saida',date:todayIso,quantity:delta,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(delta*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',exitType:'consumo_instalacao',reason:'Material utilizado em instalação',recipientName:els.installationTeam?.value.trim()||'',installationId,notes:'Baixa automática gerada pelo registro de materiais da instalação.'
+    itemId:item.id,type:'saida',date:todayIso,quantity:delta,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(delta*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',processId:flowProject?.processId||flowOpportunity?.processId||'',opportunityId:flowOpportunity?.id||'',contractId:flowProject?.contractId||flowOpportunity?.contractId||'',exitType:'consumo_instalacao',reason:'Material utilizado em instalação',recipientName:els.installationTeam?.value.trim()||'',installationId,notes:'Baixa automática gerada pelo registro de materiais da instalação.'
    });
   } else {
    const returned=Math.abs(delta);
    item.quantity=roundCurrency(balanceBefore+returned);
    appendStockMovement({
-    itemId:item.id,type:'entrada',date:todayIso,quantity:returned,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(returned*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',installationId,reason:'Devolução/ajuste de material da instalação',notes:'Entrada automática por redução ou remoção do material vinculado à instalação.'
+    itemId:item.id,type:'entrada',date:todayIso,quantity:returned,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(returned*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',processId:flowProject?.processId||flowOpportunity?.processId||'',opportunityId:flowOpportunity?.id||'',contractId:flowProject?.contractId||flowOpportunity?.contractId||'',installationId,reason:'Devolução/ajuste de material da instalação',notes:'Entrada automática por redução ou remoção do material vinculado à instalação.'
    });
   }
   item.updatedAt=new Date().toISOString();
@@ -11066,6 +11177,7 @@ async function saveInstallation(event) {
  if(stockError){toast(stockError);return;}
  const previousState=normalizeState(cloneStateValue(state));
  const data = {
+  ...(existing || {}),
   id,
   projectId: els.installationProject.value,
   customerId: els.installationCustomer.value || project?.customerId || "",
@@ -11086,8 +11198,11 @@ async function saveInstallation(event) {
   stockMaterials: nextStockMaterials,
   notes: els.installationNotes.value.trim(),
   conclusion: els.installationConclusion.value.trim(),
-  opportunityId: existing?.opportunityId || "",
-  contractId: existing?.contractId || "",
+  opportunityId: existing?.opportunityId || project?.opportunityId || "",
+  contractId: existing?.contractId || project?.contractId || "",
+  processId: existing?.processId || project?.processId || "",
+  saleId: existing?.saleId || project?.saleId || "",
+  protocolId: existing?.protocolId || project?.protocolId || "",
   createdAt: existing?.createdAt || new Date().toISOString(),
   updatedAt: new Date().toISOString(),
  };
@@ -11101,6 +11216,8 @@ async function saveInstallation(event) {
    if (linkedProject) linkedProject.skipAutoInstallation = false;
   }
   syncProjectFromInstallation(data);
+  const flowProject = data.projectId ? state.projects.find((item) => item.id === data.projectId) : null;
+  if (flowProject) synchronizeProjectBusinessFlow(flowProject);
   mirrorSiblingInstallationStatus(data);
   renderAll();
   await persistAndConfirm(["projetos","estoque"]);
@@ -11120,11 +11237,21 @@ function syncProjectFromInstallation(installation) {
  const project = state.projects.find((item) => item.id === installation.projectId);
  if (!project) return;
  const status = normalizeInstallationStatus(installation.status);
+ const statusMap = {
+  programada: "instalacao_agendada",
+  em_andamento: "em_instalacao",
+  aguardando_instalacao: "aguardando_instalacao",
+  sem_programacao: project.status === "liberado_instalacao" ? "liberado_instalacao" : project.status,
+ };
  if (status === "concluida") {
   project.status = "concluido";
   project.endDate = project.endDate || installation.completedDate || todayIso;
-  project.updatedAt = installation.updatedAt || new Date().toISOString();
+ } else if (statusMap[status]) {
+  project.status = statusMap[status];
  }
+ project.updatedAt = installation.updatedAt || new Date().toISOString();
+ project.installationId = installation.id;
+ installation.processId = installation.processId || project.processId || "";
 }
 
 function mirrorSiblingInstallationStatus(installation) {
@@ -11231,6 +11358,91 @@ function renderProjectReports() {
 }
 
 
+function synchronizeProjectBusinessFlow(project) {
+ if (!project) return null;
+ const opportunity = state.opportunities.find((item) => item.id === project.opportunityId)
+  || state.opportunities.find((item) => item.projectId === project.id);
+ if (!opportunity) {
+  project.processId = project.processId || `project:${project.id}`;
+  return project;
+ }
+ opportunity.projectId = project.id;
+ project.opportunityId = opportunity.id;
+ project.processId = opportunity.processId || project.processId || `flow:${opportunity.id}`;
+ opportunity.processId = project.processId;
+
+ // Se o pós-venda já foi concluído, qualquer registro faltante é recriado a partir
+ // dos dados originais da venda, sem pedir novo cadastro ao usuário.
+ if (opportunity.postWinCompletedAt) {
+  const settings = opportunity.postWinSettings || {};
+  if (!state.installations.some((item) => item.opportunityId === opportunity.id || item.projectId === project.id)) {
+   createInstallationFromWonOpportunity(opportunity, {
+    closedDate: opportunity.closedDate || todayIso,
+    serviceType: opportunity.serviceType || "instalacao_projeto",
+    ...settings,
+   });
+  }
+  if (!state.protocols.some((item) => item.opportunityId === opportunity.id || item.projectId === project.id)) {
+   ensureProtocolFromWonOpportunity(opportunity, {
+    closedDate: opportunity.closedDate || todayIso,
+    serviceType: opportunity.serviceType || "instalacao_projeto",
+    protocolApplies: settings.protocolApplies !== false,
+    ...settings,
+   });
+  }
+ }
+ synchronizeWonOpportunityFlowRecords(opportunity);
+
+ const protocol = state.protocols.find((item) => item.id === project.protocolId || item.projectId === project.id);
+ const installation = state.installations.find((item) => item.id === project.installationId || item.projectId === project.id);
+ // Mudanças de fase do projeto conduzem as telas seguintes; não criam um novo cadastro.
+ if (project.status === "liberado_instalacao" && installation && ["sem_programacao","aguardando_projeto","pendente"].includes(normalizeInstallationStatus(installation.status))) {
+  installation.status = "aguardando_instalacao";
+  installation.updatedAt = new Date().toISOString();
+ }
+ if (["instalacao_agendada","em_instalacao","concluido"].includes(project.status) && installation) {
+  const desired = project.status === "instalacao_agendada" ? "programada" : project.status === "em_instalacao" ? "em_andamento" : "concluida";
+  installation.status = desired;
+  if (desired === "concluida") installation.completedDate = installation.completedDate || project.endDate || todayIso;
+  installation.updatedAt = new Date().toISOString();
+ }
+ if (project.status === "liberado_instalacao" && protocol && protocol.status !== PROTOCOL_RELEASE_STATUS) {
+  protocol.status = PROTOCOL_RELEASE_STATUS;
+  protocol.updatedAt = new Date().toISOString();
+  protocol.lastMovementAt = protocol.updatedAt;
+ }
+ return project;
+}
+
+function fillProtocolFromSelectedProject() {
+ const project = state.projects.find((item) => item.id === els.protocolProject?.value);
+ if (!project) return;
+ const opportunity = state.opportunities.find((item) => item.id === project.opportunityId) || state.opportunities.find((item) => item.projectId === project.id);
+ els.protocolCustomer.value = project.customerId || opportunity?.personId || "";
+ if (els.protocolCity && !els.protocolCity.value) els.protocolCity.value = opportunity?.location?.city || "";
+ refreshSearchableSelect(els.protocolCustomer);
+}
+
+function fillInstallationFromSelectedProject() {
+ const project = state.projects.find((item) => item.id === els.installationProject?.value);
+ if (!project) return;
+ const opportunity = state.opportunities.find((item) => item.id === project.opportunityId) || state.opportunities.find((item) => item.projectId === project.id);
+ els.installationCustomer.value = project.customerId || opportunity?.personId || "";
+ refreshSearchableSelect(els.installationCustomer);
+ if (opportunity?.proposal) {
+  if (els.installationPanels && !Number(els.installationPanels.value || 0)) els.installationPanels.value = Number(opportunity.proposal.moduleQuantity || 0) || "";
+  if (els.installationMaterials && !els.installationMaterials.value.trim()) {
+   const p = opportunity.proposal;
+   els.installationMaterials.value = [
+    p.moduleQuantity ? `${p.moduleQuantity} módulo(s) ${p.moduleBrand || ""}`.trim() : "",
+    p.inverterQuantity ? `${p.inverterQuantity} inversor(es) ${p.inverterBrand || ""}`.trim() : "",
+    p.materialDescription || "",
+   ].filter(Boolean).join(" · ");
+  }
+ }
+ updateInstallationFormCalculations();
+}
+
 function opportunityExpectedProjectCosts(opportunity) {
  const proposal = opportunity?.proposal || {};
  const pricing = proposal.pricing || {};
@@ -11262,6 +11474,8 @@ function effectiveProjectExpectedCosts(project) {
 function synchronizeWonOpportunityFlowRecords(opportunity) {
  if (!opportunity) return;
  const now = new Date().toISOString();
+ const processId = opportunity.processId || `flow:${opportunity.id}`;
+ opportunity.processId = processId;
  const project = opportunity.projectId ? state.projects.find((item) => item.id === opportunity.projectId) : null;
  const sale = state.sales.find((item) => item.id === opportunity.saleId || item.opportunityId === opportunity.id);
  const protocol = state.protocols.find((item) => item.id === opportunity.protocolId || item.opportunityId === opportunity.id);
@@ -11270,6 +11484,7 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
  const contractId = opportunity.contractId || sale?.contractId || installation?.contractId || "";
 
  if (project) {
+  project.processId = processId;
   project.opportunityId = opportunity.id;
   project.customerId = project.customerId || opportunity.personId || "";
   project.contractId = contractId;
@@ -11286,6 +11501,7 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
   upsertCostCenter(project);
  }
  if (sale) {
+  sale.processId = processId;
   sale.opportunityId = opportunity.id;
   sale.projectId = projectId;
   sale.personId = sale.personId || opportunity.personId || "";
@@ -11296,6 +11512,7 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
   opportunity.saleId = sale.id;
  }
  if (protocol) {
+  protocol.processId = processId;
   protocol.opportunityId = opportunity.id;
   protocol.projectId = projectId;
   protocol.customerId = protocol.customerId || opportunity.personId || "";
@@ -11306,6 +11523,7 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
   opportunity.protocolId = protocol.id;
  }
  if (installation) {
+  installation.processId = processId;
   installation.opportunityId = opportunity.id;
   installation.projectId = projectId;
   installation.customerId = installation.customerId || opportunity.personId || "";
@@ -11317,6 +11535,7 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
  }
  if (sale) {
   state.transactions.filter((item) => item.saleId === sale.id || item.opportunityId === opportunity.id).forEach((transaction) => {
+   transaction.processId = processId;
    transaction.opportunityId = opportunity.id;
    transaction.saleId = sale.id;
    transaction.projectId = projectId;
@@ -11332,6 +11551,7 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
  }
  if (installation && projectId) {
   state.stockMovements.filter((movement) => movement.installationId === installation.id).forEach((movement) => {
+   movement.processId = processId;
    movement.projectId = projectId;
    movement.opportunityId = opportunity.id;
    movement.contractId = contractId;
@@ -14773,6 +14993,8 @@ async function saveStockExit(event) {
 
  const exitType = els.stockExitType.value;
  const projectId = exitType === "consumo_projeto" ? els.stockExitProject.value : "";
+ const flowProject = projectId ? state.projects.find((project) => project.id === projectId) : null;
+ const flowOpportunity = flowProject ? state.opportunities.find((opportunity) => opportunity.id === flowProject.opportunityId || opportunity.projectId === flowProject.id) : null;
  if (exitType === "consumo_projeto" && !projectId) {
   toast("Selecione ou cadastre o projeto de destino.");
   return;
@@ -14807,7 +15029,12 @@ async function saveStockExit(event) {
    directProjectCost: true,
    projectId,
    allocations: [{ projectId, amount: totalCost }],
-   saleId: "",
+   processId: flowProject?.processId || flowOpportunity?.processId || "",
+   opportunityId: flowOpportunity?.id || "",
+   contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
+   protocolId: flowProject?.protocolId || "",
+   installationId: flowProject?.installationId || "",
+   saleId: flowProject?.saleId || flowOpportunity?.saleId || "",
    installmentNumber: "",
    installmentTotal: "",
    bankMovementId: "",
@@ -14828,6 +15055,10 @@ async function saveStockExit(event) {
   balanceBefore,
   balanceAfter: item.quantity,
   projectId,
+  processId: flowProject?.processId || flowOpportunity?.processId || "",
+  opportunityId: flowOpportunity?.id || "",
+  contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
+  installationId: flowProject?.installationId || "",
   exitType,
   reason: els.stockExitReason.value.trim(),
   recipientName: els.stockExitRecipient.value.trim(),
@@ -15839,6 +16070,7 @@ function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
  const projectId = crypto.randomUUID();
  const project = {
   id: projectId,
+  processId: opportunity.processId || `flow:${opportunity.id}`,
   code: "",
   name: opportunity.title || `Projeto ${personName(opportunity.personId)}`,
   customerId: opportunity.personId,
@@ -15871,6 +16103,7 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
  const installation = {
   ...(existing || {}),
   id: existing?.id || crypto.randomUUID(),
+  processId: opportunity.processId || `flow:${opportunity.id}`,
   projectId,
   customerId: opportunity.personId,
   serviceType,
@@ -16099,6 +16332,7 @@ function ensureProtocolFromWonOpportunity(opportunity, settings = {}) {
  const protocol = {
   ...(existing || {}),
   id: existing?.id || crypto.randomUUID(),
+  processId: opportunity.processId || `flow:${opportunity.id}`,
   internalNumber: existing?.internalNumber || nextProtocolInternalNumber(),
   protocolNumber: existing?.protocolNumber || "",
   activityTypeId,
@@ -16186,6 +16420,7 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
   state.transactions = state.transactions.filter((item) => item.saleId !== sale.id);
  }
  Object.assign(sale, {
+  processId: opportunity.processId || `flow:${opportunity.id}`,
   personId: opportunity.personId,
   saleDate: settings.closedDate || todayIso,
   description: opportunity.title || `Venda ${personName(opportunity.personId)}`,
@@ -16206,6 +16441,7 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
  const addReceivable = ({ installmentNumber, dueDate, installmentAmount, description }) => {
   state.transactions.push({
    id: crypto.randomUUID(),
+   processId: opportunity.processId || `flow:${opportunity.id}`,
    type: "receber",
    personId: opportunity.personId,
    description,
@@ -16251,6 +16487,7 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
 }
 
 function completeOpportunityWonFlow(opportunity, settings = {}) {
+ opportunity.processId = opportunity.processId || `flow:${opportunity.id}`;
  if (!opportunity.personId) {
   toast("Vincule um cliente antes de concluir o ganho.");
   return;
