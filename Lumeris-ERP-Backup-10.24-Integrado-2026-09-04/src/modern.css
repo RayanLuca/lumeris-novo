@@ -34,7 +34,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   height: 100vh;
   min-height: 100vh;
   overflow-y: auto;
-  background: #141414 !important;
+  background: #000000 !important;
   border-right: 1px solid rgba(255,255,255,.08) !important;
   box-shadow: 12px 0 30px rgba(23,33,29,.10);
 }
