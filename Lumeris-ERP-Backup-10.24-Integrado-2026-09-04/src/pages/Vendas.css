@@ -83,3 +83,19 @@
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
+
+
+/* v2.7.2 — CRM alimenta Vendas */
+.sales-crm-inbox { margin-bottom: 20px; }
+.sales-crm-inbox-count { font-weight: 700; color: #0f766e; }
+.sales-crm-inbox-list { display: grid; gap: 10px; }
+.sales-crm-opportunity {
+ display:flex; justify-content:space-between; gap:16px; align-items:center;
+ padding:14px 16px; border:1px solid #dbe5e1; border-radius:14px; background:#fff;
+}
+.sales-crm-opportunity.converted { opacity:.78; background:#f8faf9; }
+.sales-crm-opportunity-main { display:grid; gap:3px; }
+.sales-crm-opportunity-main > span, .sales-crm-opportunity-main > small { color:#64748b; }
+.sales-crm-source { font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#0f766e!important; }
+.sales-crm-opportunity-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+@media(max-width:700px){.sales-crm-opportunity{align-items:flex-start;flex-direction:column}}

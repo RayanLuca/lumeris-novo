@@ -366,6 +366,7 @@ export default function LegacyOverlays() {
             </button>
           </div>
           <input type={"hidden"} id={"opportunityId"} />
+          <input id={"saleOpportunityId"} type={"hidden"} />
           <div className={"form-grid"}>
             <label>
               {"Cliente "}

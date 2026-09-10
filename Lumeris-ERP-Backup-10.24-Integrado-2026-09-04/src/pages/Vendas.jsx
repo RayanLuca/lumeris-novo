@@ -13,6 +13,16 @@ export default function VendasPage() {
         </button>
       </div>
       <div data-sales-panel={"vendas"}>
+        <section className={"panel sales-crm-inbox"}>
+          <div className={"panel-head"}>
+            <div>
+              <h2>{"Oportunidades e propostas vindas do CRM"}</h2>
+              <small className={"muted"}>{"O CRM alimenta Vendas. O restante do processo só é criado depois da confirmação da venda."}</small>
+            </div>
+            <span className={"sales-crm-inbox-count"} id={"salesCrmInboxCount"}>{"0 aguardando cadastro"}</span>
+          </div>
+          <div className={"sales-crm-inbox-list"} id={"salesCrmInbox"}></div>
+        </section>
         <div className={"toolbar"}>
           <input id={"salesSearch"} type={"search"} placeholder={"Buscar venda, cliente ou categoria"} />
           <button className={"primary-btn"} id={"newSaleInlineBtn"} type={"button"}>

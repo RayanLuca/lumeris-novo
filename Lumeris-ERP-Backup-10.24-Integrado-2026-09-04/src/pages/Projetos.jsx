@@ -84,6 +84,60 @@ export default function ProjetosPage() {
           <div className={"people-list"} id={"projectList"}></div>
         </section>
       </div>
+      <section className={"panel project-flow-planning"}>
+        <div className={"panel-head"}>
+          <div>
+            <h2>{"Planejamento de materiais e custos do projeto"}</h2>
+            <small className={"muted"}>{"Defina o que será usado do estoque, o que precisa ser comprado e envie custos adicionais ao Financeiro."}</small>
+          </div>
+        </div>
+        <div className={"project-flow-selector"}>
+          <label>
+            {"Projeto em aberto "}
+            <select id={"projectFlowSelect"}></select>
+          </label>
+          <div className={"project-flow-summary"} id={"projectFlowSummary"}></div>
+        </div>
+        <div className={"project-flow-grid"}>
+          <form className={"project-flow-box"} id={"projectMaterialPlanForm"}>
+            <h3>{"Materiais previstos"}</h3>
+            <label>
+              {"Material "}
+              <select id={"projectMaterialItem"} required></select>
+            </label>
+            <label>
+              {"Quantidade prevista "}
+              <input id={"projectMaterialQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+            </label>
+            <label>
+              {"Origem "}
+              <select id={"projectMaterialSource"}>
+                <option value={"auto"}>{"Automático conforme estoque"}</option>
+                <option value={"estoque"}>{"Separar do estoque"}</option>
+                <option value={"comprar"}>{"Precisa comprar"}</option>
+              </select>
+            </label>
+            <button className={"primary-btn"} type={"submit"}>{"Adicionar material"}</button>
+          </form>
+          <form className={"project-flow-box"} id={"projectAdditionalCostForm"}>
+            <h3>{"Custo adicional"}</h3>
+            <label>
+              {"Descrição "}
+              <input id={"projectAdditionalCostDescription"} maxLength={"160"} required />
+            </label>
+            <label>
+              {"Valor "}
+              <input id={"projectAdditionalCostAmount"} type={"number"} min={"0.01"} step={"0.01"} required />
+            </label>
+            <label>
+              {"Vencimento "}
+              <input id={"projectAdditionalCostDueDate"} type={"date"} />
+            </label>
+            <button className={"primary-btn"} type={"submit"}>{"Enviar para o Financeiro"}</button>
+          </form>
+        </div>
+        <div className={"project-material-plan-list"} id={"projectMaterialPlanList"}></div>
+      </section>
       <section className={"panel project-command-center"}>
         <div className={"panel-head"}>
           <div>

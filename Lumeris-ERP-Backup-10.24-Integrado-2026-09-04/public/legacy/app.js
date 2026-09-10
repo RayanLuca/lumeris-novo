@@ -2406,8 +2406,10 @@ normalized.salesTargets = normalized.salesTargets
   saleId: "",
   protocolId: "",
   installationId: "",
+  materialPlan: [],
   ...item,
  }));
+ normalized.projects.forEach((project)=>{ if (!Array.isArray(project.materialPlan)) project.materialPlan=[]; });
 
  normalized.costCenters = normalized.costCenters.map((item) => ({
   id: item.id,
@@ -7518,6 +7520,7 @@ async function handleTransactionAction(action, id) {
 }
 
 function renderSales() {
+ renderSalesCrmInbox();
  const search = document.querySelector("#salesSearch").value.toLowerCase().trim();
  const sales = state.sales
   .filter((sale) => `${sale.description} ${sale.category} ${personName(sale.personId)}`.toLowerCase().includes(search))
@@ -7531,6 +7534,69 @@ function renderSales() {
   button.addEventListener("click", () => openSaleInstallmentsDialog(button.dataset.id));
  });
  renderManualSalesRanking();
+}
+
+
+function opportunityHasCommercialProposal(opportunity) {
+ const proposal = opportunity?.proposal || {};
+ return Boolean(
+  Number(opportunity?.value || proposal.investment || 0) > 0
+  || Object.keys(proposal).some((key)=>proposal[key] !== "" && proposal[key] !== null && proposal[key] !== undefined)
+ );
+}
+
+function renderSalesCrmInbox() {
+ const container = document.querySelector("#salesCrmInbox");
+ const count = document.querySelector("#salesCrmInboxCount");
+ if (!container) return;
+
+ const rows = opportunitiesVisibleToCurrentUser()
+  .filter((opportunity)=>opportunity.stage !== "perdido")
+  .sort((a,b)=>(b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
+
+ const linkedByOpportunity = new Map(
+  state.sales.filter((sale)=>sale.opportunityId).map((sale)=>[sale.opportunityId, sale])
+ );
+
+ const waiting = rows.filter((opportunity)=>!linkedByOpportunity.has(opportunity.id));
+ if (count) count.textContent = `${waiting.length} aguardando cadastro`;
+
+ container.innerHTML = rows.length ? rows.map((opportunity)=>{
+  const sale = linkedByOpportunity.get(opportunity.id);
+  const proposalReady = opportunityHasCommercialProposal(opportunity);
+  const label = proposalReady ? "Proposta disponível" : "Oportunidade CRM";
+  return `<article class="sales-crm-opportunity ${sale ? "converted" : ""}">
+   <div class="sales-crm-opportunity-main">
+    <span class="sales-crm-source">${label}</span>
+    <strong>${escapeHtml(opportunity.title || "Oportunidade")}</strong>
+    <span>${escapeHtml(personName(opportunity.personId))} · ${money(Number(opportunity.value || opportunity.proposal?.investment || 0))}</span>
+    <small>${escapeHtml(crmStageLabel(opportunity.stage))}${opportunity.proposal?.powerKwp ? ` · ${formatNumber(opportunity.proposal.powerKwp)} kWp` : ""}</small>
+   </div>
+   <div class="sales-crm-opportunity-actions">
+    ${sale
+      ? `<span class="status baixado">Venda cadastrada</span><button type="button" data-open-sale-project="${sale.projectId || ""}">Abrir projeto</button>`
+      : `<button class="primary-btn" type="button" data-crm-to-sale="${opportunity.id}">Cadastrar venda</button>`}
+   </div>
+  </article>`;
+ }).join("") : emptyMessage("Nenhuma oportunidade disponível no CRM.");
+
+ container.querySelectorAll("[data-crm-to-sale]").forEach((button)=>{
+  button.addEventListener("click",()=>{
+   const opportunity = state.opportunities.find((item)=>item.id===button.dataset.crmToSale);
+   if (opportunity) convertOpportunityToSale(opportunity);
+  });
+ });
+ container.querySelectorAll("[data-open-sale-project]").forEach((button)=>{
+  if (!button.dataset.openSaleProject) return;
+  button.addEventListener("click",()=>{
+   setView("projetos");
+   const select = document.querySelector("#projectFlowSelect");
+   if (select) {
+    select.value = button.dataset.openSaleProject;
+    renderProjectFlowPlanning();
+   }
+  });
+ });
 }
 
 function setSalesTab(tab) {
@@ -8357,6 +8423,8 @@ function openSaleDialog() {
   return;
  }
  els.saleForm.reset();
+ const saleOpportunityId = document.querySelector("#saleOpportunityId");
+ if (saleOpportunityId) saleOpportunityId.value = "";
  els.saleCategory.value = "Vendas";
  els.saleEntryAmount.value = 0;
  els.saleInstallments.value = 1;
@@ -8367,6 +8435,137 @@ function openSaleDialog() {
  hydrateProjectOptions();
  renderInstallmentPreview();
  els.saleDialog.showModal();
+}
+
+
+function saleOpportunityFromForm() {
+ const opportunityId = document.querySelector("#saleOpportunityId")?.value
+  || (pendingOpportunityConversion?.kind === "sale" ? pendingOpportunityConversion.opportunityId : "");
+ return opportunityId ? state.opportunities.find((item)=>item.id===opportunityId) || null : null;
+}
+
+function saleProposalCostBreakdown(opportunity) {
+ if (!opportunity) return [];
+ const proposal = opportunity.proposal || {};
+ const pricing = proposal.pricing || {};
+ const defaults = proposalPricingConfig();
+ const modules = Number(proposal.moduleQuantity || 0);
+ const saleValue = Number(opportunity.value || proposal.investment || 0);
+ const distanceKm = Number(pricing.distanceKm || 0);
+ const distance = distanceKm > 0
+  ? distanceKm * Number(pricing.distanceRatePerKm || defaults.distanceRatePerKm || 0)
+    + Number(pricing.distanceFixedCost || defaults.distanceFixedCost || 0)
+  : 0;
+ const rows = [
+  ["Kit / equipamentos", Number(pricing.kitValue || 0), "Kit / equipamentos"],
+  ["Material de instalação", Number(pricing.installMaterialCost || (modules ? defaultProposalMaterialCost(modules) : 0)), "Materiais"],
+  ["Mão de obra prevista", modules * Number(pricing.laborPerPanel || defaults.laborPerPanel || 0), "Mão de obra"],
+  ["Deslocamento previsto", distance, "Deslocamento"],
+  ["Custos extras previstos", Number(pricing.extraCost || 0), "Custos extras"],
+  ["Projeto / engenharia", Number(pricing.projectExtraCost || 0), "Projeto"],
+  ["Impostos previstos", saleValue * Number(pricing.taxPercent || defaults.taxPercent || 0) / 100, "Impostos"],
+  ["Comissão prevista", saleValue * Number(pricing.commissionPercent || defaults.commissionPercent || 0) / 100, "Comissão"],
+ ];
+ return rows
+  .map(([description, amount, category])=>({description, amount:roundCurrency(Number(amount||0)), category}))
+  .filter((row)=>row.amount>0);
+}
+
+function ensureProjectFromRegisteredSale(sale, opportunity) {
+ let project = sale.projectId ? state.projects.find((item)=>item.id===sale.projectId) : null;
+ if (!project && opportunity?.projectId) project = state.projects.find((item)=>item.id===opportunity.projectId);
+ if (project) {
+  sale.projectId = project.id;
+  project.saleId = sale.id;
+  project.opportunityId = opportunity?.id || project.opportunityId || "";
+  project.processId = sale.processId || project.processId || "";
+  if (opportunity) opportunity.projectId = project.id;
+  upsertCostCenter(project);
+  return project;
+ }
+ const now = new Date().toISOString();
+ const projectId = crypto.randomUUID();
+ project = {
+  id: projectId,
+  processId: sale.processId,
+  code: "",
+  name: sale.description || opportunity?.title || `Projeto ${personName(sale.personId)}`,
+  customerId: sale.personId,
+  status: "ativo",
+  startDate: sale.saleDate || todayIso,
+  endDate: "",
+  contractValue: Number(sale.total || 0),
+  expectedCosts: opportunity ? opportunityExpectedProjectCosts(opportunity) : 0,
+  targetMargin: Number(opportunity?.proposal?.pricing?.targetMarginPercent || proposalPricingConfig().targetMarginPercent || 20),
+  costCenterId: crypto.randomUUID(),
+  notes: "Projeto criado automaticamente após o cadastro definitivo da venda.",
+  opportunityId: opportunity?.id || "",
+  saleId: sale.id,
+  contractId: opportunity?.contractId || "",
+  materialPlan: [],
+  createdAt: now,
+  updatedAt: now,
+ };
+ state.projects.push(project);
+ upsertCostCenter(project);
+ sale.projectId = project.id;
+ if (opportunity) {
+  opportunity.projectId = project.id;
+  opportunity.saleId = sale.id;
+  opportunity.processId = sale.processId;
+  opportunity.updatedAt = now;
+ }
+ return project;
+}
+
+function ensureSaleExpectedPayables(sale, opportunity, project) {
+ if (!opportunity || !project) return;
+ const rows = saleProposalCostBreakdown(opportunity);
+ const now = new Date().toISOString();
+ rows.forEach((row, index)=>{
+  const key = `sale-budget:${sale.id}:${row.category}`;
+  let transaction = state.transactions.find((item)=>item.sourceKey===key);
+  if (!transaction) {
+   transaction = {
+    id: crypto.randomUUID(),
+    createdAt: now,
+   };
+   state.transactions.push(transaction);
+  }
+  Object.assign(transaction, {
+   processId: sale.processId,
+   type: "pagar",
+   personId: transaction.personId || "",
+   description: `${project.name} · ${row.description}`,
+   category: row.category,
+   dreGroup: "custos_operacionais",
+   dueDate: transaction.dueDate || sale.saleDate || todayIso,
+   amount: row.amount,
+   status: transaction.status && transaction.status !== "aberto" ? transaction.status : "aberto",
+   paidDate: transaction.paidDate || "",
+   notes: "Custo previsto gerado automaticamente a partir da proposta no momento do cadastro da venda. Ajuste fornecedor, vencimento e valor quando necessário.",
+   saleId: sale.id,
+   projectId: project.id,
+   allocations: [{projectId: project.id, amount: row.amount}],
+   opportunityId: opportunity.id,
+   contractId: opportunity.contractId || "",
+   source: "sale_budget_auto",
+   sourceKey: key,
+   budgetCost: true,
+   updatedAt: now,
+  });
+ });
+}
+
+function relinkSaleReceivablesToProject(sale, project, opportunity) {
+ state.transactions.filter((item)=>item.saleId===sale.id && item.type==="receber").forEach((item)=>{
+  item.processId = sale.processId;
+  item.projectId = project.id;
+  item.allocations = [{projectId:project.id, amount:Number(item.amount||0)}];
+  item.opportunityId = opportunity?.id || item.opportunityId || "";
+  item.contractId = opportunity?.contractId || item.contractId || "";
+  item.updatedAt = new Date().toISOString();
+ });
 }
 
 async function saveSale() {
@@ -8397,8 +8596,13 @@ async function saveSale() {
   return;
  }
  const saleId = crypto.randomUUID();
+ const opportunity = saleOpportunityFromForm();
+ const processId = opportunity?.processId || (opportunity ? `flow:${opportunity.id}` : `sale:${saleId}`);
  const sale = {
   id: saleId,
+  processId,
+  opportunityId: opportunity?.id || "",
+  contractId: opportunity?.contractId || "",
   personId: els.salePerson.value,
   saleDate: els.saleDate.value,
   description: els.saleDescription.value.trim(),
@@ -8438,12 +8642,26 @@ async function saveSale() {
   });
  });
 
+ const project = ensureProjectFromRegisteredSale(sale, opportunity);
+ relinkSaleReceivablesToProject(sale, project, opportunity);
+ ensureSaleExpectedPayables(sale, opportunity, project);
+ if (opportunity) {
+  opportunity.stage = "ganho";
+  opportunity.stageId = "ganho";
+  opportunity.closedDate = sale.saleDate || todayIso;
+  opportunity.wonAt = opportunity.wonAt || new Date().toISOString();
+  opportunity.saleId = sale.id;
+  opportunity.projectId = project.id;
+  opportunity.processId = processId;
+  opportunity.updatedAt = new Date().toISOString();
+ }
+
  renderAll();
  try {
-  await persistAndConfirm(["vendas", "financeiro"]);
+  await persistAndConfirm(["vendas", "financeiro", "projetos", "crm"]);
   els.saleDialog.close();
   setView("vendas");
-  toast("Venda cadastrada, parcelas geradas e gravação confirmada para todos os usuários.");
+  toast("Venda confirmada: A Receber, custos previstos, Controle Financeiro e Projeto foram gerados automaticamente.");
  } catch (error) {
   console.error("Venda não confirmada no servidor", error);
   setSyncStatus("Venda ainda não confirmada no servidor", "error");
@@ -8558,7 +8776,196 @@ function nextInstallmentDate(firstDate, index, interval, customDays) {
  return addMonths(firstDate, index);
 }
 
+
+function openBusinessProjectsForPlanning() {
+ return state.projects
+  .filter((project)=>!["concluido","cancelado","finalizado","encerrado"].includes(normalizeText(project.status||"")))
+  .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
+}
+
+function projectMaterialPlan(project) {
+ if (!project) return [];
+ if (!Array.isArray(project.materialPlan)) project.materialPlan = [];
+ return project.materialPlan;
+}
+
+function projectFlowSelectedProject() {
+ const id = document.querySelector("#projectFlowSelect")?.value || "";
+ return state.projects.find((project)=>project.id===id) || null;
+}
+
+function hydrateProjectFlowPlanningOptions() {
+ const select = document.querySelector("#projectFlowSelect");
+ const materialSelect = document.querySelector("#projectMaterialItem");
+ if (!select || !materialSelect) return;
+ const current = select.value;
+ const projects = openBusinessProjectsForPlanning();
+ select.innerHTML = projects.length
+  ? `<option value="">Selecione o projeto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("")}`
+  : `<option value="">Nenhum projeto em aberto</option>`;
+ if (projects.some((project)=>project.id===current)) select.value=current;
+
+ const materials = state.stockItems.filter(isStockItemActive).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+ materialSelect.innerHTML = `<option value="">Selecione o material</option>${materials.map((item)=>`<option value="${item.id}">${escapeHtml(item.name)} · saldo ${formatQuantity(item.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item.unit]||item.unit||"")}</option>`).join("")}`;
+}
+
+function renderProjectFlowPlanning() {
+ hydrateProjectFlowPlanningOptions();
+ const project = projectFlowSelectedProject();
+ const summary = document.querySelector("#projectFlowSummary");
+ const list = document.querySelector("#projectMaterialPlanList");
+ if (!summary || !list) return;
+ if (!project) {
+  summary.innerHTML = `<span class="muted">Selecione um projeto para planejar materiais e custos.</span>`;
+  list.innerHTML = emptyMessage("Nenhum projeto selecionado.");
+  return;
+ }
+ const flowSummary = projectFinancialSummary(project);
+ const budget = effectiveProjectExpectedCosts(project);
+ summary.innerHTML = `<strong>${escapeHtml(projectLabel(project))}</strong>
+  <span>Contrato ${money(project.contractValue||0)} · Orçamento ${money(budget)} · Custos ${money(flowSummary.costs||0)}</span>`;
+
+ const plan = projectMaterialPlan(project);
+ list.innerHTML = plan.length ? plan.map((row)=>{
+  const item=state.stockItems.find((stock)=>stock.id===row.itemId);
+  const available=Number(item?.quantity||0);
+  const quantity=Number(row.quantity||0);
+  const source=row.source==="comprar"?"comprar":"estoque";
+  return `<article class="project-material-row ${source}">
+   <div>
+    <strong>${escapeHtml(item?.name || row.itemName || "Material")}</strong>
+    <span>Previsto: ${formatQuantity(quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit]||item?.unit||"")} · Disponível: ${formatQuantity(available)}</span>
+   </div>
+   <div class="project-material-source">
+    <span class="status ${source==="comprar"?"vencido":"baixado"}">${source==="comprar"?"Comprar":"Separar do estoque"}</span>
+    <button type="button" data-project-material-toggle="${row.id}">${source==="comprar"?"Usar estoque":"Marcar compra"}</button>
+    <button type="button" data-project-material-remove="${row.id}">Remover</button>
+   </div>
+  </article>`;
+ }).join("") : emptyMessage("Nenhum material planejado para este projeto.");
+
+ list.querySelectorAll("[data-project-material-toggle]").forEach((button)=>button.addEventListener("click",()=>{
+  const row=projectMaterialPlan(project).find((item)=>item.id===button.dataset.projectMaterialToggle);
+  if (!row) return;
+  row.source=row.source==="comprar"?"estoque":"comprar";
+  row.updatedAt=new Date().toISOString();
+  syncProjectPlannedPurchaseFinancial(project,row);
+  persist(["projetos","financeiro"]);
+  renderAll();
+ }));
+ list.querySelectorAll("[data-project-material-remove]").forEach((button)=>button.addEventListener("click",()=>{
+  const id=button.dataset.projectMaterialRemove;
+  project.materialPlan=projectMaterialPlan(project).filter((row)=>row.id!==id);
+  state.transactions=state.transactions.filter((transaction)=>transaction.sourceKey!==`project-material-plan:${project.id}:${id}`);
+  project.updatedAt=new Date().toISOString();
+  persist(["projetos","financeiro"]);
+  renderAll();
+ }));
+}
+
+function syncProjectPlannedPurchaseFinancial(project, row) {
+ const key=`project-material-plan:${project.id}:${row.id}`;
+ const existing=state.transactions.find((item)=>item.sourceKey===key);
+ if (row.source!=="comprar") {
+  if (existing && existing.status==="aberto") state.transactions=state.transactions.filter((item)=>item.id!==existing.id);
+  return;
+ }
+ const stock=state.stockItems.find((item)=>item.id===row.itemId);
+ const amount=roundCurrency(Number(row.quantity||0)*Number(stock?.averageCost||0));
+ const now=new Date().toISOString();
+ if (existing) {
+  existing.amount=amount;
+  existing.description=`Compra prevista · ${stock?.name || row.itemName || "Material"}`;
+  existing.updatedAt=now;
+  return;
+ }
+ state.transactions.push({
+  id:crypto.randomUUID(),
+  processId:project.processId||"",
+  type:"pagar",
+  personId:"",
+  description:`Compra prevista · ${stock?.name || row.itemName || "Material"}`,
+  category:"Compra de materiais",
+  dreGroup:"custos_operacionais",
+  dueDate:todayIso,
+  amount,
+  status:"aberto",
+  paidDate:"",
+  notes:"Necessidade de compra definida pelo responsável do projeto. Atualize fornecedor/valor quando a compra for efetivada.",
+  projectId:project.id,
+  saleId:project.saleId||"",
+  opportunityId:project.opportunityId||"",
+  allocations:[{projectId:project.id,amount}],
+  source:"project_material_purchase",
+  sourceKey:key,
+  budgetCost:true,
+  createdAt:now,
+  updatedAt:now,
+ });
+}
+
+function bindProjectFlowPlanning() {
+ const select=document.querySelector("#projectFlowSelect");
+ const materialForm=document.querySelector("#projectMaterialPlanForm");
+ const costForm=document.querySelector("#projectAdditionalCostForm");
+ if (!select || select.dataset.bound==="true") return;
+ select.dataset.bound="true";
+ select.addEventListener("change",renderProjectFlowPlanning);
+
+ materialForm?.addEventListener("submit",(event)=>{
+  event.preventDefault();
+  const project=projectFlowSelectedProject();
+  if (!project) return toast("Selecione um projeto.");
+  const itemId=document.querySelector("#projectMaterialItem")?.value||"";
+  const quantity=Number(document.querySelector("#projectMaterialQuantity")?.value||0);
+  const stock=state.stockItems.find((item)=>item.id===itemId);
+  if (!stock || quantity<=0) return toast("Selecione o material e informe a quantidade.");
+  let source=document.querySelector("#projectMaterialSource")?.value||"auto";
+  if (source==="auto") source=Number(stock.quantity||0)>=quantity?"estoque":"comprar";
+  const row={
+   id:crypto.randomUUID(),itemId,quantity,source,
+   itemName:stock.name||"",unitCost:Number(stock.averageCost||0),
+   createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()
+  };
+  projectMaterialPlan(project).push(row);
+  project.updatedAt=new Date().toISOString();
+  syncProjectPlannedPurchaseFinancial(project,row);
+  materialForm.reset();
+  persist(["projetos","financeiro"]);
+  renderAll();
+  toast(source==="comprar"?"Material marcado para compra e custo enviado ao Financeiro.":"Material separado no planejamento usando saldo de estoque.");
+ });
+
+ costForm?.addEventListener("submit",(event)=>{
+  event.preventDefault();
+  const project=projectFlowSelectedProject();
+  if (!project) return toast("Selecione um projeto.");
+  const description=document.querySelector("#projectAdditionalCostDescription")?.value.trim()||"";
+  const amount=Number(document.querySelector("#projectAdditionalCostAmount")?.value||0);
+  const dueDate=document.querySelector("#projectAdditionalCostDueDate")?.value||todayIso;
+  if (!description || amount<=0) return toast("Informe descrição e valor do custo adicional.");
+  const now=new Date().toISOString();
+  state.transactions.push({
+   id:crypto.randomUUID(),processId:project.processId||"",type:"pagar",personId:"",
+   description:`${project.name} · ${description}`,category:"Custo adicional do projeto",
+   dreGroup:"custos_operacionais",dueDate,amount:roundCurrency(amount),status:"aberto",paidDate:"",
+   notes:"Custo adicional criado pelo planejamento do projeto.",
+   projectId:project.id,saleId:project.saleId||"",opportunityId:project.opportunityId||"",
+   allocations:[{projectId:project.id,amount:roundCurrency(amount)}],
+   source:"project_additional_cost",createdAt:now,updatedAt:now
+  });
+  project.expectedCosts=roundCurrency(Number(project.expectedCosts||0)+amount);
+  project.updatedAt=now;
+  costForm.reset();
+  persist(["projetos","financeiro"]);
+  renderAll();
+  toast("Custo adicional enviado ao Financeiro e incorporado ao orçamento do projeto.");
+ });
+}
+
 function renderProjects() {
+ bindProjectFlowPlanning();
+ renderProjectFlowPlanning();
  const search = document.querySelector("#projectSearch").value.toLowerCase().trim();
  const projects = state.projects
   .filter((project) => `${project.name} ${personName(project.customerId)} ${project.status}`.toLowerCase().includes(search))
@@ -15593,8 +16000,9 @@ async function saveOpportunity(submitButton = null) {
   releaseOpportunityEnterpriseLock(id);
   els.opportunityDialog.close();
   toast("Oportunidade gravada na nuvem.");
-  if (confirmedOpportunity.stage === "ganho" && (!existing || existing.stage !== "ganho") && !confirmedOpportunity.installationId && !confirmedOpportunity.contractId) {
-   openOpportunityWonDialog(confirmedOpportunity);
+  if (confirmedOpportunity.stage === "ganho" && (!existing || existing.stage !== "ganho")) {
+   confirmedOpportunity.readyForSale = true;
+   toast("Oportunidade ganha enviada para a tela de Vendas.");
   }
  } catch (error) {
   console.error("Oportunidade não confirmada", error);
@@ -15872,7 +16280,7 @@ async function handleStageSelect(opportunityId, newStage) {
 
  try {
   await changeOpportunityStage(opportunity, newStage);
-  if (newStage === "ganho") openOpportunityWonDialog(opportunity);
+  if (newStage === "ganho") { opportunity.readyForSale = true; toast("Oportunidade enviada para Vendas."); }
  } catch (error) {
   if (error?.code === "crm_won_ranking_validation") {
    renderAll();
@@ -16175,10 +16583,18 @@ function openOpportunityWonDialog(opportunity) {
 function convertOpportunityToSale(opportunity) {
  pendingOpportunityConversion = { kind: "sale", opportunityId: opportunity.id, saleCountBefore: state.sales.length };
  openSaleDialog();
+ const saleOpportunityId = document.querySelector("#saleOpportunityId");
+ if (saleOpportunityId) saleOpportunityId.value = opportunity.id;
  els.salePerson.value = opportunity.personId;
  refreshSearchableSelect(els.salePerson);
- els.saleDescription.value = opportunity.title;
- els.saleTotal.value = opportunity.value;
+ els.saleDescription.value = opportunity.title || `Venda ${personName(opportunity.personId)}`;
+ els.saleTotal.value = Number(opportunity.value || opportunity.proposal?.investment || 0);
+ els.saleDate.value = opportunity.closedDate || todayIso;
+ els.saleFirstDueDate.value = opportunity.closedDate || opportunity.expectedCloseDate || todayIso;
+ els.saleNotes.value = [
+  `Origem: CRM · ${opportunity.title || "Oportunidade"}`,
+  opportunity.proposal?.powerKwp ? `Sistema: ${formatNumber(opportunity.proposal.powerKwp)} kWp` : "",
+ ].filter(Boolean).join("\n");
  renderInstallmentPreview();
 }
 
@@ -16487,33 +16903,17 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
 }
 
 function completeOpportunityWonFlow(opportunity, settings = {}) {
+ // Desde a v2.7.2 o CRM não cria mais projeto/financeiro/instalação.
+ // O cadastro definitivo em Vendas é o gatilho oficial do fluxo empresarial.
  opportunity.processId = opportunity.processId || `flow:${opportunity.id}`;
- if (!opportunity.personId) {
-  toast("Vincule um cliente antes de concluir o ganho.");
-  return;
- }
- if (Number(opportunity.value || 0) <= 0) {
-  toast("Informe um valor maior que zero para gerar o Contas a Receber.");
-  return;
- }
- if (!validateOpportunityWonPaymentPlan(opportunity, settings)) return;
  applyOpportunityWonSettings(opportunity, settings);
- ensureOpportunityContractDraft(opportunity, settings);
- if (settings.createProject) ensureProjectFromWonOpportunity(opportunity, settings);
- createInstallationFromWonOpportunity(opportunity, settings);
- ensureProtocolFromWonOpportunity(opportunity, settings);
- ensureReceivablesFromWonOpportunity(opportunity, settings);
- synchronizeWonOpportunityFlowRecords(opportunity);
- const now = new Date().toISOString();
- syncOpportunitySalesRank(opportunity, { createIfMissing: false, now });
- opportunity.postWinCompletedAt = opportunity.postWinCompletedAt || now;
- opportunity.postWinUpdatedAt = now;
- opportunity.updatedAt = now;
- persist(["crm", "vendas", "financeiro", "projetos", "protocolo"]);
+ opportunity.readyForSale = true;
+ opportunity.updatedAt = new Date().toISOString();
+ persist("crm");
  pendingWonOpportunity = null;
  els.opportunityWonDialog.close();
  renderAll();
- toast("Ganho concluído: contrato preparado, instalação pendente, protocolo e contas a receber criados.");
+ toast("Oportunidade enviada para Vendas. Conclua o cadastro da venda para gerar Projeto e Financeiro.");
 }
 
 function latestInteractionFor(opportunityId) {
