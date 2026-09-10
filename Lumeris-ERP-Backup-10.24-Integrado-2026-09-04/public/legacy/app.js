@@ -8519,9 +8519,13 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
 }
 
 function ensureSaleExpectedPayables(sale, opportunity, project) {
- if (!opportunity || !project) return;
- const rows = saleProposalCostBreakdown(opportunity);
+ if (!project) return;
+ const rows = opportunity ? saleProposalCostBreakdown(opportunity) : [];
  const now = new Date().toISOString();
+ if (opportunity) {
+  const expected = roundCurrency(sum(rows.map((row)=>Number(row.amount||0))));
+  if (expected > 0) project.expectedCosts = expected;
+ }
  rows.forEach((row, index)=>{
   const key = `sale-budget:${sale.id}:${row.category}`;
   let transaction = state.transactions.find((item)=>item.sourceKey===key);
@@ -8607,6 +8611,42 @@ function ensureSalesRankingFromRegisteredSale(sale, opportunity) {
  return true;
 }
 
+async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
+ const mutationId=crypto.randomUUID();
+ const response=await fetchWithTimeout("/api/sales/commit-flow",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({
+   mutationId,
+   clientId:syncClientId(),
+   saleId:sale.id,
+   sales:state.sales,
+   salesRankingEntries:state.salesRankingEntries,
+   transactions:state.transactions,
+   projects:state.projects,
+   costCenters:state.costCenters,
+   opportunity:opportunity||null,
+  }),
+ },SYNC_TIMEOUT_MS);
+ const result=await response.json();
+ if(!response.ok || !result?.ok || !result?.committed){
+  const error=new Error(result?.message||result?.error||"Falha ao confirmar o fluxo da venda.");
+  error.code=result?.error||"sale_flow_commit_failed";
+  throw error;
+ }
+ applyRemoteSyncMetadata(result);
+ // Recarrega a fonte de verdade imediatamente para todas as telas derivadas.
+ const latest=await fetchRemoteState();
+ if(latest?.data){
+  const remote=normalizeState(latest.data);
+  remoteSyncBaseState=remote;
+  Object.assign(state,cloneStateValue(remote));
+  storeSyncBase(remote);
+  saveLocalState();
+ }
+ return result;
+}
+
 async function saveSale() {
  if (!canAccessView("vendas") && !canAccessView("crm")) {
   toast("Acesso restrito para o seu perfil.");
@@ -8682,6 +8722,13 @@ async function saveSale() {
  });
 
  const project = ensureProjectFromRegisteredSale(sale, opportunity);
+ sale.projectId=project.id;
+ sale.updatedAt=new Date().toISOString();
+ project.saleId=sale.id;
+ project.processId=sale.processId;
+ project.contractValue=Number(sale.total||project.contractValue||0);
+ project.updatedAt=new Date().toISOString();
+ upsertCostCenter(project);
  relinkSaleReceivablesToProject(sale, project, opportunity);
  ensureSaleExpectedPayables(sale, opportunity, project);
  if (opportunity) {
@@ -8698,14 +8745,17 @@ async function saveSale() {
 
  renderAll();
  try {
-  await persistAndConfirm(["vendas", "financeiro", "projetos", "crm"]);
+  const confirmed=await commitRegisteredSaleBusinessFlow(sale,opportunity);
+  pendingOpportunityConversion=null;
   els.saleDialog.close();
+  renderAll();
   setView("vendas");
-  toast("Venda confirmada: Ranking, A Receber, custos previstos, Controle Financeiro e Projeto foram atualizados automaticamente.");
+  setSyncStatus(`Fluxo da venda confirmado · revisão ${confirmed.revision}`,"ok");
+  toast("Venda confirmada: Ranking, A Receber, A Pagar previsto, Controle Financeiro e Projeto foram gravados juntos no servidor.");
  } catch (error) {
-  console.error("Venda não confirmada no servidor", error);
-  setSyncStatus("Venda ainda não confirmada no servidor", "error");
-  toast("A venda ficou preservada neste computador, mas ainda não foi confirmada no servidor.");
+  console.error("Fluxo completo da venda não confirmado no servidor",error);
+  setSyncStatus("Fluxo da venda não confirmado no servidor","error");
+  toast("A venda não foi considerada concluída porque Financeiro e Projetos não foram confirmados pelo servidor. Tente novamente.");
  }
 }
 

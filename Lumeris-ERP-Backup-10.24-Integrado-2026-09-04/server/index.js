@@ -27,6 +27,18 @@ app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await store
 app.get("/api/proposal-settings",async(req,res,next)=>{try{const data=await store.getStateForActor(["proposalPricingConfig"],String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")); res.json({ok:true,proposalPricingConfig:data.proposalPricingConfig||{},...(await store.meta())});}catch(e){next(e);}});
 app.post("/api/proposal-settings",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; const result=await store.setProposalPricingConfig(body.proposalPricingConfig||body.value||{}, {mutationId:String(body.mutationId||""),clientId:String(body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||"")}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
 
+app.post("/api/sales/commit-flow",async(req,res,next)=>{try{
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const result=await store.commitRegisteredSaleFlow(body,{
+  mutationId:String(body.mutationId||""),
+  clientId:String(body.clientId||""),
+  actorId:String(req.auth?.sub||""),
+  actorName:String(req.auth?.name||""),
+  actorUsername:String(req.auth?.username||"")
+ });
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){next(e);}});
+
 app.post("/api/people/upsert",async(req,res,next)=>{try{
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
  const person=body.person||body.value||{};

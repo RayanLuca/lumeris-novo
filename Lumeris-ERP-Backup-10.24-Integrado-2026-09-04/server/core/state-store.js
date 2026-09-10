@@ -412,6 +412,55 @@ async function bootstrap(data,actor={}){
   return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,actorRole:actor.actorRole,scopes:["all"],baseData:{},data:data||{}});
 }
 
+async function commitRegisteredSaleFlow(payload={}, actor={}) {
+ const mutationId=String(actor.mutationId||`sale-flow-${crypto.randomUUID()}`);
+ const incoming=payload&&typeof payload==="object"?payload:{};
+ const fieldValues={
+  sales:Array.isArray(incoming.sales)?incoming.sales:[],
+  salesRankingEntries:Array.isArray(incoming.salesRankingEntries)?incoming.salesRankingEntries:[],
+  transactions:Array.isArray(incoming.transactions)?incoming.transactions:[],
+  projects:Array.isArray(incoming.projects)?incoming.projects:[],
+  costCenters:Array.isArray(incoming.costCenters)?incoming.costCenters:[],
+ };
+ const opportunity= incoming.opportunity && typeof incoming.opportunity==="object" ? clone(incoming.opportunity) : null;
+ return transaction(async(client)=>{
+  await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+  const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
+  if(duplicate.rowCount){
+   return {ok:true,committed:true,duplicate:true,mutationId,...(await meta(client))};
+  }
+  const currentMeta=await meta(client);
+  const changedPhysical=[];
+  for(const [field,value] of Object.entries(fieldValues)){
+   await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[field,JSON.stringify(value),currentMeta.revision+1]);
+   changedPhysical.push(field);
+  }
+  if(opportunity?.id){
+   const holder=await readLogicalField("opportunities",String(actor.actorId||""),client);
+   const opportunities=Array.isArray(holder.value)?clone(holder.value):[];
+   const index=opportunities.findIndex((item)=>String(item?.id||"")===String(opportunity.id));
+   if(index>=0) opportunities[index]={...opportunities[index],...opportunity,id:opportunities[index].id};
+   else opportunities.push(opportunity);
+   const physical=holder.physical||privateField("opportunities",String(actor.actorId||""));
+   await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(opportunities),currentMeta.revision+1]);
+   changedPhysical.push(physical);
+  }
+  const revision=currentMeta.revision+1;
+  for(const field of changedPhysical){
+   await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,field]);
+  }
+  await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+  const changedFields=["sales","salesRankingEntries","transactions","projects","costCenters",...(opportunity?["opportunities"]:[])];
+  await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[
+   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","crm"]),JSON.stringify(changedFields)
+  ]);
+  const finalMeta=await meta(client);
+  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","crm"],changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:changedFields.length,adminVisible:Boolean(opportunity),...finalMeta};
+  await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
+  return {ok:true,committed:true,mutationId,changedFields,...finalMeta};
+ });
+}
+
 async function upsertSharedPerson(person, actor={}) {
   const mutationId=String(actor.mutationId||`person-${crypto.randomUUID()}`);
   const incoming=clone(person||{});
@@ -466,4 +515,4 @@ async function setProposalPricingConfig(value, actor={}) {
 }
 
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,upsertSharedPerson,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup};
