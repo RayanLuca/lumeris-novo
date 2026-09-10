@@ -8591,11 +8591,15 @@ function hydrateProjectOptions() {
  els.invoiceProject.innerHTML = optionalProjectOptions;
  els.invoiceLinkProject.innerHTML = optionalProjectOptions;
  els.stockEntryProject.innerHTML = optionalProjectOptions;
+ const currentStockExitProject = els.stockExitProject?.value || "";
  const openProjects = sortedProjects.filter(isOpenProjectForStockExit);
  const openProjectOptions = openProjects.length
   ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
-  : `<option value="">Nenhum projeto em aberto</option>`;
+  : `<option value="">Nenhum projeto em aberto cadastrado</option>`;
  els.stockExitProject.innerHTML = openProjectOptions;
+ if (currentStockExitProject && openProjects.some((project)=>String(project.id)===String(currentStockExitProject))) {
+  els.stockExitProject.value = currentStockExitProject;
+ }
  els.stockFilterProject.innerHTML = optionalProjectOptions;
  if (currentStockFilterProject) els.stockFilterProject.value = currentStockFilterProject;
  refreshSearchableSelect(els.stockEntryProject);
@@ -14088,6 +14092,9 @@ function setStockTab(tab) {
  document.querySelectorAll("[data-stock-panel]").forEach((panel) => {
   panel.classList.toggle("hidden", panel.dataset.stockPanel !== tab);
  });
+ const itemsOverview = document.querySelector("#stockItemsOverview");
+ if (itemsOverview) itemsOverview.classList.toggle("hidden", tab !== "itens");
+ if (tab === "compras") renderStockPurchaseCategoryCards();
 }
 
 function hydrateStockCatalogOptions() {
@@ -14698,6 +14705,53 @@ function applyStockStatusFilter(status) {
  }
 }
 
+function renderStockPurchaseCategoryCards() {
+ const container = document.querySelector("#stockPurchaseCategoryCards");
+ if (!container) return;
+
+ const urgentItems = state.stockItems
+  .filter((item) => isStockItemActive(item) && stockInventoryHealth(item) === "urgent");
+
+ const groups = new Map();
+ urgentItems.forEach((item) => {
+  const category = stockVisualGroup(item);
+  if (!groups.has(category)) groups.set(category, []);
+  groups.get(category).push(item);
+ });
+
+ const rows = [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0], "pt-BR"));
+
+ container.innerHTML = rows.map(([category, items]) => `
+  <article class="stock-purchase-category-card">
+   <div class="stock-purchase-category-head">
+    <span class="stock-category-card-photo stock-photo-${stockCategoryVisualKey(category)}" aria-hidden="true"></span>
+    <div>
+     <span class="stock-section-label">Reposição urgente</span>
+     <h3>${escapeHtml(category)}</h3>
+     <small>${items.length} material(is) crítico(s)</small>
+    </div>
+   </div>
+   <div class="stock-purchase-critical-list">
+    ${items.sort((a,b)=>Number(a.quantity||0)-Number(b.quantity||0)).map((item)=>{
+      const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+      const suggestion=Math.max(0,(Number(item.maxQuantity||0)||Number(item.minQuantity||0))-Number(item.quantity||0));
+      return `<div class="stock-purchase-critical-item">
+       <div>
+        <strong>${escapeHtml(item.name)}</strong>
+        <span>${escapeHtml(item.internalCode || "Sem código")} · ${escapeHtml(unit)}</span>
+       </div>
+       <div class="stock-purchase-critical-qty">
+        <span>Saldo: <b>${formatQuantity(item.quantity)}</b></span>
+        <span>Mín.: ${formatQuantity(item.minQuantity)}</span>
+        <span>Sugestão: ${formatQuantity(suggestion)}</span>
+       </div>
+      </div>`;
+    }).join("")}
+   </div>
+  </article>
+ `).join("") || emptyMessage("Nenhum material em nível crítico de compra.");
+}
+
 function renderStockPurchaseNeed() {
  const rows = state.stockItems
   .filter((item) => isStockItemActive(item) && item.quantity < item.minQuantity)
@@ -14728,6 +14782,7 @@ function renderStock() {
  renderStockExitList();
  renderStockAlerts();
  renderStockPurchaseNeed();
+ renderStockPurchaseCategoryCards();
 }
 
 function ensureIluminarStockLoaded() {

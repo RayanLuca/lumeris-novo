@@ -32,6 +32,7 @@ export default function EstoquePage() {
 
       </div>
       </nav>
+      <div id={"stockItemsOverview"}>
       <div className={"stock-section-intro"}>
         <div>
           <span className={"stock-section-label"}>Visão geral</span>
@@ -198,8 +199,9 @@ export default function EstoquePage() {
           <div className={"stock-material-grid"} id={"stockCategoryItemCards"}></div>
         </section>
       </section>
+      </div>
       <div className={"stock-panel"} data-stock-panel={"itens"}>
-        <div className={"stock-items-layout"}>
+        <div className={"stock-items-layout stock-legacy-hidden"}>
           <section className={"panel stock-items-panel"}>
             <div className={"panel-head stock-items-head"}>
               <div>
@@ -371,7 +373,7 @@ export default function EstoquePage() {
         </div>
       </div>
       <div className={"stock-panel hidden"} data-stock-panel={"entrada"}>
-        <div className={"split"}>
+        <div className={"stock-single-form"}>
           <form className={"panel form-panel"} id={"stockEntryForm"}>
             <h2>
               {"Entrada de material"}
@@ -429,7 +431,7 @@ export default function EstoquePage() {
               {"Registrar entrada"}
             </button>
           </form>
-          <section className={"panel"}>
+          <section className={"panel stock-legacy-hidden"}>
             <div className={"panel-head"}>
               <h2>
                 {"Últimas entradas"}
@@ -440,7 +442,7 @@ export default function EstoquePage() {
         </div>
       </div>
       <div className={"stock-panel hidden"} data-stock-panel={"saida"}>
-        <div className={"split"}>
+        <div className={"stock-single-form"}>
           <form className={"panel form-panel"} id={"stockExitForm"}>
             <h2>
               {"Saída de material"}
@@ -511,7 +513,7 @@ export default function EstoquePage() {
               {"Registrar saída"}
             </button>
           </form>
-          <section className={"panel"}>
+          <section className={"panel stock-legacy-hidden"}>
             <div className={"panel-head"}>
               <h2>
                 {"Últimas saídas"}
@@ -522,39 +524,18 @@ export default function EstoquePage() {
         </div>
       </div>
       <div className={"stock-panel hidden"} data-stock-panel={"compras"}>
-        <section className={"panel"}>
-          <div className={"panel-head"}>
-            <h2>
-              {"Necessidade de compra"}
-            </h2>
-            <small className={"muted"}>
-              {"Itens com estoque atual abaixo do mínimo"}
-            </small>
+        <section className={"stock-purchase-cards-section"}>
+          <div className={"stock-category-section-head"}>
+            <div>
+              <span className={"stock-section-label"}>Compra urgente</span>
+              <h2>Materiais críticos por categoria</h2>
+              <p>São exibidos somente os materiais em vermelho, que exigem reposição urgente.</p>
+            </div>
           </div>
-          <div className={"table-wrap"}>
-            <table>
-              <thead>
-                <tr>
-                  <th>
-                    {"Item"}
-                  </th>
-                  <th className={"money"}>
-                    {"Estoque atual"}
-                  </th>
-                  <th className={"money"}>
-                    {"Mínimo"}
-                  </th>
-                  <th className={"money"}>
-                    {"Máximo"}
-                  </th>
-                  <th className={"money"}>
-                    {"Sugestão de compra"}
-                  </th>
-                </tr>
-              </thead>
-              <tbody id={"stockPurchaseNeedTable"}></tbody>
-            </table>
-          </div>
+          <div className={"stock-purchase-category-grid"} id={"stockPurchaseCategoryCards"}></div>
+          <table className={"stock-legacy-hidden"} aria-hidden={"true"}>
+            <tbody id={"stockPurchaseNeedTable"}></tbody>
+          </table>
         </section>
       </div>
     </section>
