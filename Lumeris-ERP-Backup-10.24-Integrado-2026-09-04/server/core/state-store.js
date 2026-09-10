@@ -411,5 +411,28 @@ async function bootstrap(data,actor={}){
   if(m.revision>0)return {ok:true,alreadyInitialized:true,data:await getStateForActor(null,actor.actorId||"",false,db(),actor.actorRole||""),...m};
   return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,actorRole:actor.actorRole,scopes:["all"],baseData:{},data:data||{}});
 }
+
+async function setProposalPricingConfig(value, actor={}) {
+  const mutationId = String(actor.mutationId || `proposal-settings-${crypto.randomUUID()}`);
+  return transaction(async (client) => {
+    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    const currentMeta = await meta(client);
+    const current = await readLogicalField("proposalPricingConfig", String(actor.actorId||""), client);
+    const nextValue = clone(value || {});
+    if (canon(current.value) === canon(nextValue)) {
+      return {ok:true,committed:true,noChanges:true,mutationId,proposalPricingConfig:clone(current.value),...(await meta(client))};
+    }
+    const revision = currentMeta.revision + 1;
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,["proposalPricingConfig",JSON.stringify(nextValue),revision]);
+    await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,"proposalPricingConfig"]);
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["config"]),JSON.stringify(["proposalPricingConfig"])]);
+    const finalMeta = await meta(client);
+    const event={type:"state:changed",mutationId,scopes:["config"],changedFields:["proposalPricingConfig"],actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"configpropostas",operationCount:1,...finalMeta};
+    await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
+    return {ok:true,committed:true,mutationId,proposalPricingConfig:clone(nextValue),...finalMeta};
+  });
+}
+
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,backup};

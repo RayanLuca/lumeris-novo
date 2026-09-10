@@ -4987,60 +4987,29 @@ function renderProposalSettings() {
  const config = proposalPricingConfig();
  [[els.proposalSettingLaborPerPanel,config.laborPerPanel],[els.proposalSettingExtraCost,config.extraCost],[els.proposalSettingMaterialSmall,config.materialSmall],[els.proposalSettingMaterialMedium,config.materialMedium],[els.proposalSettingMaterialLarge,config.materialLarge],[els.proposalSettingTaxPercent,config.taxPercent],[els.proposalSettingCommissionPercent,config.commissionPercent],[els.proposalSettingTargetMarginPercent,config.targetMarginPercent],[els.proposalSettingDistanceRatePerKm,config.distanceRatePerKm]].forEach(([field,value])=>{if(field) field.value=String(value);});
 }
-async function persistProposalPricingConfigImmediately(nextConfig, allowRetry = true) {
- const latest = await fetchRemoteState();
- applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || 1);
- if (remoteProtocolVersion < SYNC_PROTOCOL_VERSION) {
-  const error = new Error("Backend desatualizado para configuração de propostas");
-  error.code = "backend_update_required";
-  throw error;
- }
- const remoteState = normalizeState(latest.data || {});
+async function persistProposalPricingConfigImmediately(nextConfig) {
  const normalizedNext = normalizeProposalPricingConfig(nextConfig);
- const remoteConfig = normalizeProposalPricingConfig(remoteState.proposalPricingConfig);
  const actor = currentSessionUser();
  const mutationId = crypto.randomUUID();
- const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
+ const response = await fetchWithTimeout("/api/proposal-settings", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
-   action: "sync.patch",
-   protocolVersion: SYNC_PROTOCOL_VERSION,
    mutationId,
    clientId: syncClientId(),
-   actorId: String(actor?.id || actor?.username || ""),
-   actorName: String(actor?.name || actor?.username || ""),
-   actorUsername: String(actor?.username || ""),
-   actorRole: String(actor?.role || ""),
-   view: "configpropostas",
-   scopes: ["config"],
-   operations: [{
-    field: "proposalPricingConfig",
-    type: "replace",
-    value: normalizedNext,
-    baseChecksum: syncChecksum(remoteConfig),
-   }],
-   baseVersion: latest.version || "",
+   proposalPricingConfig: normalizedNext,
   }),
  }, SYNC_TIMEOUT_MS);
  const result = await response.json();
- if (!result.ok) {
-  if (result.error === "record_conflict" && allowRetry) {
-   return persistProposalPricingConfigImmediately(normalizedNext, false);
-  }
+ if (!response.ok || !result.ok) {
   const error = new Error(result.message || result.error || "Falha ao salvar configuração de propostas");
   error.code = result.error || "proposal_config_update_failed";
   throw error;
  }
- LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
  applyRemoteSyncMetadata(result);
- const confirmedState = normalizeState(result.data || {});
- const confirmedConfig = normalizeProposalPricingConfig(confirmedState.proposalPricingConfig || normalizedNext);
- remoteState.proposalPricingConfig = confirmedConfig;
- remoteSyncBaseState = remoteState;
+ const confirmedConfig = normalizeProposalPricingConfig(result.proposalPricingConfig || normalizedNext);
  state.proposalPricingConfig = confirmedConfig;
- storeSyncBase(remoteState);
+ if (remoteSyncBaseState && typeof remoteSyncBaseState === "object") remoteSyncBaseState.proposalPricingConfig = confirmedConfig;
  saveLocalState();
  return confirmedConfig;
 }
