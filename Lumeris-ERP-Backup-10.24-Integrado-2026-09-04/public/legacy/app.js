@@ -8568,6 +8568,45 @@ function relinkSaleReceivablesToProject(sale, project, opportunity) {
  });
 }
 
+function ensureSalesRankingFromRegisteredSale(sale, opportunity) {
+ if(!sale || Number(sale.total||0)<=0) return false;
+ const now=new Date().toISOString();
+ if(opportunity){
+  // A data/valor oficiais do ranking são os da venda, não a estimativa do CRM.
+  opportunity.value=Number(sale.total||0);
+  opportunity.closedDate=sale.saleDate||todayIso;
+  opportunity.stage="ganho";
+  opportunity.stageId="ganho";
+  opportunity.saleId=sale.id;
+  opportunity.updatedAt=now;
+  return syncOpportunitySalesRank(opportunity,{createIfMissing:true,now});
+ }
+ const session=currentSessionUser();
+ const seller=String(session?.name||session?.username||"").trim();
+ if(!seller) throw new Error("Venda sem vendedor responsável para o ranking.");
+ const entryId=`sale-ranking-${sale.id}`;
+ if(state.salesRankingEntries.some((entry)=>entry.id===entryId)) return false;
+ state.salesRankingEntries.push({
+  id:entryId,
+  recordType:"registered_sale",
+  source:"vendas",
+  saleId:sale.id,
+  opportunityId:"",
+  seller,
+  sellerUserId:String(session?.id||""),
+  personId:String(sale.personId||""),
+  client:personName(sale.personId),
+  city:"",
+  amount:roundCurrency(Number(sale.total||0)),
+  saleDate:String(sale.saleDate||todayIso).slice(0,10),
+  period:String(sale.saleDate||todayIso).slice(0,7),
+  status:"active",
+  createdAt:now,
+  updatedAt:now,
+ });
+ return true;
+}
+
 async function saveSale() {
  if (!canAccessView("vendas") && !canAccessView("crm")) {
   toast("Acesso restrito para o seu perfil.");
@@ -8655,13 +8694,14 @@ async function saveSale() {
   opportunity.processId = processId;
   opportunity.updatedAt = new Date().toISOString();
  }
+ ensureSalesRankingFromRegisteredSale(sale,opportunity);
 
  renderAll();
  try {
   await persistAndConfirm(["vendas", "financeiro", "projetos", "crm"]);
   els.saleDialog.close();
   setView("vendas");
-  toast("Venda confirmada: A Receber, custos previstos, Controle Financeiro e Projeto foram gerados automaticamente.");
+  toast("Venda confirmada: Ranking, A Receber, custos previstos, Controle Financeiro e Projeto foram atualizados automaticamente.");
  } catch (error) {
   console.error("Venda não confirmada no servidor", error);
   setSyncStatus("Venda ainda não confirmada no servidor", "error");
@@ -16311,7 +16351,8 @@ async function changeOpportunityStage(opportunity, newStage) {
  opportunity.updatedAt = now;
  if (newStage === "ganho" && !opportunity.wonAt) opportunity.wonAt = now;
  if (newStage === "perdido" && !opportunity.lostAt) opportunity.lostAt = now;
- syncOpportunitySalesRank(opportunity, { createIfMissing: newStage === "ganho" && !wasWon, now });
+ // Mover a oportunidade para ganho não lança mais venda no ranking.
+ syncOpportunitySalesRank(opportunity,{createIfMissing:false,now});
  await persistAndConfirm(["crm", "vendas"]);
  renderAll();
 }
@@ -18136,30 +18177,56 @@ function renderPeople() {
  });
 }
 
-async function savePerson() {
- const data = {
-  id: els.personId.value || crypto.randomUUID(),
-  type: els.personType.value,
-  name: els.personName.value.trim(),
-  document: els.personDocument.value.trim(),
-  contact: els.personContact.value.trim(),
- };
- const result = upsertUniquePersonInState(state, data, { replaceExisting: Boolean(els.personId.value) });
- if (!result.ok) {
-  toast(personIdentityConflictMessage(result));
-  return;
+async function persistPersonDirectly(person) {
+ const mutationId=crypto.randomUUID();
+ const response=await fetchWithTimeout("/api/people/upsert",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({mutationId,clientId:syncClientId(),person}),
+ },SYNC_TIMEOUT_MS);
+ const result=await response.json();
+ if(!response.ok || !result?.ok){
+  const error=new Error(result?.message||result?.error||"Falha ao salvar cadastro");
+  error.code=result?.error||"person_update_failed";
+  throw error;
  }
+ applyRemoteSyncMetadata(result);
+ if(Array.isArray(result.people)){
+  state.people=cloneStateValue(result.people);
+  if(remoteSyncBaseState && typeof remoteSyncBaseState==="object") remoteSyncBaseState.people=cloneStateValue(result.people);
+  storeSyncBase(remoteSyncBaseState);
+ }
+ saveLocalState();
+ return result;
+}
 
- els.personForm.reset();
- els.personId.value = "";
+async function savePerson() {
+ const editingId=els.personId.value;
+ const data={
+  id:editingId||crypto.randomUUID(),
+  type:els.personType.value,
+  name:els.personName.value.trim(),
+  document:els.personDocument.value.trim(),
+  contact:els.personContact.value.trim(),
+ };
+ const previousState=normalizeState(cloneStateValue(state));
+ const result=upsertUniquePersonInState(state,data,{replaceExisting:Boolean(editingId)});
+ if(!result.ok){toast(personIdentityConflictMessage(result));return;}
+ const savedPerson=result.person;
  renderAll();
- try {
-  await persistAndConfirm(result.consolidated ? "all" : "financeiro");
-  toast(result.reused ? "Cadastro já existente reutilizado e confirmado na nuvem." : "Cadastro salvo e confirmado na nuvem.");
- } catch (error) {
-  console.error("Falha ao confirmar cadastro no servidor", error);
-  setSyncStatus("Cadastro ainda não confirmado no servidor", "error");
-  toast("O cadastro não foi confirmado na nuvem. Aguarde a reconexão e tente salvar novamente.");
+ try{
+  const confirmed=await persistPersonDirectly(savedPerson);
+  els.personForm.reset();
+  els.personId.value="";
+  renderAll();
+  setSyncStatus(`Gravado na nuvem · revisão ${confirmed.revision}`,"ok");
+  toast(result.reused?"Cadastro existente atualizado e confirmado no servidor.":"Cadastro salvo e confirmado no servidor.");
+ }catch(error){
+  console.error("Falha ao confirmar cadastro no servidor",error);
+  Object.assign(state,previousState);
+  renderAll();
+  setSyncStatus("Falha ao salvar cadastro no servidor","error");
+  toast("Não foi possível salvar o cadastro no servidor. A alteração foi revertida para evitar dados somente neste navegador.");
  }
 }
 

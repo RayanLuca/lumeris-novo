@@ -366,7 +366,6 @@ export default function LegacyOverlays() {
             </button>
           </div>
           <input type={"hidden"} id={"opportunityId"} />
-          <input id={"saleOpportunityId"} type={"hidden"} />
           <div className={"form-grid"}>
             <label>
               {"Cliente "}
@@ -799,6 +798,7 @@ export default function LegacyOverlays() {
       </dialog>
       <dialog id={"saleDialog"}>
         <form method={"dialog"} className={"modal"} id={"saleForm"}>
+          <input id={"saleOpportunityId"} type={"hidden"} />
           <button type={"submit"} className={"hidden"} tabIndex={"-1"} aria-hidden={"true"}></button>
           <div className={"modal-head"}>
             <h2>

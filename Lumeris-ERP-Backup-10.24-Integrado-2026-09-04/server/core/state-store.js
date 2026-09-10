@@ -412,6 +412,37 @@ async function bootstrap(data,actor={}){
   return merge({mutationId:String(actor.mutationId||`bootstrap-${crypto.randomUUID()}`),clientId:actor.clientId,actorId:actor.actorId,actorName:actor.actorName,actorUsername:actor.actorUsername,actorRole:actor.actorRole,scopes:["all"],baseData:{},data:data||{}});
 }
 
+async function upsertSharedPerson(person, actor={}) {
+  const mutationId=String(actor.mutationId||`person-${crypto.randomUUID()}`);
+  const incoming=clone(person||{});
+  if(!incoming.id) incoming.id=crypto.randomUUID();
+  return transaction(async(client)=>{
+    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
+    if(duplicate.rows[0]){
+      const current=await readLogicalField("people",String(actor.actorId||""),client);
+      return {ok:true,committed:true,noChanges:true,mutationId,person:incoming,people:clone(current.value||[]),...(await meta(client))};
+    }
+    const currentMeta=await meta(client);
+    const current=await readLogicalField("people",String(actor.actorId||""),client);
+    const people=Array.isArray(current.value)?clone(current.value):[];
+    const index=people.findIndex((item)=>String(item?.id||"")===String(incoming.id));
+    if(index>=0) people[index]={...people[index],...incoming,id:people[index].id};
+    else people.push(incoming);
+    const revision=currentMeta.revision+1;
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,["people",JSON.stringify(people),revision]);
+    await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,"people"]);
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
+      mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["financeiro"]),JSON.stringify(["people"])
+    ]);
+    const finalMeta=await meta(client);
+    const event={type:"state:changed",mutationId,scopes:["financeiro"],changedFields:["people"],actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"pessoas",operationCount:1,...finalMeta};
+    await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
+    return {ok:true,committed:true,mutationId,person:clone(incoming),people:clone(people),...finalMeta};
+  });
+}
+
 async function setProposalPricingConfig(value, actor={}) {
   const mutationId = String(actor.mutationId || `proposal-settings-${crypto.randomUUID()}`);
   return transaction(async (client) => {
@@ -435,4 +466,4 @@ async function setProposalPricingConfig(value, actor={}) {
 }
 
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,upsertSharedPerson,backup};
