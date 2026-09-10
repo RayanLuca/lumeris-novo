@@ -12,7 +12,7 @@ export default function LegacyOverlays() {
                 {"Manutenção do sistema"}
               </h2>
               <p className={"muted-text"}>
-                {"Bloqueia o acesso e o salvamento dos demais usuários. O usuário adm continua liberado."}
+                {"Bloqueia o acesso e o salvamento dos demais usuários. Os administradores continuam liberados."}
               </p>
             </div>
             <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"} formnovalidate={""}>
