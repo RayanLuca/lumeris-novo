@@ -1078,7 +1078,9 @@ boot().catch((error) => {
 // assim que qualquer modulo e gravado. Cada navegador busca a revisao nova e
 // reaplica TODO o estado compartilhado (CRM, financeiro, estoque, projetos,
 // protocolos, instalacoes, pessoas, usuarios e configuracoes).
+let proposalConfigRealtimeRequested = false;
 function queueRealtimeRefresh(detail = {}) {
+ if (Array.isArray(detail?.changedFields) && detail.changedFields.includes("proposalPricingConfig")) proposalConfigRealtimeRequested = true;
  const incomingRevision = Number(detail?.revision || 0);
  if (incomingRevision) realtimeRequestedRevision = Math.max(realtimeRequestedRevision, incomingRevision);
  if (incomingRevision && incomingRevision <= Number(remoteRevision || 0)) return;
@@ -1107,6 +1109,15 @@ async function flushRealtimeRefresh() {
   await initRemoteSync({ background: true, realtime: true });
   renderAll();
   renderUsers();
+  if (proposalConfigRealtimeRequested) {
+   proposalConfigRealtimeRequested = false;
+   if (els.opportunityDialog?.open) {
+    await refreshGlobalProposalPricingConfig();
+    applyProposalDefaultsToCurrentForm();
+    updateProposalPricingUi(true);
+    toast("Parâmetros gerenciais da proposta atualizados pela administração.");
+   }
+  }
   realtimeRefreshQueued = realtimeRequestedRevision > Number(remoteRevision || 0);
   if (!realtimeRefreshQueued) realtimeRequestedRevision = 0;
   setSyncStatus("Atualizado em tempo real", "ok");
@@ -1510,14 +1521,15 @@ function bindEvents() {
   els.proposalPriceAdjustmentPercent,
  ].filter(Boolean).forEach((field) => field.addEventListener("input", () => updateProposalPricingUi(true)));
 
- if (els.proposalModuleQuantity) {
-  els.proposalModuleQuantity.addEventListener("input", () => {
-   if (els.proposalInstallMaterialCost) {
-    els.proposalInstallMaterialCost.value = defaultProposalMaterialCost(els.proposalModuleQuantity.value);
-   }
-   updateProposalPricingUi(true);
-  });
- }
+ const refreshManagedMaterialCost = () => {
+  if (els.proposalInstallMaterialCost) {
+   els.proposalInstallMaterialCost.value = String(defaultProposalMaterialCost(els.proposalModuleQuantity?.value));
+  }
+  updateProposalPricingUi(true);
+ };
+ if (els.proposalModuleQuantity) els.proposalModuleQuantity.addEventListener("input", refreshManagedMaterialCost);
+ if (els.proposalModulePower) els.proposalModulePower.addEventListener("input", refreshManagedMaterialCost);
+ if (els.proposalPower) els.proposalPower.addEventListener("input", refreshManagedMaterialCost);
  els.proposalInvestment.addEventListener("input", () => updateProposalPricingUi(false));
  els.openOpportunityMapBtn.addEventListener("click", openCurrentOpportunityMap);
  els.crmMapBtn.addEventListener("click", openCrmMapDialog);
@@ -5055,10 +5067,10 @@ async function saveProposalSettings(event) {
 }
 async function refreshGlobalProposalPricingConfig() {
  try {
-  const latest = await fetchRemoteState();
-  applyRemoteSyncMetadata(latest);
-  const remoteState = normalizeState(latest.data || {});
-  const latestConfig = normalizeProposalPricingConfig(remoteState.proposalPricingConfig);
+  const response = await fetchWithTimeout(`/api/proposal-settings?_=${Date.now()}`, { cache: "no-store" }, SYNC_TIMEOUT_MS);
+  const result = await response.json();
+  if (!result?.ok || !result?.proposalPricingConfig) throw new Error(result?.error || "proposal_settings_unavailable");
+  const latestConfig = normalizeProposalPricingConfig(result.proposalPricingConfig);
   state.proposalPricingConfig = latestConfig;
   if (remoteSyncBaseState && typeof remoteSyncBaseState === "object") {
    remoteSyncBaseState.proposalPricingConfig = latestConfig;
@@ -5066,21 +5078,21 @@ async function refreshGlobalProposalPricingConfig() {
   saveLocalState();
   return latestConfig;
  } catch (error) {
-  console.warn("Falha ao atualizar parâmetros gerenciais da proposta; usando configuração local.", error);
+  console.warn("Falha ao obter os parâmetros gerenciais diretamente do servidor; usando a última configuração sincronizada.", error);
   return proposalPricingConfig();
  }
 }
 
 function applyProposalDefaultsToCurrentForm() {
  const config=proposalPricingConfig();
- if(els.proposalLaborPerPanel) els.proposalLaborPerPanel.value=config.laborPerPanel;
- if(els.proposalExtraCost) els.proposalExtraCost.value=config.extraCost;
- if(els.proposalTaxPercent) els.proposalTaxPercent.value=config.taxPercent;
- if(els.proposalCommissionPercent) els.proposalCommissionPercent.value=config.commissionPercent;
- if(els.proposalTargetMarginPercent) els.proposalTargetMarginPercent.value=config.targetMarginPercent;
- if(els.proposalDistanceRatePerKm) els.proposalDistanceRatePerKm.value=config.distanceRatePerKm;
- if(els.proposalDistanceFixedCost) els.proposalDistanceFixedCost.value=config.distanceFixedCost;
- if(els.proposalInstallMaterialCost) els.proposalInstallMaterialCost.value=defaultProposalMaterialCost(els.proposalModuleQuantity?.value);
+ if(els.proposalLaborPerPanel) els.proposalLaborPerPanel.value=String(config.laborPerPanel);
+ if(els.proposalExtraCost) els.proposalExtraCost.value=String(config.extraCost);
+ if(els.proposalTaxPercent) els.proposalTaxPercent.value=String(config.taxPercent);
+ if(els.proposalCommissionPercent) els.proposalCommissionPercent.value=String(config.commissionPercent);
+ if(els.proposalTargetMarginPercent) els.proposalTargetMarginPercent.value=String(config.targetMarginPercent);
+ if(els.proposalDistanceRatePerKm) els.proposalDistanceRatePerKm.value=String(config.distanceRatePerKm);
+ if(els.proposalDistanceFixedCost) els.proposalDistanceFixedCost.value=String(config.distanceFixedCost);
+ if(els.proposalInstallMaterialCost) els.proposalInstallMaterialCost.value=String(defaultProposalMaterialCost(els.proposalModuleQuantity?.value));
 }
 
 function refreshSearchableSelect(selectEl) {
@@ -5821,12 +5833,21 @@ function renderOpportunityAttachmentRows() {
   : emptyMessage("Nenhum anexo registrado. Crie a pasta da oportunidade no Drive e adicione os arquivos ou links aqui.");
 }
 
+function effectiveProposalModuleQuantity(moduleQuantityInput) {
+ const explicitQty = Number(moduleQuantityInput || els.proposalModuleQuantity?.value || 0);
+ if (explicitQty > 0) return Math.ceil(explicitQty);
+ const powerKwp = Number(els.proposalPower?.value || 0);
+ const modulePowerWp = Number(els.proposalModulePower?.value || 0);
+ if (powerKwp > 0 && modulePowerWp > 0) return Math.max(1, Math.ceil((powerKwp * 1000) / modulePowerWp));
+ return 0;
+}
+
 function defaultProposalMaterialCost(moduleQuantity) {
- const qty = Number(moduleQuantity || 0);
+ const qty = effectiveProposalModuleQuantity(moduleQuantity);
  const config = proposalPricingConfig();
  if (!qty) return 0;
- if (qty < 8) return config.materialSmall;
- if (qty < 26) return config.materialMedium;
+ if (qty <= 7) return config.materialSmall;
+ if (qty <= 25) return config.materialMedium;
  return config.materialLarge;
 }
 
@@ -6079,7 +6100,23 @@ function setOpportunityProposalForm(proposal = {}) {
 function applyProposalPermissionUi() {
  const canManage=canManageProposalRules();
  (els.proposalManagerFields||[]).forEach((field)=>field.classList.toggle("hidden",!canManage));
- if(els.proposalPricingPolicyNotice) els.proposalPricingPolicyNotice.textContent=canManage?"Visão gerencial: os parâmetros abaixo podem ser ajustados por proposta.":"Visão do vendedor: custos e margem são definidos pela gerência.";
+ const centrallyManaged = [
+  els.proposalLaborPerPanel,
+  els.proposalInstallMaterialCost,
+  els.proposalExtraCost,
+  els.proposalTaxPercent,
+  els.proposalCommissionPercent,
+  els.proposalTargetMarginPercent,
+  els.proposalDistanceRatePerKm,
+  els.proposalDistanceFixedCost,
+ ].filter(Boolean);
+ centrallyManaged.forEach((field)=>{
+  field.readOnly = !canManage;
+  field.setAttribute("aria-readonly", !canManage ? "true" : "false");
+ });
+ if(els.proposalPricingPolicyNotice) els.proposalPricingPolicyNotice.textContent=canManage
+  ? "Visão gerencial: os parâmetros abaixo usam a configuração global atual e podem ser revisados antes de salvar a proposta."
+  : "Visão do vendedor: custos, impostos, comissão e margem são definidos pela administração e carregados automaticamente do servidor.";
 }
 function updateProposalRecommendedPower(){ if(!els.proposalRecommendedPower||!PROPOSAL_ENGINE)return; const value=PROPOSAL_ENGINE.calculateRecommendedPowerKwp(els.proposalConsumption?.value,els.proposalGenerationFactor?.value); els.proposalRecommendedPower.value=value>0?value.toFixed(2):""; }
 function applyProposalRecommendedPower(){ const value=Number(els.proposalRecommendedPower?.value||0); if(value<=0)return toast("Informe consumo e fator de geração válidos."); els.proposalPower.value=value.toFixed(2); recalculateProposalGenerationFromPower(); }
@@ -6302,6 +6339,9 @@ function selectProposalTemplate(type, button) {
 }
 
 async function generateOpportunityProposalPdf() {
+ await refreshGlobalProposalPricingConfig();
+ applyProposalDefaultsToCurrentForm();
+ updateProposalPricingUi(true);
  const opportunity = currentOpportunityDraftFromForm();
  if (!opportunity.id || !state.opportunities.some((item) => item.id === opportunity.id)) {
   toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
@@ -6359,6 +6399,9 @@ async function generateOpportunityProposalPdf() {
 }
 
 async function generateOpportunityProposalExcel(type, button = null) {
+ await refreshGlobalProposalPricingConfig();
+ applyProposalDefaultsToCurrentForm();
+ updateProposalPricingUi(true);
  const opportunity = currentOpportunityDraftFromForm();
  const proposal = readOpportunityProposalFromForm();
  const person = state.people.find((item) => item.id === opportunity.personId) || {};
