@@ -1351,7 +1351,10 @@ function bindEvents() {
  [els.stockFilterStart, els.stockFilterEnd, els.stockFilterType, els.stockFilterProject, els.stockFilterItem, els.stockFilterStatus, els.stockFilterCategory].forEach((field) => {
   field.addEventListener("input", renderStock);
  });
- els.applyStockFilters.addEventListener("click", renderStock);
+ els.applyStockFilters.addEventListener("click", () => {
+  renderStock();
+  if (selectedStockCategoryCard) renderStockCategoryDetail();
+ });
  els.clearStockFilters.addEventListener("click", clearStockFilters);
  document.querySelectorAll("[data-stock-status-filter]").forEach((card) => {
   const applyCardFilter = () => applyStockStatusFilter(card.dataset.stockStatusFilter);
@@ -8588,7 +8591,11 @@ function hydrateProjectOptions() {
  els.invoiceProject.innerHTML = optionalProjectOptions;
  els.invoiceLinkProject.innerHTML = optionalProjectOptions;
  els.stockEntryProject.innerHTML = optionalProjectOptions;
- els.stockExitProject.innerHTML = optionalProjectOptions;
+ const openProjects = sortedProjects.filter(isOpenProjectForStockExit);
+ const openProjectOptions = openProjects.length
+  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
+  : `<option value="">Nenhum projeto em aberto</option>`;
+ els.stockExitProject.innerHTML = openProjectOptions;
  els.stockFilterProject.innerHTML = optionalProjectOptions;
  if (currentStockFilterProject) els.stockFilterProject.value = currentStockFilterProject;
  refreshSearchableSelect(els.stockEntryProject);
@@ -13102,6 +13109,26 @@ function stockCategoryVisualKey(category) {
  return "diversos";
 }
 
+
+function stockVisualFilterValue(category) {
+ return category ? `visual::${category}` : "";
+}
+
+function stockItemMatchesCategoryFilter(item, filterValue) {
+ const value = String(filterValue || "");
+ if (!value) return true;
+ if (value.startsWith("visual::")) {
+  return stockVisualGroup(item) === value.slice("visual::".length);
+ }
+ return (item.category || "SEM CADASTRO") === value;
+}
+
+function isOpenProjectForStockExit(project) {
+ if (!project) return false;
+ const status = normalizeText(project.status || "");
+ return !["concluido", "cancelado", "finalizado", "encerrado"].includes(status);
+}
+
 function renderStockCategoryCards() {
  const container = document.querySelector("#stockCategoryCards");
  const detail = document.querySelector("#stockCategoryDetail");
@@ -13132,9 +13159,19 @@ function renderStockCategoryCards() {
  }).join("") || emptyMessage("Nenhuma categoria cadastrada.");
  container.querySelectorAll("[data-stock-category-card]").forEach((button)=>button.addEventListener("click",()=>{
   selectedStockCategoryCard = button.dataset.stockCategoryCard || "";
+  if (els.stockFilterCategory) {
+   els.stockFilterCategory.value = stockVisualFilterValue(selectedStockCategoryCard);
+   refreshSearchableSelect(els.stockFilterCategory);
+  }
+  if (els.stockFilterItem) {
+   els.stockFilterItem.value = "";
+   refreshSearchableSelect(els.stockFilterItem);
+  }
+  setStockTab("itens");
   renderStockCategoryCards();
   renderStockCategoryDetail();
-  detail.scrollIntoView({behavior:"smooth",block:"nearest"});
+  renderStockItems();
+  detail.scrollIntoView({behavior:"smooth",block:"start"});
  }));
  renderStockCategoryDetail();
 }
@@ -13148,7 +13185,18 @@ function renderStockCategoryDetail() {
   detail.classList.add("hidden");
   return;
  }
- const items = state.stockItems.filter((item)=>isStockItemActive(item) && stockVisualGroup(item)===selectedStockCategoryCard).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ const selectedItemId = els.stockFilterItem?.value || "";
+ const selectedStatus = els.stockFilterStatus?.value || "";
+ const selectedCategoryFilter = els.stockFilterCategory?.value || stockVisualFilterValue(selectedStockCategoryCard);
+ const search = (els.stockItemSearch?.value || "").toLowerCase().trim();
+ const items = state.stockItems
+  .filter(isStockItemActive)
+  .filter((item)=>stockVisualGroup(item)===selectedStockCategoryCard)
+  .filter((item)=>!selectedItemId || item.id===selectedItemId)
+  .filter((item)=>stockItemMatchesStatus(item, selectedStatus))
+  .filter((item)=>stockItemMatchesCategoryFilter(item, selectedCategoryFilter))
+  .filter((item)=>[item.internalCode,item.name,item.description,item.category,item.subcategory,item.brand,item.model].join(" ").toLowerCase().includes(search))
+  .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  title.textContent = selectedStockCategoryCard;
  detail.classList.remove("hidden");
  list.innerHTML = items.map((item)=>{
@@ -13165,7 +13213,16 @@ function renderStockCategoryDetail() {
  }).join("") || emptyMessage("Nenhum material nesta categoria.");
  list.querySelectorAll('[data-stock-item-action="edit"]').forEach((button)=>button.addEventListener('click',()=>handleStockItemAction('edit',button.dataset.id)));
  const close=document.querySelector('#closeStockCategoryDetail');
- if(close) close.onclick=()=>{selectedStockCategoryCard='';detail.classList.add('hidden');renderStockCategoryCards();};
+ if(close) close.onclick=()=>{
+  selectedStockCategoryCard='';
+  if (els.stockFilterCategory) {
+   els.stockFilterCategory.value='';
+   refreshSearchableSelect(els.stockFilterCategory);
+  }
+  detail.classList.add('hidden');
+  renderStockCategoryCards();
+  renderStockItems();
+ };
 }
 
 function stockAlertLevel(item) {
@@ -14070,8 +14127,17 @@ function hydrateStockCatalogOptions() {
   els.stockCategory.value = "__new__";
  }
  toggleNewStockCategoryField();
- els.stockFilterCategory.innerHTML = `<option value="">Todas as categorias</option>${categories.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}`;
- if (currentStockFilterCategory) els.stockFilterCategory.value = currentStockFilterCategory;
+ const visualCategories = [...new Set(activeItems.map(stockVisualGroup))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ els.stockFilterCategory.innerHTML = `<option value="">Todas as categorias</option>${
+  visualCategories.map((category)=>`<option value="${escapeHtml(stockVisualFilterValue(category))}">${escapeHtml(category)}</option>`).join("")
+ }${
+  categories.filter((category)=>!visualCategories.includes(category)).map((category)=>`<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")
+ }`;
+ if (currentStockFilterCategory && [...els.stockFilterCategory.options].some((option)=>option.value===currentStockFilterCategory)) {
+  els.stockFilterCategory.value = currentStockFilterCategory;
+ } else if (selectedStockCategoryCard) {
+  els.stockFilterCategory.value = stockVisualFilterValue(selectedStockCategoryCard);
+ }
  refreshSearchableSelect(els.stockEntryItem);
  refreshSearchableSelect(els.stockExitItem);
  refreshSearchableSelect(els.stockFilterItem);
@@ -14163,7 +14229,7 @@ function renderStockItems() {
  const items = state.stockItems
   .filter((item) => !selectedItemId || item.id === selectedItemId)
   .filter((item) => stockItemMatchesStatus(item, selectedStatus))
-  .filter((item) => !selectedCategory || (item.category || "SEM CADASTRO") === selectedCategory)
+  .filter((item) => stockItemMatchesCategoryFilter(item, selectedCategory))
   .filter((item) =>
    [
     item.internalCode,
@@ -14610,16 +14676,26 @@ function clearStockFilters() {
  els.stockFilterProject.value = "";
  els.stockFilterItem.value = "";
  els.stockFilterStatus.value = "";
- els.stockFilterCategory.value = "";
+ els.stockFilterCategory.value = selectedStockCategoryCard ? stockVisualFilterValue(selectedStockCategoryCard) : "";
  els.stockItemSearch.value = "";
+ refreshSearchableSelect(els.stockFilterProject);
+ refreshSearchableSelect(els.stockFilterItem);
+ refreshSearchableSelect(els.stockFilterCategory);
  renderStock();
+ if (selectedStockCategoryCard) renderStockCategoryDetail();
 }
 
 function applyStockStatusFilter(status) {
  els.stockFilterStatus.value = status;
  setStockTab("itens");
  renderStock();
- document.querySelector(".stock-filter-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+ if (selectedStockCategoryCard) {
+  renderStockCategoryDetail();
+  document.querySelector("#stockCategoryDetail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+ } else {
+  document.querySelector("#stockCategoryCards")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  toast("Selecione uma categoria para aplicar os filtros aos materiais.");
+ }
 }
 
 function renderStockPurchaseNeed() {

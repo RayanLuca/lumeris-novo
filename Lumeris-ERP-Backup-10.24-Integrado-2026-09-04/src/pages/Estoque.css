@@ -538,3 +538,36 @@
 .stock-photo-eletrica{background-image:url('/assets/stock-categories/eletrica.jpg')}.stock-photo-estrutura{background-image:url('/assets/stock-categories/estrutura.jpg')}.stock-photo-modulos{background-image:url('/assets/stock-categories/modulos.jpg')}.stock-photo-epi{background-image:url('/assets/stock-categories/epi.jpg')}.stock-photo-limpeza{background-image:url('/assets/stock-categories/limpeza.jpg')}.stock-photo-uniforme{background-image:url('/assets/stock-categories/uniforme.jpg')}.stock-photo-escritorio{background-image:url('/assets/stock-categories/escritorio.jpg')}.stock-photo-carro{background-image:url('/assets/stock-categories/carro.jpg')}.stock-photo-copa{background-image:url('/assets/stock-categories/copa.jpg')}.stock-photo-diversos{background-image:url('/assets/stock-categories/diversos.jpg')}
 .stock-category-detail{padding:18px;border:1px solid #e4e7ec;border-radius:15px;background:#f8fafc}.stock-category-detail-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.stock-category-detail-head span{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:#667085;font-weight:800}.stock-category-detail-head h3{margin:2px 0 0;font-size:1.12rem}.stock-material-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.stock-material-card{padding:15px;border:2px solid #d0d5dd;border-radius:14px;background:white;box-shadow:0 4px 12px rgba(15,23,42,.04)}.stock-material-card.health-good{border-color:#22c55e}.stock-material-card.health-warning{border-color:#eab308}.stock-material-card.health-urgent{border-color:#ef4444}.stock-material-card-head{display:flex;justify-content:space-between;gap:12px}.stock-material-card h4{margin:3px 0 0;font-size:.92rem;line-height:1.25}.stock-material-code{font-size:.68rem;color:#667085;font-weight:800}.stock-health-pill{white-space:nowrap;height:max-content;padding:5px 8px;border-radius:999px;font-size:.64rem;font-weight:800}.stock-health-pill.health-good{background:#dcfce7;color:#166534}.stock-health-pill.health-warning{background:#fef9c3;color:#854d0e}.stock-health-pill.health-urgent{background:#fee2e2;color:#991b1b}.stock-material-card p{min-height:32px;margin:10px 0;color:#667085;font-size:.76rem}.stock-material-quantity{display:flex;justify-content:space-between;align-items:end;gap:10px}.stock-material-quantity strong{font-size:1rem}.stock-material-quantity span{font-size:.68rem;color:#667085}.stock-level-track{height:6px;margin:9px 0;border-radius:999px;background:#eef2f6;overflow:hidden}.stock-level-track span{display:block;height:100%;border-radius:inherit;background:#22c55e}.stock-material-card.health-warning .stock-level-track span{background:#eab308}.stock-material-card.health-urgent .stock-level-track span{background:#ef4444}.stock-material-footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:.72rem;color:#475467}.stock-material-footer button{border:0;background:none;color:#0f766e;font-weight:800;cursor:pointer}
 @media(max-width:1180px){.stock-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.stock-material-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.stock-category-section-head{align-items:flex-start;flex-direction:column}.stock-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-material-grid{grid-template-columns:1fr}.stock-category-card{min-height:160px}}@media(max-width:480px){.stock-category-grid{grid-template-columns:1fr}}
+
+
+/* v2.6.1 — filtros integrados ao card selecionado */
+.stock-category-detail .stock-category-filter-panel {
+  margin: 4px 0 18px;
+  box-shadow: none;
+  border-color: #dbe4ee;
+  background: #fbfcfe;
+}
+
+.stock-category-detail .stock-category-filter-panel .panel-head {
+  background: #f6f8fb;
+}
+
+.stock-category-detail .stock-category-filter-panel .stock-filter-toolbar {
+  grid-template-columns: repeat(4, minmax(135px, 1fr));
+}
+
+.stock-category-detail .stock-material-grid {
+  margin-top: 4px;
+}
+
+@media (max-width: 1100px) {
+  .stock-category-detail .stock-category-filter-panel .stock-filter-toolbar {
+    grid-template-columns: repeat(2, minmax(150px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .stock-category-detail .stock-category-filter-panel .stock-filter-toolbar {
+    grid-template-columns: 1fr;
+  }
+}

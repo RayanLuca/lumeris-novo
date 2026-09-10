@@ -123,13 +123,10 @@ export default function EstoquePage() {
             <div><span>Categoria selecionada</span><h3 id={"stockCategoryDetailTitle"}>Materiais</h3></div>
             <button type={"button"} className={"secondary-btn"} id={"closeStockCategoryDetail"}>Fechar</button>
           </div>
-          <div className={"stock-material-grid"} id={"stockCategoryItemCards"}></div>
-        </section>
-      </section>
-      <section className={"panel stock-filter-panel"}>
+          <section className={"panel stock-filter-panel stock-category-filter-panel"}>
         <div className={"panel-head"}>
           <h2>
-            {"Filtros do estoque"}
+            {"Filtros desta categoria"}
           </h2>
           <button className={"secondary-btn"} id={"clearStockFilters"} type={"button"}>
             {"Limpar filtros"}
@@ -197,6 +194,9 @@ export default function EstoquePage() {
             {"Aplicar filtros"}
           </button>
         </div>
+          </section>
+          <div className={"stock-material-grid"} id={"stockCategoryItemCards"}></div>
+        </section>
       </section>
       <div className={"stock-panel"} data-stock-panel={"itens"}>
         <div className={"stock-items-layout"}>
