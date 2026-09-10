@@ -104,6 +104,28 @@ export default function EstoquePage() {
           </strong>
         </article>
       </div>
+      <section className={"stock-category-section"} aria-labelledby={"stockCategoryHeading"}>
+        <div className={"stock-category-section-head"}>
+          <div>
+            <span className={"stock-section-label"}>Materiais por categoria</span>
+            <h2 id={"stockCategoryHeading"}>Navegue pelo estoque visualmente</h2>
+            <p>Selecione uma categoria para ver todos os materiais e a situação de cada saldo.</p>
+          </div>
+          <div className={"stock-health-legend"}>
+            <span className={"health-good"}><i></i>Estoque saudável</span>
+            <span className={"health-warning"}><i></i>Acabando</span>
+            <span className={"health-urgent"}><i></i>Compra urgente</span>
+          </div>
+        </div>
+        <div className={"stock-category-grid"} id={"stockCategoryCards"}></div>
+        <section className={"stock-category-detail hidden"} id={"stockCategoryDetail"}>
+          <div className={"stock-category-detail-head"}>
+            <div><span>Categoria selecionada</span><h3 id={"stockCategoryDetailTitle"}>Materiais</h3></div>
+            <button type={"button"} className={"secondary-btn"} id={"closeStockCategoryDetail"}>Fechar</button>
+          </div>
+          <div className={"stock-material-grid"} id={"stockCategoryItemCards"}></div>
+        </section>
+      </section>
       <section className={"panel stock-filter-panel"}>
         <div className={"panel-head"}>
           <h2>

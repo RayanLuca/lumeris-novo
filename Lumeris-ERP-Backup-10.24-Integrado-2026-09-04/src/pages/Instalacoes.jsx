@@ -263,10 +263,21 @@ export default function InstalacoesPage() {
             <div className={"installation-worker-list"} id={"installationWorkerList"}></div>
             <div id={"installationLaborRows"} className={"installation-labor-rows"}></div>
           </section>
-          <label className={"full"}>
-            {"Materiais "}
-            <textarea id={"installationMaterials"} rows={"3"} maxLength={"600"} placeholder={"Materiais separados ou necessários"}></textarea>
-          </label>
+          <section className={"full installation-stock-card"}>
+            <div className={"panel-head tight"}>
+              <div><h3>Materiais da instalação</h3><small id={"installationMaterialSummary"}>0 materiais vinculados</small></div>
+              <span className={"installation-stock-badge"}>Baixa automática no estoque</span>
+            </div>
+            <div className={"installation-stock-picker"}>
+              <select id={"installationMaterialItem"}></select>
+              <input id={"installationMaterialQuantity"} type={"number"} min={"0.01"} step={"0.01"} placeholder={"Quantidade"} />
+              <button className={"secondary-btn"} id={"addInstallationMaterialBtn"} type={"button"}>Adicionar material</button>
+            </div>
+            <div id={"installationMaterialList"} className={"installation-material-list"}></div>
+            <label className={"installation-material-notes"}>Observações sobre materiais
+              <textarea id={"installationMaterials"} rows={"2"} maxLength={"600"} placeholder={"Separação, lote, observações ou materiais não cadastrados"}></textarea>
+            </label>
+          </section>
           <label className={"full"}>
             {"Observações "}
             <textarea id={"installationNotes"} rows={"3"} maxLength={"600"}></textarea>

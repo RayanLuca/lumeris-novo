@@ -204,6 +204,8 @@ const SECTOR_LABELS = {
 
 const DEFAULT_USER_SECTORS = Object.keys(SECTOR_ALLOWED_VIEWS);
 let currentStockTab = "itens";
+let selectedStockCategoryCard = "";
+let installationStockMaterialDraft = [];
 let bankApiAutoSyncRunning = false;
 
 // Central de Protocolos: cadastro de concessionárias e tipos de atividade usa ids fixos
@@ -288,6 +290,7 @@ const STOCK_UNIT_LABELS = {
 };
 
 const STOCK_EXIT_TYPE_LABELS = {
+ consumo_instalacao: "Consumo em instalação",
  consumo_projeto: "Consumo em projeto",
  uso_interno: "Uso interno",
  transferencia: "Transferência",
@@ -978,6 +981,11 @@ const els = {
  installationLaborRows: document.querySelector("#installationLaborRows"),
  installationEfficiencyPreview: document.querySelector("#installationEfficiencyPreview"),
  installationMaterials: document.querySelector("#installationMaterials"),
+ installationMaterialItem: document.querySelector("#installationMaterialItem"),
+ installationMaterialQuantity: document.querySelector("#installationMaterialQuantity"),
+ addInstallationMaterialBtn: document.querySelector("#addInstallationMaterialBtn"),
+ installationMaterialList: document.querySelector("#installationMaterialList"),
+ installationMaterialSummary: document.querySelector("#installationMaterialSummary"),
  installationNotes: document.querySelector("#installationNotes"),
  installationConclusion: document.querySelector("#installationConclusion"),
  technicalWarrantyStart: document.querySelector("#technicalWarrantyStart"),
@@ -1760,6 +1768,7 @@ function bindEvents() {
  els.installationLaborRows.addEventListener("change", updateInstallationFormCalculations);
  els.installationLaborRows.addEventListener("change", handleInstallationLaborWorkerSelect);
  els.addInstallationWorkerBtn.addEventListener("click", addInstallationWorker);
+ if (els.addInstallationMaterialBtn) els.addInstallationMaterialBtn.addEventListener("click", addInstallationStockMaterial);
  els.toggleInstallationFormBtn.addEventListener("click", () => {
   const isHidden = els.installationForm.classList.contains("hidden");
   if (isHidden) resetInstallationForm();
@@ -2197,6 +2206,7 @@ normalized.salesTargets = normalized.salesTargets
    generatedAt: "",
   },
   materials: "",
+  stockMaterials: [],
   notes: "",
   conclusion: "",
   opportunityId: "",
@@ -2206,6 +2216,7 @@ normalized.salesTargets = normalized.salesTargets
   ...item,
  })).map((item) => ({
   ...item,
+  stockMaterials: Array.isArray(item.stockMaterials) ? item.stockMaterials : [],
   labor: Array.isArray(item.labor) ? item.labor : [],
   technicalReport: {
    warrantyStartDate: "",
@@ -10079,6 +10090,7 @@ function legacyOpenInstallationForProject(project) {
 
 function legacyResetInstallationForm() {
  els.installationForm.reset();
+ installationStockMaterialDraft = [];
  els.installationId.value = "";
  hydrateProjectOptions();
 }
@@ -10163,6 +10175,8 @@ function legacyHandleInstallationAction(action, id) {
   els.installationScheduledDate.value = installation.scheduledDate;
   els.installationTeam.value = installation.team;
   els.installationMaterials.value = installation.materials;
+  installationStockMaterialDraft = Array.isArray(installation.stockMaterials) ? installation.stockMaterials.map((entry)=>({...entry})) : [];
+  renderInstallationStockMaterials();
   els.installationNotes.value = installation.notes;
   els.installationConclusion.value = installation.conclusion;
   return;
@@ -10208,6 +10222,104 @@ function scrollToInstallationForm() {
  }, 50);
 }
 
+function installationExistingStockMaterials(installationId) {
+ const installation = state.installations.find((item)=>item.id===installationId);
+ return Array.isArray(installation?.stockMaterials) ? installation.stockMaterials : [];
+}
+
+function hydrateInstallationMaterialOptions() {
+ if (!els.installationMaterialItem) return;
+ const current = els.installationMaterialItem.value;
+ const options = state.stockItems.filter(isStockItemActive).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map((item)=>{
+  const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || '';
+  return `<option value="${item.id}">${escapeHtml(item.name)} · ${formatQuantity(item.quantity)} ${escapeHtml(unit)} disponível</option>`;
+ }).join('');
+ els.installationMaterialItem.innerHTML = `<option value="">Selecione um material do estoque</option>${options}`;
+ if ([...els.installationMaterialItem.options].some((o)=>o.value===current)) els.installationMaterialItem.value=current;
+ refreshSearchableSelect(els.installationMaterialItem);
+}
+
+function renderInstallationStockMaterials() {
+ if (!els.installationMaterialList) return;
+ hydrateInstallationMaterialOptions();
+ els.installationMaterialList.innerHTML = installationStockMaterialDraft.length ? installationStockMaterialDraft.map((entry)=>{
+  const item=state.stockItems.find((stock)=>stock.id===entry.itemId);
+  if(!item) return '';
+  const level=stockInventoryHealth(item);
+  const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || '';
+  return `<article class="installation-material-row health-${level}">
+   <div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.category || 'Sem categoria')} · saldo atual ${formatQuantity(item.quantity)} ${escapeHtml(unit)}</span></div>
+   <div class="installation-material-row-qty"><strong>${formatQuantity(entry.quantity)} ${escapeHtml(unit)}</strong><span>${money(Number(item.averageCost||0)*Number(entry.quantity||0))}</span></div>
+   <button type="button" data-remove-installation-material="${item.id}" aria-label="Remover material">×</button>
+  </article>`;
+ }).join('') : `<div class="installation-material-empty">Nenhum material vinculado. Adicione os materiais que serão usados nesta instalação.</div>`;
+ els.installationMaterialList.querySelectorAll('[data-remove-installation-material]').forEach((button)=>button.addEventListener('click',()=>{
+  installationStockMaterialDraft=installationStockMaterialDraft.filter((entry)=>entry.itemId!==button.dataset.removeInstallationMaterial);
+  renderInstallationStockMaterials();
+ }));
+ if (els.installationMaterialSummary) {
+  const total=sum(installationStockMaterialDraft.map((entry)=>{
+   const item=state.stockItems.find((stock)=>stock.id===entry.itemId);
+   return Number(item?.averageCost||0)*Number(entry.quantity||0);
+  }));
+  els.installationMaterialSummary.textContent = `${installationStockMaterialDraft.length} material(is) · custo estimado ${money(total)}`;
+ }
+}
+
+function addInstallationStockMaterial() {
+ const item=state.stockItems.find((stock)=>stock.id===els.installationMaterialItem?.value);
+ const quantity=Number(els.installationMaterialQuantity?.value||0);
+ if(!item) return toast('Selecione um material do estoque.');
+ if(!(quantity>0)) return toast('Informe a quantidade utilizada.');
+ const installationId=els.installationId?.value || '';
+ const previous=installationExistingStockMaterials(installationId).find((entry)=>entry.itemId===item.id);
+ const availableForInstallation=Number(item.quantity||0)+Number(previous?.quantity||0);
+ const draftExisting=installationStockMaterialDraft.find((entry)=>entry.itemId===item.id);
+ const nextQty=Number(draftExisting?.quantity||0)+quantity;
+ if(nextQty>availableForInstallation) return toast(`Estoque insuficiente. Disponível para esta instalação: ${formatQuantity(availableForInstallation)} ${STOCK_UNIT_LABELS[item.unit]||item.unit}.`);
+ if(draftExisting) draftExisting.quantity=roundCurrency(nextQty);
+ else installationStockMaterialDraft.push({itemId:item.id,quantity:roundCurrency(quantity)});
+ els.installationMaterialQuantity.value='';
+ renderInstallationStockMaterials();
+}
+
+function validateInstallationStockMaterials(existing, nextMaterials) {
+ for (const entry of nextMaterials) {
+  const item=state.stockItems.find((stock)=>stock.id===entry.itemId);
+  if(!item) return `Material removido do estoque: ${entry.itemId}`;
+  const oldQty=Number((existing||[]).find((old)=>old.itemId===entry.itemId)?.quantity||0);
+  const delta=Number(entry.quantity||0)-oldQty;
+  if(delta>Number(item.quantity||0)+0.000001) return `Estoque insuficiente para ${item.name}. Disponível: ${formatQuantity(item.quantity)} ${STOCK_UNIT_LABELS[item.unit]||item.unit}.`;
+ }
+ return '';
+}
+
+function applyInstallationStockMaterialChanges(installationId, projectId, existingMaterials, nextMaterials) {
+ const oldMap=new Map((existingMaterials||[]).map((entry)=>[entry.itemId,Number(entry.quantity||0)]));
+ const newMap=new Map((nextMaterials||[]).map((entry)=>[entry.itemId,Number(entry.quantity||0)]));
+ const ids=new Set([...oldMap.keys(),...newMap.keys()]);
+ ids.forEach((itemId)=>{
+  const item=state.stockItems.find((stock)=>stock.id===itemId);
+  if(!item) return;
+  const delta=roundCurrency(Number(newMap.get(itemId)||0)-Number(oldMap.get(itemId)||0));
+  if(Math.abs(delta)<0.000001) return;
+  const balanceBefore=Number(item.quantity||0);
+  if(delta>0){
+   item.quantity=roundCurrency(balanceBefore-delta);
+   appendStockMovement({
+    itemId:item.id,type:'saida',date:todayIso,quantity:delta,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(delta*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',exitType:'consumo_instalacao',reason:'Material utilizado em instalação',recipientName:els.installationTeam?.value.trim()||'',installationId,notes:'Baixa automática gerada pelo registro de materiais da instalação.'
+   });
+  } else {
+   const returned=Math.abs(delta);
+   item.quantity=roundCurrency(balanceBefore+returned);
+   appendStockMovement({
+    itemId:item.id,type:'entrada',date:todayIso,quantity:returned,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(returned*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',installationId,reason:'Devolução/ajuste de material da instalação',notes:'Entrada automática por redução ou remoção do material vinculado à instalação.'
+   });
+  }
+  item.updatedAt=new Date().toISOString();
+ });
+}
+
 function resetInstallationForm() {
  els.installationForm.reset();
  els.installationId.value = "";
@@ -10223,6 +10335,7 @@ function resetInstallationForm() {
  renderInstallationWorkerList();
  setTechnicalReportForm({}, "instalacao_projeto");
  hydrateProjectOptions();
+ renderInstallationStockMaterials();
  updateInstallationFormCalculations();
 }
 
@@ -10861,6 +10974,7 @@ function renderInstallationKpis() {
 }
 
 function renderInstallations() {
+ hydrateInstallationMaterialOptions();
  hydrateProjectOptions();
  renderInstallationWorkerList();
  const rows = state.installations
@@ -10907,7 +11021,7 @@ function renderInstallations() {
  });
 }
 
-function saveInstallation(event) {
+async function saveInstallation(event) {
  event.preventDefault();
  const id = els.installationId.value || crypto.randomUUID();
  const existing = state.installations.find((item) => item.id === id);
@@ -10917,13 +11031,18 @@ function saveInstallation(event) {
   return;
  }
  if (!project && !els.installationCustomer.value) {
-  toast("Selecione um cliente para servi\u00e7o sem projeto.");
+  toast("Selecione um cliente para serviço sem projeto.");
   return;
  }
+ const nextStockMaterials=installationStockMaterialDraft.map((entry)=>({itemId:entry.itemId,quantity:roundCurrency(Number(entry.quantity||0))})).filter((entry)=>entry.itemId && entry.quantity>0);
+ const previousStockMaterials=Array.isArray(existing?.stockMaterials) ? existing.stockMaterials : [];
+ const stockError=validateInstallationStockMaterials(previousStockMaterials,nextStockMaterials);
+ if(stockError){toast(stockError);return;}
+ const previousState=normalizeState(cloneStateValue(state));
  const data = {
   id,
   projectId: els.installationProject.value,
-  customerId: els.installationCustomer.value || project.customerId || "",
+  customerId: els.installationCustomer.value || project?.customerId || "",
   serviceType: els.installationServiceType.value,
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
@@ -10938,6 +11057,7 @@ function saveInstallation(event) {
   labor: installationLaborEntriesFromForm(),
   technicalReport: technicalReportFromForm(),
   materials: els.installationMaterials.value.trim(),
+  stockMaterials: nextStockMaterials,
   notes: els.installationNotes.value.trim(),
   conclusion: els.installationConclusion.value.trim(),
   opportunityId: existing?.opportunityId || "",
@@ -10945,22 +11065,28 @@ function saveInstallation(event) {
   createdAt: existing?.createdAt || new Date().toISOString(),
   updatedAt: new Date().toISOString(),
  };
-
- const index = state.installations.findIndex((item) => item.id === id);
- if (index >= 0) state.installations[index] = data;
- else state.installations.push(data);
- if (data.projectId) {
-  const linkedProject = state.projects.find((item) => item.id === data.projectId);
-  if (linkedProject) linkedProject.skipAutoInstallation = false;
+ try {
+  applyInstallationStockMaterialChanges(id,data.projectId,previousStockMaterials,nextStockMaterials);
+  const index = state.installations.findIndex((item) => item.id === id);
+  if (index >= 0) state.installations[index] = data;
+  else state.installations.push(data);
+  if (data.projectId) {
+   const linkedProject = state.projects.find((item) => item.id === data.projectId);
+   if (linkedProject) linkedProject.skipAutoInstallation = false;
+  }
+  syncProjectFromInstallation(data);
+  mirrorSiblingInstallationStatus(data);
+  renderAll();
+  await persistAndConfirm(["projetos","estoque"]);
+  resetInstallationForm();
+  setInstallationFormVisible(false);
+  toast(nextStockMaterials.length ? "Instalação salva e materiais baixados do estoque." : "Serviço salvo.");
+ } catch(error) {
+  console.error('Falha ao salvar instalação e estoque',error);
+  Object.assign(state,previousState);
+  renderAll();
+  toast('A instalação não foi confirmada no servidor. Nenhuma baixa de estoque foi mantida.');
  }
- syncProjectFromInstallation(data);
- mirrorSiblingInstallationStatus(data);
-
- persist("projetos");
- renderAll();
- resetInstallationForm();
- setInstallationFormVisible(false);
- toast("Serviço salvo.");
 }
 
 function syncProjectFromInstallation(installation) {
@@ -12934,6 +13060,114 @@ function toggleNewStockCategoryField() {
  }
 }
 
+function stockInventoryHealth(item) {
+ const qty = Number(item?.quantity || 0);
+ const min = Number(item?.minQuantity || 0);
+ const max = Number(item?.maxQuantity || 0);
+ if (qty <= 0) return "urgent";
+ if (min > 0 && qty <= Math.max(1, min * 0.5)) return "urgent";
+ if (min > 0 && qty < min) return "warning";
+ if (min <= 0 && max > 0 && qty <= max * 0.25) return "warning";
+ return "good";
+}
+
+function stockHealthLabel(level) {
+ return level === "urgent" ? "Compra urgente" : level === "warning" ? "Estoque acabando" : "Estoque saudável";
+}
+
+function stockVisualGroup(item) {
+ const name = normalizeText([item?.name,item?.description,item?.brand,item?.model].filter(Boolean).join(" "));
+ const category = String(item?.category || "Sem categoria").trim() || "Sem categoria";
+ if (name.includes("cabo") || name.includes("fio ") || name.startsWith("fio")) return "Cabos e fios";
+ if (name.includes("conector") || name.includes("terminal") || name.includes("mc4")) return "Conectores e terminais";
+ if (name.includes("disjuntor") || name.includes("dps") || name.includes("string box") || name.includes("quadro")) return "Proteção elétrica";
+ if (name.includes("inversor")) return "Inversores";
+ if (name.includes("modulo") || name.includes("painel solar")) return "Módulos solares";
+ if (name.includes("trilho") || name.includes("grampo") || name.includes("suporte") || name.includes("parafuso") || name.includes("estrutura")) return "Estruturas e fixação";
+ if (name.includes("eletroduto") || name.includes("condulete") || name.includes("canaleta")) return "Eletrodutos e condução";
+ return category;
+}
+
+function stockCategoryVisualKey(category) {
+ const value = normalizeText(category || "");
+ if (value.includes("eletrica") || value.includes("cabo") || value.includes("eletrico")) return "eletrica";
+ if (value.includes("estrutura")) return "estrutura";
+ if (value.includes("modulo") || value.includes("placa")) return "modulos";
+ if (value.includes("epi") || value.includes("seguranca")) return "epi";
+ if (value.includes("limpeza")) return "limpeza";
+ if (value.includes("uniforme")) return "uniforme";
+ if (value.includes("escritorio")) return "escritorio";
+ if (value.includes("carro") || value.includes("veiculo")) return "carro";
+ if (value.includes("copa")) return "copa";
+ return "diversos";
+}
+
+function renderStockCategoryCards() {
+ const container = document.querySelector("#stockCategoryCards");
+ const detail = document.querySelector("#stockCategoryDetail");
+ if (!container || !detail) return;
+ const groups = new Map();
+ state.stockItems.filter(isStockItemActive).forEach((item) => {
+  const category = stockVisualGroup(item);
+  if (!groups.has(category)) groups.set(category, []);
+  groups.get(category).push(item);
+ });
+ const rows = [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0], 'pt-BR'));
+ container.innerHTML = rows.map(([category, items]) => {
+  const urgent = items.filter((item)=>stockInventoryHealth(item)==="urgent").length;
+  const warning = items.filter((item)=>stockInventoryHealth(item)==="warning").length;
+  const good = items.length - urgent - warning;
+  const level = urgent ? "urgent" : warning ? "warning" : "good";
+  const value = sum(items.map((item)=>Number(item.quantity||0)*Number(item.averageCost||0)));
+  return `<button type="button" class="stock-category-card health-${level}${selectedStockCategoryCard===category ? ' active' : ''}" data-stock-category-card="${escapeHtml(category)}">
+   <span class="stock-category-card-photo stock-photo-${stockCategoryVisualKey(category)}" aria-hidden="true"></span>
+   <span class="stock-category-card-overlay"></span>
+   <span class="stock-category-card-content">
+    <span class="stock-category-card-kicker">${items.length} item(ns)</span>
+    <strong>${escapeHtml(category)}</strong>
+    <span class="stock-category-card-value">${money(value)}</span>
+    <span class="stock-category-card-health"><i></i>${good} ok · ${warning} atenção · ${urgent} urgente</span>
+   </span>
+  </button>`;
+ }).join("") || emptyMessage("Nenhuma categoria cadastrada.");
+ container.querySelectorAll("[data-stock-category-card]").forEach((button)=>button.addEventListener("click",()=>{
+  selectedStockCategoryCard = button.dataset.stockCategoryCard || "";
+  renderStockCategoryCards();
+  renderStockCategoryDetail();
+  detail.scrollIntoView({behavior:"smooth",block:"nearest"});
+ }));
+ renderStockCategoryDetail();
+}
+
+function renderStockCategoryDetail() {
+ const detail = document.querySelector("#stockCategoryDetail");
+ const title = document.querySelector("#stockCategoryDetailTitle");
+ const list = document.querySelector("#stockCategoryItemCards");
+ if (!detail || !title || !list) return;
+ if (!selectedStockCategoryCard) {
+  detail.classList.add("hidden");
+  return;
+ }
+ const items = state.stockItems.filter((item)=>isStockItemActive(item) && stockVisualGroup(item)===selectedStockCategoryCard).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ title.textContent = selectedStockCategoryCard;
+ detail.classList.remove("hidden");
+ list.innerHTML = items.map((item)=>{
+  const level=stockInventoryHealth(item);
+  const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+  const pct=item.maxQuantity>0 ? Math.min(100, Math.max(0, Number(item.quantity||0)/Number(item.maxQuantity)*100)) : (level==='good'?100:level==='warning'?45:12);
+  return `<article class="stock-material-card health-${level}">
+   <div class="stock-material-card-head"><div><span class="stock-material-code">${escapeHtml(item.internalCode || 'Sem código')}</span><h4>${escapeHtml(item.name)}</h4></div><span class="stock-health-pill health-${level}">${stockHealthLabel(level)}</span></div>
+   <p>${escapeHtml([item.brand,item.model,item.subcategory].filter(Boolean).join(' · ') || item.description || 'Material cadastrado')}</p>
+   <div class="stock-material-quantity"><strong>${formatQuantity(item.quantity)} ${escapeHtml(unit)}</strong><span>Mín. ${formatQuantity(item.minQuantity)} · Máx. ${formatQuantity(item.maxQuantity)}</span></div>
+   <div class="stock-level-track"><span style="width:${pct}%"></span></div>
+   <div class="stock-material-footer"><span>${money(Number(item.averageCost||0))}/un</span><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></div>
+  </article>`;
+ }).join("") || emptyMessage("Nenhum material nesta categoria.");
+ list.querySelectorAll('[data-stock-item-action="edit"]').forEach((button)=>button.addEventListener('click',()=>handleStockItemAction('edit',button.dataset.id)));
+ const close=document.querySelector('#closeStockCategoryDetail');
+ if(close) close.onclick=()=>{selectedStockCategoryCard='';detail.classList.add('hidden');renderStockCategoryCards();};
+}
+
 function stockAlertLevel(item) {
  if (item.quantity <= 0) return "zero";
  if (item.quantity < item.minQuantity) return "below-min";
@@ -14413,6 +14647,7 @@ function renderStock() {
   els.stockInternalCode.value = nextStockInternalCode();
  }
  renderStockItems();
+ renderStockCategoryCards();
  renderStockEntryList();
  renderStockExitList();
  renderStockAlerts();
