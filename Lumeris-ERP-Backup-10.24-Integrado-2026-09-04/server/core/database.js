@@ -138,6 +138,30 @@ async function migrate() {
         data jsonb not null,
         created_at timestamptz not null default now()
       );
+
+      create table if not exists ${DB_SCHEMA}.integration_connections (
+        provider text primary key,
+        encrypted_tokens jsonb not null,
+        metadata jsonb not null default '{}'::jsonb,
+        connected_by text,
+        connected_at timestamptz not null default now(),
+        updated_at timestamptz not null default now()
+      );
+      create table if not exists ${DB_SCHEMA}.integration_oauth_states (
+        state text primary key,
+        provider text not null,
+        actor_id text,
+        expires_at timestamptz not null,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists integration_oauth_states_expires_idx on ${DB_SCHEMA}.integration_oauth_states(expires_at);
+      create table if not exists ${DB_SCHEMA}.integration_cache (
+        provider text not null,
+        cache_key text not null,
+        data jsonb not null default '{}'::jsonb,
+        synced_at timestamptz not null default now(),
+        primary key(provider,cache_key)
+      );
     `);
     await migrateLegacyStateIntoV2(client);
     await client.query("commit");

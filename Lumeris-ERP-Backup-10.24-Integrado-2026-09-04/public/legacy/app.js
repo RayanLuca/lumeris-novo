@@ -164,13 +164,13 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["dashboard", "financeirogeral", "receber", "pagar", "banco", "apisbancarias", "notasfiscais", "relatorios", "pessoas"],
+ financeiro: ["dashboard", "financeirogeral", "receber", "pagar", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "pessoas"],
  comercial: ["crm", "vendas"],
  vendas: ["crm", "vendas"],
  projetos: ["projetos", "protocolos", "instalacoes", "estoque"],
  instaladores: ["instalacoes"],
  engenharia: ["projetos", "protocolos", "instalacoes", "estoque"],
- diretoria: ["financeirogeral", "projetos", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
+ diretoria: ["financeirogeral", "contaazul", "projetos", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1029,6 +1029,18 @@ const els = {
  financeControlCashMonths: document.querySelector("#financeControlCashMonths"),
  financeControlAlerts: document.querySelector("#financeControlAlerts"),
  financeControlProjectTable: document.querySelector("#financeControlProjectTable"),
+ contaAzulConfigured: document.querySelector("#contaAzulConfigured"),
+ contaAzulConnected: document.querySelector("#contaAzulConnected"),
+ contaAzulConnectedAt: document.querySelector("#contaAzulConnectedAt"),
+ contaAzulLastSync: document.querySelector("#contaAzulLastSync"),
+ contaAzulConnectBtn: document.querySelector("#contaAzulConnectBtn"),
+ contaAzulSyncBtn: document.querySelector("#contaAzulSyncBtn"),
+ contaAzulDisconnectBtn: document.querySelector("#contaAzulDisconnectBtn"),
+ contaAzulSummary: document.querySelector("#contaAzulSummary"),
+ contaAzulAccounts: document.querySelector("#contaAzulAccounts"),
+ contaAzulWarnings: document.querySelector("#contaAzulWarnings"),
+ financeControlContaAzulSummary: document.querySelector("#financeControlContaAzulSummary"),
+ financeControlContaAzulSyncBtn: document.querySelector("#financeControlContaAzulSyncBtn"),
  reportStart: document.querySelector("#reportStart"),
  reportEnd: document.querySelector("#reportEnd"),
  dreBasis: document.querySelector("#dreBasis"),
@@ -1048,6 +1060,7 @@ const viewNames = {
  instalacoes: "Instalações",
  banco: "Conciliação bancária",
  apisbancarias: "APIs bancárias",
+ contaazul: "Integração Conta Azul",
  notasfiscais: "Notas Fiscais",
  estoque: "Estoque",
  crm: "CRM",
@@ -3282,7 +3295,7 @@ function inferPersistScopes() {
  const view = document.body.dataset.view || "";
  if (view === "crm") return ["crm"];
  if (view === "vendas") return ["vendas"];
- if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios"].includes(view)) return ["financeiro"];
+ if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
  if (["projetos", "instalacoes"].includes(view)) return ["projetos"];
@@ -5307,6 +5320,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("APIs bancarias", renderBankApiConfigs);
    safeRender("sincronizacao diaria bancaria", runDailyBankApiSync);
   },
+  contaazul: () => safeRender("Conta Azul", renderContaAzulIntegration),
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
   pessoas: () => safeRender("cadastros", renderPeople),
@@ -12124,8 +12138,21 @@ function hydrateFinancialControlProjectOptions() {
  els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
 }
 
+
+let contaAzulUiBound=false;
+function formatIntegrationDate(v){if(!v)return"Nunca";const d=new Date(v);return Number.isNaN(d.getTime())?"Nunca":d.toLocaleString("pt-BR")}
+function contaAzulSummaryMarkup(s){if(!s)return emptyMessage("Conecte e sincronize o Conta Azul para visualizar os dados.");const rows=[["Saldo das contas",money(s.bankBalance||0),`${s.accounts||0} conta(s)`],["A receber",money(s.receivableOpen||0),`${s.receivables||0} lançamento(s)`],["A pagar",money(s.payableOpen||0),`${s.payables||0} lançamento(s)`],["Caixa projetado",money(s.projectedCash||0),"Saldo + receber − pagar"],["Recebido",money(s.receivablePaid||0),"Baixas retornadas pela API"]];return rows.map(([l,v,h])=>`<article class="conta-azul-kpi"><span>${escapeHtml(l)}</span><strong>${escapeHtml(v)}</strong><small>${escapeHtml(h)}</small></article>`).join("")}
+function financialContaAzulMarkup(s,last){if(!s)return`<div class="muted">Conta Azul ainda não sincronizado. Abra Financeiro → Conta Azul.</div>`;return[["Saldo Conta Azul",money(s.bankBalance||0),"Contas financeiras"],["A receber Conta Azul",money(s.receivableOpen||0),"Em aberto"],["A pagar Conta Azul",money(s.payableOpen||0),"Em aberto"],["Caixa projetado CA",money(s.projectedCash||0),`Atualizado ${formatIntegrationDate(last)}`]].map(([l,v,h])=>`<article class="financial-conta-azul-metric"><span>${escapeHtml(l)}</span><strong>${escapeHtml(v)}</strong><small>${escapeHtml(h)}</small></article>`).join("")}
+async function fetchContaAzulStatus(){const r=await fetchWithTimeout("/api/conta-azul/status",{},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha ao consultar Conta Azul");return d}
+async function fetchContaAzulFinancial(){const r=await fetchWithTimeout("/api/conta-azul/financial",{},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha ao consultar Conta Azul");return d.snapshot||null}
+async function syncContaAzulNow(button){if(button)button.disabled=true;try{setSyncStatus("Sincronizando Conta Azul...","syncing");const r=await fetchWithTimeout("/api/conta-azul/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},120000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha na sincronização");toast("Conta Azul sincronizado.");setSyncStatus("Conta Azul sincronizado","ok");await renderContaAzulIntegration();await renderContaAzulFinancialControl()}catch(e){console.error(e);toast(`Conta Azul: ${e.message}`);setSyncStatus("Falha na sincronização Conta Azul","error")}finally{if(button)button.disabled=false}}
+function bindContaAzulUi(){if(contaAzulUiBound)return;contaAzulUiBound=true;els.contaAzulConnectBtn?.addEventListener("click",async()=>{els.contaAzulConnectBtn.disabled=true;try{const r=await fetchWithTimeout("/api/conta-azul/connect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Não foi possível iniciar OAuth");window.location.assign(d.authorizationUrl)}catch(e){toast(`Conta Azul: ${e.message}`);els.contaAzulConnectBtn.disabled=false}});els.contaAzulSyncBtn?.addEventListener("click",()=>syncContaAzulNow(els.contaAzulSyncBtn));els.financeControlContaAzulSyncBtn?.addEventListener("click",()=>syncContaAzulNow(els.financeControlContaAzulSyncBtn));els.contaAzulDisconnectBtn?.addEventListener("click",async()=>{if(!window.confirm("Desconectar o Conta Azul?"))return;const r=await fetchWithTimeout("/api/conta-azul/disconnect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)return toast("Não foi possível desconectar.");toast("Conta Azul desconectado.");renderContaAzulIntegration();renderContaAzulFinancialControl()})}
+async function renderContaAzulIntegration(){if(!els.contaAzulConfigured)return;bindContaAzulUi();try{const st=await fetchContaAzulStatus();els.contaAzulConfigured.textContent=st.configured?"Pronto no servidor":"Faltam variáveis";els.contaAzulConnected.textContent=st.connected?"Conectado":"Não conectado";els.contaAzulConnectedAt.textContent=st.connectedAt?`Desde ${formatIntegrationDate(st.connectedAt)}`:"Autorize a conta pelo botão acima.";els.contaAzulLastSync.textContent=formatIntegrationDate(st.lastSyncAt);els.contaAzulConnectBtn.classList.toggle("hidden",st.connected);els.contaAzulDisconnectBtn.classList.toggle("hidden",!st.connected);els.contaAzulSyncBtn.disabled=!st.connected;const snap=st.connected?await fetchContaAzulFinancial():null;els.contaAzulSummary.innerHTML=contaAzulSummaryMarkup(snap?.summary||st.summary);const accounts=snap?.accounts||[],balances=snap?.balances||{};els.contaAzulAccounts.innerHTML=accounts.length?accounts.map(a=>{const id=String(a.id||a.uuid||""),name=a.nome||a.name||"Conta financeira",type=a.tipo||a.type||"";return`<article class="conta-azul-account"><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(type)}</span></div><b>${money(Number(balances[id]||0))}</b></article>`}).join(""):emptyMessage(st.connected?"Sincronize para carregar as contas.":"Conecte o Conta Azul primeiro.");const warnings=[...(st.warnings||[]),...(snap?.warnings||[])];els.contaAzulWarnings.innerHTML=warnings.length?warnings.map(w=>`<div class="conta-azul-warning">${escapeHtml(w)}</div>`).join(""):""}catch(e){console.error(e);els.contaAzulConfigured.textContent="Erro";els.contaAzulConnected.textContent="Indisponível";els.contaAzulSummary.innerHTML=emptyMessage(e.message)}}
+async function renderContaAzulFinancialControl(){if(!els.financeControlContaAzulSummary)return;bindContaAzulUi();try{const st=await fetchContaAzulStatus();els.financeControlContaAzulSummary.innerHTML=financialContaAzulMarkup(st.summary,st.lastSyncAt);if(els.financeControlContaAzulSyncBtn)els.financeControlContaAzulSyncBtn.disabled=!st.connected}catch(e){els.financeControlContaAzulSummary.innerHTML=`<div class="muted">Integração Conta Azul indisponível: ${escapeHtml(e.message)}</div>`}}
+
 function renderFinancialControl() {
  if (!els.financeControlKpis) return;
+ renderContaAzulFinancialControl();
  hydrateFinancialControlProjectOptions();
  const rows = financialControlRows();
  const allOpenRows = state.projects.filter(isOpenProjectForStockExit).map((project)=>({ project, summary:projectSummary(project) }));
