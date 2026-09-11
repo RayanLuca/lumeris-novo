@@ -6,7 +6,6 @@ loadEnv();
 const {db,migrate,createListener,DB_SCHEMA}=require("./core/database");
 const store=require("./core/state-store");
 const auth=require("./core/auth");
-const contaAzul=require("./integrations/conta-azul");
 const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
 const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
 const allow=(origin,cb)=>cb(null,!origin||origins.has(origin));
@@ -19,27 +18,10 @@ setInterval(async()=>{try{io.emit("state:heartbeat",await store.meta());}catch{}
 app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"postgres-listen-notify",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.post("/api/auth/login",auth.login);
-app.get("/api/conta-azul/callback",async(req,res)=>{
- try{
-  await contaAzul.handleCallback({code:req.query.code,state:req.query.state});
-  const target=String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",")[0].trim();
-  res.redirect(`${target}/?contaAzul=connected`);
- }catch(error){
-  console.error("Conta Azul callback:",error.message);
-  const target=String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",")[0].trim();
-  res.redirect(`${target}/?contaAzul=error&message=${encodeURIComponent(error.message)}`);
- }
-});
 app.use("/api",auth.middleware);
 
 app.get("/api/sync",async(req,res,next)=>{try{const actorId=String(req.auth?.sub||""); const m=await store.meta(); const maintenance=(await store.getStateForActor(["maintenance"],actorId,false,db(),String(req.auth?.role||""))).maintenance||{enabled:false,message:""}; const known=Number(req.query.knownRevision??-1); if(known===m.revision)return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); if(String(req.query.maintenance||"")==="1")return res.json({ok:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); if(known>=0&&String(req.query.partial||"")==="fields-v1"){const fields=await store.changedFieldsSince(known,actorId,String(req.auth?.role||"")); if(fields.length)return res.json({ok:true,initialized:true,partial:"fields-v1",changedFields:fields,data:await store.getStateForActor(fields,actorId,false,db(),String(req.auth?.role||"")),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});} res.json({ok:true,initialized:m.revision>0,data:await store.getStateForActor(null,actorId,false,db(),String(req.auth?.role||"")),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});}catch(e){next(e);}});
 app.post("/api/sync",async(req,res,next)=>{try{const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; if(Number(body.protocolVersion||0)!==store.PROTOCOL_VERSION)return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:store.PROTOCOL_VERSION}); const scopes=Array.isArray(body.scopes)?body.scopes:[body.scopes].filter(Boolean); if(body.action!=="sync.bootstrap"&&!scopes.every(s=>auth.canScope(req.auth,s)))return res.status(403).json({ok:false,error:"scope_forbidden"}); const actor={...body,actorId:req.auth.sub,actorName:req.auth.name,actorUsername:req.auth.username,actorRole:req.auth.role}; let result; if(body.action==="sync.bootstrap")result=await store.bootstrap(body.data||{},actor); else if(body.action==="sync.merge")result=await store.merge(actor); else if(body.action==="sync.patch")result=await store.applyPatch(actor); else return res.status(400).json({ok:false,error:"unsupported_action"}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
-
-app.get("/api/conta-azul/status",async(req,res,next)=>{try{res.json({ok:true,...(await contaAzul.status())});}catch(e){next(e);}});
-app.post("/api/conta-azul/connect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});res.json({ok:true,authorizationUrl:await contaAzul.createAuthorization({actorId:req.auth.sub})});}catch(e){next(e);}});
-app.post("/api/conta-azul/sync",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador"&&!auth.canScope(req.auth,"financeiro"))return res.status(403).json({ok:false,error:"scope_forbidden"});res.json({ok:true,snapshot:await contaAzul.syncFinancial()});}catch(e){next(e);}});
-app.get("/api/conta-azul/financial",async(req,res,next)=>{try{res.json({ok:true,snapshot:await contaAzul.cachedFinancial()});}catch(e){next(e);}});
-app.post("/api/conta-azul/disconnect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});await contaAzul.disconnect();res.json({ok:true});}catch(e){next(e);}});
 
 app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await store.getStateForActor(null,String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")),...(await store.meta())});}catch(e){next(e);}});
 app.get("/api/proposal-settings",async(req,res,next)=>{try{const data=await store.getStateForActor(["proposalPricingConfig"],String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")); res.json({ok:true,proposalPricingConfig:data.proposalPricingConfig||{},...(await store.meta())});}catch(e){next(e);}});

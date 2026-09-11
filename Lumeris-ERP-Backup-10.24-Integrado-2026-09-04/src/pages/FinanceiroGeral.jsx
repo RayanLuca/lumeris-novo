@@ -39,10 +39,6 @@ export default function FinanceiroGeralPage() {
       </div>
 
       <div className="financial-control-kpis" id="financeControlKpis"></div>
-      <section className="panel financial-conta-azul-strip" id="financeControlContaAzulPanel">
-        <div className="panel-head"><div><h2>Conta Azul</h2><small className="muted">Visão externa sincronizada, separada para evitar dupla contagem.</small></div><button className="ghost-btn" id="financeControlContaAzulSyncBtn" type="button">Atualizar Conta Azul</button></div>
-        <div className="financial-conta-azul-summary" id="financeControlContaAzulSummary"></div>
-      </section>
 
       <div className="financial-control-main-grid">
         <section className="panel financial-control-projects">

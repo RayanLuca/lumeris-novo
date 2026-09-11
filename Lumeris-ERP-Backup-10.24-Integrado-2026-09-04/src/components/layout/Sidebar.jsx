@@ -75,9 +75,6 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"apisbancarias"} data-short={"API"} type={"button"}>
             {"APIs Bancárias"}
           </button>
-          <button className={"nav-item"} data-view={"contaazul"} data-short={"CA"} type={"button"}>
-            {"Conta Azul"}
-          </button>
           <button className={"nav-item"} data-view={"notasfiscais"} data-short={"NF"} type={"button"}>
             {"Notas Fiscais"}
           </button>

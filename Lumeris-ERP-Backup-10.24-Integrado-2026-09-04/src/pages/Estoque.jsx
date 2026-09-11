@@ -36,7 +36,6 @@ export default function EstoquePage() {
       <div className={"stock-section-intro"}>
         <div>
           <span className={"stock-section-label"}>Visão geral</span>
-          <h2>Resumo do estoque</h2>
         </div>
       </div>
       <div className={"kpi-grid stock-alert-kpis"}>
