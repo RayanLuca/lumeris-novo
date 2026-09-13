@@ -30,3 +30,12 @@ test("v3 consolida CRM legado em CRM corporativo compartilhado",()=>{
  assert.match(store,/migratePrivateCrmToShared/);
  assert.match(store,/const CRM_PRIVATE_FIELDS = new Set\(\)/);
 });
+test("v3.1 navega sem bloquear e conclui o fluxo operacional",()=>{
+ const app=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+ assert.match(app,/function scheduleViewRender/);
+ assert.match(app,/NAVIGATION_MAINTENANCE_THROTTLE_MS = 15000/);
+ assert.match(app,/ensureOperationalWorkflowFromSale/);
+ assert.match(app,/protocols:state\.protocols/);
+ assert.match(app,/installations:state\.installations/);
+ assert.match(store,/protocolHistory:Array\.isArray\(incoming\.protocolHistory\)/);
+});

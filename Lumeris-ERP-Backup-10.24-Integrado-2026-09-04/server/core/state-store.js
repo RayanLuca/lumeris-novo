@@ -450,6 +450,9 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   transactions:Array.isArray(incoming.transactions)?incoming.transactions:[],
   projects:Array.isArray(incoming.projects)?incoming.projects:[],
   costCenters:Array.isArray(incoming.costCenters)?incoming.costCenters:[],
+  protocols:Array.isArray(incoming.protocols)?incoming.protocols:[],
+  protocolHistory:Array.isArray(incoming.protocolHistory)?incoming.protocolHistory:[],
+  installations:Array.isArray(incoming.installations)?incoming.installations:[],
  };
  const opportunity= incoming.opportunity && typeof incoming.opportunity==="object" ? clone(incoming.opportunity) : null;
  return transaction(async(client)=>{
@@ -479,12 +482,12 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
    await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,field]);
   }
   await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
-  const changedFields=["sales","salesRankingEntries","transactions","projects","costCenters",...(opportunity?["opportunities"]:[])];
+  const changedFields=["sales","salesRankingEntries","transactions","projects","costCenters","protocols","protocolHistory","installations",...(opportunity?["opportunities"]:[])];
   await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[
-   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","crm"]),JSON.stringify(changedFields)
+   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify(changedFields)
   ]);
   const finalMeta=await meta(client);
-  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","crm"],changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:changedFields.length,adminVisible:Boolean(opportunity),...finalMeta};
+  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","protocolo","crm"],changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:changedFields.length,adminVisible:Boolean(opportunity),...finalMeta};
   await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
   return {ok:true,committed:true,mutationId,changedFields,...finalMeta};
  });
