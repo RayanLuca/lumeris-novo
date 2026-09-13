@@ -164,13 +164,13 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["dashboard", "financeirogeral", "receber", "pagar", "banco", "apisbancarias", "notasfiscais", "relatorios", "pessoas"],
+ financeiro: ["dashboard", "financeirogeral", "custosprojetos", "receber", "pagar", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "pessoas"],
  comercial: ["crm", "vendas"],
  vendas: ["crm", "vendas"],
- projetos: ["projetos", "protocolos", "instalacoes", "estoque"],
+ projetos: ["projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque"],
  instaladores: ["instalacoes"],
- engenharia: ["projetos", "protocolos", "instalacoes", "estoque"],
- diretoria: ["financeirogeral", "projetos", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque"],
+ diretoria: ["financeirogeral", "custosprojetos", "contaazul", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1029,6 +1029,18 @@ const els = {
  financeControlCashMonths: document.querySelector("#financeControlCashMonths"),
  financeControlAlerts: document.querySelector("#financeControlAlerts"),
  financeControlProjectTable: document.querySelector("#financeControlProjectTable"),
+ contaAzulConfigured: document.querySelector("#contaAzulConfigured"),
+ contaAzulConnected: document.querySelector("#contaAzulConnected"),
+ contaAzulConnectedAt: document.querySelector("#contaAzulConnectedAt"),
+ contaAzulLastSync: document.querySelector("#contaAzulLastSync"),
+ contaAzulConnectBtn: document.querySelector("#contaAzulConnectBtn"),
+ contaAzulSyncBtn: document.querySelector("#contaAzulSyncBtn"),
+ contaAzulDisconnectBtn: document.querySelector("#contaAzulDisconnectBtn"),
+ contaAzulSummary: document.querySelector("#contaAzulSummary"),
+ contaAzulAccounts: document.querySelector("#contaAzulAccounts"),
+ contaAzulWarnings: document.querySelector("#contaAzulWarnings"),
+ financeControlContaAzulSummary: document.querySelector("#financeControlContaAzulSummary"),
+ financeControlContaAzulSyncBtn: document.querySelector("#financeControlContaAzulSyncBtn"),
  reportStart: document.querySelector("#reportStart"),
  reportEnd: document.querySelector("#reportEnd"),
  dreBasis: document.querySelector("#dreBasis"),
@@ -1038,6 +1050,8 @@ const els = {
 const viewNames = {
  dashboard: "Dashboard",
  financeirogeral: "Controle geral financeiro",
+ custosprojetos: "Custos do Projeto",
+ visualizarcustosprojeto: "Visualizar custos do projeto",
  crm: "Pipeline comercial",
  receber: "Contas a receber",
  pagar: "Contas a pagar",
@@ -1048,6 +1062,7 @@ const viewNames = {
  instalacoes: "Instalações",
  banco: "Conciliação bancária",
  apisbancarias: "APIs bancárias",
+ contaazul: "Integração Conta Azul",
  notasfiscais: "Notas Fiscais",
  estoque: "Estoque",
  crm: "CRM",
@@ -3282,7 +3297,7 @@ function inferPersistScopes() {
  const view = document.body.dataset.view || "";
  if (view === "crm") return ["crm"];
  if (view === "vendas") return ["vendas"];
- if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios"].includes(view)) return ["financeiro"];
+ if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "custosprojetos"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
  if (["projetos", "instalacoes"].includes(view)) return ["projetos"];
@@ -5289,6 +5304,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
  const renderers = {
   dashboard: () => safeRender("dashboard", renderDashboard),
   financeirogeral: () => safeRender("controle geral financeiro", renderFinancialControl),
+  custosprojetos: () => safeRender("custos do projeto", renderProjectCostsFinance),
   crm: () => {
    safeRender("opcoes do CRM", hydrateCrmOptions);
    safeRender("CRM", renderCrm);
@@ -5300,6 +5316,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("projetos", renderProjects);
    safeRender("relatorios de projetos", renderProjectReports);
   },
+  visualizarcustosprojeto: () => safeRender("visualizar custos do projeto", renderProjectCostViewer),
   protocolos: () => safeRender("protocolos", renderProtocols),
   instalacoes: () => safeRender("instalacoes", renderInstallations),
   banco: () => safeRender("bancos", renderBank),
@@ -5307,6 +5324,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("APIs bancarias", renderBankApiConfigs);
    safeRender("sincronizacao diaria bancaria", runDailyBankApiSync);
   },
+  contaazul: () => safeRender("Conta Azul", renderContaAzulIntegration),
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
   pessoas: () => safeRender("cadastros", renderPeople),
@@ -7551,8 +7569,8 @@ function renderSalesCrmInbox() {
  if (!container) return;
 
  const rows = opportunitiesVisibleToCurrentUser()
-  .filter((opportunity)=>opportunity.stage !== "perdido")
-  .sort((a,b)=>(b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
+  .filter((opportunity)=>isOpportunityWon(opportunity))
+  .sort((a,b)=>(b.wonAt || b.closedDate || b.updatedAt || b.createdAt || "").localeCompare(a.wonAt || a.closedDate || a.updatedAt || a.createdAt || ""));
 
  const linkedByOpportunity = new Map(
   state.sales.filter((sale)=>sale.opportunityId).map((sale)=>[sale.opportunityId, sale])
@@ -7578,7 +7596,7 @@ function renderSalesCrmInbox() {
       : `<button class="primary-btn" type="button" data-crm-to-sale="${opportunity.id}">Cadastrar venda</button>`}
    </div>
   </article>`;
- }).join("") : emptyMessage("Nenhuma oportunidade disponível no CRM.");
+ }).join("") : emptyMessage("Nenhuma oportunidade em Ganho aguardando o setor de Vendas.");
 
  container.querySelectorAll("[data-crm-to-sale]").forEach((button)=>{
   button.addEventListener("click",()=>{
@@ -12124,8 +12142,110 @@ function hydrateFinancialControlProjectOptions() {
  els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
 }
 
+
+let contaAzulUiBound=false;
+function formatIntegrationDate(v){if(!v)return"Nunca";const d=new Date(v);return Number.isNaN(d.getTime())?"Nunca":d.toLocaleString("pt-BR")}
+function contaAzulSummaryMarkup(s){if(!s)return emptyMessage("Conecte e sincronize o Conta Azul para visualizar os dados.");const rows=[["Saldo das contas",money(s.bankBalance||0),`${s.accounts||0} conta(s)`],["A receber",money(s.receivableOpen||0),`${s.receivables||0} lançamento(s)`],["A pagar",money(s.payableOpen||0),`${s.payables||0} lançamento(s)`],["Caixa projetado",money(s.projectedCash||0),"Saldo + receber − pagar"],["Recebido",money(s.receivablePaid||0),"Baixas retornadas pela API"]];return rows.map(([l,v,h])=>`<article class="conta-azul-kpi"><span>${escapeHtml(l)}</span><strong>${escapeHtml(v)}</strong><small>${escapeHtml(h)}</small></article>`).join("")}
+function financialContaAzulMarkup(s,last){if(!s)return`<div class="muted">Conta Azul ainda não sincronizado. Abra Financeiro → Conta Azul.</div>`;return[["Saldo Conta Azul",money(s.bankBalance||0),"Contas financeiras"],["A receber Conta Azul",money(s.receivableOpen||0),"Em aberto"],["A pagar Conta Azul",money(s.payableOpen||0),"Em aberto"],["Caixa projetado CA",money(s.projectedCash||0),`Atualizado ${formatIntegrationDate(last)}`]].map(([l,v,h])=>`<article class="financial-conta-azul-metric"><span>${escapeHtml(l)}</span><strong>${escapeHtml(v)}</strong><small>${escapeHtml(h)}</small></article>`).join("")}
+async function fetchContaAzulStatus(){const r=await fetchWithTimeout("/api/conta-azul/status",{},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha ao consultar Conta Azul");return d}
+async function fetchContaAzulFinancial(){const r=await fetchWithTimeout("/api/conta-azul/financial",{},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha ao consultar Conta Azul");return d.snapshot||null}
+async function syncContaAzulNow(button){if(button)button.disabled=true;try{setSyncStatus("Sincronizando Conta Azul...","syncing");const r=await fetchWithTimeout("/api/conta-azul/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},120000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha na sincronização");toast("Conta Azul sincronizado.");setSyncStatus("Conta Azul sincronizado","ok");await renderContaAzulIntegration();await renderContaAzulFinancialControl()}catch(e){console.error(e);toast(`Conta Azul: ${e.message}`);setSyncStatus("Falha na sincronização Conta Azul","error")}finally{if(button)button.disabled=false}}
+function bindContaAzulUi(){if(contaAzulUiBound)return;contaAzulUiBound=true;els.contaAzulConnectBtn?.addEventListener("click",async()=>{els.contaAzulConnectBtn.disabled=true;try{const r=await fetchWithTimeout("/api/conta-azul/connect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Não foi possível iniciar OAuth");window.location.assign(d.authorizationUrl)}catch(e){toast(`Conta Azul: ${e.message}`);els.contaAzulConnectBtn.disabled=false}});els.contaAzulSyncBtn?.addEventListener("click",()=>syncContaAzulNow(els.contaAzulSyncBtn));els.financeControlContaAzulSyncBtn?.addEventListener("click",()=>syncContaAzulNow(els.financeControlContaAzulSyncBtn));els.contaAzulDisconnectBtn?.addEventListener("click",async()=>{if(!window.confirm("Desconectar o Conta Azul?"))return;const r=await fetchWithTimeout("/api/conta-azul/disconnect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)return toast("Não foi possível desconectar.");toast("Conta Azul desconectado.");renderContaAzulIntegration();renderContaAzulFinancialControl()})}
+async function renderContaAzulIntegration(){if(!els.contaAzulConfigured)return;bindContaAzulUi();try{const st=await fetchContaAzulStatus();els.contaAzulConfigured.textContent=st.configured?"Pronto no servidor":"Faltam variáveis";els.contaAzulConnected.textContent=st.connected?"Conectado":"Não conectado";els.contaAzulConnectedAt.textContent=st.connectedAt?`Desde ${formatIntegrationDate(st.connectedAt)}`:"Autorize a conta pelo botão acima.";els.contaAzulLastSync.textContent=formatIntegrationDate(st.lastSyncAt);els.contaAzulConnectBtn.classList.toggle("hidden",st.connected);els.contaAzulDisconnectBtn.classList.toggle("hidden",!st.connected);els.contaAzulSyncBtn.disabled=!st.connected;const snap=st.connected?await fetchContaAzulFinancial():null;els.contaAzulSummary.innerHTML=contaAzulSummaryMarkup(snap?.summary||st.summary);const accounts=snap?.accounts||[],balances=snap?.balances||{};els.contaAzulAccounts.innerHTML=accounts.length?accounts.map(a=>{const id=String(a.id||a.uuid||""),name=a.nome||a.name||"Conta financeira",type=a.tipo||a.type||"";return`<article class="conta-azul-account"><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(type)}</span></div><b>${money(Number(balances[id]||0))}</b></article>`}).join(""):emptyMessage(st.connected?"Sincronize para carregar as contas.":"Conecte o Conta Azul primeiro.");const warnings=[...(st.warnings||[]),...(snap?.warnings||[])];els.contaAzulWarnings.innerHTML=warnings.length?warnings.map(w=>`<div class="conta-azul-warning">${escapeHtml(w)}</div>`).join(""):""}catch(e){console.error(e);els.contaAzulConfigured.textContent="Erro";els.contaAzulConnected.textContent="Indisponível";els.contaAzulSummary.innerHTML=emptyMessage(e.message)}}
+async function renderContaAzulFinancialControl(){if(!els.financeControlContaAzulSummary)return;bindContaAzulUi();try{const st=await fetchContaAzulStatus();els.financeControlContaAzulSummary.innerHTML=financialContaAzulMarkup(st.summary,st.lastSyncAt);if(els.financeControlContaAzulSyncBtn)els.financeControlContaAzulSyncBtn.disabled=!st.connected}catch(e){els.financeControlContaAzulSummary.innerHTML=`<div class="muted">Integração Conta Azul indisponível: ${escapeHtml(e.message)}</div>`}}
+
+
+let selectedFinanceProjectCostId = "";
+let projectCostsUiBound = false;
+
+function projectExpenseInvoices(projectId) {
+ return state.invoices.filter((invoice)=>invoice.kind==="despesa" && invoice.projectId===projectId && invoice.status!=="cancelada").sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""));
+}
+function projectCostTransactionEntries(projectId) {
+ return projectAllocations(projectId).filter((entry)=>entry.transaction.type==="pagar").sort((a,b)=>String(b.transaction.paidDate||b.transaction.dueDate||"").localeCompare(String(a.transaction.paidDate||a.transaction.dueDate||"")));
+}
+function invoiceHasProjectFinancialLink(invoice,projectId) {
+ return linkedTransactionsForInvoice(invoice.id).some((transaction)=>transaction.projectId===projectId || normalizeAllocations(transaction).some((allocation)=>allocation.projectId===projectId));
+}
+function projectCostSnapshot(project) {
+ const summary=projectSummary(project),invoices=projectExpenseInvoices(project.id);
+ const standaloneInvoices=invoices.filter((invoice)=>!invoiceHasProjectFinancialLink(invoice,project.id));
+ const standaloneInvoiceCost=sum(standaloneInvoices.map(accountingValueOf));
+ const transactions=projectCostTransactionEntries(project.id);
+ const realizedCost=roundCurrency(Number(summary.costs||0)+standaloneInvoiceCost);
+ const budget=effectiveProjectExpectedCosts(project),budgetUse=budget>0?(realizedCost/budget)*100:0,deviation=realizedCost-budget;
+ const status=budget<=0?"sem_orcamento":budgetUse>100?"estourado":budgetUse>=85?"atencao":"saudavel";
+ return{project,summary,budget,realizedCost,budgetUse,deviation,status,invoices,standaloneInvoices,standaloneInvoiceCost,invoiceTotal:sum(invoices.map(accountingValueOf)),transactions};
+}
+function projectCostStatusTone(status){return status==="estourado"?"danger":status==="atencao"?"warn":status==="sem_orcamento"?"neutral":"ok"}
+function projectCostStatusLabel(status){return{saudavel:"Dentro do orçamento",atencao:"Atenção",estourado:"Acima do orçamento",sem_orcamento:"Sem orçamento"}[status]||status}
+function hydrateProjectCostCommonOptions(){
+ const projects=[...state.projects].filter((project)=>!isOperationalTestProject(project)).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
+ const open=projects.filter(isOpenProjectForStockExit);
+ const financeSelect=document.querySelector("#projectCostFinanceProject"),expenseSelect=document.querySelector("#projectCostExpenseProject"),viewerSelect=document.querySelector("#projectCostViewerProject");
+ const currentFinance=financeSelect?.value||"todos",currentExpense=expenseSelect?.value||"",currentViewer=viewerSelect?.value||"";
+ if(financeSelect){financeSelect.innerHTML=`<option value="todos">Todos os projetos</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;financeSelect.value=projects.some((p)=>p.id===currentFinance)?currentFinance:"todos";}
+ if(expenseSelect){expenseSelect.innerHTML=`<option value="">Selecione o projeto</option>${open.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;if(open.some((p)=>p.id===currentExpense))expenseSelect.value=currentExpense;}
+ if(viewerSelect){viewerSelect.innerHTML=projects.length?`<option value="">Selecione o projeto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`:`<option value="">Nenhum projeto disponível</option>`;if(projects.some((p)=>p.id===currentViewer))viewerSelect.value=currentViewer;else if(projects.length===1)viewerSelect.value=projects[0].id;}
+ const supplier=document.querySelector("#projectCostExpenseSupplier");
+ if(supplier){const current=supplier.value||"";const suppliers=state.people.filter((person)=>["fornecedor","ambos"].includes(person.type)).sort((a,b)=>(a.name||"").localeCompare(b.name||"","pt-BR"));supplier.innerHTML=`<option value="">Sem fornecedor definido</option>${suppliers.map((person)=>`<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")}`;if(suppliers.some((p)=>p.id===current))supplier.value=current;}
+}
+function projectCostKpiMarkup(label,value,hint=""){return`<article class="project-cost-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>${hint?`<small>${escapeHtml(hint)}</small>`:""}</article>`}
+function renderProjectCostFinanceDetail(projectId){
+ const title=document.querySelector("#projectCostFinanceDetailTitle"),subtitle=document.querySelector("#projectCostFinanceDetailSubtitle"),kpis=document.querySelector("#projectCostFinanceDetailKpis"),entries=document.querySelector("#projectCostFinanceEntries"),invoices=document.querySelector("#projectCostFinanceInvoices");
+ if(!title||!kpis||!entries||!invoices)return;
+ const project=state.projects.find((item)=>item.id===projectId);
+ if(!project){title.textContent="Detalhamento do projeto";subtitle.textContent="Selecione um projeto para visualizar os custos.";kpis.innerHTML="";entries.innerHTML=emptyMessage("Nenhum projeto selecionado.");invoices.innerHTML=emptyMessage("Nenhum projeto selecionado.");return;}
+ selectedFinanceProjectCostId=project.id;const row=projectCostSnapshot(project);title.textContent=projectLabel(project);subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
+ kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Notas fiscais",money(row.invoiceTotal)],["Desvio",money(row.deviation)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+ entries.innerHTML=row.transactions.length?row.transactions.map((entry)=>{const t=entry.transaction;return`<article class="project-cost-entry"><div><strong>${escapeHtml(t.description||"Gasto do projeto")}</strong><span>${escapeHtml(t.category||"Sem categoria")} · ${formatDate(t.paidDate||t.dueDate)}</span><small>${t.invoiceId?`NF vinculada: ${escapeHtml(t.invoiceNumber||t.invoiceId)}`:t.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`}).join(""):emptyMessage("Nenhum gasto financeiro vinculado ao projeto.");
+ invoices.innerHTML=row.invoices.length?row.invoices.map((invoice)=>`<article class="project-cost-entry"><div><strong>NF ${escapeHtml(invoice.number||"-")} · ${escapeHtml(personName(invoice.personId))}</strong><span>${formatDate(invoice.issueDate)} · ${escapeHtml(invoice.category||"Sem categoria")}</span><small>${invoiceHasProjectFinancialLink(invoice,project.id)?"Vinculada ao financeiro":"Sem lançamento financeiro vinculado"}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma nota fiscal de despesa vinculada ao projeto.");
+ const expenseProject=document.querySelector("#projectCostExpenseProject");if(expenseProject&&[...expenseProject.options].some((option)=>option.value===project.id))expenseProject.value=project.id;
+}
+function bindProjectCostsUi(){
+ if(projectCostsUiBound)return;projectCostsUiBound=true;
+ document.querySelector("#projectCostFinanceProject")?.addEventListener("change",renderProjectCostsFinance);
+ document.querySelector("#projectCostFinanceStatus")?.addEventListener("change",renderProjectCostsFinance);
+ document.querySelector("#projectCostViewerProject")?.addEventListener("change",renderProjectCostViewer);
+ const status=document.querySelector("#projectCostExpenseStatus");
+ status?.addEventListener("change",()=>{const paid=document.querySelector("#projectCostExpensePaidDate");if(paid){paid.disabled=status.value!=="pago";if(status.value==="pago"&&!paid.value)paid.value=todayIso;if(status.value!=="pago")paid.value="";}});
+ document.querySelector("#projectCostExpenseForm")?.addEventListener("submit",async(event)=>{
+  event.preventDefault();const projectId=document.querySelector("#projectCostExpenseProject")?.value||"",project=state.projects.find((item)=>item.id===projectId),description=document.querySelector("#projectCostExpenseDescription")?.value.trim()||"",amount=Number(document.querySelector("#projectCostExpenseAmount")?.value||0),dueDate=document.querySelector("#projectCostExpenseDueDate")?.value||todayIso,statusValue=document.querySelector("#projectCostExpenseStatus")?.value||"aberto";
+  if(!project)return toast("Selecione um projeto.");if(!description||amount<=0)return toast("Informe descrição e valor do gasto.");
+  const now=new Date().toISOString();
+  state.transactions.push({id:crypto.randomUUID(),processId:project.processId||"",type:"pagar",personId:document.querySelector("#projectCostExpenseSupplier")?.value||"",description,category:document.querySelector("#projectCostExpenseCategory")?.value.trim()||"Custo do projeto",dreGroup:"custos_operacionais",dueDate,amount:roundCurrency(amount),status:statusValue,paidDate:statusValue==="pago"?(document.querySelector("#projectCostExpensePaidDate")?.value||todayIso):"",notes:document.querySelector("#projectCostExpenseNotes")?.value.trim()||"",projectId:project.id,allocations:[{projectId:project.id,amount:roundCurrency(amount)}],saleId:project.saleId||"",opportunityId:project.opportunityId||"",source:"project_cost_manual",createdAt:now,updatedAt:now});
+  try{renderAll();await persistAndConfirm("financeiro");event.currentTarget.reset();document.querySelector("#projectCostExpenseDueDate").value=todayIso;document.querySelector("#projectCostExpensePaidDate").disabled=true;toast("Gasto do projeto registrado e confirmado no Financeiro.");selectedFinanceProjectCostId=project.id;renderProjectCostsFinance();}catch(error){console.error("Falha ao salvar custo do projeto",error);toast("O gasto não foi confirmado no servidor.");}
+ });
+}
+function renderProjectCostsFinance(){
+ bindProjectCostsUi();hydrateProjectCostCommonOptions();
+ const filterProject=document.querySelector("#projectCostFinanceProject")?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos";
+ const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).sort((a,b)=>({estourado:0,atencao:1,sem_orcamento:2,saudavel:3}[a.status]??9)-({estourado:0,atencao:1,sem_orcamento:2,saudavel:3}[b.status]??9)||b.realizedCost-a.realizedCost);
+ const all=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
+ const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Orçamento total",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do orçamento`:"Sem orçamento consolidado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
+ const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
+ const cards=document.querySelector("#projectCostFinanceCards");
+ if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>renderProjectCostFinanceDetail(button.dataset.costProject)));}
+ const preferred=selectedFinanceProjectCostId&&rows.some((row)=>row.project.id===selectedFinanceProjectCostId)?selectedFinanceProjectCostId:(filterProject!=="todos"&&rows.some((row)=>row.project.id===filterProject)?filterProject:rows[0]?.project.id||"");renderProjectCostFinanceDetail(preferred);
+ const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
+}
+function renderProjectCostViewer(){
+ bindProjectCostsUi();hydrateProjectCostCommonOptions();
+ const select=document.querySelector("#projectCostViewerProject"),project=state.projects.find((item)=>item.id===select?.value),kpis=document.querySelector("#projectCostViewerKpis"),summaryEl=document.querySelector("#projectCostViewerSummary"),categoriesEl=document.querySelector("#projectCostViewerCategories"),entriesEl=document.querySelector("#projectCostViewerEntries"),invoicesEl=document.querySelector("#projectCostViewerInvoices"),subtitle=document.querySelector("#projectCostViewerSubtitle");
+ if(!kpis||!summaryEl||!categoriesEl||!entriesEl||!invoicesEl)return;
+ if(!project){kpis.innerHTML="";summaryEl.innerHTML=emptyMessage("Selecione um projeto.");categoriesEl.innerHTML=entriesEl.innerHTML=invoicesEl.innerHTML=emptyMessage("Nenhum projeto selecionado.");if(subtitle)subtitle.textContent="Selecione um projeto.";return;}
+ const row=projectCostSnapshot(project);if(subtitle)subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
+ kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["A pagar",money(row.summary.payable)],["Resultado",money(Number(project.contractValue||0)-row.realizedCost)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+ summaryEl.innerHTML=[["Projeto",projectLabel(project)],["Cliente",personName(project.customerId)],["Status",projectStatusLabel(project.status)],["Início",formatDate(project.startDate)],["Venda vinculada",project.saleId?"Sim":"Não"],["Notas fiscais de despesa",String(row.invoices.length)],["Situação do orçamento",projectCostStatusLabel(row.status)]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value||"-"))}</strong></article>`).join("");
+ const categories=new Map();row.transactions.forEach((entry)=>{const key=entry.transaction.category||"Sem categoria";categories.set(key,(categories.get(key)||0)+Number(entry.amount||0));});if(row.standaloneInvoiceCost>0)categories.set("NF sem lançamento financeiro",(categories.get("NF sem lançamento financeiro")||0)+row.standaloneInvoiceCost);
+ categoriesEl.innerHTML=categories.size?[...categories.entries()].sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<article class="project-cost-category-row"><div><strong>${escapeHtml(name)}</strong><span>Participação no custo realizado</span></div><strong>${money(value)}</strong></article>`).join(""):emptyMessage("Sem custos por categoria.");
+ entriesEl.innerHTML=row.transactions.length?row.transactions.slice(0,15).map((entry)=>`<article class="project-cost-view-row"><div><strong>${escapeHtml(entry.transaction.description||"Gasto")}</strong><span>${escapeHtml(entry.transaction.category||"Sem categoria")}</span><small>${formatDate(entry.transaction.paidDate||entry.transaction.dueDate)} · ${entry.transaction.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`).join(""):emptyMessage("Nenhum gasto cadastrado.");
+ invoicesEl.innerHTML=row.invoices.length?row.invoices.slice(0,15).map((invoice)=>`<article class="project-cost-view-row"><div><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${formatDate(invoice.issueDate)} · ${invoiceStatusLabel(invoice)}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma NF de despesa vinculada.");
+}
+
 function renderFinancialControl() {
  if (!els.financeControlKpis) return;
+ renderContaAzulFinancialControl();
  hydrateFinancialControlProjectOptions();
  const rows = financialControlRows();
  const allOpenRows = state.projects.filter(isOpenProjectForStockExit).map((project)=>({ project, summary:projectSummary(project) }));

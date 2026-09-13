@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "2.8.0",
+  "version": "2.10.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -9,7 +9,10 @@
     "dev:api": "node server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check public/legacy/app.js && node --check vite.config.js"
+    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check public/legacy/app.js && node --check vite.config.js",
+    "local": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0 --port 5173\" \"node server/index.js\"",
+    "local:web": "vite --host 0.0.0.0 --port 5173",
+    "local:api": "node server/index.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -60,6 +60,9 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"financeirogeral"} data-short={"FG"} type={"button"}>
             {"Controle Financeiro"}
           </button>
+          <button className={"nav-item"} data-view={"custosprojetos"} data-short={"CP"} type={"button"}>
+            {"Custos do Projeto"}
+          </button>
           <button className={"nav-item"} data-view={"receber"} data-short={"AR"} type={"button"}>
             {"A Receber"}
           </button>
@@ -75,6 +78,9 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"apisbancarias"} data-short={"API"} type={"button"}>
             {"APIs Bancárias"}
           </button>
+          <button className={"nav-item"} data-view={"contaazul"} data-short={"CA"} type={"button"}>
+            {"Conta Azul"}
+          </button>
           <button className={"nav-item"} data-view={"notasfiscais"} data-short={"NF"} type={"button"}>
             {"Notas Fiscais"}
           </button>
@@ -88,6 +94,9 @@ export default function Sidebar() {
           </span>
           <button className={"nav-item"} data-view={"projetos"} data-short={"PJ"} type={"button"}>
             {"Projetos"}
+          </button>
+          <button className={"nav-item"} data-view={"visualizarcustosprojeto"} data-short={"VC"} type={"button"}>
+            {"Visualizar custos do projeto"}
           </button>
           <button className={"nav-item"} data-view={"protocolos"} data-short={"PR"} type={"button"}>
             {"Central de Protocolos"}

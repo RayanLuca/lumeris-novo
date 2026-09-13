@@ -46,3 +46,14 @@ npm run verify-architecture
 ```
 
 A suíte desta entrega possui 50 testes automatizados aprovados.
+
+## Execução local (localhost)
+
+```bash
+npm install
+npm run local
+```
+
+Abra `http://localhost:5173`.
+
+A API roda em `http://localhost:8787` e o Vite faz o proxy automaticamente. Mantenha um `.env` na raiz com a `DATABASE_URL` do Neon e as variáveis de autenticação.
