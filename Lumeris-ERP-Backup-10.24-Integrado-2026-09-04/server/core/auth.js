@@ -10,7 +10,33 @@ function verify(token){try{const p=String(token||"").split("."); if(p.length!==3
 function hash(password,salt){return crypto.createHash("sha256").update(`${salt}:${password}`,"utf8").digest("hex");}
 async function allUsers(){const s=await store.getState(["users"],true); return Array.isArray(s.users)?s.users:[];}
 async function validate(token){const p=verify(token); if(!p)return null; const users=await allUsers(); if(!users.length)return p; const u=users.find(x=>String(x.id||"")===String(p.sub||"")); if(!u||!u.active)return null; return {...p,username:String(u.username||p.username||"").toLowerCase(),name:String(u.name||p.name||""),role:String(u.role||p.role||"usuario"),sectors:Array.isArray(u.sectors)?u.sectors:[]};}
-async function login(req,res){const username=String(req.body?.username||"").trim().toLowerCase(), password=String(req.body?.password||""); if(!username||!password)return res.status(400).json({ok:false,error:"credentials_required"}); const users=await allUsers(); const u=users.find(x=>String(x.username||"").trim().toLowerCase()===username||String(x.name||"").trim().toLowerCase()===username); if(u&&u.active&&u.salt&&u.passwordHash&&hash(password,u.salt)===String(u.passwordHash)) return res.json({ok:true,token:issue(u),expiresIn:TTL,user:{id:u.id,username:u.username,name:u.name,role:u.role,sectors:u.sectors||[],active:true}}); if(!users.length){const iu=String(process.env.INITIAL_ADMIN_USERNAME||"adm").trim().toLowerCase(), ip=String(process.env.INITIAL_ADMIN_PASSWORD||""); if(ip&&username===iu&&password===ip){const admin={id:"master-adm",username:iu,name:"Administrador",role:"administrador",sectors:["financeiro","comercial","vendas","projetos","instaladores","engenharia","diretoria"],active:true}; return res.json({ok:true,token:issue(admin),expiresIn:TTL,user:admin,bootstrap:true});}} return res.status(401).json({ok:false,error:"invalid_credentials"});}
+async function login(req,res){
+ const username=String(req.body?.username||"").trim().toLowerCase(), password=String(req.body?.password||"");
+ if(!username||!password)return res.status(400).json({ok:false,error:"credentials_required"});
+ const users=await allUsers();
+ const u=users.find(x=>String(x.username||"").trim().toLowerCase()===username||String(x.name||"").trim().toLowerCase()===username);
+ if(u&&u.active&&u.salt&&u.passwordHash&&hash(password,u.salt)===String(u.passwordHash)){
+  return res.json({ok:true,token:issue(u),expiresIn:TTL,user:{id:u.id,username:u.username,name:u.name,role:u.role,sectors:u.sectors||[],active:true}});
+ }
+
+ // Recuperação administrativa explícita. Não altera hash/senha persistidos.
+ // Requer ADMIN_RECOVERY_ENABLED=true + INITIAL_ADMIN_PASSWORD no ambiente.
+ const recoveryEnabled=String(process.env.ADMIN_RECOVERY_ENABLED||"").trim().toLowerCase()==="true";
+ const iu=String(process.env.INITIAL_ADMIN_USERNAME||"adm").trim().toLowerCase();
+ const ip=String(process.env.INITIAL_ADMIN_PASSWORD||"");
+ if(recoveryEnabled&&ip&&username===iu&&password===ip){
+  const existingAdmin=users.find(x=>String(x.username||"").trim().toLowerCase()===iu&&String(x.role||"")==="administrador"&&x.active!==false);
+  const admin=existingAdmin||{id:"master-adm",username:iu,name:"Administrador",role:"administrador",sectors:["financeiro","comercial","vendas","projetos","instaladores","engenharia","diretoria"],active:true};
+  return res.json({ok:true,token:issue(admin),expiresIn:TTL,user:{id:admin.id,username:admin.username,name:admin.name,role:admin.role,sectors:admin.sectors||[],active:true},recovery:true,bootstrap:!existingAdmin});
+ }
+
+ // Bootstrap inicial somente quando ainda não há usuários.
+ if(!users.length&&ip&&username===iu&&password===ip){
+  const admin={id:"master-adm",username:iu,name:"Administrador",role:"administrador",sectors:["financeiro","comercial","vendas","projetos","instaladores","engenharia","diretoria"],active:true};
+  return res.json({ok:true,token:issue(admin),expiresIn:TTL,user:admin,bootstrap:true});
+ }
+ return res.status(401).json({ok:false,error:"invalid_credentials"});
+}
 async function middleware(req,res,next){try{const h=String(req.headers.authorization||""); const a=await validate(h.startsWith("Bearer ")?h.slice(7):""); if(!a)return res.status(401).json({ok:false,error:"authentication_required"}); req.auth=a; next();}catch(e){next(e);}}
 function canScope(auth,scope){if(auth?.role==="administrador")return true; const s=new Set(auth?.sectors||[]); if(scope==="crm"||scope==="vendas")return ["comercial","vendas","diretoria"].some(x=>s.has(x)); if(scope==="financeiro")return ["financeiro","diretoria"].some(x=>s.has(x)); if(["protocolo","estoque","projetos"].includes(scope))return ["projetos","engenharia","instaladores","diretoria"].some(x=>s.has(x)); if(scope==="config")return false; return false;}
 module.exports={issue,verify,validate,login,middleware,canScope};

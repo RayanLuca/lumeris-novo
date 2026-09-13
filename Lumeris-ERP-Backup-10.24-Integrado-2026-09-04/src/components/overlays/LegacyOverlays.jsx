@@ -184,11 +184,11 @@ export default function LegacyOverlays() {
                 </label>
                 <label>
                   {"Valor de entrada "}
-                  <input id={"transactionEntryAmount"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+                  <input id={"transactionEntryAmount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
                 </label>
                 <label>
                   {"Quantidade "}
-                  <input id={"transactionInstallments"} type={"number"} min={"1"} max={"60"} step={"1"} value={"1"} />
+                  <input id={"transactionInstallments"} type={"number"} min={"1"} max={"60"} step={"1"} defaultValue={"1"} />
                 </label>
                 <label>
                   {"Intervalo "}
@@ -206,7 +206,7 @@ export default function LegacyOverlays() {
                 </label>
                 <label id={"transactionCustomDaysWrap"}>
                   {"Dias corridos "}
-                  <input id={"transactionCustomDays"} type={"number"} min={"1"} step={"1"} value={"30"} />
+                  <input id={"transactionCustomDays"} type={"number"} min={"1"} step={"1"} defaultValue={"30"} />
                 </label>
               </div>
               <div className={"installment-preview"} id={"transactionInstallmentPreview"}></div>
@@ -330,15 +330,15 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Receita contratada "}
-              <input id={"quickProjectContractValue"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+              <input id={"quickProjectContractValue"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
             <label>
               {"Custos previstos "}
-              <input id={"quickProjectExpectedCosts"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+              <input id={"quickProjectExpectedCosts"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
             <label>
               {"Margem mínima (%) "}
-              <input id={"quickProjectTargetMargin"} type={"number"} min={"-100"} max={"100"} step={"0.1"} value={"20"} />
+              <input id={"quickProjectTargetMargin"} type={"number"} min={"-100"} max={"100"} step={"0.1"} defaultValue={"20"} />
             </label>
             <label className={"full"}>
               {"Observações "}
@@ -386,7 +386,7 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Valor "}
-              <input id={"opportunityValue"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+              <input id={"opportunityValue"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
             <label>
               {"Unidade "}
@@ -695,11 +695,11 @@ export default function LegacyOverlays() {
                   </label>
                   <label>
                     {"Distância (km) "}
-                    <input id={"proposalDistanceKm"} type={"number"} min={"0"} step={"0.01"} value={"100"} />
+                    <input id={"proposalDistanceKm"} type={"number"} min={"0"} step={"0.01"} defaultValue={"100"} />
                   </label>
                   <label>
                     {"Mão de obra por placa "}
-                    <input id={"proposalLaborPerPanel"} type={"number"} min={"0"} step={"0.01"} value={"80"} />
+                    <input id={"proposalLaborPerPanel"} type={"number"} min={"0"} step={"0.01"} defaultValue={"80"} />
                   </label>
                   <label>
                     {"Material de instalação "}
@@ -711,15 +711,15 @@ export default function LegacyOverlays() {
                   </label>
                   <label>
                     {"Imposto (%) "}
-                    <input id={"proposalTaxPercent"} type={"number"} min={"0"} step={"0.01"} value={"5"} />
+                    <input id={"proposalTaxPercent"} type={"number"} min={"0"} step={"0.01"} defaultValue={"5"} />
                   </label>
                   <label>
                     {"Comissão (%) "}
-                    <input id={"proposalCommissionPercent"} type={"number"} min={"0"} step={"0.01"} value={"5"} />
+                    <input id={"proposalCommissionPercent"} type={"number"} min={"0"} step={"0.01"} defaultValue={"5"} />
                   </label>
                   <label>
                     {"Margem mínima (%) "}
-                    <input id={"proposalTargetMarginPercent"} type={"number"} min={"0"} step={"0.01"} value={"20"} />
+                    <input id={"proposalTargetMarginPercent"} type={"number"} min={"0"} step={"0.01"} defaultValue={"20"} />
                   </label>
                   <label>
                     {"Ajuste sobre sugerido (%) "}
@@ -823,7 +823,7 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Categoria "}
-              <input id={"saleCategory"} required maxLength={"60"} list={"categorySuggestions"} value={"Vendas"} />
+              <input id={"saleCategory"} required maxLength={"60"} list={"categorySuggestions"} defaultValue={"Vendas"} />
             </label>
             <label>
               {"Projeto / centro de custo "}
@@ -835,11 +835,11 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Valor da entrada (opcional) "}
-              <input id={"saleEntryAmount"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+              <input id={"saleEntryAmount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
             <label>
               {"Parcelas do saldo "}
-              <input id={"saleInstallments"} type={"number"} min={"1"} max={"60"} step={"1"} value={"1"} required />
+              <input id={"saleInstallments"} type={"number"} min={"1"} max={"60"} step={"1"} defaultValue={"1"} required />
             </label>
             <label>
               {"Data da entrada / primeiro vencimento "}
@@ -861,7 +861,7 @@ export default function LegacyOverlays() {
             </label>
             <label id={"saleCustomDaysWrap"}>
               {"Dias entre parcelas "}
-              <input id={"saleCustomDays"} type={"number"} min={"1"} max={"365"} value={"30"} />
+              <input id={"saleCustomDays"} type={"number"} min={"1"} max={"365"} defaultValue={"30"} />
             </label>
             <label>
               {"Grupo DRE "}
@@ -1239,11 +1239,11 @@ export default function LegacyOverlays() {
               {"×"}
             </button>
           </div>
-          <input type={"hidden"} id={"opportunityId"} />
+          <input type={"hidden"} id={"opportunityIdLegacyUnused"} />
           <div className={"form-grid"}>
             <label className={"full"}>
               {"Título "}
-              <input id={"opportunityTitle"} required maxLength={"120"} />
+              <input id={"opportunityTitleLegacyUnused"} required maxLength={"120"} />
             </label>
             <label className={"full"}>
               {"Cliente/Lead "}
@@ -1252,11 +1252,11 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Valor estimado "}
-              <input id={"opportunityValue"} type={"number"} min={"0"} step={"0.01"} required />
+              <input id={"opportunityValueLegacyUnused"} type={"number"} min={"0"} step={"0.01"} required />
             </label>
             <label>
               {"Probabilidade (%) "}
-              <input id={"opportunityProbability"} type={"number"} min={"0"} max={"100"} step={"1"} value={"20"} />
+              <input id={"opportunityProbability"} type={"number"} min={"0"} max={"100"} step={"1"} defaultValue={"20"} />
             </label>
             <label>
               {"Data prevista de fechamento "}
@@ -1268,7 +1268,7 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Estágio "}
-              <select id={"opportunityStage"}>
+              <select id={"opportunityStageLegacyUnused"}>
                 <option value={"prospeccao"}>
                   {"Prospecção"}
                 </option>
@@ -1662,11 +1662,11 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Valor da entrada (R$) "}
-              <input id={"opportunityWonEntryAmount"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+              <input id={"opportunityWonEntryAmount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
             <label>
               {"Quantidade de parcelas do saldo "}
-              <input id={"opportunityWonInstallments"} type={"number"} min={"1"} max={"120"} step={"1"} value={"1"} required />
+              <input id={"opportunityWonInstallments"} type={"number"} min={"1"} max={"120"} step={"1"} defaultValue={"1"} required />
             </label>
             <label>
               {"Primeiro vencimento "}

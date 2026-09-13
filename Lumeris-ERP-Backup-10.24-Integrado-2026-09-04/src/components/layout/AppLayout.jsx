@@ -22,6 +22,7 @@ import FinanceiroGeralPage from '../../pages/FinanceiroGeral';
 import ContaAzulPage from '../../pages/ContaAzul';
 import CustosProjetosPage from '../../pages/CustosProjetos';
 import VisualizarCustosProjetoPage from '../../pages/VisualizarCustosProjeto';
+import DetalheCustosProjetoPage from '../../pages/DetalheCustosProjeto';
 
 export default function AppLayout() {
   return (
@@ -33,6 +34,7 @@ export default function AppLayout() {
         <CrmPage />
         <FinanceiroGeralPage />
         <CustosProjetosPage />
+        <DetalheCustosProjetoPage />
         <ContaAzulPage />
         <ReceberPage />
         <PagarPage />

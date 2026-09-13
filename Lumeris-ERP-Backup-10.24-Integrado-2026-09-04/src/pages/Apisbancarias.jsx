@@ -31,7 +31,7 @@ export default function ApisbancariasPage() {
           </label>
           <label>
             {"Dias para buscar "}
-            <input id={"bankApiLookbackDays"} type={"number"} min={"1"} max={"90"} step={"1"} value={"1"} />
+            <input id={"bankApiLookbackDays"} type={"number"} min={"1"} max={"90"} step={"1"} defaultValue={"1"} />
           </label>
           <label className={"checkbox-line"}>
             <input id={"bankApiAutoDaily"} type={"checkbox"} checked />

@@ -111,7 +111,7 @@ export default function VendasPage() {
               </label>
               <label>
                 {"Meta mensal do vendedor (R$) "}
-                <input id={"salesRankSellerGoal"} required type={"number"} min={"0.01"} step={"0.01"} value={"200000.00"} />
+                <input id={"salesRankSellerGoal"} required type={"number"} min={"0.01"} step={"0.01"} defaultValue={"200000.00"} />
               </label>
               <div className={"form-actions full sales-rank-form-actions"}>
                 <button className={"primary-btn"} id={"salesRankSubmitBtn"} type={"submit"}>

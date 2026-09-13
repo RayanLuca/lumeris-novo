@@ -56,15 +56,15 @@ export default function ProjetosPage() {
           </label>
           <label>
             {"Receita contratada "}
-            <input id={"projectContractValue"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+            <input id={"projectContractValue"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
           </label>
           <label>
             {"Custos previstos "}
-            <input id={"projectExpectedCosts"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+            <input id={"projectExpectedCosts"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
           </label>
           <label>
             {"Margem mínima (%) "}
-            <input id={"projectTargetMargin"} type={"number"} min={"-100"} max={"100"} step={"0.1"} value={"20"} />
+            <input id={"projectTargetMargin"} type={"number"} min={"-100"} max={"100"} step={"0.1"} defaultValue={"20"} />
           </label>
           <label className={"full"}>
             {"Observações "}

@@ -28,7 +28,7 @@ export default function NotasfiscaisPage() {
             {"Nova NF de serviço"}
           </h2>
           <input type={"hidden"} id={"invoiceId"} />
-          <input type={"hidden"} id={"invoiceKind"} value={"servico"} />
+          <input type={"hidden"} id={"invoiceKind"} defaultValue={"servico"} />
           <small className={"muted full"}>
             {"Use o XML para preencher NF de serviço, material/produto ou despesa. O projeto fica pendente para conciliação."}
           </small>
@@ -76,7 +76,7 @@ export default function NotasfiscaisPage() {
           </label>
           <label>
             {"Impostos "}
-            <input id={"invoiceTaxAmount"} type={"number"} min={"0"} step={"0.01"} value={"0"} />
+            <input id={"invoiceTaxAmount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
           </label>
           <label>
             {"Valor contábil "}
