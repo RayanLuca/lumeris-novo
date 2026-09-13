@@ -5,7 +5,9 @@ const crypto = require("crypto");
 const { db, migrate, transaction, T } = require("./database");
 
 const PROTOCOL_VERSION = 21;
-const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
+// v3: o CRM e corporativo. Versoes anteriores separavam registros por usuario,
+// causando a impressao de que dados desapareciam em outro navegador.
+const CRM_PRIVATE_FIELDS = new Set();
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
   crm: [...CRM_PRIVATE_FIELDS],
@@ -84,6 +86,33 @@ async function seedIfEmpty() {
     await client.query(`update ${T.meta} set revision=1,updated_at=now() where id=1`);
   });
   return true;
+}
+
+async function migratePrivateCrmToShared() {
+  await migrate();
+  const crmFields=["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"];
+  return transaction(async(client)=>{
+    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    const marker="__migration_v3_shared_crm";
+    const done=await client.query(`select 1 from ${T.fields} where field=$1`,[marker]);
+    if(done.rowCount)return{applied:false,reason:"already_applied"};
+    const before=await meta(client); let changed=0;
+    for(const field of crmFields){
+      const rows=await client.query(`select field,data from ${T.fields} where field=$1 or field like $2 order by field`,[field,`crm_user:%:${field}`]);
+      const merged=mergeRecordsByStableId(rows.rows.map(row=>row.data));
+      if(!merged.length)continue;
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[field,JSON.stringify(merged),before.revision+1]);
+      changed+=1;
+    }
+    const revision=changed?before.revision+1:before.revision;
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())`,[marker,JSON.stringify({appliedAt:new Date().toISOString(),changed}),revision]);
+    if(changed){
+      for(const field of crmFields)await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,field]);
+      await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+      await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify({type:"state:changed",scopes:["crm"],changedFields:crmFields,revision,actorId:"system"})]);
+    }
+    return{applied:true,changed,revision};
+  });
 }
 
 async function migrateFinancePayablesV23() {
@@ -515,4 +544,4 @@ async function setProposalPricingConfig(value, actor={}) {
 }
 
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migratePrivateCrmToShared,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup};
