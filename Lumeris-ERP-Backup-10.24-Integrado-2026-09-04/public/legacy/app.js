@@ -8630,6 +8630,7 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
   project.saleId = sale.id;
   project.opportunityId = opportunity?.id || project.opportunityId || "";
   project.processId = sale.processId || project.processId || "";
+  project.stockEnabled = true;
   if (opportunity) opportunity.projectId = project.id;
   upsertCostCenter(project);
   return project;
@@ -8654,6 +8655,8 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
   saleId: sale.id,
   contractId: opportunity?.contractId || "",
   materialPlan: [],
+  stockEnabled: true,
+  stockCostRealized: 0,
   createdAt: now,
   updatedAt: now,
  };
@@ -12321,10 +12324,15 @@ function projectCostSnapshot(project) {
  const standaloneInvoices=invoices.filter((invoice)=>!invoiceHasProjectFinancialLink(invoice,project.id));
  const standaloneInvoiceCost=sum(standaloneInvoices.map(accountingValueOf));
  const transactions=projectCostTransactionEntries(project.id);
+ const stockCost=roundCurrency(sum(
+  transactions
+   .filter((entry)=>entry.transaction?.directProjectCost || entry.transaction?.source==="stock_exit")
+   .map((entry)=>Number(entry.amount||0))
+ ));
  const realizedCost=roundCurrency(Number(summary.costs||0)+standaloneInvoiceCost);
  const budget=effectiveProjectExpectedCosts(project),budgetUse=budget>0?(realizedCost/budget)*100:0,deviation=realizedCost-budget;
  const status=budget<=0?"sem_orcamento":budgetUse>100?"estourado":budgetUse>=85?"atencao":"saudavel";
- return{project,summary,budget,realizedCost,budgetUse,deviation,status,invoices,standaloneInvoices,standaloneInvoiceCost,invoiceTotal:sum(invoices.map(accountingValueOf)),transactions};
+ return{project,summary,budget,realizedCost,budgetUse,deviation,status,invoices,standaloneInvoices,standaloneInvoiceCost,invoiceTotal:sum(invoices.map(accountingValueOf)),transactions,stockCost};
 }
 function projectCostStatusTone(status){return status==="estourado"?"danger":status==="atencao"?"warn":status==="sem_orcamento"?"neutral":"ok"}
 function projectCostStatusLabel(status){return{saudavel:"Dentro do orçamento",atencao:"Atenção",estourado:"Acima do orçamento",sem_orcamento:"Sem orçamento"}[status]||status}
@@ -12346,7 +12354,7 @@ function renderProjectCostFinanceDetail(projectId){
  const project=state.projects.find((item)=>item.id===projectId);
  if(!project){title.textContent="Detalhamento do projeto";subtitle.textContent="Selecione um projeto para visualizar os custos.";kpis.innerHTML="";entries.innerHTML=emptyMessage("Nenhum projeto selecionado.");invoices.innerHTML=emptyMessage("Nenhum projeto selecionado.");return;}
  selectedFinanceProjectCostId=project.id;const row=projectCostSnapshot(project);title.textContent=projectLabel(project);subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
- kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Notas fiscais",money(row.invoiceTotal)],["Desvio",money(row.deviation)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+ kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["Notas fiscais",money(row.invoiceTotal)],["Desvio",money(row.deviation)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  entries.innerHTML=row.transactions.length?row.transactions.map((entry)=>{const t=entry.transaction;return`<article class="project-cost-entry"><div><strong>${escapeHtml(t.description||"Gasto do projeto")}</strong><span>${escapeHtml(t.category||"Sem categoria")} · ${formatDate(t.paidDate||t.dueDate)}</span><small>${t.invoiceId?`NF vinculada: ${escapeHtml(t.invoiceNumber||t.invoiceId)}`:t.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`}).join(""):emptyMessage("Nenhum gasto financeiro vinculado ao projeto.");
  invoices.innerHTML=row.invoices.length?row.invoices.map((invoice)=>`<article class="project-cost-entry"><div><strong>NF ${escapeHtml(invoice.number||"-")} · ${escapeHtml(personName(invoice.personId))}</strong><span>${formatDate(invoice.issueDate)} · ${escapeHtml(invoice.category||"Sem categoria")}</span><small>${invoiceHasProjectFinancialLink(invoice,project.id)?"Vinculada ao financeiro":"Sem lançamento financeiro vinculado"}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma nota fiscal de despesa vinculada ao projeto.");
  const expenseProject=document.querySelector("#projectCostExpenseProject");if(expenseProject&&[...expenseProject.options].some((option)=>option.value===project.id))expenseProject.value=project.id;
@@ -12454,7 +12462,7 @@ function renderProjectCostViewer(){
  if(!kpis||!summaryEl||!categoriesEl||!entriesEl||!invoicesEl)return;
  if(!project){kpis.innerHTML="";summaryEl.innerHTML=emptyMessage("Selecione um projeto.");categoriesEl.innerHTML=entriesEl.innerHTML=invoicesEl.innerHTML=emptyMessage("Nenhum projeto selecionado.");if(subtitle)subtitle.textContent="Selecione um projeto.";return;}
  const row=projectCostSnapshot(project);if(subtitle)subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
- kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["A pagar",money(row.summary.payable)],["Resultado",money(Number(project.contractValue||0)-row.realizedCost)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+ kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["A pagar",money(row.summary.payable)],["Resultado",money(Number(project.contractValue||0)-row.realizedCost)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  summaryEl.innerHTML=[["Projeto",projectLabel(project)],["Cliente",personName(project.customerId)],["Status",projectStatusLabel(project.status)],["Início",formatDate(project.startDate)],["Venda vinculada",project.saleId?"Sim":"Não"],["Notas fiscais de despesa",String(row.invoices.length)],["Situação do orçamento",projectCostStatusLabel(row.status)]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value||"-"))}</strong></article>`).join("");
  const categories=new Map();row.transactions.forEach((entry)=>{const key=entry.transaction.category||"Sem categoria";categories.set(key,(categories.get(key)||0)+Number(entry.amount||0));});if(row.standaloneInvoiceCost>0)categories.set("NF sem lançamento financeiro",(categories.get("NF sem lançamento financeiro")||0)+row.standaloneInvoiceCost);
  categoriesEl.innerHTML=categories.size?[...categories.entries()].sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<article class="project-cost-category-row"><div><strong>${escapeHtml(name)}</strong><span>Participação no custo realizado</span></div><strong>${money(value)}</strong></article>`).join(""):emptyMessage("Sem custos por categoria.");
@@ -15862,7 +15870,11 @@ async function saveStockExit(event) {
    status: "pago",
    paidDate: "",
    notes: "Gerado automaticamente pela saída de estoque para projeto.",
+   source: "stock_exit",
    directProjectCost: true,
+   stockItemId: item.id,
+   stockQuantity: quantity,
+   stockUnitCost: unitCost,
    projectId,
    allocations: [{ projectId, amount: totalCost }],
    processId: flowProject?.processId || flowOpportunity?.processId || "",
@@ -15879,6 +15891,15 @@ async function saveStockExit(event) {
   };
   state.transactions.push(transaction);
   transactionId = transaction.id;
+  if (flowProject) {
+   flowProject.stockEnabled = true;
+   flowProject.stockCostRealized = roundCurrency(
+    state.transactions
+     .filter((entry)=>entry.type==="pagar" && entry.directProjectCost && entry.projectId===flowProject.id)
+     .reduce((total,entry)=>total+Number(entry.amount||0),0)
+   );
+   flowProject.updatedAt = new Date().toISOString();
+  }
  }
 
  appendStockMovement({
@@ -16103,6 +16124,8 @@ function renderStockPurchaseNeed() {
 
 function renderStock() {
  reconcileStockBalancesFromMovements();
+ // Mantém o seletor Projeto de destino sincronizado com os projetos criados pelas vendas.
+ hydrateProjectOptions();
  hydrateStockCatalogOptions();
  if (!els.stockItemId.value && !els.stockInternalCode.value.trim()) {
   els.stockInternalCode.value = nextStockInternalCode();
