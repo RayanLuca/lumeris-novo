@@ -42,6 +42,12 @@ app.get("/api/conta-azul/financial",async(req,res,next)=>{try{res.json({ok:true,
 app.post("/api/conta-azul/disconnect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});await contaAzul.disconnect();res.json({ok:true});}catch(e){next(e);}});
 
 app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await store.getStateForActor(null,String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")),...(await store.meta())});}catch(e){next(e);}});
+app.get("/api/sales/crm-won-opportunities",async(req,res,next)=>{try{
+ if(!auth.canScope(req.auth,"vendas")) return res.status(403).json({ok:false,error:"scope_forbidden"});
+ const opportunities=await store.getWonOpportunitiesForSales(db());
+ res.json({ok:true,opportunities,...(await store.meta())});
+}catch(e){next(e);}});
+
 app.get("/api/proposal-settings",async(req,res,next)=>{try{const data=await store.getStateForActor(["proposalPricingConfig"],String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")); res.json({ok:true,proposalPricingConfig:data.proposalPricingConfig||{},...(await store.meta())});}catch(e){next(e);}});
 app.post("/api/proposal-settings",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; const result=await store.setProposalPricingConfig(body.proposalPricingConfig||body.value||{}, {mutationId:String(body.mutationId||""),clientId:String(body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||"")}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
 

@@ -98,6 +98,13 @@ export default function CrmPage() {
           </small>
         </article>
       </div>
+      <section className={"crm-proposal-stats-panel"}>
+        <div className={"crm-proposal-stats-head"}>
+          <div><strong>{"Propostas geradas"}</strong><small>{"Seu perfil vê sua produção; administradores e gerentes veem toda a equipe."}</small></div>
+        </div>
+        <div className={"crm-proposal-stats"} id={"crmProposalStats"}></div>
+        <div className={"crm-proposal-sellers"} id={"crmProposalStatsSellers"}></div>
+      </section>
       <div className={"kanban-board"} id={"kanbanBoard"} aria-label={"Pipeline comercial"}></div>
     </section>
   );

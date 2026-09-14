@@ -26,7 +26,7 @@ export default function Sidebar() {
             {"Gestão operacional"}
           </small>
           <small className={"brand-version"}>
-            {"v23.01"}
+            {"v23.05"}
           </small>
         </div>
       </div>
@@ -63,13 +63,7 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"custosprojetos"} data-short={"CP"} type={"button"}>
             {"Custos do Projeto"}
           </button>
-          <button className={"nav-item"} data-view={"receber"} data-short={"AR"} type={"button"}>
-            {"A Receber"}
-          </button>
-          <button className={"nav-item"} data-view={"pagar"} data-short={"AP"} type={"button"}>
-            {"A Pagar"}
-          </button>
-          <button className={"nav-item"} data-view={"pessoas"} data-short={"PF"} type={"button"}>
+<button className={"nav-item"} data-view={"pessoas"} data-short={"PF"} type={"button"}>
             {"Clientes e fornecedores"}
           </button>
           <button className={"nav-item"} data-view={"banco"} data-short={"BC"} type={"button"}>

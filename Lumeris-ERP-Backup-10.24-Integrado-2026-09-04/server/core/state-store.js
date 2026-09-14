@@ -8,7 +8,7 @@ const PROTOCOL_VERSION = 21;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
-  crm: [...CRM_PRIVATE_FIELDS],
+  crm: [...CRM_PRIVATE_FIELDS,"salesRankingEntries"],
   vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
@@ -222,11 +222,24 @@ async function getState(fields=null, includeSecrets=false, client=db()) {
   if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
   return out;
 }
+function recordFreshness(value) {
+  if (!value || typeof value !== "object") return 0;
+  const candidates = [value.updatedAt,value.stageChangedAt,value.lastMovedAt,value.wonAt,value.createdAt];
+  for (const candidate of candidates) {
+    const stamp = Date.parse(String(candidate || ""));
+    if (Number.isFinite(stamp)) return stamp;
+  }
+  return 0;
+}
 function mergeRecordsByStableId(arrays) {
   const merged = new Map();
   for (const list of arrays) {
     if (!Array.isArray(list)) continue;
-    list.forEach((item, index) => merged.set(stableId(item, index), clone(item)));
+    list.forEach((item, index) => {
+      const id = stableId(item, index);
+      const current = merged.get(id);
+      if (!current || recordFreshness(item) >= recordFreshness(current)) merged.set(id, clone(item));
+    });
   }
   return [...merged.values()];
 }
@@ -242,7 +255,7 @@ async function getStateForActor(fields=null, actorId="", includeSecrets=false, c
   const logicalFields = Array.isArray(fields)&&fields.length ? [...new Set(fields)] : null;
   const globalFields = logicalFields ? logicalFields.filter(f=>!CRM_PRIVATE_FIELDS.has(f)) : null;
   const privateFields = logicalFields ? logicalFields.filter(f=>CRM_PRIVATE_FIELDS.has(f)) : [...CRM_PRIVATE_FIELDS];
-  const aggregateFields = actorRole === "administrador" ? privateFields.filter((f) => CRM_ADMIN_AGGREGATE_FIELDS.has(f)) : [];
+  const aggregateFields = ["administrador","gerente_comercial"].includes(actorRole) ? privateFields.filter((f) => CRM_ADMIN_AGGREGATE_FIELDS.has(f)) : [];
   const normalPrivateFields = privateFields.filter((f) => !aggregateFields.includes(f));
   const queryFields = logicalFields
     ? [...globalFields, ...normalPrivateFields, ...normalPrivateFields.map(f=>privateField(f,actorId))]
@@ -266,7 +279,7 @@ async function changedFieldsSince(revision, actorId="", actorRole="") {
     else {
       const logicalOwn=privateLogical(row.field,actorId);
       if(logicalOwn) out.add(logicalOwn);
-      else if(actorRole === "administrador") {
+      else if(["administrador","gerente_comercial"].includes(actorRole)) {
         const logical = String(row.field).split(":").slice(2).join(":");
         if (CRM_ADMIN_AGGREGATE_FIELDS.has(logical)) out.add(logical);
       }
@@ -304,11 +317,17 @@ async function findAdminOpportunityPhysical(id, baseChecksum, client) {
 }
 async function holderForOperation(op, actorId, actorRole, client) {
   const field = String(op.field || "");
-  if (actorRole === "administrador" && field === "opportunities") {
+  if (["administrador","gerente_comercial"].includes(actorRole) && field === "opportunities") {
     let physical = "";
     if (op.type === "upsert") {
-      const ownerUserId = String(op.value?.ownerUserId || actorId || "");
-      physical = privateField(field, ownerUserId);
+      // Sempre atualize o registro físico já existente quando houver um.
+      // Isso elimina oportunidades duplicadas em buckets privados antigos, que
+      // faziam a etapa "Ganho" voltar para a etapa anterior após o realtime.
+      physical = await findAdminOpportunityPhysical(op.id, op.baseChecksum, client);
+      if (!physical) {
+        const ownerUserId = String(op.value?.ownerUserId || actorId || "");
+        physical = privateField(field, ownerUserId);
+      }
     } else if (op.type === "delete") {
       physical = await findAdminOpportunityPhysical(op.id, op.baseChecksum, client);
       if (!physical) physical = privateField(field, actorId);
@@ -515,4 +534,12 @@ async function setProposalPricingConfig(value, actor={}) {
 }
 
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup};
+
+async function getWonOpportunitiesForSales(client=db()) {
+  const rows = await adminAggregatePrivateField("opportunities", client) || [];
+  return rows
+    .filter((item) => item && (item.stage === "ganho" || item.stageId === "ganho"))
+    .sort((a,b) => recordFreshness(b) - recordFreshness(a));
+}
+
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales};
