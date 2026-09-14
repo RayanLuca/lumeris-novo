@@ -162,6 +162,20 @@ async function migrate() {
         synced_at timestamptz not null default now(),
         primary key(provider,cache_key)
       );
+
+      create table if not exists ${DB_SCHEMA}.crm_proposal_generation_events (
+        id text primary key,
+        opportunity_id text not null,
+        proposal_type text not null,
+        output_format text not null default 'pdf',
+        user_id text not null,
+        user_name text not null default '',
+        created_at timestamptz not null default now()
+      );
+      create index if not exists crm_proposal_generation_events_user_idx
+        on ${DB_SCHEMA}.crm_proposal_generation_events(user_id,created_at desc);
+      create index if not exists crm_proposal_generation_events_opportunity_idx
+        on ${DB_SCHEMA}.crm_proposal_generation_events(opportunity_id,created_at desc);
     `);
     await migrateLegacyStateIntoV2(client);
     await client.query("commit");

@@ -51,6 +51,17 @@ app.post("/api/crm/opportunities/:id/stage",async(req,res,next)=>{try{
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.message});next(e);}});
 
+app.post("/api/crm/opportunities/:id/proposal-generation",async(req,res,next)=>{try{
+ if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const result=await store.appendProposalGenerationEvent(req.params.id,body,{actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||""),mutationId:String(body.id||body.mutationId||"")});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.message});next(e);}});
+app.get("/api/crm/proposal-stats",async(req,res,next)=>{try{
+ if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
+ res.json({...await store.proposalGenerationStats({actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorRole:String(req.auth?.role||"")}),protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){next(e);}});
+
 app.get("/api/sales/crm-won-opportunities",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"vendas")) return res.status(403).json({ok:false,error:"scope_forbidden"});
  const opportunities=await store.getWonOpportunitiesForSales(db());

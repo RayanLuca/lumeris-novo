@@ -318,8 +318,9 @@ let rankingTvLastDataRefreshAt = null;
 // taxa de conversão por estágio nos relatórios. "ganho"/"perdido" são estágios
 // terminais (não têm "próximo estágio" para fins de conversão sequencial).
 const OPPORTUNITY_STAGES = [
- { key: "prospeccao", label: "Prospecção" },
- { key: "contato", label: "Contato" },
+ { key: "triagem", label: "Triagem" },
+ { key: "contato", label: "Destinados / Contato Inicial" },
+ { key: "diagnostico", label: "Diagnóstico" },
  { key: "proposta", label: "Proposta" },
  { key: "negociacao", label: "Negociação" },
  { key: "ganho", label: "Ganho" },
@@ -2105,7 +2106,7 @@ normalized.salesTargets = normalized.salesTargets
   personId: "",
   title: "",
   value: 0,
-  stage: "prospeccao",
+  stage: "triagem",
   probability: 20,
   expectedCloseDate: "",
   sellerId: "",
@@ -2405,6 +2406,8 @@ normalized.salesTargets = normalized.salesTargets
 
  normalized.opportunities = normalized.opportunities.map((item)=>({
   ...item,
+  stage: String(item.stage||item.stageId||"triagem")==="prospeccao" ? "triagem" : String(item.stage||item.stageId||"triagem"),
+  stageId: String(item.stageId||item.stage||"triagem")==="prospeccao" ? "triagem" : String(item.stageId||item.stage||"triagem"),
   proposalGenerationHistory: Array.isArray(item.proposalGenerationHistory) ? item.proposalGenerationHistory : [],
  }));
 
@@ -6486,17 +6489,40 @@ function selectProposalTemplate(type, button) {
 
 
 function normalizedProposalType(value){const type=String(value||"").trim().toUpperCase();return ["IE","IEP","IEV","MN"].includes(type)?type:"";}
+let crmProposalStatsCache=null;
+let crmProposalStatsFetchedAt=0;
+let crmProposalStatsInFlight=null;
+async function fetchCrmProposalStats({force=false}={}){
+ const now=Date.now();
+ if(!force&&crmProposalStatsCache&&now-crmProposalStatsFetchedAt<15000)return crmProposalStatsCache;
+ if(crmProposalStatsInFlight)return crmProposalStatsInFlight;
+ crmProposalStatsInFlight=(async()=>{
+  try{
+   const response=await fetchWithTimeout(`/api/crm/proposal-stats?_=${now}`,{cache:"no-store"},12000);
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result?.ok)throw new Error(result?.error||"proposal_stats_unavailable");
+   crmProposalStatsCache=result;crmProposalStatsFetchedAt=Date.now();return result;
+  }finally{crmProposalStatsInFlight=null;}
+ })();
+ return crmProposalStatsInFlight;
+}
 async function recordProposalGeneration(type,format){
  const opportunityId=String(els.opportunityId?.value||"");
- const opportunity=state.opportunities.find((item)=>item.id===opportunityId);
+ const opportunity=state.opportunities.find((item)=>String(item.id)===opportunityId);
  const normalizedType=normalizedProposalType(type);
  if(!opportunity||!normalizedType)return false;
- const user=currentSessionUser();
- const history=Array.isArray(opportunity.proposalGenerationHistory)?opportunity.proposalGenerationHistory:[];
- opportunity.proposalGenerationHistory=[...history,{id:crypto.randomUUID(),type:normalizedType,format:String(format||"pdf"),generatedAt:new Date().toISOString(),userId:String(user?.id||""),userName:String(user?.name||user?.username||"")}];
- opportunity.proposal={...(opportunity.proposal||{}),templateType:normalizedType};
- opportunity.updatedAt=new Date().toISOString();
- try{await persistAndConfirm("crm");renderCrmProposalStats();return true;}catch(error){console.error("Falha ao registrar geração da proposta",error);toast("A proposta foi gerada, mas o contador ainda não foi confirmado na nuvem.");return false;}
+ const user=currentSessionUser(),eventId=`proposal-${crypto.randomUUID()}`;
+ try{
+  const response=await fetchWithTimeout(`/api/crm/opportunities/${encodeURIComponent(opportunityId)}/proposal-generation`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:eventId,type:normalizedType,format:String(format||"pdf")})},15000);
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result?.ok)throw new Error(result?.error||"proposal_event_not_committed");
+  const history=Array.isArray(opportunity.proposalGenerationHistory)?opportunity.proposalGenerationHistory:[];
+  if(!history.some((item)=>String(item.id)===String(result.event?.id||eventId))) opportunity.proposalGenerationHistory=[...history,{...(result.event||{}),id:result.event?.id||eventId,type:normalizedType,format:String(format||"pdf"),userId:String(user?.id||""),userName:String(user?.name||user?.username||""),generatedAt:result.event?.generatedAt||new Date().toISOString()}];
+  opportunity.proposal={...(opportunity.proposal||{}),templateType:normalizedType};
+  crmProposalStatsCache=null;crmProposalStatsFetchedAt=0;
+  await renderCrmProposalStats(true);
+  return true;
+ }catch(error){console.error("Falha ao registrar geração da proposta",error);toast("A proposta foi gerada, mas o contador não foi confirmado no servidor.");return false;}
 }
 function proposalEventsForOpportunity(opportunity){
  const history=Array.isArray(opportunity?.proposalGenerationHistory)?opportunity.proposalGenerationHistory:[];
@@ -6504,27 +6530,25 @@ function proposalEventsForOpportunity(opportunity){
  const legacyType=normalizedProposalType(opportunity?.proposal?.templateType);
  return legacyType?[{type:legacyType,generatedAt:opportunity?.updatedAt||opportunity?.createdAt||"",legacy:true}]:[];
 }
-function renderCrmProposalStats(){
+async function renderCrmProposalStats(force=false){
  const container=document.querySelector("#crmProposalStats"),sellersContainer=document.querySelector("#crmProposalStatsSellers");
  if(!container)return;
- const opportunities=opportunitiesVisibleToCurrentUser(),counts={IE:0,IEP:0,IEV:0,MN:0},sellerMap=new Map();
- const sessionUser=currentSessionUser(),teamView=canViewCommercialTeam();
- opportunities.forEach((opportunity)=>{
-  proposalEventsForOpportunity(opportunity).forEach((event)=>{
-   const type=normalizedProposalType(event.type);if(!type)return;
-   const legacy=!event.userId;
-   if(!teamView && !legacy && String(event.userId)!==String(sessionUser?.id||"")) return;
-   const generator=event.userName||opportunityOwnerDisplay(opportunity);
-   const row=sellerMap.get(generator)||{IE:0,IEP:0,IEV:0,MN:0,total:0};
-   counts[type]+=1;row[type]+=1;row.total+=1;sellerMap.set(generator,row);
-  });
- });
- const total=Object.values(counts).reduce((a,b)=>a+b,0);
- container.innerHTML=[["IE",counts.IE],["IEP",counts.IEP],["IEV",counts.IEV],["MN",counts.MN],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"} gerada${value===1?"":"s"}</small></article>`).join("");
- if(sellersContainer){
-  if(!canViewCommercialTeam()){sellersContainer.innerHTML="";return;}
-  const rows=[...sellerMap.entries()].filter(([,row])=>row.total>0).sort((a,b)=>b[1].total-a[1].total);
-  sellersContainer.innerHTML=rows.length?`<div class="crm-proposal-seller-head"><strong>Produção por vendedor</strong><span>IE · IEP · IEV · MN · Total</span></div>${rows.map(([seller,row])=>`<div class="crm-proposal-seller-row"><strong>${escapeHtml(seller)}</strong><span>${row.IE} · ${row.IEP} · ${row.IEV} · ${row.MN} · <b>${row.total}</b></span></div>`).join("")}`:"";
+ try{
+  const result=await fetchCrmProposalStats({force});
+  const counts=result.counts||{IE:0,IEP:0,IEV:0,MN:0};
+  const total=Number(result.total??Object.values(counts).reduce((a,b)=>a+Number(b||0),0));
+  container.innerHTML=[["IE",counts.IE||0],["IEP",counts.IEP||0],["IEV",counts.IEV||0],["MN",counts.MN||0],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"} gerada${value===1?"":"s"}</small></article>`).join("");
+  if(sellersContainer){
+   if(!canViewCommercialTeam()){sellersContainer.innerHTML="";return;}
+   const rows=Array.isArray(result.byUser)?result.byUser:[];
+   sellersContainer.innerHTML=rows.length?`<div class="crm-proposal-seller-head"><strong>Produção por vendedor</strong><span>IE · IEP · IEV · MN · Total</span></div>${rows.map((row)=>`<div class="crm-proposal-seller-row"><strong>${escapeHtml(row.userName||row.userId||"Usuário")}</strong><span>${row.IE||0} · ${row.IEP||0} · ${row.IEV||0} · ${row.MN||0} · <b>${row.total||0}</b></span></div>`).join("")}`:"";
+  }
+ }catch(error){
+  console.warn("Contador de propostas indisponível",error);
+  const opportunities=opportunitiesVisibleToCurrentUser(),counts={IE:0,IEP:0,IEV:0,MN:0};
+  opportunities.forEach((opportunity)=>proposalEventsForOpportunity(opportunity).forEach((event)=>{const type=normalizedProposalType(event.type);if(type)counts[type]+=1;}));
+  const total=Object.values(counts).reduce((a,b)=>a+b,0);
+  container.innerHTML=[["IE",counts.IE],["IEP",counts.IEP],["IEV",counts.IEV],["MN",counts.MN],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"}</small></article>`).join("");
  }
 }
 
@@ -16325,13 +16349,16 @@ async function saveOpportunity(submitButton = null) {
   ownerData = { owner: sessionUser.name || sessionUser.username || "", ownerUserId: sessionUser.id || "" };
  }
  const stageId = els.opportunityStage.value;
- const pipelineStage = stageId === "ganho" ? "ganho"
-  : stageId === "perdido" ? "perdido"
-   : stageId === "proposta" ? "proposta"
-    : stageId === "negociacao" ? "negociacao"
-     : "prospeccao";
+ const pipelineStage = ["triagem","contato","diagnostico","proposta","negociacao","ganho","perdido"].includes(stageId)
+  ? stageId
+  : "triagem";
  const closedDate = els.opportunityClosedDate.value || previous.closedDate || "";
  const effectiveClosedDate = pipelineStage === "ganho" ? (closedDate || todayIso) : "";
+ // Toda mudança de etapa é confirmada pela rota atômica do CRM. O sync genérico
+ // salva os demais campos mantendo temporariamente a etapa já confirmada no banco.
+ const previousStage = String(previous.stage || previous.stageId || "triagem")==="prospeccao" ? "triagem" : String(previous.stage || previous.stageId || "triagem");
+ const stageRequiresAtomicCommit = pipelineStage !== previousStage;
+ const persistedStage = stageRequiresAtomicCommit ? previousStage : pipelineStage;
  const data = {
   ...previous,
   id,
@@ -16342,11 +16369,11 @@ async function saveOpportunity(submitButton = null) {
   value: Number(els.opportunityValue.value || 0),
   unitId: els.opportunityUnit.value,
   pipelineId: els.opportunityPipeline.value,
-  stageId,
-  stage: pipelineStage,
-  readyForSale: pipelineStage === "ganho",
-  closedDate: effectiveClosedDate,
-  wonAt: pipelineStage === "ganho" ? (previous.wonAt || new Date(`${effectiveClosedDate}T12:00:00`).toISOString()) : "",
+  stageId: stageRequiresAtomicCommit ? (previous.stageId || persistedStage) : stageId,
+  stage: persistedStage,
+  readyForSale: stageRequiresAtomicCommit ? Boolean(previous.readyForSale) : pipelineStage === "ganho",
+  closedDate: stageRequiresAtomicCommit ? (previous.closedDate || "") : effectiveClosedDate,
+  wonAt: stageRequiresAtomicCommit ? (previous.wonAt || "") : (pipelineStage === "ganho" ? (previous.wonAt || new Date(`${effectiveClosedDate}T12:00:00`).toISOString()) : ""),
   owner: ownerData.owner,
   ownerUserId: ownerData.ownerUserId,
   phone: els.opportunityPhone.value.trim(),
@@ -16375,11 +16402,6 @@ async function saveOpportunity(submitButton = null) {
   toast(wonValidationMessage);
   return;
  }
- if (existing && existing.stageId !== data.stageId) {
-  addOpportunityHistory(id, "mudanca de etapa", existing.stageId, data.stageId);
-  data.lastMovedAt = now;
-  data.stageHistory.push({ stage: pipelineStage, at: now });
- }
 
  const index = state.opportunities.findIndex((item) => item.id === id);
  if (index >= 0) {
@@ -16388,10 +16410,6 @@ async function saveOpportunity(submitButton = null) {
   state.opportunities.push(data);
   addOpportunityHistory(id, "criacao", "", data.stageId);
  }
- syncOpportunitySalesRank(data, {
-  createIfMissing: isOpportunityWon(data) && (!existing || !isOpportunityWon(existing)),
-  now,
- });
  els.opportunityId.value = id;
 
  const submitLabel = submitButton?.textContent || "Salvar";
@@ -16401,7 +16419,11 @@ async function saveOpportunity(submitButton = null) {
  }
  try {
   await persistAndConfirm("crm");
-  const confirmedOpportunity = state.opportunities.find((item) => item.id === id) || data;
+  let confirmedOpportunity = state.opportunities.find((item) => item.id === id) || data;
+  if(stageRequiresAtomicCommit){
+   await changeOpportunityStage(confirmedOpportunity,pipelineStage);
+   confirmedOpportunity = state.opportunities.find((item)=>String(item.id)===String(id)) || confirmedOpportunity;
+  }
   renderAll();
   releaseOpportunityEnterpriseLock(id);
   els.opportunityDialog.close();
@@ -16414,6 +16436,21 @@ async function saveOpportunity(submitButton = null) {
   }
  } catch (error) {
   console.error("Oportunidade não confirmada", error);
+  if(error?.code==="record_conflict"){
+   try{
+    const latest=await fetchRemoteState();
+    applyRemoteSyncMetadata(latest);remoteSyncBaseState=normalizeState(latest.data||{});storeSyncBase(remoteSyncBaseState);
+    const latestRemote=(remoteSyncBaseState.opportunities||[]).find((item)=>String(item.id)===String(id));
+    const localCurrent=state.opportunities.find((item)=>String(item.id)===String(id))||data;
+    if(latestRemote){
+     const merged={...latestRemote,...localCurrent,updatedAt:new Date().toISOString()};
+     const idx=state.opportunities.findIndex((item)=>String(item.id)===String(id));if(idx>=0)state.opportunities[idx]=merged;
+    }
+    await persistAndConfirm("crm");
+    renderAll();releaseOpportunityEnterpriseLock(id);els.opportunityDialog.close();toast("Oportunidade atualizada e confirmada na nuvem.");
+    return;
+   }catch(retryError){console.error("Regravação da oportunidade falhou",retryError);}
+  }
   toast("Oportunidade preservada neste computador, mas ainda não confirmada na nuvem. Não feche esta aba.");
  } finally {
   if (submitButton) {
@@ -16628,13 +16665,13 @@ function renderCrmKanbanMetrics() {
   const created = (item.createdAt || "").slice(0, 10);
   return created === todayIso || created === toIso(addDays(today, -1));
  }).length;
- const prospective = visibleOpportunities.filter((item) => item.stage === "prospeccao").length;
+ const prospective = visibleOpportunities.filter((item) => item.stage === "triagem").length;
  els.crmKanbanMetrics.innerHTML = [
   { label: "Tarefas para hoje", value: dueToday, tone: "ok" },
   { label: "Sem tarefa agendada", value: withoutTask, tone: "warn" },
   { label: "Tarefas vencidas", value: overdue, tone: "danger" },
   { label: "Novos hoje/ontem", value: createdRecently, tone: "neutral" },
-  { label: "Prospeccao", value: prospective || "Sem dados", tone: "neutral" },
+  { label: "Triagem", value: prospective || "Sem dados", tone: "neutral" },
  ].map((item) => `
   <article class="crm-kanban-metric ${item.tone}">
    <span>${item.label}</span>
@@ -16701,6 +16738,14 @@ async function handleStageSelect(opportunityId, newStage) {
 }
 
 async function changeOpportunityStage(opportunity, newStage) {
+ // Primeiro conclua qualquer alteração CRM já pendente. Assim um envio antigo não
+ // pode chegar depois e sobrescrever a etapa que acabou de ser alterada.
+ await waitForSyncIdle();
+ if(hasPendingSyncForScopes(["crm"])){
+  window.clearTimeout(syncTimer);
+  await pushToSheets({rethrow:true});
+  await waitForSyncIdle();
+ }
  const previous=cloneStateValue(opportunity);
  if (newStage === "ganho") {
   const validationMessage = opportunityWonRankingValidationMessage(opportunity);
@@ -16744,6 +16789,11 @@ async function changeOpportunityStage(opportunity, newStage) {
    Object.assign(state,cloneStateValue(verified));
    saveLocalState();
    storeSyncBase(verified);
+   if(!buildSyncOperations(remoteSyncBaseState,normalizeState(cloneStateValue(state)),["crm"]).length){
+    pendingSyncScopes.delete("crm");
+    saveSyncOutbox();
+    if(!pendingSyncScopes.size){window.clearTimeout(syncTimer);syncTimer=null;}
+   }
   }
   if(newStage==="ganho") {
    const confirmed=state.opportunities.find((item)=>String(item.id)===String(opportunity.id))||result.opportunity;

@@ -2,7 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { db, migrate, transaction, T } = require("./database");
+const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
 
 const PROTOCOL_VERSION = 21;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
@@ -378,7 +378,12 @@ async function applyPatch(payload){
       if(op.type==="upsert"){
         if(op.baseExists){
           if(index<0){ conflicts.push({field,id,reason:"deleted_after_base"}); continue; }
-          if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+          if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){
+            if(field==="opportunities"){
+              const incomingStamp=recordFreshness(op.value), currentStamp=recordFreshness(current);
+              if(incomingStamp < currentStamp){ continue; }
+            } else { conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+          }
         } else if(index>=0){
           const sameValue = field === "users"
             ? canon(userPublicRecord(current)) === canon(userPublicRecord(op.value))
@@ -533,6 +538,53 @@ async function setProposalPricingConfig(value, actor={}) {
   });
 }
 
+
+async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) {
+  const opportunityIdValue=String(opportunityId||"").trim();
+  const proposalType=String(value.type||"").trim().toUpperCase();
+  const outputFormat=String(value.format||"pdf").trim().toLowerCase();
+  const eventId=String(value.id||actor.mutationId||`proposal-event-${crypto.randomUUID()}`);
+  if(!opportunityIdValue) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
+  if(!["IE","IEP","IEV","MN"].includes(proposalType)) throw Object.assign(new Error("invalid_proposal_type"),{statusCode:400});
+  return transaction(async(client)=>{
+    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    const opportunityRows=await client.query(`select field,data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities' order by field`);
+    let found=false;
+    for(const row of opportunityRows.rows){
+      if(!Array.isArray(row.data)) continue;
+      if(row.data.some((item,index)=>stableId(item,index)===opportunityIdValue||String(item?.id||"")===opportunityIdValue)){found=true;break;}
+    }
+    if(!found) throw Object.assign(new Error("opportunity_not_found"),{statusCode:404});
+    const userId=String(actor.actorId||"");
+    const userName=String(actor.actorName||actor.actorUsername||"");
+    await client.query(`insert into ${DB_SCHEMA}.crm_proposal_generation_events(id,opportunity_id,proposal_type,output_format,user_id,user_name,created_at)
+      values($1,$2,$3,$4,$5,$6,now()) on conflict(id) do nothing`,[eventId,opportunityIdValue,proposalType,outputFormat,userId,userName]);
+    const currentMeta=await meta(client);
+    return {ok:true,committed:true,event:{id:eventId,opportunityId:opportunityIdValue,type:proposalType,format:outputFormat,userId,userName,generatedAt:new Date().toISOString()},...currentMeta};
+  });
+}
+
+async function proposalGenerationStats(actor={}) {
+  const role=String(actor.actorRole||"");
+  const actorId=String(actor.actorId||"");
+  const teamView=["administrador","gerente_comercial"].includes(role);
+  const params=[];
+  let where="";
+  if(!teamView){params.push(actorId);where=`where user_id=$1`;}
+  const result=await db().query(`select id,opportunity_id,proposal_type,output_format,user_id,user_name,created_at from ${DB_SCHEMA}.crm_proposal_generation_events ${where} order by created_at desc`,params);
+  const counts={IE:0,IEP:0,IEV:0,MN:0};
+  const byUser=new Map();
+  for(const row of result.rows){
+    const type=String(row.proposal_type||"").toUpperCase();
+    if(!(type in counts)) continue;
+    counts[type]+=1;
+    const key=String(row.user_id||"");
+    const current=byUser.get(key)||{userId:key,userName:String(row.user_name||""),IE:0,IEP:0,IEV:0,MN:0,total:0};
+    current[type]+=1; current.total+=1; if(!current.userName)current.userName=String(row.user_name||""); byUser.set(key,current);
+  }
+  return {ok:true,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),byUser:[...byUser.values()].sort((a,b)=>b.total-a.total),events:result.rows.map(row=>({id:row.id,opportunityId:row.opportunity_id,type:row.proposal_type,format:row.output_format,userId:row.user_id,userName:row.user_name,generatedAt:row.created_at}))};
+}
+
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
 
 
@@ -603,4 +655,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats};
