@@ -1104,9 +1104,11 @@ let bankBulkImportData = null;
 
 boot().catch((error) => {
  console.error("Falha ao iniciar o sistema:", error);
- els.loginError.textContent = "Erro ao carregar o sistema. Atualize a página e tente novamente.";
- els.loginSubmit.disabled = false;
- els.loginSubmit.textContent = "Entrar";
+ // Não bloqueie a autenticação por uma falha em módulo/cache secundário.
+ // O login consulta diretamente /api/auth/login e o estado autoritativo é recarregado após autenticar.
+ if (els?.loginError) els.loginError.textContent = "Alguns dados locais não puderam ser preparados. Você ainda pode entrar; os dados serão carregados do servidor.";
+ if (els?.loginSubmit) { els.loginSubmit.disabled = false; els.loginSubmit.textContent = "Entrar"; }
+ try { showLogin(); } catch (_) {}
 });
 
 // React/Node realtime bridge: o backend emite a revisao confirmada no Postgres
@@ -1870,9 +1872,18 @@ function bindEvents() {
 }
 
 function loadState() {
- const saved = localStorage.getItem(STORAGE_KEY) || LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
+ let saved = null;
+ try { saved = localStorage.getItem(STORAGE_KEY) || LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean); }
+ catch (error) { console.warn("Cache local indisponível durante a inicialização; continuando sem cache.", error); }
  if (saved) {
-  const parsed = JSON.parse(saved);
+  let parsed;
+  try { parsed = JSON.parse(saved); }
+  catch (error) {
+   console.warn("Cache local inválido; descartando snapshot corrompido.", error);
+   try { localStorage.removeItem(STORAGE_KEY); LEGACY_STORAGE_KEYS.forEach((key)=>localStorage.removeItem(key)); } catch (_) {}
+   saved = null;
+  }
+  if (saved) {
   const embeddedSync = parsed?.[EMBEDDED_SYNC_STATE_KEY];
   (embeddedSync?.pendingScopes || []).forEach((scope) => {
    if (scope === "all" || SAVE_SCOPE_FIELDS[scope]) pendingSyncScopes.add(scope);
@@ -1902,6 +1913,7 @@ function loadState() {
    activeSyncBatch = null;
   }
   return normalized;
+  }
  }
 
  return normalizeState({
@@ -12255,6 +12267,21 @@ async function renderContaAzulFinancialControl(){if(!els.financeControlContaAzul
 let selectedFinanceProjectCostId = "";
 let selectedProjectCostFullDetailId = "";
 let projectCostsUiBound = false;
+const PROJECT_COST_DETAIL_STORAGE_KEY = "lumeris-project-cost-detail-id";
+function openProjectCostFullDetail(projectId){
+ const id=String(projectId||"");
+ if(!state.projects.some((project)=>String(project.id)===id)) return toast("Projeto não encontrado.");
+ selectedProjectCostFullDetailId=id;
+ try { sessionStorage.setItem(PROJECT_COST_DETAIL_STORAGE_KEY,id); } catch (_) {}
+ setView("detalhecustoprojeto");
+ requestAnimationFrame(()=>renderProjectCostFullDetail(id));
+}
+function closeProjectCostFullDetail(){
+ selectedProjectCostFullDetailId="";
+ try { sessionStorage.removeItem(PROJECT_COST_DETAIL_STORAGE_KEY); } catch (_) {}
+ setView("custosprojetos");
+ requestAnimationFrame(()=>renderProjectCostsFinance());
+}
 
 function projectExpenseInvoices(projectId) {
  return state.invoices.filter((invoice)=>invoice.kind==="despesa" && invoice.projectId===projectId && invoice.status!=="cancelada").sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""));
@@ -12323,8 +12350,8 @@ function renderProjectCostsFinance(){
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Orçamento total",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do orçamento`:"Sem orçamento consolidado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
- if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedProjectCostFullDetailId=String(button.dataset.costProject||"");setView("detalhecustoprojeto");requestAnimationFrame(()=>renderProjectCostFullDetail());}));}
- const preferred=selectedFinanceProjectCostId&&rows.some((row)=>row.project.id===selectedFinanceProjectCostId)?selectedFinanceProjectCostId:(filterProject!=="todos"&&rows.some((row)=>row.project.id===filterProject)?filterProject:rows[0]?.project.id||"");renderProjectCostFinanceDetail(preferred);
+ if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>openProjectCostFullDetail(button.dataset.costProject)));}
+ const preferred=selectedFinanceProjectCostId&&rows.some((row)=>row.project.id===selectedFinanceProjectCostId)?selectedFinanceProjectCostId:(filterProject!=="todos"&&rows.some((row)=>row.project.id===filterProject)?filterProject:"");renderProjectCostFinanceDetail(preferred);
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
 }
 
@@ -12353,12 +12380,14 @@ function projectCostUnifiedRows(row) {
  }));
  return [...financialRows,...invoiceOnly].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
 }
-function renderProjectCostFullDetail(){
- const project=state.projects.find((item)=>String(item.id)===String(selectedProjectCostFullDetailId));
+function renderProjectCostFullDetail(explicitProjectId=""){
+ let requestedId=String(explicitProjectId||selectedProjectCostFullDetailId||"");
+ if(!requestedId){ try { requestedId=String(sessionStorage.getItem(PROJECT_COST_DETAIL_STORAGE_KEY)||""); } catch (_) {} }
+ const project=state.projects.find((item)=>String(item.id)===requestedId);
  const title=document.querySelector("#projectCostFullTitle"),subtitle=document.querySelector("#projectCostFullSubtitle"),kpis=document.querySelector("#projectCostFullKpis"),list=document.querySelector("#projectCostFullList"),invoiceList=document.querySelector("#projectCostFullInvoices"),categoryList=document.querySelector("#projectCostFullCategories");
  if(!title||!kpis||!list||!invoiceList||!categoryList)return;
  const projectCostBackButton=document.querySelector("#projectCostFullBack");
- if(projectCostBackButton) projectCostBackButton.onclick=()=>{selectedProjectCostFullDetailId="";setView("custosprojetos");requestAnimationFrame(()=>renderProjectCostsFinance());};
+ if(projectCostBackButton) projectCostBackButton.onclick=closeProjectCostFullDetail;
  if(!project){title.textContent="Custos do projeto";subtitle.textContent="Selecione um projeto na tela anterior.";kpis.innerHTML="";list.innerHTML=invoiceList.innerHTML=categoryList.innerHTML=emptyMessage("Nenhum projeto selecionado.");return;}
  selectedProjectCostFullDetailId=project.id;
  const row=projectCostSnapshot(project),allRows=projectCostUnifiedRows(row);
@@ -16667,12 +16696,12 @@ async function handleStageSelect(opportunityId, newStage) {
   }
   console.error("Etapa da oportunidade não confirmada", error);
   renderAll();
-  toast("Alteração preservada neste computador, mas ainda não confirmada na nuvem.");
+  toast("A alteração NÃO foi salva no servidor. A etapa anterior foi restaurada.");
  }
 }
 
 async function changeOpportunityStage(opportunity, newStage) {
- const previous={...opportunity,stageHistory:Array.isArray(opportunity.stageHistory)?[...opportunity.stageHistory]:[]};
+ const previous=cloneStateValue(opportunity);
  if (newStage === "ganho") {
   const validationMessage = opportunityWonRankingValidationMessage(opportunity);
   if (validationMessage) {
@@ -16683,42 +16712,50 @@ async function changeOpportunityStage(opportunity, newStage) {
   }
  }
  const mutationId=`crm-stage-${crypto.randomUUID()}`;
- // Atualização visual otimista completa, mantendo stage e stageId sempre coerentes.
  const now=new Date().toISOString();
- opportunity.stage=newStage;
- opportunity.stageId=newStage;
- opportunity.readyForSale=newStage==="ganho";
- opportunity.updatedAt=now;
- opportunity.stageChangedAt=now;
- opportunity.lastMovedAt=now;
+ opportunity.stage=newStage; opportunity.stageId=newStage; opportunity.readyForSale=newStage==="ganho";
+ opportunity.updatedAt=now; opportunity.stageChangedAt=now; opportunity.lastMovedAt=now;
  opportunity.stageHistory=Array.isArray(opportunity.stageHistory)?opportunity.stageHistory:[];
  if(String(previous.stage||previous.stageId||"")!==newStage) opportunity.stageHistory.push({stage:newStage,at:now});
  if(newStage==="ganho") { opportunity.wonAt=opportunity.wonAt||now; opportunity.closedDate=opportunity.closedDate||todayIso; opportunity.lostAt=""; }
- else if(newStage==="perdido") { opportunity.lostAt=opportunity.lostAt||now; opportunity.readyForSale=false; }
+ else if(newStage==="perdido") { opportunity.lostAt=opportunity.lostAt||now; opportunity.readyForSale=false; opportunity.wonAt=""; opportunity.closedDate=""; }
  else { opportunity.wonAt=""; opportunity.closedDate=""; opportunity.lostAt=""; }
  renderAll();
  try {
   const response=await fetchWithTimeout(`/api/crm/opportunities/${encodeURIComponent(opportunity.id)}/stage`,{
-   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stage:newStage,mutationId,clientId:syncClientId})
+   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stage:newStage,mutationId,clientId:syncClientId()})
   },20000);
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!result?.ok||!result?.opportunity) throw new Error(result?.error||"crm_stage_not_committed");
-  const index=state.opportunities.findIndex((item)=>item.id===opportunity.id);
-  if(index>=0) state.opportunities[index]={...state.opportunities[index],...result.opportunity};
+  const index=state.opportunities.findIndex((item)=>String(item.id)===String(opportunity.id));
+  if(index>=0) state.opportunities[index]=cloneStateValue(result.opportunity);
   localStateRevision=Number(result.revision||localStateRevision||0);
   remoteRevision=Math.max(Number(remoteRevision||0),Number(result.revision||0));
-  if(newStage==="ganho") {
-   const confirmed=state.opportunities[index]||result.opportunity;
-   if(salesWonOpportunitiesCache) salesWonOpportunitiesCache=[confirmed,...salesWonOpportunitiesCache.filter((item)=>item.id!==confirmed.id)];
-   else salesWonOpportunitiesCache=[confirmed];
-   salesWonOpportunitiesFetchedAt=Date.now();
-  } else if(salesWonOpportunitiesCache) {
-   salesWonOpportunitiesCache=salesWonOpportunitiesCache.filter((item)=>item.id!==opportunity.id);
+  // Recarregue a cópia autoritativa imediatamente. Isso confirma que o valor
+  // realmente ficou no PostgreSQL antes de informar sucesso ao usuário.
+  const verification=await fetchRemoteState(undefined,undefined);
+  if(verification?.data){
+   const verified=normalizeState(verification.data);
+   const verifiedOpportunity=(verified.opportunities||[]).find((item)=>String(item.id)===String(opportunity.id));
+   if(!verifiedOpportunity || String(verifiedOpportunity.stage||verifiedOpportunity.stageId||"")!==newStage) throw new Error("crm_stage_verification_failed");
+   applyRemoteSyncMetadata(verification);
+   remoteProtocolVersion=Number(verification.protocolVersion||remoteProtocolVersion||SYNC_PROTOCOL_VERSION);
+   remoteSyncBaseState=verified;
+   Object.assign(state,cloneStateValue(verified));
+   saveLocalState();
+   storeSyncBase(verified);
   }
+  if(newStage==="ganho") {
+   const confirmed=state.opportunities.find((item)=>String(item.id)===String(opportunity.id))||result.opportunity;
+   salesWonOpportunitiesCache=[confirmed,...(salesWonOpportunitiesCache||[]).filter((item)=>String(item.id)!==String(confirmed.id))];
+   salesWonOpportunitiesFetchedAt=Date.now();
+   await refreshSalesWonOpportunities({force:true});
+  } else if(salesWonOpportunitiesCache) salesWonOpportunitiesCache=salesWonOpportunitiesCache.filter((item)=>String(item.id)!==String(opportunity.id));
   renderAll();
   return result.opportunity;
  } catch(error) {
-  Object.assign(opportunity,previous);
+  const index=state.opportunities.findIndex((item)=>String(item.id)===String(opportunity.id));
+  if(index>=0) state.opportunities[index]=previous; else Object.assign(opportunity,previous);
   renderAll();
   throw error;
  }

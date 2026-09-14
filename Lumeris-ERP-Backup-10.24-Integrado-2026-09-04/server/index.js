@@ -95,7 +95,11 @@ for(const name of ["health","inter","receita","santander"]){try{mount(`/api/bank
 
 app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});
 
-const dist=path.resolve(process.cwd(),"dist"); app.use(express.static(dist,{index:false,maxAge:"1h"})); app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")||req.path==="/health")return next(); const index=path.join(dist,"index.html"); if(fs.existsSync(index))return res.sendFile(index); next();});
+const dist=path.resolve(process.cwd(),"dist");
+app.use(express.static(dist,{index:false,maxAge:0,setHeaders:(res,filePath)=>{
+ if(/\.(?:html|js|css)$/i.test(filePath)) res.setHeader("Cache-Control","no-store, no-cache, must-revalidate");
+}}));
+app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")||req.path==="/health")return next(); const index=path.join(dist,"index.html"); if(fs.existsSync(index)){res.setHeader("Cache-Control","no-store, no-cache, must-revalidate");return res.sendFile(index);} next();});
 app.use((err,req,res,_next)=>{const requestId=cryptoRandomId(); console.error(`[${requestId}] ${req.method} ${req.originalUrl}`, {message:err?.message,code:err?.code,detail:err?.detail,constraint:err?.constraint,stack:err?.stack}); res.status(500).json({ok:false,error:"server_error",requestId,message:process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err)});});
 function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{return String(Date.now());}}
 
