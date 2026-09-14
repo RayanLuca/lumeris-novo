@@ -1101,10 +1101,6 @@ let quickPersonTarget = "transaction";
 let quickProjectTarget = "transaction";
 let stockAutoImportRunning = false;
 let bankBulkImportData = null;
-let navigationRenderFrame = 0;
-let navigationRenderSequence = 0;
-let lastMaintenanceNavigationCheckAt = 0;
-const NAVIGATION_MAINTENANCE_THROTTLE_MS = 15000;
 
 boot().catch((error) => {
  console.error("Falha ao iniciar o sistema:", error);
@@ -3289,9 +3285,6 @@ function refreshRemoteStateOnViewChange(previousView, nextView) {
   return;
  }
  if (maintenancePollInFlight) return;
- const now = Date.now();
- if (now - lastMaintenanceNavigationCheckAt < NAVIGATION_MAINTENANCE_THROTTLE_MS) return;
- lastMaintenanceNavigationCheckAt = now;
  pollRemoteMaintenanceStatus();
 }
 
@@ -5291,19 +5284,8 @@ function setView(view) {
  const isFinancialEntryView = activeView === "receber" || activeView === "pagar";
  document.querySelector("#newSaleBtn").classList.toggle("hidden", !isFinancialEntryView || !canAccessView("receber"));
  document.querySelector("#newTransactionBtn").classList.toggle("hidden", !isFinancialEntryView || (!canAccessView("receber") && !canAccessView("pagar")));
- scheduleViewRender(view);
+ renderCurrentView(view);
  refreshRemoteStateOnViewChange(previousView, view);
-}
-
-function scheduleViewRender(view) {
- const sequence = ++navigationRenderSequence;
- window.cancelAnimationFrame(navigationRenderFrame);
- document.body.classList.add("view-switching");
- navigationRenderFrame = window.requestAnimationFrame(() => {
-  if (sequence !== navigationRenderSequence) return;
-  renderCurrentView(view);
-  window.requestAnimationFrame(() => document.body.classList.remove("view-switching"));
- });
 }
 
 function safeRender(label, renderFn) {
@@ -8599,48 +8581,6 @@ function ensureSaleExpectedPayables(sale, opportunity, project) {
  });
 }
 
-function ensureOperationalWorkflowFromSale(sale, opportunity, project) {
- if (!sale || !project) return { protocol: null, installation: null };
- const now = new Date().toISOString();
- let protocol = state.protocols.find((item) => item.saleId === sale.id || (item.projectId === project.id && item.activityTypeId === "homologacao"));
- if (!protocol) {
-  protocol = {
-   id: crypto.randomUUID(), internalNumber: `AUTO-${String(Date.now()).slice(-8)}`, protocolNumber: "",
-   activityTypeId: "homologacao", utilityCompanyId: "", customerId: sale.personId,
-   city: opportunity?.location?.city || opportunity?.city || "", consumerUnit: "", projectId: project.id,
-   status: "novo", responsibleUserId: "", openedAt: sale.saleDate || todayIso,
-   utilityDeadline: "", expectedDate: "", lastMovementAt: now, priority: "media",
-   notes: "Acompanhamento criado automaticamente a partir da venda confirmada. Complete concessionária, unidade consumidora e prazos.",
-   checklist: [], processId: sale.processId, opportunityId: opportunity?.id || "",
-   contractId: sale.contractId || "", saleId: sale.id, installationId: "", createdAt: now, updatedAt: now,
-  };
-  state.protocols.push(protocol);
-  state.protocolHistory.push({id:crypto.randomUUID(),protocolId:protocol.id,action:"criação automática após venda",fromStatus:"",toStatus:"novo",user:currentCrmUser(),createdAt:now,notes:"Fluxo comercial convertido em operação."});
- }
- let installation = state.installations.find((item) => item.saleId === sale.id || item.projectId === project.id);
- if (!installation) {
-  installation = {
-   id: crypto.randomUUID(), projectId: project.id, customerId: sale.personId,
-   serviceType: "instalacao_projeto", status: "pendente", closedDate: sale.saleDate || todayIso,
-   postSaleDueDate: addBusinessDaysIso(sale.saleDate || todayIso, 2), postSaleContactedAt: "",
-   deadlineDate: addBusinessDaysIso(sale.saleDate || todayIso, 15), scheduledDate: "", completedDate: "",
-   panels: Number(opportunity?.proposal?.moduleQuantity || 0), outsourcingCost: 0, team: "", labor: [],
-   technicalReport: {warrantyStartDate:"",technician:"",whatsapp:"",email:"",summary:"",photos:[],generatedAt:""},
-   materials: "Planejamento de materiais pendente; selecione os itens antes de realizar a baixa do estoque.",
-   stockMaterials: [], notes: "Serviço criado automaticamente após confirmação da venda.", conclusion: "",
-   opportunityId: opportunity?.id || "", contractId: sale.contractId || "", processId: sale.processId,
-   saleId: sale.id, protocolId: protocol.id, createdAt: now, updatedAt: now,
-  };
-  state.installations.push(installation);
- }
- protocol.installationId = installation.id;
- project.installationId = installation.id;
- project.protocolId = protocol.id;
- project.workflowStatus = "aguardando_homologacao_e_planejamento";
- project.updatedAt = now;
- return { protocol, installation };
-}
-
 function relinkSaleReceivablesToProject(sale, project, opportunity) {
  state.transactions.filter((item)=>item.saleId===sale.id && item.type==="receber").forEach((item)=>{
   item.processId = sale.processId;
@@ -8705,9 +8645,6 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
    transactions:state.transactions,
    projects:state.projects,
    costCenters:state.costCenters,
-   protocols:state.protocols,
-   protocolHistory:state.protocolHistory,
-   installations:state.installations,
    opportunity:opportunity||null,
   }),
  },SYNC_TIMEOUT_MS);
@@ -8814,7 +8751,6 @@ async function saveSale() {
  upsertCostCenter(project);
  relinkSaleReceivablesToProject(sale, project, opportunity);
  ensureSaleExpectedPayables(sale, opportunity, project);
- ensureOperationalWorkflowFromSale(sale, opportunity, project);
  if (opportunity) {
   opportunity.stage = "ganho";
   opportunity.stageId = "ganho";
@@ -8835,7 +8771,7 @@ async function saveSale() {
   renderAll();
   setView("vendas");
   setSyncStatus(`Fluxo da venda confirmado · revisão ${confirmed.revision}`,"ok");
-  toast("Fluxo confirmado: CRM, Ranking, Financeiro, Projeto, Protocolo e Instalação foram gravados juntos no servidor.");
+  toast("Venda confirmada: Ranking, A Receber, A Pagar previsto, Controle Financeiro e Projeto foram gravados juntos no servidor.");
  } catch (error) {
   console.error("Fluxo completo da venda não confirmado no servidor",error);
   setSyncStatus("Fluxo da venda não confirmado no servidor","error");
