@@ -12323,7 +12323,7 @@ function renderProjectCostsFinance(){
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Orçamento total",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do orçamento`:"Sem orçamento consolidado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
- if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedProjectCostFullDetailId=button.dataset.costProject;setView("detalhecustoprojeto");}));}
+ if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedProjectCostFullDetailId=String(button.dataset.costProject||"");setView("detalhecustoprojeto");requestAnimationFrame(()=>renderProjectCostFullDetail());}));}
  const preferred=selectedFinanceProjectCostId&&rows.some((row)=>row.project.id===selectedFinanceProjectCostId)?selectedFinanceProjectCostId:(filterProject!=="todos"&&rows.some((row)=>row.project.id===filterProject)?filterProject:rows[0]?.project.id||"");renderProjectCostFinanceDetail(preferred);
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
 }
@@ -12354,11 +12354,12 @@ function projectCostUnifiedRows(row) {
  return [...financialRows,...invoiceOnly].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
 }
 function renderProjectCostFullDetail(){
- const project=state.projects.find((item)=>item.id===selectedProjectCostFullDetailId) || state.projects.find((item)=>!isOperationalTestProject(item));
+ const project=state.projects.find((item)=>String(item.id)===String(selectedProjectCostFullDetailId));
  const title=document.querySelector("#projectCostFullTitle"),subtitle=document.querySelector("#projectCostFullSubtitle"),kpis=document.querySelector("#projectCostFullKpis"),list=document.querySelector("#projectCostFullList"),invoiceList=document.querySelector("#projectCostFullInvoices"),categoryList=document.querySelector("#projectCostFullCategories");
  if(!title||!kpis||!list||!invoiceList||!categoryList)return;
- document.querySelector("#projectCostFullBack")?.addEventListener("click",()=>setView("custosprojetos"),{once:true});
- if(!project){title.textContent="Custos do projeto";subtitle.textContent="Nenhum projeto disponível.";kpis.innerHTML="";list.innerHTML=invoiceList.innerHTML=categoryList.innerHTML=emptyMessage("Nenhum projeto disponível.");return;}
+ const projectCostBackButton=document.querySelector("#projectCostFullBack");
+ if(projectCostBackButton) projectCostBackButton.onclick=()=>{selectedProjectCostFullDetailId="";setView("custosprojetos");requestAnimationFrame(()=>renderProjectCostsFinance());};
+ if(!project){title.textContent="Custos do projeto";subtitle.textContent="Selecione um projeto na tela anterior.";kpis.innerHTML="";list.innerHTML=invoiceList.innerHTML=categoryList.innerHTML=emptyMessage("Nenhum projeto selecionado.");return;}
  selectedProjectCostFullDetailId=project.id;
  const row=projectCostSnapshot(project),allRows=projectCostUnifiedRows(row);
  const receivableList=document.querySelector("#projectCostFullReceivables"),payableList=document.querySelector("#projectCostFullPayables"),receivableTotal=document.querySelector("#projectCostFullReceivableTotal"),payableTotal=document.querySelector("#projectCostFullPayableTotal");
@@ -16671,8 +16672,7 @@ async function handleStageSelect(opportunityId, newStage) {
 }
 
 async function changeOpportunityStage(opportunity, newStage) {
- const now = new Date().toISOString();
- const wasWon = isOpportunityWon(opportunity);
+ const previous={...opportunity,stageHistory:Array.isArray(opportunity.stageHistory)?[...opportunity.stageHistory]:[]};
  if (newStage === "ganho") {
   const validationMessage = opportunityWonRankingValidationMessage(opportunity);
   if (validationMessage) {
@@ -16682,17 +16682,46 @@ async function changeOpportunityStage(opportunity, newStage) {
    throw validationError;
   }
  }
- const stageChanged = opportunity.stage !== newStage;
- opportunity.stage = newStage;
- opportunity.stageChangedAt = now;
- if (stageChanged) opportunity.stageHistory.push({ stage: newStage, at: now });
- opportunity.updatedAt = now;
- if (newStage === "ganho" && !opportunity.wonAt) opportunity.wonAt = now;
- if (newStage === "perdido" && !opportunity.lostAt) opportunity.lostAt = now;
- // Mover a oportunidade para ganho não lança mais venda no ranking.
- syncOpportunitySalesRank(opportunity,{createIfMissing:false,now});
- await persistAndConfirm(["crm", "vendas"]);
+ const mutationId=`crm-stage-${crypto.randomUUID()}`;
+ // Atualização visual otimista completa, mantendo stage e stageId sempre coerentes.
+ const now=new Date().toISOString();
+ opportunity.stage=newStage;
+ opportunity.stageId=newStage;
+ opportunity.readyForSale=newStage==="ganho";
+ opportunity.updatedAt=now;
+ opportunity.stageChangedAt=now;
+ opportunity.lastMovedAt=now;
+ opportunity.stageHistory=Array.isArray(opportunity.stageHistory)?opportunity.stageHistory:[];
+ if(String(previous.stage||previous.stageId||"")!==newStage) opportunity.stageHistory.push({stage:newStage,at:now});
+ if(newStage==="ganho") { opportunity.wonAt=opportunity.wonAt||now; opportunity.closedDate=opportunity.closedDate||todayIso; opportunity.lostAt=""; }
+ else if(newStage==="perdido") { opportunity.lostAt=opportunity.lostAt||now; opportunity.readyForSale=false; }
+ else { opportunity.wonAt=""; opportunity.closedDate=""; opportunity.lostAt=""; }
  renderAll();
+ try {
+  const response=await fetchWithTimeout(`/api/crm/opportunities/${encodeURIComponent(opportunity.id)}/stage`,{
+   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stage:newStage,mutationId,clientId:syncClientId})
+  },20000);
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result?.ok||!result?.opportunity) throw new Error(result?.error||"crm_stage_not_committed");
+  const index=state.opportunities.findIndex((item)=>item.id===opportunity.id);
+  if(index>=0) state.opportunities[index]={...state.opportunities[index],...result.opportunity};
+  localStateRevision=Number(result.revision||localStateRevision||0);
+  remoteRevision=Math.max(Number(remoteRevision||0),Number(result.revision||0));
+  if(newStage==="ganho") {
+   const confirmed=state.opportunities[index]||result.opportunity;
+   if(salesWonOpportunitiesCache) salesWonOpportunitiesCache=[confirmed,...salesWonOpportunitiesCache.filter((item)=>item.id!==confirmed.id)];
+   else salesWonOpportunitiesCache=[confirmed];
+   salesWonOpportunitiesFetchedAt=Date.now();
+  } else if(salesWonOpportunitiesCache) {
+   salesWonOpportunitiesCache=salesWonOpportunitiesCache.filter((item)=>item.id!==opportunity.id);
+  }
+  renderAll();
+  return result.opportunity;
+ } catch(error) {
+  Object.assign(opportunity,previous);
+  renderAll();
+  throw error;
+ }
 }
 
 function openOpportunityLostDialog(opportunity) {

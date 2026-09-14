@@ -535,6 +535,68 @@ async function setProposalPricingConfig(value, actor={}) {
 
 async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
 
+
+async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
+  const id=String(opportunityId||"").trim();
+  const stage=String(newStage||"").trim();
+  if(!id) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
+  if(!["prospeccao","triagem","qualificacao","proposta","negociacao","ganho","perdido"].includes(stage)) {
+    throw Object.assign(new Error("invalid_opportunity_stage"),{statusCode:400});
+  }
+  const actorId=String(actor.actorId||"");
+  const actorRole=String(actor.actorRole||"");
+  const mutationId=String(actor.mutationId||`crm-stage-${crypto.randomUUID()}`);
+  return transaction(async(client)=>{
+    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    let holder;
+    if(["administrador","gerente_comercial"].includes(actorRole)) {
+      const physical=await findAdminOpportunityPhysical(id,"",client);
+      holder=physical ? await readPhysicalField(physical,client) : await readLogicalField("opportunities",actorId,client);
+    } else {
+      holder=await readLogicalField("opportunities",actorId,client);
+    }
+    const list=Array.isArray(holder.value)?clone(holder.value):[];
+    const index=list.findIndex((item,i)=>stableId(item,i)===id || String(item?.id||"")===id);
+    if(index<0) throw Object.assign(new Error("opportunity_not_found"),{statusCode:404});
+    const previous=clone(list[index]);
+    const now=new Date().toISOString();
+    const next={...previous};
+    next.stage=stage;
+    next.stageId=stage;
+    next.readyForSale=stage==="ganho";
+    next.updatedAt=now;
+    next.stageChangedAt=now;
+    next.lastMovedAt=now;
+    next.stageHistory=Array.isArray(previous.stageHistory)?[...previous.stageHistory]:[];
+    if(String(previous.stage||previous.stageId||"")!==stage) next.stageHistory.push({stage,at:now});
+    if(stage==="ganho") {
+      next.wonAt=previous.wonAt||now;
+      next.closedDate=previous.closedDate||now.slice(0,10);
+      next.lostAt="";
+    } else if(stage==="perdido") {
+      next.lostAt=previous.lostAt||now;
+      next.readyForSale=false;
+    } else {
+      next.wonAt="";
+      next.closedDate="";
+      next.lostAt="";
+    }
+    list[index]=next;
+    const currentMeta=await meta(client);
+    const revision=currentMeta.revision+1;
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[holder.physical,JSON.stringify(list),revision]);
+    await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,holder.physical]);
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
+      mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["crm"]),JSON.stringify(["opportunities"])
+    ]);
+    const finalMeta=await meta(client);
+    const event={type:"state:changed",mutationId,scopes:["crm"],changedFields:["opportunities"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"crm",operationCount:1,...finalMeta};
+    await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
+    return {ok:true,committed:true,mutationId,opportunity:clone(next),...finalMeta};
+  });
+}
+
 async function getWonOpportunitiesForSales(client=db()) {
   const rows = await adminAggregatePrivateField("opportunities", client) || [];
   return rows
@@ -542,4 +604,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic};
