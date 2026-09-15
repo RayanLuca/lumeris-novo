@@ -11853,49 +11853,22 @@ function renderInstallations() {
 }
 
 function syncInstallationLaborProjectCost(installation) {
- if(!installation?.projectId) return null;
- const ownLabor=roundCurrency(sum((installation.labor||[]).map((entry)=>Number(entry.cost||0))));
- const outsourced=roundCurrency(Number(installation.outsourcingCost||0));
- const total=roundCurrency(ownLabor+outsourced);
- const sourceKey=`installation-labor:${installation.id}`;
- let transaction=state.transactions.find((item)=>item.sourceKey===sourceKey);
- if(total<=0){
-  if(transaction) state.transactions=state.transactions.filter((item)=>item.id!==transaction.id);
-  return null;
- }
- const project=state.projects.find((item)=>item.id===installation.projectId);
- const now=new Date().toISOString();
- if(!transaction){
-  transaction={id:crypto.randomUUID(),createdAt:now};
-  state.transactions.push(transaction);
- }
- Object.assign(transaction,{
-  type:"pagar",
-  personId:"",
-  description:`Mão de obra da instalação · ${project?.name||projectName(installation.projectId)}`,
-  category:"Mão de obra",
-  dreGroup:"custos",
-  dueDate:installation.completedDate||installation.scheduledDate||todayIso,
-  amount:total,
-  status:"pago",
-  // Sem paidDate: é custo gerencial do projeto e não duplica saída de caixa.
-  paidDate:"",
-  notes:`Custo da equipe: ${money(ownLabor)}${outsourced>0?` · Terceirização: ${money(outsourced)}`:""}. Gerado automaticamente pela tela de Instalações.`,
-  directProjectCost:true,
-  projectId:installation.projectId,
-  allocations:[{projectId:installation.projectId,amount:total,category:"Mão de obra"}],
-  processId:installation.processId||project?.processId||"",
-  opportunityId:installation.opportunityId||project?.opportunityId||"",
-  contractId:installation.contractId||project?.contractId||"",
-  saleId:installation.saleId||project?.saleId||"",
-  installationId:installation.id,
-  source:"installation_labor",
-  sourceKey,
-  laborInternalCost:ownLabor,
-  laborOutsourcingCost:outsourced,
-  updatedAt:now,
- });
- return transaction;
+ // v2.15.8: mão de obra de instalação é um custo operacional do próprio registro
+ // de instalação. Ela NÃO depende mais de criar uma transação financeira para
+ // aparecer no projeto. Assim usuários de Instalações/Projetos conseguem gravar
+ // o custo no PostgreSQL mesmo sem permissão do módulo Financeiro.
+ if (!installation?.projectId) return null;
+ const ownLabor = roundCurrency(sum((installation.labor || []).map((entry) => Number(entry.cost || 0))));
+ const outsourced = roundCurrency(Number(installation.outsourcingCost || 0));
+ const total = roundCurrency(ownLabor + outsourced);
+ installation.laborInternalCost = ownLabor;
+ installation.laborOutsourcingCost = outsourced;
+ installation.laborProjectCost = total;
+ // Remove apenas a cópia local legada para não contar duas vezes. Registros antigos
+ // que ainda existam no banco são ignorados pelo índice de custos abaixo.
+ const sourceKey = `installation-labor:${installation.id}`;
+ state.transactions = state.transactions.filter((item) => item.sourceKey !== sourceKey && !(item.source === "installation_labor" && item.installationId === installation.id));
+ return total > 0 ? { projectId: installation.projectId, amount: total, category: "Mão de obra" } : null;
 }
 
 async function saveInstallation(event) {
@@ -11967,7 +11940,7 @@ async function saveInstallation(event) {
   // A instalação altera somente estes domínios. Não use scope "all": usuários
   // setoriais podem não ter permissão para CRM/config e o servidor rejeitaria
   // todo o commit depois de alguns segundos, fazendo o custo desaparecer.
-  await persistAndConfirm(["projetos", "financeiro", "estoque"]);
+  await persistAndConfirm(["projetos", "estoque"]);
   resetInstallationForm();
   setInstallationFormVisible(false);
   toast(nextStockMaterials.length ? "Instalação salva: materiais e mão de obra atualizados no custo do projeto." : "Serviço salvo e mão de obra atualizada no custo do projeto.");
@@ -12843,10 +12816,37 @@ function rebuildProjectAllocationIndex() {
   if (!index.has(projectId)) index.set(projectId, []);
   index.get(projectId).push(entry);
  };
- businessTransactions().forEach((transaction) => {
-  normalizeAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
-   transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id,
-  }));
+ businessTransactions()
+  .filter((transaction) => transaction.source !== "installation_labor" && !String(transaction.sourceKey || "").startsWith("installation-labor:"))
+  .forEach((transaction) => {
+   normalizeAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
+    transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id,
+   }));
+  });
+ // v2.15.8: mão de obra/terceirização vem diretamente da instalação persistida
+ // no escopo Projetos. Isso elimina o custo "somente local" e não exige acesso
+ // ao Financeiro para registrar a equipe da instalação.
+ state.installations.forEach((installation) => {
+  if (!installation?.projectId) return;
+  const ownLabor = roundCurrency(sum((installation.labor || []).map((entry) => Number(entry.cost || 0))));
+  const outsourced = roundCurrency(Number(installation.outsourcingCost || 0));
+  const total = roundCurrency(ownLabor + outsourced);
+  if (total <= 0) return;
+  push(installation.projectId, {
+   transaction: {
+    type: "pagar",
+    status: "pago",
+    category: "Mão de obra",
+    description: `Mão de obra da instalação · ${projectName(installation.projectId)}`,
+    dueDate: installation.completedDate || installation.scheduledDate || todayIso,
+    paidDate: "",
+    source: "installation_labor_derived",
+    installationId: installation.id,
+   },
+   amount: total,
+   kind: "installation_labor",
+   refId: installation.id,
+  });
  });
  state.bankMovements
   .filter((movement) => !isSimulatedBankMovement(movement) && !movement.transactionId)
