@@ -11964,7 +11964,7 @@ async function saveInstallation(event) {
   // Invalida o índice antes do render para o custo aparecer imediatamente.
   invalidateProjectAllocationIndex();
   renderAll();
-  await persistAndConfirm(["projetos","estoque","financeiro"]);
+  await persistAndConfirm("all");
   resetInstallationForm();
   setInstallationFormVisible(false);
   toast(nextStockMaterials.length ? "Instalação salva: materiais e mão de obra atualizados no custo do projeto." : "Serviço salvo e mão de obra atualizada no custo do projeto.");
@@ -14128,6 +14128,10 @@ async function saveBankClassification() {
  if (!guardViewAccess("banco")) return;
  const movement = state.bankMovements.find((item) => item.id === els.bankMovementId.value);
  if (!movement) return;
+ // Snapshot completo: se o PostgreSQL não confirmar, não deixamos a interface
+ // fingir que o custo foi salvo. O orçamento do projeto é somente indicador:
+ // nunca bloqueia novos custos, mesmo com 100% ou mais já utilizado.
+ const previousState = normalizeState(cloneStateValue(state));
 
  movement.category = els.bankCategory.value.trim();
  movement.dreGroup = els.bankDreGroup.value;
@@ -14197,7 +14201,7 @@ async function saveBankClassification() {
  invalidateProjectAllocationIndex();
  renderAll();
  try {
-  await persistAndConfirm(["financeiro", "projetos"]);
+  await persistAndConfirm("all");
   invalidateProjectAllocationIndex();
   renderAll();
   els.bankDialog.close();
@@ -14206,7 +14210,10 @@ async function saveBankClassification() {
    : "Movimento bancário salvo.");
  } catch (error) {
   console.error("Falha ao confirmar classificação bancária", error);
-  toast("O movimento foi alterado localmente, mas não foi confirmado no servidor. Tente salvar novamente.");
+  Object.assign(state, previousState);
+  invalidateProjectAllocationIndex();
+  renderAll();
+  toast("O movimento não foi confirmado no servidor e foi revertido. Tente salvar novamente.");
  }
 }
 
