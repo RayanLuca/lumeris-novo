@@ -1729,13 +1729,13 @@ function bindEvents() {
  els.addSaleInstallmentBtn.addEventListener("click", addSaleInstallmentEditorRow);
  els.openSaleReceivablesBtn.addEventListener("click", openCurrentSaleReceivables);
 
- els.bankForm.addEventListener("submit", (event) => {
+ els.bankForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.submitter.value === "cancel") {
    els.bankDialog.close();
    return;
   }
-  saveBankClassification();
+  await saveBankClassification();
  });
  els.newBankProjectBtn.addEventListener("click", createProjectFromBankDialog);
  els.addBankAllocationBtn.addEventListener("click", () => addBankAllocationRow());
@@ -11960,8 +11960,11 @@ async function saveInstallation(event) {
   if (flowProject) synchronizeProjectBusinessFlow(flowProject);
   mirrorSiblingInstallationStatus(data);
   syncInstallationLaborProjectCost(data);
+  // A instalação altera transações/baixas que alimentam Custos do Projeto.
+  // Invalida o índice antes do render para o custo aparecer imediatamente.
+  invalidateProjectAllocationIndex();
   renderAll();
-  await persistAndConfirm(["projetos","estoque","financeiro"]);
+  await persistAndConfirm("all");
   resetInstallationForm();
   setInstallationFormVisible(false);
   toast(nextStockMaterials.length ? "Instalação salva: materiais e mão de obra atualizados no custo do projeto." : "Serviço salvo e mão de obra atualizada no custo do projeto.");
@@ -12557,7 +12560,7 @@ function projectCostUnifiedRows(row) {
   supplier:personName(entry.transaction.personId),
   amount:Number(entry.amount||0),
   status:entry.transaction.status==="pago"?"Pago":"Em aberto",
-  origin:entry.transaction.invoiceId?"Financeiro + NF":"Financeiro",
+  origin:entry.kind==="bank"?"Banco":(entry.transaction.invoiceId?"Financeiro + NF":"Financeiro"),
   invoiceNumber:entry.transaction.invoiceNumber||"",
  }));
  const invoiceOnly=row.standaloneInvoices.map((invoice)=>({
@@ -12806,6 +12809,10 @@ function projectSummary(project) {
 
 let projectAllocationIndexSignature = "";
 let projectAllocationIndex = new Map();
+function invalidateProjectAllocationIndex() {
+ projectAllocationIndexSignature = "";
+ projectAllocationIndex = new Map();
+}
 function rebuildProjectAllocationIndex() {
  const signature = navigationDataSignature();
  if (projectAllocationIndexSignature === signature) return projectAllocationIndex;
@@ -14117,10 +14124,14 @@ function matchScore(movement, transaction) {
  return 100 - dayDiff;
 }
 
-function saveBankClassification() {
+async function saveBankClassification() {
  if (!guardViewAccess("banco")) return;
  const movement = state.bankMovements.find((item) => item.id === els.bankMovementId.value);
  if (!movement) return;
+ // Snapshot completo: se o PostgreSQL não confirmar, não deixamos a interface
+ // fingir que o custo foi salvo. O orçamento do projeto é somente indicador:
+ // nunca bloqueia novos custos, mesmo com 100% ou mais já utilizado.
+ const previousState = normalizeState(cloneStateValue(state));
 
  movement.category = els.bankCategory.value.trim();
  movement.dreGroup = els.bankDreGroup.value;
@@ -14184,10 +14195,26 @@ function saveBankClassification() {
  }
  registerBankReconciliationHistory(movement, matchedTransaction, reconciled ? "conciliado" : "classificado");
 
- persist("financeiro");
+ // Movimentos de saída classificados/rateados para um projeto são custos do projeto,
+ // mesmo quando não existe uma conta a pagar conciliada. O índice precisa ser
+ // invalidado antes de redesenhar a tela para não reutilizar o cache anterior.
+ invalidateProjectAllocationIndex();
  renderAll();
- els.bankDialog.close();
- toast("Movimento bancário salvo.");
+ try {
+  await persistAndConfirm("all");
+  invalidateProjectAllocationIndex();
+  renderAll();
+  els.bankDialog.close();
+  toast(movement.type === "saida" && movement.allocations.length
+   ? "Movimento bancário salvo e custo lançado no projeto."
+   : "Movimento bancário salvo.");
+ } catch (error) {
+  console.error("Falha ao confirmar classificação bancária", error);
+  Object.assign(state, previousState);
+  invalidateProjectAllocationIndex();
+  renderAll();
+  toast("O movimento não foi confirmado no servidor e foi revertido. Tente salvar novamente.");
+ }
 }
 
 function validateBankReconciliation(movement, transaction) {
