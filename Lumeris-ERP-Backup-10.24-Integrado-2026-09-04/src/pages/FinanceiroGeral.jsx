@@ -61,7 +61,7 @@ export default function FinanceiroGeralPage() {
             <div className="panel-head">
               <div>
                 <h2>Fluxo de caixa</h2>
-                <small className="muted">Entradas e saídas efetivamente registradas nos bancos.</small>
+                <small className="muted">Todas as entradas e saídas realizadas: bancos, baixas financeiras e notas fiscais, sem duplicar vínculos.</small>
               </div>
             </div>
             <div className="financial-cash-summary" id="financeControlCashSummary"></div>

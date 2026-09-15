@@ -5325,9 +5325,13 @@ function setView(view) {
   if(pendingNavigationFrame)cancelAnimationFrame(pendingNavigationFrame);
   pendingNavigationFrame=requestAnimationFrame(()=>{
    pendingNavigationFrame=0;
-   if(currentRequestedView()!==view && document.body.dataset.view!==activeView)return;
-   renderCurrentView(view);
-   navigationRenderCache.set(renderKey,navigationDataSignature());
+   // Deixa o navegador pintar a nova tela antes de executar renderizações pesadas.
+   // Isso elimina a sensação de que o clique "travou" durante cálculos/tabelas grandes.
+   setTimeout(()=>{
+    if(currentRequestedView()!==view && document.body.dataset.view!==activeView)return;
+    renderCurrentView(view);
+    navigationRenderCache.set(renderKey,navigationDataSignature());
+   },0);
   });
  }
  refreshRemoteStateOnViewChange(previousView, view);
@@ -10480,15 +10484,17 @@ function saveProtocol() {
  const existing = state.protocols.find((item) => item.id === id);
  const now = new Date().toISOString();
  const newStatus = els.protocolStatus.value;
+ const selectedProject = state.projects.find((item)=>item.id===els.protocolProject.value);
+ const projectAutofill = projectProtocolAutofillData(selectedProject);
  const data = {
   ...(existing || {}),
   id,
   internalNumber: existing?.internalNumber || els.protocolInternalNumber.value || nextProtocolInternalNumber(),
   protocolNumber: els.protocolNumber.value.trim().slice(0, 15),
   activityTypeId: els.protocolActivityType.value,
-  utilityCompanyId: els.protocolUtility.value,
-  customerId: els.protocolCustomer.value,
-  city: els.protocolCity.value.trim(),
+  utilityCompanyId: els.protocolUtility.value || projectAutofill.utilityCompanyId,
+  customerId: els.protocolCustomer.value || projectAutofill.customerId,
+  city: els.protocolCity.value.trim() || projectAutofill.city,
   consumerUnit: els.protocolConsumerUnit.value.trim(),
   projectId: els.protocolProject.value,
   status: newStatus,
@@ -12150,13 +12156,83 @@ function synchronizeProjectBusinessFlow(project) {
  return project;
 }
 
+function projectProtocolAutofillData(project) {
+ if (!project) return { customerId:"", city:"", utilityCompanyId:"" };
+ const opportunity = state.opportunities.find((item) => item.id === project.opportunityId)
+  || state.opportunities.find((item) => item.projectId === project.id);
+ const sale = state.sales.find((item) => item.id === project.saleId)
+  || state.sales.find((item) => item.projectId === project.id)
+  || state.sales.find((item) => item.opportunityId && item.opportunityId === project.opportunityId);
+
+ const city = [
+  project.city,
+  project.location?.city,
+  project.address?.city,
+  project.customerCity,
+  sale?.city,
+  sale?.location?.city,
+  sale?.address?.city,
+  opportunity?.city,
+  opportunity?.location?.city,
+  opportunity?.address?.city,
+ ].find((value)=>String(value||"").trim()) || "";
+
+ // Projetos antigos podem guardar a concessionária como ID ou como nome.
+ const utilityIdCandidates = [
+  project.utilityCompanyId,
+  project.concessionariaId,
+  project.concessionaireId,
+  project.utilityId,
+  sale?.utilityCompanyId,
+  sale?.concessionariaId,
+  opportunity?.utilityCompanyId,
+  opportunity?.concessionariaId,
+  opportunity?.proposal?.utilityCompanyId,
+  opportunity?.proposal?.concessionariaId,
+ ];
+ let utilityCompanyId = utilityIdCandidates.find((value)=>
+  value && state.utilityCompanies.some((item)=>String(item.id)===String(value))
+ ) || "";
+
+ if (!utilityCompanyId) {
+  const utilityName = [
+   project.utilityCompany,
+   project.concessionaria,
+   project.concessionaire,
+   project.utility,
+   sale?.utilityCompany,
+   sale?.concessionaria,
+   opportunity?.utilityCompany,
+   opportunity?.concessionaria,
+   opportunity?.proposal?.utilityCompany,
+   opportunity?.proposal?.concessionaria,
+  ].find((value)=>String(value||"").trim());
+  if (utilityName) {
+   const normalizedName=normalizeText(String(utilityName));
+   utilityCompanyId=state.utilityCompanies.find((item)=>normalizeText(item.name)===normalizedName)?.id || "";
+  }
+ }
+
+ return {
+  customerId: project.customerId || sale?.personId || sale?.customerId || opportunity?.personId || "",
+  city,
+  utilityCompanyId,
+ };
+}
+
 function fillProtocolFromSelectedProject() {
  const project = state.projects.find((item) => item.id === els.protocolProject?.value);
  if (!project) return;
- const opportunity = state.opportunities.find((item) => item.id === project.opportunityId) || state.opportunities.find((item) => item.projectId === project.id);
- els.protocolCustomer.value = project.customerId || opportunity?.personId || "";
- if (els.protocolCity && !els.protocolCity.value) els.protocolCity.value = opportunity?.location?.city || "";
+ const autofill = projectProtocolAutofillData(project);
+
+ // Ao selecionar um projeto no Novo Protocolo, os dados do projeto passam a ser
+ // a fonte principal do preenchimento automático.
+ if (els.protocolCustomer && autofill.customerId) els.protocolCustomer.value = autofill.customerId;
+ if (els.protocolCity && autofill.city) els.protocolCity.value = autofill.city;
+ if (els.protocolUtility && autofill.utilityCompanyId) els.protocolUtility.value = autofill.utilityCompanyId;
+
  refreshSearchableSelect(els.protocolCustomer);
+ refreshSearchableSelect(els.protocolProject);
 }
 
 function fillInstallationFromSelectedProject() {
@@ -12555,6 +12631,55 @@ function renderProjectCostViewer(){
  invoicesEl.innerHTML=row.invoices.length?row.invoices.slice(0,15).map((invoice)=>`<article class="project-cost-view-row"><div><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${formatDate(invoice.issueDate)} · ${invoiceStatusLabel(invoice)}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma NF de despesa vinculada.");
 }
 
+function financialControlCashEvents(range) {
+ const events = [];
+ const linkedTransactionIds = new Set();
+ const linkedInvoiceIds = new Set();
+
+ // 1) Extrato bancário é a evidência mais forte de caixa realizado.
+ state.bankMovements
+  .filter((movement)=>!isSimulatedBankMovement(movement) && financialControlInPeriod(movement.date, range))
+  .forEach((movement)=>{
+   if (movement.transactionId) linkedTransactionIds.add(movement.transactionId);
+   if (movement.invoiceId) linkedInvoiceIds.add(movement.invoiceId);
+   events.push({
+    id:`bank:${movement.id}`, source:"Banco", type:movement.type,
+    date:movement.date, amount:Number(movement.amount||0),
+    description:movement.description||"Movimento bancário",
+   });
+  });
+
+ // 2) Baixas feitas diretamente em A Receber/A Pagar também são caixa,
+ // desde que não estejam representadas por um extrato bancário acima.
+ businessTransactions()
+  .filter((item)=>["recebido","pago"].includes(item.status) && item.paidDate && financialControlInPeriod(item.paidDate, range))
+  .filter((item)=>!linkedTransactionIds.has(item.id) && !item.bankMovementId)
+  .forEach((item)=>events.push({
+   id:`transaction:${item.id}`, source:"Financeiro",
+   type:item.type==="receber"?"entrada":"saida", date:item.paidDate,
+   amount:Number(item.amount||0), description:item.description||item.category||"Lançamento financeiro",
+  }));
+
+ // 3) NF marcada como efetivamente recebida/paga entra no caixa quando não
+ // existe lançamento financeiro/bancário vinculado, evitando dupla contagem.
+ state.invoices
+  .filter((invoice)=>invoice.status!=="cancelada")
+  .filter((invoice)=>!linkedInvoiceIds.has(invoice.id) && !invoice.transactionId)
+  .forEach((invoice)=>{
+   const isIn = invoice.kind!=="despesa" && invoice.status==="recebida_total";
+   const isOut = invoice.kind==="despesa" && ["paga","conciliada"].includes(invoice.status);
+   const date=invoice.paidDate||invoice.receivedDate||invoice.issueDate||"";
+   if ((!isIn&&!isOut) || !financialControlInPeriod(date,range)) return;
+   events.push({
+    id:`invoice:${invoice.id}`, source:"Nota fiscal", type:isIn?"entrada":"saida",
+    date, amount:Number(accountingValueOf(invoice)||0),
+    description:`NF ${invoice.number||"-"} · ${personName(invoice.personId)}`,
+   });
+  });
+
+ return events.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+}
+
 function renderFinancialControl() {
  if (!els.financeControlKpis) return;
  renderContaAzulFinancialControl();
@@ -12565,9 +12690,9 @@ function renderFinancialControl() {
  const range = financialControlPeriodRange(periodMode);
  const bankAccounts = latestBankAccounts();
  const bankBalance = bankAccounts.reduce((total, account)=>total+accountTotalBalance(account),0);
- const bankMovements = state.bankMovements.filter((movement)=>!isSimulatedBankMovement(movement) && financialControlInPeriod(movement.date, range));
- const cashIn = sum(bankMovements.filter((movement)=>movement.type==="entrada").map((movement)=>Number(movement.amount||0)));
- const cashOut = sum(bankMovements.filter((movement)=>movement.type==="saida").map((movement)=>Number(movement.amount||0)));
+ const cashEvents = financialControlCashEvents(range);
+ const cashIn = sum(cashEvents.filter((event)=>event.type==="entrada").map((event)=>Number(event.amount||0)));
+ const cashOut = sum(cashEvents.filter((event)=>event.type==="saida").map((event)=>Number(event.amount||0)));
  const openTransactions = businessTransactions();
  const receivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const payable = sum(openTransactions.filter((item)=>item.type==="pagar" && item.status==="aberto").map((item)=>Number(item.amount||0)));
@@ -12580,7 +12705,7 @@ function renderFinancialControl() {
  els.financeControlKpis.innerHTML = `
   <article class="financial-kpi positive"><span>Saldo bancário atual</span><strong>${money(bankBalance)}</strong><small>${bankAccounts.length} conta(s) consolidada(s)</small></article>
   <article class="financial-kpi positive"><span>Entradas de caixa</span><strong>${money(cashIn)}</strong><small>${periodMode==="mes_atual"?"Neste mês":periodMode==="ano_atual"?"Neste ano":"Histórico"}</small></article>
-  <article class="financial-kpi ${cashOut>cashIn?'warning':''}"><span>Saídas de caixa</span><strong>${money(cashOut)}</strong><small>Movimentos bancários efetivos</small></article>
+  <article class="financial-kpi ${cashOut>cashIn?'warning':''}"><span>Saídas de caixa</span><strong>${money(cashOut)}</strong><small>Banco + baixas + notas fiscais realizadas</small></article>
   <article class="financial-kpi"><span>A receber</span><strong>${money(receivable)}</strong><small>${overdueReceivable>0?`${money(overdueReceivable)} vencido(s)`:"Sem atraso relevante"}</small></article>
   <article class="financial-kpi ${payable>bankBalance?'warning':''}"><span>A pagar</span><strong>${money(payable)}</strong><small>Compromissos em aberto</small></article>
   <article class="financial-kpi ${overBudgetCount?'danger':'positive'}"><span>Caixa projetado</span><strong>${money(projectedCash)}</strong><small>${overBudgetCount} projeto(s) acima do orçamento</small></article>`;
@@ -12612,10 +12737,10 @@ function renderFinancialControl() {
  els.financeControlCashSummary.innerHTML = `<article class="balance"><span>Saldo consolidado</span><strong>${money(bankBalance)}</strong></article><article><span>Entradas</span><strong class="financial-value-positive">${money(cashIn)}</strong></article><article><span>Saídas</span><strong class="financial-value-negative">${money(cashOut)}</strong></article><article><span>Fluxo líquido</span><strong class="${netCash>=0?'financial-value-positive':'financial-value-negative'}">${money(netCash)}</strong></article><article><span>Caixa projetado</span><strong>${money(projectedCash)}</strong></article>`;
 
  const months = new Map();
- bankMovements.forEach((movement)=>{ const key=String(movement.date||"").slice(0,7); if(!key)return; if(!months.has(key))months.set(key,{entrada:0,saida:0}); months.get(key)[movement.type]=(months.get(key)[movement.type]||0)+Number(movement.amount||0); });
+ cashEvents.forEach((event)=>{ const key=String(event.date||"").slice(0,7); if(!key)return; if(!months.has(key))months.set(key,{entrada:0,saida:0}); months.get(key)[event.type]=(months.get(key)[event.type]||0)+Number(event.amount||0); });
  const monthRows=[...months.entries()].sort((a,b)=>b[0].localeCompare(a[0])).slice(0,6);
  const maxMovement=Math.max(1,...monthRows.flatMap(([,v])=>[v.entrada,v.saida]));
- els.financeControlCashMonths.innerHTML = monthRows.length ? monthRows.map(([month,v])=>`<div class="financial-cash-month"><strong>${month.slice(5,7)}/${month.slice(0,4)}</strong><div class="financial-cash-bars"><div class="financial-cash-labels"><span>Entradas ${money(v.entrada)}</span><span>Saídas ${money(v.saida)}</span></div><div class="financial-cash-bar in"><i style="width:${Math.round(v.entrada/maxMovement*100)}%"></i></div><div class="financial-cash-bar out"><i style="width:${Math.round(v.saida/maxMovement*100)}%"></i></div></div></div>`).join("") : emptyMessage("Sem movimentos bancários no período selecionado.");
+ els.financeControlCashMonths.innerHTML = monthRows.length ? monthRows.map(([month,v])=>`<div class="financial-cash-month"><strong>${month.slice(5,7)}/${month.slice(0,4)}</strong><div class="financial-cash-bars"><div class="financial-cash-labels"><span>Entradas ${money(v.entrada)}</span><span>Saídas ${money(v.saida)}</span></div><div class="financial-cash-bar in"><i style="width:${Math.round(v.entrada/maxMovement*100)}%"></i></div><div class="financial-cash-bar out"><i style="width:${Math.round(v.saida/maxMovement*100)}%"></i></div></div></div>`).join("") : emptyMessage("Sem entradas ou saídas realizadas no período selecionado.");
 
  const alerts=[];
  allOpenRows.filter((row)=>financialControlProjectStatus(row.project,row.summary)==="estourado").slice(0,5).forEach((row)=>alerts.push({tone:"danger",title:`Projeto acima do orçamento: ${projectLabel(row.project)}`,text:`Custo ${money(row.summary.costs)} para orçamento de ${money(effectiveProjectExpectedCosts(row.project))}.`}));
@@ -12679,37 +12804,46 @@ function projectSummary(project) {
  };
 }
 
-function projectAllocations(projectId) {
- const transactionEntries = businessTransactions().flatMap((transaction) => {
-  const allocations = normalizeAllocations(transaction);
-  return allocations
-   .filter((allocation) => allocation.projectId === projectId)
-   .map((allocation) => ({ transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id }));
+let projectAllocationIndexSignature = "";
+let projectAllocationIndex = new Map();
+function rebuildProjectAllocationIndex() {
+ const signature = navigationDataSignature();
+ if (projectAllocationIndexSignature === signature) return projectAllocationIndex;
+ const index = new Map();
+ const push = (projectId, entry) => {
+  if (!projectId) return;
+  if (!index.has(projectId)) index.set(projectId, []);
+  index.get(projectId).push(entry);
+ };
+ businessTransactions().forEach((transaction) => {
+  normalizeAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
+   transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id,
+  }));
  });
-
- const bankEntries = state.bankMovements
-  .filter((movement) => !isSimulatedBankMovement(movement))
-  .filter((movement) => !movement.transactionId)
-  .flatMap((movement) => {
-   const allocations = normalizeAllocations(movement);
-   return allocations
-    .filter((allocation) => allocation.projectId === projectId)
-    .map((allocation) => ({
-     transaction: {
-      type: movement.type === "entrada" ? "receber" : "pagar",
-      status: movement.type === "entrada" ? "recebido" : "pago",
-      category: movement.category || "Banco",
-      description: movement.description,
-      dueDate: movement.date,
-      paidDate: movement.date,
-     },
-     amount: allocation.amount,
-     kind: "bank",
-     refId: movement.id,
-    }));
+ state.bankMovements
+  .filter((movement) => !isSimulatedBankMovement(movement) && !movement.transactionId)
+  .forEach((movement) => {
+   normalizeAllocations(movement).forEach((allocation) => push(allocation.projectId, {
+    transaction: {
+     type: movement.type === "entrada" ? "receber" : "pagar",
+     status: movement.type === "entrada" ? "recebido" : "pago",
+     category: movement.category || "Banco",
+     description: movement.description,
+     dueDate: movement.date,
+     paidDate: movement.date,
+    },
+    amount: allocation.amount,
+    kind: "bank",
+    refId: movement.id,
+   }));
   });
+ projectAllocationIndex = index;
+ projectAllocationIndexSignature = signature;
+ return index;
+}
 
- return [...transactionEntries, ...bankEntries];
+function projectAllocations(projectId) {
+ return rebuildProjectAllocationIndex().get(projectId) || [];
 }
 
 function renderSelectedProjectSummary(summary) {
