@@ -164,13 +164,13 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["dashboard", "financeirogeral", "custosprojetos", "detalhecustoprojeto", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "pessoas"],
+ financeiro: ["dashboard", "financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "pessoas"],
  comercial: ["crm", "vendas"],
  vendas: ["crm", "vendas"],
  projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
  instaladores: ["instalacoes"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
- diretoria: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contaazul", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
+ diretoria: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "banco", "contaazul", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1052,6 +1052,7 @@ const viewNames = {
  dashboard: "Dashboard",
  financeirogeral: "Controle geral financeiro",
  custosprojetos: "Custos do Projeto",
+ contasfinanceiras: "Contas a Receber / Pagar",
  visualizarcustosprojeto: "Visualizar custos do projeto",
  detalhecustoprojeto: "Detalhes do custo do projeto",
  crm: "Pipeline comercial",
@@ -1639,6 +1640,17 @@ function bindEvents() {
  ].forEach((selector) => document.querySelector(selector).addEventListener("input", renderAll));
 
 	els.newOpportunityPersonBtn.addEventListener("click", createPersonFromOpportunityDialog);
+
+ document.querySelectorAll("[data-new-finance-transaction]").forEach((button) => {
+  button.addEventListener("click", () => {
+   openTransactionDialog();
+   els.transactionType.value = button.dataset.newFinanceTransaction === "pagar" ? "pagar" : "receber";
+   hydratePersonOptions();
+   hydrateStatusOptions();
+   setDefaultDreGroup();
+   updateTransactionInstallmentUi();
+  });
+ });
 
  document.querySelectorAll("[data-export-csv]").forEach((button) => {
   button.addEventListener("click", () => exportCsv(button.dataset.exportCsv));
@@ -4422,7 +4434,9 @@ function allowedViewsForSectors(sectors) {
 }
 
 function canonicalView(view) {
- return view === "rankvendas" ? "vendas" : view;
+ if (view === "rankvendas") return "vendas";
+ if (view === "receber" || view === "pagar") return "contasfinanceiras";
+ return view;
 }
 
 function canAccessView(view) {
@@ -5342,8 +5356,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("opcoes do CRM", hydrateCrmOptions);
    safeRender("CRM", renderCrm);
   },
-  receber: () => safeRender("contas a receber", renderTransactionTables),
-  pagar: () => safeRender("contas a pagar", renderTransactionTables),
+  contasfinanceiras: () => safeRender("contas a receber e pagar", renderTransactionTables),
   vendas: () => safeRender("vendas", renderSales),
   projetos: () => {
    safeRender("projetos", renderProjects);
@@ -7445,9 +7458,27 @@ function renderInvoiceDashboardKpis() {
  document.querySelector("#kpiInvoiceReceivedPending").textContent = money(receivedPending);
 }
 
+function renderFinancialAccountsSummary() {
+ const container=document.querySelector("#financialAccountsKpis");
+ if(!container) return;
+ const rows=businessTransactions();
+ const openReceivable=rows.filter((item)=>item.type==="receber"&&item.status==="aberto");
+ const openPayable=rows.filter((item)=>item.type==="pagar"&&item.status==="aberto");
+ const overdueReceivable=openReceivable.filter(isOverdue);
+ const overduePayable=openPayable.filter(isOverdue);
+ const cards=[
+  ["A receber em aberto",money(sum(openReceivable)),`${openReceivable.length} lançamento(s)`,""],
+  ["A pagar em aberto",money(sum(openPayable)),`${openPayable.length} lançamento(s)`,""],
+  ["Recebimentos vencidos",money(sum(overdueReceivable)),`${overdueReceivable.length} vencido(s)`,overdueReceivable.length?"danger":""],
+  ["Pagamentos vencidos",money(sum(overduePayable)),`${overduePayable.length} vencido(s)`,overduePayable.length?"danger":""],
+ ];
+ container.innerHTML=cards.map(([label,value,hint,tone])=>`<article class="${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint)}</small></article>`).join("");
+}
+
 function renderTransactionTables() {
  renderTransactionTable("receber");
  renderTransactionTable("pagar");
+ renderFinancialAccountsSummary();
 }
 
 function hydrateTransactionPeriodControl(type) {
@@ -8564,7 +8595,7 @@ function openCurrentSaleReceivables() {
  document.querySelector("#receberPeriodStart").value = "";
  document.querySelector("#receberPeriodEnd").value = "";
  els.saleInstallmentsDialog.close();
- setView("receber");
+ setView("contasfinanceiras");
  renderTransactionTable("receber");
 }
 
@@ -8797,6 +8828,12 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
   Object.assign(state,cloneStateValue(remote));
   storeSyncBase(remote);
   saveLocalState();
+ }
+ // A venda cria o projeto. Garanta que todos os seletores dependentes dele
+ // (Banco, Instalações, Estoque e Financeiro) sejam refeitos na próxima abertura.
+ try { hydrateProjectOptions(); } catch (_) {}
+ if (typeof navigationRenderCache !== "undefined") {
+  ["vendas","projetos","custosprojetos","visualizarcustosprojeto","contasfinanceiras","banco","instalacoes","estoque"].forEach((key)=>navigationRenderCache.delete(key));
  }
  return result;
 }
@@ -11809,6 +11846,52 @@ function renderInstallations() {
  });
 }
 
+function syncInstallationLaborProjectCost(installation) {
+ if(!installation?.projectId) return null;
+ const ownLabor=roundCurrency(sum((installation.labor||[]).map((entry)=>Number(entry.cost||0))));
+ const outsourced=roundCurrency(Number(installation.outsourcingCost||0));
+ const total=roundCurrency(ownLabor+outsourced);
+ const sourceKey=`installation-labor:${installation.id}`;
+ let transaction=state.transactions.find((item)=>item.sourceKey===sourceKey);
+ if(total<=0){
+  if(transaction) state.transactions=state.transactions.filter((item)=>item.id!==transaction.id);
+  return null;
+ }
+ const project=state.projects.find((item)=>item.id===installation.projectId);
+ const now=new Date().toISOString();
+ if(!transaction){
+  transaction={id:crypto.randomUUID(),createdAt:now};
+  state.transactions.push(transaction);
+ }
+ Object.assign(transaction,{
+  type:"pagar",
+  personId:"",
+  description:`Mão de obra da instalação · ${project?.name||projectName(installation.projectId)}`,
+  category:"Mão de obra",
+  dreGroup:"custos",
+  dueDate:installation.completedDate||installation.scheduledDate||todayIso,
+  amount:total,
+  status:"pago",
+  // Sem paidDate: é custo gerencial do projeto e não duplica saída de caixa.
+  paidDate:"",
+  notes:`Custo da equipe: ${money(ownLabor)}${outsourced>0?` · Terceirização: ${money(outsourced)}`:""}. Gerado automaticamente pela tela de Instalações.`,
+  directProjectCost:true,
+  projectId:installation.projectId,
+  allocations:[{projectId:installation.projectId,amount:total,category:"Mão de obra"}],
+  processId:installation.processId||project?.processId||"",
+  opportunityId:installation.opportunityId||project?.opportunityId||"",
+  contractId:installation.contractId||project?.contractId||"",
+  saleId:installation.saleId||project?.saleId||"",
+  installationId:installation.id,
+  source:"installation_labor",
+  sourceKey,
+  laborInternalCost:ownLabor,
+  laborOutsourcingCost:outsourced,
+  updatedAt:now,
+ });
+ return transaction;
+}
+
 async function saveInstallation(event) {
  event.preventDefault();
  const id = els.installationId.value || crypto.randomUUID();
@@ -11870,11 +11953,12 @@ async function saveInstallation(event) {
   const flowProject = data.projectId ? state.projects.find((item) => item.id === data.projectId) : null;
   if (flowProject) synchronizeProjectBusinessFlow(flowProject);
   mirrorSiblingInstallationStatus(data);
+  syncInstallationLaborProjectCost(data);
   renderAll();
-  await persistAndConfirm(["projetos","estoque"]);
+  await persistAndConfirm(["projetos","estoque","financeiro"]);
   resetInstallationForm();
   setInstallationFormVisible(false);
-  toast(nextStockMaterials.length ? "Instalação salva e materiais baixados do estoque." : "Serviço salvo.");
+  toast(nextStockMaterials.length ? "Instalação salva: materiais e mão de obra atualizados no custo do projeto." : "Serviço salvo e mão de obra atualizada no custo do projeto.");
  } catch(error) {
   console.error('Falha ao salvar instalação e estoque',error);
   Object.assign(state,previousState);
@@ -11928,6 +12012,7 @@ function deleteCurrentInstallation() {
  if (!confirmed) return;
 
  state.installations = state.installations.filter((item) => item.id !== id);
+ state.transactions = state.transactions.filter((item)=>item.sourceKey!==`installation-labor:${id}`);
  if (installation.projectId) {
   const project = state.projects.find((item) => item.id === installation.projectId);
   if (project) {
@@ -11939,7 +12024,7 @@ function deleteCurrentInstallation() {
   if (opportunity.installationId === id) opportunity.installationId = "";
  });
 
- persist(["projetos", "crm"]);
+ persist(["projetos", "crm", "financeiro"]);
  renderAll();
  resetInstallationForm();
  setInstallationFormVisible(false);
@@ -13550,6 +13635,9 @@ async function handleBankSyncSubmit() {
 }
 
 function renderBank() {
+ // Projetos criados automaticamente por Vendas precisam ficar disponíveis
+ // imediatamente na classificação dos extratos.
+ hydrateProjectOptions();
  renderBankSyncList();
  hydrateBankAccountFilter();
  hydrateBankCategoryFilter();
@@ -18783,7 +18871,7 @@ function openTransactionDialog(item = null) {
 
 async function saveTransaction() {
  const type = els.transactionType.value;
- if (!guardViewAccess(type === "receber" ? "receber" : "pagar")) return;
+ if (!guardViewAccess("contasfinanceiras")) return;
  const status = els.transactionStatus.value;
  const previousState = normalizeState(cloneStateValue(state));
  const existing = state.transactions.find((item) => item.id === els.transactionId.value);

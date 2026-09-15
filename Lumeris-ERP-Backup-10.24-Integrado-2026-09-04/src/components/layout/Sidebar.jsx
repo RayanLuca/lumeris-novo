@@ -63,6 +63,9 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"custosprojetos"} data-short={"CP"} type={"button"}>
             {"Custos do Projeto"}
           </button>
+          <button className={"nav-item"} data-view={"contasfinanceiras"} data-short={"CT"} type={"button"}>
+            {"Contas a Receber / Pagar"}
+          </button>
 <button className={"nav-item"} data-view={"pessoas"} data-short={"PF"} type={"button"}>
             {"Clientes e fornecedores"}
           </button>
