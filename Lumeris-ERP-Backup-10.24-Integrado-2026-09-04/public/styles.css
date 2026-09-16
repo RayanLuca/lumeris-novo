@@ -5101,3 +5101,8 @@ body:has(#opportunityDialog[open]) #crm {
   border-left: 3px solid var(--ok);
   background: #f3faf6;
 }
+
+/* v2.15.13 - histórico breve de contatos no Follow-up */
+.follow-up-contact-history{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border,#dfe3e8);border-radius:8px;background:rgba(0,0,0,.018)}
+.follow-up-contact-history>strong{font-size:.82rem}
+.follow-up-contact-history .muted{font-size:.78rem;line-height:1.35}

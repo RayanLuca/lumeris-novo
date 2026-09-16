@@ -6817,10 +6817,11 @@ async function generateOpportunityProposalExcel(type, button = null) {
  const originalLabel = button?.textContent || "Gerar";
  if (button) { button.disabled = true; button.textContent = `Gerando ${type}...`; }
  try {
+  const wantsPdf = ["IEP", "MN"].includes(String(type || "").toUpperCase());
   const response = await fetch("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
-   body: JSON.stringify(payload),
+   body: JSON.stringify({ ...payload, format: wantsPdf ? "pdf" : "xlsx" }),
   });
   if (!response.ok) {
    let detail = "";
@@ -6830,13 +6831,14 @@ async function generateOpportunityProposalExcel(type, button = null) {
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";
   const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.xlsx`;
+  const extension = wantsPdf ? "pdf" : "xlsx";
+  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.${extension}`;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  await recordProposalGeneration(type,"xlsx");
-  toast(`Proposta ${type} gerada com o template da empresa.`);
+  await recordProposalGeneration(type, wantsPdf ? "pdf" : "xlsx");
+  toast(wantsPdf ? `Proposta ${type} gerada em PDF e pronta para impressão.` : `Proposta ${type} gerada com o template da empresa.`);
  } catch (error) {
   console.error(`Falha ao gerar proposta ${type}:`, error);
   toast(`Não foi possível gerar a proposta ${type}: ${error.message || "erro desconhecido"}`);
@@ -17876,6 +17878,23 @@ function latestInteractionFor(opportunityId) {
  return matches[0] || null;
 }
 
+function recentInteractionsFor(opportunityId, limit = 3) {
+ return state.interactions
+  .filter((item) => item.opportunityId === opportunityId)
+  .sort((a, b) => String(b.createdAt || b.date || "").localeCompare(String(a.createdAt || a.date || "")))
+  .slice(0, limit);
+}
+
+function interactionDateTimeText(item) {
+ if (!item) return "";
+ const raw = item.createdAt || item.date || "";
+ const date = new Date(raw);
+ if (!Number.isNaN(date.getTime()) && String(raw).includes("T")) {
+  return date.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+ }
+ return formatDate(item.date || String(raw).slice(0, 10));
+}
+
 function renderFollowUpList() {
  const activeOpportunities = opportunitiesVisibleToCurrentUser().filter((item) => !["ganho", "perdido"].includes(item.stage));
  const rows = activeOpportunities
@@ -17890,7 +17909,7 @@ function renderFollowUpList() {
    const movedDate = String(opportunity.lastMovedAt || opportunity.updatedAt || opportunity.createdAt || "").slice(0, 10);
    const project = opportunity.projectId ? projectName(opportunity.projectId) : "";
    const attachmentCount = Array.isArray(opportunity.attachments) ? opportunity.attachments.length : 0;
-   const location = opportunityLocationText(opportunity);
+   const contactHistory = recentInteractionsFor(opportunity.id, 3);
    const flags = [opportunity.pendingActivity ? "Pendente" : "", isActivityDue(opportunity) ? "Hoje/atrasada" : "", isOpportunityStale(opportunity) ? "Sem movimento" : ""].filter(Boolean);
    return `
    <article class="report-item follow-up-card ${overdue ? "follow-up-overdue" : ""}">
@@ -17901,13 +17920,15 @@ function renderFollowUpList() {
     <strong><span>${escapeHtml(opportunity.number || opportunity.title || "Sem número")}</span><span>${money(opportunity.value)}</span></strong>
     <span class="muted">${escapeHtml(opportunity.company || unitName(opportunity.unitId) || "Sem empresa")}</span>
     <div class="opportunity-meta"><span>${escapeHtml(opportunity.title || "Oportunidade")}</span><strong>${escapeHtml(opportunityOwnerDisplay(opportunity))}</strong></div>
-    ${location ? `<span class="muted"><strong>Local:</strong> ${escapeHtml(location)}</span>` : `<span class="muted"><strong>Local:</strong> Não informado</span>`}
     <span class="muted"><strong>Follow-up:</strong> ${nextFollowUp ? formatDate(nextFollowUp) : "Sem follow-up agendado"}</span>
-    <span class="muted"><strong>Último contato:</strong> ${escapeHtml(lastContactText)}</span>
+    <span class="muted"><strong>Último contato:</strong> ${lastInteraction ? escapeHtml(interactionDateTimeText(lastInteraction)) : "Sem contato registrado"}</span>
+    <div class="follow-up-contact-history">
+     <strong>Histórico de contatos</strong>
+     ${contactHistory.length ? contactHistory.map((contact) => `<span class="muted">${escapeHtml(interactionDateTimeText(contact))} · ${escapeHtml(INTERACTION_TYPE_LABELS[contact.type] || contact.type || "Contato")}${contact.notes ? ` — ${escapeHtml(contact.notes)}` : ""}</span>`).join("") : `<span class="muted">Nenhum contato registrado.</span>`}
+    </div>
     <div class="tag-row">
      ${project ? `<span>${escapeHtml(project)}</span>` : ""}
      ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}
-     ${location ? `<span>Mapa</span>` : ""}
      ${normalizeTags(opportunity.tags).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}
     </div>
     <div class="attention-row">${flags.map((flag) => `<span>${escapeHtml(flag)}</span>`).join("")}</div>
