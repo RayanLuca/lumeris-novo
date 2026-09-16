@@ -15455,23 +15455,43 @@ function latestInteractionFor(opportunityId) {
 function renderFollowUpList() {
  const activeOpportunities = opportunitiesVisibleToCurrentUser().filter((item) => !["ganho", "perdido"].includes(item.stage));
  const rows = activeOpportunities
- .map((opportunity) => ({ opportunity, lastInteraction: latestInteractionFor(opportunity.id) }))
+  .map((opportunity) => ({ opportunity, lastInteraction: latestInteractionFor(opportunity.id) }))
   .map((row) => ({ ...row, nextFollowUp: row.lastInteraction?.nextFollowUpDate || "" }))
   .sort((a, b) => (a.nextFollowUp || "9999-99-99").localeCompare(b.nextFollowUp || "9999-99-99"));
 
  els.followUpList.innerHTML = rows.length ?
-   rows.map(({ opportunity, lastInteraction, nextFollowUp }) => {
-    const overdue = nextFollowUp && nextFollowUp < todayIso;
-    const lastContactText = lastInteraction ? ` - Último contato: ${INTERACTION_TYPE_LABELS[lastInteraction.type] || lastInteraction.type} em ${formatDate(lastInteraction.date)}` : "";
-    return `
-   <article class="report-item ${overdue ? "follow-up-overdue" : ""}">
-    <strong><span>${escapeHtml(opportunity.title)} - ${escapeHtml(personName(opportunity.personId))}</span><span>${money(opportunity.value)}</span></strong>
-    <span class="muted">${nextFollowUp ? `Próximo follow-up: ${formatDate(nextFollowUp)}` : "Sem follow-up agendado"} - ${escapeHtml(sellerName(opportunity.sellerId))}${lastContactText}</span>
+  rows.map(({ opportunity, lastInteraction, nextFollowUp }) => {
+   const overdue = nextFollowUp && nextFollowUp < todayIso;
+   const lastContactText = lastInteraction ? `${INTERACTION_TYPE_LABELS[lastInteraction.type] || lastInteraction.type} em ${formatDate(lastInteraction.date)}` : "Sem contato registrado";
+   const movedDate = String(opportunity.lastMovedAt || opportunity.updatedAt || opportunity.createdAt || "").slice(0, 10);
+   const project = opportunity.projectId ? projectName(opportunity.projectId) : "";
+   const attachmentCount = Array.isArray(opportunity.attachments) ? opportunity.attachments.length : 0;
+   const location = opportunityLocationText(opportunity);
+   const flags = [opportunity.pendingActivity ? "Pendente" : "", isActivityDue(opportunity) ? "Hoje/atrasada" : "", isOpportunityStale(opportunity) ? "Sem movimento" : ""].filter(Boolean);
+   return `
+   <article class="report-item follow-up-card ${overdue ? "follow-up-overdue" : ""}">
+    <div class="opportunity-card-top">
+     <strong>${escapeHtml(personName(opportunity.personId))}</strong>
+     <span>${movedDate ? formatDate(movedDate) : ""}</span>
+    </div>
+    <strong><span>${escapeHtml(opportunity.number || opportunity.title || "Sem número")}</span><span>${money(opportunity.value)}</span></strong>
+    <span class="muted">${escapeHtml(opportunity.company || unitName(opportunity.unitId) || "Sem empresa")}</span>
+    <div class="opportunity-meta"><span>${escapeHtml(opportunity.title || "Oportunidade")}</span><strong>${escapeHtml(opportunityOwnerDisplay(opportunity))}</strong></div>
+    ${location ? `<span class="muted"><strong>Local:</strong> ${escapeHtml(location)}</span>` : `<span class="muted"><strong>Local:</strong> Não informado</span>`}
+    <span class="muted"><strong>Follow-up:</strong> ${nextFollowUp ? formatDate(nextFollowUp) : "Sem follow-up agendado"}</span>
+    <span class="muted"><strong>Último contato:</strong> ${escapeHtml(lastContactText)}</span>
+    <div class="tag-row">
+     ${project ? `<span>${escapeHtml(project)}</span>` : ""}
+     ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}
+     ${location ? `<span>Mapa</span>` : ""}
+     ${normalizeTags(opportunity.tags).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}
+    </div>
+    <div class="attention-row">${flags.map((flag) => `<span>${escapeHtml(flag)}</span>`).join("")}</div>
     <div class="row-actions">
      <button type="button" data-register-contact="${opportunity.id}">Registrar contato</button>
     </div>
    </article>`;
-   }).join("")
+  }).join("")
   : emptyMessage("Nenhuma oportunidade ativa no funil.");
 
  document.querySelectorAll("[data-register-contact]").forEach((button) => {
