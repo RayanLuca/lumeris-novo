@@ -6747,12 +6747,10 @@ async function generateOpportunityProposalPdf() {
  const proposalDate = proposal.date ? new Date(`${proposal.date}T12:00:00`) : new Date();
  const proposalDateLong = Number.isNaN(proposalDate.getTime()) ? new Date().toLocaleDateString("pt-BR") : proposalDate.toLocaleDateString("pt-BR");
  try {
-  if (templateType === "MN") {
-   const win = window.open("", "_blank");
-   if (!win) return toast("Permita pop-ups para gerar a proposta.");
-   win.document.write(proposalHtml(opportunity, proposal)); win.document.close();
-   await recordProposalGeneration("MN","pdf");
-   toast("Proposta MN aberta para impressão em PDF.");
+  // LSS (tipo interno IEP) e MN usam os modelos XLSX oficiais.
+  // Ao imprimir/baixar pelo projeto no CRM, não usar mais o PDF/HTML legado.
+  if (templateType === "IEP" || templateType === "MN") {
+   await generateOpportunityProposalExcel(templateType);
    return;
   }
   if (!window.PDFLib || !window.LumerisProposalPdf || !window.LumerisProposalEngine) throw new Error("Gerador oficial indisponível");
