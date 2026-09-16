@@ -6733,6 +6733,17 @@ async function renderCrmProposalStats(force=false){
 }
 
 async function generateOpportunityProposalPdf() {
+ // LSS/LMN precisam abrir a aba durante o clique do usuário. Se aguardarmos o
+ // fetch/conversão primeiro, Chrome/Edge pode bloquear a nova aba silenciosamente.
+ const requestedTemplateType = selectedProposalTemplate || "IE";
+ let proposalPdfWindow = null;
+ if (requestedTemplateType === "IEP" || requestedTemplateType === "MN") {
+  proposalPdfWindow = window.open("", "_blank");
+  if (proposalPdfWindow) {
+   proposalPdfWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Gerando proposta...</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#17231f} .box{max-width:560px;margin:10vh auto;border:1px solid #d7dfdb;border-radius:12px;padding:24px} h2{margin-top:0}</style></head><body><div class="box"><h2>Gerando PDF...</h2><p>Aguarde enquanto o template é preenchido e convertido para impressão.</p></div></body></html>`);
+   proposalPdfWindow.document.close();
+  }
+ }
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
@@ -6742,7 +6753,7 @@ async function generateOpportunityProposalPdf() {
   return;
  }
  const proposal = readOpportunityProposalFromForm();
- const templateType = selectedProposalTemplate || "IE";
+ const templateType = requestedTemplateType;
  const person = state.people.find((item) => item.id === opportunity.personId) || {};
  const proposalDate = proposal.date ? new Date(`${proposal.date}T12:00:00`) : new Date();
  const proposalDateLong = Number.isNaN(proposalDate.getTime()) ? new Date().toLocaleDateString("pt-BR") : proposalDate.toLocaleDateString("pt-BR");
@@ -6750,7 +6761,7 @@ async function generateOpportunityProposalPdf() {
   // LSS (tipo interno IEP) e MN usam os modelos XLSX oficiais.
   // Ao imprimir/baixar pelo projeto no CRM, não usar mais o PDF/HTML legado.
   if (templateType === "IEP" || templateType === "MN") {
-   await generateOpportunityProposalExcel(templateType);
+   await generateOpportunityProposalExcel(templateType, null, proposalPdfWindow);
    return;
   }
   if (!window.PDFLib || !window.LumerisProposalPdf || !window.LumerisProposalEngine) throw new Error("Gerador oficial indisponível");
@@ -6793,7 +6804,7 @@ async function generateOpportunityProposalPdf() {
  }
 }
 
-async function generateOpportunityProposalExcel(type, button = null) {
+async function generateOpportunityProposalExcel(type, button = null, previewWindow = null) {
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
@@ -6834,13 +6845,25 @@ async function generateOpportunityProposalExcel(type, button = null) {
   const extension = wantsPdf ? "pdf" : "xlsx";
   const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.${extension}`;
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (wantsPdf && previewWindow && !previewWindow.closed) {
+   // Exibe o PDF diretamente na aba aberta pelo clique em Imprimir/PDF.
+   // O usuário pode imprimir pelo visualizador nativo do navegador, igual ao fluxo LE.
+   previewWindow.location.replace(url);
+   setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } else {
+   const link = document.createElement("a");
+   link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+   setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
   await recordProposalGeneration(type, wantsPdf ? "pdf" : "xlsx");
   toast(wantsPdf ? `Proposta ${type} gerada em PDF e pronta para impressão.` : `Proposta ${type} gerada com o template da empresa.`);
  } catch (error) {
   console.error(`Falha ao gerar proposta ${type}:`, error);
+  if (previewWindow && !previewWindow.closed) {
+   previewWindow.document.open();
+   previewWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Erro ao gerar proposta</title></head><body style="font-family:Arial,sans-serif;padding:32px"><h2>Não foi possível gerar a proposta ${String(type || "")}</h2><p>${String(error?.message || "erro desconhecido").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}</p><p>Feche esta aba e tente novamente.</p></body></html>`);
+   previewWindow.document.close();
+  }
   toast(`Não foi possível gerar a proposta ${type}: ${error.message || "erro desconhecido"}`);
  } finally {
   if (button) { button.disabled = false; button.textContent = originalLabel; }
