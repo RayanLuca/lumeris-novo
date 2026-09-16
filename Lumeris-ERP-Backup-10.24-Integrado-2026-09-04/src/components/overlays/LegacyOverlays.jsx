@@ -1391,6 +1391,12 @@ export default function LegacyOverlays() {
               <input id={"interactionNextFollowUpDate"} type={"date"} />
             </label>
           </div>
+          <section className={"interaction-history-panel"}>
+            <h3>{"Histórico de contatos"}</h3>
+            <div id={"interactionHistory"} className={"interaction-history-list"}>
+              <span className={"muted"}>{"Nenhum contato registrado para esta oportunidade."}</span>
+            </div>
+          </section>
           <menu className={"modal-actions"}>
             <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>
               {"Cancelar"}

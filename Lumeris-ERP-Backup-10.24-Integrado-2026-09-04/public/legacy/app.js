@@ -17922,10 +17922,6 @@ function renderFollowUpList() {
     <div class="opportunity-meta"><span>${escapeHtml(opportunity.title || "Oportunidade")}</span><strong>${escapeHtml(opportunityOwnerDisplay(opportunity))}</strong></div>
     <span class="muted"><strong>Follow-up:</strong> ${nextFollowUp ? formatDate(nextFollowUp) : "Sem follow-up agendado"}</span>
     <span class="muted"><strong>Último contato:</strong> ${lastInteraction ? escapeHtml(interactionDateTimeText(lastInteraction)) : "Sem contato registrado"}</span>
-    <div class="follow-up-contact-history">
-     <strong>Histórico de contatos</strong>
-     ${contactHistory.length ? contactHistory.map((contact) => `<span class="muted">${escapeHtml(interactionDateTimeText(contact))} · ${escapeHtml(INTERACTION_TYPE_LABELS[contact.type] || contact.type || "Contato")}${contact.notes ? ` — ${escapeHtml(contact.notes)}` : ""}</span>`).join("") : `<span class="muted">Nenhum contato registrado.</span>`}
-    </div>
     <div class="tag-row">
      ${project ? `<span>${escapeHtml(project)}</span>` : ""}
      ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}
@@ -17950,6 +17946,13 @@ function openInteractionDialog(opportunityId) {
  els.interactionOpportunityId.value = opportunityId;
  els.interactionDate.value = todayIso;
  document.querySelector("#interactionDialogTitle").textContent = opportunity ? `Registrar contato - ${opportunity.title}` : "Registrar contato";
+ const historyBox = document.querySelector("#interactionHistory");
+ if (historyBox) {
+  const history = recentInteractionsFor(opportunityId, 10);
+  historyBox.innerHTML = history.length
+   ? history.map((contact) => `<div class="interaction-history-item"><strong>${escapeHtml(interactionDateTimeText(contact))}</strong><span>${escapeHtml(INTERACTION_TYPE_LABELS[contact.type] || contact.type || "Contato")}${contact.notes ? ` — ${escapeHtml(contact.notes)}` : ""}</span></div>`).join("")
+   : `<span class="muted">Nenhum contato registrado para esta oportunidade.</span>`;
+ }
  els.interactionDialog.showModal();
 }
 

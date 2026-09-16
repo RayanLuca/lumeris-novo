@@ -1,8 +1,7 @@
 node_modules
 dist
 .git
-.gitignore
-server/data
-exports
-migration
-*.log
+*.zip
+.env
+.env.*
+npm-debug.log*

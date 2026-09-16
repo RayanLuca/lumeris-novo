@@ -5111,3 +5111,10 @@ body:has(#opportunityDialog[open]) #crm {
 .follow-up-contact-history{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border,#dfe3e8);border-radius:8px;background:rgba(0,0,0,.018)}
 .follow-up-contact-history>strong{font-size:.82rem}
 .follow-up-contact-history .muted{font-size:.78rem;line-height:1.35}
+
+/* v2.15.14 - Histórico de contatos dentro do modal Registrar contato */
+.interaction-history-panel{margin-top:16px;padding:14px;border:1px solid var(--border,#d9dee5);border-radius:10px;background:var(--surface-soft,#f8fafc)}
+.interaction-history-panel h3{margin:0 0 10px;font-size:14px}
+.interaction-history-list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto}
+.interaction-history-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:8px;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);font-size:12px}
+.interaction-history-item strong{font-size:11px}
