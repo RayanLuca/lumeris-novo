@@ -5067,87 +5067,6 @@ function renderCrm() {
   .map((stage) => kanbanColumn(stage, opportunities))
   .join("");
  bindKanbanEvents();
- renderCrmProjectsByOwner(opportunities);
-}
-
-function crmProjectOpportunity(project) {
- const direct = state.opportunities
-  .filter((item) => String(item.projectId || "") === String(project.id || "") && canViewOpportunity(item))
-  .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))[0];
- if (direct) return direct;
- return state.opportunities
-  .filter((item) => canViewOpportunity(item) && String(item.personId || "") === String(project.customerId || ""))
-  .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))[0] || null;
-}
-
-function crmProjectResponsible(project, opportunity) {
- const installation = typeof latestProjectInstallation === "function" ? latestProjectInstallation(project.id) : null;
- return String(project.responsible || installation?.team || projectFieldFromNotes(project.notes, "responsavel") || projectFieldFromNotes(project.notes, "responsavel tecnico") || (opportunity ? opportunityOwnerDisplay(opportunity) : "") || "Sem responsável").trim();
-}
-
-function crmProjectLocation(project, opportunity) {
- const customer = state.people.find((person) => String(person.id) === String(project.customerId));
- const opportunityLocation = opportunity ? opportunityLocationText(opportunity) : "";
- return String(project.city || customer?.city || projectFieldFromNotes(project.notes, "cidade") || opportunityLocation || "").trim();
-}
-
-function crmProjectRichCard(project, opportunity) {
- const client = opportunity ? personName(opportunity.personId) : personName(project.customerId);
- const responsible = crmProjectResponsible(project, opportunity);
- const location = crmProjectLocation(project, opportunity);
- const value = Number(opportunity?.value || project.budget || project.value || project.contractValue || 0);
- const number = opportunity?.number || opportunity?.title || project.code || "Sem número";
- const company = opportunity?.company || "";
- const stage = opportunity ? (state.opportunityStages.find((item) => item.id === opportunity.stageId)?.name || opportunity.stage || "") : "";
- const tags = opportunity ? normalizeTags(opportunity.tags) : [];
- const attachmentCount = Array.isArray(opportunity?.attachments) ? opportunity.attachments.length : 0;
- const date = String(opportunity?.lastMovedAt || opportunity?.updatedAt || opportunity?.createdAt || project.updatedAt || project.createdAt || "").slice(0, 10);
- return `
-  <article class="crm-project-rich-card" ${opportunity ? `data-crm-project-opportunity="${escapeHtml(opportunity.id)}"` : ""}>
-   <div class="crm-project-rich-top"><strong>${escapeHtml(client || "Sem cliente")}</strong><span>${date ? formatDate(date) : ""}</span></div>
-   <div class="crm-project-rich-number">${escapeHtml(number)}</div>
-   <span class="muted">${escapeHtml(company || projectLabel(project))}</span>
-   <div class="crm-project-rich-grid">
-    <div><small>Projeto</small><strong>${escapeHtml(projectLabel(project))}</strong></div>
-    <div><small>Valor</small><strong>${money(value)}</strong></div>
-    <div><small>Local</small><strong>${escapeHtml(location || "Não informado")}</strong></div>
-    <div><small>Responsável</small><strong>${escapeHtml(responsible)}</strong></div>
-    ${stage ? `<div><small>Etapa</small><strong>${escapeHtml(stage)}</strong></div>` : ""}
-    <div><small>Status projeto</small><strong>${escapeHtml(projectStatusLabel(project.status))}</strong></div>
-   </div>
-   <div class="tag-row">
-    ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}
-    ${location ? `<span>Local informado</span>` : ""}
-    ${tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}
-   </div>
-  </article>`;
-}
-
-function renderCrmProjectsByOwner(visibleOpportunities = null) {
- const container = document.querySelector("#crmProjectsByOwner");
- if (!container) return;
- const allowedOpportunityIds = visibleOpportunities ? new Set(visibleOpportunities.map((item) => String(item.id))) : null;
- const rows = state.projects.map((project) => {
-  const opportunity = crmProjectOpportunity(project);
-  if (opportunity && allowedOpportunityIds && !allowedOpportunityIds.has(String(opportunity.id))) return null;
-  return { project, opportunity, responsible: crmProjectResponsible(project, opportunity) };
- }).filter(Boolean);
- const groups = new Map();
- rows.forEach((row) => {
-  if (!groups.has(row.responsible)) groups.set(row.responsible, []);
-  groups.get(row.responsible).push(row);
- });
- container.innerHTML = groups.size ? [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0], "pt-BR")).map(([responsible, items]) => `
-  <section class="crm-project-owner-group">
-   <header><strong>${escapeHtml(responsible)}</strong><span>${items.length} projeto${items.length === 1 ? "" : "s"}</span></header>
-   <div class="crm-project-owner-cards">${items.map(({project, opportunity}) => crmProjectRichCard(project, opportunity)).join("")}</div>
-  </section>`).join("") : `<div class="kanban-empty">Nenhum projeto disponível para os filtros atuais.</div>`;
- container.querySelectorAll("[data-crm-project-opportunity]").forEach((card) => {
-  card.addEventListener("click", () => {
-   const opportunity = state.opportunities.find((item) => String(item.id) === String(card.dataset.crmProjectOpportunity));
-   if (opportunity) openOpportunityDialog(opportunity);
-  });
- });
 }
 
 function filteredOpportunities() {
@@ -6213,11 +6132,10 @@ async function generateOpportunityProposalExcel(type, button = null) {
  const originalLabel = button?.textContent || "Gerar";
  if (button) { button.disabled = true; button.textContent = `Gerando ${type}...`; }
  try {
-  const wantsPdf = ["IEP", "MN"].includes(String(type || "").toUpperCase());
   const response = await fetch("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ ...payload, format: wantsPdf ? "pdf" : "xlsx" }),
+   body: JSON.stringify(payload),
   });
   if (!response.ok) {
    let detail = "";
@@ -6227,8 +6145,7 @@ async function generateOpportunityProposalExcel(type, button = null) {
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";
   const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  const extension = wantsPdf ? "pdf" : "xlsx";
-  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.${extension}`;
+  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.xlsx`;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
@@ -16227,7 +16144,6 @@ function renderVisibleCrmKanban() {
   .map((stage) => kanbanColumn(stage, opportunities))
   .join("");
  bindKanbanEvents();
- renderCrmProjectsByOwner(opportunities);
 }
 
 // ---- Notas Fiscais ----

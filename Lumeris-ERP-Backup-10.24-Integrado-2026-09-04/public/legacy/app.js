@@ -747,35 +747,8 @@ const els = {
  proposalServiceDescription: document.querySelector("#proposalServiceDescription"),
  proposalMaterialDescription: document.querySelector("#proposalMaterialDescription"),
  proposalMaterialQuantity: document.querySelector("#proposalMaterialQuantity"),
- proposalServiceItem2Description: document.querySelector("#proposalServiceItem2Description"),
- proposalServiceItem2Quantity: document.querySelector("#proposalServiceItem2Quantity"),
- proposalServiceItem2Value: document.querySelector("#proposalServiceItem2Value"),
- proposalServiceItem3Description: document.querySelector("#proposalServiceItem3Description"),
- proposalServiceItem3Quantity: document.querySelector("#proposalServiceItem3Quantity"),
- proposalServiceItem3Value: document.querySelector("#proposalServiceItem3Value"),
- proposalMaterialItem2Description: document.querySelector("#proposalMaterialItem2Description"),
- proposalMaterialItem2Quantity: document.querySelector("#proposalMaterialItem2Quantity"),
- proposalMaterialItem2Value: document.querySelector("#proposalMaterialItem2Value"),
- proposalMaterialItem3Description: document.querySelector("#proposalMaterialItem3Description"),
- proposalMaterialItem3Quantity: document.querySelector("#proposalMaterialItem3Quantity"),
- proposalMaterialItem3Value: document.querySelector("#proposalMaterialItem3Value"),
- proposalTravelDistanceKm: document.querySelector("#proposalTravelDistanceKm"),
- proposalTolls: document.querySelector("#proposalTolls"),
- proposalPaymentEntryPercent: document.querySelector("#proposalPaymentEntryPercent"),
- proposalPaymentFinalPercent: document.querySelector("#proposalPaymentFinalPercent"),
  proposalDeliveryDeadline: document.querySelector("#proposalDeliveryDeadline"),
  proposalInvestment: document.querySelector("#proposalInvestment"),
- proposalInsurancePlan: document.querySelector("#proposalInsurancePlan"),
- proposalInsuranceProvider: document.querySelector("#proposalInsuranceProvider"),
- proposalInsuranceCoverage: document.querySelector("#proposalInsuranceCoverage"),
- proposalInsuranceCoverageValue: document.querySelector("#proposalInsuranceCoverageValue"),
- proposalInsuranceMonthly: document.querySelector("#proposalInsuranceMonthly"),
- proposalInsuranceAnnual: document.querySelector("#proposalInsuranceAnnual"),
- proposalInsuranceDeductible: document.querySelector("#proposalInsuranceDeductible"),
- proposalInsuranceStartDate: document.querySelector("#proposalInsuranceStartDate"),
- proposalInsuranceEndDate: document.querySelector("#proposalInsuranceEndDate"),
- proposalInsuranceContact: document.querySelector("#proposalInsuranceContact"),
- proposalInsuranceNotes: document.querySelector("#proposalInsuranceNotes"),
  proposalKitProvider: document.querySelector("#proposalKitProvider"),
  proposalKitValue: document.querySelector("#proposalKitValue"),
  proposalDistanceKm: document.querySelector("#proposalDistanceKm"),
@@ -5511,87 +5484,6 @@ function renderCrm() {
   .map((stage) => kanbanColumn(stage, opportunities))
   .join("");
  bindKanbanEvents();
- renderCrmProjectsByOwner(opportunities);
-}
-
-function crmProjectOpportunity(project) {
- const direct = state.opportunities
-  .filter((item) => String(item.projectId || "") === String(project.id || "") && canViewOpportunity(item))
-  .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))[0];
- if (direct) return direct;
- return state.opportunities
-  .filter((item) => canViewOpportunity(item) && String(item.personId || "") === String(project.customerId || ""))
-  .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))[0] || null;
-}
-
-function crmProjectResponsible(project, opportunity) {
- const installation = typeof latestProjectInstallation === "function" ? latestProjectInstallation(project.id) : null;
- return String(project.responsible || installation?.team || projectFieldFromNotes(project.notes, "responsavel") || projectFieldFromNotes(project.notes, "responsavel tecnico") || (opportunity ? opportunityOwnerDisplay(opportunity) : "") || "Sem responsável").trim();
-}
-
-function crmProjectLocation(project, opportunity) {
- const customer = state.people.find((person) => String(person.id) === String(project.customerId));
- const opportunityLocation = opportunity ? opportunityLocationText(opportunity) : "";
- return String(project.city || customer?.city || projectFieldFromNotes(project.notes, "cidade") || opportunityLocation || "").trim();
-}
-
-function crmProjectRichCard(project, opportunity) {
- const client = opportunity ? personName(opportunity.personId) : personName(project.customerId);
- const responsible = crmProjectResponsible(project, opportunity);
- const location = crmProjectLocation(project, opportunity);
- const value = Number(opportunity?.value || project.budget || project.value || project.contractValue || 0);
- const number = opportunity?.number || opportunity?.title || project.code || "Sem número";
- const company = opportunity?.company || "";
- const stage = opportunity ? (state.opportunityStages.find((item) => item.id === opportunity.stageId)?.name || opportunity.stage || "") : "";
- const tags = opportunity ? normalizeTags(opportunity.tags) : [];
- const attachmentCount = Array.isArray(opportunity?.attachments) ? opportunity.attachments.length : 0;
- const date = String(opportunity?.lastMovedAt || opportunity?.updatedAt || opportunity?.createdAt || project.updatedAt || project.createdAt || "").slice(0, 10);
- return `
-  <article class="crm-project-rich-card" ${opportunity ? `data-crm-project-opportunity="${escapeHtml(opportunity.id)}"` : ""}>
-   <div class="crm-project-rich-top"><strong>${escapeHtml(client || "Sem cliente")}</strong><span>${date ? formatDate(date) : ""}</span></div>
-   <div class="crm-project-rich-number">${escapeHtml(number)}</div>
-   <span class="muted">${escapeHtml(company || projectLabel(project))}</span>
-   <div class="crm-project-rich-grid">
-    <div><small>Projeto</small><strong>${escapeHtml(projectLabel(project))}</strong></div>
-    <div><small>Valor</small><strong>${money(value)}</strong></div>
-    <div><small>Local</small><strong>${escapeHtml(location || "Não informado")}</strong></div>
-    <div><small>Responsável</small><strong>${escapeHtml(responsible)}</strong></div>
-    ${stage ? `<div><small>Etapa</small><strong>${escapeHtml(stage)}</strong></div>` : ""}
-    <div><small>Status projeto</small><strong>${escapeHtml(projectStatusLabel(project.status))}</strong></div>
-   </div>
-   <div class="tag-row">
-    ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}
-    ${location ? `<span>Local informado</span>` : ""}
-    ${tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}
-   </div>
-  </article>`;
-}
-
-function renderCrmProjectsByOwner(visibleOpportunities = null) {
- const container = document.querySelector("#crmProjectsByOwner");
- if (!container) return;
- const allowedOpportunityIds = visibleOpportunities ? new Set(visibleOpportunities.map((item) => String(item.id))) : null;
- const rows = state.projects.map((project) => {
-  const opportunity = crmProjectOpportunity(project);
-  if (opportunity && allowedOpportunityIds && !allowedOpportunityIds.has(String(opportunity.id))) return null;
-  return { project, opportunity, responsible: crmProjectResponsible(project, opportunity) };
- }).filter(Boolean);
- const groups = new Map();
- rows.forEach((row) => {
-  if (!groups.has(row.responsible)) groups.set(row.responsible, []);
-  groups.get(row.responsible).push(row);
- });
- container.innerHTML = groups.size ? [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0], "pt-BR")).map(([responsible, items]) => `
-  <section class="crm-project-owner-group">
-   <header><strong>${escapeHtml(responsible)}</strong><span>${items.length} projeto${items.length === 1 ? "" : "s"}</span></header>
-   <div class="crm-project-owner-cards">${items.map(({project, opportunity}) => crmProjectRichCard(project, opportunity)).join("")}</div>
-  </section>`).join("") : `<div class="kanban-empty">Nenhum projeto disponível para os filtros atuais.</div>`;
- container.querySelectorAll("[data-crm-project-opportunity]").forEach((card) => {
-  card.addEventListener("click", () => {
-   const opportunity = state.opportunities.find((item) => String(item.id) === String(card.dataset.crmProjectOpportunity));
-   if (opportunity) openOpportunityDialog(opportunity);
-  });
- });
 }
 
 function filteredOpportunities() {
@@ -6241,35 +6133,8 @@ function readOpportunityProposalFromForm() {
   serviceDescription: els.proposalServiceDescription?.value.trim() || "",
   materialDescription: els.proposalMaterialDescription?.value.trim() || "",
   materialQuantity: Number(els.proposalMaterialQuantity?.value || 0),
-  serviceItems: [1, 2, 3].map((index) => ({
-   description: index === 1 ? els.proposalServiceDescription?.value.trim() || "" : els[`proposalServiceItem${index}Description`]?.value.trim() || "",
-   quantity: index === 1 ? 1 : Number(els[`proposalServiceItem${index}Quantity`]?.value || 0),
-   value: index === 1 ? Number(els.proposalInvestment.value || 0) : Number(els[`proposalServiceItem${index}Value`]?.value || 0),
-  })).filter((item) => item.description || item.quantity || item.value),
-  materialItems: [1, 2, 3].map((index) => ({
-   description: index === 1 ? els.proposalMaterialDescription?.value.trim() || "" : els[`proposalMaterialItem${index}Description`]?.value.trim() || "",
-   quantity: index === 1 ? Number(els.proposalMaterialQuantity.value || 0) : Number(els[`proposalMaterialItem${index}Quantity`]?.value || 0),
-   value: index === 1 ? 0 : Number(els[`proposalMaterialItem${index}Value`]?.value || 0),
-  })).filter((item) => item.description || item.quantity || item.value),
-  travelDistanceKm: Number(els.proposalTravelDistanceKm?.value || 0),
-  tolls: Number(els.proposalTolls?.value || 0),
-  paymentEntryPercent: Number(els.proposalPaymentEntryPercent?.value || 50),
-  paymentFinalPercent: Number(els.proposalPaymentFinalPercent?.value || 50),
   deliveryDeadline: els.proposalDeliveryDeadline.value.trim() || "",
   investment: Number(els.proposalInvestment.value || 0),
-  insurance: {
-   plan: els.proposalInsurancePlan?.value.trim() || "",
-   provider: els.proposalInsuranceProvider?.value.trim() || "",
-   coverage: els.proposalInsuranceCoverage?.value.trim() || "",
-   coverageValue: Number(els.proposalInsuranceCoverageValue?.value || 0),
-   monthlyPremium: Number(els.proposalInsuranceMonthly?.value || 0),
-   annualPremium: Number(els.proposalInsuranceAnnual?.value || 0),
-   deductible: els.proposalInsuranceDeductible?.value.trim() || "",
-   startDate: els.proposalInsuranceStartDate?.value || "",
-   endDate: els.proposalInsuranceEndDate?.value || "",
-   contact: els.proposalInsuranceContact?.value.trim() || "",
-   notes: els.proposalInsuranceNotes?.value.trim() || "",
-  },
   pricing: readProposalPricingFromForm(),
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
@@ -6373,36 +6238,8 @@ function setOpportunityProposalForm(proposal = {}) {
  if (els.proposalServiceDescription) els.proposalServiceDescription.value = proposal.serviceDescription || "";
  if (els.proposalMaterialDescription) els.proposalMaterialDescription.value = proposal.materialDescription || "";
  if (els.proposalMaterialQuantity) els.proposalMaterialQuantity.value = proposal.materialQuantity || "";
- const serviceItems = Array.isArray(proposal.serviceItems) ? proposal.serviceItems : [];
- const materialItems = Array.isArray(proposal.materialItems) ? proposal.materialItems : [];
- [2, 3].forEach((index) => {
-  const service = serviceItems[index - 1] || {};
-  const material = materialItems[index - 1] || {};
-  if (els[`proposalServiceItem${index}Description`]) els[`proposalServiceItem${index}Description`].value = service.description || "";
-  if (els[`proposalServiceItem${index}Quantity`]) els[`proposalServiceItem${index}Quantity`].value = service.quantity || "";
-  if (els[`proposalServiceItem${index}Value`]) els[`proposalServiceItem${index}Value`].value = service.value || "";
-  if (els[`proposalMaterialItem${index}Description`]) els[`proposalMaterialItem${index}Description`].value = material.description || "";
-  if (els[`proposalMaterialItem${index}Quantity`]) els[`proposalMaterialItem${index}Quantity`].value = material.quantity || "";
-  if (els[`proposalMaterialItem${index}Value`]) els[`proposalMaterialItem${index}Value`].value = material.value || "";
- });
- if (els.proposalTravelDistanceKm) els.proposalTravelDistanceKm.value = proposal.travelDistanceKm || "";
- if (els.proposalTolls) els.proposalTolls.value = proposal.tolls || "";
- if (els.proposalPaymentEntryPercent) els.proposalPaymentEntryPercent.value = proposal.paymentEntryPercent ?? 50;
- if (els.proposalPaymentFinalPercent) els.proposalPaymentFinalPercent.value = proposal.paymentFinalPercent ?? 50;
  els.proposalDeliveryDeadline.value = proposal.deliveryDeadline || "";
  els.proposalInvestment.value = proposal.investment || "";
- const insurance = proposal.insurance || {};
- if (els.proposalInsurancePlan) els.proposalInsurancePlan.value = insurance.plan || "";
- if (els.proposalInsuranceProvider) els.proposalInsuranceProvider.value = insurance.provider || "";
- if (els.proposalInsuranceCoverage) els.proposalInsuranceCoverage.value = insurance.coverage || "";
- if (els.proposalInsuranceCoverageValue) els.proposalInsuranceCoverageValue.value = insurance.coverageValue || "";
- if (els.proposalInsuranceMonthly) els.proposalInsuranceMonthly.value = insurance.monthlyPremium || "";
- if (els.proposalInsuranceAnnual) els.proposalInsuranceAnnual.value = insurance.annualPremium || "";
- if (els.proposalInsuranceDeductible) els.proposalInsuranceDeductible.value = insurance.deductible || "";
- if (els.proposalInsuranceStartDate) els.proposalInsuranceStartDate.value = insurance.startDate || "";
- if (els.proposalInsuranceEndDate) els.proposalInsuranceEndDate.value = insurance.endDate || "";
- if (els.proposalInsuranceContact) els.proposalInsuranceContact.value = insurance.contact || "";
- if (els.proposalInsuranceNotes) els.proposalInsuranceNotes.value = insurance.notes || "";
  const pricing = proposal.pricing || {};
  if (els.proposalKitProvider) els.proposalKitProvider.value = pricing.kitProvider || "";
  if (els.proposalKitValue) els.proposalKitValue.value = pricing.kitValue || "";
@@ -6733,17 +6570,6 @@ async function renderCrmProposalStats(force=false){
 }
 
 async function generateOpportunityProposalPdf() {
- // LSS/LMN precisam abrir a aba durante o clique do usuário. Se aguardarmos o
- // fetch/conversão primeiro, Chrome/Edge pode bloquear a nova aba silenciosamente.
- const requestedTemplateType = selectedProposalTemplate || "IE";
- let proposalPdfWindow = null;
- if (requestedTemplateType === "IEP" || requestedTemplateType === "MN") {
-  proposalPdfWindow = window.open("", "_blank");
-  if (proposalPdfWindow) {
-   proposalPdfWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Gerando proposta...</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#17231f} .box{max-width:560px;margin:10vh auto;border:1px solid #d7dfdb;border-radius:12px;padding:24px} h2{margin-top:0}</style></head><body><div class="box"><h2>Gerando PDF...</h2><p>Aguarde enquanto o template é preenchido e convertido para impressão.</p></div></body></html>`);
-   proposalPdfWindow.document.close();
-  }
- }
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
@@ -6753,15 +6579,17 @@ async function generateOpportunityProposalPdf() {
   return;
  }
  const proposal = readOpportunityProposalFromForm();
- const templateType = requestedTemplateType;
+ const templateType = selectedProposalTemplate || "IE";
  const person = state.people.find((item) => item.id === opportunity.personId) || {};
  const proposalDate = proposal.date ? new Date(`${proposal.date}T12:00:00`) : new Date();
  const proposalDateLong = Number.isNaN(proposalDate.getTime()) ? new Date().toLocaleDateString("pt-BR") : proposalDate.toLocaleDateString("pt-BR");
  try {
-  // LSS (tipo interno IEP) e MN usam os modelos XLSX oficiais.
-  // Ao imprimir/baixar pelo projeto no CRM, não usar mais o PDF/HTML legado.
-  if (templateType === "IEP" || templateType === "MN") {
-   await generateOpportunityProposalExcel(templateType, null, proposalPdfWindow);
+  if (templateType === "MN") {
+   const win = window.open("", "_blank");
+   if (!win) return toast("Permita pop-ups para gerar a proposta.");
+   win.document.write(proposalHtml(opportunity, proposal)); win.document.close();
+   await recordProposalGeneration("MN","pdf");
+   toast("Proposta MN aberta para impressão em PDF.");
    return;
   }
   if (!window.PDFLib || !window.LumerisProposalPdf || !window.LumerisProposalEngine) throw new Error("Gerador oficial indisponível");
@@ -6804,7 +6632,7 @@ async function generateOpportunityProposalPdf() {
  }
 }
 
-async function generateOpportunityProposalExcel(type, button = null, previewWindow = null) {
+async function generateOpportunityProposalExcel(type, button = null) {
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
@@ -6828,11 +6656,10 @@ async function generateOpportunityProposalExcel(type, button = null, previewWind
  const originalLabel = button?.textContent || "Gerar";
  if (button) { button.disabled = true; button.textContent = `Gerando ${type}...`; }
  try {
-  const wantsPdf = ["IEP", "MN"].includes(String(type || "").toUpperCase());
   const response = await fetch("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ ...payload, format: wantsPdf ? "pdf" : "xlsx" }),
+   body: JSON.stringify(payload),
   });
   if (!response.ok) {
    let detail = "";
@@ -6842,28 +6669,15 @@ async function generateOpportunityProposalExcel(type, button = null, previewWind
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";
   const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  const extension = wantsPdf ? "pdf" : "xlsx";
-  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.${extension}`;
+  const filename = utf8Name ? decodeURIComponent(utf8Name) : `${type}-${(person.name || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "-")}.xlsx`;
   const url = URL.createObjectURL(blob);
-  if (wantsPdf && previewWindow && !previewWindow.closed) {
-   // Exibe o PDF diretamente na aba aberta pelo clique em Imprimir/PDF.
-   // O usuário pode imprimir pelo visualizador nativo do navegador, igual ao fluxo LE.
-   previewWindow.location.replace(url);
-   setTimeout(() => URL.revokeObjectURL(url), 120000);
-  } else {
-   const link = document.createElement("a");
-   link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
-   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }
-  await recordProposalGeneration(type, wantsPdf ? "pdf" : "xlsx");
-  toast(wantsPdf ? `Proposta ${type} gerada em PDF e pronta para impressão.` : `Proposta ${type} gerada com o template da empresa.`);
+  const link = document.createElement("a");
+  link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  await recordProposalGeneration(type,"xlsx");
+  toast(`Proposta ${type} gerada com o template da empresa.`);
  } catch (error) {
   console.error(`Falha ao gerar proposta ${type}:`, error);
-  if (previewWindow && !previewWindow.closed) {
-   previewWindow.document.open();
-   previewWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Erro ao gerar proposta</title></head><body style="font-family:Arial,sans-serif;padding:32px"><h2>Não foi possível gerar a proposta ${String(type || "")}</h2><p>${String(error?.message || "erro desconhecido").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}</p><p>Feche esta aba e tente novamente.</p></body></html>`);
-   previewWindow.document.close();
-  }
   toast(`Não foi possível gerar a proposta ${type}: ${error.message || "erro desconhecido"}`);
  } finally {
   if (button) { button.disabled = false; button.textContent = originalLabel; }
@@ -12039,22 +11853,49 @@ function renderInstallations() {
 }
 
 function syncInstallationLaborProjectCost(installation) {
- // v2.15.8: mão de obra de instalação é um custo operacional do próprio registro
- // de instalação. Ela NÃO depende mais de criar uma transação financeira para
- // aparecer no projeto. Assim usuários de Instalações/Projetos conseguem gravar
- // o custo no PostgreSQL mesmo sem permissão do módulo Financeiro.
- if (!installation?.projectId) return null;
- const ownLabor = roundCurrency(sum((installation.labor || []).map((entry) => Number(entry.cost || 0))));
- const outsourced = roundCurrency(Number(installation.outsourcingCost || 0));
- const total = roundCurrency(ownLabor + outsourced);
- installation.laborInternalCost = ownLabor;
- installation.laborOutsourcingCost = outsourced;
- installation.laborProjectCost = total;
- // Remove apenas a cópia local legada para não contar duas vezes. Registros antigos
- // que ainda existam no banco são ignorados pelo índice de custos abaixo.
- const sourceKey = `installation-labor:${installation.id}`;
- state.transactions = state.transactions.filter((item) => item.sourceKey !== sourceKey && !(item.source === "installation_labor" && item.installationId === installation.id));
- return total > 0 ? { projectId: installation.projectId, amount: total, category: "Mão de obra" } : null;
+ if(!installation?.projectId) return null;
+ const ownLabor=roundCurrency(sum((installation.labor||[]).map((entry)=>Number(entry.cost||0))));
+ const outsourced=roundCurrency(Number(installation.outsourcingCost||0));
+ const total=roundCurrency(ownLabor+outsourced);
+ const sourceKey=`installation-labor:${installation.id}`;
+ let transaction=state.transactions.find((item)=>item.sourceKey===sourceKey);
+ if(total<=0){
+  if(transaction) state.transactions=state.transactions.filter((item)=>item.id!==transaction.id);
+  return null;
+ }
+ const project=state.projects.find((item)=>item.id===installation.projectId);
+ const now=new Date().toISOString();
+ if(!transaction){
+  transaction={id:crypto.randomUUID(),createdAt:now};
+  state.transactions.push(transaction);
+ }
+ Object.assign(transaction,{
+  type:"pagar",
+  personId:"",
+  description:`Mão de obra da instalação · ${project?.name||projectName(installation.projectId)}`,
+  category:"Mão de obra",
+  dreGroup:"custos",
+  dueDate:installation.completedDate||installation.scheduledDate||todayIso,
+  amount:total,
+  status:"pago",
+  // Sem paidDate: é custo gerencial do projeto e não duplica saída de caixa.
+  paidDate:"",
+  notes:`Custo da equipe: ${money(ownLabor)}${outsourced>0?` · Terceirização: ${money(outsourced)}`:""}. Gerado automaticamente pela tela de Instalações.`,
+  directProjectCost:true,
+  projectId:installation.projectId,
+  allocations:[{projectId:installation.projectId,amount:total,category:"Mão de obra"}],
+  processId:installation.processId||project?.processId||"",
+  opportunityId:installation.opportunityId||project?.opportunityId||"",
+  contractId:installation.contractId||project?.contractId||"",
+  saleId:installation.saleId||project?.saleId||"",
+  installationId:installation.id,
+  source:"installation_labor",
+  sourceKey,
+  laborInternalCost:ownLabor,
+  laborOutsourcingCost:outsourced,
+  updatedAt:now,
+ });
+ return transaction;
 }
 
 async function saveInstallation(event) {
@@ -12123,10 +11964,7 @@ async function saveInstallation(event) {
   // Invalida o índice antes do render para o custo aparecer imediatamente.
   invalidateProjectAllocationIndex();
   renderAll();
-  // A instalação altera somente estes domínios. Não use scope "all": usuários
-  // setoriais podem não ter permissão para CRM/config e o servidor rejeitaria
-  // todo o commit depois de alguns segundos, fazendo o custo desaparecer.
-  await persistAndConfirm(["projetos", "estoque"]);
+  await persistAndConfirm("all");
   resetInstallationForm();
   setInstallationFormVisible(false);
   toast(nextStockMaterials.length ? "Instalação salva: materiais e mão de obra atualizados no custo do projeto." : "Serviço salvo e mão de obra atualizada no custo do projeto.");
@@ -12642,20 +12480,6 @@ function projectExpenseInvoices(projectId) {
 function projectCostTransactionEntries(projectId) {
  return projectAllocations(projectId).filter((entry)=>entry.transaction.type==="pagar").sort((a,b)=>String(b.transaction.paidDate||b.transaction.dueDate||"").localeCompare(String(a.transaction.paidDate||a.transaction.dueDate||"")));
 }
-function projectBankExpenseEntries(projectId) {
- return state.bankMovements
-  .filter((movement)=>!isSimulatedBankMovement(movement) && movement.type==="saida")
-  .flatMap((movement)=>normalizeAllocations(movement)
-   .filter((allocation)=>allocation.projectId===projectId)
-   .map((allocation)=>({ movement, amount:Number(allocation.amount||0) })))
-  .sort((a,b)=>String(b.movement.date||"").localeCompare(String(a.movement.date||"")));
-}
-function projectBankExpenseMarkup(entry, className="project-cost-entry") {
- const movement=entry.movement;
- const description=movement.description||movement.notes||"Saída bancária";
- const category=movement.category||"Banco";
- return `<article class="${className}"><div><strong>${escapeHtml(description)}</strong><span>${formatDate(movement.date)} · ${escapeHtml(category)}</span><small>Lançamento da página Bancos${movement.invoiceId?" · Nota fiscal conciliada":""}</small></div><strong>${money(entry.amount)}</strong></article>`;
-}
 function invoiceHasProjectFinancialLink(invoice,projectId) {
  return linkedTransactionsForInvoice(invoice.id).some((transaction)=>transaction.projectId===projectId || normalizeAllocations(transaction).some((allocation)=>allocation.projectId===projectId));
 }
@@ -12664,7 +12488,6 @@ function projectCostSnapshot(project) {
  const standaloneInvoices=invoices.filter((invoice)=>!invoiceHasProjectFinancialLink(invoice,project.id));
  const standaloneInvoiceCost=sum(standaloneInvoices.map(accountingValueOf));
  const transactions=projectCostTransactionEntries(project.id);
- const bankExpenses=projectBankExpenseEntries(project.id);
  const stockCost=roundCurrency(sum(
   transactions
    .filter((entry)=>entry.transaction?.directProjectCost || entry.transaction?.source==="stock_exit")
@@ -12673,7 +12496,7 @@ function projectCostSnapshot(project) {
  const realizedCost=roundCurrency(Number(summary.costs||0)+standaloneInvoiceCost);
  const budget=effectiveProjectExpectedCosts(project),budgetUse=budget>0?(realizedCost/budget)*100:0,deviation=realizedCost-budget;
  const status=budget<=0?"sem_orcamento":budgetUse>100?"estourado":budgetUse>=85?"atencao":"saudavel";
- return{project,summary,budget,realizedCost,budgetUse,deviation,status,invoices,standaloneInvoices,standaloneInvoiceCost,invoiceTotal:sum(invoices.map(accountingValueOf)),transactions,bankExpenses,stockCost};
+ return{project,summary,budget,realizedCost,budgetUse,deviation,status,invoices,standaloneInvoices,standaloneInvoiceCost,invoiceTotal:sum(invoices.map(accountingValueOf)),transactions,stockCost};
 }
 function projectCostStatusTone(status){return status==="estourado"?"danger":status==="atencao"?"warn":status==="sem_orcamento"?"neutral":"ok"}
 function projectCostStatusLabel(status){return{saudavel:"Dentro do orçamento",atencao:"Atenção",estourado:"Acima do orçamento",sem_orcamento:"Sem orçamento"}[status]||status}
@@ -12697,8 +12520,7 @@ function renderProjectCostFinanceDetail(projectId){
  selectedFinanceProjectCostId=project.id;const row=projectCostSnapshot(project);title.textContent=projectLabel(project);subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
  kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["Notas fiscais",money(row.invoiceTotal)],["Desvio",money(row.deviation)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  entries.innerHTML=row.transactions.length?row.transactions.map((entry)=>{const t=entry.transaction;return`<article class="project-cost-entry"><div><strong>${escapeHtml(t.description||"Gasto do projeto")}</strong><span>${escapeHtml(t.category||"Sem categoria")} · ${formatDate(t.paidDate||t.dueDate)}</span><small>${t.invoiceId?`NF vinculada: ${escapeHtml(t.invoiceNumber||t.invoiceId)}`:t.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`}).join(""):emptyMessage("Nenhum gasto financeiro vinculado ao projeto.");
- const invoiceAndBankRows=[...row.invoices.map((invoice)=>`<article class="project-cost-entry"><div><strong>NF ${escapeHtml(invoice.number||"-")} · ${escapeHtml(personName(invoice.personId))}</strong><span>${formatDate(invoice.issueDate)} · ${escapeHtml(invoice.category||"Sem categoria")}</span><small>${invoiceHasProjectFinancialLink(invoice,project.id)?"Vinculada ao financeiro":"Sem lançamento financeiro vinculado"}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`),...row.bankExpenses.map((entry)=>projectBankExpenseMarkup(entry))];
- invoices.innerHTML=invoiceAndBankRows.length?invoiceAndBankRows.join(""):emptyMessage("Nenhuma nota fiscal ou saída bancária vinculada ao projeto.");
+ invoices.innerHTML=row.invoices.length?row.invoices.map((invoice)=>`<article class="project-cost-entry"><div><strong>NF ${escapeHtml(invoice.number||"-")} · ${escapeHtml(personName(invoice.personId))}</strong><span>${formatDate(invoice.issueDate)} · ${escapeHtml(invoice.category||"Sem categoria")}</span><small>${invoiceHasProjectFinancialLink(invoice,project.id)?"Vinculada ao financeiro":"Sem lançamento financeiro vinculado"}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma nota fiscal de despesa vinculada ao projeto.");
  const expenseProject=document.querySelector("#projectCostExpenseProject");if(expenseProject&&[...expenseProject.options].some((option)=>option.value===project.id))expenseProject.value=project.id;
 }
 function bindProjectCostsUi(){
@@ -12793,8 +12615,7 @@ function renderProjectCostFullDetail(explicitProjectId=""){
   ["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"],
  ].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  list.innerHTML=allRows.length?allRows.map((item)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(item.date)}</strong><small>${escapeHtml(item.origin)}</small></div><div class="project-cost-full-main"><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.category)}${item.supplier&&item.supplier!=="Não informado"?` · ${escapeHtml(item.supplier)}`:""}</span><small>${escapeHtml(item.status)}${item.invoiceNumber?` · NF ${escapeHtml(item.invoiceNumber)}`:""}</small></div><strong class="project-cost-full-value">${money(item.amount)}</strong></article>`).join(""):emptyMessage("Nenhum custo registrado para este projeto.");
- const invoiceAndBankFullRows=[...row.invoices.map((invoice)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(invoice.issueDate)}</strong><small>Nota fiscal</small></div><div class="project-cost-full-main"><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${escapeHtml(invoice.category||"Sem categoria")} · ${escapeHtml(invoiceStatusLabel(invoice))}</small></div><strong class="project-cost-full-value">${money(accountingValueOf(invoice))}</strong></article>`),...row.bankExpenses.map((entry)=>{const movement=entry.movement;return `<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(movement.date)}</strong><small>Banco</small></div><div class="project-cost-full-main"><strong>${escapeHtml(movement.description||movement.notes||"Saída bancária")}</strong><span>${escapeHtml(movement.category||"Banco")}</span><small>Lançamento da página Bancos${movement.invoiceId?" · Nota fiscal conciliada":""}</small></div><strong class="project-cost-full-value">${money(entry.amount)}</strong></article>`})];
- invoiceList.innerHTML=invoiceAndBankFullRows.length?invoiceAndBankFullRows.join(""):emptyMessage("Nenhuma nota fiscal ou saída bancária vinculada ao projeto.");
+ invoiceList.innerHTML=row.invoices.length?row.invoices.map((invoice)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(invoice.issueDate)}</strong><small>Nota fiscal</small></div><div class="project-cost-full-main"><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${escapeHtml(invoice.category||"Sem categoria")} · ${escapeHtml(invoiceStatusLabel(invoice))}</small></div><strong class="project-cost-full-value">${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma nota fiscal vinculada ao projeto.");
  const cats=new Map();allRows.forEach((item)=>cats.set(item.category,(cats.get(item.category)||0)+Number(item.amount||0)));
  categoryList.innerHTML=cats.size?[...cats.entries()].sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<article class="project-cost-full-category"><div><strong>${escapeHtml(name)}</strong><span>${row.realizedCost>0?`${(value/row.realizedCost*100).toFixed(1)}% do custo realizado`:""}</span></div><strong>${money(value)}</strong></article>`).join(""):emptyMessage("Sem custos por categoria.");
 }
@@ -12810,8 +12631,7 @@ function renderProjectCostViewer(){
  const categories=new Map();row.transactions.forEach((entry)=>{const key=entry.transaction.category||"Sem categoria";categories.set(key,(categories.get(key)||0)+Number(entry.amount||0));});if(row.standaloneInvoiceCost>0)categories.set("NF sem lançamento financeiro",(categories.get("NF sem lançamento financeiro")||0)+row.standaloneInvoiceCost);
  categoriesEl.innerHTML=categories.size?[...categories.entries()].sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<article class="project-cost-category-row"><div><strong>${escapeHtml(name)}</strong><span>Participação no custo realizado</span></div><strong>${money(value)}</strong></article>`).join(""):emptyMessage("Sem custos por categoria.");
  entriesEl.innerHTML=row.transactions.length?row.transactions.slice(0,15).map((entry)=>`<article class="project-cost-view-row"><div><strong>${escapeHtml(entry.transaction.description||"Gasto")}</strong><span>${escapeHtml(entry.transaction.category||"Sem categoria")}</span><small>${formatDate(entry.transaction.paidDate||entry.transaction.dueDate)} · ${entry.transaction.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`).join(""):emptyMessage("Nenhum gasto cadastrado.");
- const viewerInvoiceBankRows=[...row.invoices.slice(0,15).map((invoice)=>`<article class="project-cost-view-row"><div><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${formatDate(invoice.issueDate)} · ${invoiceStatusLabel(invoice)}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`),...row.bankExpenses.slice(0,15).map((entry)=>{const movement=entry.movement;return `<article class="project-cost-view-row"><div><strong>${escapeHtml(movement.description||movement.notes||"Saída bancária")}</strong><span>${escapeHtml(movement.category||"Banco")}</span><small>${formatDate(movement.date)} · Banco</small></div><strong>${money(entry.amount)}</strong></article>`})];
- invoicesEl.innerHTML=viewerInvoiceBankRows.length?viewerInvoiceBankRows.join(""):emptyMessage("Nenhuma NF ou saída bancária vinculada.");
+ invoicesEl.innerHTML=row.invoices.length?row.invoices.slice(0,15).map((invoice)=>`<article class="project-cost-view-row"><div><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${formatDate(invoice.issueDate)} · ${invoiceStatusLabel(invoice)}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`).join(""):emptyMessage("Nenhuma NF de despesa vinculada.");
 }
 
 function financialControlCashEvents(range) {
@@ -13002,37 +12822,10 @@ function rebuildProjectAllocationIndex() {
   if (!index.has(projectId)) index.set(projectId, []);
   index.get(projectId).push(entry);
  };
- businessTransactions()
-  .filter((transaction) => transaction.source !== "installation_labor" && !String(transaction.sourceKey || "").startsWith("installation-labor:"))
-  .forEach((transaction) => {
-   normalizeAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
-    transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id,
-   }));
-  });
- // v2.15.8: mão de obra/terceirização vem diretamente da instalação persistida
- // no escopo Projetos. Isso elimina o custo "somente local" e não exige acesso
- // ao Financeiro para registrar a equipe da instalação.
- state.installations.forEach((installation) => {
-  if (!installation?.projectId) return;
-  const ownLabor = roundCurrency(sum((installation.labor || []).map((entry) => Number(entry.cost || 0))));
-  const outsourced = roundCurrency(Number(installation.outsourcingCost || 0));
-  const total = roundCurrency(ownLabor + outsourced);
-  if (total <= 0) return;
-  push(installation.projectId, {
-   transaction: {
-    type: "pagar",
-    status: "pago",
-    category: "Mão de obra",
-    description: `Mão de obra da instalação · ${projectName(installation.projectId)}`,
-    dueDate: installation.completedDate || installation.scheduledDate || todayIso,
-    paidDate: "",
-    source: "installation_labor_derived",
-    installationId: installation.id,
-   },
-   amount: total,
-   kind: "installation_labor",
-   refId: installation.id,
-  });
+ businessTransactions().forEach((transaction) => {
+  normalizeAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
+   transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id,
+  }));
  });
  state.bankMovements
   .filter((movement) => !isSimulatedBankMovement(movement) && !movement.transactionId)
@@ -14408,11 +14201,7 @@ async function saveBankClassification() {
  invalidateProjectAllocationIndex();
  renderAll();
  try {
-  // Classificação bancária, rateio, contas e NF pertencem ao Financeiro.
-  // Enviar "all" fazia o backend validar também módulos que o usuário não pode
-  // editar; nesses casos a UI mostrava o custo temporariamente e depois o
-  // rollback removia o lançamento. Confirme apenas o domínio realmente alterado.
-  await persistAndConfirm("financeiro");
+  await persistAndConfirm("all");
   invalidateProjectAllocationIndex();
   renderAll();
   els.bankDialog.close();
@@ -18675,7 +18464,6 @@ function renderVisibleCrmKanban() {
   .map((stage) => kanbanColumn(stage, opportunities))
   .join("");
  bindKanbanEvents();
- renderCrmProjectsByOwner(opportunities);
 }
 
 // ---- Notas Fiscais ----

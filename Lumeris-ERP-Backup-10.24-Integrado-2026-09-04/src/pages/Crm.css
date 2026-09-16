@@ -299,26 +299,3 @@
 
 
 .crm-proposal-stats-panel{margin:0 0 16px;padding:16px;border:1px solid var(--border,#e5e7eb);border-radius:16px;background:#fff;min-width:0}.crm-proposal-stats-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px}.crm-proposal-stats-head strong,.crm-proposal-stats-head small{display:block}.crm-proposal-stats-head small{margin-top:3px;color:#667085}.crm-proposal-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.crm-proposal-stat{padding:12px;border:1px solid #e6e8ec;border-radius:12px;background:#fafafa;min-width:0}.crm-proposal-stat span,.crm-proposal-stat small{display:block;color:#667085}.crm-proposal-stat strong{display:block;font-size:1.35rem;margin:3px 0}.crm-proposal-sellers{display:grid;gap:6px;margin-top:12px}.crm-proposal-seller-head,.crm-proposal-seller-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 10px;border-radius:9px}.crm-proposal-seller-head{background:#111;color:#fff}.crm-proposal-seller-head span{color:#f2d300;font-size:.8rem}.crm-proposal-seller-row{border:1px solid #eceef1}.crm-proposal-seller-row strong,.crm-proposal-seller-row span{min-width:0;overflow-wrap:anywhere}@media(max-width:850px){.crm-proposal-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:560px){.crm-proposal-stats{grid-template-columns:1fr 1fr}.crm-proposal-seller-head,.crm-proposal-seller-row{align-items:flex-start;flex-direction:column}}
-
-
-/* Projetos do CRM: replica os dados úteis dos cards do backlog, agrupados por responsável */
-.crm-projects-panel { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
-.crm-projects-panel-head { display:flex; justify-content:space-between; gap:12px; margin-bottom:12px; }
-.crm-projects-panel-head div { display:grid; gap:3px; }
-.crm-projects-panel-head strong { font-size:16px; }
-.crm-projects-panel-head small { color:var(--muted); }
-.crm-projects-by-owner { display:grid; gap:16px; }
-.crm-project-owner-group { display:grid; gap:9px; }
-.crm-project-owner-group > header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border:1px solid var(--line); border-radius:6px; background:#f1f5f2; }
-.crm-project-owner-group > header span { color:var(--muted); font-size:12px; font-weight:700; }
-.crm-project-owner-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; }
-.crm-project-rich-card { display:grid; gap:7px; padding:12px; border:1px solid #cfd8d2; border-radius:7px; background:#fff; box-shadow:0 2px 8px rgba(20,45,32,.05); cursor:pointer; }
-.crm-project-rich-card:hover { border-color:var(--primary); transform:translateY(-1px); }
-.crm-project-rich-top { display:flex; justify-content:space-between; gap:8px; }
-.crm-project-rich-top span { color:var(--muted); font-size:11px; }
-.crm-project-rich-number { color:var(--primary); font-weight:800; font-size:12px; }
-.crm-project-rich-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 12px; padding-top:4px; }
-.crm-project-rich-grid div { display:grid; gap:2px; min-width:0; }
-.crm-project-rich-grid small { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.03em; }
-.crm-project-rich-grid strong { overflow-wrap:anywhere; font-size:12px; }
-@media (max-width:700px){ .crm-project-rich-grid{grid-template-columns:1fr;} }

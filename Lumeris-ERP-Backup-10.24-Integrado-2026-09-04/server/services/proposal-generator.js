@@ -5,7 +5,7 @@ const path = require("path");
 const zlib = require("zlib");
 
 const TEMPLATE_DIR = path.resolve(__dirname, "..", "templates", "proposals");
-const TEMPLATE_FILES = Object.freeze({ IE: "IE.xlsx", IEP: "LSS.xlsx", IEV: "IEV.xlsx", MN: "MN.xlsx" });
+const TEMPLATE_FILES = Object.freeze({ IE: "IE.xlsx", IEP: "IEP.xlsx", IEV: "IEV.xlsx", MN: "MN.xlsx" });
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -114,7 +114,7 @@ function setCell(xml, address, value, kind = "text") {
   const escapedAddress = address.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&");
   const re = new RegExp(`<c\\b([^>]*\\br=["']${escapedAddress}["'][^>]*)>([\\s\\S]*?)<\\/c>`, "i");
   const selfRe = new RegExp(`<c\\b([^>]*\\br=["']${escapedAddress}["'][^>]*)\\s*\\/>`, "i");
-  const match = xml.match(selfRe) || xml.match(re);
+  const match = xml.match(re) || xml.match(selfRe);
   let attrs = match ? match[1].replace(/\s+t=["'][^"']*["']/gi, "").replace(/\s*\/\s*$/, "") : ` r="${address}"`;
   let body;
   if (kind === "number") {
@@ -201,48 +201,15 @@ function solarChanges(type, data) {
 }
 function mnChanges(data) {
   const p=data.proposal||{}; const client=text(data.clientName); const document=text(p.clientDocument||data.document); const address=text(p.installationAddress||data.address); const city=text(p.cityState||data.cityState); const phone=text(data.phone||p.clientContact);
-  const serviceItems=Array.isArray(p.serviceItems)&&p.serviceItems.length?p.serviceItems:[{description:text(p.serviceDescription||p.notes||data.title||"SERVIÇO DE MANUTENÇÃO"),quantity:num(p.serviceQuantity,1),value:num(p.investment||data.value)}];
-  const materialItems=Array.isArray(p.materialItems)&&p.materialItems.length?p.materialItems:[{description:text(p.materialDescription),quantity:num(p.materialQuantity,0),value:num(p.materialValue,0)}];
-  const payment=text(p.paymentTerms); const distance=num(p.travelDistanceKm,0); const tolls=num(p.tolls,0);
-  const entryPercent=num(p.paymentEntryPercent,50); const finalPercent=num(p.paymentFinalPercent,100-entryPercent);
+  const service=text(p.serviceDescription||p.notes||data.title||"SERVIÇO DE MANUTENÇÃO"); const material=text(p.materialDescription); const qty=num(p.materialQuantity,0); const value=num(p.investment||data.value);
+  const payment=text(p.paymentTerms);
   const changes=[];
   for (const prefix of ["C","P"]) { changes.push([`${prefix}5`,client,"text"],[`${prefix}6`,document,"text"],[`${prefix}7`,address,"text"],[`${prefix}8`,city,"text"],[`${prefix}9`,phone,"text"]); }
-  for(let index=0;index<5;index+=1){const item=serviceItems[index]||{}; const row=14+index; changes.push([`O${row}`,text(item.description),"text"],[`X${row}`,num(item.quantity),"number"],[`Y${row}`,num(item.value),"number"]);}
-  for(let index=0;index<7;index+=1){const item=materialItems[index]||{}; const row=23+index; changes.push([`O${row}`,num(item.quantity),"number"],[`R${row}`,text(item.description),"text"],[`Y${row}`,num(item.value),"number"]);}
-  changes.push(["O32",distance,"number"],["O33",tolls,"number"],["Y33",tolls,"number"],["Q39",entryPercent,"number"],["Q40",finalPercent,"number"]);
-  if (payment) changes.push(["U39",payment,"text"]);
+  changes.push(["O14",service,"text"],["O15","","text"],["O16","","text"],["O17","","text"],
+    ["O23",qty,"number"],["R23",material,"text"],["Y14",value,"number"],["Y15",0,"number"],["Y16",0,"number"],["Y17",0,"number"],["Y18",0,"number"],["Y19",0,"number"],
+    ["Y23",0,"number"],["Y24",0,"number"],["Y25",0,"number"],["Y26",0,"number"],["Y27",0,"number"],["Y28",0,"number"],["Y29",0,"number"],["O32",0,"number"],["Y33",0,"number"]);
+  if (payment) changes.push(["U39",payment,"text"],["U40","","text"]);
   return changes;
-}
-function lssChanges(data) {
-  const proposal = data.proposal || {};
-  const insurance = proposal.insurance || {};
-  const client = text(data.clientName);
-  const document = text(proposal.clientDocument || data.document);
-  const address = text(proposal.installationAddress || data.address);
-  const city = text(proposal.cityState || data.cityState);
-  const power = num(proposal.powerKwp);
-  const modules = num(proposal.moduleQuantity);
-  const inverter = [text(proposal.inverterBrand), num(proposal.inverterQuantity), num(proposal.inverterPowerKw)].filter(Boolean).join(" - ");
-  const dateRange = [text(insurance.startDate), text(insurance.endDate)].filter(Boolean).join(" a ");
-  return [
-    ["C29", text(insurance.plan || "Seguro Fotovoltaico"), "text"],
-    ["C30", text(insurance.provider), "text"],
-    ["C31", text(insurance.coverage), "text"],
-    ["C32", num(insurance.coverageValue), "number"],
-    ["C33", num(insurance.monthlyPremium), "number"],
-    ["C34", num(insurance.annualPremium), "number"],
-    ["C35", text(insurance.deductible), "text"],
-    ["C36", dateRange, "text"],
-    ["C37", text(insurance.contact), "text"],
-    ["C38", client, "text"],
-    ["C39", document, "text"],
-    ["C40", address, "text"],
-    ["C41", city, "text"],
-    ["C42", power, "number"],
-    ["C43", modules, "number"],
-    ["C44", inverter, "text"],
-    ["C48", text(insurance.notes || proposal.notes), "text"],
-  ];
 }
 function generateProposalWorkbook(type, data={}) {
   const normalized = String(type || "").toUpperCase();
@@ -252,7 +219,6 @@ function generateProposalWorkbook(type, data={}) {
   if (!fs.existsSync(templatePath)) throw new Error(`Template ${normalized} não encontrado.`);
   const entries = readZip(fs.readFileSync(templatePath));
   if (normalized === "MN") setCells(entries, "ORÇAMENTO", mnChanges(data));
-  else if (normalized === "IEP") setCells(entries, "Planilha1", lssChanges(data));
   else setCells(entries, "Dados", solarChanges(normalized, data));
   enableFullRecalc(entries);
   const buffer = writeZip(entries);

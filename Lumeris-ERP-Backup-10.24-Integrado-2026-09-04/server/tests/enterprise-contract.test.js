@@ -13,5 +13,5 @@ test("Enterprise v12 inclui auditoria, backup normalizado e lock colaborativo",(
 test("React continua separado por paginas e propostas permanecem",()=>{
  const files=fs.readdirSync(path.join(root,"src/pages"));
  assert.ok(files.some(x=>x.endsWith(".jsx")));
- ["IE.xlsx","LSS.xlsx","IEV.xlsx","MN.xlsx"].forEach(f=>assert.ok(fs.existsSync(path.join(root,"server/templates/proposals",f))));
+ ["IE.xlsx","IEP.xlsx","IEV.xlsx","MN.xlsx"].forEach(f=>assert.ok(fs.existsSync(path.join(root,"server/templates/proposals",f))));
 });

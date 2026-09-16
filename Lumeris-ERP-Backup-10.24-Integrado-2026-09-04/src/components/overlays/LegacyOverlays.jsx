@@ -508,38 +508,19 @@ export default function LegacyOverlays() {
                   {"Imprimir / PDF"}
                 </button>
                 <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IE"} type={"button"}>
-                  {"Criar LE"}
+                  {"Criar IE"}
                 </button>
                 <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IEP"} type={"button"}>
-                  {"Criar LSS"}
+                  {"Criar IEP"}
                 </button>
-              
+                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IEV"} type={"button"}>
+                  {"Criar IEV"}
+                </button>
                 <button className={"primary-btn proposal-template-btn"} data-proposal-template={"MN"} type={"button"}>
-                  {"Criar LMN"}
+                  {"Criar MN"}
                 </button>
               </div>
             </div>
-            <section className={"full proposal-insurance-fields"}>
-              <div className={"panel-head tight"}>
-                <div>
-                  <h3>{"Dados do seguro fotovoltaico (LSS)"}</h3>
-                  <small>{"Preencha estes dados antes de gerar o novo modelo LSS."}</small>
-                </div>
-              </div>
-              <div className={"form-grid"}>
-                <label>{"Plano "}<input id={"proposalInsurancePlan"} maxLength={"120"} placeholder={"Ex.: Plano completo"} /></label>
-                <label>{"Seguradora/corretora "}<input id={"proposalInsuranceProvider"} maxLength={"120"} /></label>
-                <label className={"full"}>{"Coberturas "}<textarea id={"proposalInsuranceCoverage"} rows={"2"} placeholder={"Ex.: raio, vendaval, granizo, incêndio"}></textarea></label>
-                <label>{"Valor da cobertura "}<input id={"proposalInsuranceCoverageValue"} type={"number"} min={"0"} step={"0.01"} /></label>
-                <label>{"Mensalidade "}<input id={"proposalInsuranceMonthly"} type={"number"} min={"0"} step={"0.01"} /></label>
-                <label>{"Prêmio anual "}<input id={"proposalInsuranceAnnual"} type={"number"} min={"0"} step={"0.01"} /></label>
-                <label>{"Franquia "}<input id={"proposalInsuranceDeductible"} maxLength={"100"} /></label>
-                <label>{"Início da vigência "}<input id={"proposalInsuranceStartDate"} type={"date"} /></label>
-                <label>{"Fim da vigência "}<input id={"proposalInsuranceEndDate"} type={"date"} /></label>
-                <label>{"Contato do seguro "}<input id={"proposalInsuranceContact"} maxLength={"120"} /></label>
-                <label className={"full"}>{"Observações do seguro "}<textarea id={"proposalInsuranceNotes"} rows={"2"}></textarea></label>
-              </div>
-            </section>
             <div className={"form-grid"}>
               <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LEV-0001-08-26"} /></label>
               <label>{"Data da proposta "}<input id={"proposalDate"} type={"date"} /></label>
@@ -684,32 +665,6 @@ export default function LegacyOverlays() {
                 {"Quantidade do material (MN) "}
                 <input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} />
               </label>
-              <section className={"full proposal-maintenance-fields"}>
-                <div className={"panel-head tight"}>
-                  <div>
-                    <h3>{"Itens do orçamento MN"}</h3>
-                    <small>{"O primeiro serviço e material usam os campos acima; adicione os demais itens abaixo."}</small>
-                  </div>
-                </div>
-                <div className={"form-grid"}>
-                  <label>{"Serviço 2 "}<input id={"proposalServiceItem2Description"} maxLength={"180"} /></label>
-                  <label>{"Qtd. "}<input id={"proposalServiceItem2Quantity"} type={"number"} min={"0"} step={"1"} /></label>
-                  <label>{"Valor "}<input id={"proposalServiceItem2Value"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label>{"Serviço 3 "}<input id={"proposalServiceItem3Description"} maxLength={"180"} /></label>
-                  <label>{"Qtd. "}<input id={"proposalServiceItem3Quantity"} type={"number"} min={"0"} step={"1"} /></label>
-                  <label>{"Valor "}<input id={"proposalServiceItem3Value"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label>{"Material 2 "}<input id={"proposalMaterialItem2Description"} maxLength={"180"} /></label>
-                  <label>{"Qtd. "}<input id={"proposalMaterialItem2Quantity"} type={"number"} min={"0"} step={"1"} /></label>
-                  <label>{"Valor "}<input id={"proposalMaterialItem2Value"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label>{"Material 3 "}<input id={"proposalMaterialItem3Description"} maxLength={"180"} /></label>
-                  <label>{"Qtd. "}<input id={"proposalMaterialItem3Quantity"} type={"number"} min={"0"} step={"1"} /></label>
-                  <label>{"Valor "}<input id={"proposalMaterialItem3Value"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label>{"Distância (km) "}<input id={"proposalTravelDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label>{"Pedágios "}<input id={"proposalTolls"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label>{"Pagamento no aceite (%) "}<input id={"proposalPaymentEntryPercent"} type={"number"} min={"0"} max={"100"} step={"0.01"} defaultValue={"50"} /></label>
-                  <label>{"Pagamento final (%) "}<input id={"proposalPaymentFinalPercent"} type={"number"} min={"0"} max={"100"} step={"0.01"} defaultValue={"50"} /></label>
-                </div>
-              </section>
               <label>
                 {"Prazo de entrega "}
                 <input id={"proposalDeliveryDeadline"} maxLength={"160"} placeholder={"Ex.: até 20 dias úteis após chegada do kit"} />

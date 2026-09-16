@@ -1,22 +1,17 @@
-FROM node:22-bookworm-slim AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --include=dev
+RUN npm ci --include=dev --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM node:22-bookworm-slim
-ENV NODE_ENV=production \
-    LIBREOFFICE_PATH=/usr/bin/libreoffice
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libreoffice-calc libreoffice-core fonts-dejavu fonts-liberation \
- && rm -rf /var/lib/apt/lists/*
+FROM node:22-alpine
 WORKDIR /app
+ENV NODE_ENV=production
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
-COPY --from=build /app/public ./public
-COPY --from=build /app/src ./src
-EXPOSE 10000
-CMD ["npm","start"]
+COPY server ./server
+COPY AppsScript_Code.gs ./AppsScript_Code.gs
+EXPOSE 8787
+CMD ["npm", "start"]
