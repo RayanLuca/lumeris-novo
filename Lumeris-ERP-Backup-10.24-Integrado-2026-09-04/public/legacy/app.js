@@ -6581,54 +6581,49 @@ async function generateOpportunityProposalPdf() {
  const proposal = readOpportunityProposalFromForm();
  const templateType = selectedProposalTemplate || "IE";
  const person = state.people.find((item) => item.id === opportunity.personId) || {};
- const proposalDate = proposal.date ? new Date(`${proposal.date}T12:00:00`) : new Date();
- const proposalDateLong = Number.isNaN(proposalDate.getTime()) ? new Date().toLocaleDateString("pt-BR") : proposalDate.toLocaleDateString("pt-BR");
+ const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
+ const payload = {
+  type: templateType,
+  output: "pdf",
+  opportunityNumber: opportunity.number || opportunity.title || "",
+  title: opportunity.title || "",
+  value: opportunity.value || proposal.investment || 0,
+  clientName: person.name || personName(opportunity.personId) || "",
+  document: person.document || "",
+  phone: els.opportunityPhone?.value.trim() || person.contact || "",
+  address: proposal.installationAddress || "",
+  cityState: proposal.cityState || "",
+  sellerName: ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
+  proposal,
+ };
+ // Abre a aba imediatamente para não ser bloqueada pelo navegador enquanto o servidor converte o XLSX oficial em PDF.
+ const printWindow = window.open("", "_blank");
+ if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");
+ printWindow.document.write(`<title>Gerando ${templateType}</title><div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`);
+ printWindow.document.close();
  try {
-  if (templateType === "MN") {
-   const win = window.open("", "_blank");
-   if (!win) return toast("Permita pop-ups para gerar a proposta.");
-   win.document.write(proposalHtml(opportunity, proposal)); win.document.close();
-   await recordProposalGeneration("MN","pdf");
-   toast("Proposta MN aberta para impressão em PDF.");
-   return;
+  const response = await fetch("/api/proposals/generate", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+   let detail = "";
+   try { detail = (await response.json())?.error || ""; } catch (_) {}
+   throw new Error(detail || `Falha HTTP ${response.status}`);
   }
-  if (!window.PDFLib || !window.LumerisProposalPdf || !window.LumerisProposalEngine) throw new Error("Gerador oficial indisponível");
-  const monthlyConsumption = proposal.monthlyConsumption?.some(Number) ? proposal.monthlyConsumption.map(Number) : PROPOSAL_MONTHS.map(() => Number(proposal.consumptionKwh || 0));
-  const monthlyGeneration = proposal.monthlyGeneration?.some(Number) ? proposal.monthlyGeneration.map(Number) : PROPOSAL_MONTHS.map(() => Number(proposal.generationKwh || 0));
-  const annualGeneration = monthlyGeneration.reduce((total, value) => total + Number(value || 0), 0);
-  const payback = window.LumerisProposalEngine.calculatePayback({ annualGenerationKwh: annualGeneration, tariff: Number(proposal.tariff || 0), investment: Number(proposal.investment || opportunity.value || 0) });
-  const owner = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm().owner : "";
-  const data = {
-    proposalCode: proposal.code || opportunity.number || opportunity.title || `LEV-${new Date().toISOString().slice(0, 10)}`,
-    proposalDateLong, validity: proposal.validity || "3 dias",
-   client: person.name || personName(opportunity.personId), clientDocument: proposal.clientDocument || person.document || "A informar",
-    clientAddress: proposal.locationAddress || proposal.installationAddress || opportunity.location?.address || "A informar", clientCity: proposal.cityState || proposal.city || "A informar",
-    address: proposal.locationAddress || proposal.installationAddress || "A informar", city: proposal.cityState || proposal.city || "A informar", serviceEntrance: proposal.serviceEntrance || proposal.electricalStandard || "A confirmar",
-    latitude: proposal.latitude || "A confirmar", serviceEntranceNotes: proposal.serviceEntranceNotes || "", powerKwp: proposal.powerKwp, moduleBrand: proposal.moduleBrand || "A definir",
-   modulePowerWp: proposal.modulePowerWp, moduleQuantity: proposal.moduleQuantity, inverterBrand: proposal.inverterBrand || "A definir",
-   inverterPower: proposal.inverterPowerKw || "A definir", inverterQuantity: proposal.inverterQuantity, inverterWarranty: "Conforme fabricante",
-   roofType: proposal.roofType || "A definir", monthlyConsumption, monthlyGeneration,
-   avgConsumption: monthlyConsumption.reduce((a,b)=>a+b,0)/Math.max(1,monthlyConsumption.length), avgGeneration: monthlyGeneration.reduce((a,b)=>a+b,0)/Math.max(1,monthlyGeneration.length),
-   investment: Number(proposal.investment || opportunity.value || 0), paybackMilestones: payback.milestones, paybackProjection: payback.projection, paybackYearExact: payback.paybackYearExact,
-  availability: proposal.availability || "A confirmar", paymentTerms: proposal.paymentTerms || "A negociar", deliveryDeadline: proposal.deliveryDeadline || "A confirmar",
-  installationScope: proposal.installationScope || proposal.serviceDescription || "Fornecimento e instalação do sistema fotovoltaico.", notIncluded: proposal.notIncluded || proposal.notes || "", notes: proposal.notes || "",
-   seller: owner || currentSessionUser()?.name || "Lumeris Engenharia", extraEquipment: [],
-  };
-  const templateResponse = await fetch("/assets/proposals/lev-template.pdf", { cache: "force-cache" });
-  if (!templateResponse.ok) throw new Error("Template LEV não encontrado");
-  const bytes = await window.LumerisProposalPdf.createLevPdf({ PDFLib: window.PDFLib, templateBytes: await templateResponse.arrayBuffer(), data });
-  const blob = new Blob([bytes], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob); const link = document.createElement("a");
-  link.href = url; link.download = `${templateType}-${String(data.proposalCode).replace(/[^a-zA-Z0-9_-]+/g,"-")}-${String(data.client).replace(/[^a-zA-Z0-9_-]+/g,"-")}.pdf`;
-  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  printWindow.location.replace(url);
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
   await recordProposalGeneration(templateType,"pdf");
-  toast("Proposta PDF oficial gerada com sucesso.");
+  toast(`Proposta ${templateType} gerada a partir do template oficial.`);
  } catch (error) {
-  console.error("Falha no PDF oficial, usando impressão compatível:", error);
-  const win = window.open("", "_blank");
-  if (!win) return toast("Permita pop-ups para gerar a proposta.");
-  win.document.write(proposalHtml(opportunity, proposal)); win.document.close();
-  await recordProposalGeneration(templateType,"pdf");
+  console.error(`Falha ao gerar PDF ${templateType}:`, error);
+  printWindow.document.open();
+  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${String(error.message || error).replace(/[<>&]/g, "")}</p></div>`);
+  printWindow.document.close();
+  toast(`Não foi possível gerar a proposta ${templateType}: ${error.message || "erro desconhecido"}`);
  }
 }
 
