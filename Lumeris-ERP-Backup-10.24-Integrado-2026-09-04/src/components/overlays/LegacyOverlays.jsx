@@ -508,16 +508,13 @@ export default function LegacyOverlays() {
                   {"Imprimir / PDF"}
                 </button>
                 <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IE"} type={"button"}>
-                  {"Criar IE"}
+                  {"Criar LE"}
                 </button>
                 <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IEP"} type={"button"}>
-                  {"Criar IEP"}
-                </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IEV"} type={"button"}>
-                  {"Criar IEV"}
+                  {"Criar LSS"}
                 </button>
                 <button className={"primary-btn proposal-template-btn"} data-proposal-template={"MN"} type={"button"}>
-                  {"Criar MN"}
+                  {"Criar LMN"}
                 </button>
               </div>
             </div>
