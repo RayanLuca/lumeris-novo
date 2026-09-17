@@ -10,7 +10,32 @@ const contaAzul=require("./integrations/conta-azul");
 const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
 const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
 const allow=(origin,cb)=>cb(null,!origin||origins.has(origin));
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req,res,next)=>{
+ res.setHeader("X-Content-Type-Options","nosniff");
+ res.setHeader("X-Frame-Options","DENY");
+ res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");
+ res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+ if(process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");
+ next();
+});
 app.use(cors({origin:allow,credentials:true})); app.use(express.json({limit:"35mb"})); app.use(express.text({type:["text/plain","application/*+json"],limit:"35mb"}));
+
+// Proteção simples contra brute force no login, sem depender de estado externo.
+const loginAttempts=new Map();
+function loginRateLimit(req,res,next){
+ const now=Date.now(), windowMs=15*60*1000, max=10;
+ const key=String(req.ip||req.socket?.remoteAddress||"unknown");
+ const item=loginAttempts.get(key)||{count:0,resetAt:now+windowMs};
+ if(now>=item.resetAt){item.count=0;item.resetAt=now+windowMs;}
+ item.count++; loginAttempts.set(key,item);
+ res.setHeader("X-RateLimit-Limit",String(max));
+ res.setHeader("X-RateLimit-Remaining",String(Math.max(0,max-item.count)));
+ if(item.count>max) return res.status(429).json({ok:false,error:"too_many_login_attempts",retryAfterSeconds:Math.ceil((item.resetAt-now)/1000)});
+ next();
+}
+setInterval(()=>{const now=Date.now();for(const [k,v] of loginAttempts)if(now>=v.resetAt)loginAttempts.delete(k);},15*60*1000).unref();
 const io=new Server(server,{path:"/realtime",cors:{origin:allow,credentials:true},transports:["websocket","polling"]});
 io.use(async(socket,next)=>{try{const u=await auth.validate(socket.handshake.auth?.token||""); if(!u)return next(new Error("authentication_required")); socket.data.auth=u; next();}catch{next(new Error("authentication_required"));}});
 io.on("connection",async socket=>{const m=await store.meta().catch(()=>({revision:0,version:"0:",updatedAt:""})); const actorId=String(socket.data.auth?.sub||""); if(actorId) socket.join(`user:${actorId}`); if(socket.data.auth?.role === "administrador") socket.join("role:administrador"); socket.emit("realtime:ready",m); socket.emit("state:heartbeat",m);});
@@ -18,7 +43,9 @@ setInterval(async()=>{try{io.emit("state:heartbeat",await store.meta());}catch{}
 
 app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"postgres-listen-notify",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
-app.post("/api/auth/login",auth.login);
+app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
+
+app.post("/api/auth/login",loginRateLimit,auth.login);
 app.get("/api/conta-azul/callback",async(req,res)=>{
  try{
   await contaAzul.handleCallback({code:req.query.code,state:req.query.state});
@@ -115,4 +142,7 @@ app.use((err,req,res,_next)=>{const requestId=cryptoRandomId(); console.error(`[
 function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{return String(Date.now());}}
 
 async function start(){await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); const financeMigration=await store.migrateFinancePayablesV23(); if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`); const backupMigration=await store.migrateBackupSnapshotV243(); if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`); await createListener("lumeris_state_changed",payload=>{ if(payload?.privateUserId){ let target=io.to(`user:${payload.privateUserId}`); if(payload.adminVisible) target=target.to("role:administrador"); target.emit("state:changed",payload); } else io.emit("state:changed",payload); }); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + realtime.`));}
+async function shutdown(signal){console.log(`${signal}: encerrando servidor com segurança...`);server.close(async()=>{try{await db().end();}catch{}process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();}
+process.on("SIGTERM",()=>shutdown("SIGTERM"));
+process.on("SIGINT",()=>shutdown("SIGINT"));
 start().catch(e=>{console.error("Falha ao iniciar:",e.message);process.exit(1);});

@@ -164,13 +164,13 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["dashboard", "financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "pessoas"],
- comercial: ["crm", "vendas"],
- vendas: ["crm", "vendas"],
+ financeiro: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "visualizarcustosprojeto"],
+ comercial: ["crm", "rankvendas", "vendas", "pessoas"],
+ vendas: ["crm", "rankvendas", "vendas", "pessoas"],
  projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
- instaladores: ["instalacoes"],
+ instaladores: ["instalacoes", "estoque"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
- diretoria: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "banco", "contaazul", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
+ diretoria: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -4442,7 +4442,7 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
- if (baseView === "configpropostas") return isCommercialManager();
+ if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
  return allowedViewsForSectors(currentUserSectors()).includes(baseView);
 }
@@ -4585,6 +4585,11 @@ function updateSessionUi() {
  els.navItems.forEach((item) => {
   item.classList.toggle("hidden", !canAccessView(item.dataset.view));
  });
+ document.querySelectorAll(".nav-group").forEach((group) => {
+  const visibleItems = [...group.querySelectorAll(".nav-item")].some((item) => !item.classList.contains("hidden"));
+  group.classList.toggle("hidden", !visibleItems);
+ });
+ document.querySelector(".sidebar-actions")?.classList.toggle("hidden", !isAdmin());
  document.querySelector("#newSaleInlineBtn").classList.toggle("hidden", !canAccessView("vendas") && !canAccessView("crm"));
  updateMaintenanceControlUi();
 }

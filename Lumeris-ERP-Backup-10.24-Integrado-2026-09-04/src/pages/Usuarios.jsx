@@ -51,31 +51,31 @@ export default function UsuariosPage() {
               {"Acessos por setor"}
             </legend>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"financeiro"} checked />
+              <input type={"checkbox"} data-user-sector={"financeiro"} defaultChecked />
               {" Financeiro "}
             </label>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"comercial"} checked />
+              <input type={"checkbox"} data-user-sector={"comercial"} defaultChecked />
               {" Comercial "}
             </label>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"vendas"} checked />
+              <input type={"checkbox"} data-user-sector={"vendas"} defaultChecked />
               {" Vendas "}
             </label>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"projetos"} checked />
+              <input type={"checkbox"} data-user-sector={"projetos"} defaultChecked />
               {" Projetos "}
             </label>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"instaladores"} checked />
+              <input type={"checkbox"} data-user-sector={"instaladores"} defaultChecked />
               {" Instaladores "}
             </label>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"engenharia"} checked />
+              <input type={"checkbox"} data-user-sector={"engenharia"} defaultChecked />
               {" Engenharia "}
             </label>
             <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"diretoria"} checked />
+              <input type={"checkbox"} data-user-sector={"diretoria"} defaultChecked />
               {" Diretoria "}
             </label>
             <small className={"muted"}>
@@ -83,7 +83,7 @@ export default function UsuariosPage() {
             </small>
           </fieldset>
           <label className={"checkbox-line"}>
-            <input id={"userActive"} type={"checkbox"} checked />
+            <input id={"userActive"} type={"checkbox"} defaultChecked />
             {" Ativo "}
           </label>
           <button className={"primary-btn"} type={"submit"}>

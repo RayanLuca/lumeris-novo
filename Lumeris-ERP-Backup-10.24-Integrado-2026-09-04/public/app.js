@@ -164,13 +164,14 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["dashboard", "receber", "pagar", "banco", "apisbancarias", "notasfiscais", "relatorios", "pessoas"],
- comercial: ["crm", "vendas"],
- vendas: ["crm", "vendas"],
- projetos: ["projetos", "protocolos", "instalacoes", "estoque"],
- instaladores: ["instalacoes"],
- engenharia: ["projetos", "protocolos", "instalacoes", "estoque"],
- diretoria: ["projetos", "protocolos", "instalacoes", "estoque", "crm", "vendas", "relatorios"],
+ // Acesso visual por setor. O menu, a navegação e as ações usam esta mesma matriz.
+ financeiro: ["financeirogeral", "custosprojetos", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "visualizarcustosprojeto"],
+ comercial: ["crm", "rankvendas", "vendas", "pessoas"],
+ vendas: ["crm", "rankvendas", "vendas", "pessoas"],
+ projetos: ["projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque"],
+ instaladores: ["instalacoes", "estoque"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque"],
+ diretoria: ["financeirogeral", "custosprojetos", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -4233,7 +4234,7 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
- if (baseView === "configpropostas") return isCommercialManager();
+ if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
  return allowedViewsForSectors(currentUserSectors()).includes(baseView);
 }
@@ -4376,6 +4377,13 @@ function updateSessionUi() {
  els.navItems.forEach((item) => {
   item.classList.toggle("hidden", !canAccessView(item.dataset.view));
  });
+ // Não deixe títulos/grupos vazios no menu quando todas as telas daquele grupo estiverem bloqueadas.
+ document.querySelectorAll(".nav-group").forEach((group) => {
+  const visibleItems = [...group.querySelectorAll(".nav-item")].some((item) => !item.classList.contains("hidden"));
+  group.classList.toggle("hidden", !visibleItems);
+ });
+ // Backup/importação são operações administrativas e podem expor todo o estado empresarial.
+ document.querySelector(".sidebar-actions")?.classList.toggle("hidden", !isAdmin());
  document.querySelector("#newSaleInlineBtn").classList.toggle("hidden", !canAccessView("vendas") && !canAccessView("crm"));
  updateMaintenanceControlUi();
 }

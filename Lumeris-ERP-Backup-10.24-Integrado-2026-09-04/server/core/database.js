@@ -27,6 +27,9 @@ function db() {
       max: Math.max(2, Number(process.env.PG_POOL_MAX || 10)),
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 15000,
+      statement_timeout: Math.max(5000, Number(process.env.PG_STATEMENT_TIMEOUT_MS || 30000)),
+      query_timeout: Math.max(5000, Number(process.env.PG_QUERY_TIMEOUT_MS || 30000)),
+      application_name: "lumeris-erp",
     });
     pool.on("error", (err) => console.error("PostgreSQL pool error:", err.message));
   }
