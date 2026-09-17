@@ -1248,7 +1248,52 @@ function ensureQuickProjectCustomerButton() {
  els.newQuickProjectCustomerBtn = button;
 }
 
+// v2.16.3: Enter inside cadastro dialogs must never submit/close the modal implicitly.
+// Textareas keep their normal newline behavior. Search/autocomplete handlers can consume
+// Enter first; if they do, defaultPrevented keeps this handler from interfering.
+function bindDialogEnterNavigation() {
+ if (document.documentElement.dataset.dialogEnterNavigationBound === "1") return;
+ document.documentElement.dataset.dialogEnterNavigationBound = "1";
+
+ document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.defaultPrevented || event.isComposing) return;
+
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  if (target.matches("textarea, button, [contenteditable='true'], [role='button']")) return;
+
+  const dialog = target.closest("dialog[open]");
+  const form = target.closest("form");
+  if (!dialog || !form || !dialog.contains(form)) return;
+
+  // Never allow Enter in a field to activate the form's default submit button.
+  event.preventDefault();
+  event.stopPropagation();
+
+  // Treat Enter as "confirm this field / advance", similar to Tab.
+  // Checkboxes/radios keep focus because Enter should not unexpectedly change the form.
+  if (target.matches("input[type='checkbox'], input[type='radio'], input[type='file']")) return;
+
+  const controls = Array.from(form.querySelectorAll(
+   "input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])"
+  )).filter((element) => {
+   if (!(element instanceof HTMLElement)) return false;
+   if (element.tabIndex < 0) return false;
+   if (element.matches("button[type='submit'], button:not([type]), input[type='submit'], input[type='button'], input[type='reset']")) return false;
+   return element.offsetParent !== null;
+  });
+
+  const currentIndex = controls.indexOf(target);
+  if (currentIndex >= 0) {
+   const next = controls.slice(currentIndex + 1).find((element) => !element.matches("textarea")) || controls[currentIndex + 1];
+   next?.focus();
+  }
+ });
+}
+
+
 function bindEvents() {
+ bindDialogEnterNavigation();
  ensureQuickProjectCustomerButton();
  els.loginForm.addEventListener("submit", handleLogin);
  els.logoutBtn.addEventListener("click", handleLogout);

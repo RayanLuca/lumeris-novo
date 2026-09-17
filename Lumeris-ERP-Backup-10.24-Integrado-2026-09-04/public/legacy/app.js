@@ -1297,7 +1297,52 @@ function ensureQuickProjectCustomerButton() {
  els.newQuickProjectCustomerBtn = button;
 }
 
+// v2.16.3: Enter inside cadastro dialogs must never submit/close the modal implicitly.
+// Textareas keep their normal newline behavior. Search/autocomplete handlers can consume
+// Enter first; if they do, defaultPrevented keeps this handler from interfering.
+function bindDialogEnterNavigation() {
+ if (document.documentElement.dataset.dialogEnterNavigationBound === "1") return;
+ document.documentElement.dataset.dialogEnterNavigationBound = "1";
+
+ document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.defaultPrevented || event.isComposing) return;
+
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  if (target.matches("textarea, button, [contenteditable='true'], [role='button']")) return;
+
+  const dialog = target.closest("dialog[open]");
+  const form = target.closest("form");
+  if (!dialog || !form || !dialog.contains(form)) return;
+
+  // Never allow Enter in a field to activate the form's default submit button.
+  event.preventDefault();
+  event.stopPropagation();
+
+  // Treat Enter as "confirm this field / advance", similar to Tab.
+  // Checkboxes/radios keep focus because Enter should not unexpectedly change the form.
+  if (target.matches("input[type='checkbox'], input[type='radio'], input[type='file']")) return;
+
+  const controls = Array.from(form.querySelectorAll(
+   "input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])"
+  )).filter((element) => {
+   if (!(element instanceof HTMLElement)) return false;
+   if (element.tabIndex < 0) return false;
+   if (element.matches("button[type='submit'], button:not([type]), input[type='submit'], input[type='button'], input[type='reset']")) return false;
+   return element.offsetParent !== null;
+  });
+
+  const currentIndex = controls.indexOf(target);
+  if (currentIndex >= 0) {
+   const next = controls.slice(currentIndex + 1).find((element) => !element.matches("textarea")) || controls[currentIndex + 1];
+   next?.focus();
+  }
+ });
+}
+
+
 function bindEvents() {
+ bindDialogEnterNavigation();
  ensureQuickProjectCustomerButton();
  els.loginForm.addEventListener("submit", handleLogin);
  els.logoutBtn.addEventListener("click", handleLogout);
@@ -1479,7 +1524,7 @@ function bindEvents() {
   await confirmOpportunityLost(event.submitter);
  });
 
- els.opportunityWonForm.addEventListener("submit", (event) => {
+ els.opportunityWonForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const opportunity = pendingWonOpportunity;
   if (!opportunity || event.submitter?.value === "cancel") {
@@ -1490,7 +1535,13 @@ function bindEvents() {
   if (event.submitter?.value !== "complete") return;
   const settings = opportunityWonSettingsFromDialog();
   if (!validateOpportunityWonPaymentPlan(opportunity, settings)) return;
-  completeOpportunityWonFlow(opportunity, settings);
+  const submitButton = event.submitter;
+  if (submitButton) submitButton.disabled = true;
+  try {
+   await completeOpportunityWonFlow(opportunity, settings);
+  } finally {
+   if (submitButton) submitButton.disabled = false;
+  }
  });
 
  els.opportunityWonServiceType.addEventListener("change", () => syncOpportunityWonProjectChoice({ useDefaults: true }));
@@ -4590,7 +4641,7 @@ function updateSessionUi() {
   group.classList.toggle("hidden", !visibleItems);
  });
  document.querySelector(".sidebar-actions")?.classList.toggle("hidden", !isAdmin());
- document.querySelector("#newSaleInlineBtn").classList.toggle("hidden", !canAccessView("vendas") && !canAccessView("crm"));
+ document.querySelector("#newSaleInlineBtn")?.classList.add("hidden");
  updateMaintenanceControlUi();
 }
 
@@ -7745,7 +7796,7 @@ function renderSalesCrmInbox() {
  );
 
  const waiting = rows.filter((opportunity)=>!linkedByOpportunity.has(opportunity.id));
- if (count) count.textContent = `${waiting.length} aguardando cadastro`;
+ if (count) count.textContent = `${rows.length} venda(s) originada(s) do CRM`;
 
  container.innerHTML = rows.length ? rows.map((opportunity)=>{
   const sale = linkedByOpportunity.get(opportunity.id);
@@ -7761,7 +7812,7 @@ function renderSalesCrmInbox() {
    <div class="sales-crm-opportunity-actions">
     ${sale
       ? `<span class="status baixado">Venda cadastrada</span><button type="button" data-open-sale-project="${sale.projectId || ""}">Abrir projeto</button>`
-      : `<button class="primary-btn" type="button" data-crm-to-sale="${opportunity.id}">Cadastrar venda</button>`}
+      : `<span class="status aberto">Concluir pós-venda no CRM</span>`}
    </div>
   </article>`;
  }).join("") : emptyMessage("Nenhuma oportunidade em Ganho aguardando o setor de Vendas.");
@@ -8814,6 +8865,9 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
    transactions:state.transactions,
    projects:state.projects,
    costCenters:state.costCenters,
+   installations:state.installations,
+   protocols:state.protocols,
+   protocolHistory:state.protocolHistory,
    opportunity:opportunity||null,
   }),
  },SYNC_TIMEOUT_MS);
@@ -12775,9 +12829,17 @@ function projectSummary(project) {
  const invoiced = sum(revenueAllocations.map((entry) => entry.amount));
  const received = sum(revenueAllocations.filter((entry) => entry.transaction.status === "recebido").map((entry) => entry.amount));
  const receivable = sum(revenueAllocations.filter((entry) => entry.transaction.status === "aberto").map((entry) => entry.amount));
- const costs = sum(costAllocations.map((entry) => entry.amount));
+ // Custos do projeto são independentes da tela de origem. Saídas bancárias
+ // rateadas diretamente ao projeto e sem conta a pagar vinculada também são
+ // custo realizado; movimentos conciliados com uma transação não entram aqui
+ // para evitar dupla contagem.
+ const directBankCosts = sum(state.bankMovements
+  .filter((movement) => !isSimulatedBankMovement(movement) && movement.type === "saida" && !movement.transactionId)
+  .flatMap((movement) => normalizeAllocations(movement).filter((allocation) => allocation.projectId === project.id))
+  .map((allocation) => Number(allocation.amount || 0)));
+ const costs = sum(costAllocations.map((entry) => entry.amount)) + directBankCosts;
  const payable = sum(costAllocations.filter((entry) => entry.transaction.status === "aberto").map((entry) => entry.amount));
- const paid = sum(costAllocations.filter((entry) => entry.transaction.status === "pago").map((entry) => entry.amount));
+ const paid = sum(costAllocations.filter((entry) => entry.transaction.status === "pago").map((entry) => entry.amount)) + directBankCosts;
  const grossResult = invoiced - costs;
  const expectedResult = Number(project.contractValue || 0) - Number(project.expectedCosts || 0);
  const realizedResult = received - paid;
@@ -17694,18 +17756,69 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
  return sale;
 }
 
-function completeOpportunityWonFlow(opportunity, settings = {}) {
- // Desde a v2.7.2 o CRM não cria mais projeto/financeiro/instalação.
- // O cadastro definitivo em Vendas é o gatilho oficial do fluxo empresarial.
+async function completeOpportunityWonFlow(opportunity, settings = {}) {
+ // v2.17.0: concluir o pós-venda é o gatilho definitivo do fluxo empresarial.
+ const previousState = normalizeState(cloneStateValue(state));
  opportunity.processId = opportunity.processId || `flow:${opportunity.id}`;
  applyOpportunityWonSettings(opportunity, settings);
- opportunity.readyForSale = true;
- opportunity.updatedAt = new Date().toISOString();
- persist("crm");
- pendingWonOpportunity = null;
- els.opportunityWonDialog.close();
- renderAll();
- toast("Oportunidade enviada para Vendas. Conclua o cadastro da venda para gerar Projeto e Financeiro.");
+ try {
+  let project = null;
+  if (settings.createProject || installationRequiresProject(settings.serviceType)) {
+   ensureProjectFromWonOpportunity(opportunity, settings);
+   project = state.projects.find((item) => item.id === opportunity.projectId) || null;
+  }
+  const sale = ensureReceivablesFromWonOpportunity(opportunity, settings);
+  sale.processId = opportunity.processId;
+  sale.projectId = project?.id || sale.projectId || "";
+  sale.contractId = opportunity.contractId || sale.contractId || "";
+  sale.updatedAt = new Date().toISOString();
+  if (project) {
+   project.saleId = sale.id;
+   project.opportunityId = opportunity.id;
+   project.processId = opportunity.processId;
+   project.contractId = opportunity.contractId || project.contractId || "";
+   project.contractValue = Number(sale.total || opportunity.value || 0);
+   project.stockEnabled = true;
+   project.updatedAt = new Date().toISOString();
+   upsertCostCenter(project);
+   relinkSaleReceivablesToProject(sale, project, opportunity);
+   ensureSaleExpectedPayables(sale, opportunity, project);
+  }
+  ensureSalesRankingFromRegisteredSale(sale, opportunity);
+  const installation = createInstallationFromWonOpportunity(opportunity, settings);
+  if (installation) {
+   installation.saleId = sale.id;
+   installation.projectId = project?.id || installation.projectId || "";
+   installation.processId = opportunity.processId;
+   installation.updatedAt = new Date().toISOString();
+  }
+  const protocol = ensureProtocolFromWonOpportunity(opportunity, settings);
+  if (protocol) {
+   protocol.saleId = sale.id;
+   protocol.projectId = project?.id || protocol.projectId || "";
+   protocol.processId = opportunity.processId;
+   protocol.updatedAt = new Date().toISOString();
+  }
+  opportunity.saleId = sale.id;
+  opportunity.projectId = project?.id || opportunity.projectId || "";
+  opportunity.readyForSale = false;
+  opportunity.postSaleCompletedAt = new Date().toISOString();
+  opportunity.updatedAt = new Date().toISOString();
+  renderAll();
+  const confirmed = await commitRegisteredSaleBusinessFlow(sale, opportunity);
+  pendingWonOpportunity = null;
+  els.opportunityWonDialog.close();
+  renderAll();
+  setSyncStatus(`Fluxo pós-venda confirmado · revisão ${confirmed.revision}`, "ok");
+  toast("Pós-venda concluído: Venda, Projeto, Financeiro, Ranking, Instalação e Protocolo foram integrados e confirmados no servidor.");
+ } catch (error) {
+  console.error("Falha ao concluir fluxo pós-venda", error);
+  Object.assign(state, previousState);
+  renderAll();
+  setSyncStatus("Fluxo pós-venda não confirmado", "error");
+  toast("O pós-venda não foi concluído porque o servidor não confirmou todo o fluxo. Nenhum dado parcial foi mantido nesta tela.");
+  throw error;
+ }
 }
 
 function latestInteractionFor(opportunityId) {

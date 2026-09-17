@@ -445,6 +445,9 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   transactions:Array.isArray(incoming.transactions)?incoming.transactions:[],
   projects:Array.isArray(incoming.projects)?incoming.projects:[],
   costCenters:Array.isArray(incoming.costCenters)?incoming.costCenters:[],
+  installations:Array.isArray(incoming.installations)?incoming.installations:[],
+  protocols:Array.isArray(incoming.protocols)?incoming.protocols:[],
+  protocolHistory:Array.isArray(incoming.protocolHistory)?incoming.protocolHistory:[],
  };
  const opportunity= incoming.opportunity && typeof incoming.opportunity==="object" ? clone(incoming.opportunity) : null;
  return transaction(async(client)=>{
@@ -456,8 +459,20 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   const currentMeta=await meta(client);
   const changedPhysical=[];
   for(const [field,value] of Object.entries(fieldValues)){
-   await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[field,JSON.stringify(value),currentMeta.revision+1]);
-   changedPhysical.push(field);
+   // Merge by record id under the same DB lock. A stale browser can no longer
+   // replace a whole shared collection and erase another user's recent commit.
+   const holder=await readLogicalField(field,String(actor.actorId||""),client);
+   const currentRows=Array.isArray(holder.value)?clone(holder.value):[];
+   const byId=new Map(currentRows.map((row,index)=>[String(row?.id||`@${index}`),row]));
+   for(const row of value){
+    const key=String(row?.id||"");
+    if(!key) continue;
+    byId.set(key,{...(byId.get(key)||{}),...clone(row)});
+   }
+   const merged=[...byId.values()];
+   const physical=holder.physical||field;
+   await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(merged),currentMeta.revision+1]);
+   changedPhysical.push(physical);
   }
   if(opportunity?.id){
    const holder=await readLogicalField("opportunities",String(actor.actorId||""),client);
@@ -474,12 +489,12 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
    await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,field]);
   }
   await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
-  const changedFields=["sales","salesRankingEntries","transactions","projects","costCenters",...(opportunity?["opportunities"]:[])];
+  const changedFields=["sales","salesRankingEntries","transactions","projects","costCenters","installations","protocols","protocolHistory",...(opportunity?["opportunities"]:[])];
   await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[
-   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","crm"]),JSON.stringify(changedFields)
+   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify(changedFields)
   ]);
   const finalMeta=await meta(client);
-  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","crm"],changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:changedFields.length,adminVisible:Boolean(opportunity),...finalMeta};
+  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","protocolo","crm"],changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:changedFields.length,adminVisible:Boolean(opportunity),...finalMeta};
   await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
   return {ok:true,committed:true,mutationId,changedFields,...finalMeta};
  });

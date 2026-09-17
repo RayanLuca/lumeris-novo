@@ -17,16 +17,16 @@ export default function VendasPage() {
           <div className={"panel-head"}>
             <div>
               <h2>{"Oportunidades e propostas vindas do CRM"}</h2>
-              <small className={"muted"}>{"O CRM alimenta Vendas. O restante do processo só é criado depois da confirmação da venda."}</small>
+              <small className={"muted"}>{"As vendas são criadas automaticamente ao concluir o pós-venda no CRM. Use esta tela para consultar e editar vendas já cadastradas."}</small>
             </div>
-            <span className={"sales-crm-inbox-count"} id={"salesCrmInboxCount"}>{"0 aguardando cadastro"}</span>
+            <span className={"sales-crm-inbox-count"} id={"salesCrmInboxCount"}>{"0 vendas do CRM"}</span>
           </div>
           <div className={"sales-crm-inbox-list"} id={"salesCrmInbox"}></div>
         </section>
         <div className={"toolbar"}>
           <input id={"salesSearch"} type={"search"} placeholder={"Buscar venda, cliente ou categoria"} />
-          <button className={"primary-btn"} id={"newSaleInlineBtn"} type={"button"}>
-            {"Cadastrar venda parcelada"}
+          <button className={"primary-btn hidden"} id={"newSaleInlineBtn"} type={"button"}>
+            {"Nova venda desativada: use o CRM"}
           </button>
         </div>
         <div className={"table-wrap"}>
