@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "2.17.3",
+  "version": "2.18.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -35,5 +35,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP - PostgreSQL authoritative realtime multi-user with isolated v2 schema"
+  "description": "Lumeris ERP - Vercel Serverless + PostgreSQL/Neon authoritative multi-user"
 }

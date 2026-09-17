@@ -1200,7 +1200,7 @@ function startRealtimeFallback() {
  realtimeFallbackTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
- }, 5000);
+ }, 1200);
 }
 
 function stopRealtimeFallback() {
@@ -1217,7 +1217,7 @@ function startRealtimeConsistencyHeartbeat() {
   // Mesmo com Socket.IO conectado, valide a revisao periodicamente. Isso cobre
   // proxy, suspensao de aba e perda isolada de evento sem depender de F5.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 4000);
+ }, 1500);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
