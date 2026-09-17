@@ -138,7 +138,7 @@ app.use(express.static(dist,{index:false,maxAge:0,setHeaders:(res,filePath)=>{
  if(/\.(?:html|js|css)$/i.test(filePath)) res.setHeader("Cache-Control","no-store, no-cache, must-revalidate");
 }}));
 app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")||req.path==="/health")return next(); const index=path.join(dist,"index.html"); if(fs.existsSync(index)){res.setHeader("Cache-Control","no-store, no-cache, must-revalidate");return res.sendFile(index);} next();});
-app.use((err,req,res,_next)=>{const requestId=cryptoRandomId(); console.error(`[${requestId}] ${req.method} ${req.originalUrl}`, {message:err?.message,code:err?.code,detail:err?.detail,constraint:err?.constraint,stack:err?.stack}); res.status(500).json({ok:false,error:"server_error",requestId,message:process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err)});});
+app.use((err,req,res,_next)=>{const requestId=cryptoRandomId(); console.error(`[${requestId}] ${req.method} ${req.originalUrl}`, {message:err?.message,code:err?.code,detail:err?.detail,constraint:err?.constraint,stack:err?.stack}); const status=Number(err?.statusCode||500); const publicCode=status<500?String(err?.code||err?.message||"request_failed"):"server_error"; res.status(status).json({ok:false,error:publicCode,requestId,message:status<500?String(err?.message||publicCode):(process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err))});});
 function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{return String(Date.now());}}
 
 let initializePromise = null;

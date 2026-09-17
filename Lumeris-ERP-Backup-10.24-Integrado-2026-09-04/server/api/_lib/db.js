@@ -50,7 +50,10 @@ function getPool() {
     pool = new Pool({
       connectionString: CONNECTION_STRING,
       ssl: { rejectUnauthorized: false },
-      max: Number(process.env.PG_POOL_MAX || 10),
+      max: Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 2 : 10)),
+      connectionTimeoutMillis: Number(process.env.PG_CONNECT_TIMEOUT_MS || 8000),
+      statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS || 15000),
+      query_timeout: Number(process.env.PG_QUERY_TIMEOUT_MS || 18000),
     });
   }
   return pool;

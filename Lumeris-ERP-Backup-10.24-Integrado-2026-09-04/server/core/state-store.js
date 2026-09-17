@@ -351,7 +351,12 @@ async function applyPatch(payload){
   const actorId=String(payload.actorId||"");
   const actorRole=String(payload.actorRole||"");
   return transaction(async client=>{
-    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    // Serverless: nunca espere até o timeout da Vercel por um lock. Falhe rápido e
+    // deixe o cliente repetir a mesma mutação idempotente.
+    await client.query("set local lock_timeout = '4000ms'");
+    await client.query("set local statement_timeout = '12000ms'");
+    try { await client.query("select pg_advisory_xact_lock($1)",[74291031]); }
+    catch (error) { if (error?.code === "55P03" || error?.code === "57014") { const e=new Error("sync_busy"); e.code="sync_busy"; e.statusCode=409; throw e; } throw error; }
     const dup=await client.query(`select revision from ${T.mutations} where mutation_id=$1`,[mutationId]);
     if(dup.rowCount){ const m=await meta(client); return {ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...m}; }
     const currentMeta=await meta(client), byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set(), conflicts=[];
@@ -411,7 +416,9 @@ async function applyPatch(payload){
     const privateOnly=[...changedLogical].length>0 && [...changedLogical].every(f=>CRM_PRIVATE_FIELDS.has(f));
     const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",adminVisible:Boolean(privateOnly&&[...changedLogical].some(f=>CRM_ADMIN_AGGREGATE_FIELDS.has(f))),...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-    return {ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:[...changedLogical],data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...finalMeta};
+    const confirmationFields=[...changedLogical];
+    const confirmationData=confirmationFields.length ? await getStateForActor(confirmationFields,actorId,false,client,actorRole) : {};
+    return {ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:confirmationFields,data:confirmationData,...finalMeta};
   });
 }
 async function merge(payload){

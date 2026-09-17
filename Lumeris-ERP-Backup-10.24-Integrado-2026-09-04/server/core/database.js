@@ -24,11 +24,11 @@ function db() {
     pool = new Pool({
       connectionString: connectionString(),
       ssl: String(process.env.PG_SSL || "true").toLowerCase() === "false" ? false : { rejectUnauthorized: false },
-      max: Math.max(2, Number(process.env.PG_POOL_MAX || 10)),
+      max: Math.max(1, Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 2 : 10))),
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 15000,
-      statement_timeout: Math.max(5000, Number(process.env.PG_STATEMENT_TIMEOUT_MS || 30000)),
-      query_timeout: Math.max(5000, Number(process.env.PG_QUERY_TIMEOUT_MS || 30000)),
+      connectionTimeoutMillis: Math.max(3000, Number(process.env.PG_CONNECT_TIMEOUT_MS || 8000)),
+      statement_timeout: Math.max(5000, Number(process.env.PG_STATEMENT_TIMEOUT_MS || (process.env.VERCEL ? 15000 : 30000))),
+      query_timeout: Math.max(5000, Number(process.env.PG_QUERY_TIMEOUT_MS || (process.env.VERCEL ? 18000 : 30000))),
       application_name: "lumeris-erp",
     });
     pool.on("error", (err) => console.error("PostgreSQL pool error:", err.message));

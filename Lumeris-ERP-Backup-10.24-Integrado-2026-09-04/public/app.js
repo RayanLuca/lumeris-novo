@@ -3773,10 +3773,8 @@ function scheduleRemoteSync(scopes) {
 }
 
 async function pushToSheets(options = {}) {
- if (syncInFlight) {
-  syncQueued = true;
-  return { ok: false, queued: true };
- }
+ if (syncInFlight) { syncQueued = true; return { ok:true, queued:true }; }
+ if (!pendingSyncScopes.size) return { ok:true, noChanges:true, revision:remoteRevision, version:remoteVersion };
  syncInFlight = true;
  syncQueued = false;
  syncTimer = null;
@@ -3784,117 +3782,53 @@ async function pushToSheets(options = {}) {
  const capturedRevision = localStateRevision;
  const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
-  // Sempre parta de uma fotografia confirmada pelo servidor. O navegador nunca
-  // decide sozinho qual e a base persistida.
   if (!remoteSyncBaseState) {
    const latest = await fetchRemoteState();
    applyRemoteSyncMetadata(latest);
    remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
    remoteSyncBaseState = normalizeState(latest.data || {});
   }
-
   const normalizedScopes = normalizePersistScopes(scopes);
-  const fields = syncFieldsForScopes(normalizedScopes);
   const localSnapshot = normalizeState(cloneStateValue(state));
-  const baseData = {};
-  const localData = {};
-  fields.forEach((field) => {
-   baseData[field] = cloneStateValue(remoteSyncBaseState?.[field]);
-   localData[field] = cloneStateValue(localSnapshot?.[field]);
-  });
-
+  const operations = buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
+  if (!operations.length) {
+   normalizedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
+   saveSyncOutbox();
+   setSyncStatus("Nenhuma alteração nova para enviar", "ok");
+   return { ok:true, noChanges:true, revision:remoteRevision, version:remoteVersion };
+  }
   const actor = currentSessionUser();
   const mutationId = `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
   setSyncStatus(`Gravando ${syncScopeLabel(normalizedScopes)} no servidor...`, "syncing");
   const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
-   method: "POST",
-   headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({
-    action: "sync.merge",
-    protocolVersion: SYNC_PROTOCOL_VERSION,
-    mutationId,
-    clientId: syncClientId(),
-    actorId: String(actor?.id || actor?.username || ""),
-    actorName: String(actor?.name || actor?.username || ""),
-    actorUsername: String(actor?.username || ""),
-    view: String(document.body?.dataset?.view || ""),
-    scopes: normalizedScopes,
-    baseRevision: Number(remoteRevision || 0),
-    baseData,
-    data: localData,
-   }),
-  }, SYNC_TIMEOUT_MS);
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok) {
-   const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);
-   error.code = result.error || `http_${response.status}`;
-   error.protocolVersion = Number(result.protocolVersion || 0);
-   throw error;
-  }
-
+   method:"POST", headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({action:"sync.patch",protocolVersion:SYNC_PROTOCOL_VERSION,mutationId,clientId:syncClientId(),actorId:String(actor?.id||actor?.username||""),actorName:String(actor?.name||actor?.username||""),actorUsername:String(actor?.username||""),view:String(document.body?.dataset?.view||""),scopes:normalizedScopes,operations,baseVersion:remoteVersion||""})
+  }, Math.min(SYNC_TIMEOUT_MS, 20000));
+  const result = await response.json().catch(()=>({}));
+  if (!response.ok || !result.ok) { const error=new Error(result.message||result.error||`Falha HTTP ${response.status}`); error.code=result.error||`http_${response.status}`; error.conflicts=result.conflicts||[]; throw error; }
+  LumerisSyncConfirmation.assertSyncAcknowledgement(result,{mutationId,operationCount:operations.length});
   applyRemoteSyncMetadata(result);
-  remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
-
-  // O backend devolve os campos autoritativos depois do COMMIT. Atualize a base
-  // sempre; a UI so e substituida se o usuario nao fez uma nova edicao enquanto
-  // a requisicao estava em andamento.
-  if (!remoteSyncBaseState) remoteSyncBaseState = normalizeState({});
-  if (result.data && typeof result.data === "object") {
-   Object.entries(result.data).forEach(([field, value]) => {
-    remoteSyncBaseState[field] = cloneStateValue(value);
-   });
-  }
-
+  remoteProtocolVersion=Number(result.protocolVersion||SYNC_PROTOCOL_VERSION);
+  // A confirmação é pequena: reconstrói localmente a nova base e usa qualquer campo
+  // autoritativo devolvido pelo servidor apenas para corrigir diferenças/conflitos.
+  remoteSyncBaseState = normalizeState(applySyncOperationsLocally(remoteSyncBaseState||{}, operations));
+  if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{remoteSyncBaseState[field]=cloneStateValue(value);});
   if (capturedRevision === localStateRevision) {
-   if (result.data && typeof result.data === "object") {
-    Object.entries(result.data).forEach(([field, value]) => {
-     state[field] = cloneStateValue(value);
-    });
-   }
-   normalizedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
-   saveSyncOutbox();
-   saveLocalState();
-   renderAll();
-   renderUsers();
-  } else {
-   // Uma nova edicao ocorreu durante o POST. Ela permanece no state e sera enviada
-   // em uma segunda transacao, usando como base o COMMIT que acabou de confirmar.
-   normalizedScopes.forEach((scope) => pendingSyncScopes.add(scope));
-   syncQueued = true;
-  }
-
-  activeSyncBatch = null;
-  setSyncStatus(result.noChanges ? "Nenhuma alteração nova para enviar" : `Gravado no servidor · revisão ${result.revision}`, "ok");
+   if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{state[field]=cloneStateValue(value);});
+   normalizedScopes.forEach((scope)=>pendingSyncScopes.delete(scope)); saveSyncOutbox(); saveLocalState(); renderAll(); renderUsers();
+  } else { normalizedScopes.forEach((scope)=>pendingSyncScopes.add(scope)); syncQueued=true; }
+  activeSyncBatch=null;
+  setSyncStatus(`Gravado no servidor · revisão ${result.revision}`,"ok");
   return result;
- } catch (error) {
-  syncAttemptFailed = true;
-  console.error("Falha ao gravar no servidor:", error);
-  scopes.forEach((scope) => pendingSyncScopes.add(scope));
-  saveSyncOutbox();
-  activeSyncBatch = null;
-  const message = error.code === "scope_forbidden"
-   ? "Seu usuário não possui permissão para salvar neste módulo."
-   : error.code === "client_update_required"
-    ? "A aplicação foi atualizada. Recarregue a página com Ctrl+F5."
-    : `Falha ao salvar no servidor: ${error.message || "erro desconhecido"}`;
-  setSyncStatus(message, "error");
-  toast(message);
-  if (options.rethrow) throw error;
-  return { ok: false, error: error.code || "sync_failed" };
+ } catch(error) {
+  syncAttemptFailed=true; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox(); activeSyncBatch=null;
+  const message=error.code==="scope_forbidden"?"Seu usuário não possui permissão para salvar neste módulo.":error.code==="client_update_required"?"A aplicação foi atualizada. Recarregue a página com Ctrl+F5.":error.code==="sync_busy"?"O servidor está concluindo outra gravação. Tentando novamente...":`Falha ao salvar no servidor: ${error.message||"erro desconhecido"}`;
+  setSyncStatus(message,"error"); if(error.code!=="sync_busy") toast(message); if(options.rethrow) throw error; return {ok:false,error:error.code||"sync_failed"};
  } finally {
-  syncInFlight = false;
-  const shouldRunAgain = syncQueued || pendingSyncScopes.size > 0;
-  syncQueued = false;
-  if (shouldRunAgain) {
-   window.clearTimeout(syncTimer);
-   syncTimer = window.setTimeout(pushToSheets, syncAttemptFailed ? 3000 : 80);
-  } else if (realtimeRefreshQueued) {
-   window.clearTimeout(realtimeRefreshTimer);
-   realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 20);
-  }
+  syncInFlight=false; const shouldRunAgain=syncQueued||pendingSyncScopes.size>0; syncQueued=false;
+  if(shouldRunAgain){window.clearTimeout(syncTimer); syncTimer=window.setTimeout(pushToSheets,syncAttemptFailed?800:50);} else if(realtimeRefreshQueued){window.clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);}
  }
 }
-
 async function pushAtomicPatch(scopes, localState) {
  if (!remoteSyncBaseState) {
   const latest = await fetchRemoteState();
