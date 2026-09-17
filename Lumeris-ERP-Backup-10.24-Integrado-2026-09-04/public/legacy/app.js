@@ -1127,7 +1127,7 @@ function queueRealtimeRefresh(detail = {}) {
  if (incomingRevision && incomingRevision <= Number(remoteRevision || 0)) return;
  realtimeRefreshQueued = true;
  window.clearTimeout(realtimeRefreshTimer);
- realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 60);
+ realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 10);
 }
 
 async function flushRealtimeRefresh() {
@@ -1138,7 +1138,7 @@ async function flushRealtimeRefresh() {
  // Esse era o principal motivo de cadastros novos desaparecerem antes de chegar ao Neon:
  // o evento de outro usuario podia sobrescrever o state durante os poucos ms de debounce.
  if (remoteInitInFlight || syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer) {
-  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 80);
+  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 25);
   return;
  }
  if (realtimeRequestedRevision && realtimeRequestedRevision <= Number(remoteRevision || 0)) {
@@ -1166,7 +1166,7 @@ async function flushRealtimeRefresh() {
   realtimeRefreshQueued = true;
   console.warn("Falha ao aplicar atualizacao em tempo real:", error);
  } finally {
-  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 500);
+  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 200);
  }
 }
 
@@ -1768,13 +1768,13 @@ function bindEvents() {
   await saveSale();
  });
 
- els.saleInstallmentsForm.addEventListener("submit", (event) => {
+ els.saleInstallmentsForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.submitter?.value === "cancel") {
    els.saleInstallmentsDialog.close();
    return;
   }
-  saveSaleInstallmentChanges();
+  await saveSaleInstallmentChanges();
  });
  els.saleInstallmentsEditor.addEventListener("input", updateSaleInstallmentsEditorTotal);
  els.saleInstallmentsEditor.addEventListener("change", updateSaleInstallmentsEditorTotal);
@@ -7967,7 +7967,7 @@ function receivableSaleGroupRow(sale) {
       <strong>Venda parcelada: ${escapeHtml(personName(sale.personId))} — ${escapeHtml(sale.description)}</strong>
       <span>${installments.length} parcela(s) · Total ${money(sale.total)} · Recebido ${money(received)} · ${open} em aberto</span>
      </div>
-     <button type="button" data-action="sale-installments" data-id="${sale.id}">Ver/editar parcelas</button>
+     <button type="button" data-action="sale-installments" data-id="${sale.id}">Editar venda / contrato</button>
     </div>
    </td>
   </tr>`;
@@ -8503,7 +8503,7 @@ function saleRow(sale) {
    <td class="money">${money(sale.total)}</td>
    <td class="money">${money(received)}</td>
    <td><span class="status ${open === 0 ? "baixado" : "aberto"}">${status}</span></td>
-   <td><button type="button" data-sale-action="installments" data-id="${sale.id}">Ver/editar parcelas</button></td>
+   <td><button type="button" data-sale-action="installments" data-id="${sale.id}">Editar venda / contrato</button></td>
   </tr>`;
 }
 
@@ -8624,7 +8624,8 @@ function updateSaleInstallmentsEditorTotal() {
  els.saleInstallmentsTotal.classList.toggle("invalid", Math.abs(difference) >= 0.01);
 }
 
-function saveSaleInstallmentChanges() {
+async function saveSaleInstallmentChanges() {
+ const snapshotBeforeCommit = normalizeState(cloneStateValue(state));
  const sale = state.sales.find((item) => item.id === els.saleInstallmentsSaleId.value);
  if (!sale) return;
  const personSelect = document.querySelector("#saleInstallmentsPerson");
@@ -8703,10 +8704,24 @@ function saveSaleInstallmentChanges() {
  sale.entryAmount = entryRows[0]?.amount || 0;
  sale.balanceInstallments = balanceRows.length;
  sale.updatedAt = new Date().toISOString();
- persist(["vendas", "financeiro"]);
+
+ // Edicao empresarial: so feche o modal depois que PostgreSQL confirmar venda + financeiro.
+ // Se houver falha, restaure o estado anterior para nao mostrar dados que nao existem no servidor.
+ const submitButton = els.saleInstallmentsForm?.querySelector('button[type="submit"][value="save"], button[type="submit"]:not([value="cancel"])');
+ if (submitButton) { submitButton.disabled = true; submitButton.dataset.originalText = submitButton.textContent; submitButton.textContent = "Salvando..."; }
  renderAll();
- els.saleInstallmentsDialog.close();
- toast("Parcelas atualizadas no A Receber.");
+ try {
+  await persistAndConfirm(["vendas", "financeiro"]);
+  els.saleInstallmentsDialog.close();
+  toast("Venda e contrato atualizados e sincronizados.");
+ } catch (error) {
+  console.error("Falha ao editar venda/contrato", error);
+  Object.assign(state, snapshotBeforeCommit);
+  renderAll();
+  toast("Não foi possível confirmar a edição no servidor. Revise a conexão e tente novamente.");
+ } finally {
+  if (submitButton) { submitButton.disabled = false; submitButton.textContent = submitButton.dataset.originalText || "Salvar alterações"; delete submitButton.dataset.originalText; }
+ }
 }
 
 function openCurrentSaleReceivables() {

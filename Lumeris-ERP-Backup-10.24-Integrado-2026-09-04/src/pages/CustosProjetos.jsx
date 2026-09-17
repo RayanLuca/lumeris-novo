@@ -114,7 +114,7 @@ export default function CustosProjetosPage() {
             <div className="project-cost-entry-list" id="projectCostFinanceEntries"></div>
           </div>
           <div>
-            <h3>Notas fiscais vinculadas</h3>
+            <h3>Custos Vinculados</h3>
             <div className="project-cost-entry-list" id="projectCostFinanceInvoices"></div>
           </div>
         </div>
