@@ -1200,7 +1200,7 @@ function startRealtimeFallback() {
  realtimeFallbackTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
- }, 1200);
+ }, 5000);
 }
 
 function stopRealtimeFallback() {
@@ -1217,7 +1217,7 @@ function startRealtimeConsistencyHeartbeat() {
   // Mesmo com Socket.IO conectado, valide a revisao periodicamente. Isso cobre
   // proxy, suspensao de aba e perda isolada de evento sem depender de F5.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 1500);
+ }, 15000);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -3046,7 +3046,9 @@ function persist(scopes, options = {}) {
    syncConflictBlocked = false;
   }
  }
- if (discardNoopPendingSyncScopes(normalizedScopes)) return true;
+ // v2.18.2: toda acao explicita de salvar entra na fila remota. A deteccao de
+ // no-op acontece dentro de pushToSheets e ainda gera um recibo POST leve, o que
+ // evita falsos "salvos" sem qualquer tentativa de gravacao no servidor.
  normalizedScopes.forEach((scope) => pendingSyncScopes.add(scope));
  localStateRevision += 1;
  // v13: PostgreSQL e a unica persistencia obrigatoria. O cache do navegador nao
@@ -3967,7 +3969,7 @@ function loadStoredSyncBaseMetadata() {
 function scheduleRemoteSync(scopes) {
  if (!SHEETS_ENDPOINT) return false;
  normalizePersistScopes(scopes).forEach((scope) => pendingSyncScopes.add(scope));
- if (discardNoopPendingSyncScopes(Array.from(pendingSyncScopes))) return false;
+ // Nao descarte a intencao de salvar antes de a API confirmar a requisicao.
  saveLocalState();
  saveSyncOutbox();
  // v14: sem activeSyncBatch. A proxima requisicao compara o snapshot local com a
@@ -4003,13 +4005,11 @@ async function pushToSheets(options = {}) {
   const normalizedScopes = normalizePersistScopes(scopes);
   const localSnapshot = normalizeState(cloneStateValue(state));
   const operations = buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
-  if (!operations.length) {
-   normalizedScopes.forEach((scope) => pendingSyncScopes.delete(scope));
-   saveSyncOutbox();
-   setSyncStatus("Nenhuma alteração nova para enviar", "ok");
-   return { ok:true, noChanges:true, revision:remoteRevision, version:remoteVersion };
-  }
   const actor = currentSessionUser();
+  // Mesmo quando a comparacao local conclui que nao ha diff, confirme a intencao
+  // de salvar no backend. O servidor aceita operations:[] como no-op idempotente
+  // e devolve um recibo. Assim uma acao de Salvar nunca termina apenas em GET.
+  const isNoopConfirmation = operations.length === 0;
   const mutationId = `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
   setSyncStatus(`Gravando ${syncScopeLabel(normalizedScopes)} no servidor...`, "syncing");
   const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
