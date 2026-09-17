@@ -869,6 +869,8 @@ const els = {
  bankAccountAgency: document.querySelector("#bankAccountAgency"),
  bankAccountAccountId: document.querySelector("#bankAccountAccountId"),
  bankAccountDisplayName: document.querySelector("#bankAccountDisplayName"),
+ bankAccountInitialBalance: document.querySelector("#bankAccountInitialBalance"),
+ bankAccountBalanceDate: document.querySelector("#bankAccountBalanceDate"),
  bankAccountGroupHint: document.querySelector("#bankAccountGroupHint"),
  bankSyncDialog: document.querySelector("#bankSyncDialog"),
  bankSyncForm: document.querySelector("#bankSyncForm"),
@@ -1713,6 +1715,33 @@ function bindEvents() {
  });
 
  els.bankSyncProvider.addEventListener("change", updateBankSyncHint);
+ const quickBankInvoiceBtn = document.querySelector("#quickBankInvoiceBtn");
+ const quickBankInvoiceDialog = document.querySelector("#quickBankInvoiceDialog");
+ const quickBankInvoiceForm = document.querySelector("#quickBankInvoiceForm");
+ quickBankInvoiceBtn?.addEventListener("click", () => {
+  const personSelect = document.querySelector("#quickBankInvoicePerson");
+  const projectSelect = document.querySelector("#quickBankInvoiceProject");
+  personSelect.innerHTML = state.people.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("");
+  projectSelect.innerHTML = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(project.name || project.title || project.id)}</option>`).join("");
+  projectSelect.value = els.bankProject.value || "";
+  document.querySelector("#quickBankInvoiceDate").value = todayIso;
+  const movement = state.bankMovements.find((item) => item.id === els.bankMovementId.value);
+  document.querySelector("#quickBankInvoiceAmount").value = Math.abs(Number(movement?.amount || 0)).toFixed(2);
+  quickBankInvoiceDialog.showModal();
+ });
+ quickBankInvoiceForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (event.submitter?.value === "cancel") { quickBankInvoiceDialog.close(); return; }
+  const id = crypto.randomUUID();
+  const invoice = { id, kind: "despesa", number: document.querySelector("#quickBankInvoiceNumber").value.trim(), series: "", issueDate: document.querySelector("#quickBankInvoiceDate").value || todayIso, competenceDate: "", dueDate: "", personId: document.querySelector("#quickBankInvoicePerson").value, document: "", projectId: document.querySelector("#quickBankInvoiceProject").value, category: els.bankCategory.value.trim() || "Custos", grossAmount: Number(document.querySelector("#quickBankInvoiceAmount").value || 0), taxAmount: 0, accountingValue: Number(document.querySelector("#quickBankInvoiceAmount").value || 0), description: document.querySelector("#quickBankInvoiceDescription").value.trim(), status: "recebida", notes: "NF cadastrada durante classificação bancária", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  state.invoices.push(invoice);
+  await persistAndConfirm("financeiro");
+  hydrateBankMatches(state.bankMovements.find((item) => item.id === els.bankMovementId.value));
+  els.bankMatchInvoice.value = id;
+  quickBankInvoiceDialog.close();
+  toast("Nota fiscal adicionada e selecionada para esta classificação.");
+ });
+
  els.bankAccountForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (event.submitter.value === "cancel") {
@@ -6261,7 +6290,7 @@ function openOpportunityDialog(item = null) {
  els.opportunityPerson.value = item.personId || els.opportunityPerson.value;
  els.opportunityCompany.value = item.company || "";
  els.opportunityNumber.value = item.number || nextOpportunityNumber();
- els.opportunityValue.value = item.value || 0;
+ els.opportunityValue.value = item.proposal?.investment || item.value || 0;
  els.opportunityUnit.value = item.unitId || state.crmUnits[0].id || "";
  els.opportunityPipeline.value = item.pipelineId || (els.crmPipelineFilter.value !== "todos" ? els.crmPipelineFilter.value : "") || state.crmPipelines[0].id || "";
  els.opportunityStage.value = item.stageId || state.opportunityStages[0].id || "";
@@ -6292,7 +6321,7 @@ function saveOpportunity() {
   personId: els.opportunityPerson.value,
   company: els.opportunityCompany.value.trim(),
   number: els.opportunityNumber.value.trim() || nextOpportunityNumber(),
-  value: Number(els.opportunityValue.value || 0),
+  value: Number(els.proposalInvestment?.value || els.opportunityValue.value || 0),
   unitId: els.opportunityUnit.value,
   pipelineId: els.opportunityPipeline.value,
   stageId,
@@ -6331,16 +6360,52 @@ function saveOpportunity() {
  toast("Oportunidade salva.");
 }
 
-function moveOpportunity(id, newStageId) {
+async function moveOpportunity(id, newStageId) {
  const item = state.opportunities.find((opportunity) => opportunity.id === id);
  if (!item || item.stageId === newStageId) return;
+
+ // v2.17.2: mover no backlog e uma gravacao empresarial imediata.
+ // A interface responde na hora, mas a mudanca so e considerada concluida
+ // depois da confirmacao do PostgreSQL. Em falha, o card volta para a etapa
+ // anterior para nunca exibir uma alteracao que nao foi realmente salva.
+ const previousOpportunity = cloneStateValue(item);
  const previousStage = item.stageId;
+ const now = new Date().toISOString();
+ const historyId = crypto.randomUUID();
+
  item.stageId = newStageId;
- item.updatedAt = new Date().toISOString();
- item.lastMovedAt = item.updatedAt;
- addOpportunityHistory(id, "mudança de etapa", previousStage, newStageId);
- persist("crm");
+ item.updatedAt = now;
+ item.lastMovedAt = now;
+ state.opportunityHistory.push({
+  id: historyId,
+  opportunityId: id,
+  action: "mudança de etapa",
+  fromStageId: previousStage,
+  toStageId: newStageId,
+  user: currentCrmUser(),
+  createdAt: now,
+  notes: "Movimentação automática pelo backlog do CRM",
+ });
  renderCrm();
+ setSyncStatus("Salvando mudança de etapa...", "syncing");
+
+ try {
+  await persistAndConfirm("crm");
+  renderCrm();
+  toast(`Oportunidade movida para ${stageName(newStageId) || "a nova etapa"}.`);
+ } catch (error) {
+  const current = state.opportunities.find((opportunity) => opportunity.id === id);
+  if (current && current.stageId === newStageId) {
+   Object.assign(current, previousOpportunity);
+  }
+  state.opportunityHistory = state.opportunityHistory.filter((entry) => entry.id !== historyId);
+  saveLocalState();
+  renderCrm();
+  setSyncStatus("Mudança de etapa não confirmada pelo servidor", "error");
+  toast(`Não foi possível salvar a mudança de etapa: ${error?.message || "erro de sincronização"}`);
+  // Busca novamente a verdade do PostgreSQL sem apagar edições pendentes de outros módulos.
+  window.setTimeout(() => initRemoteSync({ background: true }), 250);
+ }
 }
 
 function renderOpportunityHistory(opportunityId) {
@@ -7828,18 +7893,13 @@ function openSaleInstallmentsDialog(saleId) {
   ? people.map((person) => `<option value="${person.id}"${person.id === sale.personId ? " selected" : ""}>${escapeHtml(person.name)}</option>`).join("")
   : `<option value="${sale.personId}">${escapeHtml(personName(sale.personId))}</option>`;
  els.saleInstallmentsSummary.innerHTML = `
-  <div>
-   <span>Cliente</span>
-   <select id="saleInstallmentsPerson">${personOptions}</select>
-  </div>
-  <div>
-   <span>Venda</span>
-   <strong>${escapeHtml(sale.description)}</strong>
-  </div>
-  <div>
-   <span>Valor total</span>
-   <strong>${money(sale.total)}</strong>
-  </div>`;
+  <div><span>Cliente</span><select id="saleInstallmentsPerson">${personOptions}</select></div>
+  <div><span>Descrição / contrato</span><input id="saleEditDescription" maxlength="120" value="${escapeHtml(sale.description || "")}" /></div>
+  <div><span>Data da venda</span><input id="saleEditDate" type="date" value="${sale.saleDate || todayIso}" /></div>
+  <div><span>Valor total do contrato</span><input id="saleEditTotal" type="number" min="0.01" step="0.01" value="${Number(sale.total || 0).toFixed(2)}" /></div>
+  <div><span>Projeto</span><strong>${escapeHtml(projectName(sale.projectId) || "Sem projeto")}</strong></div>
+  <div><span>Entrada</span><strong>${money(saleInstallmentsFor(sale.id).find((item) => item.installmentNumber === "entrada")?.amount || 0)} — edite na parcela Entrada abaixo</strong></div>`;
+ document.querySelector("#saleEditTotal")?.addEventListener("input", updateSaleInstallmentsEditorTotal);
  renderSaleInstallmentsEditor(sale);
  els.saleInstallmentsDialog.showModal();
 }
@@ -7926,7 +7986,8 @@ function updateSaleInstallmentsEditorTotal() {
  const sale = state.sales.find((item) => item.id === els.saleInstallmentsSaleId.value);
  if (!sale) return;
  const rowsTotal = roundCurrency(sum(readSaleInstallmentEditorRows().map((item) => item.amount)));
- const difference = roundCurrency(Number(sale.total || 0) - rowsTotal);
+ const contractTotal = roundCurrency(Number(document.querySelector("#saleEditTotal")?.value || sale.total || 0));
+ const difference = roundCurrency(contractTotal - rowsTotal);
  els.saleInstallmentsTotal.textContent = `Total das parcelas: ${money(rowsTotal)} · Diferença: ${money(difference)}`;
  els.saleInstallmentsTotal.classList.toggle("invalid", Math.abs(difference) >= 0.01);
 }
@@ -7950,11 +8011,17 @@ function saveSaleInstallmentChanges() {
   return;
  }
  const rowsTotal = roundCurrency(sum(rows.map((item) => item.amount)));
- if (Math.abs(roundCurrency(Number(sale.total || 0) - rowsTotal)) >= 0.01) {
+ const editedTotal = roundCurrency(Number(document.querySelector("#saleEditTotal")?.value || sale.total || 0));
+ if (editedTotal <= 0) { toast("Informe um valor total válido para o contrato."); return; }
+ if (Math.abs(roundCurrency(editedTotal - rowsTotal)) >= 0.01) {
   toast("A soma das parcelas precisa ser igual ao valor total da venda.");
   return;
  }
  sale.personId = selectedPersonId;
+ sale.description = document.querySelector("#saleEditDescription")?.value.trim() || sale.description;
+ sale.saleDate = document.querySelector("#saleEditDate")?.value || sale.saleDate;
+ sale.total = editedTotal;
+ sale.updatedAt = new Date().toISOString();
 
  const keptIds = new Set(rows.map((item) => item.existing?.id).filter(Boolean));
  const removed = saleInstallmentsFor(sale.id).filter((item) => !keptIds.has(item.id));
@@ -11531,6 +11598,8 @@ function openBankAccountDialog({ slotId = "", accountKey = "" } = {}) {
  els.bankAccountAgency.value = account?.agency || "";
  els.bankAccountAccountId.value = account?.accountId || "";
  els.bankAccountDisplayName.value = account?.displayName || "";
+ if (els.bankAccountInitialBalance) els.bankAccountInitialBalance.value = Number(account?.balance || 0);
+ if (els.bankAccountBalanceDate) els.bankAccountBalanceDate.value = account?.balanceDate || todayIso;
  els.bankAccountGroupHint.textContent = preparedSlot
   ? `Esta posição pertence a ${BANK_CNPJ_GROUPS[preparedSlot.cnpjGroup].label}.`
   : "Você pode ajustar a qual CNPJ esta conta pertence.";
@@ -11563,13 +11632,15 @@ function saveBankAccountRegistration() {
   displayName: els.bankAccountDisplayName.value.trim(),
   cnpjGroup: slot?.cnpjGroup || normalizeBankCnpjGroup(els.bankAccountCnpjGroup.value),
   preparedSlotId: slotId,
+  balance: Number(els.bankAccountInitialBalance?.value ?? current?.balance ?? 0),
+  balanceDate: els.bankAccountBalanceDate?.value || current?.balanceDate || todayIso,
+  source: "manual",
+  updatedAt: new Date().toISOString(),
  };
 
  if (current) Object.assign(current, registration);
  else state.bankAccounts.push({
   ...registration,
-  balance: 0,
-  balanceDate: "",
   investmentBalance: 0,
   investmentDate: "",
   investmentSource: "",
@@ -14398,7 +14469,7 @@ async function openOpportunityDialog(item = null) {
  els.opportunityPerson.value = opportunity.personId || els.opportunityPerson.value;
  els.opportunityCompany.value = opportunity.company || "";
  els.opportunityNumber.value = opportunity.number || opportunity.title || nextOpportunityNumber();
- els.opportunityValue.value = opportunity.value || 0;
+ els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
  els.opportunityPipeline.value = opportunity.pipelineId || (els.crmPipelineFilter.value !== "todos" ? els.crmPipelineFilter.value : "") || state.crmPipelines[0]?.id || "";
  els.opportunityStage.value = opportunity.stageId || state.opportunityStages[0]?.id || "";
@@ -14464,7 +14535,7 @@ async function saveOpportunity(submitButton = null) {
   title: previous.title || els.opportunityNumber.value.trim() || nextOpportunityNumber(),
   company: els.opportunityCompany.value.trim(),
   number: els.opportunityNumber.value.trim() || previous.number || nextOpportunityNumber(),
-  value: Number(els.opportunityValue.value || 0),
+  value: Number(els.proposalInvestment?.value || els.opportunityValue.value || 0),
   unitId: els.opportunityUnit.value,
   pipelineId: els.opportunityPipeline.value,
   stageId,
@@ -15452,11 +15523,13 @@ function renderFollowUpList() {
  els.followUpList.innerHTML = rows.length ?
   rows.map(({ opportunity, lastInteraction, nextFollowUp }) => {
    const overdue = nextFollowUp && nextFollowUp < todayIso;
-   const lastContactText = lastInteraction ? `${INTERACTION_TYPE_LABELS[lastInteraction.type] || lastInteraction.type} em ${formatDate(lastInteraction.date)}` : "Sem contato registrado";
+   const contactHistory = recentInteractionsFor(opportunity.id, 5);
+   const contactCount = state.interactions.filter((item) => item.opportunityId === opportunity.id).length;
+   const followUpStatus = !nextFollowUp ? "Sem próximo contato" : nextFollowUp < todayIso ? "Atrasado" : nextFollowUp === todayIso ? "Contato hoje" : "Agendado";
+   const lastContactText = lastInteraction ? `${INTERACTION_TYPE_LABELS[lastInteraction.type] || lastInteraction.type} em ${interactionDateTimeText(lastInteraction)}` : "Sem contato registrado";
    const movedDate = String(opportunity.lastMovedAt || opportunity.updatedAt || opportunity.createdAt || "").slice(0, 10);
    const project = opportunity.projectId ? projectName(opportunity.projectId) : "";
    const attachmentCount = Array.isArray(opportunity.attachments) ? opportunity.attachments.length : 0;
-   const contactHistory = recentInteractionsFor(opportunity.id, 3);
    const flags = [opportunity.pendingActivity ? "Pendente" : "", isActivityDue(opportunity) ? "Hoje/atrasada" : "", isOpportunityStale(opportunity) ? "Sem movimento" : ""].filter(Boolean);
    return `
    <article class="report-item follow-up-card ${overdue ? "follow-up-overdue" : ""}">
@@ -15469,6 +15542,8 @@ function renderFollowUpList() {
     <div class="opportunity-meta"><span>${escapeHtml(opportunity.title || "Oportunidade")}</span><strong>${escapeHtml(opportunityOwnerDisplay(opportunity))}</strong></div>
     <span class="muted"><strong>Follow-up:</strong> ${nextFollowUp ? formatDate(nextFollowUp) : "Sem follow-up agendado"}</span>
     <span class="muted"><strong>Último contato:</strong> ${lastInteraction ? escapeHtml(interactionDateTimeText(lastInteraction)) : "Sem contato registrado"}</span>
+    <div class="tag-row"><span><strong>Status:</strong> ${escapeHtml(followUpStatus)}</span><span>${contactCount} contato${contactCount === 1 ? "" : "s"}</span></div>
+    ${contactHistory.length ? `<div class="follow-up-contact-summary">${contactHistory.slice(0,3).map((contact) => `<span><strong>${escapeHtml(INTERACTION_TYPE_LABELS[contact.type] || contact.type || "Contato")}</strong> · ${escapeHtml(interactionDateTimeText(contact))}${contact.notes ? ` · ${escapeHtml(contact.notes)}` : ""}</span>`).join("")}</div>` : ""}
     <div class="tag-row">
      ${project ? `<span>${escapeHtml(project)}</span>` : ""}
      ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}

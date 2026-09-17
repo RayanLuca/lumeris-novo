@@ -5107,3 +5107,5 @@ body:has(#opportunityDialog[open]) #crm {
 .interaction-history-list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto}
 .interaction-history-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:8px;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);font-size:12px}
 .interaction-history-item strong{font-size:11px}
+
+.follow-up-contact-summary{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--surface-soft,#f8fafc);font-size:11px}.follow-up-contact-summary span{display:block;line-height:1.35}

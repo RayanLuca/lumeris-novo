@@ -384,10 +384,7 @@ export default function LegacyOverlays() {
               {"Número da oportunidade "}
               <input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-0001"} />
             </label>
-            <label>
-              {"Valor "}
-              <input id={"opportunityValue"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
-            </label>
+            <input id={"opportunityValue"} type={"hidden"} defaultValue={"0"} />
             <label>
               {"Unidade "}
               <select id={"opportunityUnit"}></select>
@@ -1017,7 +1014,10 @@ export default function LegacyOverlays() {
             </label>
             <label className={"full"}>
               {"Conciliar com nota fiscal "}
-              <select id={"bankMatchInvoice"}></select>
+              <div className={"inline-control"}>
+                <select id={"bankMatchInvoice"}></select>
+                <button className={"secondary-btn"} id={"quickBankInvoiceBtn"} type={"button"}>{"Nova nota fiscal"}</button>
+              </div>
             </label>
             <label className={"full"}>
               {"Observacoes "}
@@ -1080,6 +1080,14 @@ export default function LegacyOverlays() {
             <label>
               {"Identificação da conta "}
               <input id={"bankAccountDisplayName"} maxLength={"80"} placeholder={"Ex.: Conta corrente principal"} />
+            </label>
+            <label>
+              {"Saldo inicial da conta (R$) "}
+              <input id={"bankAccountInitialBalance"} type={"number"} step={"0.01"} defaultValue={"0"} />
+            </label>
+            <label>
+              {"Data do saldo "}
+              <input id={"bankAccountBalanceDate"} type={"date"} />
             </label>
           </div>
           <menu className={"modal-actions"}>
@@ -1175,6 +1183,26 @@ export default function LegacyOverlays() {
             <button className={"primary-btn"} id={"bankBulkImportSubmit"} value={"default"} type={"submit"}>
               {"Aplicar importação"}
             </button>
+          </menu>
+        </form>
+      </dialog>
+      <dialog id={"quickBankInvoiceDialog"}>
+        <form method={"dialog"} className={"modal"} id={"quickBankInvoiceForm"}>
+          <div className={"modal-head"}>
+            <h2>{"Nova nota fiscal do projeto"}</h2>
+            <button className={"icon-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>{"×"}</button>
+          </div>
+          <div className={"form-grid"}>
+            <label>{"Número da NF "}<input id={"quickBankInvoiceNumber"} required maxLength={"40"} /></label>
+            <label>{"Data de emissão "}<input id={"quickBankInvoiceDate"} type={"date"} required /></label>
+            <label>{"Fornecedor / pessoa "}<select id={"quickBankInvoicePerson"} required></select></label>
+            <label>{"Valor (R$) "}<input id={"quickBankInvoiceAmount"} type={"number"} min={"0.01"} step={"0.01"} required /></label>
+            <label className={"full"}>{"Projeto "}<select id={"quickBankInvoiceProject"} required></select></label>
+            <label className={"full"}>{"Descrição "}<input id={"quickBankInvoiceDescription"} maxLength={"160"} /></label>
+          </div>
+          <menu className={"modal-actions"}>
+            <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>{"Cancelar"}</button>
+            <button className={"primary-btn"} value={"default"} type={"submit"}>{"Adicionar NF e vincular"}</button>
           </menu>
         </form>
       </dialog>
