@@ -4469,7 +4469,16 @@ async function handleLogin(event) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok || !result.token || !result.user) {
-   els.loginError.textContent = "Usuário ou senha inválidos.";
+   if (response.status === 401) {
+    els.loginError.textContent = "Usuário ou senha inválidos.";
+   } else if (response.status === 503) {
+    const code = String(result?.error || "");
+    els.loginError.textContent = code === "database_not_configured"
+     ? "Banco Neon não configurado na Vercel. Confira DATABASE_URL."
+     : "Servidor temporariamente indisponível. Confira DATABASE_URL e os logs da função /api/auth/login na Vercel.";
+   } else {
+    els.loginError.textContent = `Falha no login (HTTP ${response.status}). Tente novamente.`;
+   }
    return;
   }
   sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, result.token);

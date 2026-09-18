@@ -1,0 +1,8 @@
+id,name,color,order
+"triagem","Triagem","#3f6f8f",1
+"contato","Destinados / Contato Inicial","#5d7f3f",2
+"diagnostico","Diagnóstico","#a06418",3
+"proposta","Proposta","#146c5f",4
+"negociacao","Negociação","#8757a2",5
+"ganho","Fechado - Ganho","#25744f",6
+"perdido","Fechado - Perdido","#aa2f2f",7
