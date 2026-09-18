@@ -23,8 +23,8 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 20;
-const SYNC_TIMEOUT_MS = 90000;
+const SYNC_DEBOUNCE_MS = 450;
+const SYNC_TIMEOUT_MS = 25000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
@@ -1129,7 +1129,7 @@ function queueRealtimeRefresh(detail = {}) {
  if (incomingRevision && incomingRevision <= Number(remoteRevision || 0)) return;
  realtimeRefreshQueued = true;
  window.clearTimeout(realtimeRefreshTimer);
- realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 10);
+ realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 350);
 }
 
 async function flushRealtimeRefresh() {
@@ -1170,7 +1170,7 @@ async function flushRealtimeRefresh() {
   realtimeRefreshQueued = true;
   console.warn("Falha ao aplicar atualizacao em tempo real:", error);
  } finally {
-  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 200);
+  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 600);
  }
 }
 
@@ -6686,7 +6686,7 @@ async function generateOpportunityProposalPdf() {
     setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
 
     printWindow.document.open();
-    printWindow.document.write(`<title>PDF indisponível</title><div style="font-family:Arial;padding:32px"><h2>XLSX oficial gerado</h2><p>O servidor não possui LibreOffice para converter o template oficial. Use a implantação Docker/Render desta versão para gerar o PDF com o mesmo arquivo Excel.</p></div>`);
+    printWindow.document.write(proposalHtml(opportunity, proposal));
     printWindow.document.close();
     await recordProposalGeneration(templateType,"xlsx+browser-pdf");
     toast(`Proposta ${templateType}: XLSX oficial gerado. Na nova aba, use Salvar como PDF.`);
