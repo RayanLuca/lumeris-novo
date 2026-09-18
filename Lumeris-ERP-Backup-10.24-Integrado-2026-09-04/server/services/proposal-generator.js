@@ -185,7 +185,7 @@ function solarCommon(data) {
 function solarChanges(type, data) {
   const c = solarCommon(data); const n = proposalNumber(type, data); const changes = [];
   if (type === "IE" || type === "LE") {
-    changes.push(["G1",n,"text"],["G2",c.seller,"text"],["G3",c.sellerContact,"text"],["G5",c.tariff,"number"],["G6",c.client,"text"],["G7",c.address,"text"],["G8",c.city,"text"],["H9",c.standard,"text"],["G9",c.document,"text"],["G10",c.phone,"text"],
+    changes.push(["G1",n,"text"],["G2",c.seller,"text"],["G3",c.sellerContact,"text"],["G5",c.tariff,"number"],["G6",c.client,"text"],["G7",c.address,"text"],["G8",c.city,"text"],["H8",c.standard,"text"],["G9",c.document,"text"],["G10",c.phone,"text"],
       ["F13",c.inverterBrand,"text"],["G13",c.inverterPower,"number"],["H13",c.inverterQty,"number"],["G16",c.roof.toUpperCase(),"text"],
       ["B19",c.moduleBrand,"text"],["B20",c.moduleQty,"number"],["B21",c.modulePower,"number"],["B22",c.power,"number"],["B23",c.generation,"number"],["B36",c.value,"number"]);
     [["H17","colonial"],["H18","fibrocimento"],["H19","carport"],["H20","metalico"]].forEach(([cell,key])=>changes.push([cell,c.roof===key?"X":"","text"]));
@@ -211,24 +211,16 @@ function mnChanges(data) {
   if (payment) changes.push(["U39",payment,"text"],["U40","","text"]);
   return changes;
 }
-function lssChanges(data) {
-  const p=data.proposal||{}; const l=p.lss||{};
-  const client=text(data.clientName); const document=text(p.clientDocument||data.document); const phone=text(data.phone||p.clientContact);
-  const address=text(p.installationAddress||p.locationAddress||data.address); const city=text(p.cityState||p.city||data.cityState);
-  const code=text(p.code||data.proposalNumber||data.opportunityNumber); const date=text(p.date);
-  const money=(v)=>num(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  return [
-    ["C2", `PROPOSTA LSS${code ? ` • ${code}` : ""}${date ? ` • ${date}` : ""}`, "text"],
-    ["C10", `Cliente: ${client || "-"} | CPF/CNPJ: ${document || "-"} | Telefone: ${phone || "-"}`, "text"],
-    ["C14", `Local do sistema: ${[address,city].filter(Boolean).join(" - ") || "-"}`, "text"],
-    ["C29", `Seguradora: ${text(l.insurer)||"-"}`, "text"], ["C30", `Plano / modalidade: ${text(l.plan)||"-"}`, "text"],
-    ["C31", `Valor do sistema: ${money(l.systemValue||p.investment||data.value)}`, "text"], ["C32", `Valor segurado: ${money(l.insuredValue)}`, "text"],
-    ["C33", `Prêmio anual: ${money(l.annualPremium)}`, "text"], ["C34", `Mensalidade: ${money(l.monthlyPremium)}`, "text"],
-    ["C35", `Franquia: ${text(l.deductible)||"-"}`, "text"], ["C36", `Vigência: ${text(l.validity)||text(p.validity)||"-"}`, "text"],
-    ["C37", `Coberturas: ${text(l.coverage)||"-"}`, "text"], ["C38", `Observações: ${text(l.notes)||text(p.notes)||"-"}`, "text"],
-    ["C43", `Consultor: ${text(data.sellerName)||"-"}${p.sellerContact ? ` | ${text(p.sellerContact)}` : ""}`, "text"]
-  ];
+function lssChanges(_data) {
+  // O modelo LSS oficial é uma peça gráfica pronta. Os textos, preços e
+  // elementos visuais principais estão incorporados no próprio template.
+  // Escrever em células vazias (como C2/C10/C29...) sobrepõe o layout e
+  // altera drasticamente o PDF. Portanto, a LSS preserva integralmente o
+  // XLSX oficial. Quando o template passar a possuir células de entrada
+  // próprias, elas podem ser mapeadas aqui sem redesenhar a proposta.
+  return [];
 }
+
 
 function generateProposalWorkbook(type, data={}) {
   const requested = String(type || "").toUpperCase();
