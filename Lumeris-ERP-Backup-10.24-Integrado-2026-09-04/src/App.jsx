@@ -6,7 +6,8 @@ import MaintenanceScreen from './components/auth/MaintenanceScreen';
 import AppLayout from './components/layout/AppLayout';
 import LegacyOverlays from './components/overlays/LegacyOverlays';
 
-const APP_BUILD = '2.17.0-enterprise-flow-atomic';
+const APP_BUILD = '4.1.0-render-backend';
+const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const LEGACY_SCRIPTS = ['/api-service.js','/assets/vendor/pdf-lib.min.js','/legacy/proposal-engine.js','/legacy/proposal-pdf.js','/legacy/person-identity.js','/legacy/sync-confirmation.js','/legacy/crm-ranking.js','/legacy/app.js'].map((src)=>`${src}?v=${encodeURIComponent(APP_BUILD)}`);
 function loadScript(src) { return new Promise((resolve,reject)=>{ if(document.querySelector(`script[data-lumeris-src="${src}"]`)) return resolve(); const script=document.createElement('script'); script.src=src; script.async=false; script.dataset.lumerisSrc=src; script.onload=resolve; script.onerror=()=>reject(new Error(`Falha ao carregar ${src}`)); document.body.appendChild(script); }); }
 export default function App() {
@@ -14,16 +15,20 @@ export default function App() {
   useEffect(()=>{ if(loaded.current) return; loaded.current=true; window.LumerisReadXlsxFile=readXlsxFile; let socket;
     (async()=>{ try {
       const nativeFetch = window.fetch.bind(window);
+      window.LUMERIS_API_BASE = API_BASE;
       window.fetch = (input, init = {}) => {
-        const url = typeof input === 'string' ? input : input?.url || '';
-        const sameOriginApi = url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/');
+        const originalUrl = typeof input === 'string' ? input : input?.url || '';
+        const isApiPath = originalUrl.startsWith('/api/') || originalUrl === '/health' || originalUrl === '/ready';
+        const targetUrl = API_BASE && isApiPath ? `${API_BASE}${originalUrl}` : originalUrl;
+        const isBackendApi = isApiPath || (API_BASE && targetUrl.startsWith(`${API_BASE}/api/`));
         const token = sessionStorage.getItem('lumeris-access-token') || '';
-        if (!sameOriginApi || !token) return nativeFetch(input, init);
         const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {});
-        headers.set('Authorization', `Bearer ${token}`);
+        if (isBackendApi && token) headers.set('Authorization', `Bearer ${token}`);
+        if (typeof input === 'string') return nativeFetch(targetUrl, { ...init, headers });
+        if (targetUrl !== originalUrl) return nativeFetch(new Request(targetUrl, input), { ...init, headers });
         return nativeFetch(input, { ...init, headers });
       };
-      for(const src of LEGACY_SCRIPTS) await loadScript(src); socket=io({path:'/realtime',transports:['websocket','polling'],auth:{token:sessionStorage.getItem('lumeris-access-token')||''}});
+      for(const src of LEGACY_SCRIPTS) await loadScript(src); socket=io(API_BASE || window.location.origin,{path:'/realtime',transports:['websocket','polling'],auth:{token:sessionStorage.getItem('lumeris-access-token')||''}});
       socket.on('connect',()=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:true,socketId:socket.id}})));
       socket.on('disconnect',(reason)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false,reason}})));
       socket.on('connect_error',(error)=>window.dispatchEvent(new CustomEvent('lumeris:realtime-status',{detail:{connected:false,error:error?.message||'connection_error'}})));
