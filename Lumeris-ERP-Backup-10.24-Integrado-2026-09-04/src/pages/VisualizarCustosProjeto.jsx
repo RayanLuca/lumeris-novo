@@ -46,7 +46,7 @@ export default function VisualizarCustosProjetoPage() {
           <div className="project-cost-view-list" id="projectCostViewerEntries"></div>
         </section>
         <section className="panel">
-          <div className="panel-head"><h2>Notas fiscais do projeto</h2></div>
+          <div className="panel-head"><h2>Custos adicionais</h2></div>
           <div className="project-cost-view-list" id="projectCostViewerInvoices"></div>
         </section>
       </div>

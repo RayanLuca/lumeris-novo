@@ -16,5 +16,5 @@ export default function DetalheCustosProjetoPage(){return(
   <section className="panel project-cost-full-history"><div className="panel-head"><div><h2>Histórico completo de custos</h2><small className="muted">Todos os lançamentos financeiros e notas fiscais sem duplicidade.</small></div></div><div className="project-cost-full-list" id="projectCostFullList"></div></section>
   <aside className="panel"><div className="panel-head"><div><h2>Custos por categoria</h2><small className="muted">Composição acumulada do projeto.</small></div></div><div className="project-cost-full-categories" id="projectCostFullCategories"></div></aside>
  </div>
- <section className="panel"><div className="panel-head"><div><h2>Notas fiscais do projeto</h2><small className="muted">Notas de despesa vinculadas ao projeto.</small></div></div><div className="project-cost-full-list" id="projectCostFullInvoices"></div></section>
+ <section className="panel"><div className="panel-head"><div><h2>Custos adicionais</h2><small className="muted">Notas, movimentos bancários e outros custos adicionais vinculados ao projeto.</small></div></div><div className="project-cost-full-list" id="projectCostFullInvoices"></div></section>
 </section>)}

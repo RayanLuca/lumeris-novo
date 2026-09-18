@@ -488,6 +488,8 @@ const els = {
  invoiceLinkProject: document.querySelector("#invoiceLinkProject"),
  invoiceLinkList: document.querySelector("#invoiceLinkList"),
  bankMatchInvoice: document.querySelector("#bankMatchInvoice"),
+ bankInvoicePhoto: document.querySelector("#bankInvoicePhoto"),
+ bankInvoicePhotoStatus: document.querySelector("#bankInvoicePhotoStatus"),
  stockAlertBelowMin: document.querySelector("#stockAlertBelowMin"),
  stockAlertZero: document.querySelector("#stockAlertZero"),
  stockAlertAboveMax: document.querySelector("#stockAlertAboveMax"),
@@ -12678,7 +12680,7 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  const renderFinancialRows=(entries,type)=>entries.length?entries.map((entry)=>{
   const t=entry.transaction,done=t.status===(type==="receber"?"recebido":"pago"),overdue=!done&&t.dueDate&&t.dueDate<todayIso;
   const actionLabel=type==="receber"?"Marcar recebido":"Marcar pago";
-  return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${!done?`<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`:`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">Reabrir</button>`}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button></div></div></article>`;
+  return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${!done?`<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`:`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">Reabrir</button>`}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
  }).join(""):emptyMessage(type==="receber"?"Nenhuma conta a receber vinculada a este projeto.":"Nenhuma conta a pagar vinculada a este projeto.");
  if(receivableList)receivableList.innerHTML=renderFinancialRows(receivables,"receber");
  if(payableList)payableList.innerHTML=renderFinancialRows(payables,"pagar");
@@ -12686,6 +12688,7 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  if(payableTotal)payableTotal.textContent=money(sum(payables.filter((entry)=>entry.transaction.status==="aberto").map((entry)=>entry.amount)));
  document.querySelectorAll("#detalhecustoprojeto [data-project-finance-toggle]").forEach((button)=>button.addEventListener("click",async()=>{await handleTransactionAction("toggle",button.dataset.projectFinanceToggle);renderProjectCostFullDetail();}));
  document.querySelectorAll("#detalhecustoprojeto [data-project-finance-edit]").forEach((button)=>button.addEventListener("click",()=>handleTransactionAction("edit",button.dataset.projectFinanceEdit)));
+ document.querySelectorAll("#detalhecustoprojeto [data-project-finance-delete]").forEach((button)=>button.addEventListener("click",async()=>{if(!window.confirm("Excluir este lançamento financeiro? Esta ação será sincronizada para todos os usuários."))return;await handleTransactionAction("delete",button.dataset.projectFinanceDelete);renderProjectCostFullDetail();}));
  title.textContent=projectLabel(project);
  subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)} · ${projectCostStatusLabel(row.status)}`;
  kpis.innerHTML=[
@@ -12699,8 +12702,11 @@ function renderProjectCostFullDetail(explicitProjectId=""){
   ["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"],
  ].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  list.innerHTML=allRows.length?allRows.map((item)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(item.date)}</strong><small>${escapeHtml(item.origin)}</small></div><div class="project-cost-full-main"><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.category)}${item.supplier&&item.supplier!=="Não informado"?` · ${escapeHtml(item.supplier)}`:""}</span><small>${escapeHtml(item.status)}${item.invoiceNumber?` · NF ${escapeHtml(item.invoiceNumber)}`:""}</small></div><strong class="project-cost-full-value">${money(item.amount)}</strong></article>`).join(""):emptyMessage("Nenhum custo registrado para este projeto.");
- const invoiceAndBankFullRows=[...row.invoices.map((invoice)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(invoice.issueDate)}</strong><small>Nota fiscal</small></div><div class="project-cost-full-main"><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${escapeHtml(invoice.category||"Sem categoria")} · ${escapeHtml(invoiceStatusLabel(invoice))}</small></div><strong class="project-cost-full-value">${money(accountingValueOf(invoice))}</strong></article>`),...row.bankExpenses.map((entry)=>{const movement=entry.movement;return `<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(movement.date)}</strong><small>Banco</small></div><div class="project-cost-full-main"><strong>${escapeHtml(movement.description||movement.notes||"Saída bancária")}</strong><span>${escapeHtml(movement.category||"Banco")}</span><small>Lançamento da página Bancos${movement.invoiceId?" · Nota fiscal conciliada":""}</small></div><strong class="project-cost-full-value">${money(entry.amount)}</strong></article>`})];
- invoiceList.innerHTML=invoiceAndBankFullRows.length?invoiceAndBankFullRows.join(""):emptyMessage("Nenhuma nota fiscal ou saída bancária vinculada ao projeto.");
+ const invoiceAndBankFullRows=[...row.invoices.map((invoice)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(invoice.issueDate)}</strong><small>Nota fiscal</small></div><div class="project-cost-full-main"><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${escapeHtml(invoice.category||"Sem categoria")} · ${escapeHtml(invoiceStatusLabel(invoice))}</small></div><div><strong class="project-cost-full-value">${money(accountingValueOf(invoice))}</strong><div class="project-financial-row-actions"><button class="secondary-btn compact-btn" type="button" data-additional-invoice-unlink="${invoice.id}">Desvincular</button></div></div></article>`),...row.bankExpenses.map((entry)=>{const movement=entry.movement;return `<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(movement.date)}</strong><small>Banco</small></div><div class="project-cost-full-main"><strong>${escapeHtml(movement.description||movement.notes||"Saída bancária")}</strong><span>${escapeHtml(movement.category||"Banco")}</span><small>Lançamento da página Bancos${movement.invoiceId?" · Nota fiscal conciliada":""}${movement.invoicePhoto?.dataUrl?` · <a href="${movement.invoicePhoto.dataUrl}" target="_blank" rel="noopener">Ver comprovante</a>`:""}</small></div><div><strong class="project-cost-full-value">${money(entry.amount)}</strong><div class="project-financial-row-actions"><button class="secondary-btn compact-btn" type="button" data-additional-bank-edit="${movement.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-additional-bank-unlink="${movement.id}" data-project-id="${project.id}">Desvincular</button></div></div></article>`})];
+ invoiceList.innerHTML=invoiceAndBankFullRows.length?invoiceAndBankFullRows.join(""):emptyMessage("Nenhum custo adicional vinculado ao projeto.");
+ invoiceList.querySelectorAll("[data-additional-bank-edit]").forEach((button)=>button.addEventListener("click",()=>{const movement=state.bankMovements.find((item)=>item.id===button.dataset.additionalBankEdit);if(movement)openBankDialog(movement);}));
+ invoiceList.querySelectorAll("[data-additional-bank-unlink]").forEach((button)=>button.addEventListener("click",async()=>{const movement=state.bankMovements.find((item)=>item.id===button.dataset.additionalBankUnlink);if(!movement||!window.confirm("Desvincular este movimento deste projeto? O extrato bancário será preservado."))return;const pid=button.dataset.projectId;movement.allocations=normalizeAllocations(movement).filter((allocation)=>allocation.projectId!==pid);movement.projectId=movement.allocations.length===1?movement.allocations[0].projectId:"";movement.updatedAt=new Date().toISOString();await persistAndConfirm("financeiro");renderAll();renderProjectCostFullDetail();toast("Movimento desvinculado do projeto.");}));
+ invoiceList.querySelectorAll("[data-additional-invoice-unlink]").forEach((button)=>button.addEventListener("click",async()=>{const invoice=state.invoices.find((item)=>item.id===button.dataset.additionalInvoiceUnlink);if(!invoice||!window.confirm("Desvincular esta nota fiscal do projeto? A nota será preservada."))return;invoice.projectId="";invoice.updatedAt=new Date().toISOString();await persistAndConfirm("financeiro");renderAll();renderProjectCostFullDetail();toast("Nota fiscal desvinculada do projeto.");}));
  const cats=new Map();allRows.forEach((item)=>cats.set(item.category,(cats.get(item.category)||0)+Number(item.amount||0)));
  categoryList.innerHTML=cats.size?[...cats.entries()].sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<article class="project-cost-full-category"><div><strong>${escapeHtml(name)}</strong><span>${row.realizedCost>0?`${(value/row.realizedCost*100).toFixed(1)}% do custo realizado`:""}</span></div><strong>${money(value)}</strong></article>`).join(""):emptyMessage("Sem custos por categoria.");
 }
@@ -14084,6 +14090,8 @@ function openBankDialog(movement) {
  refreshSearchableSelect(els.bankProject);
  renderBankAllocationRows(normalizeAllocations(movement));
  els.bankNotes.value = movement.notes || "";
+ if (els.bankInvoicePhoto) els.bankInvoicePhoto.value = "";
+ if (els.bankInvoicePhotoStatus) els.bankInvoicePhotoStatus.textContent = movement.invoicePhoto?.name ? `Anexo atual: ${movement.invoicePhoto.name}` : "Opcional. A imagem será vinculada ao movimento conciliado.";
  els.bankMovementSummary.innerHTML = `
   <strong>${movement.type === "entrada" ? "Entrada" : "Saída"} de ${money(movement.amount)}</strong>
   <span>${formatDate(movement.date)} - ${escapeHtml(movement.description)}</span>`;
@@ -14249,6 +14257,27 @@ function matchScore(movement, transaction) {
  return 100 - dayDiff;
 }
 
+async function bankInvoicePhotoFromFile(file) {
+ return new Promise((resolve, reject) => {
+  if (!file || !String(file.type || "").startsWith("image/")) return reject(new Error("Arquivo precisa ser uma imagem."));
+  const reader = new FileReader();
+  reader.onerror = reject;
+  reader.onload = () => {
+   const img = new Image();
+   img.onerror = reject;
+   img.onload = () => {
+    const max = 1280, scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    resolve({ name: cleanText(file.name || "nota-fiscal.jpg"), type: "image/jpeg", dataUrl: canvas.toDataURL("image/jpeg", 0.72), createdAt: new Date().toISOString() });
+   };
+   img.src = String(reader.result || "");
+  };
+  reader.readAsDataURL(file);
+ });
+}
+
 async function saveBankClassification() {
  if (!guardViewAccess("banco")) return;
  const movement = state.bankMovements.find((item) => item.id === els.bankMovementId.value);
@@ -14282,6 +14311,17 @@ async function saveBankClassification() {
    : matchedAllocations;
  movement.projectId = movement.allocations.length === 1 ? movement.allocations[0].projectId : "";
  movement.notes = els.bankNotes.value.trim();
+ // O orçamento é apenas gerencial: nunca bloqueia classificação/conciliação.
+ // Mesmo acima de 100%, o custo deve ser registrado no projeto selecionado.
+ if (els.bankInvoicePhoto?.files?.[0]) {
+  try {
+   movement.invoicePhoto = await bankInvoicePhotoFromFile(els.bankInvoicePhoto.files[0]);
+  } catch (error) {
+   console.error("Falha ao processar comprovante", error);
+   toast("Não foi possível processar a foto da nota fiscal.");
+   return;
+  }
+ }
  movement.transactionId = matchedTransaction?.id || "";
  movement.manualReconciled = manualReconcile;
  movement.reconciledAt = "";

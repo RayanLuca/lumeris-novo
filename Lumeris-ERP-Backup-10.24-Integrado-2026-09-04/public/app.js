@@ -485,6 +485,8 @@ const els = {
  invoiceLinkProject: document.querySelector("#invoiceLinkProject"),
  invoiceLinkList: document.querySelector("#invoiceLinkList"),
  bankMatchInvoice: document.querySelector("#bankMatchInvoice"),
+ bankInvoicePhoto: document.querySelector("#bankInvoicePhoto"),
+ bankInvoicePhotoStatus: document.querySelector("#bankInvoicePhotoStatus"),
  stockAlertBelowMin: document.querySelector("#stockAlertBelowMin"),
  stockAlertZero: document.querySelector("#stockAlertZero"),
  stockAlertAboveMax: document.querySelector("#stockAlertAboveMax"),
@@ -12102,6 +12104,8 @@ function openBankDialog(movement) {
  refreshSearchableSelect(els.bankProject);
  renderBankAllocationRows(normalizeAllocations(movement));
  els.bankNotes.value = movement.notes || "";
+ if (els.bankInvoicePhoto) els.bankInvoicePhoto.value = "";
+ if (els.bankInvoicePhotoStatus) els.bankInvoicePhotoStatus.textContent = movement.invoicePhoto?.name ? `Anexo atual: ${movement.invoicePhoto.name}` : "Opcional. A imagem será vinculada ao movimento conciliado.";
  els.bankMovementSummary.innerHTML = `
   <strong>${movement.type === "entrada" ? "Entrada" : "Saída"} de ${money(movement.amount)}</strong>
   <span>${formatDate(movement.date)} - ${escapeHtml(movement.description)}</span>`;
@@ -12267,7 +12271,28 @@ function matchScore(movement, transaction) {
  return 100 - dayDiff;
 }
 
-function saveBankClassification() {
+function bankInvoicePhotoFromFile(file) {
+ return new Promise((resolve, reject) => {
+  if (!file || !String(file.type || "").startsWith("image/")) return reject(new Error("Arquivo precisa ser uma imagem."));
+  const reader = new FileReader();
+  reader.onerror = reject;
+  reader.onload = () => {
+   const img = new Image();
+   img.onerror = reject;
+   img.onload = () => {
+    const max = 1280, scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    resolve({ name: cleanText(file.name || "nota-fiscal.jpg"), type: "image/jpeg", dataUrl: canvas.toDataURL("image/jpeg", 0.72), createdAt: new Date().toISOString() });
+   };
+   img.src = String(reader.result || "");
+  };
+  reader.readAsDataURL(file);
+ });
+}
+
+async function saveBankClassification() {
  if (!guardViewAccess("banco")) return;
  const movement = state.bankMovements.find((item) => item.id === els.bankMovementId.value);
  if (!movement) return;
@@ -12296,6 +12321,17 @@ function saveBankClassification() {
    : matchedAllocations;
  movement.projectId = movement.allocations.length === 1 ? movement.allocations[0].projectId : "";
  movement.notes = els.bankNotes.value.trim();
+ // O orçamento é apenas gerencial: nunca bloqueia classificação/conciliação.
+ // Mesmo acima de 100%, o custo deve ser registrado no projeto selecionado.
+ if (els.bankInvoicePhoto?.files?.[0]) {
+  try {
+   movement.invoicePhoto = await bankInvoicePhotoFromFile(els.bankInvoicePhoto.files[0]);
+  } catch (error) {
+   console.error("Falha ao processar comprovante", error);
+   toast("Não foi possível processar a foto da nota fiscal.");
+   return;
+  }
+ }
  movement.transactionId = matchedTransaction?.id || "";
  movement.manualReconciled = manualReconcile;
  movement.reconciledAt = "";

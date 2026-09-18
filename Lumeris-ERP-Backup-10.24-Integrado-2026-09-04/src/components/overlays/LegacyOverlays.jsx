@@ -1020,6 +1020,11 @@ export default function LegacyOverlays() {
               </div>
             </label>
             <label className={"full"}>
+              {"Foto / comprovante da nota fiscal "}
+              <input id={"bankInvoicePhoto"} type={"file"} accept={"image/*"} capture={"environment"} />
+              <small className={"muted"} id={"bankInvoicePhotoStatus"}>Opcional. A imagem será vinculada ao movimento conciliado.</small>
+            </label>
+            <label className={"full"}>
               {"Observacoes "}
               <textarea id={"bankNotes"} rows={"3"} maxLength={"300"}></textarea>
             </label>
