@@ -6107,7 +6107,7 @@ async function generateOpportunityProposalPdf() {
   return;
  }
  const proposal = readOpportunityProposalFromForm();
- const templateType = selectedProposalTemplate || "IE";
+ const templateType = selectedProposalTemplate || "LE";
  const person = state.people.find((item) => item.id === opportunity.personId) || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
  const payload = {
@@ -6148,10 +6148,42 @@ async function generateOpportunityProposalPdf() {
   toast(`Proposta ${templateType} gerada a partir do template oficial.`);
  } catch (error) {
   console.error(`Falha ao gerar PDF ${templateType}:`, error);
+  const message = String(error.message || error);
+  const converterUnavailable = /Conversor PDF não disponível|soffice|LibreOffice|converter_unavailable/i.test(message);
+  if (converterUnavailable) {
+   // O XLSX oficial não depende do LibreOffice. Em hospedagens Render/Node sem soffice,
+   // preservamos o fluxo empresarial: baixa o template oficial preenchido e abre uma
+   // versão imprimível no navegador para que o usuário possa Salvar como PDF.
+   try {
+    const xlsxResponse = await fetch("/api/proposals/generate", {
+     method: "POST",
+     headers: { "Content-Type": "application/json" },
+     body: JSON.stringify({ ...payload, output: "xlsx" }),
+    });
+    if (!xlsxResponse.ok) throw new Error(`Falha ao gerar XLSX (${xlsxResponse.status})`);
+    const xlsxBlob = await xlsxResponse.blob();
+    const disposition = xlsxResponse.headers.get("content-disposition") || "";
+    const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    const filename = utf8Name ? decodeURIComponent(utf8Name) : `${templateType}-proposta.xlsx`;
+    const xlsxUrl = URL.createObjectURL(xlsxBlob);
+    const link = document.createElement("a");
+    link.href = xlsxUrl; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
+
+    printWindow.document.open();
+    printWindow.document.write(proposalHtml(opportunity, proposal));
+    printWindow.document.close();
+    await recordProposalGeneration(templateType,"xlsx+browser-pdf");
+    toast(`Proposta ${templateType}: XLSX oficial gerado. Na nova aba, use Salvar como PDF.`);
+    return;
+   } catch (fallbackError) {
+    console.error(`Falha no fallback da proposta ${templateType}:`, fallbackError);
+   }
+  }
   printWindow.document.open();
-  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${String(error.message || error).replace(/[<>&]/g, "")}</p></div>`);
+  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${message.replace(/[<>&]/g, "")}</p></div>`);
   printWindow.document.close();
-  toast(`Não foi possível gerar a proposta ${templateType}: ${error.message || "erro desconhecido"}`);
+  toast(`Não foi possível gerar a proposta ${templateType}: ${message || "erro desconhecido"}`);
  }
 }
 
