@@ -128,7 +128,7 @@ for(const [route,field] of Object.entries({people:"people",stockItems:"stockItem
 
 function mount(route,handler){app.all(route,async(req,res,next)=>{try{await handler(req,res);}catch(e){next(e);}});}
 mount("/api/proposals/generate",require("./api/proposal-generate")); mount("/api/proposal-generate",require("./api/proposal-generate")); mount("/api/proposal/generate",require("./api/proposal-generate"));
-app.get("/api/proposals",(_req,res)=>res.json({ok:true,generate:"/api/proposals/generate",types:["LE","LSS","LMS"]}));
+app.get("/api/proposals",(_req,res)=>res.json({ok:true,generate:"/api/proposals/generate",types:["LE","LSS","LMN"]}));
 for(const name of ["health","inter","receita","santander"]){try{mount(`/api/bank/${name}`,require(`./api/bank/${name}`));}catch{}}
 
 app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});
@@ -143,7 +143,18 @@ function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{retur
 
 let initializePromise = null;
 async function initialize(){
- if (!initializePromise) initializePromise = (async()=>{ await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); const financeMigration=await store.migrateFinancePayablesV23(); if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`); const backupMigration=await store.migrateBackupSnapshotV243(); if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`); return true; })().catch(e=>{ initializePromise=null; throw e; });
+ if (!initializePromise) initializePromise = (async()=>{
+  await migrate();
+  // Em funcoes serverless da Vercel cada cold start pode criar uma nova instancia.
+  // Migracoes de dados/backup sao pesadas e nao devem bloquear login ou /api/sync.
+  // Elas continuam no servidor Node local; na Vercel fazemos somente o schema idempotente.
+  if (!process.env.VERCEL) {
+   const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual.");
+   const financeMigration=await store.migrateFinancePayablesV23(); if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`);
+   const backupMigration=await store.migrateBackupSnapshotV243(); if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`);
+  }
+  return true;
+ })().catch(e=>{ initializePromise=null; throw e; });
  return initializePromise;
 }
 async function start(){ await initialize(); await createListener("lumeris_state_changed",payload=>{ if(payload?.privateUserId){ let target=io.to(`user:${payload.privateUserId}`); if(payload.adminVisible) target=target.to("role:administrador"); target.emit("state:changed",payload); } else io.emit("state:changed",payload); }); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + realtime.`));}

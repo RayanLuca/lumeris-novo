@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.0.0",
+  "version": "4.3.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -35,5 +35,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP - Vercel Serverless + PostgreSQL/Neon authoritative multi-user"
+  "description": "Lumeris ERP - Vercel Functions + Neon/PostgreSQL + sync incremental sem WebSocket persistente"
 }
