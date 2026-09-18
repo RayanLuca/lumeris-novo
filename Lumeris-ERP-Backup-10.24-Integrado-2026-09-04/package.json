@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "2.18.8",
+  "version": "3.1.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -15,7 +15,8 @@
     "local:api": "node server/index.js",
     "production:check": "node scripts/production-check.cjs",
     "healthcheck": "node scripts/healthcheck.cjs",
-    "backup:db": "node scripts/backup-postgres.cjs"
+    "backup:db": "node scripts/backup-postgres.cjs",
+    "test:critical": "node server/tests/auth-contract.test.js && node server/tests/enterprise-collaboration.test.js && node server/tests/proposal-generator-v3.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

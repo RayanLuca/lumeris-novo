@@ -23,8 +23,8 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 20;
-const SYNC_TIMEOUT_MS = 90000;
+const SYNC_DEBOUNCE_MS = 450;
+const SYNC_TIMEOUT_MS = 25000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
@@ -6645,7 +6645,7 @@ async function generateOpportunityProposalPdf() {
  printWindow.document.write(`<title>Gerando ${templateType}</title><div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`);
  printWindow.document.close();
  try {
-  const response = await fetch("/api/proposals/generate", {
+  const response = await fetchWithTimeout("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
    body: JSON.stringify(payload),
@@ -6670,7 +6670,7 @@ async function generateOpportunityProposalPdf() {
    // preservamos o fluxo empresarial: baixa o template oficial preenchido e abre uma
    // versão imprimível no navegador para que o usuário possa Salvar como PDF.
    try {
-    const xlsxResponse = await fetch("/api/proposals/generate", {
+    const xlsxResponse = await fetchWithTimeout("/api/proposals/generate", {
      method: "POST",
      headers: { "Content-Type": "application/json" },
      body: JSON.stringify({ ...payload, output: "xlsx" }),
@@ -6727,7 +6727,7 @@ async function generateOpportunityProposalExcel(type, button = null) {
  const originalLabel = button?.textContent || "Gerar";
  if (button) { button.disabled = true; button.textContent = `Gerando ${type}...`; }
  try {
-  const response = await fetch("/api/proposals/generate", {
+  const response = await fetchWithTimeout("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
    body: JSON.stringify(payload),
