@@ -187,9 +187,9 @@ function solarChanges(type, data) {
   if (type === "IE" || type === "LE") {
     changes.push(["G1",n,"text"],["G2",c.seller,"text"],["G3",c.sellerContact,"text"],["G5",c.tariff,"number"],["G6",c.client,"text"],["G7",c.address,"text"],["G8",c.city,"text"],["H8",c.standard,"text"],["G9",c.document,"text"],["G10",c.phone,"text"],
       ["F13",c.inverterBrand,"text"],["G13",c.inverterPower,"number"],["H13",c.inverterQty,"number"],["G16",c.roof.toUpperCase(),"text"],
-      ["B19",c.moduleBrand,"text"],["B20",c.moduleQty,"number"],["B21",c.modulePower,"number"],["B22",c.power,"number"],["B23",c.generation,"number"],["B36",c.value,"number"]);
+      ["B19",c.moduleBrand,"text"],["B20",c.moduleQty,"number"],["B21",c.modulePower,"number"],["B36",c.value,"number"]);
     [["H17","colonial"],["H18","fibrocimento"],["H19","carport"],["H20","metalico"]].forEach(([cell,key])=>changes.push([cell,c.roof===key?"X":"","text"]));
-    for (let i=0;i<12;i+=1) { if (c.monthlyConsumption[i] != null) changes.push([`B${i+2}`,num(c.monthlyConsumption[i]),"number"]); if (c.monthlyGeneration[i] != null) changes.push([`C${i+2}`,num(c.monthlyGeneration[i]),"number"]); }
+    for (let i=0;i<12;i+=1) { if (c.monthlyConsumption[i] != null) changes.push([`B${i+2}`,num(c.monthlyConsumption[i]),"number"]); }
   } else {
     changes.push(["B1",n,"text"],["B2",c.seller,"text"],["B3",c.sellerContact,"text"],["B4",c.tariff,"number"],["B5",c.client,"text"],["B6",c.address,"text"],["B7",c.city,"text"],["C7",c.standard,"text"],["B8",c.document,"text"],["B9",c.phone,"text"],
       ["G2",c.inverterBrand,"text"],["H2",c.inverterPower,"number"],["I2",c.inverterQty,"number"],["H5",c.roof.toUpperCase(),"text"],
