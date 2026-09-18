@@ -143,20 +143,7 @@ function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{retur
 
 let initializePromise = null;
 async function initialize(){
- if (!initializePromise) initializePromise = (async()=>{
-  // Vercel precisa de uma inicialização curta e determinística. Migrações históricas
-  // pesadas não podem bloquear /api/auth/login em cada cold start serverless.
-  await migrate();
-  const seeded=await store.seedIfEmpty();
-  if(seeded) console.log("Banco inicializado com os dados preservados do backup atual.");
-  if(!process.env.VERCEL){
-   const financeMigration=await store.migrateFinancePayablesV23();
-   if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`);
-   const backupMigration=await store.migrateBackupSnapshotV243();
-   if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`);
-  }
-  return true;
- })().catch(e=>{ initializePromise=null; throw e; });
+ if (!initializePromise) initializePromise = (async()=>{ await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); const financeMigration=await store.migrateFinancePayablesV23(); if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`); const backupMigration=await store.migrateBackupSnapshotV243(); if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`); return true; })().catch(e=>{ initializePromise=null; throw e; });
  return initializePromise;
 }
 async function start(){ await initialize(); await createListener("lumeris_state_changed",payload=>{ if(payload?.privateUserId){ let target=io.to(`user:${payload.privateUserId}`); if(payload.adminVisible) target=target.to("role:administrador"); target.emit("state:changed",payload); } else io.emit("state:changed",payload); }); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + realtime.`));}

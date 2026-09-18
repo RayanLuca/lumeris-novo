@@ -23,8 +23,8 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 450;
-const SYNC_TIMEOUT_MS = 25000;
+const SYNC_DEBOUNCE_MS = 20;
+const SYNC_TIMEOUT_MS = 90000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
@@ -1090,7 +1090,7 @@ function queueRealtimeRefresh(detail = {}) {
  if (incomingRevision && incomingRevision <= Number(remoteRevision || 0)) return;
  realtimeRefreshQueued = true;
  window.clearTimeout(realtimeRefreshTimer);
- realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 350);
+ realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 10);
 }
 
 async function flushRealtimeRefresh() {
@@ -1122,7 +1122,7 @@ async function flushRealtimeRefresh() {
   realtimeRefreshQueued = true;
   console.warn("Falha ao aplicar atualizacao em tempo real:", error);
  } finally {
-  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 600);
+  if (realtimeRefreshQueued) realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 200);
  }
 }
 
@@ -4469,16 +4469,7 @@ async function handleLogin(event) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok || !result.token || !result.user) {
-   if (response.status === 401) {
-    els.loginError.textContent = "Usuário ou senha inválidos.";
-   } else if (response.status === 503) {
-    const code = String(result?.error || "");
-    els.loginError.textContent = code === "database_not_configured"
-     ? "Banco Neon não configurado na Vercel. Confira DATABASE_URL."
-     : "Servidor temporariamente indisponível. Confira DATABASE_URL e os logs da função /api/auth/login na Vercel.";
-   } else {
-    els.loginError.textContent = `Falha no login (HTTP ${response.status}). Tente novamente.`;
-   }
+   els.loginError.textContent = "Usuário ou senha inválidos.";
    return;
   }
   sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, result.token);
@@ -6139,7 +6130,7 @@ async function generateOpportunityProposalPdf() {
  printWindow.document.write(`<title>Gerando ${templateType}</title><div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`);
  printWindow.document.close();
  try {
-  const response = await fetchWithTimeout("/api/proposals/generate", {
+  const response = await fetch("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
    body: JSON.stringify(payload),
@@ -6164,7 +6155,7 @@ async function generateOpportunityProposalPdf() {
    // preservamos o fluxo empresarial: baixa o template oficial preenchido e abre uma
    // versão imprimível no navegador para que o usuário possa Salvar como PDF.
    try {
-    const xlsxResponse = await fetchWithTimeout("/api/proposals/generate", {
+    const xlsxResponse = await fetch("/api/proposals/generate", {
      method: "POST",
      headers: { "Content-Type": "application/json" },
      body: JSON.stringify({ ...payload, output: "xlsx" }),
@@ -6218,7 +6209,7 @@ async function generateOpportunityProposalExcel(type, button = null) {
  const originalLabel = button?.textContent || "Gerar";
  if (button) { button.disabled = true; button.textContent = `Gerando ${type}...`; }
  try {
-  const response = await fetchWithTimeout("/api/proposals/generate", {
+  const response = await fetch("/api/proposals/generate", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
    body: JSON.stringify(payload),

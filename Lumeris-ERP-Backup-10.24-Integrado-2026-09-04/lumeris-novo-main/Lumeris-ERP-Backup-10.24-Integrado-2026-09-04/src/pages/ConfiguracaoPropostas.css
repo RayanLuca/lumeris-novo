@@ -1,4 +1,0 @@
-#configpropostas .proposal-settings-layout{align-items:start}
-#configpropostas .proposal-rules-panel{position:sticky;top:88px}
-#configpropostas .report-item{display:grid;gap:6px}
-@media(max-width:980px){#configpropostas .proposal-rules-panel{position:static}}

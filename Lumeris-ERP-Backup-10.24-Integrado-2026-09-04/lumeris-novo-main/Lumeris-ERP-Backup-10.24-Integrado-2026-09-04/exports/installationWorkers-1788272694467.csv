@@ -1,8 +1,0 @@
-id,name,role,active,createdAt,dailyRate,updatedAt
-"a1f8d43a-ac0b-4d95-9494-3bc9e8e0e5e8","Marcos Roberto","Técnico",true,"2026-07-18T00:54:45.251Z",430,"2026-07-24T12:04:43.368Z"
-"d3a465e2-f5b9-407a-9436-adbdbf4506ec","Rafael Manoel","Engenheiro",true,"2026-07-18T00:55:06.961Z",450,"2026-07-18T00:55:06.961Z"
-"ca27144d-5729-4997-a279-5c0e75631dbf","Heber Jonas","Ajudante",true,"2026-07-24T11:41:02.863Z",157.5,"2026-07-24T11:41:02.863Z"
-"108c2228-7721-4475-aa03-6d955b6f5f04","Luan da Silva","Ajudante",true,"2026-07-24T11:41:30.438Z",157.5,"2026-07-24T11:41:30.438Z"
-"ae3ca012-4590-4d58-9c2d-0b2d3a53ab3f","Renan Bastos","Ajudante",true,"2026-07-24T11:48:17.560Z",157.5,"2026-07-24T11:48:17.560Z"
-"105213b7-ad76-4b6b-95b5-4f950e92d2a2","Fernando Henrique","Técnico",true,"2026-07-24T16:35:45.939Z",203,"2026-07-24T16:35:45.939Z"
-"acf6ed71-1b63-48f2-a3e7-4705bd62d345","Victor Andreotti","Auxiliar",true,"2026-07-27T19:58:52.452Z",176.63,"2026-07-27T19:58:52.452Z"
