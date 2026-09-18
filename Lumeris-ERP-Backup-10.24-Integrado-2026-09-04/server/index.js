@@ -128,7 +128,7 @@ for(const [route,field] of Object.entries({people:"people",stockItems:"stockItem
 
 function mount(route,handler){app.all(route,async(req,res,next)=>{try{await handler(req,res);}catch(e){next(e);}});}
 mount("/api/proposals/generate",require("./api/proposal-generate")); mount("/api/proposal-generate",require("./api/proposal-generate")); mount("/api/proposal/generate",require("./api/proposal-generate"));
-app.get("/api/proposals",(_req,res)=>res.json({ok:true,generate:"/api/proposals/generate",types:["IE","IEP","IEV","MN"]}));
+app.get("/api/proposals",(_req,res)=>res.json({ok:true,generate:"/api/proposals/generate",types:["LE","LSS","LMN"]}));
 for(const name of ["health","inter","receita","santander"]){try{mount(`/api/bank/${name}`,require(`./api/bank/${name}`));}catch{}}
 
 app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});

@@ -5,7 +5,7 @@ const path = require("path");
 const zlib = require("zlib");
 
 const TEMPLATE_DIR = path.resolve(__dirname, "..", "templates", "proposals");
-const TEMPLATE_FILES = Object.freeze({ LE: "IE.xlsx", LSS: "LSS.xlsx", LMN: "MN.xlsx", IE: "IE.xlsx", IEP: "LSS.xlsx", MN: "MN.xlsx" });
+const TEMPLATE_FILES = Object.freeze({ LE: "LE.xlsx", LSS: "LSS.xlsx", LMN: "LMN.xlsx", IE: "LE.xlsx", IEP: "LSS.xlsx", MN: "LMN.xlsx" });
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -184,7 +184,7 @@ function solarCommon(data) {
 }
 function solarChanges(type, data) {
   const c = solarCommon(data); const n = proposalNumber(type, data); const changes = [];
-  if (type === "IE") {
+  if (type === "IE" || type === "LE") {
     changes.push(["G1",n,"text"],["G2",c.seller,"text"],["G3",c.sellerContact,"text"],["G5",c.tariff,"number"],["G6",c.client,"text"],["G7",c.address,"text"],["G8",c.city,"text"],["H8",c.standard,"text"],["G9",c.document,"text"],["G10",c.phone,"text"],
       ["F13",c.inverterBrand,"text"],["G13",c.inverterPower,"number"],["H13",c.inverterQty,"number"],["G16",c.roof.toUpperCase(),"text"],
       ["B19",c.moduleBrand,"text"],["B20",c.moduleQty,"number"],["B21",c.modulePower,"number"],["B22",c.power,"number"],["B23",c.generation,"number"],["B36",c.value,"number"]);
@@ -240,7 +240,7 @@ function generateProposalWorkbook(type, data={}) {
   const entries = readZip(fs.readFileSync(templatePath));
   if (normalized === "LMN") setCells(entries, "ORÇAMENTO", mnChanges(data));
   else if (normalized === "LSS") setCells(entries, "Planilha1", lssChanges(data));
-  else setCells(entries, "Dados", solarChanges("IE", data));
+  else setCells(entries, "Dados", solarChanges("LE", data));
   enableFullRecalc(entries);
   const buffer = writeZip(entries);
   const cleanClient = text(data.clientName || "Cliente").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "Cliente";

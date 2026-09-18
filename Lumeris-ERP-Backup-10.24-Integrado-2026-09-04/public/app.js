@@ -6171,10 +6171,10 @@ async function generateOpportunityProposalPdf() {
     setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
 
     printWindow.document.open();
-    printWindow.document.write(proposalHtml(opportunity, proposal));
+    printWindow.document.write(`<title>Template ${templateType} gerado</title><div style="font-family:Arial;padding:32px;max-width:760px"><h2>Template oficial ${templateType} gerado</h2><p>O XLSX foi baixado mantendo exatamente o layout, imagens, fórmulas e formatação do modelo oficial.</p><p>Para gerar o PDF com a mesma aparência, publique este projeto no Render usando o Dockerfile incluído, que instala o LibreOffice no servidor.</p></div>`);
     printWindow.document.close();
-    await recordProposalGeneration(templateType,"xlsx+browser-pdf");
-    toast(`Proposta ${templateType}: XLSX oficial gerado. Na nova aba, use Salvar como PDF.`);
+    await recordProposalGeneration(templateType,"xlsx-template-exato");
+    toast(`Template oficial ${templateType} gerado sem alterar o layout.`);
     return;
    } catch (fallbackError) {
     console.error(`Falha no fallback da proposta ${templateType}:`, fallbackError);
