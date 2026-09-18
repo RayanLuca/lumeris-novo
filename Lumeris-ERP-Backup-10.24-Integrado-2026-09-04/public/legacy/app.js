@@ -1137,8 +1137,10 @@ async function flushRealtimeRefresh() {
  // Nunca aplique uma fotografia remota enquanto existe alteracao local aguardando POST.
  // Esse era o principal motivo de cadastros novos desaparecerem antes de chegar ao Neon:
  // o evento de outro usuario podia sobrescrever o state durante os poucos ms de debounce.
- if (remoteInitInFlight || syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer) {
-  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 25);
+ if (remoteInitInFlight || syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer || hasActiveUserDraft()) {
+  // Nao fique tentando renderizar a cada poucos ms enquanto um select/modal esta aberto.
+  // A atualizacao sera retomada no close/focusout ou no proximo heartbeat.
+  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 1000);
   return;
  }
  if (realtimeRequestedRevision && realtimeRequestedRevision <= Number(remoteRevision || 0)) {
@@ -1217,7 +1219,7 @@ function startRealtimeConsistencyHeartbeat() {
   // Mesmo com Socket.IO conectado, valide a revisao periodicamente. Isso cobre
   // proxy, suspensao de aba e perda isolada de evento sem depender de F5.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 15000);
+ }, 30000);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -3150,11 +3152,31 @@ function pendingOperationsForRemoteRefresh(storedBase, initStartState, initStart
  return [];
 }
 
+// v2.18.3: atualizacoes remotas nao podem reconstruir a interface enquanto
+// o usuario esta preenchendo um modal/formulario. O estado remoto continua sendo
+// consultado depois que a edicao termina; apenas a aplicacao visual e adiada.
+function hasActiveUserDraft() {
+ const openDialog = document.querySelector("dialog[open]");
+ if (openDialog) return true;
+ const active = document.activeElement;
+ if (!active || active === document.body) return false;
+ return Boolean(active.matches?.("input, select, textarea, [contenteditable='true'], [role='combobox']"));
+}
+
+function resumeDeferredRemoteRefresh() {
+ if (!realtimeRefreshQueued || hasActiveUserDraft()) return;
+ window.clearTimeout(realtimeRefreshTimer);
+ realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 120);
+}
+
+document.addEventListener("close", resumeDeferredRemoteRefresh, true);
+document.addEventListener("focusout", () => window.setTimeout(resumeDeferredRemoteRefresh, 80), true);
+
 async function initRemoteSync(options = {}) {
  // Atualizacoes de background nunca podem substituir uma edicao local que ainda
  // esta aguardando confirmacao. O POST local tem prioridade; ao terminar, a fila
  // realtime busca a revisao mais nova e converge com o PostgreSQL.
- if (options.background && (syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer)) {
+ if (options.background && (syncInFlight || pendingSyncScopes.size || activeSyncBatch || syncTimer || hasActiveUserDraft())) {
   realtimeRefreshQueued = true;
   return;
  }
