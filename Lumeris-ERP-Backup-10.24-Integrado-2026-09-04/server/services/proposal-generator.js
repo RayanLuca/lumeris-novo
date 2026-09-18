@@ -5,7 +5,7 @@ const path = require("path");
 const zlib = require("zlib");
 
 const TEMPLATE_DIR = path.resolve(__dirname, "..", "templates", "proposals");
-const TEMPLATE_FILES = Object.freeze({ IE: "IE.xlsx", IEP: "IEP.xlsx", IEV: "IEV.xlsx", MN: "MN.xlsx" });
+const TEMPLATE_FILES = Object.freeze({ LE: "IE.xlsx", LSS: "LSS.xlsx", LMN: "MN.xlsx", IE: "IE.xlsx", IEP: "LSS.xlsx", MN: "MN.xlsx" });
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -114,7 +114,7 @@ function setCell(xml, address, value, kind = "text") {
   const escapedAddress = address.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&");
   const re = new RegExp(`<c\\b([^>]*\\br=["']${escapedAddress}["'][^>]*)>([\\s\\S]*?)<\\/c>`, "i");
   const selfRe = new RegExp(`<c\\b([^>]*\\br=["']${escapedAddress}["'][^>]*)\\s*\\/>`, "i");
-  const match = xml.match(re) || xml.match(selfRe);
+  const match = xml.match(selfRe) || xml.match(re);
   let attrs = match ? match[1].replace(/\s+t=["'][^"']*["']/gi, "").replace(/\s*\/\s*$/, "") : ` r="${address}"`;
   let body;
   if (kind === "number") {
@@ -211,15 +211,36 @@ function mnChanges(data) {
   if (payment) changes.push(["U39",payment,"text"],["U40","","text"]);
   return changes;
 }
+function lssChanges(data) {
+  const p=data.proposal||{}; const l=p.lss||{};
+  const client=text(data.clientName); const document=text(p.clientDocument||data.document); const phone=text(data.phone||p.clientContact);
+  const address=text(p.installationAddress||p.locationAddress||data.address); const city=text(p.cityState||p.city||data.cityState);
+  const code=text(p.code||data.proposalNumber||data.opportunityNumber); const date=text(p.date);
+  const money=(v)=>num(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  return [
+    ["C2", `PROPOSTA LSS${code ? ` • ${code}` : ""}${date ? ` • ${date}` : ""}`, "text"],
+    ["C10", `Cliente: ${client || "-"} | CPF/CNPJ: ${document || "-"} | Telefone: ${phone || "-"}`, "text"],
+    ["C14", `Local do sistema: ${[address,city].filter(Boolean).join(" - ") || "-"}`, "text"],
+    ["C29", `Seguradora: ${text(l.insurer)||"-"}`, "text"], ["C30", `Plano / modalidade: ${text(l.plan)||"-"}`, "text"],
+    ["C31", `Valor do sistema: ${money(l.systemValue||p.investment||data.value)}`, "text"], ["C32", `Valor segurado: ${money(l.insuredValue)}`, "text"],
+    ["C33", `Prêmio anual: ${money(l.annualPremium)}`, "text"], ["C34", `Mensalidade: ${money(l.monthlyPremium)}`, "text"],
+    ["C35", `Franquia: ${text(l.deductible)||"-"}`, "text"], ["C36", `Vigência: ${text(l.validity)||text(p.validity)||"-"}`, "text"],
+    ["C37", `Coberturas: ${text(l.coverage)||"-"}`, "text"], ["C38", `Observações: ${text(l.notes)||text(p.notes)||"-"}`, "text"],
+    ["C43", `Consultor: ${text(data.sellerName)||"-"}${p.sellerContact ? ` | ${text(p.sellerContact)}` : ""}`, "text"]
+  ];
+}
+
 function generateProposalWorkbook(type, data={}) {
-  const normalized = String(type || "").toUpperCase();
+  const requested = String(type || "").toUpperCase();
+  const normalized = ({ IE:"LE", IEP:"LSS", MN:"LMN" })[requested] || requested;
   const template = TEMPLATE_FILES[normalized];
-  if (!template) throw new Error("Tipo de proposta inválido. Use IE, IEP, IEV ou MN.");
+  if (!template) throw new Error("Tipo de proposta inválido. Use LE, LSS ou LMN.");
   const templatePath = path.join(TEMPLATE_DIR, template);
   if (!fs.existsSync(templatePath)) throw new Error(`Template ${normalized} não encontrado.`);
   const entries = readZip(fs.readFileSync(templatePath));
-  if (normalized === "MN") setCells(entries, "ORÇAMENTO", mnChanges(data));
-  else setCells(entries, "Dados", solarChanges(normalized, data));
+  if (normalized === "LMN") setCells(entries, "ORÇAMENTO", mnChanges(data));
+  else if (normalized === "LSS") setCells(entries, "Planilha1", lssChanges(data));
+  else setCells(entries, "Dados", solarChanges("IE", data));
   enableFullRecalc(entries);
   const buffer = writeZip(entries);
   const cleanClient = text(data.clientName || "Cliente").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "Cliente";

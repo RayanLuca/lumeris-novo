@@ -719,6 +719,7 @@ const els = {
  proposalAvailability: document.querySelector("#proposalAvailability"),
  proposalInstallationScope: document.querySelector("#proposalInstallationScope"),
  proposalNotIncluded: document.querySelector("#proposalNotIncluded"),
+ proposalLssFields: document.querySelector("#proposalLssFields"), proposalLssInsurer: document.querySelector("#proposalLssInsurer"), proposalLssPlan: document.querySelector("#proposalLssPlan"), proposalLssSystemValue: document.querySelector("#proposalLssSystemValue"), proposalLssInsuredValue: document.querySelector("#proposalLssInsuredValue"), proposalLssAnnualPremium: document.querySelector("#proposalLssAnnualPremium"), proposalLssMonthlyPremium: document.querySelector("#proposalLssMonthlyPremium"), proposalLssDeductible: document.querySelector("#proposalLssDeductible"), proposalLssValidity: document.querySelector("#proposalLssValidity"), proposalLssCoverage: document.querySelector("#proposalLssCoverage"), proposalLssNotes: document.querySelector("#proposalLssNotes"),
  proposalConsumption: document.querySelector("#proposalConsumption"),
  applyProposalConsumptionAverageBtn: document.querySelector("#applyProposalConsumptionAverageBtn"),
  proposalGenerationFactor: document.querySelector("#proposalGenerationFactor"),
@@ -5753,6 +5754,7 @@ function readOpportunityProposalFromForm() {
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
   notes: els.proposalNotes.value.trim() || "",
+  lss: { insurer: els.proposalLssInsurer?.value.trim() || "", plan: els.proposalLssPlan?.value.trim() || "", systemValue: Number(els.proposalLssSystemValue?.value || 0), insuredValue: Number(els.proposalLssInsuredValue?.value || 0), annualPremium: Number(els.proposalLssAnnualPremium?.value || 0), monthlyPremium: Number(els.proposalLssMonthlyPremium?.value || 0), deductible: els.proposalLssDeductible?.value.trim() || "", validity: els.proposalLssValidity?.value.trim() || "", coverage: els.proposalLssCoverage?.value.trim() || "", notes: els.proposalLssNotes?.value.trim() || "" },
  };
 }
 
@@ -5872,6 +5874,7 @@ function setOpportunityProposalForm(proposal = {}) {
  updateProposalPricingUi(false);
  els.proposalAcceptanceData.value = proposal.acceptanceData || "";
  els.proposalNotes.value = proposal.notes || "";
+ const lss=proposal.lss||{}; if(els.proposalLssInsurer)els.proposalLssInsurer.value=lss.insurer||""; if(els.proposalLssPlan)els.proposalLssPlan.value=lss.plan||""; if(els.proposalLssSystemValue)els.proposalLssSystemValue.value=lss.systemValue||""; if(els.proposalLssInsuredValue)els.proposalLssInsuredValue.value=lss.insuredValue||""; if(els.proposalLssAnnualPremium)els.proposalLssAnnualPremium.value=lss.annualPremium||""; if(els.proposalLssMonthlyPremium)els.proposalLssMonthlyPremium.value=lss.monthlyPremium||""; if(els.proposalLssDeductible)els.proposalLssDeductible.value=lss.deductible||""; if(els.proposalLssValidity)els.proposalLssValidity.value=lss.validity||""; if(els.proposalLssCoverage)els.proposalLssCoverage.value=lss.coverage||""; if(els.proposalLssNotes)els.proposalLssNotes.value=lss.notes||"";
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
  applyProposalPermissionUi();
 }
@@ -14498,7 +14501,7 @@ async function openOpportunityDialog(item = null) {
  setOpportunityProposalForm(opportunity.proposal || {});
  selectedProposalTemplate = opportunity.proposal?.templateType || "";
  document.querySelectorAll("[data-proposal-template]").forEach((button) => {
-  button.setAttribute("aria-pressed", button.dataset.proposalTemplate === selectedProposalTemplate ? "true" : "false");
+  button.setAttribute("aria-pressed", button.dataset.proposalTemplate === ({IE:"LE",IEP:"LSS",MN:"LMN"}[selectedProposalTemplate] || selectedProposalTemplate) ? "true" : "false");
  });
  const opportunityPersonRecord = state.people.find((person) => person.id === opportunity.personId);
  if (els.proposalClientDocument && !els.proposalClientDocument.value) els.proposalClientDocument.value = opportunityPersonRecord?.document || "";

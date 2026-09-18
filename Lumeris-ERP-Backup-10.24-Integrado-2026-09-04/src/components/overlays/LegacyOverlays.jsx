@@ -504,13 +504,13 @@ export default function LegacyOverlays() {
                 <button className={"secondary-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>
                   {"Imprimir / PDF"}
                 </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IE"} type={"button"}>
+                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"LE"} type={"button"}>
                   {"Criar LE"}
                 </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"IEP"} type={"button"}>
+                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"LSS"} type={"button"}>
                   {"Criar LSS"}
                 </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"MN"} type={"button"}>
+                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"LMN"} type={"button"}>
                   {"Criar LMN"}
                 </button>
               </div>
@@ -528,6 +528,21 @@ export default function LegacyOverlays() {
               <label>{"Disponibilidade "}<input id={"proposalAvailability"} maxLength={"120"} /></label>
               <label className={"full"}>{"Escopo de instalação "}<textarea id={"proposalInstallationScope"} rows={"2"}></textarea></label>
               <label className={"full"}>{"Não incluso "}<textarea id={"proposalNotIncluded"} rows={"2"}></textarea></label>
+              <section className={"full panel embedded-panel lss-proposal-fields"} id={"proposalLssFields"}>
+                <div className={"panel-head tight"}><div><h3>{"Dados do Seguro LSS"}</h3><small>{"Campos usados para preencher o template LSS.xlsx."}</small></div></div>
+                <div className={"form-grid"}>
+                  <label>{"Seguradora "}<input id={"proposalLssInsurer"} maxLength={"120"} /></label>
+                  <label>{"Plano / modalidade "}<input id={"proposalLssPlan"} maxLength={"120"} /></label>
+                  <label>{"Valor do sistema (R$) "}<input id={"proposalLssSystemValue"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Valor segurado (R$) "}<input id={"proposalLssInsuredValue"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Prêmio anual (R$) "}<input id={"proposalLssAnnualPremium"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Mensalidade (R$) "}<input id={"proposalLssMonthlyPremium"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Franquia "}<input id={"proposalLssDeductible"} maxLength={"120"} /></label>
+                  <label>{"Vigência "}<input id={"proposalLssValidity"} maxLength={"120"} placeholder={"Ex.: 12 meses"} /></label>
+                  <label className={"full"}>{"Coberturas "}<textarea id={"proposalLssCoverage"} rows={"3"}></textarea></label>
+                  <label className={"full"}>{"Observações do seguro "}<textarea id={"proposalLssNotes"} rows={"3"}></textarea></label>
+                </div>
+              </section>
               <label>
                 {"Consumo médio (kWh/mês) "}
                 <input id={"proposalConsumption"} type={"number"} min={"0"} step={"0.01"} />
