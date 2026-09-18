@@ -567,7 +567,7 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
   const outputFormat=String(value.format||"pdf").trim().toLowerCase();
   const eventId=String(value.id||actor.mutationId||`proposal-event-${crypto.randomUUID()}`);
   if(!opportunityIdValue) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
-  if(!["IE","IEP","IEV","MN"].includes(proposalType)) throw Object.assign(new Error("invalid_proposal_type"),{statusCode:400});
+  if(!["LE","LSS","LMN","IE","IEP","IEV","MN"].includes(proposalType)) throw Object.assign(new Error("invalid_proposal_type"),{statusCode:400});
   return transaction(async(client)=>{
     await client.query("select pg_advisory_xact_lock($1)",[74291031]);
     const opportunityRows=await client.query(`select field,data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities' order by field`);
@@ -594,14 +594,14 @@ async function proposalGenerationStats(actor={}) {
   let where="";
   if(!teamView){params.push(actorId);where=`where user_id=$1`;}
   const result=await db().query(`select id,opportunity_id,proposal_type,output_format,user_id,user_name,created_at from ${DB_SCHEMA}.crm_proposal_generation_events ${where} order by created_at desc`,params);
-  const counts={IE:0,IEP:0,IEV:0,MN:0};
+  const counts={LE:0,LSS:0,LMN:0,IE:0,IEP:0,IEV:0,MN:0};
   const byUser=new Map();
   for(const row of result.rows){
     const type=String(row.proposal_type||"").toUpperCase();
     if(!(type in counts)) continue;
     counts[type]+=1;
     const key=String(row.user_id||"");
-    const current=byUser.get(key)||{userId:key,userName:String(row.user_name||""),IE:0,IEP:0,IEV:0,MN:0,total:0};
+    const current=byUser.get(key)||{userId:key,userName:String(row.user_name||""),LE:0,LSS:0,LMN:0,IE:0,IEP:0,IEV:0,MN:0,total:0};
     current[type]+=1; current.total+=1; if(!current.userName)current.userName=String(row.user_name||""); byUser.set(key,current);
   }
   return {ok:true,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),byUser:[...byUser.values()].sort((a,b)=>b.total-a.total),events:result.rows.map(row=>({id:row.id,opportunityId:row.opportunity_id,type:row.proposal_type,format:row.output_format,userId:row.user_id,userName:row.user_name,generatedAt:row.created_at}))};
