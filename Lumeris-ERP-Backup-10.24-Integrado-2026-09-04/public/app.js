@@ -1539,13 +1539,16 @@ function bindEvents() {
  els.opportunityAttachmentDropzone.addEventListener("dragleave", handleOpportunityAttachmentDragLeave);
  els.opportunityAttachmentDropzone.addEventListener("drop", handleOpportunityAttachmentDrop);
  els.opportunityAttachmentDropzone.addEventListener("paste", handleOpportunityAttachmentPaste);
- els.generateOpportunityProposalBtn.addEventListener("click", generateOpportunityProposalPdf);
+ els.generateOpportunityProposalBtn.addEventListener("click", () => generateOpportunityProposalPdf());
  els.applyCurrentProposalSettingsBtn?.addEventListener("click", applyCurrentProposalSettingsToForm);
  els.applyProposalConsumptionAverageBtn?.addEventListener("click", applyProposalConsumptionAverageToMonths);
  els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
  els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
  els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
- document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
+ document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", async () => {
+  selectProposalTemplate(button.dataset.proposalTemplate, button);
+  await generateOpportunityProposalPdf(button.dataset.proposalTemplate);
+ }));
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
  });
@@ -6097,7 +6100,7 @@ function selectProposalTemplate(type, button) {
  toast(`Template ${selectedProposalTemplate} selecionado. Clique em Imprimir / PDF para gerar o arquivo.`);
 }
 
-async function generateOpportunityProposalPdf() {
+async function generateOpportunityProposalPdf(forcedType = "") {
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
@@ -6107,7 +6110,7 @@ async function generateOpportunityProposalPdf() {
   return;
  }
  const proposal = readOpportunityProposalFromForm();
- const templateType = selectedProposalTemplate || "LE";
+ const templateType = String(forcedType || selectedProposalTemplate || "LE").toUpperCase();
  const person = state.people.find((item) => item.id === opportunity.personId) || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
  const payload = {
