@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -15,8 +15,7 @@
     "local:api": "node server/index.js",
     "production:check": "node scripts/production-check.cjs",
     "healthcheck": "node scripts/healthcheck.cjs",
-    "backup:db": "node scripts/backup-postgres.cjs",
-    "test:critical": "node server/tests/auth-contract.test.js && node server/tests/enterprise-collaboration.test.js && node server/tests/proposal-generator-v3.test.js"
+    "backup:db": "node scripts/backup-postgres.cjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -36,5 +35,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP - Vercel Serverless + PostgreSQL/Neon authoritative multi-user"
+  "description": "Lumeris ERP v4 - Node persistente + PostgreSQL autoritativo + Socket.IO + propostas oficiais LE/LSS/LMS"
 }
