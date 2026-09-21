@@ -746,7 +746,7 @@ const els = {
  proposalAvailability: document.querySelector("#proposalAvailability"),
  proposalInstallationScope: document.querySelector("#proposalInstallationScope"),
  proposalNotIncluded: document.querySelector("#proposalNotIncluded"),
- proposalLssFields: document.querySelector("#proposalLssFields"), proposalLssInsurer: document.querySelector("#proposalLssInsurer"), proposalLssPlan: document.querySelector("#proposalLssPlan"), proposalLssSystemValue: document.querySelector("#proposalLssSystemValue"), proposalLssInsuredValue: document.querySelector("#proposalLssInsuredValue"), proposalLssAnnualPremium: document.querySelector("#proposalLssAnnualPremium"), proposalLssMonthlyPremium: document.querySelector("#proposalLssMonthlyPremium"), proposalLssDeductible: document.querySelector("#proposalLssDeductible"), proposalLssValidity: document.querySelector("#proposalLssValidity"), proposalLssCoverage: document.querySelector("#proposalLssCoverage"), proposalLssNotes: document.querySelector("#proposalLssNotes"),
+ proposalLssFields: document.querySelector("#proposalLssFields"), proposalLssPrice1Year: document.querySelector("#proposalLssPrice1Year"), proposalLssPrice2Years: document.querySelector("#proposalLssPrice2Years"), proposalLssPrice3Years: document.querySelector("#proposalLssPrice3Years"),
  proposalConsumption: document.querySelector("#proposalConsumption"),
  applyProposalConsumptionAverageBtn: document.querySelector("#applyProposalConsumptionAverageBtn"),
  proposalGenerationFactor: document.querySelector("#proposalGenerationFactor"),
@@ -5788,7 +5788,7 @@ function readOpportunityProposalFromForm() {
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
   notes: els.proposalNotes.value.trim() || "",
-  lss: { insurer: els.proposalLssInsurer?.value.trim() || "", plan: els.proposalLssPlan?.value.trim() || "", systemValue: Number(els.proposalLssSystemValue?.value || 0), insuredValue: Number(els.proposalLssInsuredValue?.value || 0), annualPremium: Number(els.proposalLssAnnualPremium?.value || 0), monthlyPremium: Number(els.proposalLssMonthlyPremium?.value || 0), deductible: els.proposalLssDeductible?.value.trim() || "", validity: els.proposalLssValidity?.value.trim() || "", coverage: els.proposalLssCoverage?.value.trim() || "", notes: els.proposalLssNotes?.value.trim() || "" },
+  lss: { price1Year: els.proposalLssPrice1Year?.value === "" ? null : Number(els.proposalLssPrice1Year?.value), price2Years: els.proposalLssPrice2Years?.value === "" ? null : Number(els.proposalLssPrice2Years?.value), price3Years: els.proposalLssPrice3Years?.value === "" ? null : Number(els.proposalLssPrice3Years?.value) },
   autotransformer: document.querySelector("#proposalLeAutotransformer")?.value.trim() || "",
   suppliers: [1,2,3,4,5,6].map((n)=>({name:document.querySelector(`#proposalLeSupplier${n}Name`)?.value.trim()||"",value:Number(document.querySelector(`#proposalLeSupplier${n}Value`)?.value||0),selected:Boolean(document.querySelector(`#proposalLeSupplier${n}Selected`)?.checked)})).filter((x)=>x.name||x.value||x.selected),
   lmn: {
@@ -5916,7 +5916,13 @@ function setOpportunityProposalForm(proposal = {}) {
  updateProposalPricingUi(false);
  els.proposalAcceptanceData.value = proposal.acceptanceData || "";
  els.proposalNotes.value = proposal.notes || "";
- const lss=proposal.lss||{}; if(els.proposalLssInsurer)els.proposalLssInsurer.value=lss.insurer||""; if(els.proposalLssPlan)els.proposalLssPlan.value=lss.plan||""; if(els.proposalLssSystemValue)els.proposalLssSystemValue.value=lss.systemValue||""; if(els.proposalLssInsuredValue)els.proposalLssInsuredValue.value=lss.insuredValue||""; if(els.proposalLssAnnualPremium)els.proposalLssAnnualPremium.value=lss.annualPremium||""; if(els.proposalLssMonthlyPremium)els.proposalLssMonthlyPremium.value=lss.monthlyPremium||""; if(els.proposalLssDeductible)els.proposalLssDeductible.value=lss.deductible||""; if(els.proposalLssValidity)els.proposalLssValidity.value=lss.validity||""; if(els.proposalLssCoverage)els.proposalLssCoverage.value=lss.coverage||""; if(els.proposalLssNotes)els.proposalLssNotes.value=lss.notes||"";
+ const lss=proposal.lss||{}; if(els.proposalLssPrice1Year)els.proposalLssPrice1Year.value=lss.price1Year ?? 235.04; if(els.proposalLssPrice2Years)els.proposalLssPrice2Years.value=lss.price2Years ?? 294.70; if(els.proposalLssPrice3Years)els.proposalLssPrice3Years.value=lss.price3Years ?? 381.80;
+ const leAutotransformer=document.querySelector("#proposalLeAutotransformer"); if(leAutotransformer)leAutotransformer.value=proposal.autotransformer||"";
+ const proposalSuppliers=Array.isArray(proposal.suppliers)?proposal.suppliers:[]; [1,2,3,4,5,6].forEach((n)=>{const item=proposalSuppliers[n-1]||{};const name=document.querySelector(`#proposalLeSupplier${n}Name`),value=document.querySelector(`#proposalLeSupplier${n}Value`),selected=document.querySelector(`#proposalLeSupplier${n}Selected`);if(name)name.value=item.name||"";if(value)value.value=item.value??"";if(selected)selected.checked=Boolean(item.selected);});
+ const lmn=proposal.lmn||{}; const lmnServices=Array.isArray(lmn.services)?lmn.services:[]; [1,2,3,4,5,6].forEach((n)=>{const item=lmnServices[n-1]||{};const description=document.querySelector(`#proposalLmnService${n}Description`),quantity=document.querySelector(`#proposalLmnService${n}Quantity`),value=document.querySelector(`#proposalLmnService${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
+ const lmnMaterials=Array.isArray(lmn.materials)?lmn.materials:[]; [1,2,3,4,5,6,7].forEach((n)=>{const item=lmnMaterials[n-1]||{};const description=document.querySelector(`#proposalLmnMaterial${n}Description`),quantity=document.querySelector(`#proposalLmnMaterial${n}Quantity`),value=document.querySelector(`#proposalLmnMaterial${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
+ const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
+
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
  applyProposalPermissionUi();
 }
@@ -6215,10 +6221,10 @@ async function generateOpportunityProposalPdf() {
     setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
 
     printWindow.document.open();
-    printWindow.document.write(`<title>Template ${templateType} gerado</title><div style="font-family:Arial;padding:32px;max-width:760px"><h2>Template oficial ${templateType} gerado</h2><p>O XLSX foi baixado mantendo exatamente o layout, imagens, fórmulas e formatação do modelo oficial.</p><p>Para gerar o PDF com a mesma aparência, publique este projeto no Render usando o Dockerfile incluído, que instala o LibreOffice no servidor.</p></div>`);
+    printWindow.document.write(`<title>Conversor PDF necessário</title><div style="font-family:Arial;padding:32px;max-width:760px"><h2>Template oficial ${templateType} gerado corretamente</h2><p>O XLSX foi baixado mantendo exatamente o layout, imagens, fórmulas e formatação do modelo oficial.</p><p>Para gerar o PDF com a mesma aparência na Vercel, configure o serviço proposal-converter incluído nesta versão e as variáveis PROPOSAL_CONVERTER_URL e PROPOSAL_CONVERTER_KEY.</p></div>`);
     printWindow.document.close();
-    await recordProposalGeneration(templateType,"xlsx-template-exato");
-    toast(`Template oficial ${templateType} gerado sem alterar o layout.`);
+    await recordProposalGeneration(templateType,"xlsx");
+    toast(`Template oficial ${templateType} gerado. O PDF exato requer o conversor configurado.`);
     return;
    } catch (fallbackError) {
     console.error(`Falha no fallback da proposta ${templateType}:`, fallbackError);
@@ -6232,7 +6238,7 @@ async function generateOpportunityProposalPdf() {
 }
 
 async function generateOpportunityProposalExcel(type, button = null) {
- type = ({ LMN: "LMS", MN: "LMS" })[String(type || "").toUpperCase()] || String(type || "").toUpperCase();
+ type = ({ MN: "LMN", LMS: "LMN" })[String(type || "").toUpperCase()] || String(type || "").toUpperCase();
  const opportunity = currentOpportunityDraftFromForm();
  const proposal = readOpportunityProposalFromForm();
  const person = state.people.find((item) => item.id === opportunity.personId) || {};

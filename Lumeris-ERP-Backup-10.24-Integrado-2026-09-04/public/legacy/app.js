@@ -746,6 +746,10 @@ const els = {
  proposalAvailability: document.querySelector("#proposalAvailability"),
  proposalInstallationScope: document.querySelector("#proposalInstallationScope"),
  proposalNotIncluded: document.querySelector("#proposalNotIncluded"),
+ proposalLssFields: document.querySelector("#proposalLssFields"),
+ proposalLssPrice1Year: document.querySelector("#proposalLssPrice1Year"),
+ proposalLssPrice2Years: document.querySelector("#proposalLssPrice2Years"),
+ proposalLssPrice3Years: document.querySelector("#proposalLssPrice3Years"),
  proposalConsumption: document.querySelector("#proposalConsumption"),
  applyProposalConsumptionAverageBtn: document.querySelector("#applyProposalConsumptionAverageBtn"),
  proposalGenerationFactor: document.querySelector("#proposalGenerationFactor"),
@@ -6237,7 +6241,7 @@ function readOpportunityProposalFromForm() {
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
   notes: els.proposalNotes.value.trim() || "",
-  lss: { insurer: els.proposalLssInsurer?.value.trim() || "", plan: els.proposalLssPlan?.value.trim() || "", systemValue: Number(els.proposalLssSystemValue?.value || 0), insuredValue: Number(els.proposalLssInsuredValue?.value || 0), annualPremium: Number(els.proposalLssAnnualPremium?.value || 0), monthlyPremium: Number(els.proposalLssMonthlyPremium?.value || 0), deductible: els.proposalLssDeductible?.value.trim() || "", validity: els.proposalLssValidity?.value.trim() || "", coverage: els.proposalLssCoverage?.value.trim() || "", notes: els.proposalLssNotes?.value.trim() || "" },
+  lss: { price1Year: els.proposalLssPrice1Year?.value === "" ? null : Number(els.proposalLssPrice1Year?.value), price2Years: els.proposalLssPrice2Years?.value === "" ? null : Number(els.proposalLssPrice2Years?.value), price3Years: els.proposalLssPrice3Years?.value === "" ? null : Number(els.proposalLssPrice3Years?.value) },
   autotransformer: document.querySelector("#proposalLeAutotransformer")?.value.trim() || "",
   suppliers: [1,2,3,4,5,6].map((n)=>({name:document.querySelector(`#proposalLeSupplier${n}Name`)?.value.trim()||"",value:Number(document.querySelector(`#proposalLeSupplier${n}Value`)?.value||0),selected:Boolean(document.querySelector(`#proposalLeSupplier${n}Selected`)?.checked)})).filter((x)=>x.name||x.value||x.selected),
   lmn: { services:[1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), materials:[1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0), tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0), tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0), payment1:Number(document.querySelector("#proposalLmnPayment1")?.value||0), payment1Label:document.querySelector("#proposalLmnPayment1Label")?.value.trim()||"", payment2:Number(document.querySelector("#proposalLmnPayment2")?.value||0), payment2Label:document.querySelector("#proposalLmnPayment2Label")?.value.trim()||"", notes:document.querySelector("#proposalLmnNotes")?.value.trim()||"" },
@@ -6360,6 +6364,13 @@ function setOpportunityProposalForm(proposal = {}) {
  updateProposalPricingUi(false);
  els.proposalAcceptanceData.value = proposal.acceptanceData || "";
  els.proposalNotes.value = proposal.notes || "";
+ const lss=proposal.lss||{}; if(els.proposalLssPrice1Year)els.proposalLssPrice1Year.value=lss.price1Year ?? 235.04; if(els.proposalLssPrice2Years)els.proposalLssPrice2Years.value=lss.price2Years ?? 294.70; if(els.proposalLssPrice3Years)els.proposalLssPrice3Years.value=lss.price3Years ?? 381.80;
+ const leAutotransformer=document.querySelector("#proposalLeAutotransformer"); if(leAutotransformer)leAutotransformer.value=proposal.autotransformer||"";
+ const proposalSuppliers=Array.isArray(proposal.suppliers)?proposal.suppliers:[]; [1,2,3,4,5,6].forEach((n)=>{const item=proposalSuppliers[n-1]||{};const name=document.querySelector(`#proposalLeSupplier${n}Name`),value=document.querySelector(`#proposalLeSupplier${n}Value`),selected=document.querySelector(`#proposalLeSupplier${n}Selected`);if(name)name.value=item.name||"";if(value)value.value=item.value??"";if(selected)selected.checked=Boolean(item.selected);});
+ const lmn=proposal.lmn||{}; const lmnServices=Array.isArray(lmn.services)?lmn.services:[]; [1,2,3,4,5,6].forEach((n)=>{const item=lmnServices[n-1]||{};const description=document.querySelector(`#proposalLmnService${n}Description`),quantity=document.querySelector(`#proposalLmnService${n}Quantity`),value=document.querySelector(`#proposalLmnService${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
+ const lmnMaterials=Array.isArray(lmn.materials)?lmn.materials:[]; [1,2,3,4,5,6,7].forEach((n)=>{const item=lmnMaterials[n-1]||{};const description=document.querySelector(`#proposalLmnMaterial${n}Description`),quantity=document.querySelector(`#proposalLmnMaterial${n}Quantity`),value=document.querySelector(`#proposalLmnMaterial${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
+ const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
+
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
  applyProposalPermissionUi();
 }
@@ -6609,7 +6620,7 @@ function selectProposalTemplate(type, button) {
 }
 
 
-function normalizedProposalType(value){const type=String(value||"").trim().toUpperCase();return ["IE","IEP","IEV","MN"].includes(type)?type:"";}
+function normalizedProposalType(value){const type=String(value||"").trim().toUpperCase();return ({LE:"LE",IE:"LE",IEV:"LE",LSS:"LSS",IEP:"LSS",LMN:"LMN",LMS:"LMN",MN:"LMN"})[type]||"";}
 let crmProposalStatsCache=null;
 let crmProposalStatsFetchedAt=0;
 let crmProposalStatsInFlight=null;
@@ -6656,20 +6667,20 @@ async function renderCrmProposalStats(force=false){
  if(!container)return;
  try{
   const result=await fetchCrmProposalStats({force});
-  const counts=result.counts||{IE:0,IEP:0,IEV:0,MN:0};
+  const counts=result.counts||{LE:0,LSS:0,LMN:0};
   const total=Number(result.total??Object.values(counts).reduce((a,b)=>a+Number(b||0),0));
-  container.innerHTML=[["IE",counts.IE||0],["IEP",counts.IEP||0],["IEV",counts.IEV||0],["MN",counts.MN||0],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"} gerada${value===1?"":"s"}</small></article>`).join("");
+  container.innerHTML=[["LE",counts.LE||0],["LSS",counts.LSS||0],["LMN",counts.LMN||0],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"} gerada${value===1?"":"s"}</small></article>`).join("");
   if(sellersContainer){
    if(!canViewCommercialTeam()){sellersContainer.innerHTML="";return;}
    const rows=Array.isArray(result.byUser)?result.byUser:[];
-   sellersContainer.innerHTML=rows.length?`<div class="crm-proposal-seller-head"><strong>Produção por vendedor</strong><span>IE · IEP · IEV · MN · Total</span></div>${rows.map((row)=>`<div class="crm-proposal-seller-row"><strong>${escapeHtml(row.userName||row.userId||"Usuário")}</strong><span>${row.IE||0} · ${row.IEP||0} · ${row.IEV||0} · ${row.MN||0} · <b>${row.total||0}</b></span></div>`).join("")}`:"";
+   sellersContainer.innerHTML=rows.length?`<div class="crm-proposal-seller-head"><strong>Produção por vendedor</strong><span>LE · LSS · LMN · Total</span></div>${rows.map((row)=>`<div class="crm-proposal-seller-row"><strong>${escapeHtml(row.userName||row.userId||"Usuário")}</strong><span>${row.LE||0} · ${row.LSS||0} · ${row.LMN||0} · <b>${row.total||0}</b></span></div>`).join("")}`:"";
   }
  }catch(error){
   console.warn("Contador de propostas indisponível",error);
-  const opportunities=opportunitiesVisibleToCurrentUser(),counts={IE:0,IEP:0,IEV:0,MN:0};
+  const opportunities=opportunitiesVisibleToCurrentUser(),counts={LE:0,LSS:0,LMN:0};
   opportunities.forEach((opportunity)=>proposalEventsForOpportunity(opportunity).forEach((event)=>{const type=normalizedProposalType(event.type);if(type)counts[type]+=1;}));
   const total=Object.values(counts).reduce((a,b)=>a+b,0);
-  container.innerHTML=[["IE",counts.IE],["IEP",counts.IEP],["IEV",counts.IEV],["MN",counts.MN],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"}</small></article>`).join("");
+  container.innerHTML=[["LE",counts.LE],["LSS",counts.LSS],["LMN",counts.LMN],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"}</small></article>`).join("");
  }
 }
 
@@ -6747,10 +6758,10 @@ async function generateOpportunityProposalPdf() {
     setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
 
     printWindow.document.open();
-    printWindow.document.write(proposalHtml(opportunity, proposal));
+    printWindow.document.write(`<title>Conversor PDF necessário</title><div style="font-family:Arial;padding:32px;max-width:720px"><h2>Planilha oficial ${templateType} gerada corretamente</h2><p>O XLSX foi baixado preservando exatamente o template. Para gerar o PDF com esse mesmo visual na Vercel, configure o serviço de conversão LibreOffice incluído nesta versão e as variáveis PROPOSAL_CONVERTER_URL e PROPOSAL_CONVERTER_KEY.</p></div>`);
     printWindow.document.close();
-    await recordProposalGeneration(templateType,"xlsx+browser-pdf");
-    toast(`Proposta ${templateType}: XLSX oficial gerado. Na nova aba, use Salvar como PDF.`);
+    await recordProposalGeneration(templateType,"xlsx");
+    toast(`Proposta ${templateType}: XLSX oficial gerado. O PDF exato requer o conversor configurado.`);
     return;
    } catch (fallbackError) {
     console.error(`Falha no fallback da proposta ${templateType}:`, fallbackError);
@@ -6764,7 +6775,7 @@ async function generateOpportunityProposalPdf() {
 }
 
 async function generateOpportunityProposalExcel(type, button = null) {
- type = ({ LMN: "LMS", MN: "LMS" })[String(type || "").toUpperCase()] || String(type || "").toUpperCase();
+ type = ({ MN: "LMN", LMS: "LMN" })[String(type || "").toUpperCase()] || String(type || "").toUpperCase();
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
