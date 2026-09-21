@@ -4,7 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
 
-const PROTOCOL_VERSION = 21;
+const PROTOCOL_VERSION = 22;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
@@ -26,6 +26,17 @@ const privateLogical = (field, actorId) => {
   const prefix = `crm_user:${actorKey(actorId)}:`;
   return String(field || "").startsWith(prefix) ? String(field).slice(prefix.length) : null;
 };
+async function acquireWriteLock(client) {
+  await client.query("set local lock_timeout = '3000ms'");
+  await client.query("set local statement_timeout = '12000ms'");
+  try { await client.query("select pg_advisory_xact_lock($1)",[74291031]); }
+  catch (error) {
+    if (error?.code === "55P03" || error?.code === "57014") {
+      const busy = new Error("sync_busy"); busy.code="sync_busy"; busy.statusCode=409; throw busy;
+    }
+    throw error;
+  }
+}
 function fieldsForScopes(scopes) {
   const list = Array.isArray(scopes) ? scopes : [scopes].filter(Boolean);
   if (list.includes("all")) return null;
@@ -74,7 +85,7 @@ async function seedIfEmpty() {
   const data = JSON.parse(fs.readFileSync(seedFile, "utf8"));
   if (!data || typeof data !== "object" || !Object.keys(data).length) return false;
   await transaction(async (client) => {
-    await client.query("select pg_advisory_xact_lock($1)", [74291031]);
+    await acquireWriteLock(client);
     const again = await client.query(`select count(*)::int as n from ${T.fields}`);
     if (Number(again.rows[0]?.n || 0) > 0) return;
     for (const [field,value] of Object.entries(data)) {
@@ -89,11 +100,13 @@ async function seedIfEmpty() {
 async function migrateFinancePayablesV23() {
   await migrate();
   const markerField = "__migration_v23_finance_payables";
+  const alreadyApplied = await db().query(`select 1 from ${T.fields} where field=$1 limit 1`, [markerField]);
+  if (alreadyApplied.rowCount) return { applied: false, reason: "already_applied" };
   const seedFile = path.resolve(__dirname, "../data/payables-v23-seed.json");
   if (!fs.existsSync(seedFile)) return { applied: false, reason: "seed_missing" };
   const seed = JSON.parse(fs.readFileSync(seedFile, "utf8"));
   return transaction(async (client) => {
-    await client.query("select pg_advisory_xact_lock($1)", [74291031]);
+    await acquireWriteLock(client);
     const marker = await client.query(`select data from ${T.fields} where field=$1`, [markerField]);
     if (marker.rowCount) return { applied: false, reason: "already_applied", marker: marker.rows[0].data };
 
@@ -141,6 +154,10 @@ async function migrateFinancePayablesV23() {
 async function migrateBackupSnapshotV243() {
   await migrate();
   const markerField = "__migration_v243_backup_2026_09_08";
+  // O snapshot tem varios megabytes. Verifique o marcador antes de ler e
+  // converter o arquivo em toda instancia fria da Vercel.
+  const alreadyApplied = await db().query(`select 1 from ${T.fields} where field=$1 limit 1`, [markerField]);
+  if (alreadyApplied.rowCount) return { applied: false, reason: "already_applied" };
   const snapshotFile = path.resolve(__dirname, "../data/backup-snapshot-v243.json");
   if (!fs.existsSync(snapshotFile)) return { applied: false, reason: "snapshot_missing" };
   const snapshot = JSON.parse(fs.readFileSync(snapshotFile, "utf8"));
@@ -148,7 +165,7 @@ async function migrateBackupSnapshotV243() {
   if (!snapshotData || !Object.keys(snapshotData).length) return { applied: false, reason: "snapshot_invalid" };
 
   return transaction(async (client) => {
-    await client.query("select pg_advisory_xact_lock($1)", [74291031]);
+    await acquireWriteLock(client);
     const marker = await client.query(`select data from ${T.fields} where field=$1`, [markerField]);
     if (marker.rowCount) return { applied: false, reason: "already_applied", marker: marker.rows[0].data };
 
@@ -341,6 +358,26 @@ async function holderForOperation(op, actorId, actorRole, client) {
   return { ...loaded, logical: field, key: loaded.physical };
 }
 
+function mergeConcurrentRecord(baseValue, localValue, remoteValue) {
+  if (!baseValue || !localValue || !remoteValue || [baseValue,localValue,remoteValue].some(Array.isArray)) return null;
+  if ([baseValue,localValue,remoteValue].some((value)=>typeof value !== "object")) return null;
+  const merged=clone(remoteValue), conflicts=[];
+  const keys=new Set([...Object.keys(baseValue),...Object.keys(localValue),...Object.keys(remoteValue)]);
+  for(const key of keys){
+    if(key==="updatedAt") continue;
+    const baseHas=Object.prototype.hasOwnProperty.call(baseValue,key);
+    const localHas=Object.prototype.hasOwnProperty.call(localValue,key);
+    const remoteHas=Object.prototype.hasOwnProperty.call(remoteValue,key);
+    const localChanged=baseHas!==localHas || (localHas&&canon(baseValue[key])!==canon(localValue[key]));
+    const remoteChanged=baseHas!==remoteHas || (remoteHas&&canon(baseValue[key])!==canon(remoteValue[key]));
+    if(localChanged&&remoteChanged&&canon(localValue[key])!==canon(remoteValue[key])) { conflicts.push(key); continue; }
+    if(localChanged){ if(localHas) merged[key]=clone(localValue[key]); else delete merged[key]; }
+  }
+  if(conflicts.length) return {conflicts};
+  merged.updatedAt=[localValue.updatedAt,remoteValue.updatedAt].filter(Boolean).sort().pop()||new Date().toISOString();
+  return {value:merged,conflicts:[]};
+}
+
 async function applyPatch(payload){
   const mutationId=String(payload.mutationId||crypto.randomUUID());
   const scopes=Array.isArray(payload.scopes)?payload.scopes:[payload.scopes].filter(Boolean);
@@ -353,10 +390,7 @@ async function applyPatch(payload){
   return transaction(async client=>{
     // Serverless: nunca espere até o timeout da Vercel por um lock. Falhe rápido e
     // deixe o cliente repetir a mesma mutação idempotente.
-    await client.query("set local lock_timeout = '4000ms'");
-    await client.query("set local statement_timeout = '12000ms'");
-    try { await client.query("select pg_advisory_xact_lock($1)",[74291031]); }
-    catch (error) { if (error?.code === "55P03" || error?.code === "57014") { const e=new Error("sync_busy"); e.code="sync_busy"; e.statusCode=409; throw e; } throw error; }
+    await acquireWriteLock(client);
     const dup=await client.query(`select revision from ${T.mutations} where mutation_id=$1`,[mutationId]);
     if(dup.rowCount){ const m=await meta(client); return {ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...m}; }
     const currentMeta=await meta(client), byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set(), conflicts=[];
@@ -387,7 +421,11 @@ async function applyPatch(payload){
             if(field==="opportunities"){
               const incomingStamp=recordFreshness(op.value), currentStamp=recordFreshness(current);
               if(incomingStamp < currentStamp){ continue; }
-            } else { conflicts.push({field,id,reason:"changed_after_base"}); continue; }
+            } else {
+              const merged=mergeConcurrentRecord(op.baseValue,op.value,current);
+              if(merged?.value){ holder.value[index]=field==="users"?preserveUserSecrets(current,merged.value):merged.value; changedLogical.add(field); changedPhysical.add(holder.key); continue; }
+              conflicts.push({field,id,reason:"same_fields_changed",conflictingFields:merged?.conflicts||[]}); continue;
+            }
           }
         } else if(index>=0){
           const sameValue = field === "users"
@@ -458,7 +496,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
  };
  const opportunity= incoming.opportunity && typeof incoming.opportunity==="object" ? clone(incoming.opportunity) : null;
  return transaction(async(client)=>{
-  await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+  await acquireWriteLock(client);
   const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
   if(duplicate.rowCount){
    return {ok:true,committed:true,duplicate:true,mutationId,...(await meta(client))};
@@ -512,7 +550,7 @@ async function upsertSharedPerson(person, actor={}) {
   const incoming=clone(person||{});
   if(!incoming.id) incoming.id=crypto.randomUUID();
   return transaction(async(client)=>{
-    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    await acquireWriteLock(client);
     const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
     if(duplicate.rows[0]){
       const current=await readLogicalField("people",String(actor.actorId||""),client);
@@ -541,7 +579,7 @@ async function upsertSharedPerson(person, actor={}) {
 async function setProposalPricingConfig(value, actor={}) {
   const mutationId = String(actor.mutationId || `proposal-settings-${crypto.randomUUID()}`);
   return transaction(async (client) => {
-    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    await acquireWriteLock(client);
     const currentMeta = await meta(client);
     const current = await readLogicalField("proposalPricingConfig", String(actor.actorId||""), client);
     const nextValue = clone(value || {});
@@ -569,7 +607,7 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
   if(!opportunityIdValue) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
   if(!["IE","IEP","IEV","MN"].includes(proposalType)) throw Object.assign(new Error("invalid_proposal_type"),{statusCode:400});
   return transaction(async(client)=>{
-    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    await acquireWriteLock(client);
     const opportunityRows=await client.query(`select field,data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities' order by field`);
     let found=false;
     for(const row of opportunityRows.rows){
@@ -607,7 +645,7 @@ async function proposalGenerationStats(actor={}) {
   return {ok:true,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),byUser:[...byUser.values()].sort((a,b)=>b.total-a.total),events:result.rows.map(row=>({id:row.id,opportunityId:row.opportunity_id,type:row.proposal_type,format:row.output_format,userId:row.user_id,userName:row.user_name,generatedAt:row.created_at}))};
 }
 
-async function backup(){return transaction(async client=>{await client.query("select pg_advisory_xact_lock($1)",[74291031]);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
+async function backup(){return transaction(async client=>{await acquireWriteLock(client);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
 
 
 async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
@@ -621,7 +659,7 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const actorRole=String(actor.actorRole||"");
   const mutationId=String(actor.mutationId||`crm-stage-${crypto.randomUUID()}`);
   return transaction(async(client)=>{
-    await client.query("select pg_advisory_xact_lock($1)",[74291031]);
+    await acquireWriteLock(client);
     // A mesma oportunidade pode existir em buckets privados legados. Localize TODAS
     // as cópias e grave a etapa nova em todas elas na mesma transação. Assim nenhuma
     // cópia antiga pode reaparecer no próximo realtime e desfazer "Ganho".
@@ -677,4 +715,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};
