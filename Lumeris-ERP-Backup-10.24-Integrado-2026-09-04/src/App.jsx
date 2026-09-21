@@ -29,3 +29,5 @@ export default function App() {
   if(error) return <div className="react-bootstrap-error"><h1>Lumeris ERP</h1><p>{error}</p></div>;
   return <><LoginScreen/><MaintenanceScreen/><AppLayout/><LegacyOverlays/></>;
 }
+
+// teste 
