@@ -10,7 +10,6 @@ const app=express(), server=http.createServer(app); const PORT=Number(process.en
 const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
 const allow=(origin,cb)=>cb(null,!origin||origins.has(origin));
 app.disable("x-powered-by");
-app.disable("etag");
 app.set("trust proxy", 1);
 app.use((req,res,next)=>{
  res.setHeader("X-Content-Type-Options","nosniff");
@@ -20,9 +19,7 @@ app.use((req,res,next)=>{
  if(process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");
  next();
 });
-app.use(cors({origin:allow,credentials:true}));
-app.use((req,res,next)=>{ if(req.path.startsWith("/api/")||req.path==="/health"||req.path==="/ready") res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate"); next(); });
-app.use(express.json({limit:"35mb"})); app.use(express.text({type:["text/plain","application/*+json"],limit:"35mb"}));
+app.use(cors({origin:allow,credentials:true})); app.use(express.json({limit:"35mb"})); app.use(express.text({type:["text/plain","application/*+json"],limit:"35mb"}));
 
 // Proteção simples contra brute force no login, sem depender de estado externo.
 const loginAttempts=new Map();
@@ -38,7 +35,7 @@ function loginRateLimit(req,res,next){
  next();
 }
 setInterval(()=>{const now=Date.now();for(const [k,v] of loginAttempts)if(now>=v.resetAt)loginAttempts.delete(k);},15*60*1000).unref();
-app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-v4-multiusuario",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"adaptive-polling",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
+app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-stable-v3",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"adaptive-polling",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
 

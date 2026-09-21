@@ -27,9 +27,13 @@ const privateLogical = (field, actorId) => {
   return String(field || "").startsWith(prefix) ? String(field).slice(prefix.length) : null;
 };
 async function acquireWriteLock(client) {
-  await client.query("set local lock_timeout = '3000ms'");
-  await client.query("set local statement_timeout = '12000ms'");
-  try { await client.query("select pg_advisory_xact_lock($1)",[74291031]); }
+  await client.query("set local lock_timeout = '8000ms'");
+  await client.query("set local statement_timeout = '20000ms'");
+  try {
+    // Serialize somente o instante de commit pela linha de metadados do ERP.
+    // Evita o advisory lock global que gerava sync_busy em rajadas multiusuario.
+    await client.query(`select revision from ${T.meta} where id=1 for update`);
+  }
   catch (error) {
     if (error?.code === "55P03" || error?.code === "57014") {
       const busy = new Error("sync_busy"); busy.code="sync_busy"; busy.statusCode=409; throw busy;

@@ -1204,7 +1204,7 @@ function startRealtimeFallback() {
  realtimeFallbackTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
- }, 12000);
+ }, 20000);
 }
 
 function stopRealtimeFallback() {
@@ -1221,7 +1221,7 @@ function startRealtimeConsistencyHeartbeat() {
   // A Vercel nao mantem Socket.IO no mesmo endpoint serverless. Uma consulta
   // condicional leve e previsivel evita tempestade de conexoes e ainda converge.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 12000);
+ }, 20000);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -4021,6 +4021,7 @@ async function pushToSheets(options = {}) {
  syncQueued = false;
  syncTimer = null;
  let syncAttemptFailed = false;
+ let errorRetryWasBusy = false;
  const capturedRevision = localStateRevision;
  const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
@@ -4066,7 +4067,7 @@ async function pushToSheets(options = {}) {
   setSyncStatus(`Gravado no servidor · revisão ${result.revision}`,"ok");
   return result;
  } catch(error) {
-  syncAttemptFailed=true; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox();
+  syncAttemptFailed=true; errorRetryWasBusy=error.code==="sync_busy"; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox();
   if (error.code === "record_conflict") {
    syncConflictBlocked = true;
    activeSyncConflict = { scopes: normalizePersistScopes(scopes), conflicts: error.conflicts || [], detail: "o mesmo registro foi alterado por outro usuario" };
@@ -4075,7 +4076,7 @@ async function pushToSheets(options = {}) {
   setSyncStatus(message,"error"); if(error.code!=="sync_busy") toast(message); if(options.rethrow) throw error; return {ok:false,error:error.code||"sync_failed"};
  } finally {
   syncInFlight=false; const shouldRunAgain=!syncConflictBlocked&&(syncQueued||pendingSyncScopes.size>0); syncQueued=false;
-  if(shouldRunAgain){automaticSyncFollowUpCount+=1; const retryDelay=syncAttemptFailed?Math.min(30000,1000*(2**Math.min(automaticSyncFollowUpCount,5))):100; window.clearTimeout(syncTimer); syncTimer=window.setTimeout(pushToSheets,retryDelay);} else if(realtimeRefreshQueued&&!syncConflictBlocked){window.clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);}
+  if(shouldRunAgain){automaticSyncFollowUpCount+=1; const retryDelay=syncAttemptFailed?(errorRetryWasBusy?250:Math.min(30000,1000*(2**Math.min(automaticSyncFollowUpCount,5)))):100; window.clearTimeout(syncTimer); syncTimer=window.setTimeout(pushToSheets,retryDelay);} else if(realtimeRefreshQueued&&!syncConflictBlocked){window.clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);}
  }
 }
 async function pushAtomicPatch(scopes, localState) {
@@ -8844,73 +8845,6 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
  return project;
 }
 
-function ensureOperationalFlowFromRegisteredSale(sale, opportunity, project) {
- if (!sale || !project) return;
- const now = new Date().toISOString();
- const serviceType = opportunity?.serviceType || "instalacao_projeto";
- if (opportunity) {
-  opportunity.projectId = project.id;
-  opportunity.processId = sale.processId;
-  const settings = opportunity.postWinSettings || {};
-  const installation = createInstallationFromWonOpportunity(opportunity, {
-   closedDate: sale.saleDate || todayIso,
-   serviceType,
-   ...settings,
-  });
-  const protocol = ensureProtocolFromWonOpportunity(opportunity, {
-   closedDate: sale.saleDate || todayIso,
-   serviceType,
-   protocolApplies: settings.protocolApplies ?? serviceUsuallyRequiresUtilityProtocol(serviceType),
-   ...settings,
-  });
-  if (installation) {
-   installation.projectId = project.id;
-   installation.processId = sale.processId;
-   project.installationId = installation.id;
-  }
-  if (protocol) {
-   protocol.projectId = project.id;
-   protocol.processId = sale.processId;
-   project.protocolId = protocol.id;
-  }
-  opportunity.postWinCompletedAt = opportunity.postWinCompletedAt || now;
-  opportunity.updatedAt = now;
-  return;
- }
- // Venda criada diretamente em Vendas também entra no fluxo operacional.
- let installation = state.installations.find((item)=>item.saleId===sale.id || item.projectId===project.id);
- if (!installation) {
-  installation = {
-   id: crypto.randomUUID(), processId:sale.processId, saleId:sale.id, projectId:project.id,
-   customerId:sale.personId, serviceType:"instalacao_projeto", status:"sem_programacao",
-   closedDate:sale.saleDate||todayIso, postSaleDueDate:addBusinessDaysIso(sale.saleDate||todayIso,2),
-   postSaleContactedAt:"", deadlineDate:addBusinessDaysIso(sale.saleDate||todayIso,15), scheduledDate:"",
-   completedDate:"", panels:0, team:"", labor:[], materials:"", outsourcingCost:0,
-   technicalReport:{warrantyStartDate:"",technician:"",whatsapp:"",email:"",summary:"",photos:[],generatedAt:""},
-   notes:"Criado automaticamente a partir da venda. Pendente de programação.", conclusion:"",
-   opportunityId:"", contractId:sale.contractId||"", createdAt:now, updatedAt:now,
-  };
-  state.installations.push(installation);
- }
- project.installationId=installation.id;
- let protocol = state.protocols.find((item)=>item.saleId===sale.id || item.projectId===project.id);
- if (!protocol) {
-  protocol = {
-   id:crypto.randomUUID(), processId:sale.processId, saleId:sale.id, projectId:project.id,
-   internalNumber:nextProtocolInternalNumber(), protocolNumber:"", activityTypeId:"homologacao",
-   utilityCompanyId:"", customerId:sale.personId, city:"", consumerUnit:"", status:"novo",
-   responsibleUserId:"", openedAt:sale.saleDate||todayIso, utilityDeadline:"", expectedDate:"",
-   priority:"media", notes:"Criado automaticamente a partir da venda. Complete os dados da concessionária quando necessário.",
-   checklist:(PROTOCOL_CHECKLIST_TEMPLATES.homologacao||[]).map((label)=>({id:crypto.randomUUID(),label,status:"pendente"})),
-   opportunityId:"", appliesToUtility:true, source:"registered_sale", lastMovementAt:now, createdAt:now, updatedAt:now,
-  };
-  state.protocols.push(protocol);
-  addProtocolHistory(protocol.id,"Atividade criada após cadastro da venda","","novo");
- }
- project.protocolId=protocol.id;
- project.updatedAt=now;
-}
-
 function ensureSaleExpectedPayables(sale, opportunity, project) {
  if (!project) return;
  const rows = opportunity ? saleProposalCostBreakdown(opportunity) : [];
@@ -9133,7 +9067,6 @@ async function saveSale() {
  upsertCostCenter(project);
  relinkSaleReceivablesToProject(sale, project, opportunity);
  ensureSaleExpectedPayables(sale, opportunity, project);
- ensureOperationalFlowFromRegisteredSale(sale, opportunity, project);
  if (opportunity) {
   opportunity.stage = "ganho";
   opportunity.stageId = "ganho";

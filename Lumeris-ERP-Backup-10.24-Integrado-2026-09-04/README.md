@@ -1,41 +1,59 @@
-# Lumeris ERP v4.0.0 — Multiusuário Limpo
+# Lumeris ERP Enterprise v12.0
 
-Esta versão foi enxugada para manter **um único backend autoritativo** e reduzir conflitos entre implementações antigas.
+Nova base empresarial do Lumeris ERP. O frontend e os dados existentes foram preservados, enquanto o backend e o armazenamento foram reconstruídos para uso multiusuário em tempo real.
 
-## Arquitetura ativa
-- Frontend: React + Vite, com telas separadas em `src/pages`.
-- Backend: Express em `server/index.js`.
-- Banco: PostgreSQL/Neon (`server/core/database.js`).
-- Sincronização: protocolo v22 em `server/core/state-store.js` + cliente em `public/legacy/app.js`.
-- Vercel: `api/index.js` reutiliza exatamente o mesmo backend Express.
+## Arquitetura
 
-## O que foi removido
-- Backend/repository antigo paralelo (`server/repository.js`).
-- Barramento realtime/enterprise antigo e APIs de sync duplicadas.
-- Testes de arquiteturas antigas que já não representavam o runtime atual.
-- `public/app.js`, cópia duplicada do motor legado que não era carregada pelo React.
-- `dist/` antigo; ele deve sempre ser recriado por `npm run build`.
-- Documentação histórica acumulada de dezenas de versões anteriores.
+- Frontend: React + Vite + telas legadas preservadas.
+- API: Node.js + Express.
+- Banco: PostgreSQL/Neon.
+- Realtime: PostgreSQL LISTEN/NOTIFY + Socket.IO.
+- Persistência: registros independentes em `app_records`, configurações em `app_singletons`, revisão em `app_meta`.
+- Concorrência: merge de campos por registro; alterações em registros diferentes nunca regravam o ERP inteiro.
+- Idempotência: cada lote usa `mutationId`, impedindo gravação duplicada em retry.
+- Segurança: credenciais de usuários não são devolvidas pelo endpoint de sincronização.
+- Auditoria: mutações registradas em `audit_events`.
+- Backup: snapshots manuais em `app_backups`.
 
-## Melhorias de estabilidade
-- PostgreSQL continua sendo a fonte de verdade; cache do navegador não substitui o servidor.
-- Escritas usam mutation ID idempotente e confirmação de revisão.
-- Atualizações são parciais por campos/revisão quando possível.
-- CRM privado continua isolado por usuário e visível ao administrador conforme as regras existentes.
-- Respostas `/api`, `/health` e `/ready` agora usam `Cache-Control: no-store`.
-- ETag do Express foi desativado para evitar respostas 304/cache indevido em endpoints dinâmicos.
-- Vercel e servidor local usam o mesmo código de API, evitando dois comportamentos diferentes.
+## Migração dos dados atuais
 
-## Instalação
-1. `npm install`
-2. Copie `.env.example` para `.env` no desenvolvimento local.
-3. Configure `DATABASE_URL`, `AUTH_SECRET` e as demais variáveis necessárias.
-4. Desenvolvimento: `npm run dev`
-5. Produção: `npm run build`
-6. Validação: `npm run check`
+No primeiro start usando o mesmo `DATABASE_URL` do Neon atual, a aplicação lê `sync_state` e migra automaticamente todos os dados para as novas tabelas. A tabela antiga não é apagada.
 
-## Vercel + Neon
-Mantenha `DATABASE_URL` nas Environment Variables da Vercel. Não use outro backend de sync em paralelo. O arquivo `vercel.json` já direciona `/api/*` para `api/index.js`.
+**Não execute `npm run import-data` ao atualizar o ambiente atual.**
 
-## Regra importante
-Não reintroduza `server/repository.js`, `server/api/sync.js` ou outro mecanismo de sincronização paralelo. Toda gravação compartilhada deve passar pelo `server/core/state-store.js`.
+## Render
+
+Build command:
+
+```bash
+npm ci --include=dev && npm run build
+```
+
+Start command:
+
+```bash
+npm start
+```
+
+Node recomendado: 22.x.
+
+## Testes
+
+```bash
+npm test
+npm run check
+npm run verify-architecture
+```
+
+A suíte desta entrega possui 50 testes automatizados aprovados.
+
+## Execução local (localhost)
+
+```bash
+npm install
+npm run local
+```
+
+Abra `http://localhost:5173`.
+
+A API roda em `http://localhost:8787` e o Vite faz o proxy automaticamente. Mantenha um `.env` na raiz com a `DATABASE_URL` do Neon e as variáveis de autenticação.
