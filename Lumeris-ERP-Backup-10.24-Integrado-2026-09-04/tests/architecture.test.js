@@ -1,0 +1,33 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("fs");
+const path=require("path");
+const root=path.resolve(__dirname,"..");
+const read=file=>fs.readFileSync(path.join(root,file),"utf8");
+
+test("frontend e backend usam o mesmo protocolo",()=>{
+ assert.match(read("public/legacy/app.js"),/SYNC_PROTOCOL_VERSION = 21/);
+ assert.match(read("server/state-store.js"),/PROTOCOL_VERSION = 21/);
+});
+test("backend usa estado central PostgreSQL compatível com a primeira aplicação",()=>{
+ const db=read("api/_lib/db.js");
+ assert.match(db,/create table if not exists sync_state/);
+ assert.match(db,/id integer primary key default 1/);
+ assert.doesNotMatch(db,/socket\.io/i);
+});
+test("API exige autenticação e autorização de escopo",()=>{
+ const app=read("server/app.js");
+ assert.match(app,/app\.use\("\/api",auth\.middleware\)/);
+ assert.match(app,/auth\.canScope/);
+});
+test("produção Vercel usa uma única função serverless",()=>{
+ const config=JSON.parse(read("vercel.json"));
+ assert.equal(config.functions["api/index.js"].maxDuration,60);
+ assert.ok(config.rewrites.some(item=>item.source==="/api/:path*"));
+});
+test("nenhum segredo é embutido no frontend",()=>{
+ const app=read("public/legacy/app.js");
+ assert.match(app,/MASTER_INITIAL_PASSWORD = ""/);
+ assert.doesNotMatch(app,/DATABASE_URL\s*=/);
+});

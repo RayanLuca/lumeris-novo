@@ -1,59 +1,50 @@
-# Lumeris ERP Enterprise v12.0
+# Lumeris ERP v3 — Híbrido Estável
 
-Nova base empresarial do Lumeris ERP. O frontend e os dados existentes foram preservados, enquanto o backend e o armazenamento foram reconstruídos para uso multiusuário em tempo real.
+Aplicação nova que combina o frontend React e os fluxos da segunda aplicação com o backend serverless e o armazenamento PostgreSQL central da primeira aplicação.
 
 ## Arquitetura
 
-- Frontend: React + Vite + telas legadas preservadas.
-- API: Node.js + Express.
-- Banco: PostgreSQL/Neon.
-- Realtime: PostgreSQL LISTEN/NOTIFY + Socket.IO.
-- Persistência: registros independentes em `app_records`, configurações em `app_singletons`, revisão em `app_meta`.
-- Concorrência: merge de campos por registro; alterações em registros diferentes nunca regravam o ERP inteiro.
-- Idempotência: cada lote usa `mutationId`, impedindo gravação duplicada em retry.
-- Segurança: credenciais de usuários não são devolvidas pelo endpoint de sincronização.
-- Auditoria: mutações registradas em `audit_events`.
-- Backup: snapshots manuais em `app_backups`.
+- Frontend: React 18 + Vite.
+- API: Express executável localmente e compatível com função serverless da Vercel.
+- Banco: PostgreSQL/Neon, usando a tabela `sync_state` compatível com a primeira aplicação.
+- Sincronização: patches por registro, confirmação idempotente e consulta de revisão a cada cinco segundos.
+- Segurança: token assinado, permissões verificadas no servidor e CRM filtrado por proprietário.
 
-## Migração dos dados atuais
+Não usa Socket.IO. Isso é intencional: conexões persistentes não são adequadas ao backend serverless da Vercel.
 
-No primeiro start usando o mesmo `DATABASE_URL` do Neon atual, a aplicação lê `sync_state` e migra automaticamente todos os dados para as novas tabelas. A tabela antiga não é apagada.
+## Configuração
 
-**Não execute `npm run import-data` ao atualizar o ambiente atual.**
+1. Instale o Node.js 22.
+2. Copie `.env.example` para `.env`.
+3. Configure `DATABASE_URL`, `AUTH_SECRET` e `INITIAL_ADMIN_PASSWORD`.
+4. Execute `npm install`.
+5. Execute `npm run dev`.
 
-## Render
+Frontend local: `http://localhost:5173`  
+API local: `http://localhost:8787`
 
-Build command:
+## Banco existente
 
-```bash
-npm ci --include=dev && npm run build
-```
+Se `DATABASE_URL` apontar para o banco utilizado pela primeira aplicação, o estado atual da tabela `sync_state` será reutilizado. Faça um backup antes de trocar uma implantação de produção.
 
-Start command:
+## Vercel
 
-```bash
-npm start
-```
+- Framework preset: Vite.
+- Build command: `npm run build`.
+- Output directory: `dist`.
+- Node.js: 22.x.
+- Variáveis obrigatórias: `DATABASE_URL`, `AUTH_SECRET`, `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` e `WEB_ORIGIN`.
 
-Node recomendado: 22.x.
-
-## Testes
+## Comandos de verificação
 
 ```bash
-npm test
 npm run check
-npm run verify-architecture
+npm test
+npm run build
 ```
 
-A suíte desta entrega possui 50 testes automatizados aprovados.
+## Observações
 
-## Execução local (localhost)
-
-```bash
-npm install
-npm run local
-```
-
-Abra `http://localhost:5173`.
-
-A API roda em `http://localhost:8787` e o Vite faz o proxy automaticamente. Mantenha um `.env` na raiz com a `DATABASE_URL` do Neon e as variáveis de autenticação.
+- Os ZIPs, exports e backups com dados empresariais das aplicações anteriores não foram incluídos.
+- A integração Conta Azul permanece visível, mas exige uma implementação OAuth e credenciais próprias antes de ser ativada.
+- A geração de propostas mantém os templates LE, LMN e LSS e o mecanismo visual/PDF do frontend.
