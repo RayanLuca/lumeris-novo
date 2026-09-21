@@ -228,6 +228,76 @@ async function migrateBackupSnapshotV243() {
   });
 }
 
+async function migrateBundledBackupV321() {
+  await migrate();
+  const markerField = "__restore_v321_backup_2026_09_21";
+  const alreadyApplied = await db().query(`select data from ${T.fields} where field=$1 limit 1`, [markerField]);
+  if (alreadyApplied.rowCount) return { applied:false, reason:"already_applied", marker:alreadyApplied.rows[0].data };
+
+  const snapshotFile = path.resolve(__dirname, "../../migration/backup-producao-10.24-2026-09-21.json");
+  if (!fs.existsSync(snapshotFile)) return { applied:false, reason:"snapshot_missing" };
+  const snapshot = JSON.parse(fs.readFileSync(snapshotFile, "utf8"));
+  const data = snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : null;
+  if (!data || !Object.keys(data).length) return { applied:false, reason:"snapshot_invalid" };
+  const sourceRevision = Math.max(1, Number(snapshot.revision || 3872));
+  const users = Array.isArray(data.users) ? data.users : [];
+  const admin = users.find(u=>u?.role==="administrador") || users.find(u=>u?.id==="master-adm") || users[0] || {id:"master-adm"};
+  const safe = id => String(id||"").replace(/[^a-zA-Z0-9_.@-]/g,"_") || "anonymous";
+  const privateField = (field,userId) => `crm_user:${safe(userId)}:${field}`;
+  const userForOpportunity = op => {
+    const explicit=String(op?.ownerUserId||"").trim();
+    if(explicit && users.some(u=>String(u.id)===explicit)) return explicit;
+    const owner=String(op?.owner||"").trim().toLowerCase();
+    const match=owner && users.find(u=>[u.name,u.username].filter(Boolean).some(v=>String(v).trim().toLowerCase()===owner));
+    return String(match?.id || admin.id || "master-adm");
+  };
+  const opportunities=Array.isArray(data.opportunities)?data.opportunities:[];
+  const ownerMap=new Map(opportunities.map(op=>[String(op?.id||""),userForOpportunity(op)]));
+  const ownerForRelated = item => {
+    const explicit=String(item?.ownerUserId||item?.userId||"").trim();
+    if(explicit && users.some(u=>String(u.id)===explicit)) return explicit;
+    return ownerMap.get(String(item?.opportunityId||"")) || String(admin.id||"master-adm");
+  };
+  const group=(items,fn)=>{ const m=new Map(); for(const item of Array.isArray(items)?items:[]){ const k=fn(item); if(!m.has(k))m.set(k,[]); m.get(k).push(item); } return m; };
+
+  return transaction(async client => {
+    await acquireWriteLock(client);
+    const markerAgain=await client.query(`select 1 from ${T.fields} where field=$1 limit 1`,[markerField]);
+    if(markerAgain.rowCount) return {applied:false,reason:"already_applied"};
+    const beforeRows=await client.query(`select field,data from ${T.fields} order by field`);
+    if(beforeRows.rowCount){
+      const before=Object.fromEntries(beforeRows.rows.map(r=>[r.field,r.data]));
+      const m=await meta(client);
+      await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb)`,[m.revision,JSON.stringify(before)]);
+    }
+    // Substituicao real: remove estado, historico de patches e mutacoes antigos.
+    await client.query(`delete from ${T.mutations}`);
+    await client.query(`delete from ${T.changes}`);
+    await client.query(`delete from ${T.fields}`);
+
+    const privateNames=new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
+    const writes=new Map();
+    for(const [field,value] of Object.entries(data)) if(!privateNames.has(field)) writes.set(field,value);
+    for(const field of ["crmUnits","crmPipelines","opportunityStages"]) writes.set(field,Array.isArray(data[field])?data[field]:[]);
+    for(const user of users) for(const field of ["crmUnits","crmPipelines","opportunityStages"]) writes.set(privateField(field,user.id),Array.isArray(data[field])?data[field]:[]);
+    const groupedOps=group(opportunities,userForOpportunity);
+    for(const user of users) writes.set(privateField("opportunities",user.id),groupedOps.get(String(user.id))||[]);
+    for(const field of ["opportunityHistory","interactions","tasks"]){
+      const grouped=group(data[field],ownerForRelated);
+      for(const user of users) writes.set(privateField(field,user.id),grouped.get(String(user.id))||[]);
+    }
+    const markerData={source:"Backup completo ERP Lumeris 10.24 - 2026-09-21",sourceRevision,appliedAt:new Date().toISOString(),mode:"replace"};
+    writes.set(markerField,markerData);
+    for(const [field,value] of writes){
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())`,[field,JSON.stringify(value),sourceRevision]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[sourceRevision,field]);
+    }
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[sourceRevision]);
+    await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb)`,[sourceRevision,JSON.stringify(data)]);
+    return {applied:true,revision:sourceRevision,restoredFields:writes.size};
+  });
+}
+
 async function meta(client=db()) {
   const r=await client.query(`select revision,updated_at from ${T.meta} where id=1`);
   const revision=Number(r.rows[0]?.revision||0), updatedAt=r.rows[0]?.updated_at?new Date(r.rows[0].updated_at).toISOString():"";
@@ -719,4 +789,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};

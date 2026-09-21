@@ -137,7 +137,15 @@ function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{retur
 
 let initializePromise = null;
 async function initialize(){
- if (!initializePromise) initializePromise = (async()=>{ await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); const financeMigration=await store.migrateFinancePayablesV23(); if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`); const backupMigration=await store.migrateBackupSnapshotV243(); if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`); return true; })().catch(e=>{ initializePromise=null; throw e; });
+ if (!initializePromise) initializePromise = (async()=>{
+  await migrate();
+  // v3.2.2: o deploy carrega uma unica vez o backup oficial de 21/09/2026.
+  // A restauracao e substitutiva: o estado ativo anterior e removido, mas uma
+  // copia e preservada em app_backups. O marcador impede reaplicacao em cold starts.
+  const bundledRestore=await store.migrateBundledBackupV321();
+  if(bundledRestore?.applied) console.log(`Backup oficial 21/09/2026 aplicado em modo substituição: ${bundledRestore.restoredFields} campos, revisão ${bundledRestore.revision}.`);
+  return true;
+ })().catch(e=>{ initializePromise=null; throw e; });
  return initializePromise;
 }
 async function start(){ await initialize(); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + polling adaptativo.`));}
