@@ -1,6 +1,12 @@
 "use strict";
-const {app}=require("../server/app");
-const {ensureSchema}=require("./_lib/db");
-const store=require("../server/state-store");
-let ready;
-module.exports=async function handler(req,res){try{if(!ready)ready=(async()=>{await ensureSchema();await store.initializeData();await store.initializeAdmin();})();await ready;return app(req,res);}catch(error){ready=null;console.error(error);return res.status(503).json({ok:false,error:"service_initialization_failed"});}};
+// Entrada serverless da Vercel. Reutiliza a mesma API Express do ERP sem abrir porta/socket.
+const { app, initialize } = require("../server/index");
+module.exports = async function handler(req, res) {
+  try {
+    await initialize();
+    return app(req, res);
+  } catch (error) {
+    console.error("Vercel initialization failed:", error);
+    return res.status(503).json({ ok:false, error:"service_initialization_failed", message:String(error?.message||error) });
+  }
+};

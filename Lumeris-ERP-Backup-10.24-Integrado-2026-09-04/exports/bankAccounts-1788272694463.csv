@@ -1,0 +1,3 @@
+id,bankId,source,balance,filename,accountId,updatedAt,accountKey,balanceDate,lastSyncedAt,syncEndpoint,syncProvider,investmentDate,investmentSource,investmentBalance
+"200652028","077","manual",88136.42,"api-inter","200652028","2026-08-21T10:43:16.152Z","077-200652028","2026-07-23","2026-07-11T20:44:35.569Z","http://localhost:8787","inter","","",0
+"4189130028512","033","ofx",14728.94,"extrato-pj-23_07_2026_16h44m33s.ofx","4189130028512","2026-07-23T19:44:43.976Z","033-4189130028512","2026-07-23","2026-07-24T10:26:06.281Z","","mock","","",0

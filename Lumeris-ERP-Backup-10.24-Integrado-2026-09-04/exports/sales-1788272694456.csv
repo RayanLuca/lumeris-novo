@@ -1,0 +1,13 @@
+id,notes,total,category,dreGroup,personId,saleDate,createdAt,projectId,updatedAt,description,entryAmount,installments,balanceInstallments
+"964e8cc5-8603-46ae-af97-769f260de7c6","Primeira parcela já paga.",70000,"Vendas","receita_bruta","1bd8d145-6355-4077-a6ee-170711f57515","2026-07-24","2026-07-31T16:51:44.341Z","ca045d98-251b-4ff6-8fbf-2e6a56a0f70f","2026-08-12T01:56:39.016Z","Entrada + 3 parcelas",0,4,4
+"1bc89052-dd51-4b4d-a52f-57a72bbedf7b","Pagamento pós instalação",26990,"Vendas","receita_bruta","6744b866-b32d-4f6d-84d8-4edbd54c508e","2026-08-03","2026-08-11T20:03:02.771Z","","2026-08-12T01:56:19.722Z","Pagamento Cartão de Crédito pós instalação",0,1,1
+"aa8d3486-41c4-4969-9021-c70513042871","Entrada recebida na assinatura do contrato. 
+Saldo será pago na entrega no equipamento através de cartão de crédito com juros pago pelo cliente.",14500,"Vendas","receita_bruta","f5e0ccae-e4ce-4b8e-ae5e-81771e6843b6","2026-08-04","2026-08-12T02:00:14.597Z","","2026-08-14T18:16:46.595Z","Entrada R$ 10.000,00 + 1 parcela no cartão",10000,2,1
+"94a76c8b-fb4e-4702-a1c9-f109bb50a571","Entrada de R$ 8520,75 + 2 parcelas de R$ 4260,37 
+1 Parcela na conclusão da instalação 
+1 Parcela após 30 dias de instalado",17041.49,"Vendas","receita_bruta","53d4d4b2-a6da-47b0-b8d3-978fc6c0eeb8","2026-08-17","2026-08-17T17:07:46.061Z","","2026-08-17T17:09:49.763Z","Entrada de R$ 8520,75 + 2 parcelas de R$ 4260,37",8520.75,3,2
+"64ca243d-5526-492b-ba29-efe90aeffee7","",15999,"Vendas","receita_bruta","dbc40f52-14f7-421a-97bc-586bde49ad7c","2026-08-20","2026-08-21T00:54:01.064Z","","2026-08-21T00:54:18.869Z","OP-0023-08-26",0,2,2
+"55e9bd5f-2231-4e79-b071-bb17c1148aed","Gerado automaticamente após oportunidade ganha no CRM. Cliente: Eduardo Teste.",13000,"Contrato CRM","receita_bruta","363289ea-f320-4f0a-a970-1bc266d80d17","2026-08-21","2026-08-21T10:04:24.754Z","","2026-08-21T10:04:24.754Z","OP-0018-08-26",0,1,1
+"62bb960a-534c-409d-b581-44d13e79a88d","Gerado automaticamente após oportunidade ganha no CRM. Cliente: Rosita Fragoso.",12500,"Contrato CRM","receita_bruta","vendas-2026-person-1g8383d","2026-08-12","2026-08-25T12:43:31.779Z","9f05b588-af2f-45e0-bb70-24f68b6aa200","2026-08-25T12:43:59.811Z","OP-0031-08-26",5000,3,2
+"cf2f02ef-cacc-40cd-a948-ef1c4cca75b3","",17800,"Vendas","receita_bruta","afe925b5-1478-4193-8780-189d673fb3d2","2026-08-27","2026-08-27T13:09:59.555Z","","2026-08-27T13:10:20.221Z","Entrada R$ 8.900,00 + saldo de R$ 8.900,00 na conclusão da instalação",8900,2,1
+"53fbe01a-7544-440f-880c-f178902ba8e9","",221500,"Vendas","receita_bruta","e2f37f79-e915-449e-b49a-04d64d27b3bb","2026-08-27","2026-08-27T16:34:57.862Z","a1a3da9f-1da9-42fa-b27d-b40d4f7cdd90","2026-08-27T16:36:14.940Z","Entrada de R$ 38.000,00 e saldo Financiamento",19000,3,2

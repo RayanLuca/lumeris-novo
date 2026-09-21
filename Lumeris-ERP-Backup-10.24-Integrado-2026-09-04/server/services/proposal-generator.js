@@ -13,11 +13,11 @@ const TYPE_ALIASES = Object.freeze({
   IE: "LE",       // compatibilidade histórica
   LSS: "LSS",
   IEP: "LSS",     // compatibilidade histórica
-  LMN: "LMN",
-  LMS: "LMN",     // compatibilidade histórica
-  MN: "LMN",      // compatibilidade histórica
+  LMS: "LMS",
+  LMN: "LMS",     // compatibilidade com versões recentes
+  MN: "LMS",      // compatibilidade histórica
 });
-const TEMPLATE_FILES = Object.freeze({ LE: "LE.xlsx", LSS: "LSS.xlsx", LMN: "LMN.xlsx" });
+const TEMPLATE_FILES = Object.freeze({ LE: "LE.xlsx", LSS: "LSS.xlsx", LMS: "LMS.xlsx" });
 
 function clean(value, fallback) {
   const out = String(value ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -33,7 +33,7 @@ function proposalCode(type, data) {
 function generateProposalWorkbook(type, data = {}) {
   const requested = String(type || "").trim().toUpperCase();
   const normalized = TYPE_ALIASES[requested];
-  if (!normalized) throw new Error("Tipo de proposta inválido. Use LE, LSS ou LMN.");
+  if (!normalized) throw new Error("Tipo de proposta inválido. Use LE, LSS ou LMS.");
   const templatePath = path.join(TEMPLATE_DIR, TEMPLATE_FILES[normalized]);
   if (!fs.existsSync(templatePath)) throw new Error(`Template ${normalized} não encontrado.`);
 

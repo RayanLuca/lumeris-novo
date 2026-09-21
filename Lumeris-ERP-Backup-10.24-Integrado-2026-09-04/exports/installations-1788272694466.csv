@@ -1,0 +1,144 @@
+id,team,labor,notes,panels,status,createdAt,materials,projectId,updatedAt,closedDate,conclusion,contractId,customerId,serviceType,deadlineDate,completedDate,opportunityId,scheduledDate,outsourcingCost,postSaleDueDate,technicalReport,postSaleContactedAt
+"62520a1e-2536-4a59-bbe8-3a91baed3542","Equipe A",,"Avisar cliente antes",0,"programada","2026-07-11T15:05:50.535Z","cabo solar 6mm","vendas-2026-project-1lnn4oc","2026-07-11T15:05:50.535Z","","","","vendas-2026-person-1s924i0","instalacao_projeto","","","","2026-07-17",0,"",[object Object],""
+"seed-installation-iev-0183-05-26-suzy-yamamoto","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0183-05-26). Etapa inicial: Aguardando instalação. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_instalacao","2026-06-02T15:00:00.000Z","PG","vendas-2026-project-84p36c","2026-07-29T18:52:50.646Z","2026-06-02","","","seed-client-iev-0183-05-26-suzy-yamamoto","instalacao_projeto","2026-06-23","","","",0,"2026-06-04",[object Object],""
+"seed-installation-iev-0205-06-26-nilton-bastos","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0205-06-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_material","2026-06-22T15:00:00.000Z","Falta 25%","vendas-2026-project-15990d8","2026-07-29T18:52:50.646Z","2026-06-22","","","vendas-2026-person-1o8vwwu","instalacao_projeto","2026-07-13","","","",0,"2026-06-24",[object Object],""
+"seed-installation-iev-0200-06-26-ar-global-comercio-de-equipamentos-ltda-rosita","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0200-06-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_material","2026-06-12T15:00:00.000Z","Falta 100%","vendas-2026-project-szq7sv","2026-07-29T18:52:50.646Z","2026-06-12","","","person-protocol-1wa0m6x","instalacao_projeto","2026-07-03","","","",0,"2026-06-16",[object Object],""
+"seed-installation-iev-0195-06-26-rosita-fragoso","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0195-06-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_material","2026-06-12T15:00:00.000Z","Falta 100%","vendas-2026-project-tbagxu","2026-07-29T18:52:50.646Z","2026-06-12","","","vendas-2026-person-1g8383d","instalacao_projeto","2026-07-03","","","",0,"2026-06-16",[object Object],""
+"seed-installation-iev-0190-05-26-francisco-mazon-junior","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0190-05-26). Etapa inicial: Aguardando instalação. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_instalacao","2026-05-31T15:00:00.000Z","PG","vendas-2026-project-trysx6","2026-07-29T18:52:50.647Z","2026-05-31","","","6145f6f7-c812-4c94-82c6-7a35c4233339","instalacao_projeto","2026-06-19","","","",0,"2026-06-02",[object Object],""
+"seed-installation-iev-0185-05-26-uderlei-dias","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0185-05-26). Etapa inicial: Aguardando instalação. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_instalacao","2026-05-29T15:00:00.000Z","PG","vendas-2026-project-48kde9","2026-07-29T18:52:50.647Z","2026-05-29","","","vendas-2026-person-1huv4v9","instalacao_projeto","2026-06-19","","","",0,"2026-06-02",[object Object],""
+"seed-installation-iev-0125-02-26-bruno-rede-bom-lugar","",,"Cadastro inicial criado pela lista de instalações em andamento (IEV 0125-02-26). Etapa inicial: Aguardando instalação. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"concluida","2026-04-07T15:00:00.000Z","PG","vendas-2026-project-1hw3b95","2026-08-29T18:32:01.559Z","2026-04-07","","","vendas-2026-person-1zdkyh","instalacao_projeto","2026-04-28","2026-08-29","","",0,"2026-04-09",[object Object],""
+"seed-installation-ie-1255-07-26-karoline-alves-diniz","",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1255-07-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_material","2026-07-16T15:00:00.000Z","Falta 100%","seed-project-ie-1255-07-26-karoline-alves-diniz","2026-07-29T18:52:50.647Z","2026-07-16","","","1cb19e40-98e3-4450-ba4c-d67ee8d47d51","instalacao_projeto","2026-08-06","","","",0,"2026-07-20",[object Object],""
+"seed-installation-ie-1240-06-26-elisangela-teixeira","",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1240-06-26). Etapa inicial: Aguardando instalação. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_instalacao","2026-06-23T15:00:00.000Z","PG","4fcf438f-2255-40d7-9140-c2a0384880fd","2026-07-29T18:52:50.647Z","2026-06-23","","","1e2a7eeb-2d69-4e43-81cb-a7cef6fe5afd","instalacao_projeto","2026-07-14","","","",0,"2026-06-25",[object Object],""
+"seed-installation-ie-1198-04-26-danilo-vinicius-luiz-tasso-da-costa","",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1198-04-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_material","2026-07-06T15:00:00.000Z","Falta 40%","1ffd9f1a-db1f-4926-a96d-352cc358a1be","2026-07-29T18:52:50.647Z","2026-07-06","","","4037253c-a848-4f3f-9832-e5ba23266c95","instalacao_projeto","2026-07-27","","","",0,"2026-07-08",[object Object],""
+"seed-installation-ie-1186-03-26-marcos-yoshinori-sugimoto","",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1186-03-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_concessionaria","2026-05-04T15:00:00.000Z","Falta 58%","vendas-2026-project-1eiq8sf","2026-08-29T18:56:43.030Z","2026-05-04","","","seed-client-ie-1186-03-26-marcos-yoshinori-sugimoto","instalacao_projeto","2026-05-25","","","",0,"2026-05-06",[object Object],""
+"seed-installation-ie-1164-02-26-fabio-marcio-de-oliveira","",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1164-02-26). Etapa inicial: Aguardando instalação. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"concluida","2026-02-27T15:00:00.000Z","PG","vendas-2026-project-1faytwq","2026-08-28T16:26:37.716Z","2026-02-27","","","c2230b50-b1ee-43db-b85f-02433341dd97","ampliacao","2026-03-20","2026-08-28","","",0,"2026-03-03",[object Object],""
+"seed-installation-ie-1153-01-26-bruno-fernando-ribeiro-martins-r5","",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1153-01-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",0,"aguardando_cliente","2026-04-30T15:00:00.000Z","Falta 83%","vendas-2026-project-n2ad4e","2026-08-29T18:34:20.871Z","2026-04-30","","","vendas-2026-person-19sh8ty","instalacao_projeto","2026-05-21","","","",0,"2026-05-04",[object Object],""
+"seed-installation-ie-1152-01-26-leandro-ferreira-da-silva-avare","Rafael -  Railan",,"Cadastro inicial criado pela lista de instalações em andamento (IE 1152-01-26). Etapa inicial: Aguardando material. Ao consumir material do estoque, use Saída de material > Consumo em projeto para baixar estoque e lançar custo direto no projeto.",8,"concluida","2026-01-30T15:00:00.000Z","Falta 100%","vendas-2026-project-1kqe56s","2026-08-14T16:21:33.796Z","2026-01-30","","","seed-client-ie-1152-01-26-leandro-ferreira-da-silva-avare","instalacao_projeto","2026-02-20","2026-02-15","","",960,"2026-02-03",[object Object],""
+"d3e13e54-1e33-474c-ada4-cb1c485152c3","Rafael",[object Object],[object Object],"Programa??o criada automaticamente pelo contrato b728a35a-92fa-4581-b2ea-ddf275ad10a2. TESTE CRM PONTA A PONTA",0,"concluida","2026-07-14T21:17:43.394Z","","29c8beb2-3deb-4bbf-ac78-9a0149bfe8c2","2026-08-14T16:23:52.225Z","2026-07-14","","b728a35a-92fa-4581-b2ea-ddf275ad10a2","cf565552-8c2e-45a1-bdc4-a8c64e7660f5","instalacao_projeto","2026-08-04","2026-06-10","33f1e0e7-bb32-465b-b8aa-b3440f0a6080","2026-07-14",0,"2026-07-16",[object Object],""
+"2efb00e5-e5e7-4b46-be48-d83346c6404d","",[object Object],"",10,"sem_programacao","2026-07-15T20:34:08.045Z","","teste-projeto-unico","2026-07-15T20:34:08.045Z","2026-07-15","","","teste-cliente-unico","instalacao_projeto","2026-08-05","","","",0,"",[object Object],""
+"e5236ed6-8494-4a2d-b43c-bc26e36d5684","",,"Importado da lista de manutenções em andamento. Nome original: MN 030-01-24- Santa Casa Porto Feliz (Falta 6-12) c",0,"sem_programacao","2026-07-20T16:09:16.366Z","","vendas-2026-project-1nwaxu2","2026-07-20T16:16:03.412Z","","","","d32157ff-ea30-478a-b771-e1d483542273","manutencao_corretiva","","","","",0,"",[object Object],""
+"070cc165-d6f5-47e6-9b92-089a96747124","Eduardo",[object Object],[object Object],[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 074-10-24- Carport BOS Preventiva Anual (Falta12-12) c
+
+[Status PDF 20/07/2026]
+Situacao: em andamento
+Cidade: Sorocaba-SP
+Responsavel: Eduardo
+Ticket: -
+Data prevista: 30/06/2026
+Observacao: Troca rele temperatura - Cabine primaria",0,"concluida","2026-07-20T16:09:16.366Z","","vendas-2026-project-5qmp3","2026-08-05T16:53:20.246Z","2025-02-20","","","661a5132-b035-443c-b449-2852662d20fd","manutencao_preventiva","2025-03-13","2026-08-03","","2026-06-22",0,"2025-02-24",[object Object],""
+"3c71fd54-d720-4d09-bba6-ef5eefe92140","",[object Object],[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 218-03-26 - Laércio Suguimoto Preventiva Usina 11062026 (Falta 67%) c",0,"concluida","2026-07-20T16:09:16.366Z","120 metros de cabo solar","vendas-2026-project-knqqhv","2026-07-24T19:18:58.884Z","2026-06-11","troca do cabo solar identificado em preventiva que estava danificado","","25f6bad2-49c4-4c54-8849-219e6faf4723","manutencao_preventiva","2026-07-02","2026-06-29","","",0,"2026-06-15",[object Object],""
+"ab76622c-1014-40c2-bb38-cfcca4eaa2bc","",[object Object],[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 220-03-26- Helio Minoru Kanno Preventiva 08052026 (Falta 50%) c
+Inversor chegou dia 22/07 , pendente agendamento para instalação",0,"programada","2026-07-20T16:09:16.366Z","","vendas-2026-project-wctj9a","2026-07-24T16:50:57.257Z","2026-05-08","","","vendas-2026-person-14hrrvw","manutencao_preventiva","2026-05-29","","","2026-07-31",0,"2026-05-12",[object Object],""
+"15d9a013-707e-457b-8d45-74a4912945cc","Rafael",,"Importado da lista de manutenções em andamento. Nome original: MN 221-03-26- Michael Pontes(Usina) 02072026 (Falta 100%) c
+
+[Status PDF 20/07/2026]
+Situacao: sem programacao
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 30/07/2026
+Observacao: Pendente agendamento",0,"sem_programacao","2026-07-20T16:09:16.366Z","","vendas-2026-project-z3xer4","2026-07-20T17:02:03.220Z","2026-07-02","","","vendas-2026-person-5n7c7f","manutencao_corretiva","2026-07-23","","","2026-07-30",0,"2026-07-06",[object Object],""
+"191adde0-2ff2-425d-a2f1-a18200a9077b","Rafael",[object Object],[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 238-03-26- Odontoline 01042026 (PG) c
+
+[Status PDF 20/07/2026]
+Situacao: aguardando fabricante
+Cidade: Porto Feliz-SP
+Responsavel: Rafael
+Ticket: 179603
+Data prevista: 31/07/2026
+Observacao: Prazo Growatt 31/07/2026 - falta de inversor no estoque
+
+Realizado , preventiva das string e lavagem das placas",44,"aguardando_fabricante","2026-07-20T16:09:16.366Z","","vendas-2026-project-1gzmet4","2026-07-24T16:56:29.337Z","2026-03-27","","","8c78fea0-fd56-414f-8e87-c2d30a957381","manutencao_corretiva","2026-04-17","","","2026-08-14",0,"2026-03-31",[object Object],""
+"fb1703d0-8f0e-4e85-b359-47d3ca7c131c","Rafael",,"Importado da lista de manutenções em andamento. Nome original: MN 241-03-26- Michael Pontes (Casa) 27072026 c
+
+[Status PDF 20/07/2026]
+Situacao: sem programacao
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 30/07/2026
+Observacao: Pendente agendamento",0,"sem_programacao","2026-07-20T16:09:16.366Z","","fda6ea14-448d-4cc4-8d29-9f3f34edabdf","2026-07-20T17:02:03.220Z","2026-07-02","","","b2c58426-7cbc-4e18-a7b3-3921129e21bc","manutencao_corretiva","2026-07-23","","","2026-07-30",0,"2026-07-06",[object Object],""
+"39d73504-26f5-4171-8d1f-620b4971f9c8","Rafael",[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 264-05-26- Naomi Restaurante LTDA - C6 16062026 (PG) c
+
+[Status PDF 20/07/2026]
+Situacao: em andamento
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 10/07/2026
+Observacao: Cabos instalados - pendente CPFL",0,"em_andamento","2026-07-20T16:09:16.366Z","","vendas-2026-project-oytj4s","2026-07-24T17:14:19.521Z","2026-06-03","","","vendas-2026-person-oxm42h","manutencao_corretiva","2026-06-24","","","2026-08-12",0,"2026-06-05",[object Object],""
+"5b927671-b012-4aea-94a3-b2d0f74ee9d2","Rafael",[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 275-06-26- UPH Zona Oeste 22062026 (Falta 100%) c
+
+[Status PDF 20/07/2026]
+Situacao: em andamento
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 10/07/2026
+Observacao: Entrega tecnica ok. Falta entregar - inversor online e Wi-Fi
+
+Aguardando TI e assinatura da carta para alteração da planta",0,"aguardando_cliente","2026-07-20T16:09:16.366Z","","vendas-2026-project-1304fmo","2026-07-24T18:27:09.363Z","2026-06-22","","","967d3b9c-27f8-4e71-b85e-9307e3936722","manutencao_corretiva","2026-07-13","","","2026-07-10",0,"2026-06-24",[object Object],""
+"976ae839-e3a8-4af8-8a55-485e34c94181","",[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN- 278-06-26 - Laércio Suguimoto Casa 12062026 (Falta 67%) c",24,"concluida","2026-07-20T16:09:16.366Z","","82c0d27c-8b27-4810-8f5d-890c23ffc64d","2026-07-24T18:07:22.844Z","2026-06-12","Identificado e retirada uma placa quebrada","","76462659-52f2-4b52-b29d-e363317ca5bb","manutencao_corretiva","2026-07-03","2026-07-08","","",0,"2026-06-16",[object Object],""
+"e16ade5c-9c54-43a4-b120-f47e5495fbae","Rafael",[object Object],[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 279-06-26 - Santa Casa Porto Feliz (Limitador) 23062026 (Falta 66,66%) c
+
+[Status PDF 20/07/2026]
+Situacao: sem programacao
+Cidade: Porto Feliz-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 10/07/2026
+Observacao: Pendente instalacao
+Pendente finalização da instalação, material chegou 24/07/2026",0,"em_andamento","2026-07-20T16:09:16.366Z","","vendas-2026-project-owqs2e","2026-07-24T18:30:07.194Z","2026-06-23","","","vendas-2026-person-w0v0kj","manutencao_corretiva","2026-07-14","","","2026-07-27",0,"2026-06-25",[object Object],""
+"5d383588-9fe8-4b04-a926-98f72225a487","Rafael",,"Importado da lista de manutenções em andamento. Nome original: MN 282-06-26 - David Gaudencio (Nature Systems) 30062026 (Falta 100%) c
+
+[Status PDF 20/07/2026]
+Situacao: sem programacao
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 30/07/2026
+Observacao: Pendente agendamento - apos dia 15",0,"sem_programacao","2026-07-20T16:09:16.366Z","","9fec5c0e-6bae-47b7-bab9-9aeb7fe6a987","2026-07-20T17:02:03.220Z","2026-07-01","","","16e8f45c-2927-42b6-84d9-dcbd57dcef1f","manutencao_corretiva","2026-07-22","","","2026-07-30",0,"2026-07-03",[object Object],""
+"c717e435-0cc8-4184-84c3-ac77663c0770","Rafael",[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 284-07-26- Giovani Scamardi Preventiva (Casa) 18072026 c
+
+[Status PDF 20/07/2026]
+Situacao: sem programacao
+Cidade: Ibiuna-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 10/08/2026
+Observacao: Pendente agendamento",0,"concluida","2026-07-20T16:09:16.366Z","","5712b8c6-1636-4042-aaae-bae68235c2bf","2026-08-17T14:57:13.918Z","2026-07-18","","","0fdbd13c-6dda-45d5-8775-3d2991df4e16","manutencao_preventiva","2026-08-07","2026-08-14","","2026-08-10",0,"2026-07-21",[object Object],""
+"8c290399-fe5a-4af9-ba0c-f343a65eaafb","Rafael",,"Importado da lista de manutenções em andamento. Nome original: MN 285-07-26- Giovani Scamardi Preventiva (Prédio) 18072026 c
+
+[Status PDF 20/07/2026]
+Situacao: sem programacao
+Cidade: Ibiuna-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 10/08/2026
+Observacao: Pendente agendamento",0,"programada","2026-07-20T16:09:16.366Z","","deaa7775-51da-492d-8054-64ac2a51ab99","2026-07-24T10:44:00.629Z","2026-07-18","","","aee66141-e733-480e-8646-7cd90c812c89","manutencao_preventiva","2026-08-07","","","2026-08-03",880,"2026-07-21",[object Object],""
+"a6fe0a27-4e31-449f-86fc-5d4768fda49f","Rafael",,"Importado da lista de manutenções em andamento. Nome original: MN 290-07-26 - Carneiro (Poste C6) 08072026 c
+
+[Status PDF 20/07/2026]
+Situacao: em andamento
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: 30/07/2026
+Observacao: Em andamento",0,"em_andamento","2026-07-20T16:09:16.366Z","","4ea13998-78a1-4562-ba7a-00c2fd41fe5a","2026-07-20T17:02:03.220Z","2026-07-08","","","112c3831-2b38-4dea-a79d-cff0c3f5fda5","manutencao_corretiva","2026-07-29","","","2026-07-30",0,"2026-07-10",[object Object],""
+"6b87472b-1429-4085-a71b-964fa03403e6","Rafael",[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN 291-07-26 - Laércio Suguimoto (Cabos DC) (falta 100%) c",0,"concluida","2026-07-20T16:09:16.366Z","","cc4580db-029c-43f2-b028-ebcf1d01ebf3","2026-08-17T14:49:15.597Z","2026-07-20","Foi feito a troca dos cabos com problema , e colocado um tubo de metal envolvendo o conduite para proteção do mesmo","","688ba94c-f5ab-4386-8b19-038f65ac03ac","manutencao_corretiva","2026-08-10","2026-06-25","","",0,"2026-07-22",[object Object],""
+"b0ca322b-c088-4b6c-bb9b-57692a98bbe6","",,"Importado da lista de manutenções em andamento. Nome original: MN 292-07-26- Norberto Kubaiassi (Cabos DC) (falta 100%) c",0,"sem_programacao","2026-07-20T16:09:16.366Z","","30e0174b-6047-4ae1-a4b8-94ca352a980b","2026-07-20T16:16:03.412Z","","","","b47d9744-8e97-42c0-b13e-d952799e948e","manutencao_corretiva","","","","",0,"",[object Object],""
+"cad46ef4-ab59-4952-a01d-abb93b804b5e","",[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN-265-05-26- Santa Casa Porto Feliz (Transformador) 09062026 (PG) c",0,"concluida","2026-07-20T16:09:16.366Z","","vendas-2026-project-1mpjnxp","2026-07-24T17:26:02.378Z","2026-06-09","Troca do Transformador da lavanderia .","","6f1d72d8-9f09-464b-ab45-0374df7d4bc9","manutencao_corretiva","2026-06-30","2026-03-31","","",0,"2026-06-11",[object Object],""
+"b2eed60c-5a89-4d19-bfed-e45c879226d9","",[object Object],[object Object],[object Object],[object Object],[object Object],"Importado da lista de manutenções em andamento. Nome original: MN-267-05-26- BOS Carport (Substituição Módulos e lâmpadas) 02062026 (PG) c",0,"concluida","2026-07-20T16:09:16.366Z","","vendas-2026-project-15q0nzv","2026-07-24T18:10:38.419Z","2026-06-02","Foi feito a troca das luminárias de emergência e ajuste dos cabos dos inversores , e retirada de placas quebradas antigas  , e troca de 4 placas que foi identificada quebradas","","94e54f45-979d-41b5-a0a6-ecd3a8e95768","manutencao_corretiva","2026-06-23","2026-06-16","","",0,"2026-06-04",[object Object],""
+"04622d0d-5677-43c5-af1a-a5e5b502331f","",,"Importado da lista de manutenções em andamento. Nome original: MN-270-06-26- Supermercado Carneiro (Retirada Placas) 04062026 (Falta 100%) c",11,"concluida","2026-07-20T16:09:16.366Z","","vendas-2026-project-13b1hke","2026-07-24T17:19:36.129Z","2026-06-04","placas retiradas, e guardadas no locla","","9040b82b-d3b8-4ab9-9ff2-2fca27bf4695","manutencao_corretiva","2026-06-25","2026-07-14","","",700,"2026-06-08",[object Object],""
+"c56c990c-38a8-43f1-858e-cdafa2af5b31","Rafael",,"Importado da lista de manutenções em andamento. Nome original: MN-274-05-26- Soroplacas 04052026 Preventiva (Falta 100%) c
+
+[Status PDF 20/07/2026]
+Situacao: aguardando cliente
+Cidade: Sorocaba-SP
+Responsavel: Rafael
+Ticket: N.A
+Data prevista: -
+Observacao: Cliente vai entrar em contato para agendamento",0,"aguardando_cliente","2026-07-20T16:09:16.366Z","","vendas-2026-project-a0cihk","2026-07-20T17:02:03.220Z","2026-06-04","","","4800b8ad-3878-4ec3-b860-4e42062f9986","manutencao_preventiva","2026-06-25","","","",0,"2026-06-08",[object Object],""
+"7a7ea099-f7be-4e8d-b2fe-08f87cf1be2a","Rafael",[object Object],"Finalizado 
+Cabo instalado e barracão energizado.",0,"concluida","2026-07-20T17:06:42.552Z","","ed5df922-df0d-47d6-8263-3cbfc6f491ea","2026-07-24T12:00:38.221Z","2025-11-10","Sistema Finalizado","","13ac7122-7c0d-438a-884c-eb6d2e77c288","manutencao_corretiva","2026-07-22","2026-07-21","","2026-07-22",0,"2025-11-12",[object Object],"2026-07-21"
+"9da714af-d9d3-4ae0-a0ca-f906eef5f871","",,"",0,"aguardando_material","2026-07-24T10:50:53.631Z","","86fc3707-20b8-4515-a2fe-0c20c92f769e","2026-07-24T10:50:53.631Z","2026-07-24","","","9e075d60-466a-4b44-aa7c-5910eea15c99","manutencao_preventiva","2026-08-14","","","2026-08-10",1100,"2026-07-28",[object Object],"2026-07-24"

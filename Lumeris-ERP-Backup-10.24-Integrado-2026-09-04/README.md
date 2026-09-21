@@ -1,62 +1,41 @@
-# Lumeris ERP v3 — Híbrido Estável
+# Lumeris ERP v4.0.0 — Multiusuário Limpo
 
-Aplicação nova que combina o frontend React e os fluxos da segunda aplicação com o backend serverless e o armazenamento PostgreSQL central da primeira aplicação.
+Esta versão foi enxugada para manter **um único backend autoritativo** e reduzir conflitos entre implementações antigas.
 
-## Arquitetura
+## Arquitetura ativa
+- Frontend: React + Vite, com telas separadas em `src/pages`.
+- Backend: Express em `server/index.js`.
+- Banco: PostgreSQL/Neon (`server/core/database.js`).
+- Sincronização: protocolo v22 em `server/core/state-store.js` + cliente em `public/legacy/app.js`.
+- Vercel: `api/index.js` reutiliza exatamente o mesmo backend Express.
 
-- Frontend: React 18 + Vite.
-- API: Express executável localmente e compatível com função serverless da Vercel.
-- Banco: PostgreSQL/Neon, usando a tabela `sync_state` compatível com a primeira aplicação.
-- Sincronização: patches por registro, confirmação idempotente e consulta de revisão a cada cinco segundos.
-- Segurança: token assinado, permissões verificadas no servidor e CRM filtrado por proprietário.
+## O que foi removido
+- Backend/repository antigo paralelo (`server/repository.js`).
+- Barramento realtime/enterprise antigo e APIs de sync duplicadas.
+- Testes de arquiteturas antigas que já não representavam o runtime atual.
+- `public/app.js`, cópia duplicada do motor legado que não era carregada pelo React.
+- `dist/` antigo; ele deve sempre ser recriado por `npm run build`.
+- Documentação histórica acumulada de dezenas de versões anteriores.
 
-Não usa Socket.IO. Isso é intencional: conexões persistentes não são adequadas ao backend serverless da Vercel.
+## Melhorias de estabilidade
+- PostgreSQL continua sendo a fonte de verdade; cache do navegador não substitui o servidor.
+- Escritas usam mutation ID idempotente e confirmação de revisão.
+- Atualizações são parciais por campos/revisão quando possível.
+- CRM privado continua isolado por usuário e visível ao administrador conforme as regras existentes.
+- Respostas `/api`, `/health` e `/ready` agora usam `Cache-Control: no-store`.
+- ETag do Express foi desativado para evitar respostas 304/cache indevido em endpoints dinâmicos.
+- Vercel e servidor local usam o mesmo código de API, evitando dois comportamentos diferentes.
 
-## Configuração
+## Instalação
+1. `npm install`
+2. Copie `.env.example` para `.env` no desenvolvimento local.
+3. Configure `DATABASE_URL`, `AUTH_SECRET` e as demais variáveis necessárias.
+4. Desenvolvimento: `npm run dev`
+5. Produção: `npm run build`
+6. Validação: `npm run check`
 
-1. Instale o Node.js 22.
-2. Copie `.env.example` para `.env`.
-3. Configure `DATABASE_URL`, `AUTH_SECRET` e `INITIAL_ADMIN_PASSWORD`.
-4. Execute `npm install`.
-5. Execute `npm run dev`.
+## Vercel + Neon
+Mantenha `DATABASE_URL` nas Environment Variables da Vercel. Não use outro backend de sync em paralelo. O arquivo `vercel.json` já direciona `/api/*` para `api/index.js`.
 
-Frontend local: `http://localhost:5173`  
-API local: `http://localhost:8787`
-
-## Banco existente
-
-Se `DATABASE_URL` apontar para o banco utilizado pela primeira aplicação, o estado atual da tabela `sync_state` será reutilizado. Faça um backup antes de trocar uma implantação de produção.
-
-### Dados integrados em 21/09/2026
-
-O pacote contém `server/data/initial-state-2026-09-21.json`. Em um banco completamente vazio, esse estado é carregado automaticamente na primeira inicialização. O backup possui 1.027 pessoas, 59 oportunidades, 11 vendas, 199 projetos, 535 transações, 181 protocolos, 48 instalações, 613 itens de estoque e 10 usuários.
-
-Se o banco já possuir dados, a inicialização automática não o altera. Para restaurar deliberadamente o backup, execute:
-
-```bash
-npm run restore:backup -- --force
-```
-
-Antes da substituição, o comando grava o estado existente em `sync_state_backups`.
-
-## Vercel
-
-- Framework preset: Vite.
-- Build command: `npm run build`.
-- Output directory: `dist`.
-- Node.js: 22.x.
-- Variáveis obrigatórias: `DATABASE_URL`, `AUTH_SECRET`, `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` e `WEB_ORIGIN`.
-
-## Comandos de verificação
-
-```bash
-npm run check
-npm test
-npm run build
-```
-
-## Observações
-
-- Somente o backup solicitado de 21/09/2026 foi incluído como estado inicial; exports e backups antigos não fazem parte do pacote.
-- A integração Conta Azul permanece visível, mas exige uma implementação OAuth e credenciais próprias antes de ser ativada.
-- A geração de propostas mantém os templates LE, LMN e LSS e o mecanismo visual/PDF do frontend.
+## Regra importante
+Não reintroduza `server/repository.js`, `server/api/sync.js` ou outro mecanismo de sincronização paralelo. Toda gravação compartilhada deve passar pelo `server/core/state-store.js`.
