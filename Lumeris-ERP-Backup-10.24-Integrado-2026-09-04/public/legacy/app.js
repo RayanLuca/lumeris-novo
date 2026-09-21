@@ -3125,7 +3125,29 @@ async function waitForSyncIdle(timeoutMs = SYNC_TIMEOUT_MS + 5000) {
  }
 }
 
+let syncReceiptSequence = 0;
+const syncReceiptsByScope = new Map();
+function rememberSyncReceipt(result, scopes) {
+ const receipt = { sequence: ++syncReceiptSequence, result };
+ normalizePersistScopes(scopes).forEach(scope => syncReceiptsByScope.set(scope, receipt));
+}
+function receiptAfter(sequence, scopes) {
+ const receipts = normalizePersistScopes(scopes).map(scope => {
+  const exact = syncReceiptsByScope.get(scope);
+  const all = syncReceiptsByScope.get("all");
+  return exact?.sequence > (all?.sequence || 0) ? exact : all;
+ });
+ if (receipts.some(receipt => !receipt || receipt.sequence <= sequence)) return null;
+ return receipts.sort((a,b) => b.sequence-a.sequence)[0]?.result || null;
+}
+function renderConfirmedState() {
+ // Uma falha visual nao transforma um COMMIT confirmado em erro de gravacao.
+ try { renderAll(); renderUsers(); }
+ catch (error) { console.error("Dados gravados; falha ao atualizar a interface", error); }
+}
+
 async function persistAndConfirm(scopes) {
+ const receiptSequenceAtStart = syncReceiptSequence;
  const normalizedScopes = normalizePersistScopes(scopes);
  const localSnapshot = normalizeState(cloneStateValue(state));
  const expectedOperations = remoteSyncBaseState
@@ -3160,13 +3182,14 @@ async function persistAndConfirm(scopes) {
    attempt -= 1;
    continue;
   }
-  if (result && !result.noChanges) acknowledgement = result;
+  if (result?.ok && result.committed === true) acknowledgement = result;
  }
 
  await waitForSyncIdle();
  const remainingOperations = remoteSyncBaseState
   ? buildSyncOperations(remoteSyncBaseState, normalizeState(cloneStateValue(state)), normalizedScopes)
   : ["remote-base-pending"];
+ acknowledgement = acknowledgement || receiptAfter(receiptSequenceAtStart, normalizedScopes);
  if (remainingOperations.length || hasPendingSyncForScopes(normalizedScopes) || !acknowledgement) {
   const error = new Error("O servidor não confirmou a gravação completa da alteração");
   error.code = "remote_confirmation_timeout";
@@ -4102,9 +4125,11 @@ async function pushToSheets(options = {}) {
   if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{remoteSyncBaseState[field]=cloneStateValue(value);});
   if (capturedRevision === localStateRevision) {
    if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{state[field]=cloneStateValue(value);});
-   normalizedScopes.forEach((scope)=>pendingSyncScopes.delete(scope)); saveSyncOutbox(); saveLocalState(); renderAll(); renderUsers();
+   normalizedScopes.forEach((scope)=>pendingSyncScopes.delete(scope)); saveSyncOutbox(); saveLocalState();
   } else { normalizedScopes.forEach((scope)=>pendingSyncScopes.add(scope)); syncQueued=true; }
   clearSyncBatch();
+  rememberSyncReceipt(result, normalizedScopes);
+  renderConfirmedState();
   automaticSyncFollowUpCount = 0;
   setSyncStatus(`Gravado no servidor · revisão ${result.revision}`,"ok");
   return result;
@@ -8998,6 +9023,7 @@ function ensureSalesRankingFromRegisteredSale(sale, opportunity) {
 
 async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
  const mutationId=crypto.randomUUID();
+ const sentState=cloneStateValue(state);
  const response=await fetchWithTimeout("/api/sales/commit-flow",{
   method:"POST",
   headers:{"Content-Type":"application/json"},
@@ -9022,20 +9048,30 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
   error.code=result?.error||"sale_flow_commit_failed";
   throw error;
  }
- applyRemoteSyncMetadata(result);
- // Recarrega a fonte de verdade imediatamente para todas as telas derivadas.
- const latest=await fetchRemoteState();
- if(latest?.data){
-  const remote=normalizeState(latest.data);
-  remoteSyncBaseState=remote;
-  Object.assign(state,cloneStateValue(remote));
-  storeSyncBase(remote);
+ LumerisSyncConfirmation.assertSyncAcknowledgement(result,{mutationId});
+ // A resposta so chega apos COMMIT. Um GET posterior nao pode fazer o usuario
+ // repetir a venda ja salva, nem substituir edicoes feitas durante o envio.
+ try {
+  if (remoteSyncBaseState) {
+   for (const field of ["sales","salesRankingEntries","transactions","projects","costCenters","installations","protocols","protocolHistory"]) {
+    const rows=new Map((remoteSyncBaseState[field]||[]).map(row=>[String(row.id),row]));
+    for (const row of sentState[field]||[]) rows.set(String(row.id),cloneStateValue(row));
+    remoteSyncBaseState[field]=[...rows.values()];
+   }
+   if (opportunity?.id) {
+    const rows=remoteSyncBaseState.opportunities||(remoteSyncBaseState.opportunities=[]);
+    const index=rows.findIndex(row=>String(row.id)===String(opportunity.id));
+    const sent=sentState.opportunities.find(row=>String(row.id)===String(opportunity.id));
+    if (sent) { if(index>=0) rows[index]=cloneStateValue(sent); else rows.push(cloneStateValue(sent)); }
+   }
+  }
   saveLocalState();
- }
+  queueRealtimeRefresh({revision:result.revision});
+ } catch (error) { console.error("Venda gravada; atualizacao local adiada",error); }
  // A venda cria o projeto. Garanta que todos os seletores dependentes dele
  // (Banco, Instalações, Estoque e Financeiro) sejam refeitos na próxima abertura.
  try { hydrateProjectOptions(); } catch (_) {}
- if (typeof navigationRenderCache !== "undefined") {
+ if (typeof navigationRenderCache !== "undefined" && typeof navigationRenderCache?.delete === "function") {
   ["vendas","projetos","custosprojetos","visualizarcustosprojeto","contasfinanceiras","banco","instalacoes","estoque"].forEach((key)=>navigationRenderCache.delete(key));
  }
  return result;
@@ -9140,12 +9176,17 @@ async function saveSale() {
  renderAll();
  try {
   const confirmed=await commitRegisteredSaleBusinessFlow(sale,opportunity);
+  try {
   pendingOpportunityConversion=null;
   els.saleDialog.close();
   renderAll();
   setView("vendas");
   setSyncStatus(`Fluxo da venda confirmado · revisão ${confirmed.revision}`,"ok");
   toast("Venda confirmada: Ranking, A Receber, A Pagar previsto, Controle Financeiro e Projeto foram gravados juntos no servidor.");
+  } catch (uiError) {
+   console.error("Venda confirmada; falha de interface",uiError);
+   setSyncStatus(`Venda gravada · revisão ${confirmed.revision}. Atualize a tela para visualizar.`,"ok");
+  }
  } catch (error) {
   console.error("Fluxo completo da venda não confirmado no servidor",error);
   setSyncStatus("Fluxo da venda não confirmado no servidor","error");
@@ -17303,6 +17344,7 @@ async function changeOpportunityStage(opportunity, newStage) {
   }
  }
  const mutationId=`crm-stage-${crypto.randomUUID()}`;
+ let committedOpportunity = null;
  const now=new Date().toISOString();
  opportunity.stage=newStage; opportunity.stageId=newStage; opportunity.readyForSale=newStage==="ganho";
  opportunity.updatedAt=now; opportunity.stageChangedAt=now; opportunity.lastMovedAt=now;
@@ -17318,38 +17360,36 @@ async function changeOpportunityStage(opportunity, newStage) {
   },20000);
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!result?.ok||!result?.opportunity) throw new Error(result?.error||"crm_stage_not_committed");
+  LumerisSyncConfirmation.assertSyncAcknowledgement(result,{mutationId});
+  committedOpportunity = cloneStateValue(result.opportunity);
   const index=state.opportunities.findIndex((item)=>String(item.id)===String(opportunity.id));
   if(index>=0) state.opportunities[index]=cloneStateValue(result.opportunity);
-  localStateRevision=Number(result.revision||localStateRevision||0);
-  remoteRevision=Math.max(Number(remoteRevision||0),Number(result.revision||0));
-  // Recarregue a cópia autoritativa imediatamente. Isso confirma que o valor
-  // realmente ficou no PostgreSQL antes de informar sucesso ao usuário.
-  const verification=await fetchRemoteState(undefined,undefined);
-  if(verification?.data){
-   const verified=normalizeState(verification.data);
-   const verifiedOpportunity=(verified.opportunities||[]).find((item)=>String(item.id)===String(opportunity.id));
-   if(!verifiedOpportunity || String(verifiedOpportunity.stage||verifiedOpportunity.stageId||"")!==newStage) throw new Error("crm_stage_verification_failed");
-   applyRemoteSyncMetadata(verification);
-   remoteProtocolVersion=Number(verification.protocolVersion||remoteProtocolVersion||SYNC_PROTOCOL_VERSION);
-   remoteSyncBaseState=verified;
-   Object.assign(state,cloneStateValue(verified));
-   saveLocalState();
-   storeSyncBase(verified);
-   if(!buildSyncOperations(remoteSyncBaseState,normalizeState(cloneStateValue(state)),["crm"]).length){
-    pendingSyncScopes.delete("crm");
-    saveSyncOutbox();
-    if(!pendingSyncScopes.size){window.clearTimeout(syncTimer);syncTimer=null;}
-   }
+  localStateRevision += 1;
+  // Atualize apenas o registro confirmado; nunca substitua rascunhos de outros
+  // modulos por um GET completo. Nao avance o cursor global por um recibo parcial.
+  if (remoteSyncBaseState) {
+   const rows = remoteSyncBaseState.opportunities || (remoteSyncBaseState.opportunities = []);
+   const baseIndex = rows.findIndex(item => String(item.id) === String(opportunity.id));
+   if (baseIndex >= 0) rows[baseIndex] = cloneStateValue(result.opportunity);
+   else rows.push(cloneStateValue(result.opportunity));
   }
+  saveLocalState();
+  setSyncStatus(`Gravado na nuvem · revisão ${result.revision}`, "ok");
+  queueRealtimeRefresh({ revision: result.revision });
   if(newStage==="ganho") {
    const confirmed=state.opportunities.find((item)=>String(item.id)===String(opportunity.id))||result.opportunity;
    salesWonOpportunitiesCache=[confirmed,...(salesWonOpportunitiesCache||[]).filter((item)=>String(item.id)!==String(confirmed.id))];
    salesWonOpportunitiesFetchedAt=Date.now();
-   await refreshSalesWonOpportunities({force:true});
+   Promise.resolve().then(() => refreshSalesWonOpportunities({force:true}))
+    .catch(error => console.warn("Etapa gravada; atualizacao de vendas adiada", error));
   } else if(salesWonOpportunitiesCache) salesWonOpportunitiesCache=salesWonOpportunitiesCache.filter((item)=>String(item.id)!==String(opportunity.id));
   renderAll();
   return result.opportunity;
  } catch(error) {
+  if (committedOpportunity) {
+   console.error("Etapa gravada; falha posterior de interface", error);
+   return committedOpportunity;
+  }
   const index=state.opportunities.findIndex((item)=>String(item.id)===String(opportunity.id));
   if(index>=0) state.opportunities[index]=previous; else Object.assign(opportunity,previous);
   renderAll();
