@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "2.18.8",
+  "version": "3.1.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -10,6 +10,7 @@
     "build": "vite build",
     "start": "node server/index.js",
     "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check public/legacy/app.js && node --check vite.config.js",
+    "test:stability": "node --test server/tests-v3/*.test.js",
     "local": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0 --port 5173\" \"node server/index.js\"",
     "local:web": "vite --host 0.0.0.0 --port 5173",
     "local:api": "node server/index.js",
@@ -20,8 +21,7 @@
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.1",
-    "pg": "^8.13.1",
-    "socket.io": "^4.8.1"
+    "pg": "^8.13.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.2.0",
@@ -29,11 +29,10 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "read-excel-file": "^9.3.10",
-    "socket.io-client": "^4.8.1",
     "vite": "^7.3.6"
   },
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP - Vercel Serverless + PostgreSQL/Neon authoritative multi-user"
+  "description": "Lumeris ERP v3.1 - PostgreSQL/Neon autoritativo, commits idempotentes e sincronizacao multiusuario estabilizada"
 }

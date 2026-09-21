@@ -23,16 +23,16 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
  ? ""
  : LEGACY_APPS_SCRIPT_ENDPOINT;
-const SYNC_DEBOUNCE_MS = 20;
-const SYNC_TIMEOUT_MS = 90000;
+const SYNC_DEBOUNCE_MS = 450;
+const SYNC_TIMEOUT_MS = 25000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
-// Versao 16: estabilizacao empresarial, autenticacao em todo sync e reconciliacao de gaps de revisao.
+// Versao 3: fila duravel, polling compativel com serverless e retries limitados.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 21;
+const SYNC_PROTOCOL_VERSION = 22;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -1204,7 +1204,7 @@ function startRealtimeFallback() {
  realtimeFallbackTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
- }, 5000);
+ }, 20000);
 }
 
 function stopRealtimeFallback() {
@@ -1218,10 +1218,10 @@ function startRealtimeConsistencyHeartbeat() {
  if (realtimeConsistencyTimer) return;
  realtimeConsistencyTimer = window.setInterval(() => {
   if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
-  // Mesmo com Socket.IO conectado, valide a revisao periodicamente. Isso cobre
-  // proxy, suspensao de aba e perda isolada de evento sem depender de F5.
+  // A Vercel nao mantem Socket.IO no mesmo endpoint serverless. Uma consulta
+  // condicional leve e previsivel evita tempestade de conexoes e ainda converge.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 30000);
+ }, 20000);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -3846,14 +3846,19 @@ function localSyncPersistenceError() {
 }
 
 function restorePendingSyncScopes() {
- // v14: nunca restaure mutacoes antigas do navegador. Tambem nao apague uma
- // alteracao que tenha sido criada em memoria enquanto a leitura remota estava
- // em andamento. Apenas descarte marcadores persistidos de builds anteriores.
- activeSyncBatch = null;
+ // A fila contem o diff completo e o mutationId idempotente. Se a aba fechar
+ // durante um POST, o mesmo lote volta a ser enviado sem duplicar registros.
  try {
-  localStorage.removeItem(SYNC_OUTBOX_STORAGE_KEY);
-  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
- } catch (_) {}
+  const storedBatch = JSON.parse(localStorage.getItem(SYNC_BATCH_STORAGE_KEY) || "null");
+  if (storedBatch && Array.isArray(storedBatch.operations) && storedBatch.mutationId) {
+   activeSyncBatch = storedBatch;
+   normalizePersistScopes(storedBatch.scopes || []).forEach((scope) => pendingSyncScopes.add(scope));
+  }
+  const outbox = JSON.parse(localStorage.getItem(SYNC_OUTBOX_STORAGE_KEY) || "null");
+  (Array.isArray(outbox?.scopes) ? outbox.scopes : []).forEach((scope) => pendingSyncScopes.add(scope));
+ } catch (error) {
+  console.warn("Fila local invalida; preservando a sessao e reconstruindo no proximo salvamento", error);
+ }
 }
 
 function compactLocalBootstrapState(source) {
@@ -3906,10 +3911,13 @@ function saveLocalState() {
 }
 
 function loadSyncBatch() {
- // v13: a fila ativa vive somente em memoria. Nao restauramos mutacoes antigas
- // de localStorage porque elas podem pertencer a outra revisao/protocolo e
- // reintroduzir exclusoes/conflitos ja resolvidos.
- return activeSyncBatch;
+ if (activeSyncBatch) return activeSyncBatch;
+ try {
+  const stored = JSON.parse(localStorage.getItem(SYNC_BATCH_STORAGE_KEY) || "null");
+  if (!stored || !stored.mutationId || !Array.isArray(stored.operations)) return null;
+  activeSyncBatch = stored;
+  return activeSyncBatch;
+ } catch (_) { return null; }
 }
 
 function createSyncBatch(scopes, operations, options = {}) {
@@ -3921,14 +3929,12 @@ function createSyncBatch(scopes, operations, options = {}) {
   baseVersion: remoteVersion || existing?.baseVersion || "",
   createdAt: existing?.createdAt || new Date().toISOString(),
  };
- // v9: o lote em memoria e a fonte imediata para o POST. localStorage e apenas
- // recuperação opcional após fechar a aba; quota cheia nunca pode impedir COMMIT.
  activeSyncBatch = nextBatch;
- // Apenas um marcador pequeno pode ficar no navegador. O payload empresarial
- // completo nunca depende de localStorage.
  try {
-  localStorage.removeItem(SYNC_BATCH_STORAGE_KEY);
- } catch (_) {}
+  localStorage.setItem(SYNC_BATCH_STORAGE_KEY, JSON.stringify(nextBatch));
+ } catch (error) {
+  console.warn("Nao foi possivel persistir o lote de sincronizacao", error);
+ }
  return activeSyncBatch;
 }
 
@@ -3996,9 +4002,7 @@ function scheduleRemoteSync(scopes) {
  // Nao descarte a intencao de salvar antes de a API confirmar a requisicao.
  saveLocalState();
  saveSyncOutbox();
- // v14: sem activeSyncBatch. A proxima requisicao compara o snapshot local com a
- // ultima fotografia autoritativa e o servidor calcula/mescla as mudancas por registro.
- activeSyncBatch = null;
+ snapshotPendingOperations(Array.from(pendingSyncScopes));
  if (syncInFlight) {
   syncQueued = true;
   setSyncStatus("Alteração preparada. Aguardando servidor...", "syncing");
@@ -4017,6 +4021,7 @@ async function pushToSheets(options = {}) {
  syncQueued = false;
  syncTimer = null;
  let syncAttemptFailed = false;
+ let errorRetryWasBusy = false;
  const capturedRevision = localStateRevision;
  const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
@@ -4028,13 +4033,17 @@ async function pushToSheets(options = {}) {
   }
   const normalizedScopes = normalizePersistScopes(scopes);
   const localSnapshot = normalizeState(cloneStateValue(state));
-  const operations = buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
+  let batch = loadSyncBatch();
+  const operations = batch?.operations?.length
+   ? cloneStateValue(batch.operations)
+   : buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
   const actor = currentSessionUser();
   // Mesmo quando a comparacao local conclui que nao ha diff, confirme a intencao
   // de salvar no backend. O servidor aceita operations:[] como no-op idempotente
   // e devolve um recibo. Assim uma acao de Salvar nunca termina apenas em GET.
   const isNoopConfirmation = operations.length === 0;
-  const mutationId = `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
+  if (!batch) batch = createSyncBatch(normalizedScopes, operations);
+  const mutationId = batch.mutationId;
   setSyncStatus(`Gravando ${syncScopeLabel(normalizedScopes)} no servidor...`, "syncing");
   const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
    method:"POST", headers:{"Content-Type":"application/json"},
@@ -4053,16 +4062,21 @@ async function pushToSheets(options = {}) {
    if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{state[field]=cloneStateValue(value);});
    normalizedScopes.forEach((scope)=>pendingSyncScopes.delete(scope)); saveSyncOutbox(); saveLocalState(); renderAll(); renderUsers();
   } else { normalizedScopes.forEach((scope)=>pendingSyncScopes.add(scope)); syncQueued=true; }
-  activeSyncBatch=null;
+  clearSyncBatch();
+  automaticSyncFollowUpCount = 0;
   setSyncStatus(`Gravado no servidor · revisão ${result.revision}`,"ok");
   return result;
  } catch(error) {
-  syncAttemptFailed=true; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox(); activeSyncBatch=null;
+  syncAttemptFailed=true; errorRetryWasBusy=error.code==="sync_busy"; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox();
+  if (error.code === "record_conflict") {
+   syncConflictBlocked = true;
+   activeSyncConflict = { scopes: normalizePersistScopes(scopes), conflicts: error.conflicts || [], detail: "o mesmo registro foi alterado por outro usuario" };
+  }
   const message=error.code==="scope_forbidden"?"Seu usuário não possui permissão para salvar neste módulo.":error.code==="client_update_required"?"A aplicação foi atualizada. Recarregue a página com Ctrl+F5.":error.code==="sync_busy"?"O servidor está concluindo outra gravação. Tentando novamente...":`Falha ao salvar no servidor: ${error.message||"erro desconhecido"}`;
   setSyncStatus(message,"error"); if(error.code!=="sync_busy") toast(message); if(options.rethrow) throw error; return {ok:false,error:error.code||"sync_failed"};
  } finally {
-  syncInFlight=false; const shouldRunAgain=syncQueued||pendingSyncScopes.size>0; syncQueued=false;
-  if(shouldRunAgain){window.clearTimeout(syncTimer); syncTimer=window.setTimeout(pushToSheets,syncAttemptFailed?800:50);} else if(realtimeRefreshQueued){window.clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);}
+  syncInFlight=false; const shouldRunAgain=!syncConflictBlocked&&(syncQueued||pendingSyncScopes.size>0); syncQueued=false;
+  if(shouldRunAgain){automaticSyncFollowUpCount+=1; const retryDelay=syncAttemptFailed?(errorRetryWasBusy?250:Math.min(30000,1000*(2**Math.min(automaticSyncFollowUpCount,5)))):100; window.clearTimeout(syncTimer); syncTimer=window.setTimeout(pushToSheets,retryDelay);} else if(realtimeRefreshQueued&&!syncConflictBlocked){window.clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);}
  }
 }
 async function pushAtomicPatch(scopes, localState) {
