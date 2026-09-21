@@ -674,6 +674,21 @@ export default function LegacyOverlays() {
                 {"Quantidade do material (MN) "}
                 <input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} />
               </label>
+              <section className={"full panel embedded-panel"} data-proposal-model={"LE"}>
+                <div className={"panel-head tight"}><div><h3>{"Campos específicos LE"}</h3><small>{"Valores gravados diretamente nas células do novo template LE."}</small></div></div>
+                <div className={"form-grid"}>
+                  <label>{"Autotransformador "}<input id={"proposalLeAutotransformer"} maxLength={"120"} /></label>
+                  {[1,2,3,4,5,6].map((n)=><React.Fragment key={`supplier-${n}`}><label>{`Fornecedor ${n} `}<input id={`proposalLeSupplier${n}Name`} maxLength={"100"} /></label><label>{"Valor (R$) "}<input id={`proposalLeSupplier${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label><label className={"checkbox-line"}><input id={`proposalLeSupplier${n}Selected`} type={"checkbox"} />{"Selecionado"}</label></React.Fragment>)}
+                </div>
+              </section>
+              <section className={"full panel embedded-panel"} data-proposal-model={"LMN"}>
+                <div className={"panel-head tight"}><div><h3>{"Campos específicos LMN"}</h3><small>{"Serviços, materiais, deslocamento e pagamento do novo orçamento de manutenção."}</small></div></div>
+                <h4>{"Serviços"}</h4>
+                <div className={"form-grid"}>{[1,2,3,4,5,6].map((n)=><React.Fragment key={`service-${n}`}><label className={"full"}>{`Serviço ${n} `}<input id={`proposalLmnService${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnService${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor (R$) "}<input id={`proposalLmnService${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
+                <h4>{"Materiais"}</h4>
+                <div className={"form-grid"}>{[1,2,3,4,5,6,7].map((n)=><React.Fragment key={`material-${n}`}><label className={"full"}>{`Material ${n} `}<input id={`proposalLmnMaterial${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnMaterial${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor (R$) "}<input id={`proposalLmnMaterial${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
+                <div className={"form-grid"}><label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"Quantidade de pedágios "}<input id={"proposalLmnTollQuantity"} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor dos pedágios (R$) "}<input id={"proposalLmnTollValue"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"1º pagamento (R$) "}<input id={"proposalLmnPayment1"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"Descrição 1º pagamento "}<input id={"proposalLmnPayment1Label"} maxLength={"120"} defaultValue={"NO ACEITE DA PROPOSTA"} /></label><label>{"2º pagamento (R$) "}<input id={"proposalLmnPayment2"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"Descrição 2º pagamento "}<input id={"proposalLmnPayment2Label"} maxLength={"120"} defaultValue={"APÓS FINALIZAR"} /></label><label className={"full"}>{"Observações LMN "}<textarea id={"proposalLmnNotes"} rows={"3"}></textarea></label></div>
+              </section>
               <label>
                 {"Prazo de entrega "}
                 <input id={"proposalDeliveryDeadline"} maxLength={"160"} placeholder={"Ex.: até 20 dias úteis após chegada do kit"} />

@@ -6237,6 +6237,10 @@ function readOpportunityProposalFromForm() {
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
   notes: els.proposalNotes.value.trim() || "",
+  lss: { insurer: els.proposalLssInsurer?.value.trim() || "", plan: els.proposalLssPlan?.value.trim() || "", systemValue: Number(els.proposalLssSystemValue?.value || 0), insuredValue: Number(els.proposalLssInsuredValue?.value || 0), annualPremium: Number(els.proposalLssAnnualPremium?.value || 0), monthlyPremium: Number(els.proposalLssMonthlyPremium?.value || 0), deductible: els.proposalLssDeductible?.value.trim() || "", validity: els.proposalLssValidity?.value.trim() || "", coverage: els.proposalLssCoverage?.value.trim() || "", notes: els.proposalLssNotes?.value.trim() || "" },
+  autotransformer: document.querySelector("#proposalLeAutotransformer")?.value.trim() || "",
+  suppliers: [1,2,3,4,5,6].map((n)=>({name:document.querySelector(`#proposalLeSupplier${n}Name`)?.value.trim()||"",value:Number(document.querySelector(`#proposalLeSupplier${n}Value`)?.value||0),selected:Boolean(document.querySelector(`#proposalLeSupplier${n}Selected`)?.checked)})).filter((x)=>x.name||x.value||x.selected),
+  lmn: { services:[1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), materials:[1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0), tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0), tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0), payment1:Number(document.querySelector("#proposalLmnPayment1")?.value||0), payment1Label:document.querySelector("#proposalLmnPayment1Label")?.value.trim()||"", payment2:Number(document.querySelector("#proposalLmnPayment2")?.value||0), payment2Label:document.querySelector("#proposalLmnPayment2Label")?.value.trim()||"", notes:document.querySelector("#proposalLmnNotes")?.value.trim()||"" },
  };
 }
 
@@ -6599,7 +6603,9 @@ function selectProposalTemplate(type, button) {
  document.querySelectorAll("[data-proposal-template]").forEach((item) => {
   item.setAttribute("aria-pressed", item === button ? "true" : "false");
  });
- toast(`Template ${selectedProposalTemplate} selecionado. Clique em Imprimir / PDF para gerar o arquivo.`);
+ document.querySelectorAll("[data-proposal-model]").forEach((panel)=>{ panel.style.display = panel.dataset.proposalModel === selectedProposalTemplate ? "block" : "none"; });
+ if (els.proposalLssFields) els.proposalLssFields.style.display = selectedProposalTemplate === "LSS" ? "block" : "none";
+ toast(`Template ${selectedProposalTemplate} selecionado. Preencha os campos e clique em Imprimir / PDF.`);
 }
 
 
