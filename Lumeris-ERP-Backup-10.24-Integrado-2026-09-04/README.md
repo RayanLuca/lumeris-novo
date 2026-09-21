@@ -27,6 +27,18 @@ API local: `http://localhost:8787`
 
 Se `DATABASE_URL` apontar para o banco utilizado pela primeira aplicação, o estado atual da tabela `sync_state` será reutilizado. Faça um backup antes de trocar uma implantação de produção.
 
+### Dados integrados em 21/09/2026
+
+O pacote contém `server/data/initial-state-2026-09-21.json`. Em um banco completamente vazio, esse estado é carregado automaticamente na primeira inicialização. O backup possui 1.027 pessoas, 59 oportunidades, 11 vendas, 199 projetos, 535 transações, 181 protocolos, 48 instalações, 613 itens de estoque e 10 usuários.
+
+Se o banco já possuir dados, a inicialização automática não o altera. Para restaurar deliberadamente o backup, execute:
+
+```bash
+npm run restore:backup -- --force
+```
+
+Antes da substituição, o comando grava o estado existente em `sync_state_backups`.
+
 ## Vercel
 
 - Framework preset: Vite.
@@ -45,6 +57,6 @@ npm run build
 
 ## Observações
 
-- Os ZIPs, exports e backups com dados empresariais das aplicações anteriores não foram incluídos.
+- Somente o backup solicitado de 21/09/2026 foi incluído como estado inicial; exports e backups antigos não fazem parte do pacote.
 - A integração Conta Azul permanece visível, mas exige uma implementação OAuth e credenciais próprias antes de ser ativada.
 - A geração de propostas mantém os templates LE, LMN e LSS e o mecanismo visual/PDF do frontend.

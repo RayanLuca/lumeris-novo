@@ -1,6 +1,8 @@
 "use strict";
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
+const fs = require("fs");
+const path = require("path");
 const { db, ensureSchema, transaction } = require("../api/_lib/db");
 
 const PROTOCOL_VERSION = 21;
@@ -46,6 +48,20 @@ async function initializeAdmin() {
     data.users.push({id:"master-adm",username,name:"Administrador",role:"administrador",sectors:["financeiro","comercial","vendas","projetos","instaladores","engenharia","diretoria"],active:true,passwordHash:await bcrypt.hash(password,12),createdAt:new Date().toISOString()});
     const revision = row.revision + 1, now = new Date().toISOString(), version = `${revision}:${now}`;
     await client.query("update sync_state set revision=$1,version=$2,updated_at=$3,data=$4::jsonb where id=1",[revision,version,now,JSON.stringify(data)]); return true;
+  });
+}
+async function initializeData() {
+  const seedPath=path.join(__dirname,"data","initial-state-2026-09-21.json");
+  if(!fs.existsSync(seedPath))return false;
+  return transaction(async client=>{
+    const row=await readRow(client,true);
+    const current=row.data&&typeof row.data==="object"?row.data:{};
+    if(row.revision>0||Object.keys(current).length>0)return false;
+    const seed=JSON.parse(fs.readFileSync(seedPath,"utf8"));
+    if(!seed||typeof seed!=="object"||!Array.isArray(seed.people)||!Array.isArray(seed.users))throw new Error("initial_state_invalid");
+    const now=new Date().toISOString(),revision=1,version=`${revision}:${now}`;
+    await client.query("update sync_state set revision=$1,version=$2,updated_at=$3,data=$4::jsonb where id=1",[revision,version,now,JSON.stringify(seed)]);
+    return true;
   });
 }
 function enforcePrivateOperation(operation, current, actor) {
@@ -110,4 +126,4 @@ async function atomicUpdate(actor, mutationId, mutator) {
     return {ok:true,committed:true,mutationId,changedFields,revision,version,updatedAt:now,data:selectFields(sanitizeForActor(next,actor),changedFields)};
   });
 }
-module.exports = { PROTOCOL_VERSION, SCOPES, readRow, readState, sanitizeForActor, initializeAdmin, syncPatch, fieldsForScopes, atomicUpdate };
+module.exports = { PROTOCOL_VERSION, SCOPES, readRow, readState, sanitizeForActor, initializeData, initializeAdmin, syncPatch, fieldsForScopes, atomicUpdate };

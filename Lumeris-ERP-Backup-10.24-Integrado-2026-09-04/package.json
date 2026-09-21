@@ -11,6 +11,7 @@
     "start": "node server/index.js",
     "check": "node --check server/index.js && node --check server/auth.js && node --check server/state-store.js && node --check api/_lib/db.js && node --check api/index.js && node --check public/legacy/app.js",
     "test": "node --test tests/*.test.js"
+    ,"restore:backup": "node scripts/restore-backup.cjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.2.0",

@@ -39,3 +39,23 @@ test("todo recibo de sincronização confirma a quantidade original de operaçõ
  assert.match(store,/mutationId,operationCount,revision/);
  assert.doesNotMatch(store,/operations\).*\.filter\(op => allowed/);
 });
+test("backup de 21/09/2026 está integrado e possui os totais esperados",()=>{
+ const seed=JSON.parse(read("server/data/initial-state-2026-09-21.json"));
+ assert.equal(seed.people.length,1027);
+ assert.equal(seed.users.length,10);
+ assert.equal(seed.opportunities.length,59);
+ assert.equal(seed.sales.length,11);
+ assert.equal(seed.projects.length,199);
+ assert.equal(seed.transactions.length,535);
+ assert.equal(seed.protocols.length,181);
+ assert.equal(seed.installations.length,48);
+ assert.equal(seed.stockItems.length,613);
+});
+test("estado inicial só é aplicado automaticamente em banco vazio",()=>{
+ const store=read("server/state-store.js");
+ assert.match(store,/if\(row\.revision>0\|\|Object\.keys\(current\)\.length>0\)return false/);
+ assert.match(store,/initial-state-2026-09-21\.json/);
+ const restore=read("scripts/restore-backup.cjs");
+ assert.match(restore,/hasData&&!force/);
+ assert.match(restore,/insert into sync_state_backups/);
+});
