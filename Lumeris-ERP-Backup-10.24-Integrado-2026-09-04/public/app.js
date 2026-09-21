@@ -3806,7 +3806,6 @@ async function pushToSheets(options = {}) {
  syncQueued = false;
  syncTimer = null;
  let syncAttemptFailed = false;
- let errorRetryWasBusy = false;
  const capturedRevision = localStateRevision;
  const scopes = pendingSyncScopes.size ? Array.from(pendingSyncScopes) : inferPersistScopes();
  try {
@@ -3847,7 +3846,7 @@ async function pushToSheets(options = {}) {
   setSyncStatus(`Gravado no servidor · revisão ${result.revision}`,"ok");
   return result;
  } catch(error) {
-  syncAttemptFailed=true; errorRetryWasBusy=error.code==="sync_busy"; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox(); activeSyncBatch=null;
+  syncAttemptFailed=true; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox(); activeSyncBatch=null;
   const message=error.code==="scope_forbidden"?"Seu usuário não possui permissão para salvar neste módulo.":error.code==="client_update_required"?"A aplicação foi atualizada. Recarregue a página com Ctrl+F5.":error.code==="sync_busy"?"O servidor está concluindo outra gravação. Tentando novamente...":`Falha ao salvar no servidor: ${error.message||"erro desconhecido"}`;
   setSyncStatus(message,"error"); if(error.code!=="sync_busy") toast(message); if(options.rethrow) throw error; return {ok:false,error:error.code||"sync_failed"};
  } finally {

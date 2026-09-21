@@ -1,8 +1,9 @@
 "use strict";
 const fs=require("fs"), path=require("path"), http=require("http"), express=require("express"), cors=require("cors");
+const {Server}=require("socket.io");
 function loadEnv(){const p=path.resolve(process.cwd(),".env"); if(!fs.existsSync(p))return; for(const line of fs.readFileSync(p,"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/); if(!m||process.env[m[1]]!==undefined)continue; let v=m[2]; if((v.startsWith('"')&&v.endsWith('"'))||(v.startsWith("'")&&v.endsWith("'")))v=v.slice(1,-1); process.env[m[1]]=v;}}
 loadEnv();
-const {db,migrate,DB_SCHEMA}=require("./core/database");
+const {db,migrate,createListener,DB_SCHEMA}=require("./core/database");
 const store=require("./core/state-store");
 const auth=require("./core/auth");
 const contaAzul=require("./integrations/conta-azul");
@@ -35,7 +36,12 @@ function loginRateLimit(req,res,next){
  next();
 }
 setInterval(()=>{const now=Date.now();for(const [k,v] of loginAttempts)if(now>=v.resetAt)loginAttempts.delete(k);},15*60*1000).unref();
-app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-stable-v3",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"adaptive-polling",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
+const io=new Server(server,{path:"/realtime",cors:{origin:allow,credentials:true},transports:["websocket","polling"]});
+io.use(async(socket,next)=>{try{const u=await auth.validate(socket.handshake.auth?.token||""); if(!u)return next(new Error("authentication_required")); socket.data.auth=u; next();}catch{next(new Error("authentication_required"));}});
+io.on("connection",async socket=>{const m=await store.meta().catch(()=>({revision:0,version:"0:",updatedAt:""})); const actorId=String(socket.data.auth?.sub||""); if(actorId) socket.join(`user:${actorId}`); if(socket.data.auth?.role === "administrador") socket.join("role:administrador"); socket.emit("realtime:ready",m); socket.emit("state:heartbeat",m);});
+setInterval(async()=>{try{io.emit("state:heartbeat",await store.meta());}catch{}},30000).unref();
+
+app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"postgres-listen-notify",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
 
@@ -140,7 +146,7 @@ async function initialize(){
  if (!initializePromise) initializePromise = (async()=>{ await migrate(); const seeded=await store.seedIfEmpty(); if(seeded)console.log("Banco inicializado com os dados preservados do backup atual."); const financeMigration=await store.migrateFinancePayablesV23(); if(financeMigration?.applied) console.log(`Migração financeira v2.3 aplicada: ${financeMigration.transactionsAdded} contas a pagar e ${financeMigration.peopleAdded} fornecedores adicionados.`); const backupMigration=await store.migrateBackupSnapshotV243(); if(backupMigration?.applied) console.log(`Backup 2026-09-08 aplicado: ${backupMigration.restoredFields} campos restaurados na revisão ${backupMigration.appliedRevision}.`); return true; })().catch(e=>{ initializePromise=null; throw e; });
  return initializePromise;
 }
-async function start(){ await initialize(); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + polling adaptativo.`));}
+async function start(){ await initialize(); await createListener("lumeris_state_changed",payload=>{ if(payload?.privateUserId){ let target=io.to(`user:${payload.privateUserId}`); if(payload.adminVisible) target=target.to("role:administrador"); target.emit("state:changed",payload); } else io.emit("state:changed",payload); }); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + realtime.`));}
 async function shutdown(signal){console.log(`${signal}: encerrando servidor com segurança...`);server.close(async()=>{try{await db().end();}catch{}process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();}
 process.on("SIGTERM",()=>shutdown("SIGTERM"));
 process.on("SIGINT",()=>shutdown("SIGINT"));

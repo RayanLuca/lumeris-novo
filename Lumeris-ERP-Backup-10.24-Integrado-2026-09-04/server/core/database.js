@@ -94,22 +94,7 @@ async function migrateLegacyStateIntoV2(client) {
   return true;
 }
 
-let schemaReady = false;
 async function migrate() {
-  if (schemaReady) return;
-  // Em producao serverless, uma instancia fria deve fazer apenas uma consulta
-  // barata. DDL completo fica restrito ao primeiro deploy de um banco novo.
-  const ready = await db().query(`
-    select
-      to_regclass($1) is not null as has_meta,
-      to_regclass($2) is not null as has_fields,
-      to_regclass($3) is not null as has_mutations,
-      to_regclass($4) is not null as has_changes
-  `, [T.meta, T.fields, T.mutations, T.changes]);
-  if (ready.rows[0]?.has_meta && ready.rows[0]?.has_fields && ready.rows[0]?.has_mutations && ready.rows[0]?.has_changes) {
-    schemaReady = true;
-    return;
-  }
   const client = await db().connect();
   try {
     await client.query("begin");
@@ -197,7 +182,6 @@ async function migrate() {
     `);
     await migrateLegacyStateIntoV2(client);
     await client.query("commit");
-    schemaReady = true;
   } catch (error) {
     try { await client.query("rollback"); } catch (_) {}
     throw error;

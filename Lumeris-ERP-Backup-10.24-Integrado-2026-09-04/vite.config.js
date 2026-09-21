@@ -54,7 +54,8 @@ module.exports = defineConfig({
     port: 5173,
     proxy: {
       '/api/': { target: 'http://localhost:8787', changeOrigin: true },
-      '/health': { target: 'http://localhost:8787', changeOrigin: true }
+      '/health': { target: 'http://localhost:8787', changeOrigin: true },
+      '/realtime': { target: 'http://localhost:8787', ws: true, changeOrigin: true }
     }
   },
   build: { outDir: 'dist' }

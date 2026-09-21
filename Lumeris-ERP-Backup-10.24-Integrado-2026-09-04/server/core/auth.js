@@ -8,15 +8,7 @@ function sign(v){return crypto.createHmac("sha256",secret()).update(v).digest("b
 function issue(user){const now=Math.floor(Date.now()/1000); const payload={sub:String(user.id||""),username:String(user.username||"").toLowerCase(),name:String(user.name||user.username||""),role:String(user.role||"usuario"),sectors:Array.isArray(user.sectors)?user.sectors:[],iat:now,exp:now+TTL}; const body=`${b64({alg:"HS256",typ:"JWT"})}.${b64(payload)}`; return `${body}.${sign(body)}`;}
 function verify(token){try{const p=String(token||"").split("."); if(p.length!==3)return null; const expected=sign(`${p[0]}.${p[1]}`); if(expected.length!==p[2].length||!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(p[2])))return null; const payload=JSON.parse(Buffer.from(p[1],"base64url").toString("utf8")); if(Number(payload.exp||0)<=Math.floor(Date.now()/1000))return null; return payload;}catch{return null;}}
 function hash(password,salt){return crypto.createHash("sha256").update(`${salt}:${password}`,"utf8").digest("hex");}
-let usersCache={expiresAt:0,value:[]};
-async function allUsers(){
- const now=Date.now();
- if(now<usersCache.expiresAt)return usersCache.value;
- const s=await store.getState(["users"],true);
- const value=Array.isArray(s.users)?s.users:[];
- usersCache={expiresAt:now+5000,value};
- return value;
-}
+async function allUsers(){const s=await store.getState(["users"],true); return Array.isArray(s.users)?s.users:[];}
 async function validate(token){const p=verify(token); if(!p)return null; const users=await allUsers(); if(!users.length)return p; const u=users.find(x=>String(x.id||"")===String(p.sub||"")); if(!u||!u.active)return null; return {...p,username:String(u.username||p.username||"").toLowerCase(),name:String(u.name||p.name||""),role:String(u.role||p.role||"usuario"),sectors:Array.isArray(u.sectors)?u.sectors:[]};}
 async function login(req,res){
  const username=String(req.body?.username||"").trim().toLowerCase(), password=String(req.body?.password||"");
