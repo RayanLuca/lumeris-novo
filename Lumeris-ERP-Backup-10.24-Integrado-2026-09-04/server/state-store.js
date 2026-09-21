@@ -76,22 +76,25 @@ function applyOperation(data, operation) {
 async function syncPatch(body, actor) {
   const mutationId = String(body.mutationId || "").trim(); if (!mutationId) return {ok:false,error:"missing_mutation_id"};
   const scopes = (Array.isArray(body.scopes) ? body.scopes : [body.scopes]).filter(Boolean); const allowed = new Set(fieldsForScopes(scopes));
-  const operations = (Array.isArray(body.operations) ? body.operations : []).filter(op => allowed.has(op?.field));
+  const operations = Array.isArray(body.operations) ? body.operations : [];
+  const forbidden = operations.filter(op => !allowed.has(op?.field));
+  if (forbidden.length) return {ok:false,error:"invalid_patch",invalid:forbidden.map(op=>({field:String(op?.field||""),reason:"field_not_allowed"}))};
+  const operationCount = operations.length;
   return transaction(async client => {
     await client.query("set local lock_timeout='5000ms'"); const row = await readRow(client,true);
     const duplicate = await client.query("select revision from sync_mutations_v3 where mutation_id=$1",[mutationId]);
-    if (duplicate.rowCount) return {ok:true,committed:true,duplicate:true,mutationId,...row,data:undefined};
+    if (duplicate.rowCount) return {ok:true,committed:true,duplicate:true,mutationId,operationCount,...row,data:undefined};
     const next = clone(row.data), conflicts=[], invalid=[]; let changed=false;
     for (const operation of operations) { enforcePrivateOperation(operation,next,actor); const result=applyOperation(next,operation); if(result.conflict) conflicts.push(result.conflict); if(result.invalid) invalid.push(result.invalid); changed ||= Boolean(result.changed); }
     if (invalid.length) return {ok:false,error:"invalid_patch",invalid,...row};
     if (conflicts.length) return {ok:false,error:"record_conflict",conflicts,...row};
-    if (!changed) return {ok:true,committed:true,noChanges:true,mutationId,...row,data:undefined};
+    if (!changed) return {ok:true,committed:true,noChanges:true,mutationId,operationCount,...row,data:undefined};
     const revision=row.revision+1, now=new Date().toISOString(), version=`${revision}:${now}`;
     if (revision % 25 === 0) await client.query("insert into sync_state_backups(revision,version,data) values($1,$2,$3::jsonb)",[row.revision,row.version,JSON.stringify(row.data)]);
     await client.query("update sync_state set revision=$1,version=$2,updated_at=$3,data=$4::jsonb where id=1",[revision,version,now,JSON.stringify(next)]);
-    await client.query("insert into sync_mutations_v3(mutation_id,revision,actor_id,scopes,operation_count) values($1,$2,$3,$4::jsonb,$5)",[mutationId,revision,actor.sub,JSON.stringify(scopes),operations.length]);
+    await client.query("insert into sync_mutations_v3(mutation_id,revision,actor_id,scopes,operation_count) values($1,$2,$3,$4::jsonb,$5)",[mutationId,revision,actor.sub,JSON.stringify(scopes),operationCount]);
     const changedFields=[...new Set(operations.map(item=>String(item.field||"")).filter(Boolean))];
-    return {ok:true,committed:true,mutationId,operationCount:operations.length,revision,version,updatedAt:now,data:selectFields(sanitizeForActor(next,actor),changedFields)};
+    return {ok:true,committed:true,mutationId,operationCount,revision,version,updatedAt:now,data:selectFields(sanitizeForActor(next,actor),changedFields)};
   });
 }
 async function atomicUpdate(actor, mutationId, mutator) {

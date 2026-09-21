@@ -31,3 +31,11 @@ test("nenhum segredo é embutido no frontend",()=>{
  assert.match(app,/MASTER_INITIAL_PASSWORD = ""/);
  assert.doesNotMatch(app,/DATABASE_URL\s*=/);
 });
+test("todo recibo de sincronização confirma a quantidade original de operações",()=>{
+ const store=read("server/state-store.js");
+ assert.match(store,/const operationCount = operations\.length/);
+ assert.match(store,/duplicate:true,mutationId,operationCount/);
+ assert.match(store,/noChanges:true,mutationId,operationCount/);
+ assert.match(store,/mutationId,operationCount,revision/);
+ assert.doesNotMatch(store,/operations\).*\.filter\(op => allowed/);
+});
