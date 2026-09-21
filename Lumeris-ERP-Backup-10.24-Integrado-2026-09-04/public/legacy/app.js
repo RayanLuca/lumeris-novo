@@ -1138,7 +1138,18 @@ boot().catch((error) => {
  // O login consulta diretamente /api/auth/login e o estado autoritativo é recarregado após autenticar.
  if (els?.loginError) els.loginError.textContent = "Alguns dados locais não puderam ser preparados. Você ainda pode entrar; os dados serão carregados do servidor.";
  if (els?.loginSubmit) { els.loginSubmit.disabled = false; els.loginSubmit.textContent = "Entrar"; }
- try { showLogin(); } catch (_) {}
+ try {
+  // Uma falha secundária durante o boot não deve destruir uma sessão válida.
+  // Em F5, preserve o usuário autenticado e deixe o sync se recuperar em background.
+  const tokenUser = accessTokenUser();
+  if (getAccessToken() && tokenUser) {
+   if (!getSession()) setSession(tokenUser);
+   showApp();
+   window.setTimeout(() => initRemoteSync({ background: true }).catch(() => {}), 500);
+  } else {
+   showLogin();
+  }
+ } catch (_) {}
 });
 
 // React/Node realtime bridge: o backend emite a revisao confirmada no Postgres

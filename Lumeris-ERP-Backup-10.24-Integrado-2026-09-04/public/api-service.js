@@ -15,7 +15,8 @@ class LumerisAPIService {
    */
   setToken(token) {
     this.token = token;
-    sessionStorage.setItem('lumeris-access-token', token);
+    try { localStorage.setItem('lumeris-access-token', token); } catch (_) {}
+    try { sessionStorage.setItem('lumeris-access-token', token); } catch (_) {}
   }
 
   /**
@@ -30,7 +31,7 @@ class LumerisAPIService {
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
     } else {
-      const token = sessionStorage.getItem('lumeris-access-token');
+      const token = localStorage.getItem('lumeris-access-token') || sessionStorage.getItem('lumeris-access-token');
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
@@ -44,8 +45,9 @@ class LumerisAPIService {
     if (!response.ok) {
       if (response.status === 401) {
         // Token expirado, limpar e redirecionar para login
-        sessionStorage.removeItem('lumeris-access-token');
-        window.location.href = '/';
+        try { localStorage.removeItem('lumeris-access-token'); } catch (_) {}
+        try { sessionStorage.removeItem('lumeris-access-token'); } catch (_) {}
+        window.dispatchEvent(new Event('lumeris:auth-invalid'));
         throw new Error('Sessão expirada');
       }
       const error = await response.text();
