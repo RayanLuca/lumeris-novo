@@ -1,6 +1,6 @@
 "use strict";
 const repo = require("../repository");
-const SYNC_PROTOCOL_VERSION = 20;
+const SYNC_PROTOCOL_VERSION = 22;
 
 module.exports = async function syncHandler(req,res) {
   await repo.ensureRepositorySchema();

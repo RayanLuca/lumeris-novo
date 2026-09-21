@@ -3,7 +3,7 @@
 
 /*
   Restauração do backup:
-  "Backup completo ERP Lumeris 10.24 - 2026-09-10.zip"
+  "Backup completo ERP Lumeris 10.24 - 2026-09-21.zip"
   -> production-sync-full.json
   para o backend atual Lumeris ERP v2.x.
 
@@ -11,8 +11,8 @@
     export DATABASE_URL='postgresql://...'
     node scripts/restore-backup-10.24.cjs "/c/caminho/production-sync-full.json"
 
-  O banco de destino deve ser NOVO. O script se recusa a sobrescrever um banco
-  que já tenha dados, a menos que --force seja informado.
+  Use --force para substituir completamente os dados atuais do banco pelos dados deste backup.
+  Antes da exclusão, o script cria uma cópia de segurança do estado atual em sync_state_backups.
 */
 
 const fs = require("fs");
@@ -140,9 +140,20 @@ async function main() {
     await client.query("select pg_advisory_xact_lock($1)", [74291031]);
 
     if (force) {
+      // Guarda uma cópia do estado atual antes da substituição completa.
+      const previousRows = await client.query(`select field,data from ${T.fields} order by field`);
+      if (previousRows.rows.length) {
+        const previousData = Object.fromEntries(previousRows.rows.map((row) => [row.field, row.data]));
+        const previousRevisionRow = await client.query(`select revision from ${T.meta} where id=1`);
+        const previousRevision = Number(previousRevisionRow.rows[0]?.revision || 0);
+        await client.query(
+          `insert into ${T.backups}(revision,data) values($1,$2::jsonb)`,
+          [previousRevision, JSON.stringify(previousData)]
+        );
+      }
       await client.query(`delete from ${T.mutations}`);
       await client.query(`delete from ${T.changes}`);
-      await client.query(`delete from ${T.backups}`);
+      // Não apagamos sync_state_backups: ele contém a cópia de segurança anterior.
       await client.query(`delete from ${T.fields}`);
     }
 
@@ -250,7 +261,8 @@ async function main() {
   console.log("IMPORTANTE:");
   console.log("1) Não apague o ZIP original do backup.");
   console.log("2) Revise Configuração de propostas após o primeiro login.");
-  console.log("3) Só depois dos testes troque DATABASE_URL no Render.");
+  console.log("3) Em produção Vercel + Neon, execute este script uma única vez contra a DATABASE_URL correta do Neon.");
+  console.log("4) O --force APAGA o estado ativo antigo e grava somente os dados deste backup.");
 
   await db().end();
 }

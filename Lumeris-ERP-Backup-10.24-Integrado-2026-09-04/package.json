@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -34,5 +34,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP v3.1 - PostgreSQL/Neon autoritativo, commits idempotentes e sincronizacao multiusuario estabilizada"
+  "description": "Lumeris ERP v3.2 - merge atomico por registro/campo e sessao persistente apos F5"
 }

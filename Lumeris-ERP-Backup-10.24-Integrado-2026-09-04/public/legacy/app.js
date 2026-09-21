@@ -71,6 +71,30 @@ let realtimeFallbackTimer = null;
 
 const AUTH_STORAGE_KEY = "financeiro-lumeris-session";
 const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
+
+// v3.2: sessão persistente entre recargas. O backend continua validando
+// assinatura, expiração e usuário ativo em toda chamada protegida.
+function getAccessToken() {
+ try { return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || ""; } catch (_) { return ""; }
+}
+function storeAccessToken(token) {
+ try { localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, String(token || "")); } catch (_) {}
+ try { sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, String(token || "")); } catch (_) {}
+}
+function clearAccessToken() {
+ try { localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY); } catch (_) {}
+ try { sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY); } catch (_) {}
+}
+function accessTokenUser() {
+ try {
+  const token = getAccessToken(); const part = token.split(".")[1]; if (!part) return null;
+  const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
+  const payload = JSON.parse(decodeURIComponent(escape(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")))));
+  if (!payload?.sub || Number(payload.exp || 0) * 1000 <= Date.now()) return null;
+  return { id:String(payload.sub), username:String(payload.username||""), name:String(payload.name||payload.username||""), role:String(payload.role||"usuario"), sectors:Array.isArray(payload.sectors)?payload.sectors:[], active:true };
+ } catch (_) { return null; }
+}
+
 const MASTER_USERNAME = "adm";
 const MASTER_USER_ID = "master-adm";
 const MASTER_INITIAL_PASSWORD = ""; // v9: nunca embutir senha administrativa no navegador
@@ -1189,7 +1213,7 @@ window.addEventListener("lumeris:realtime-ready", (event) => {
 // tela antiga sem perceber.
 let realtimeResumeTimer = null;
 function refreshRealtimeAfterResume() {
- if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+ if (!getAccessToken() || remoteInitInFlight || syncInFlight) return;
  window.clearTimeout(realtimeResumeTimer);
  realtimeResumeTimer = window.setTimeout(() => initRemoteSync({ background: true, realtimeResume: true }).catch(() => {}), 80);
 }
@@ -1202,7 +1226,7 @@ function startRealtimeFallback() {
  // Fallback somente quando o WebSocket cai. Evita que uma oscilacao de rede deixe
  // um usuario com dados antigos, sem transformar o sistema em polling continuo.
  realtimeFallbackTimer = window.setInterval(() => {
-  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+  if (!getAccessToken() || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
  }, 20000);
 }
@@ -1217,7 +1241,7 @@ let realtimeConsistencyTimer = null;
 function startRealtimeConsistencyHeartbeat() {
  if (realtimeConsistencyTimer) return;
  realtimeConsistencyTimer = window.setInterval(() => {
-  if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || remoteInitInFlight || syncInFlight) return;
+  if (!getAccessToken() || remoteInitInFlight || syncInFlight) return;
   // A Vercel nao mantem Socket.IO no mesmo endpoint serverless. Uma consulta
   // condicional leve e previsivel evita tempestade de conexoes e ainda converge.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
@@ -1258,8 +1282,11 @@ async function boot() {
   if (ensureSalesTargetCompatibilityEntries()) persist("vendas", { resolveConflict: false });
   renderAll();
   renderUsers();
-  const hasAuthenticatedSession = Boolean(sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) && getSession());
+  const tokenUser = accessTokenUser();
+  if (getAccessToken() && !getSession() && tokenUser) setSession(tokenUser);
+  const hasAuthenticatedSession = Boolean(getAccessToken() && getSession() && tokenUser);
   if (!hasAuthenticatedSession) {
+   clearAccessToken();
    clearSession();
    showLogin();
    return;
@@ -3345,13 +3372,13 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  // anteriores faziam o login corretamente, mas o motor legado de sync usava
  // fetch() sem Bearer token, o que podia transformar gravacoes em 401 silencioso.
  if (requestUrl.origin === window.location.origin && requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/api/auth/login") {
-  const token = sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
  }
  return fetch(requestUrl.toString(), { ...options, headers, signal: controller.signal })
   .then((response) => {
    if (response.status === 401 && requestUrl.pathname !== "/api/auth/login") {
-    sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    clearAccessToken();
     clearSession();
     setSyncStatus("Sessao expirada. Entre novamente para continuar.", "error");
     window.setTimeout(showLogin, 0);
@@ -4272,7 +4299,10 @@ function currentSessionUser() {
  const user =
   state.users.find((item) => item.id === session.userId && item.username === session.username) ||
   state.users.find((item) => item.username.toLowerCase() === sessionUsername);
- return user && user.active ? user : null;
+ if (user && user.active) return user;
+ const tokenUser = accessTokenUser();
+ if (tokenUser && (String(tokenUser.id) === String(session.userId) || String(tokenUser.username).toLowerCase() === sessionUsername)) return tokenUser;
+ return null;
 }
 
 function isAdmin() {
@@ -4598,7 +4628,7 @@ function readOpportunityOwnerFromForm() {
  return { owner: user ? (user.name || user.username) : "", ownerUserId: user ? user.id : "" };
 }
 function restoreSessionOrShowLogin() {
- if (sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) && currentSessionUser()) {
+ if (getAccessToken() && currentSessionUser()) {
   showApp();
  } else {
   clearSession();
@@ -4697,7 +4727,7 @@ async function handleLogin(event) {
    els.loginError.textContent = "Usuário ou senha inválidos. No localhost, confira também o modo de recuperação administrativa no arquivo .env.";
    return;
   }
-  sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, result.token);
+  storeAccessToken(result.token);
   const user = { ...result.user };
   if (result.bootstrap) {
    user.salt = randomSalt();
@@ -4727,7 +4757,7 @@ async function handleLogin(event) {
 }
 
 function handleLogout() {
- sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+ clearAccessToken();
  window.dispatchEvent(new Event("lumeris:logged-out"));
  clearSession();
  showLogin();
@@ -18451,14 +18481,14 @@ async function loadSalesRankingTvStateFromServer() {
  // Em alguns navegadores a nova aba não herda sessionStorage. Como a TV é aberta
  // pelo próprio ERP e permanece na mesma origem, recupere a sessão do opener sem
  // expor token na URL.
- if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)) {
+ if (!getAccessToken()) {
   try {
    const openerToken = window.opener?.sessionStorage?.getItem(ACCESS_TOKEN_STORAGE_KEY);
-   if (openerToken) sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, openerToken);
+   if (openerToken) storeAccessToken(openerToken);
   } catch (_) {}
  }
 
- if (!sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)) {
+ if (!getAccessToken()) {
   throw new Error("Sessão não disponível para consultar o ranking da TV.");
  }
 

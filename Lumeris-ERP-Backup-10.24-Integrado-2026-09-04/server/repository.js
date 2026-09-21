@@ -233,21 +233,72 @@ async function applyScopedMerge(payload) {
 }
 
 async function applyMutation(payload) {
-  // Compatibilidade: converte operações em uma fotografia escopada sobre a base atual.
-  const current = await getState();
-  const base = clone(current);
-  const local = clone(current);
-  for (const op of (Array.isArray(payload.operations)?payload.operations:[])) {
-    const field = String(op.field||"");
-    if (!field) continue;
-    if (op.type === "replace") { local[field] = clone(op.value); continue; }
-    if (!Array.isArray(local[field])) local[field] = [];
-    const id = String(op.id||"");
-    const idx = local[field].findIndex((x)=>String(x?.id||"")===id);
-    if (op.type === "delete") { if (idx>=0) local[field].splice(idx,1); }
-    else if (op.type === "upsert") { if (idx>=0) local[field][idx]=clone(op.value); else local[field].push(clone(op.value)); }
-  }
-  return applyScopedMerge({ ...payload, baseData:base, data:local });
+  // v3.2: aplica o patch dentro da MESMA transação que lê o estado atual.
+  // Isso elimina a janela getState -> outra gravação -> lock que transformava
+  // alterações independentes em conflito. Upserts fazem merge de campos usando
+  // baseValue; campos que só o outro usuário alterou são preservados.
+  await ensureRepositorySchema();
+  return withTransaction(async (client) => {
+    const mutationId = String(payload.mutationId || crypto.randomUUID());
+    const scopes = Array.isArray(payload.scopes) ? payload.scopes : [payload.scopes].filter(Boolean);
+    const allowed = new Set(fieldsForScopes(scopes));
+    const duplicate = await client.query(`select 1 from sync_mutations where mutation_id=$1`, [mutationId]);
+    const locked = await client.query(`select revision,version,updated_at,data from sync_state where id=1 for update`);
+    const row = locked.rows[0] || { revision:0, version:"0:", data:{} };
+    const currentData = clone(row.data || {});
+    if (duplicate.rowCount) {
+      return { ok:true, committed:true, duplicate:true, mutationId, revision:Number(row.revision||0), version:String(row.version||"0:"), updatedAt:row.updated_at?.toISOString?.() || row.updated_at || "", operationCount:0, syncedScopes:scopes };
+    }
+
+    const touched = [];
+    for (const op of (Array.isArray(payload.operations) ? payload.operations : [])) {
+      const field = String(op.field || "");
+      if (!field || !allowed.has(field)) continue;
+      if (op.type === "replace") {
+        if (canonical(currentData[field]) !== canonical(op.value)) {
+          currentData[field] = clone(op.value);
+          touched.push({ field, type:"replace" });
+        }
+        continue;
+      }
+      if (op.type !== "upsert" && op.type !== "delete") continue;
+      if (!Array.isArray(currentData[field])) currentData[field] = [];
+      const id = String(op.id || "");
+      if (!id) continue;
+      const idx = currentData[field].findIndex((x)=>String(x?.id || "") === id);
+      if (op.type === "delete") {
+        if (idx >= 0) { currentData[field].splice(idx,1); touched.push({field,id,type:"delete"}); }
+        continue;
+      }
+      let incoming = clone(op.value);
+      if (!incoming || String(incoming.id || "") !== id) continue;
+      const remote = idx >= 0 ? currentData[field][idx] : null;
+      if (remote && op.baseValue && typeof op.baseValue === "object") {
+        incoming = mergeRecordChanges(remote, op.baseValue, incoming);
+      }
+      if (field === "users") incoming = preserveUserSecrets(remote, incoming);
+      if (idx >= 0) {
+        if (canonical(remote) === canonical(incoming)) continue;
+        currentData[field][idx] = incoming;
+      } else currentData[field].push(incoming);
+      touched.push({field,id,type:"upsert"});
+    }
+
+    if (!touched.length) {
+      return { ok:true, committed:true, noChanges:true, mutationId, revision:Number(row.revision||0), version:String(row.version||"0:"), updatedAt:row.updated_at?.toISOString?.() || row.updated_at || "", operationCount:0, syncedScopes:scopes };
+    }
+    const revision = Number(row.revision||0) + 1;
+    const updatedAt = new Date().toISOString();
+    const version = `${revision}:${updatedAt}`;
+    const changedFields = [...new Set(touched.map((x)=>x.field))];
+    await client.query(`update sync_state set revision=$1,version=$2,updated_at=$3,data=$4 where id=1`, [revision,version,updatedAt,JSON.stringify(currentData)]);
+    await client.query(`insert into sync_mutations(mutation_id,client_id,actor_id,actor_name,actor_username,view,scopes,operation_count) values($1,$2,$3,$4,$5,$6,$7,$8)`, [mutationId,String(payload.clientId||""),String(payload.actorId||""),String(payload.actorName||""),String(payload.actorUsername||""),String(payload.view||""),JSON.stringify(scopes),touched.length]);
+    for (const field of changedFields) await client.query(`insert into sync_revision_fields(revision,field) values($1,$2) on conflict do nothing`, [revision,field]);
+    await client.query(`delete from sync_revision_fields where revision < $1`, [Math.max(0,revision-5000)]);
+    await audit.recordMutation({ mutationId, actorId:String(payload.actorId||""), actorName:String(payload.actorName||""), actorUsername:String(payload.actorUsername||""), clientId:String(payload.clientId||""), view:String(payload.view||""), scopes, baseRevision:Number(payload.baseRevision||row.revision||0), revision, operations:touched }, { client });
+    await publishRealtimeEvent(client,{ type:"state:changed",revision,version,updatedAt,mutationId,scopes,changedFields,actorId:String(payload.actorId||""),actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:touched.length });
+    return { ok:true, committed:true, revision,version,updatedAt,mutationId,operationCount:touched.length,syncedScopes:scopes,changedFields };
+  });
 }
 
 async function bootstrapState(data, actor={}) {
