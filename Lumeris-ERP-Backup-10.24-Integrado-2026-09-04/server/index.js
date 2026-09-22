@@ -65,9 +65,10 @@ app.post("/api/conta-azul/disconnect",async(req,res,next)=>{try{if(String(req.au
 app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await store.getStateForActor(null,String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")),...(await store.meta())});}catch(e){next(e);}});
 app.get("/api/crm/opportunities/:id",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
- const result=await store.getOpportunityByIdForActor(req.params.id,{actorId:String(req.auth?.sub||""),actorRole:String(req.auth?.role||"")});
- res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+ const opportunity=await store.getOpportunityByIdForActor(req.params.id,{actorId:String(req.auth?.sub||""),actorRole:String(req.auth?.role||"")});
+ res.json({ok:true,opportunity,...(await store.meta()),protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.message});next(e);}});
+
 app.post("/api/crm/opportunities/:id/stage",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};

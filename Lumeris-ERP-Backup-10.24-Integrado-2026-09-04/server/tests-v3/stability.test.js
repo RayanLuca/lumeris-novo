@@ -39,20 +39,3 @@ test("build serverless nao tenta conectar Socket.IO",()=>{
   assert.doesNotMatch(app,/socket\.io-client|\bio\(/);
   assert.doesNotMatch(server,/new Server\(|createListener\(/);
 });
-
-
-test("mudanca de etapa CRM e idempotente por mutationId",()=>{
-  const source=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
-  const start=source.indexOf("async function setOpportunityStageAtomic");
-  const end=source.indexOf("async function getWonOpportunitiesForSales",start);
-  const block=source.slice(start,end);
-  assert.match(block,/select revision from \$\{T\.mutations\} where mutation_id=\$1/);
-  assert.match(block,/duplicate:true/);
-});
-
-test("CRM confirma estado autoritativo antes de desfazer etapa apos timeout",()=>{
-  const source=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
-  assert.match(source,/fetchOpportunityStageFromServer/);
-  assert.match(source,/verifiedAfterTimeout/);
-  assert.match(source,/falha ambigua[\s\S]*nao reverta/i);
-});

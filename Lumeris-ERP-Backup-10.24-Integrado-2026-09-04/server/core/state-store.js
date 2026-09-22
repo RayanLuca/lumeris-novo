@@ -724,18 +724,6 @@ async function proposalGenerationStats(actor={}) {
 async function backup(){return transaction(async client=>{await acquireWriteLock(client);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
 
 
-async function getOpportunityByIdForActor(opportunityId,actor={},client=db()) {
-  const id=String(opportunityId||"").trim();
-  if(!id) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
-  const actorId=String(actor.actorId||"");
-  const actorRole=String(actor.actorRole||"");
-  const visible=await getStateForActor(["opportunities"],actorId,false,client,actorRole);
-  const opportunity=(Array.isArray(visible.opportunities)?visible.opportunities:[])
-    .find((item,index)=>stableId(item,index)===id || String(item?.id||"")===id);
-  if(!opportunity) throw Object.assign(new Error("opportunity_not_found"),{statusCode:404});
-  return {ok:true,opportunity:clone(opportunity),...(await meta(client))};
-}
-
 async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const id=String(opportunityId||"").trim();
   const stage=String(newStage||"").trim();
@@ -748,14 +736,6 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const mutationId=String(actor.mutationId||`crm-stage-${crypto.randomUUID()}`);
   return transaction(async(client)=>{
     await acquireWriteLock(client);
-    // Idempotencia real: se o navegador perdeu a resposta depois do COMMIT e
-    // repetir a mesma mutationId, devolva o estado ja gravado sem criar outra
-    // revisao nem duplicar historico. Isso elimina o falso rollback apos timeout.
-    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
-    if(duplicate.rowCount){
-      const confirmed=await getOpportunityByIdForActor(id,{actorId,actorRole},client);
-      return {ok:true,committed:true,duplicate:true,mutationId,opportunity:confirmed.opportunity,updatedCopies:0,...(await meta(client))};
-    }
     // A mesma oportunidade pode existir em buckets privados legados. Localize TODAS
     // as cópias e grave a etapa nova em todas elas na mesma transação. Assim nenhuma
     // cópia antiga pode reaparecer no próximo realtime e desfazer "Ganho".
@@ -773,6 +753,22 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
       const authorized=matches.some((match)=>match.field===own) || (!matches.some((match)=>isPrivatePhysical(match.field)) && matches.some((match)=>match.field==="opportunities"));
       if(!authorized) throw Object.assign(new Error("opportunity_forbidden"),{statusCode:403});
     }
+    let previousCanonical=null;
+    for(const match of matches) for(const index of match.indexes){
+      const candidate=match.data[index];
+      if(!previousCanonical || recordFreshness(candidate)>=recordFreshness(previousCanonical)) previousCanonical=clone(candidate);
+    }
+    // Retry seguro: se o navegador perdeu apenas a resposta do primeiro POST,
+    // devolva o COMMIT já existente sem criar nova revisão.
+    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
+    if(duplicate.rowCount){
+      let currentCanonical=null;
+      for(const match of matches) for(const index of match.indexes){
+        const candidate=match.data[index];
+        if(!currentCanonical || recordFreshness(candidate)>=recordFreshness(currentCanonical)) currentCanonical=clone(candidate);
+      }
+      return {ok:true,committed:true,duplicate:true,mutationId,opportunity:currentCanonical,updatedCopies:0,...(await meta(client))};
+    }
     const now=new Date().toISOString();
     let canonical=null;
     for(const match of matches){
@@ -788,20 +784,64 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
         if(!canonical || recordFreshness(next)>=recordFreshness(canonical)) canonical=clone(next);
       }
     }
+    const historyEntry={
+      id:`${mutationId}:history`, opportunityId:id, action:"mudança de etapa",
+      fromStageId:String(previousCanonical?.stageId||previousCanonical?.stage||""), toStageId:stage,
+      user:String(actor.actorName||actor.actorUsername||"Sistema"), createdAt:now,
+      notes:"Movimentação automática pelo backlog do CRM",
+    };
+    const historyFields=[...new Set(matches.map((match)=>match.field==="opportunities"?"opportunityHistory":String(match.field).replace(/:opportunities$/,":opportunityHistory")))];
+    const historyWrites=[];
+    for(const historyField of historyFields){
+      const loaded=await readPhysicalField(historyField,client);
+      const entries=Array.isArray(loaded.value)?clone(loaded.value):[];
+      if(!entries.some((entry)=>String(entry?.id||"")===historyEntry.id)) entries.push(clone(historyEntry));
+      historyWrites.push({field:historyField,data:entries});
+    }
     const currentMeta=await meta(client); const revision=currentMeta.revision+1;
     for(const match of matches){
       await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[match.field,JSON.stringify(match.data),revision]);
       await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,match.field]);
     }
+    for(const historyWrite of historyWrites){
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[historyWrite.field,JSON.stringify(historyWrite.data),revision]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,historyWrite.field]);
+    }
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
-      mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["crm"]),JSON.stringify(["opportunities"])
+      mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["crm"]),JSON.stringify(["opportunities","opportunityHistory"])
     ]);
     const finalMeta=await meta(client);
-    const event={type:"state:changed",mutationId,scopes:["crm"],changedFields:["opportunities"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"crm",operationCount:matches.reduce((n,m)=>n+m.indexes.length,0),adminVisible:true,...finalMeta};
+    const event={type:"state:changed",mutationId,scopes:["crm"],changedFields:["opportunities","opportunityHistory"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"crm",operationCount:matches.reduce((n,m)=>n+m.indexes.length,0)+historyWrites.length,adminVisible:true,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-    return {ok:true,committed:true,mutationId,opportunity:canonical,updatedCopies:matches.reduce((n,m)=>n+m.indexes.length,0),...finalMeta};
+    return {ok:true,committed:true,mutationId,opportunity:canonical,historyEntry,updatedCopies:matches.reduce((n,m)=>n+m.indexes.length,0),...finalMeta};
   });
+}
+
+
+async function getOpportunityByIdForActor(opportunityId,actor={},client=db()) {
+  const id=String(opportunityId||"").trim();
+  if(!id) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
+  const actorId=String(actor.actorId||"");
+  const actorRole=String(actor.actorRole||"");
+  const rows=await client.query(`select field,data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities' order by field`);
+  const matches=[];
+  for(const row of rows.rows){
+    if(!Array.isArray(row.data)) continue;
+    for(let index=0; index<row.data.length; index+=1){
+      const item=row.data[index];
+      if(stableId(item,index)===id || String(item?.id||"")===id) matches.push({field:row.field,item});
+    }
+  }
+  if(!matches.length) throw Object.assign(new Error("opportunity_not_found"),{statusCode:404});
+  if(!["administrador","gerente_comercial"].includes(actorRole)) {
+    const own=privateField("opportunities",actorId);
+    const authorized=matches.some((match)=>match.field===own) || (!matches.some((match)=>isPrivatePhysical(match.field)) && matches.some((match)=>match.field==="opportunities"));
+    if(!authorized) throw Object.assign(new Error("opportunity_forbidden"),{statusCode:403});
+  }
+  let canonical=null;
+  for(const match of matches) if(!canonical || recordFreshness(match.item)>=recordFreshness(canonical)) canonical=clone(match.item);
+  return canonical;
 }
 
 async function getWonOpportunitiesForSales(client=db()) {

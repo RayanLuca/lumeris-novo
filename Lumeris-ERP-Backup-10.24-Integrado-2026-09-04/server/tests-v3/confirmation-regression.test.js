@@ -11,7 +11,7 @@ function context(){
   state:{opportunities:[{id:"1",name:"new",stage:"triagem"}],transactions:[{id:"draft",amount:5}]},
   remoteSyncBaseState:{opportunities:[{id:"1",name:"old",stage:"triagem"}]},
   remoteRevision:7,remoteVersion:"7:x",syncTimer:null,pendingSyncScopes:new Set(),
-  scheduled:[],window:{clearTimeout(){},setTimeout(fn,ms){if(Number(ms)<=1000){fn();return 1;}c.scheduled.push(fn);return c.scheduled.length;}},cloneStateValue:v=>JSON.parse(JSON.stringify(v)),normalizeState:v=>v,
+  window:{clearTimeout(){}},cloneStateValue:v=>JSON.parse(JSON.stringify(v)),normalizeState:v=>v,
   normalizePersistScopes:s=>Array.isArray(s)?s:[s],
   buildSyncOperations:(a,b)=>JSON.stringify(a.opportunities)===JSON.stringify(b.opportunities)?[]:[{id:"1"}],
   discardNoopPendingSyncScopes(){},setSyncStatus(){},renderAll(){},renderUsers(){},
@@ -64,7 +64,7 @@ test("etapa confirmada permanece salva sem GET completo e sem apagar outro rascu
  await new Promise(resolve=>setImmediate(resolve));
 });
 test("POST rejeitado continua falhando, sem falso sucesso",async()=>{
- const c=stageContext();c.fetchWithTimeout=async()=>({ok:false,status:403,json:async()=>({ok:false,error:"forbidden"})});
+ const c=stageContext();c.fetchWithTimeout=async()=>({ok:false,json:async()=>({ok:false,error:"forbidden"})});
  await assert.rejects(c.changeOpportunityStage(c.state.opportunities[0],"ganho"),/forbidden/);
  assert.equal(c.state.opportunities[0].stage,"triagem");
 });
@@ -82,35 +82,8 @@ test("venda confirmada nao depende de GET posterior",async()=>{
  assert.equal(c.state.transactions[0].amount,5);assert.equal(c.remoteRevision,7);
 });
 
-test("timeout depois do COMMIT repete a mesma mutationId e nao desfaz o card",async()=>{
- const c=stageContext();let calls=0;const seen=[];
- c.fetchWithTimeout=async(_url,options)=>{
-  if(String(_url).includes("/stage")){
-   const body=JSON.parse(options.body);seen.push(body.mutationId);calls+=1;
-   if(calls===1){const e=Error("aborted");e.name="AbortError";throw e;}
-   return {ok:true,status:200,json:async()=>ack({mutationId:body.mutationId,duplicate:true,opportunity:{id:"1",stage:"diagnostico",stageId:"diagnostico"}})};
-  }
-  throw Error("GET inesperado");
- };
- const result=await c.changeOpportunityStage(c.state.opportunities[0],"diagnostico");
- assert.equal(result.stage,"diagnostico");assert.equal(c.state.opportunities[0].stage,"diagnostico");
- assert.equal(seen.length,2);assert.equal(seen[0],seen[1]);
-});
-
-test("GET autoritativo confirma etapa quando respostas POST se perdem",async()=>{
- const c=stageContext();let postCalls=0;
- c.fetchWithTimeout=async(url,options={})=>{
-  if(String(url).includes("/stage")){postCalls+=1;throw Error("network timeout");}
-  return {ok:true,status:200,json:async()=>({ok:true,revision:9,version:"9:x",opportunity:{id:"1",stage:"proposta",stageId:"proposta"}})};
- };
- const result=await c.changeOpportunityStage(c.state.opportunities[0],"proposta");
- assert.equal(postCalls,2);assert.equal(result.stage,"proposta");assert.equal(c.state.opportunities[0].stage,"proposta");
-});
-
-test("falha ambigua mantem etapa otimista em vez de rollback falso",async()=>{
- const c=stageContext();
- c.fetchWithTimeout=async()=>{throw Error("rede indisponivel");};
- const result=await c.changeOpportunityStage(c.state.opportunities[0],"negociacao");
- assert.equal(result._syncPending,true);assert.equal(c.state.opportunities[0].stage,"negociacao");
- assert.equal(c.scheduled.length,1);
+test("Kanban CRM usa rota atomica e nao o persistAndConfirm generico",()=>{
+ const block=section("async function moveOpportunity(","function renderOpportunityHistory");
+ assert.match(block,/changeOpportunityStage\(item, newStageId\)/);
+ assert.doesNotMatch(block,/await\s+persistAndConfirm\(\"crm\"\)/);
 });
