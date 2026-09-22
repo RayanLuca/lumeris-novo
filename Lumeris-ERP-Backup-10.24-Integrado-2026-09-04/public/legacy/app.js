@@ -17007,15 +17007,17 @@ async function saveOpportunity(submitButton = null) {
  try {
   await persistAndConfirm("crm");
   let confirmedOpportunity = state.opportunities.find((item) => item.id === id) || data;
+  let stageCommitResult = null;
   if(stageRequiresAtomicCommit){
-   await changeOpportunityStage(confirmedOpportunity,pipelineStage);
+   stageCommitResult = await changeOpportunityStage(confirmedOpportunity,pipelineStage);
    confirmedOpportunity = state.opportunities.find((item)=>String(item.id)===String(id)) || confirmedOpportunity;
   }
   renderAll();
   releaseOpportunityEnterpriseLock(id);
   els.opportunityDialog.close();
-  toast("Oportunidade gravada na nuvem.");
-  if (isOpportunityWon(confirmedOpportunity) && (!existing || !isOpportunityWon(existing))) {
+  if(stageCommitResult?._syncPending) toast("Oportunidade salva. A mudança de etapa está aguardando confirmação automática do servidor.");
+  else toast("Oportunidade gravada na nuvem.");
+  if (!stageCommitResult?._syncPending && isOpportunityWon(confirmedOpportunity) && (!existing || !isOpportunityWon(existing))) {
    if (salesWonOpportunitiesCache) {
     salesWonOpportunitiesCache = [confirmedOpportunity,...salesWonOpportunitiesCache.filter((item)=>item.id!==confirmedOpportunity.id)];
    }
@@ -17301,6 +17303,158 @@ function pipelineCard(opportunity) {
   </article>`;
 }
 
+const crmStageMutationByOpportunity = new Map();
+
+function isCurrentCrmStageMutation(opportunityId, mutationId) {
+ return crmStageMutationByOpportunity.get(String(opportunityId || "")) === String(mutationId || "");
+}
+
+function waitMs(ms) {
+ return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function crmStageHttpError(response, result = {}) {
+ const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);
+ error.code = result.error || `http_${response.status}`;
+ error.httpStatus = Number(response.status || 0);
+ error.definitive = [400, 401, 403, 404, 422].includes(error.httpStatus) && error.code !== "sync_busy";
+ return error;
+}
+
+async function postOpportunityStageMutation(opportunityId, newStage, mutationId, timeoutMs = 12000) {
+ const response = await fetchWithTimeout(`/api/crm/opportunities/${encodeURIComponent(opportunityId)}/stage`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ stage: newStage, mutationId, clientId: syncClientId() }),
+ }, timeoutMs);
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result?.ok || !result?.opportunity) throw crmStageHttpError(response, result);
+ LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId });
+ return result;
+}
+
+async function fetchOpportunityStageFromServer(opportunityId, timeoutMs = 7000) {
+ const response = await fetchWithTimeout(`/api/crm/opportunities/${encodeURIComponent(opportunityId)}?_=${Date.now()}`, {
+  cache: "no-store",
+ }, timeoutMs);
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result?.ok || !result?.opportunity) throw crmStageHttpError(response, result);
+ return result;
+}
+
+function applyConfirmedOpportunityStage(opportunityId, result, mutationId) {
+ if (!isCurrentCrmStageMutation(opportunityId, mutationId)) return null;
+ const confirmed = cloneStateValue(result.opportunity);
+ const index = state.opportunities.findIndex((item) => String(item.id) === String(opportunityId));
+ if (index >= 0) state.opportunities[index] = confirmed;
+ else state.opportunities.push(confirmed);
+
+ // Atualize somente o registro confirmado. Uma resposta parcial de CRM nao pode
+ // substituir rascunhos de outros modulos nem avancar o cursor global de leitura.
+ if (remoteSyncBaseState) {
+  const rows = remoteSyncBaseState.opportunities || (remoteSyncBaseState.opportunities = []);
+  const baseIndex = rows.findIndex((item) => String(item.id) === String(opportunityId));
+  if (baseIndex >= 0) rows[baseIndex] = cloneStateValue(confirmed);
+  else rows.push(cloneStateValue(confirmed));
+ }
+ localStateRevision += 1;
+ saveLocalState();
+ crmStageMutationByOpportunity.delete(String(opportunityId));
+ setSyncStatus(`Gravado na nuvem · revisão ${result.revision}`, "ok");
+ queueRealtimeRefresh({ revision: result.revision });
+
+ if (confirmed.stage === "ganho") {
+  salesWonOpportunitiesCache = [confirmed, ...(salesWonOpportunitiesCache || []).filter((item) => String(item.id) !== String(confirmed.id))];
+  salesWonOpportunitiesFetchedAt = Date.now();
+  Promise.resolve().then(() => refreshSalesWonOpportunities({ force: true }))
+   .catch((error) => console.warn("Etapa gravada; atualizacao de vendas adiada", error));
+ } else if (salesWonOpportunitiesCache) {
+  salesWonOpportunitiesCache = salesWonOpportunitiesCache.filter((item) => String(item.id) !== String(opportunityId));
+ }
+ try { renderAll(); } catch (error) { console.error("Etapa gravada; falha ao atualizar a interface", error); }
+ return confirmed;
+}
+
+function rollbackOpportunityStage(opportunityId, previous, mutationId, message = "Mudança de etapa rejeitada pelo servidor") {
+ if (!isCurrentCrmStageMutation(opportunityId, mutationId)) return false;
+ const index = state.opportunities.findIndex((item) => String(item.id) === String(opportunityId));
+ if (index >= 0) state.opportunities[index] = cloneStateValue(previous);
+ crmStageMutationByOpportunity.delete(String(opportunityId));
+ localStateRevision += 1;
+ saveLocalState();
+ try { renderAll(); } catch (_) {}
+ setSyncStatus(message, "error");
+ return true;
+}
+
+async function recoverOpportunityStageCommit(opportunityId, newStage, mutationId) {
+ let lastError = null;
+ const attempts = [12000, 8000];
+ for (let attempt = 0; attempt < attempts.length; attempt += 1) {
+  try {
+   return await postOpportunityStageMutation(opportunityId, newStage, mutationId, attempts[attempt]);
+  } catch (error) {
+   lastError = error;
+   if (error?.definitive) throw error;
+   if (attempt < attempts.length - 1) await waitMs(attempt === 0 ? 300 : 700);
+  }
+ }
+
+ // Timeout/erro de transporte nao prova falha: o COMMIT pode ter ocorrido e a
+ // resposta ter sido perdida. Consulte o registro autoritativo antes de desfazer UI.
+ try {
+  const check = await fetchOpportunityStageFromServer(opportunityId, 7000);
+  const stage = String(check.opportunity?.stage || check.opportunity?.stageId || "");
+  if (stage === String(newStage)) {
+   return { ...check, ok: true, committed: true, mutationId, verifiedAfterTimeout: true };
+  }
+ } catch (error) {
+  if (error?.definitive) throw error;
+  lastError = lastError || error;
+ }
+ const pending = lastError || new Error("Servidor ainda não confirmou a mudança de etapa");
+ pending.code = pending.code || "crm_stage_confirmation_pending";
+ pending.definitive = false;
+ throw pending;
+}
+
+function scheduleOpportunityStageReconciliation(opportunityId, newStage, mutationId, previous, attempt = 0) {
+ const delays = [1500, 4000, 10000, 20000, 30000, 60000];
+ const delay = delays[Math.min(attempt, delays.length - 1)];
+ window.setTimeout(async () => {
+  if (!isCurrentCrmStageMutation(opportunityId, mutationId)) return;
+  try {
+   let result = null;
+   try {
+    result = await postOpportunityStageMutation(opportunityId, newStage, mutationId, 10000);
+   } catch (postError) {
+    if (postError?.definitive) throw postError;
+    const check = await fetchOpportunityStageFromServer(opportunityId, 7000);
+    const serverStage = String(check.opportunity?.stage || check.opportunity?.stageId || "");
+    if (serverStage !== String(newStage)) throw postError;
+    result = { ...check, ok: true, committed: true, mutationId, verifiedAfterTimeout: true };
+   }
+   applyConfirmedOpportunityStage(opportunityId, result, mutationId);
+  } catch (error) {
+   if (!isCurrentCrmStageMutation(opportunityId, mutationId)) return;
+   if (error?.definitive) {
+    if (rollbackOpportunityStage(opportunityId, previous, mutationId)) {
+     toast("O servidor rejeitou a mudança de etapa. A etapa anterior foi restaurada.");
+    }
+    return;
+   }
+   if (attempt + 1 < delays.length) {
+    setSyncStatus("Mudança de etapa enviada. Aguardando confirmação do servidor...", "syncing");
+    scheduleOpportunityStageReconciliation(opportunityId, newStage, mutationId, previous, attempt + 1);
+   } else {
+    // Em falha ambigua, nao minta dizendo que o servidor rejeitou e nao reverta
+    // um dado que pode ja estar COMMITado. O proximo realtime/F5 reconciliara.
+    setSyncStatus("Mudança de etapa ainda aguardando confirmação. Dados mantidos neste computador.", "syncing");
+   }
+  }
+ }, delay);
+}
+
 async function handleStageSelect(opportunityId, newStage) {
  const opportunity = state.opportunities.find((item) => item.id === opportunityId);
  if (!opportunity || newStage === opportunity.stage) return;
@@ -17311,16 +17465,24 @@ async function handleStageSelect(opportunityId, newStage) {
  }
 
  try {
-  await changeOpportunityStage(opportunity, newStage);
-  if (newStage === "ganho") { opportunity.readyForSale = true; toast("Oportunidade enviada para Vendas."); }
+  const result = await changeOpportunityStage(opportunity, newStage);
+  if (result?._syncPending) {
+   toast("Mudança de etapa enviada. A confirmação será feita automaticamente.");
+  } else if (newStage === "ganho") {
+   const confirmed = state.opportunities.find((item) => item.id === opportunityId);
+   if (confirmed) confirmed.readyForSale = true;
+   toast("Oportunidade enviada para Vendas.");
+  }
  } catch (error) {
   if (error?.code === "crm_won_ranking_validation") {
    renderAll();
    return;
   }
   console.error("Etapa da oportunidade não confirmada", error);
+  // Apenas erros definitivos chegam aqui. Timeouts e perda de resposta ficam em
+  // reconciliacao automatica sem fazer o card voltar para a coluna anterior.
   renderAll();
-  toast("A alteração NÃO foi salva no servidor. A etapa anterior foi restaurada.");
+  toast(error?.message || "O servidor rejeitou a mudança de etapa.");
  }
 }
 
@@ -17328,12 +17490,12 @@ async function changeOpportunityStage(opportunity, newStage) {
  // Primeiro conclua qualquer alteração CRM já pendente. Assim um envio antigo não
  // pode chegar depois e sobrescrever a etapa que acabou de ser alterada.
  await waitForSyncIdle();
- if(hasPendingSyncForScopes(["crm"])){
+ if (hasPendingSyncForScopes(["crm"])) {
   window.clearTimeout(syncTimer);
-  await pushToSheets({rethrow:true});
+  await pushToSheets({ rethrow: true });
   await waitForSyncIdle();
  }
- const previous=cloneStateValue(opportunity);
+ const previous = cloneStateValue(opportunity);
  if (newStage === "ganho") {
   const validationMessage = opportunityWonRankingValidationMessage(opportunity);
   if (validationMessage) {
@@ -17343,57 +17505,44 @@ async function changeOpportunityStage(opportunity, newStage) {
    throw validationError;
   }
  }
- const mutationId=`crm-stage-${crypto.randomUUID()}`;
- let committedOpportunity = null;
- const now=new Date().toISOString();
- opportunity.stage=newStage; opportunity.stageId=newStage; opportunity.readyForSale=newStage==="ganho";
- opportunity.updatedAt=now; opportunity.stageChangedAt=now; opportunity.lastMovedAt=now;
- opportunity.stageHistory=Array.isArray(opportunity.stageHistory)?opportunity.stageHistory:[];
- if(String(previous.stage||previous.stageId||"")!==newStage) opportunity.stageHistory.push({stage:newStage,at:now});
- if(newStage==="ganho") { opportunity.wonAt=opportunity.wonAt||now; opportunity.closedDate=opportunity.closedDate||todayIso; opportunity.lostAt=""; }
- else if(newStage==="perdido") { opportunity.lostAt=opportunity.lostAt||now; opportunity.readyForSale=false; opportunity.wonAt=""; opportunity.closedDate=""; }
- else { opportunity.wonAt=""; opportunity.closedDate=""; opportunity.lostAt=""; }
+
+ const mutationId = `crm-stage-${crypto.randomUUID()}`;
+ const opportunityId = String(opportunity.id || "");
+ crmStageMutationByOpportunity.set(opportunityId, mutationId);
+ const now = new Date().toISOString();
+ opportunity.stage = newStage;
+ opportunity.stageId = newStage;
+ opportunity.readyForSale = newStage === "ganho";
+ opportunity.updatedAt = now;
+ opportunity.stageChangedAt = now;
+ opportunity.lastMovedAt = now;
+ opportunity.stageHistory = Array.isArray(opportunity.stageHistory) ? opportunity.stageHistory : [];
+ if (String(previous.stage || previous.stageId || "") !== newStage) opportunity.stageHistory.push({ stage: newStage, at: now });
+ if (newStage === "ganho") { opportunity.wonAt = opportunity.wonAt || now; opportunity.closedDate = opportunity.closedDate || todayIso; opportunity.lostAt = ""; }
+ else if (newStage === "perdido") { opportunity.lostAt = opportunity.lostAt || now; opportunity.readyForSale = false; opportunity.wonAt = ""; opportunity.closedDate = ""; }
+ else { opportunity.wonAt = ""; opportunity.closedDate = ""; opportunity.lostAt = ""; }
+ localStateRevision += 1;
+ saveLocalState();
  renderAll();
+ setSyncStatus("Salvando mudança de etapa...", "syncing");
+
  try {
-  const response=await fetchWithTimeout(`/api/crm/opportunities/${encodeURIComponent(opportunity.id)}/stage`,{
-   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stage:newStage,mutationId,clientId:syncClientId()})
-  },20000);
-  const result=await response.json().catch(()=>({}));
-  if(!response.ok||!result?.ok||!result?.opportunity) throw new Error(result?.error||"crm_stage_not_committed");
-  LumerisSyncConfirmation.assertSyncAcknowledgement(result,{mutationId});
-  committedOpportunity = cloneStateValue(result.opportunity);
-  const index=state.opportunities.findIndex((item)=>String(item.id)===String(opportunity.id));
-  if(index>=0) state.opportunities[index]=cloneStateValue(result.opportunity);
-  localStateRevision += 1;
-  // Atualize apenas o registro confirmado; nunca substitua rascunhos de outros
-  // modulos por um GET completo. Nao avance o cursor global por um recibo parcial.
-  if (remoteSyncBaseState) {
-   const rows = remoteSyncBaseState.opportunities || (remoteSyncBaseState.opportunities = []);
-   const baseIndex = rows.findIndex(item => String(item.id) === String(opportunity.id));
-   if (baseIndex >= 0) rows[baseIndex] = cloneStateValue(result.opportunity);
-   else rows.push(cloneStateValue(result.opportunity));
+  const result = await recoverOpportunityStageCommit(opportunityId, newStage, mutationId);
+  const confirmed = applyConfirmedOpportunityStage(opportunityId, result, mutationId);
+  // Uma resposta antiga nunca deve sobrescrever uma mudança mais nova feita pelo usuario.
+  return confirmed || cloneStateValue(opportunity);
+ } catch (error) {
+  if (error?.definitive) {
+   rollbackOpportunityStage(opportunityId, previous, mutationId);
+   throw error;
   }
+
+  // Erro de rede/timeout e ambiguo: o banco pode ter COMMITado e apenas a resposta
+  // ter se perdido. Mantenha a etapa visual e reconcilie em segundo plano.
   saveLocalState();
-  setSyncStatus(`Gravado na nuvem · revisão ${result.revision}`, "ok");
-  queueRealtimeRefresh({ revision: result.revision });
-  if(newStage==="ganho") {
-   const confirmed=state.opportunities.find((item)=>String(item.id)===String(opportunity.id))||result.opportunity;
-   salesWonOpportunitiesCache=[confirmed,...(salesWonOpportunitiesCache||[]).filter((item)=>String(item.id)!==String(confirmed.id))];
-   salesWonOpportunitiesFetchedAt=Date.now();
-   Promise.resolve().then(() => refreshSalesWonOpportunities({force:true}))
-    .catch(error => console.warn("Etapa gravada; atualizacao de vendas adiada", error));
-  } else if(salesWonOpportunitiesCache) salesWonOpportunitiesCache=salesWonOpportunitiesCache.filter((item)=>String(item.id)!==String(opportunity.id));
-  renderAll();
-  return result.opportunity;
- } catch(error) {
-  if (committedOpportunity) {
-   console.error("Etapa gravada; falha posterior de interface", error);
-   return committedOpportunity;
-  }
-  const index=state.opportunities.findIndex((item)=>String(item.id)===String(opportunity.id));
-  if(index>=0) state.opportunities[index]=previous; else Object.assign(opportunity,previous);
-  renderAll();
-  throw error;
+  setSyncStatus("Mudança de etapa enviada. Aguardando confirmação do servidor...", "syncing");
+  scheduleOpportunityStageReconciliation(opportunityId, newStage, mutationId, previous, 0);
+  return { ...cloneStateValue(opportunity), _syncPending: true };
  }
 }
 
@@ -17413,9 +17562,10 @@ async function confirmOpportunityLost(submitButton = null) {
   submitButton.textContent = "Gravando na nuvem...";
  }
  try {
-  await changeOpportunityStage(opportunity, "perdido");
+  const result = await changeOpportunityStage(opportunity, "perdido");
   els.opportunityLostDialog.close();
-  toast("Oportunidade marcada como perdida e gravada na nuvem.");
+  if (result?._syncPending) toast("Oportunidade marcada como perdida. A confirmação do servidor está sendo refeita automaticamente.");
+  else toast("Oportunidade marcada como perdida e gravada na nuvem.");
  } catch (error) {
   console.error("Perda da oportunidade não confirmada", error);
   toast("Alteração preservada neste computador, mas ainda não confirmada na nuvem.");

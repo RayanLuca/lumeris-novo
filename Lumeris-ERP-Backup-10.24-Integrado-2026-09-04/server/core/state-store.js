@@ -724,6 +724,18 @@ async function proposalGenerationStats(actor={}) {
 async function backup(){return transaction(async client=>{await acquireWriteLock(client);const m=await meta(client),data=await getState(null,true,client);const r=await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb) returning id,revision,created_at`,[m.revision,JSON.stringify(data)]);return r.rows[0];});}
 
 
+async function getOpportunityByIdForActor(opportunityId,actor={},client=db()) {
+  const id=String(opportunityId||"").trim();
+  if(!id) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
+  const actorId=String(actor.actorId||"");
+  const actorRole=String(actor.actorRole||"");
+  const visible=await getStateForActor(["opportunities"],actorId,false,client,actorRole);
+  const opportunity=(Array.isArray(visible.opportunities)?visible.opportunities:[])
+    .find((item,index)=>stableId(item,index)===id || String(item?.id||"")===id);
+  if(!opportunity) throw Object.assign(new Error("opportunity_not_found"),{statusCode:404});
+  return {ok:true,opportunity:clone(opportunity),...(await meta(client))};
+}
+
 async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const id=String(opportunityId||"").trim();
   const stage=String(newStage||"").trim();
@@ -736,6 +748,14 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const mutationId=String(actor.mutationId||`crm-stage-${crypto.randomUUID()}`);
   return transaction(async(client)=>{
     await acquireWriteLock(client);
+    // Idempotencia real: se o navegador perdeu a resposta depois do COMMIT e
+    // repetir a mesma mutationId, devolva o estado ja gravado sem criar outra
+    // revisao nem duplicar historico. Isso elimina o falso rollback apos timeout.
+    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
+    if(duplicate.rowCount){
+      const confirmed=await getOpportunityByIdForActor(id,{actorId,actorRole},client);
+      return {ok:true,committed:true,duplicate:true,mutationId,opportunity:confirmed.opportunity,updatedCopies:0,...(await meta(client))};
+    }
     // A mesma oportunidade pode existir em buckets privados legados. Localize TODAS
     // as cópias e grave a etapa nova em todas elas na mesma transação. Assim nenhuma
     // cópia antiga pode reaparecer no próximo realtime e desfazer "Ganho".
@@ -791,4 +811,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};
