@@ -26,7 +26,7 @@ export default function Sidebar() {
             {"Gestão operacional"}
           </small>
           <small className={"brand-version"}>
-            {"v23.01"}
+            {"v23.02"}
           </small>
         </div>
       </div>
