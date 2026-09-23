@@ -86,19 +86,3 @@
 @media (max-width:560px){.financial-control-kpis{grid-template-columns:1fr}.financial-project-values{grid-template-columns:1fr}.financial-cash-summary{grid-template-columns:1fr}.financial-cash-summary article.balance{grid-column:auto}}
 
 .financial-conta-azul-strip{margin:14px 0 16px}.financial-conta-azul-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.financial-conta-azul-metric{padding:12px 14px;border-radius:12px;border:1px solid #e6e8ec;background:#fafafa;min-width:0}.financial-conta-azul-metric span,.financial-conta-azul-metric small{display:block;color:#667085}.financial-conta-azul-metric strong{display:block;margin:4px 0;overflow-wrap:anywhere}@media(max-width:850px){.financial-conta-azul-summary{grid-template-columns:1fr 1fr}}@media(max-width:520px){.financial-conta-azul-summary{grid-template-columns:1fr}}
-
-.financial-cost-divider{display:flex;justify-content:space-between;gap:22px;align-items:flex-end;margin:26px 0 14px;padding:22px;border:1px solid #dce6e0;border-radius:18px;background:linear-gradient(135deg,#fff 0%,#f7faf8 100%)}
-.financial-cost-divider h2{margin:2px 0 7px;color:#15231d}.financial-cost-divider p{margin:0;max-width:760px;color:#68756f}.financial-cost-divider .project-cost-filters{min-width:min(470px,100%)}
-@media(max-width:900px){.financial-cost-divider{flex-direction:column;align-items:stretch}.financial-cost-divider .project-cost-filters{min-width:0}}
-
-
-/* v3.4.2 - ações financeiras visíveis e cards de projeto abrindo em nova aba */
-.financial-control-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 18px}
-.financial-action-card{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;border:1px solid #dfe4ea;border-radius:16px;background:#fff;box-shadow:0 7px 20px rgba(15,23,42,.04)}
-.financial-action-card.primary-action{border-color:#cdd8c4;background:linear-gradient(135deg,#fbfff8,#f5faef)}
-.financial-action-card h2{margin:3px 0 6px;font-size:1.05rem}.financial-action-card p{margin:0;color:#667085;max-width:720px}
-.financial-action-eyebrow{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#61724f}
-.financial-project-card[data-financial-project]{cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
-.financial-project-card[data-financial-project]:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(15,23,42,.09);border-color:#9dad8f}
-.financial-project-card[data-financial-project]:focus-visible{outline:3px solid rgba(68,104,47,.25);outline-offset:2px}
-@media(max-width:800px){.financial-control-action-grid{grid-template-columns:1fr}.financial-action-card{align-items:flex-start;flex-direction:column}}

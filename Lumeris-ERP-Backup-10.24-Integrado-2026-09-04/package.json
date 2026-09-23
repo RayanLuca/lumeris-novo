@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.4.2",
+  "version": "3.3.5",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -35,5 +35,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP v3.4.2 - cards financeiros por projeto em nova aba, cadastro de gastos destacado e sincronizacao convergente multiusuario"
+  "description": "Lumeris ERP v3.3.5 - sincronizacao convergente multiusuario, rebase automatico e commits leves"
 }
