@@ -3,8 +3,8 @@ import './DetalheCustosProjeto.css';
 export default function DetalheCustosProjetoPage(){return(
 <section className="view" id="detalhecustoprojeto">
  <div className="project-cost-full-hero">
-  <div><span>Financeiro · Projeto</span><h1 id="projectCostFullTitle">Financeiro completo do projeto</h1><p id="projectCostFullSubtitle">Abra um projeto pelos cards do Controle Financeiro e Custos.</p></div>
-  <button className="secondary-btn" id="projectCostFullBack" type="button">← Voltar para projetos</button>
+  <div><span>Financeiro · Projeto</span><h1 id="projectCostFullTitle">Financeiro completo do projeto · nova aba</h1><p id="projectCostFullSubtitle">Todos os valores e vínculos financeiros deste projeto, atualizados pela sincronização com o servidor.</p></div>
+  <button className="secondary-btn" id="projectCostFullBack" type="button">← Voltar ao Controle e Custos</button>
  </div>
  <div className="project-cost-full-kpis" id="projectCostFullKpis"></div>
 

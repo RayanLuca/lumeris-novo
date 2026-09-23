@@ -41,6 +41,24 @@ export default function FinanceiroGeralPage() {
 
       <div className="financial-control-kpis" id="financeControlKpis"></div>
 
+      <div className="financial-control-action-grid">
+        <article className="financial-action-card primary-action">
+          <div>
+            <span className="financial-action-eyebrow">Lançamento rápido</span>
+            <h2>Cadastrar gasto</h2>
+            <p>Registre um gasto e vincule diretamente ao projeto. O lançamento entra em A Pagar e sincroniza com os demais usuários.</p>
+          </div>
+          <button type="button" className="primary-btn" id="financeControlNewExpenseBtn">Cadastrar gasto</button>
+        </article>
+        <article className="financial-action-card">
+          <div>
+            <span className="financial-action-eyebrow">Financeiro por projeto</span>
+            <h2>Abrir detalhamento</h2>
+            <p>Clique em qualquer card de projeto. O detalhamento completo será aberto em uma nova aba do navegador.</p>
+          </div>
+        </article>
+      </div>
+
       <div className="financial-control-main-grid">
         <section className="panel financial-control-projects">
           <div className="panel-head financial-control-section-head">
@@ -139,15 +157,15 @@ export default function FinanceiroGeralPage() {
         <section className="panel">
           <div className="panel-head">
             <div>
-              <h2>Custos dos projetos</h2>
-              <small className="muted">Clique em um projeto para abrir uma tela dedicada com A Receber, A Pagar, notas, banco, estoque e todo o histórico financeiro.</small>
+              <h2>Financeiro por projeto</h2>
+              <small className="muted">Clique no card inteiro para abrir, em uma nova aba, A Receber, A Pagar, gastos, notas fiscais, banco, estoque e todo o histórico financeiro.</small>
             </div>
             <span id="projectCostFinanceCount">0 projetos</span>
           </div>
           <div className="project-cost-card-grid" id="projectCostFinanceCards"></div>
         </section>
 
-        <aside className="panel project-cost-expense-panel">
+        <aside className="panel project-cost-expense-panel" id="projectCostExpenseCard">
           <div className="panel-head">
             <div>
               <h2>Cadastrar gasto</h2>

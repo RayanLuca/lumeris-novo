@@ -4691,7 +4691,15 @@ function showApp() {
   .forEach((filter) => {
    if ([...filter.options].some((option) => option.value === "todos")) filter.value = "todos";
   });
- setView(defaultViewForRole());
+ const routedProjectId=requestedProjectFinanceRoute();
+ if(routedProjectId && canAccessView("detalhecustoprojeto")){
+  selectedProjectCostFullDetailId=routedProjectId;
+  try { sessionStorage.setItem(PROJECT_COST_DETAIL_STORAGE_KEY,routedProjectId); } catch (_) {}
+  setView("detalhecustoprojeto");
+  requestAnimationFrame(()=>renderProjectCostFullDetail(routedProjectId));
+ } else {
+  setView(defaultViewForRole());
+ }
 }
 
 function showLogin() {
@@ -12731,9 +12739,25 @@ let selectedFinanceProjectCostId = "";
 let selectedProjectCostFullDetailId = "";
 let projectCostsUiBound = false;
 const PROJECT_COST_DETAIL_STORAGE_KEY = "lumeris-project-cost-detail-id";
+function requestedProjectFinanceRoute(){
+ try {
+  const params=new URLSearchParams(window.location.search);
+  if(params.get("view")!=="detalhecustoprojeto") return "";
+  return String(params.get("project")||"");
+ } catch (_) { return ""; }
+}
 function openProjectCostFullDetail(projectId){
  const id=String(projectId||"");
  if(!state.projects.some((project)=>String(project.id)===id)) return toast("Projeto não encontrado.");
+ const url=new URL(window.location.href);
+ url.searchParams.set("view","detalhecustoprojeto");
+ url.searchParams.set("project",id);
+ const opened=window.open(url.toString(),"_blank");
+ if(opened){
+  try { opened.opener=null; } catch (_) {}
+  return;
+ }
+ // Fallback para navegadores que bloquearem pop-up: abre na própria aplicação.
  selectedProjectCostFullDetailId=id;
  try { sessionStorage.setItem(PROJECT_COST_DETAIL_STORAGE_KEY,id); } catch (_) {}
  setView("detalhecustoprojeto");
@@ -12742,6 +12766,17 @@ function openProjectCostFullDetail(projectId){
 function closeProjectCostFullDetail(){
  selectedProjectCostFullDetailId="";
  try { sessionStorage.removeItem(PROJECT_COST_DETAIL_STORAGE_KEY); } catch (_) {}
+ try {
+  const params=new URLSearchParams(window.location.search);
+  if(params.get("view")==="detalhecustoprojeto"){
+   window.close();
+   if(window.closed) return;
+   const clean=new URL(window.location.href);
+   clean.searchParams.delete("view");
+   clean.searchParams.delete("project");
+   window.history.replaceState({},"",clean.toString());
+  }
+ } catch (_) {}
  setView("financeirogeral");
  requestAnimationFrame(()=>renderFinancialControl());
 }
@@ -12837,6 +12872,12 @@ function renderProjectCostFinanceDetail(projectId){
 }
 function bindProjectCostsUi(){
  if(projectCostsUiBound)return;projectCostsUiBound=true;
+ document.querySelector("#financeControlNewExpenseBtn")?.addEventListener("click",()=>{
+  const card=document.querySelector("#projectCostExpenseCard");
+  if(!card)return;
+  card.scrollIntoView({behavior:"smooth",block:"center"});
+  window.setTimeout(()=>document.querySelector("#projectCostExpenseProject")?.focus(),320);
+ });
  document.querySelector("#projectCostFinanceProject")?.addEventListener("change",renderProjectCostsFinance);
  document.querySelector("#projectCostFinanceStatus")?.addEventListener("change",renderProjectCostsFinance);
  document.querySelector("#projectCostViewerProject")?.addEventListener("change",renderProjectCostViewer);
@@ -13300,11 +13341,11 @@ function renderFinancialControl() {
  els.financeControlProjectCards.innerHTML = rows.length ? rows.map((row)=>{
   const tone = row.budgetStatus==="estourado"?"over":row.budgetStatus==="atencao"?"attention":row.budgetStatus==="sem_orcamento"?"no-budget":"";
   const width = Math.min(100, Math.max(0,row.budgetUse));
-  return `<article class="financial-project-card ${tone}">
+  return `<article class="financial-project-card ${tone}" data-financial-project="${row.project.id}" role="button" tabindex="0" aria-label="Abrir financeiro completo de ${escapeHtml(projectLabel(row.project))} em nova aba">
    <div class="financial-project-card-head"><div><h3>${escapeHtml(projectLabel(row.project))}</h3><small>${escapeHtml(personName(row.project.customerId))} · ${escapeHtml(projectStatusLabel(row.project.status))}</small></div><span class="financial-budget-badge">${financialControlStatusLabel(row.budgetStatus)}</span></div>
    <div class="financial-project-values"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.summary.costs)}</strong></div><div><span>Desvio</span><strong class="${row.deviation>0?'financial-value-negative':'financial-value-positive'}">${row.budget>0?(row.deviation>0?'+':'')+money(row.deviation):'-'}</strong></div></div>
    <div class="financial-budget-progress"><i style="width:${width}%"></i></div>
-   <div class="financial-project-footer"><small>${row.budget>0?`${formatNumber(row.budgetUse,1)}% do orçamento utilizado`:'Defina o orçamento inicial do projeto'}</small><button type="button" class="financial-project-open" data-financial-project="${row.project.id}">Ver financeiro completo</button></div>
+   <div class="financial-project-footer"><small>${row.budget>0?`${formatNumber(row.budgetUse,1)}% do orçamento utilizado`:'Defina o orçamento inicial do projeto'}</small><span class="financial-project-open">Abrir em nova aba ↗</span></div>
   </article>`;
  }).join("") : emptyMessage("Nenhum projeto em aberto corresponde aos filtros selecionados.");
 
@@ -13336,7 +13377,10 @@ function renderFinancialControl() {
  if(!alerts.length) alerts.push({tone:"ok",title:"Financeiro sem alertas críticos",text:"Nenhum estouro de orçamento ou desequilíbrio crítico identificado agora."});
  els.financeControlAlerts.innerHTML=alerts.map((alert)=>`<article class="financial-alert ${alert.tone}"><strong>${escapeHtml(alert.title)}</strong><span>${escapeHtml(alert.text)}</span></article>`).join("");
 
- document.querySelectorAll("[data-financial-project]").forEach((button)=>button.addEventListener("click",()=>openProjectCostFullDetail(button.dataset.financialProject)));
+ document.querySelectorAll("#financeControlProjectCards [data-financial-project]").forEach((card)=>{
+  card.addEventListener("click",()=>openProjectCostFullDetail(card.dataset.financialProject));
+  card.addEventListener("keydown",(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openProjectCostFullDetail(card.dataset.financialProject);}});
+ });
 
  // Controle financeiro e custos agora compartilham a mesma tela e o mesmo estado sincronizado.
  renderProjectCostsFinance();
