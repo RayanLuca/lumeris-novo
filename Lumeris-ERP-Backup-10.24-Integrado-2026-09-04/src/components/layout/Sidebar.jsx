@@ -21,7 +21,7 @@ export default function Sidebar() {
         <div>
           <strong>{"Lumeris Engenharia"}</strong>
           <small>{"Gestão operacional"}</small>
-          <small className={"brand-version"}>{"v3.4.0"}</small>
+          <small className={"brand-version"}>{"v3.4.1"}</small>
         </div>
       </div>
       <nav className={"nav-list"}>

@@ -46,7 +46,7 @@ export default function FinanceiroGeralPage() {
           <div className="panel-head financial-control-section-head">
             <div>
               <h2>Saúde financeira dos projetos em aberto</h2>
-              <small className="muted">Orçamento, custo realizado e desvio em uma leitura rápida.</small>
+              <small className="muted">Orçamento, custo realizado e desvio. Abra qualquer projeto para ver A Receber, A Pagar e todos os vínculos financeiros.</small>
             </div>
             <span className="financial-control-count" id="financeControlProjectCount">0 projetos</span>
           </div>
@@ -140,7 +140,7 @@ export default function FinanceiroGeralPage() {
           <div className="panel-head">
             <div>
               <h2>Custos dos projetos</h2>
-              <small className="muted">Clique em um projeto para abrir o histórico financeiro completo.</small>
+              <small className="muted">Clique em um projeto para abrir uma tela dedicada com A Receber, A Pagar, notas, banco, estoque e todo o histórico financeiro.</small>
             </div>
             <span id="projectCostFinanceCount">0 projetos</span>
           </div>

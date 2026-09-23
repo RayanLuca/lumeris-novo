@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -35,5 +35,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP v3.4.0 - visao geral compartilhada, financeiro e custos unificados, sincronizacao convergente multiusuario"
+  "description": "Lumeris ERP v3.4.1 - financeiro por projeto detalhado, cadastro de gastos preservado e sincronizacao convergente multiusuario"
 }
