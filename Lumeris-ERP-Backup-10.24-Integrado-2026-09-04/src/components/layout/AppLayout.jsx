@@ -18,8 +18,6 @@ import UsuariosPage from '../../pages/Usuarios';
 import ConfiguracaoPropostasPage from '../../pages/ConfiguracaoPropostas';
 import RelatoriosPage from '../../pages/Relatorios';
 import FinanceiroGeralPage from '../../pages/FinanceiroGeral';
-import ContaAzulPage from '../../pages/ContaAzul';
-import CustosProjetosPage from '../../pages/CustosProjetos';
 import VisualizarCustosProjetoPage from '../../pages/VisualizarCustosProjeto';
 import DetalheCustosProjetoPage from '../../pages/DetalheCustosProjeto';
 
@@ -32,9 +30,7 @@ export default function AppLayout() {
         <DashboardPage />
         <CrmPage />
         <FinanceiroGeralPage />
-        <CustosProjetosPage />
         <DetalheCustosProjetoPage />
-        <ContaAzulPage />
         <ContasFinanceirasPage />
         <VendasPage />
         <ProjetosPage />
