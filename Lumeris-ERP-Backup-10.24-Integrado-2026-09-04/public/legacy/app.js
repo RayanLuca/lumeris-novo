@@ -32,7 +32,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 3: fila duravel, polling compativel com serverless e retries limitados.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 22;
+const SYNC_PROTOCOL_VERSION = 23;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -1243,7 +1243,7 @@ function startRealtimeFallback() {
  realtimeFallbackTimer = window.setInterval(() => {
   if (!getAccessToken() || remoteInitInFlight || syncInFlight) return;
   initRemoteSync({ background: true, realtimeFallback: true }).catch(() => {});
- }, 20000);
+ }, 15000);
 }
 
 function stopRealtimeFallback() {
@@ -1256,11 +1256,12 @@ let realtimeConsistencyTimer = null;
 function startRealtimeConsistencyHeartbeat() {
  if (realtimeConsistencyTimer) return;
  realtimeConsistencyTimer = window.setInterval(() => {
-  if (!getAccessToken() || remoteInitInFlight || syncInFlight) return;
-  // A Vercel nao mantem Socket.IO no mesmo endpoint serverless. Uma consulta
-  // condicional leve e previsivel evita tempestade de conexoes e ainda converge.
+  if (document.hidden || !getAccessToken() || remoteInitInFlight || syncInFlight) return;
+  // Na Vercel o endpoint e serverless, portanto usamos uma consulta condicional
+  // curta. Quando a revisao nao mudou a resposta e minima; quando mudou, somente
+  // os campos alterados sao baixados. Isso aproxima os navegadores sem refresh.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 20000);
+ }, 5000);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -1294,7 +1295,9 @@ async function boot() {
    startSalesRankingTvClock();
    return;
   }
-  if (ensureSalesTargetCompatibilityEntries()) persist("vendas", { resolveConflict: false });
+  // Nao tente gravar migracoes de compatibilidade antes de validar a sessao e
+  // carregar a base do servidor. Fazer isso no boot anonimo criava POSTs 401 e
+  // podia montar um diff sobre um snapshot local incompleto.
   renderAll();
   renderUsers();
   const tokenUser = accessTokenUser();
@@ -1310,6 +1313,7 @@ async function boot() {
   startRealtimeConsistencyHeartbeat();
   initRemoteSync()
    .then(async () => {
+    if (ensureSalesTargetCompatibilityEntries()) persist("vendas", { resolveConflict: false });
     ensureIluminarStockLoaded();
     renderAll();
     renderUsers();
@@ -3529,6 +3533,15 @@ function syncCanonical(value) {
  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${syncCanonical(value[key])}`).join(",")}}`;
 }
 
+function syncStableId(item, index = 0) {
+ if (item && typeof item === "object") {
+  for (const key of ["id","uuid","code","key","username","name"]) {
+   if (item[key] !== undefined && item[key] !== null && item[key] !== "") return String(item[key]);
+  }
+ }
+ return `@${index}:${syncCanonical(item)}`;
+}
+
 function syncChecksum(value) {
  const text = syncCanonical(value);
  let hash = 2166136261;
@@ -3567,8 +3580,8 @@ function buildSyncOperations(baseState, localState, scopes) {
   if (Array.isArray(baseValue) || Array.isArray(localValue)) {
    const baseItems = Array.isArray(baseValue) ? baseValue : [];
    const localItems = Array.isArray(localValue) ? localValue : [];
-   const baseById = new Map(baseItems.filter((item) => item?.id).map((item) => [String(item.id), item]));
-   const localById = new Map(localItems.filter((item) => item?.id).map((item) => [String(item.id), item]));
+   const baseById = new Map(baseItems.map((item,index) => [syncStableId(item,index), item]));
+   const localById = new Map(localItems.map((item,index) => [syncStableId(item,index), item]));
 
    localById.forEach((item, id) => {
     const baseItem = baseById.get(id);
@@ -3604,6 +3617,7 @@ function buildSyncOperations(baseState, localState, scopes) {
     type: "replace",
     value: cloneStateValue(localValue),
     baseChecksum: syncChecksum(baseValue),
+    baseValue: cloneStateValue(baseValue),
    });
   }
  });
@@ -3618,7 +3632,7 @@ function applySyncOperationsLocally(baseState, operations) {
    return;
   }
   if (!Array.isArray(next[operation.field])) next[operation.field] = [];
-  const index = next[operation.field].findIndex((item) => String(item?.id || "") === String(operation.id));
+  const index = next[operation.field].findIndex((item,itemIndex) => syncStableId(item,itemIndex) === String(operation.id) || String(item?.id || "") === String(operation.id));
   if (operation.type === "delete") {
    if (index >= 0) next[operation.field].splice(index, 1);
    return;
@@ -3632,21 +3646,32 @@ function applySyncOperationsLocally(baseState, operations) {
 function mergeSyncRecordForLocalRebase(baseValue, localValue, remoteValue) {
  const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
  if (!isPlainObject(localValue)) return cloneStateValue(localValue);
-
  const baseRecord = isPlainObject(baseValue) ? baseValue : {};
  const remoteRecord = isPlainObject(remoteValue) ? remoteValue : {};
  const merged = cloneStateValue(remoteRecord);
  const keys = new Set([...Object.keys(baseRecord), ...Object.keys(localValue)]);
  keys.forEach((key) => {
+  if (key === "updatedAt") return;
   const baseHasKey = Object.prototype.hasOwnProperty.call(baseRecord, key);
   const localHasKey = Object.prototype.hasOwnProperty.call(localValue, key);
   const localChanged = baseHasKey !== localHasKey || (
    localHasKey && syncCanonical(baseRecord[key]) !== syncCanonical(localValue[key])
   );
   if (!localChanged) return;
-  if (localHasKey) merged[key] = cloneStateValue(localValue[key]);
-  else delete merged[key];
+  if (!localHasKey) { delete merged[key]; return; }
+  if (isPlainObject(baseRecord[key]) && isPlainObject(localValue[key]) && isPlainObject(remoteRecord[key])) {
+   merged[key] = mergeSyncRecordForLocalRebase(baseRecord[key], localValue[key], remoteRecord[key]);
+  } else {
+   merged[key] = cloneStateValue(localValue[key]);
+  }
  });
+ if (Object.prototype.hasOwnProperty.call(localValue, "updatedAt") || Object.prototype.hasOwnProperty.call(remoteRecord, "updatedAt")) {
+  const localStamp = Date.parse(String(localValue.updatedAt || ""));
+  const remoteStamp = Date.parse(String(remoteRecord.updatedAt || ""));
+  merged.updatedAt = Number.isFinite(localStamp) && Number.isFinite(remoteStamp)
+   ? (localStamp >= remoteStamp ? localValue.updatedAt : remoteRecord.updatedAt)
+   : (localValue.updatedAt || remoteRecord.updatedAt || new Date().toISOString());
+ }
  return merged;
 }
 
@@ -3658,7 +3683,7 @@ function rebaseSyncOperationsLocally(remoteState, operations) {
    return;
   }
   if (!Array.isArray(next[operation.field])) next[operation.field] = [];
-  const index = next[operation.field].findIndex((item) => String(item?.id || "") === String(operation.id));
+  const index = next[operation.field].findIndex((item,itemIndex) => syncStableId(item,itemIndex) === String(operation.id) || String(item?.id || "") === String(operation.id));
   if (operation.type === "delete") {
    if (index >= 0) next[operation.field].splice(index, 1);
    return;
@@ -3676,140 +3701,67 @@ function rebaseSyncOperationsLocally(remoteState, operations) {
  return next;
 }
 
-async function resolveSemanticDuplicatePersonConflicts(conflicts) {
- const targets = (Array.isArray(conflicts) ? conflicts : []).filter((conflict) =>
-  conflict?.field === "people"
-  && conflict.reason === "semantic_duplicate"
-  && conflict.id
-  && conflict.canonicalId
+// Rotas diretas (usuarios, pessoas, manutencao, propostas e fluxo de venda)
+// tambem podem receber revisoes de outros usuarios entre a base local e o COMMIT.
+// Esta funcao adota a base confirmada pelo servidor e reaplica somente as edicoes
+// locais que NAO foram confirmadas pela propria rota. Assim uma resposta remota
+// nunca apaga silenciosamente uma edicao pendente em outra tela.
+function reconcileDirectSyncConfirmation({
+ baseBeforeRequest = null,
+ localBeforeRequest = null,
+ serverBase = null,
+ concurrentData = null,
+ authoritativeOperations = [],
+} = {}) {
+ const hadAuthoritativeBase = Boolean(baseBeforeRequest || remoteSyncBaseState || serverBase);
+ const baseBefore = normalizeState(cloneStateValue(baseBeforeRequest || remoteSyncBaseState || serverBase || state));
+ const localBefore = normalizeState(cloneStateValue(localBeforeRequest || state));
+ let confirmedBase = normalizeState(cloneStateValue(serverBase || baseBefore));
+ const concurrent = concurrentData && typeof concurrentData === "object" ? concurrentData : {};
+ Object.entries(concurrent).forEach(([field, value]) => { confirmedBase[field] = cloneStateValue(value); });
+ const authoritative = Array.isArray(authoritativeOperations) ? cloneStateValue(authoritativeOperations) : [];
+ confirmedBase = normalizeState(applySyncOperationsLocally(confirmedBase, authoritative));
+
+ const authoritativeReplaceFields = new Set(
+  authoritative.filter((op) => op?.type === "replace").map((op) => String(op.field || ""))
  );
- if (!targets.length || targets.length !== (conflicts || []).length) return false;
-
- const latest = await fetchRemoteState();
- const latestRemoteState = normalizeState(latest.data || {});
- const currentLocalState = normalizeState(cloneStateValue(state));
- const identity = window.LumerisPersonIdentity;
- const aliases = new Map();
-
- for (const conflict of targets) {
-  const duplicateId = String(conflict.id);
-  const canonicalId = String(conflict.canonicalId);
-  const duplicate = currentLocalState.people.find((person) => String(person.id) === duplicateId);
-  const remoteCanonical = latestRemoteState.people.find((person) => String(person.id) === canonicalId);
-  if (!duplicate || !remoteCanonical || duplicateId === canonicalId) return false;
-  const localCanonical = currentLocalState.people.find((person) => String(person.id) === canonicalId);
-  let merged = identity.mergePersonRecords(remoteCanonical, localCanonical || {});
-  merged = identity.mergePersonRecords(merged, duplicate);
-  merged.mergedFromIds = [...new Set([
-   ...(Array.isArray(merged.mergedFromIds) ? merged.mergedFromIds : []),
-   duplicateId,
-  ])];
-  merged.mergedRecords = [
-   ...(Array.isArray(merged.mergedRecords) ? merged.mergedRecords : []),
-   cloneStateValue(duplicate),
-  ];
-  currentLocalState.people = currentLocalState.people
-   .filter((person) => String(person.id) !== duplicateId && String(person.id) !== canonicalId);
-  currentLocalState.people.push(merged);
-  aliases.set(duplicateId, canonicalId);
- }
-
- identity.remapPersonReferences(currentLocalState, aliases);
- applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
- Object.assign(state, normalizeState(currentLocalState));
- if (!saveLocalState()) throw localSyncPersistenceError();
- renderAll();
- remoteSyncBaseState = latestRemoteState;
- if (!storeSyncBase(latestRemoteState)) throw localSyncPersistenceError();
- return true;
-}
-
-function isInactiveDuplicateStockConflict(remoteState, conflict) {
- if (conflict?.field !== "stockItems" || !conflict.id) return false;
- const items = Array.isArray(remoteState?.stockItems) ? remoteState.stockItems : [];
- const conflictedItem = items.find((item) => String(item?.id || "") === String(conflict.id));
- if (!conflictedItem || conflictedItem.active !== false) return false;
- const conflictedKey = stockCatalogKey(conflictedItem);
- if (!conflictedKey || conflictedKey === "::") return false;
- return items.some((item) =>
-  String(item?.id || "") !== String(conflict.id) &&
-  isStockItemActive(item) &&
-  stockCatalogKey(item) === conflictedKey
+ const authoritativeRecordKeys = new Set(
+  authoritative
+   .filter((op) => op?.type !== "replace" && op?.field && op?.id !== undefined)
+   .map((op) => `${String(op.field)}:${String(op.id)}`)
  );
-}
-
-async function resolveInactiveDuplicateStockConflicts(conflicts, scopes) {
- const conflictList = Array.isArray(conflicts) ? conflicts.filter(Boolean) : [];
- if (!conflictList.length) return false;
-
- const latest = await fetchRemoteState();
- const latestRemoteState = normalizeState(latest.data || {});
- if (!conflictList.every((conflict) => isInactiveDuplicateStockConflict(latestRemoteState, conflict))) {
-  return false;
- }
-
- // Reaplica sobre a versao remota somente as alteracoes locais que nao pertencem
- // as copias inativas em conflito. Assim os demais dados locais e remotos sao preservados.
- const currentLocalState = normalizeState(cloneStateValue(state));
- const rebaseScopes = normalizePersistScopes([...scopes, ...Array.from(pendingSyncScopes)]);
- const pendingOperations = buildSyncOperations(remoteSyncBaseState || {}, currentLocalState, rebaseScopes);
- const remoteStockItems = Array.isArray(latestRemoteState.stockItems) ? latestRemoteState.stockItems : [];
- const catalogKeysToUseRemote = new Set(conflictList.map((conflict) => {
-  const item = remoteStockItems.find((entry) => String(entry?.id || "") === String(conflict.id || ""));
-  return item ? stockCatalogKey(item) : "";
- }).filter(Boolean));
- const stockItemIdsToUseRemote = new Set(remoteStockItems
-  .filter((item) => catalogKeysToUseRemote.has(stockCatalogKey(item)))
-  .map((item) => String(item.id || "")));
- const conflictedIds = new Set(conflictList.map((conflict) => String(conflict.id || "")));
- const activeEquivalentWasEdited = pendingOperations.some((operation) =>
-  operation.field === "stockItems" &&
-  operation.type === "upsert" &&
-  stockItemIdsToUseRemote.has(String(operation.id || "")) &&
-  !conflictedIds.has(String(operation.id || ""))
- );
- if (activeEquivalentWasEdited) return false;
- const operationsToKeep = pendingOperations.filter((operation) => {
-  if (operation.field === "stockBaselineVersion") return false;
-  if (operation.field !== "stockItems") return true;
-  return !stockItemIdsToUseRemote.has(String(operation.id || ""));
+ const localIntent = hadAuthoritativeBase ? buildSyncOperations(baseBefore, localBefore, ["all"]) : [];
+ const unconfirmedLocalIntent = localIntent.filter((op) => {
+  const field = String(op?.field || "");
+  if (authoritativeReplaceFields.has(field)) return false;
+  if (op?.type !== "replace" && authoritativeRecordKeys.has(`${field}:${String(op?.id || "")}`)) return false;
+  return true;
  });
- const rebasedLocalState = normalizeState(rebaseSyncOperationsLocally(latestRemoteState, operationsToKeep));
-
- applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
- Object.assign(state, rebasedLocalState);
- if (!saveLocalState()) throw localSyncPersistenceError();
- renderAll();
- remoteSyncBaseState = latestRemoteState;
- if (!storeSyncBase(latestRemoteState)) throw localSyncPersistenceError();
- return true;
+ const rebasedLocal = unconfirmedLocalIntent.length
+  ? normalizeState(rebaseSyncOperationsLocally(confirmedBase, unconfirmedLocalIntent))
+  : normalizeState(cloneStateValue(confirmedBase));
+ remoteSyncBaseState = confirmedBase;
+ Object.assign(state, rebasedLocal);
+ return { confirmedBase, rebasedLocal, unconfirmedLocalIntent };
 }
 
 async function reconcileRecordConflictsAutomatically(conflicts, scopes) {
  const previousBase = remoteSyncBaseState || loadStoredSyncBase() || {};
- const latest = await fetchRemoteState();
- const latestRemoteState = normalizeState(latest.data || {});
  const currentLocalState = normalizeState(cloneStateValue(state));
  const rebaseScopes = normalizePersistScopes([...scopes, ...Array.from(pendingSyncScopes)]);
- const localOperations = buildSyncOperations(previousBase, currentLocalState, rebaseScopes);
- const conflictList = Array.isArray(conflicts) ? conflicts.filter(Boolean) : [];
- const conflictKeys = new Set(conflictList.map((conflict) => `${String(conflict.field || "")}:${String(conflict.id || "*")}`));
+ const storedBatch = loadSyncBatch();
+ const localOperations = storedBatch?.operations?.length
+  ? cloneStateValue(storedBatch.operations)
+  : buildSyncOperations(previousBase, currentLocalState, rebaseScopes);
+ const latest = await fetchRemoteState();
+ const latestRemoteState = normalizeState(latest.data || {});
 
- // Somente o registro efetivamente em conflito volta para a versao confirmada no
- // servidor. Alteracoes locais em qualquer outro registro continuam na fila e sao
- // reenviadas automaticamente. Um conflito de estoque jamais bloqueia CRM,
- // projetos, financeiro ou qualquer outra tela.
- const operationsToKeep = localOperations.filter((operation) => {
-  const exactKey = `${String(operation.field || "")}:${String(operation.id || "*")}`;
-  const scalarKey = `${String(operation.field || "")}:*`;
-  return !conflictKeys.has(exactKey) && !conflictKeys.has(scalarKey);
- });
- const rebasedLocalState = normalizeState(rebaseSyncOperationsLocally(latestRemoteState, operationsToKeep));
-
+ // Reaplica TODA a intencao local sobre a revisao mais nova. Campos que somente
+ // outro usuario alterou sao preservados; campos alterados pelos dois seguem a
+ // regra de ultima gravacao. Nenhum modulo fica bloqueado por record_conflict.
+ const rebasedLocalState = normalizeState(rebaseSyncOperationsLocally(latestRemoteState, localOperations));
  applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
+ remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || SYNC_PROTOCOL_VERSION);
  remoteSyncBaseState = latestRemoteState;
  Object.assign(state, rebasedLocalState);
  activeSyncConflict = null;
@@ -3820,14 +3772,16 @@ async function reconcileRecordConflictsAutomatically(conflicts, scopes) {
  renderAll();
  renderUsers();
 
- // Mantem somente escopos que ainda possuem diferencas reais depois da conciliacao.
- const remainingScopes = rebaseScopes.filter((scope) =>
+ const actualRemaining = rebaseScopes.filter((scope) =>
   buildSyncOperations(latestRemoteState, rebasedLocalState, [scope]).length > 0
  );
+ // Mesmo se a revisao remota ja contiver o mesmo valor, mantenha um escopo para
+ // o proximo POST no-op gerar um recibo real e liberar persistAndConfirm().
+ const remainingScopes = actualRemaining.length ? actualRemaining : normalizePersistScopes(scopes);
  pendingSyncScopes = new Set(remainingScopes);
  saveSyncOutbox();
  if (remainingScopes.length) scheduleRemoteSync(remainingScopes);
- return { resolved: true, dropped: conflictList, remainingScopes };
+ return { resolved: true, conflicts: Array.isArray(conflicts) ? conflicts : [], remainingScopes };
 }
 
 async function bootstrapRemoteState(localState) {
@@ -3985,14 +3939,32 @@ function loadSyncBatch() {
  } catch (_) { return null; }
 }
 
+function syncBatchSignature(scopes, operations) {
+ return syncChecksum({
+  scopes: normalizePersistScopes(scopes).slice().sort(),
+  operations: cloneStateValue(Array.isArray(operations) ? operations : []),
+ });
+}
+
 function createSyncBatch(scopes, operations, options = {}) {
  const existing = options.reuseMutationId ? loadSyncBatch() : null;
+ const normalizedScopes = normalizePersistScopes(scopes);
+ const nextOperations = cloneStateValue(Array.isArray(operations) ? operations : []);
+ const signature = syncBatchSignature(normalizedScopes, nextOperations);
+ const existingSignature = existing
+  ? (existing.signature || syncBatchSignature(existing.scopes || [], existing.operations || []))
+  : "";
+ // Idempotencia so e segura quando o payload e IDENTICO. Versoes anteriores
+ // reutilizavam o mesmo mutationId depois que o lote mudava, fazendo o backend
+ // devolver o recibo de uma gravacao antiga para dados novos.
+ const canReuseMutationId = Boolean(existing?.mutationId && existingSignature === signature);
  const nextBatch = {
-  mutationId: existing?.mutationId || `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
-  scopes: normalizePersistScopes(scopes),
-  operations: cloneStateValue(operations),
-  baseVersion: remoteVersion || existing?.baseVersion || "",
-  createdAt: existing?.createdAt || new Date().toISOString(),
+  mutationId: canReuseMutationId ? existing.mutationId : `${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`,
+  signature,
+  scopes: normalizedScopes,
+  operations: nextOperations,
+  baseVersion: canReuseMutationId ? (existing?.baseVersion || remoteVersion || "") : (remoteVersion || ""),
+  createdAt: canReuseMutationId ? (existing?.createdAt || new Date().toISOString()) : new Date().toISOString(),
  };
  activeSyncBatch = nextBatch;
  try {
@@ -4103,30 +4075,85 @@ async function pushToSheets(options = {}) {
    ? cloneStateValue(batch.operations)
    : buildSyncOperations(remoteSyncBaseState, localSnapshot, normalizedScopes);
   const actor = currentSessionUser();
-  // Mesmo quando a comparacao local conclui que nao ha diff, confirme a intencao
-  // de salvar no backend. O servidor aceita operations:[] como no-op idempotente
-  // e devolve um recibo. Assim uma acao de Salvar nunca termina apenas em GET.
-  const isNoopConfirmation = operations.length === 0;
+  // Mesmo quando nao ha diff, um POST no-op confirma a intencao pendente e gera
+  // recibo idempotente. A confirmacao operations-v1 evita devolver colecoes inteiras.
   if (!batch) batch = createSyncBatch(normalizedScopes, operations);
   const mutationId = batch.mutationId;
   setSyncStatus(`Gravando ${syncScopeLabel(normalizedScopes)} no servidor...`, "syncing");
   const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
    method:"POST", headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({action:"sync.patch",protocolVersion:SYNC_PROTOCOL_VERSION,mutationId,clientId:syncClientId(),actorId:String(actor?.id||actor?.username||""),actorName:String(actor?.name||actor?.username||""),actorUsername:String(actor?.username||""),view:String(document.body?.dataset?.view||""),scopes:normalizedScopes,operations,baseVersion:remoteVersion||""})
+   body:JSON.stringify({
+    action:"sync.patch",
+    protocolVersion:SYNC_PROTOCOL_VERSION,
+    mutationId,
+    clientId:syncClientId(),
+    actorId:String(actor?.id||actor?.username||""),
+    actorName:String(actor?.name||actor?.username||""),
+    actorUsername:String(actor?.username||""),
+    view:String(document.body?.dataset?.view||""),
+    scopes:normalizedScopes,
+    operations,
+    baseVersion:remoteVersion||"",
+    baseRevision:Number(remoteRevision||0),
+    confirmation:"operations-v1",
+   })
   }, Math.min(SYNC_TIMEOUT_MS, 20000));
   const result = await response.json().catch(()=>({}));
-  if (!response.ok || !result.ok) { const error=new Error(result.message||result.error||`Falha HTTP ${response.status}`); error.code=result.error||`http_${response.status}`; error.conflicts=result.conflicts||[]; throw error; }
+  if (!response.ok || !result.ok) {
+   const error=new Error(result.message||result.error||`Falha HTTP ${response.status}`);
+   error.code=result.error||`http_${response.status}`;
+   error.conflicts=result.conflicts||[];
+   throw error;
+  }
   LumerisSyncConfirmation.assertSyncAcknowledgement(result,{mutationId,operationCount:operations.length});
   applyRemoteSyncMetadata(result);
   remoteProtocolVersion=Number(result.protocolVersion||SYNC_PROTOCOL_VERSION);
-  // A confirmação é pequena: reconstrói localmente a nova base e usa qualquer campo
-  // autoritativo devolvido pelo servidor apenas para corrigir diferenças/conflitos.
-  remoteSyncBaseState = normalizeState(applySyncOperationsLocally(remoteSyncBaseState||{}, operations));
-  if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{remoteSyncBaseState[field]=cloneStateValue(value);});
+
+  // concurrentData fecha qualquer intervalo de revisoes entre a base usada pelo
+  // navegador e o instante real do COMMIT. Sem isso, um POST podia saltar de r10
+  // para r12 e nunca baixar a alteracao de outro usuario feita em r11.
+  const concurrentData = result.concurrentData && typeof result.concurrentData === "object"
+   ? cloneStateValue(result.concurrentData)
+   : {};
+  const authoritativeOperations = Array.isArray(result.authoritativeOperations)
+   ? cloneStateValue(result.authoritativeOperations)
+   : cloneStateValue(operations);
+  let confirmedBase = normalizeState(cloneStateValue(remoteSyncBaseState||{}));
+  Object.entries(concurrentData).forEach(([field,value])=>{confirmedBase[field]=cloneStateValue(value);});
+  if (result.data && typeof result.data === "object") {
+   Object.entries(result.data).forEach(([field,value])=>{confirmedBase[field]=cloneStateValue(value);});
+  }
+  confirmedBase = normalizeState(applySyncOperationsLocally(confirmedBase, authoritativeOperations));
+  remoteSyncBaseState = confirmedBase;
+
   if (capturedRevision === localStateRevision) {
-   if (result.data && typeof result.data === "object") Object.entries(result.data).forEach(([field,value])=>{state[field]=cloneStateValue(value);});
-   normalizedScopes.forEach((scope)=>pendingSyncScopes.delete(scope)); saveSyncOutbox(); saveLocalState();
-  } else { normalizedScopes.forEach((scope)=>pendingSyncScopes.add(scope)); syncQueued=true; }
+   let confirmedLocal = normalizeState(cloneStateValue(state));
+   Object.entries(concurrentData).forEach(([field,value])=>{confirmedLocal[field]=cloneStateValue(value);});
+   if (result.data && typeof result.data === "object") {
+    Object.entries(result.data).forEach(([field,value])=>{confirmedLocal[field]=cloneStateValue(value);});
+   }
+   confirmedLocal = normalizeState(applySyncOperationsLocally(confirmedLocal, authoritativeOperations));
+   Object.assign(state, confirmedLocal);
+   normalizedScopes.forEach((scope)=>pendingSyncScopes.delete(scope));
+   saveSyncOutbox();
+   saveLocalState();
+  } else {
+   // O usuario continuou editando enquanto o POST estava no ar. Compare o estado
+   // atual contra o snapshot efetivamente enviado e reaplique SOMENTE essas novas
+   // edicoes sobre a resposta confirmada. Assim uma edicao feita durante o envio
+   // nunca reverte, por acidente, a alteracao concorrente de outro navegador.
+   const currentAfterResponse = normalizeState(cloneStateValue(state));
+   const duringFlightScopes = normalizePersistScopes([...Array.from(pendingSyncScopes), ...normalizedScopes]);
+   const duringFlightOperations = buildSyncOperations(localSnapshot, currentAfterResponse, duringFlightScopes);
+   const rebasedAfterResponse = normalizeState(rebaseSyncOperationsLocally(confirmedBase, duringFlightOperations));
+   syncFieldsForScopes(duringFlightScopes).forEach((field)=>{
+    state[field]=cloneStateValue(rebasedAfterResponse[field]);
+   });
+   duringFlightScopes.forEach((scope)=>pendingSyncScopes.add(scope));
+   saveSyncOutbox();
+   saveLocalState();
+   syncQueued=true;
+  }
   clearSyncBatch();
   rememberSyncReceipt(result, normalizedScopes);
   renderConfirmedState();
@@ -4134,91 +4161,49 @@ async function pushToSheets(options = {}) {
   setSyncStatus(`Gravado no servidor · revisão ${result.revision}`,"ok");
   return result;
  } catch(error) {
-  syncAttemptFailed=true; errorRetryWasBusy=error.code==="sync_busy"; console.error("Falha ao gravar no servidor:",error); scopes.forEach((scope)=>pendingSyncScopes.add(scope)); saveSyncOutbox();
+  syncAttemptFailed=true;
+  errorRetryWasBusy=error.code==="sync_busy";
+  console.error("Falha ao gravar no servidor:",error);
+  scopes.forEach((scope)=>pendingSyncScopes.add(scope));
+  saveSyncOutbox();
+
   if (error.code === "record_conflict") {
-   syncConflictBlocked = true;
-   activeSyncConflict = { scopes: normalizePersistScopes(scopes), conflicts: error.conflicts || [], detail: "o mesmo registro foi alterado por outro usuario" };
+   // Compatibilidade com um backend antigo ou instancia durante rollout: em vez de
+   // travar a fila, leia a revisao atual, reaplique a intencao local e confirme de novo.
+   try {
+    await reconcileRecordConflictsAutomatically(error.conflicts||[], scopes);
+    syncConflictBlocked = false;
+    activeSyncConflict = null;
+    syncQueued = true;
+    syncAttemptFailed = false;
+    setSyncStatus("Alteração conciliada com a versão mais recente. Confirmando...","syncing");
+    return {ok:false,retrying:true,error:"record_conflict_rebased"};
+   } catch (reconcileError) {
+    console.error("Falha ao conciliar conflito automaticamente",reconcileError);
+    syncConflictBlocked = true;
+    activeSyncConflict = { scopes: normalizePersistScopes(scopes), conflicts: error.conflicts || [], detail: "falha ao reaplicar a alteracao sobre a revisao atual" };
+   }
   }
   const message=error.code==="scope_forbidden"?"Seu usuário não possui permissão para salvar neste módulo.":error.code==="client_update_required"?"A aplicação foi atualizada. Recarregue a página com Ctrl+F5.":error.code==="sync_busy"?"O servidor está concluindo outra gravação. Tentando novamente...":`Falha ao salvar no servidor: ${error.message||"erro desconhecido"}`;
-  setSyncStatus(message,"error"); if(error.code!=="sync_busy") toast(message); if(options.rethrow) throw error; return {ok:false,error:error.code||"sync_failed"};
+  setSyncStatus(message,"error");
+  if(error.code!=="sync_busy") toast(message);
+  if(options.rethrow) throw error;
+  return {ok:false,error:error.code||"sync_failed"};
  } finally {
-  syncInFlight=false; const shouldRunAgain=!syncConflictBlocked&&(syncQueued||pendingSyncScopes.size>0); syncQueued=false;
-  if(shouldRunAgain){automaticSyncFollowUpCount+=1; const retryDelay=syncAttemptFailed?(errorRetryWasBusy?250:Math.min(30000,1000*(2**Math.min(automaticSyncFollowUpCount,5)))):100; window.clearTimeout(syncTimer); syncTimer=window.setTimeout(pushToSheets,retryDelay);} else if(realtimeRefreshQueued&&!syncConflictBlocked){window.clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);}
+  syncInFlight=false;
+  const shouldRunAgain=!syncConflictBlocked&&(syncQueued||pendingSyncScopes.size>0);
+  syncQueued=false;
+  if(shouldRunAgain){
+   automaticSyncFollowUpCount+=1;
+   const retryDelay=syncAttemptFailed?(errorRetryWasBusy?250:Math.min(30000,1000*(2**Math.min(automaticSyncFollowUpCount,5)))):100;
+   window.clearTimeout(syncTimer);
+   syncTimer=window.setTimeout(pushToSheets,retryDelay);
+  } else if(realtimeRefreshQueued&&!syncConflictBlocked){
+   window.clearTimeout(realtimeRefreshTimer);
+   realtimeRefreshTimer=window.setTimeout(flushRealtimeRefresh,20);
+  }
  }
 }
-async function pushAtomicPatch(scopes, localState) {
- if (!remoteSyncBaseState) {
-  const latest = await fetchRemoteState();
-  applyRemoteSyncMetadata(latest);
-  remoteProtocolVersion = Number(latest.protocolVersion || 1);
-  remoteSyncBaseState = normalizeState(latest.data || {});
-  if (!storeSyncBase(remoteSyncBaseState)) throw localSyncPersistenceError();
- }
- let batch = loadSyncBatch();
- const operations = batch?.operations?.length
-  ? batch.operations
-  : buildSyncOperations(remoteSyncBaseState, localState, scopes);
- if (!operations.length) {
-  return {
-   ok: true,
-   noChanges: true,
-   updatedAt: remoteUpdatedAt,
-   version: remoteVersion,
-   revision: remoteRevision,
-   data: remoteSyncBaseState,
-   syncedScopes: normalizePersistScopes(scopes),
-  };
- }
- if (!batch) batch = createSyncBatch(scopes, operations);
- const batchScopes = normalizePersistScopes(batch.scopes);
- const expectedStateAfterBatch = normalizeState(
-  applySyncOperationsLocally(remoteSyncBaseState || {}, batch.operations)
- );
- const localOperationsAfterBatch = buildSyncOperations(
-  expectedStateAfterBatch,
-  localState,
-  Array.from(pendingSyncScopes)
- );
- const actor = currentSessionUser();
- const response = await fetchWithTimeout(SHEETS_ENDPOINT, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    action: "sync.patch",
-    protocolVersion: SYNC_PROTOCOL_VERSION,
-    mutationId: batch.mutationId,
-    clientId: syncClientId(),
-   actorId: String(actor?.id || actor?.username || ""),
-   actorName: String(actor?.name || actor?.username || ""),
-   actorUsername: String(actor?.username || ""),
-   view: String(document.body?.dataset?.view || ""),
-    scopes: batchScopes,
-    operations: batch.operations,
-    baseVersion: batch.baseVersion || "",
-  }),
- }, SYNC_TIMEOUT_MS);
- const result = await response.json();
- if (!result.ok) {
-  const error = new Error(result.error || "Falha ao salvar alteracoes");
-  error.code = result.error;
-  error.conflicts = result.conflicts || [];
-  error.maintenance = result.maintenance || null;
-  error.userMessage = result.message || "";
-  error.protocolVersion = Number(result.protocolVersion || 0);
-  throw error;
- }
- LumerisSyncConfirmation.assertSyncAcknowledgement(result, {
-   mutationId: batch.mutationId,
-   operationCount: batch.operations.length,
- });
- return {
-  ...result,
-  appliedOperations: batch.operations,
-  syncedScopes: batchScopes,
-  localOperationsAfterBatch,
- };
-}
-
 function syncScopeLabel(scopes) {
  const labels = {
   crm: "CRM privado",
@@ -4443,10 +4428,14 @@ async function saveMaintenanceControl(event) {
 }
 
 async function persistMaintenanceStateImmediately(nextMaintenance, allowRetry = true) {
+ const baseBeforeRequest = remoteSyncBaseState ? normalizeState(cloneStateValue(remoteSyncBaseState)) : null;
+ const localBeforeRequest = normalizeState(cloneStateValue(state));
+ // Leia a versao mais recente para formar a base do PATCH, mas NAO avance o
+ // cursor global ainda. O cursor so muda depois que esse snapshot for realmente
+ // incorporado ao estado local.
  const latest = await fetchRemoteState();
- applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || 1);
- if (remoteProtocolVersion < SYNC_PROTOCOL_VERSION) {
+ const latestProtocolVersion = Number(latest.protocolVersion || 1);
+ if (latestProtocolVersion < SYNC_PROTOCOL_VERSION) {
   const error = new Error("Backend desatualizado para controle de manutenção");
   error.code = "backend_update_required";
   throw error;
@@ -4455,6 +4444,8 @@ async function persistMaintenanceStateImmediately(nextMaintenance, allowRetry = 
  const remoteState = normalizeState(latest.data || {});
  const normalizedNext = normalizeMaintenanceState(nextMaintenance);
  const remoteMaintenance = normalizeMaintenanceState(remoteState.maintenance);
+ let confirmation = latest;
+ let authoritativeOperations = [{ field:"maintenance", type:"replace", value:cloneStateValue(remoteMaintenance) }];
  if (syncCanonical(remoteMaintenance) !== syncCanonical(normalizedNext)) {
   const actor = currentSessionUser();
   const mutationId = crypto.randomUUID();
@@ -4476,12 +4467,15 @@ async function persistMaintenanceStateImmediately(nextMaintenance, allowRetry = 
      type: "replace",
      value: normalizedNext,
      baseChecksum: syncChecksum(remoteMaintenance),
+     baseValue: cloneStateValue(remoteMaintenance),
     }],
     baseVersion: latest.version || "",
+    baseRevision: Number(latest.revision || 0),
+    confirmation: "operations-v1",
    }),
   }, SYNC_TIMEOUT_MS);
   const result = await response.json();
-  if (!result.ok) {
+  if (!response.ok || !result.ok) {
    if (result.error === "record_conflict" && allowRetry) {
     return persistMaintenanceStateImmediately(normalizedNext, false);
    }
@@ -4490,19 +4484,28 @@ async function persistMaintenanceStateImmediately(nextMaintenance, allowRetry = 
    throw error;
   }
   LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
-  applyRemoteSyncMetadata(result);
+  confirmation = result;
+  authoritativeOperations = Array.isArray(result.authoritativeOperations) && result.authoritativeOperations.length
+   ? result.authoritativeOperations
+   : [{ field:"maintenance", type:"replace", value:cloneStateValue(normalizedNext) }];
  }
 
- remoteState.maintenance = normalizedNext;
- remoteSyncBaseState = remoteState;
- state.maintenance = normalizedNext;
- if (!storeSyncBase(remoteState) || !saveLocalState()) throw localSyncPersistenceError();
+ reconcileDirectSyncConfirmation({
+  baseBeforeRequest,
+  localBeforeRequest,
+  serverBase: remoteState,
+  concurrentData: confirmation.concurrentData,
+  authoritativeOperations,
+ });
+ applyRemoteSyncMetadata(confirmation);
+ remoteProtocolVersion = Number(confirmation.protocolVersion || latestProtocolVersion || SYNC_PROTOCOL_VERSION);
+ if (!storeSyncBase(remoteSyncBaseState) || !saveLocalState()) throw localSyncPersistenceError();
 
  const storedBatch = loadSyncBatch();
  if (storedBatch?.operations?.length && storedBatch.operations.every((operation) => operation.field === "maintenance")) {
   if (!clearSyncBatch()) throw localSyncPersistenceError();
  }
- if (!buildSyncOperations(remoteState, normalizeState(cloneStateValue(state)), ["config"]).length) {
+ if (!buildSyncOperations(remoteSyncBaseState, normalizeState(cloneStateValue(state)), ["config"]).length) {
   pendingSyncScopes.delete("config");
   if (!saveSyncOutbox()) throw localSyncPersistenceError();
  }
@@ -4720,35 +4723,6 @@ function isMasterCredentials(username, password) {
  return false; // v9: autenticacao master existe somente no backend
 }
 
-async function refreshUsersBeforeLogin() {
- if (!SHEETS_ENDPOINT) return false;
- try {
-  const latest = await fetchRemoteState();
-  applyRemoteSyncMetadata(latest);
-  remoteProtocolVersion = Number(latest.protocolVersion || remoteProtocolVersion || 1);
-  if (!latest.data) return false;
-
-  const remoteState = normalizeState(latest.data);
-  state.users = cloneStateValue(remoteState.users || []);
-  state.maintenance = normalizeMaintenanceState(remoteState.maintenance);
-
-  // Atualize também a base usada pelo motor de sincronização, sem substituir
-  // alterações locais de outros módulos apenas porque alguém abriu o login.
-  if (remoteSyncBaseState) {
-   remoteSyncBaseState.users = cloneStateValue(remoteState.users || []);
-   remoteSyncBaseState.maintenance = normalizeMaintenanceState(remoteState.maintenance);
-  } else {
-   remoteSyncBaseState = remoteState;
-  }
-  if (!saveLocalState()) throw localSyncPersistenceError();
-  if (remoteSyncBaseState && !storeSyncBase(remoteSyncBaseState)) throw localSyncPersistenceError();
-  renderUsers();
-  return true;
- } catch (error) {
-  console.warn("Não foi possível atualizar os usuários antes do login:", error);
-  return false;
- }
-}
 
 async function handleLogin(event) {
  event.preventDefault();
@@ -4855,9 +4829,10 @@ function renderUsers() {
 }
 
 async function persistUserUpsertImmediately(userData, allowRetry = true) {
+ const baseBeforeRequest = remoteSyncBaseState ? normalizeState(cloneStateValue(remoteSyncBaseState)) : null;
+ const localBeforeRequest = normalizeState(cloneStateValue(state));
  const latest = await fetchRemoteState();
- applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+ const latestProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
  const latestState = normalizeState(latest.data || {});
  const remoteUsers = Array.isArray(latestState.users) ? latestState.users : [];
  const targetId = String(userData?.id || "");
@@ -4891,8 +4866,11 @@ async function persistUserUpsertImmediately(userData, allowRetry = true) {
     value: cloneStateValue(userData),
     baseExists: Boolean(current),
     baseChecksum: current ? userSyncChecksum(current) : "",
+    baseValue: current ? cloneStateValue(current) : null,
    }],
    baseVersion: latest.version || "",
+   baseRevision: Number(latest.revision || 0),
+   confirmation: "operations-v1",
   }),
  }, SYNC_TIMEOUT_MS);
  const result = await response.json().catch(() => ({}));
@@ -4904,12 +4882,20 @@ async function persistUserUpsertImmediately(userData, allowRetry = true) {
   throw error;
  }
  LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
+ const authoritativeOperations = Array.isArray(result.authoritativeOperations) && result.authoritativeOperations.length
+  ? result.authoritativeOperations
+  : [{ field:"users", type:"upsert", id:targetId, value:cloneStateValue(userData) }];
+ reconcileDirectSyncConfirmation({
+  baseBeforeRequest,
+  localBeforeRequest,
+  serverBase: latestState,
+  concurrentData: result.concurrentData,
+  authoritativeOperations,
+ });
  applyRemoteSyncMetadata(result);
- const confirmedUsers = Array.isArray(result.data?.users) ? result.data.users : remoteUsers;
- latestState.users = cloneStateValue(confirmedUsers);
- remoteSyncBaseState = latestState;
- state.users = cloneStateValue(confirmedUsers);
+ remoteProtocolVersion = Number(result.protocolVersion || latestProtocolVersion || SYNC_PROTOCOL_VERSION);
  saveLocalState();
+ if (remoteSyncBaseState) storeSyncBase(remoteSyncBaseState);
  renderUsers();
  updateSessionUi();
  setSyncStatus(`Gravado no servidor · revisão ${result.revision}`, "ok");
@@ -4917,16 +4903,26 @@ async function persistUserUpsertImmediately(userData, allowRetry = true) {
 }
 
 async function persistUserDeleteImmediately(userId, allowRetry = true) {
+ const baseBeforeRequest = remoteSyncBaseState ? normalizeState(cloneStateValue(remoteSyncBaseState)) : null;
+ const localBeforeRequest = normalizeState(cloneStateValue(state));
  const latest = await fetchRemoteState();
- applyRemoteSyncMetadata(latest);
- remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+ const latestProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
  const latestState = normalizeState(latest.data || {});
  const remoteUsers = Array.isArray(latestState.users) ? latestState.users : [];
  const current = remoteUsers.find((item) => String(item?.id || "") === String(userId || ""));
  if (!current) {
-  remoteSyncBaseState = latestState;
-  state.users = cloneStateValue(remoteUsers);
+  reconcileDirectSyncConfirmation({
+   baseBeforeRequest,
+   localBeforeRequest,
+   serverBase: latestState,
+   authoritativeOperations: [{ field:"users", type:"delete", id:String(userId || "") }],
+  });
+  applyRemoteSyncMetadata(latest);
+  remoteProtocolVersion = latestProtocolVersion;
+  saveLocalState();
+  if (remoteSyncBaseState) storeSyncBase(remoteSyncBaseState);
   renderUsers();
+  updateSessionUi();
   return { ok: true, noChanges: true, revision: latest.revision, version: latest.version };
  }
  const actor = currentSessionUser();
@@ -4952,6 +4948,8 @@ async function persistUserDeleteImmediately(userId, allowRetry = true) {
     baseChecksum: userSyncChecksum(current),
    }],
    baseVersion: latest.version || "",
+   baseRevision: Number(latest.revision || 0),
+   confirmation: "operations-v1",
   }),
  }, SYNC_TIMEOUT_MS);
  const result = await response.json().catch(() => ({}));
@@ -4963,12 +4961,20 @@ async function persistUserDeleteImmediately(userId, allowRetry = true) {
   throw error;
  }
  LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
+ const authoritativeOperations = Array.isArray(result.authoritativeOperations) && result.authoritativeOperations.length
+  ? result.authoritativeOperations
+  : [{ field:"users", type:"delete", id:String(userId) }];
+ reconcileDirectSyncConfirmation({
+  baseBeforeRequest,
+  localBeforeRequest,
+  serverBase: latestState,
+  concurrentData: result.concurrentData,
+  authoritativeOperations,
+ });
  applyRemoteSyncMetadata(result);
- const confirmedUsers = Array.isArray(result.data?.users) ? result.data.users : remoteUsers.filter((item) => String(item?.id || "") !== String(userId));
- latestState.users = cloneStateValue(confirmedUsers);
- remoteSyncBaseState = latestState;
- state.users = cloneStateValue(confirmedUsers);
+ remoteProtocolVersion = Number(result.protocolVersion || latestProtocolVersion || SYNC_PROTOCOL_VERSION);
  saveLocalState();
+ if (remoteSyncBaseState) storeSyncBase(remoteSyncBaseState);
  renderUsers();
  updateSessionUi();
  setSyncStatus(`Gravado no servidor · revisão ${result.revision}`, "ok");
@@ -5291,7 +5297,8 @@ function renderProposalSettings() {
 }
 async function persistProposalPricingConfigImmediately(nextConfig) {
  const normalizedNext = normalizeProposalPricingConfig(nextConfig);
- const actor = currentSessionUser();
+ const baseBeforeRequest = remoteSyncBaseState ? normalizeState(cloneStateValue(remoteSyncBaseState)) : null;
+ const localBeforeRequest = normalizeState(cloneStateValue(state));
  const mutationId = crypto.randomUUID();
  const response = await fetchWithTimeout("/api/proposal-settings", {
   method: "POST",
@@ -5299,6 +5306,7 @@ async function persistProposalPricingConfigImmediately(nextConfig) {
   body: JSON.stringify({
    mutationId,
    clientId: syncClientId(),
+   baseRevision: Number(remoteRevision || 0),
    proposalPricingConfig: normalizedNext,
   }),
  }, SYNC_TIMEOUT_MS);
@@ -5308,11 +5316,18 @@ async function persistProposalPricingConfigImmediately(nextConfig) {
   error.code = result.error || "proposal_config_update_failed";
   throw error;
  }
- applyRemoteSyncMetadata(result);
  const confirmedConfig = normalizeProposalPricingConfig(result.proposalPricingConfig || normalizedNext);
- state.proposalPricingConfig = confirmedConfig;
- if (remoteSyncBaseState && typeof remoteSyncBaseState === "object") remoteSyncBaseState.proposalPricingConfig = confirmedConfig;
+ reconcileDirectSyncConfirmation({
+  baseBeforeRequest,
+  localBeforeRequest,
+  serverBase: baseBeforeRequest || remoteSyncBaseState,
+  concurrentData: result.concurrentData,
+  authoritativeOperations: [{ field:"proposalPricingConfig", type:"replace", value:confirmedConfig }],
+ });
+ applyRemoteSyncMetadata(result);
+ remoteProtocolVersion = Number(result.protocolVersion || remoteProtocolVersion || SYNC_PROTOCOL_VERSION);
  saveLocalState();
+ if(remoteSyncBaseState) storeSyncBase(remoteSyncBaseState);
  return confirmedConfig;
 }
 
@@ -9010,9 +9025,54 @@ function ensureSalesRankingFromRegisteredSale(sale, opportunity) {
  return true;
 }
 
+function registeredSaleFlowSnapshot(sourceState, sale, opportunity) {
+ const source=sourceState&&typeof sourceState==="object"?sourceState:{};
+ const saleId=String(sale?.id||"");
+ const opportunityId=String(opportunity?.id||sale?.opportunityId||"");
+ const processId=String(sale?.processId||opportunity?.processId||"");
+ const initialProjectIds=new Set([String(sale?.projectId||""),String(opportunity?.projectId||"")].filter(Boolean));
+ const rowMatchesFlow=(row,{includeProject=true}={})=>{
+  if(!row||typeof row!=="object") return false;
+  if(saleId&&String(row.saleId||"")===saleId) return true;
+  if(opportunityId&&String(row.opportunityId||"")===opportunityId) return true;
+  if(processId&&String(row.processId||"")===processId) return true;
+  if(includeProject&&String(row.projectId||"")&&initialProjectIds.has(String(row.projectId))) return true;
+  return false;
+ };
+ const projects=(Array.isArray(source.projects)?source.projects:[]).filter((row)=>{
+  const id=String(row?.id||"");
+  return (id&&initialProjectIds.has(id))||rowMatchesFlow(row,{includeProject:false});
+ });
+ projects.forEach((row)=>{if(row?.id)initialProjectIds.add(String(row.id));});
+ const projectMatches=(row)=>Boolean(row&&(
+  (row.projectId&&initialProjectIds.has(String(row.projectId)))
+  || (row.id&&initialProjectIds.has(String(row.id)))
+  || rowMatchesFlow(row,{includeProject:false})
+ ));
+ const protocols=(Array.isArray(source.protocols)?source.protocols:[]).filter(projectMatches);
+ const protocolIds=new Set(protocols.map((row)=>String(row?.id||"")).filter(Boolean));
+ const projectCostCenterIds=new Set(projects.map((row)=>String(row?.costCenterId||"")).filter(Boolean));
+ return {
+  sales:(Array.isArray(source.sales)?source.sales:[]).filter((row)=>String(row?.id||"")===saleId),
+  salesRankingEntries:(Array.isArray(source.salesRankingEntries)?source.salesRankingEntries:[]).filter((row)=>rowMatchesFlow(row,{includeProject:false})),
+  transactions:(Array.isArray(source.transactions)?source.transactions:[]).filter((row)=>String(row?.saleId||"")===saleId||rowMatchesFlow(row,{includeProject:false})),
+  projects,
+  costCenters:(Array.isArray(source.costCenters)?source.costCenters:[]).filter((row)=>projectCostCenterIds.has(String(row?.id||""))||projectMatches(row)),
+  installations:(Array.isArray(source.installations)?source.installations:[]).filter(projectMatches),
+  protocols,
+  protocolHistory:(Array.isArray(source.protocolHistory)?source.protocolHistory:[]).filter((row)=>protocolIds.has(String(row?.protocolId||""))),
+ };
+}
+
 async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
  const mutationId=crypto.randomUUID();
- const sentState=cloneStateValue(state);
+ const baseBeforeRequest=remoteSyncBaseState?normalizeState(cloneStateValue(remoteSyncBaseState)):null;
+ const sentState=normalizeState(cloneStateValue(state));
+ const flowData=registeredSaleFlowSnapshot(sentState,sale,opportunity);
+ const baseFlowData=registeredSaleFlowSnapshot(baseBeforeRequest||{},sale,opportunity);
+ const baseOpportunity=opportunity?.id
+  ? (baseBeforeRequest?.opportunities||[]).find((row)=>String(row?.id||"")===String(opportunity.id))||null
+  : null;
  const response=await fetchWithTimeout("/api/sales/commit-flow",{
   method:"POST",
   headers:{"Content-Type":"application/json"},
@@ -9020,15 +9080,12 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
    mutationId,
    clientId:syncClientId(),
    saleId:sale.id,
-   sales:state.sales,
-   salesRankingEntries:state.salesRankingEntries,
-   transactions:state.transactions,
-   projects:state.projects,
-   costCenters:state.costCenters,
-   installations:state.installations,
-   protocols:state.protocols,
-   protocolHistory:state.protocolHistory,
+   baseRevision:Number(remoteRevision||0),
+   baseKnown:Boolean(remoteSyncBaseState),
+   ...flowData,
+   baseData:baseFlowData,
    opportunity:opportunity||null,
+   baseOpportunity,
   }),
  },SYNC_TIMEOUT_MS);
  const result=await response.json();
@@ -9038,23 +9095,34 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
   throw error;
  }
  LumerisSyncConfirmation.assertSyncAcknowledgement(result,{mutationId});
- // A resposta so chega apos COMMIT. Um GET posterior nao pode fazer o usuario
- // repetir a venda ja salva, nem substituir edicoes feitas durante o envio.
+ // O endpoint devolve os registros do fluxo e qualquer revisao concorrente que
+ // ocorreu desde a base usada pelo navegador. Reaplique edicoes feitas durante
+ // o POST para que nem o fluxo nem outra tela percam dados.
  try {
-  if (remoteSyncBaseState) {
-   for (const field of ["sales","salesRankingEntries","transactions","projects","costCenters","installations","protocols","protocolHistory"]) {
-    const rows=new Map((remoteSyncBaseState[field]||[]).map(row=>[String(row.id),row]));
-    for (const row of sentState[field]||[]) rows.set(String(row.id),cloneStateValue(row));
-    remoteSyncBaseState[field]=[...rows.values()];
-   }
-   if (opportunity?.id) {
-    const rows=remoteSyncBaseState.opportunities||(remoteSyncBaseState.opportunities=[]);
-    const index=rows.findIndex(row=>String(row.id)===String(opportunity.id));
-    const sent=sentState.opportunities.find(row=>String(row.id)===String(opportunity.id));
-    if (sent) { if(index>=0) rows[index]=cloneStateValue(sent); else rows.push(cloneStateValue(sent)); }
-   }
+  const concurrentData=result.concurrentData&&typeof result.concurrentData==="object"?cloneStateValue(result.concurrentData):{};
+  const authoritativeOperations=Array.isArray(result.authoritativeOperations)?cloneStateValue(result.authoritativeOperations):[];
+  const currentAfterResponse=normalizeState(cloneStateValue(state));
+  const duringRequestOperations=buildSyncOperations(sentState,currentAfterResponse,["all"]);
+
+  // Primeiro incorpore o que o servidor confirmou sem apagar alteracoes locais
+  // pendentes de outros modulos/registro. Depois reaplique apenas o que o usuario
+  // editou enquanto esta requisicao especifica estava no ar.
+  reconcileDirectSyncConfirmation({
+   baseBeforeRequest,
+   localBeforeRequest:sentState,
+   serverBase:baseBeforeRequest||sentState,
+   concurrentData,
+   authoritativeOperations,
+  });
+  if(duringRequestOperations.length){
+   const withDuringRequest=normalizeState(rebaseSyncOperationsLocally(state,duringRequestOperations));
+   Object.assign(state,withDuringRequest);
   }
+
+  applyRemoteSyncMetadata(result);
+  remoteProtocolVersion=Number(result.protocolVersion||SYNC_PROTOCOL_VERSION);
   saveLocalState();
+  if(remoteSyncBaseState) storeSyncBase(remoteSyncBaseState);
   queueRealtimeRefresh({revision:result.revision});
  } catch (error) { console.error("Venda gravada; atualizacao local adiada",error); }
  // A venda cria o projeto. Garanta que todos os seletores dependentes dele
@@ -9065,7 +9133,6 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
  }
  return result;
 }
-
 async function saveSale() {
  if (!canAccessView("vendas") && !canAccessView("crm")) {
   toast("Acesso restrito para o seu perfil.");
@@ -19409,11 +19476,14 @@ function renderPeople() {
 }
 
 async function persistPersonDirectly(person) {
+ const baseBeforeRequest=remoteSyncBaseState?normalizeState(cloneStateValue(remoteSyncBaseState)):null;
+ const localBeforeRequest=normalizeState(cloneStateValue(state));
+ const basePerson=(baseBeforeRequest?.people||[]).find((item)=>String(item?.id||"")===String(person?.id||""))||null;
  const mutationId=crypto.randomUUID();
  const response=await fetchWithTimeout("/api/people/upsert",{
   method:"POST",
   headers:{"Content-Type":"application/json"},
-  body:JSON.stringify({mutationId,clientId:syncClientId(),person}),
+  body:JSON.stringify({mutationId,clientId:syncClientId(),baseRevision:Number(remoteRevision||0),basePerson,person}),
  },SYNC_TIMEOUT_MS);
  const result=await response.json();
  if(!response.ok || !result?.ok){
@@ -19421,12 +19491,19 @@ async function persistPersonDirectly(person) {
   error.code=result?.error||"person_update_failed";
   throw error;
  }
+ const authoritativeOperations=Array.isArray(result.authoritativeOperations)&&result.authoritativeOperations.length
+  ? result.authoritativeOperations
+  : [{field:"people",type:"upsert",id:String(person?.id||""),value:cloneStateValue(result.person||person)}];
+ reconcileDirectSyncConfirmation({
+  baseBeforeRequest,
+  localBeforeRequest,
+  serverBase:baseBeforeRequest||remoteSyncBaseState,
+  concurrentData:result.concurrentData,
+  authoritativeOperations,
+ });
  applyRemoteSyncMetadata(result);
- if(Array.isArray(result.people)){
-  state.people=cloneStateValue(result.people);
-  if(remoteSyncBaseState && typeof remoteSyncBaseState==="object") remoteSyncBaseState.people=cloneStateValue(result.people);
-  storeSyncBase(remoteSyncBaseState);
- }
+ remoteProtocolVersion=Number(result.protocolVersion||remoteProtocolVersion||SYNC_PROTOCOL_VERSION);
+ if(remoteSyncBaseState) storeSyncBase(remoteSyncBaseState);
  saveLocalState();
  return result;
 }

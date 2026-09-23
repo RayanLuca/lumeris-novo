@@ -4,7 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
 
-const PROTOCOL_VERSION = 22;
+const PROTOCOL_VERSION = 23;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
@@ -18,7 +18,13 @@ const SCOPE_FIELDS = {
 };
 const SHARED_FIELDS = new Set(["people"]);
 const clone = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
-const canon = (v) => JSON.stringify(v === undefined ? null : v);
+function canonicalValue(v) {
+  if (v === undefined) return "__undefined__";
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map(canonicalValue).join(",")}]`;
+  return `{${Object.keys(v).sort().map((key)=>`${JSON.stringify(key)}:${canonicalValue(v[key])}`).join(",")}}`;
+}
+const canon = canonicalValue;
 const actorKey = (actorId) => String(actorId || "").replace(/[^a-zA-Z0-9_.@-]/g, "_") || "anonymous";
 const privateField = (field, actorId) => `crm_user:${actorKey(actorId)}:${field}`;
 const isPrivatePhysical = (field) => String(field || "").startsWith("crm_user:");
@@ -47,13 +53,7 @@ function fieldsForScopes(scopes) {
   return [...new Set(list.flatMap((s) => SCOPE_FIELDS[s] || []))];
 }
 function syncChecksum(value) {
-  function canonical(v) {
-    if (v === undefined) return "__undefined__";
-    if (v === null || typeof v !== "object") return JSON.stringify(v);
-    if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-    return `{${Object.keys(v).sort().map((k)=>`${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
-  }
-  const text = canonical(value);
+  const text = canonicalValue(value);
   let hash = 2166136261;
   for (let i=0;i<text.length;i+=1) {
     hash ^= text.charCodeAt(i);
@@ -362,8 +362,10 @@ async function getStateForActor(fields=null, actorId="", includeSecrets=false, c
   if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
   return out;
 }
-async function changedFieldsSince(revision, actorId="", actorRole="") {
-  const r=await db().query(`select distinct field from ${T.changes} where revision>$1 order by field`,[Number(revision||0)]);
+async function changedFieldsBetween(revision, maxRevision, actorId="", actorRole="", client=db()) {
+  const from=Number(revision||0);
+  const to=Number.isFinite(Number(maxRevision))?Number(maxRevision):Number.MAX_SAFE_INTEGER;
+  const r=await client.query(`select distinct field from ${T.changes} where revision>$1 and revision<=$2 order by field`,[from,to]);
   const out=new Set();
   for(const row of r.rows){
     if(!isPrivatePhysical(row.field)) out.add(row.field);
@@ -377,6 +379,9 @@ async function changedFieldsSince(revision, actorId="", actorRole="") {
     }
   }
   return [...out];
+}
+async function changedFieldsSince(revision, actorId="", actorRole="") {
+  return changedFieldsBetween(revision,Number.MAX_SAFE_INTEGER,actorId,actorRole,db());
 }
 async function readLogicalField(field,actorId,client){
   if(CRM_PRIVATE_FIELDS.has(field)){
@@ -432,24 +437,63 @@ async function holderForOperation(op, actorId, actorRole, client) {
   return { ...loaded, logical: field, key: loaded.physical };
 }
 
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+// Mescla somente o que o navegador realmente alterou em relacao a sua base.
+// Se outro usuario mudou outro campo, a versao remota e preservada. Quando os
+// dois alteram o mesmo campo, vence a gravacao que chegou por ultimo ao servidor
+// (last-write-wins por campo), sem bloquear o restante do ERP com record_conflict.
 function mergeConcurrentRecord(baseValue, localValue, remoteValue) {
-  if (!baseValue || !localValue || !remoteValue || [baseValue,localValue,remoteValue].some(Array.isArray)) return null;
-  if ([baseValue,localValue,remoteValue].some((value)=>typeof value !== "object")) return null;
-  const merged=clone(remoteValue), conflicts=[];
-  const keys=new Set([...Object.keys(baseValue),...Object.keys(localValue),...Object.keys(remoteValue)]);
-  for(const key of keys){
-    if(key==="updatedAt") continue;
-    const baseHas=Object.prototype.hasOwnProperty.call(baseValue,key);
-    const localHas=Object.prototype.hasOwnProperty.call(localValue,key);
-    const remoteHas=Object.prototype.hasOwnProperty.call(remoteValue,key);
-    const localChanged=baseHas!==localHas || (localHas&&canon(baseValue[key])!==canon(localValue[key]));
-    const remoteChanged=baseHas!==remoteHas || (remoteHas&&canon(baseValue[key])!==canon(remoteValue[key]));
-    if(localChanged&&remoteChanged&&canon(localValue[key])!==canon(remoteValue[key])) { conflicts.push(key); continue; }
-    if(localChanged){ if(localHas) merged[key]=clone(localValue[key]); else delete merged[key]; }
+  if (!isPlainObject(localValue)) return { value: clone(localValue), conflicts: [] };
+  const base = isPlainObject(baseValue) ? baseValue : {};
+  const remote = isPlainObject(remoteValue) ? remoteValue : {};
+  const merged = clone(remote);
+  const keys = new Set([...Object.keys(base), ...Object.keys(localValue)]);
+  for (const key of keys) {
+    if (key === "updatedAt") continue;
+    const baseHas = Object.prototype.hasOwnProperty.call(base, key);
+    const localHas = Object.prototype.hasOwnProperty.call(localValue, key);
+    const localChanged = baseHas !== localHas || (localHas && canon(base[key]) !== canon(localValue[key]));
+    if (!localChanged) continue;
+    if (!localHas) { delete merged[key]; continue; }
+    if (isPlainObject(base[key]) && isPlainObject(localValue[key]) && isPlainObject(remote[key])) {
+      merged[key] = mergeConcurrentRecord(base[key], localValue[key], remote[key]).value;
+    } else {
+      merged[key] = clone(localValue[key]);
+    }
   }
-  if(conflicts.length) return {conflicts};
-  merged.updatedAt=[localValue.updatedAt,remoteValue.updatedAt].filter(Boolean).sort().pop()||new Date().toISOString();
-  return {value:merged,conflicts:[]};
+  if (Object.prototype.hasOwnProperty.call(localValue, "updatedAt") || Object.prototype.hasOwnProperty.call(remote, "updatedAt")) {
+    const localStamp = Date.parse(String(localValue.updatedAt || ""));
+    const remoteStamp = Date.parse(String(remote.updatedAt || ""));
+    if (Number.isFinite(localStamp) && Number.isFinite(remoteStamp)) merged.updatedAt = localStamp >= remoteStamp ? localValue.updatedAt : remote.updatedAt;
+    else merged.updatedAt = localValue.updatedAt || remote.updatedAt || new Date().toISOString();
+  }
+  return { value: merged, conflicts: [] };
+}
+
+async function authoritativeOperationsForRequest(operations, actorId, actorRole, client) {
+  const requested = Array.isArray(operations) ? operations : [];
+  const fields = [...new Set(requested.map((op) => String(op?.field || "")).filter(Boolean))];
+  if (!fields.length) return [];
+  const currentState = await getStateForActor(fields, actorId, false, client, actorRole);
+  const out = [];
+  for (const op of requested) {
+    const field = String(op?.field || "");
+    if (!field) continue;
+    if (op.type === "replace") {
+      out.push({ field, type: "replace", value: clone(currentState[field]) });
+      continue;
+    }
+    const id = String(op?.id || "");
+    if (!id) continue;
+    const rows = Array.isArray(currentState[field]) ? currentState[field] : [];
+    const index = rows.findIndex((item, rowIndex) => stableId(item, rowIndex) === id || String(item?.id || "") === id);
+    if (index >= 0) out.push({ field, type: "upsert", id, value: clone(rows[index]) });
+    else out.push({ field, type: "delete", id });
+  }
+  return out;
 }
 
 async function applyPatch(payload){
@@ -461,22 +505,42 @@ async function applyPatch(payload){
   const operations=(Array.isArray(payload.operations)?payload.operations:[]).filter(op=>allowed.has(op?.field));
   const actorId=String(payload.actorId||"");
   const actorRole=String(payload.actorRole||"");
+  const operationConfirmation=String(payload.confirmation||"")==="operations-v1";
   return transaction(async client=>{
-    // Serverless: nunca espere até o timeout da Vercel por um lock. Falhe rápido e
-    // deixe o cliente repetir a mesma mutação idempotente.
+    // Todas as gravacoes passam pelo mesmo lock curto. A leitura e a mescla sao
+    // feitas depois do lock, portanto nunca existe janela TOCTOU entre ler e salvar.
     await acquireWriteLock(client);
+    const currentMeta=await meta(client);
+    const hasBaseRevision=payload.baseRevision!==undefined&&payload.baseRevision!==null&&payload.baseRevision!=="";
+    const requestedBaseRevision=hasBaseRevision?Math.max(0,Number(payload.baseRevision||0)):currentMeta.revision;
+    const clientBaseRevision=Math.min(currentMeta.revision,Number.isFinite(requestedBaseRevision)?requestedBaseRevision:currentMeta.revision);
+    // Se outro usuario gravou entre a base lida por este navegador e o instante em
+    // que o lock foi obtido, devolva os campos desse intervalo no mesmo recibo.
+    // Assim o cliente pode avancar ate a nova revisao sem pular commits intermediarios.
+    const concurrentFields=clientBaseRevision<currentMeta.revision
+      ? await changedFieldsBetween(clientBaseRevision,currentMeta.revision,actorId,actorRole,client)
+      : [];
     const dup=await client.query(`select revision from ${T.mutations} where mutation_id=$1`,[mutationId]);
-    if(dup.rowCount){ const m=await meta(client); return {ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...m}; }
-    const currentMeta=await meta(client), byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set(), conflicts=[];
+    if(dup.rowCount){
+      const response={ok:true,committed:true,duplicate:true,mutationId,operationCount:operations.length,syncedScopes:scopes,...currentMeta};
+      if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+      if(operationConfirmation) response.authoritativeOperations=await authoritativeOperationsForRequest(operations,actorId,actorRole,client);
+      else response.data=await getStateForActor(allowedFields,actorId,false,client,actorRole);
+      return response;
+    }
+    const byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set();
     for(const op of operations){
       const field=String(op.field||"");
       const resolved=await holderForOperation(op,actorId,actorRole,client);
       if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value)});
       const holder=byPhysical.get(resolved.key);
       if(op.type==="replace"){
+        let next=clone(op.value);
         const currentChecksum=syncChecksum(holder.value);
-        if(op.baseChecksum&&currentChecksum!==String(op.baseChecksum)) { conflicts.push({field,reason:"changed_after_base"}); continue; }
-        if(canon(holder.value)!==canon(op.value)){ holder.value=clone(op.value); changedLogical.add(field); changedPhysical.add(holder.key); }
+        if(op.baseChecksum&&currentChecksum!==String(op.baseChecksum)&&isPlainObject(op.value)&&isPlainObject(holder.value)) {
+          next=mergeConcurrentRecord(op.baseValue||{},op.value,holder.value).value;
+        }
+        if(canon(holder.value)!==canon(next)){ holder.value=next; changedLogical.add(field); changedPhysical.add(holder.key); }
         continue;
       }
       if(!Array.isArray(holder.value)) holder.value=[];
@@ -484,38 +548,47 @@ async function applyPatch(payload){
       const index=holder.value.findIndex((item,i)=>stableId(item,i)===id || String(item?.id||"")===id);
       const current=index>=0?holder.value[index]:undefined;
       if(op.type==="delete"){
+        // Exclusao explicita e uma intencao de escrita. Se outro usuario editou o
+        // registro antes, a exclusao mais recente ainda vence; se ja foi removido,
+        // a operacao e idempotente.
         if(index<0) continue;
-        if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){ conflicts.push({field,id,reason:"changed_after_base"}); continue; }
         holder.value.splice(index,1); changedLogical.add(field); changedPhysical.add(holder.key); continue;
       }
       if(op.type==="upsert"){
-        if(op.baseExists){
-          if(index<0){ conflicts.push({field,id,reason:"deleted_after_base"}); continue; }
-          if(op.baseChecksum&&recordChecksum(field,current)!==String(op.baseChecksum)){
-            if(field==="opportunities"){
-              const incomingStamp=recordFreshness(op.value), currentStamp=recordFreshness(current);
-              if(incomingStamp < currentStamp){ continue; }
-            } else {
-              const merged=mergeConcurrentRecord(op.baseValue,op.value,current);
-              if(merged?.value){ holder.value[index]=field==="users"?preserveUserSecrets(current,merged.value):merged.value; changedLogical.add(field); changedPhysical.add(holder.key); continue; }
-              conflicts.push({field,id,reason:"same_fields_changed",conflictingFields:merged?.conflicts||[]}); continue;
-            }
-          }
-        } else if(index>=0){
-          const sameValue = field === "users"
-            ? canon(userPublicRecord(current)) === canon(userPublicRecord(op.value))
-            : canon(current) === canon(op.value);
-          if(sameValue) continue;
-          conflicts.push({field,id,reason:"created_after_base"}); continue;
-        }
         let next=clone(op.value);
-        if(field==="users") next=preserveUserSecrets(current,next);
-        if(index>=0) holder.value[index]=next; else holder.value.push(next);
+        if(index>=0){
+          const sameValue = field === "users"
+            ? canon(userPublicRecord(current)) === canon(userPublicRecord(next))
+            : canon(current) === canon(next);
+          if(sameValue) continue;
+          const baseMatches = !op.baseChecksum || recordChecksum(field,current)===String(op.baseChecksum);
+          if(!baseMatches || !op.baseExists) next=mergeConcurrentRecord(op.baseValue||{},next,current).value;
+          if(field==="users") next=preserveUserSecrets(current,next);
+          if(canon(current)===canon(next)) continue;
+          holder.value[index]=next;
+        } else {
+          // Se o registro foi removido depois da base local e este navegador o
+          // editou explicitamente, a gravacao mais recente o recria. Isso evita
+          // bloquear a fila inteira por um conflito delete-vs-edit.
+          if(field==="users") next=preserveUserSecrets(current,next);
+          holder.value.push(next);
+        }
         changedLogical.add(field); changedPhysical.add(holder.key);
       }
     }
-    if(conflicts.length) return {ok:false,committed:false,error:"record_conflict",conflicts,mutationId,operationCount:operations.length,protocolVersion:PROTOCOL_VERSION,...currentMeta};
-    if(!changedLogical.size){ return {ok:true,committed:true,noChanges:true,mutationId,operationCount:operations.length,syncedScopes:scopes,data:await getStateForActor(allowedFields,actorId,false,client,actorRole),...currentMeta}; }
+    if(!changedLogical.size){
+      // Mesmo um no-op precisa gerar recibo idempotente. Sem isso, se a resposta
+      // se perdesse e outro usuario alterasse o registro antes do retry, a mesma
+      // mutationId poderia ser executada novamente como uma escrita real.
+      await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
+        mutationId,currentMeta.revision,String(payload.clientId||""),actorId,String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify([])
+      ]);
+      const response={ok:true,committed:true,noChanges:true,mutationId,operationCount:operations.length,syncedScopes:scopes,...currentMeta};
+      if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+      if(operationConfirmation) response.authoritativeOperations=await authoritativeOperationsForRequest(operations,actorId,actorRole,client);
+      else response.data=await getStateForActor(allowedFields,actorId,false,client,actorRole);
+      return response;
+    }
     const revision=currentMeta.revision+1;
     for(const physical of changedPhysical){
       const holder=byPhysical.get(physical);
@@ -528,9 +601,11 @@ async function applyPatch(payload){
     const privateOnly=[...changedLogical].length>0 && [...changedLogical].every(f=>CRM_PRIVATE_FIELDS.has(f));
     const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",adminVisible:Boolean(privateOnly&&[...changedLogical].some(f=>CRM_ADMIN_AGGREGATE_FIELDS.has(f))),...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-    const confirmationFields=[...changedLogical];
-    const confirmationData=confirmationFields.length ? await getStateForActor(confirmationFields,actorId,false,client,actorRole) : {};
-    return {ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:confirmationFields,data:confirmationData,...finalMeta};
+    const response={ok:true,committed:true,mutationId,operationCount:operations.length,syncedScopes:scopes,changedFields:[...changedLogical],...finalMeta};
+    if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+    if(operationConfirmation) response.authoritativeOperations=await authoritativeOperationsForRequest(operations,actorId,actorRole,client);
+    else response.data=await getStateForActor([...changedLogical],actorId,false,client,actorRole);
+    return response;
   });
 }
 async function merge(payload){
@@ -558,6 +633,8 @@ async function bootstrap(data,actor={}){
 async function commitRegisteredSaleFlow(payload={}, actor={}) {
  const mutationId=String(actor.mutationId||`sale-flow-${crypto.randomUUID()}`);
  const incoming=payload&&typeof payload==="object"?payload:{};
+ const baseKnown=Boolean(incoming.baseKnown);
+ const baseData=incoming.baseData&&typeof incoming.baseData==="object"?incoming.baseData:{};
  const fieldValues={
   sales:Array.isArray(incoming.sales)?incoming.sales:[],
   salesRankingEntries:Array.isArray(incoming.salesRankingEntries)?incoming.salesRankingEntries:[],
@@ -568,110 +645,251 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   protocols:Array.isArray(incoming.protocols)?incoming.protocols:[],
   protocolHistory:Array.isArray(incoming.protocolHistory)?incoming.protocolHistory:[],
  };
- const opportunity= incoming.opportunity && typeof incoming.opportunity==="object" ? clone(incoming.opportunity) : null;
+ const opportunity=incoming.opportunity&&typeof incoming.opportunity==="object"?clone(incoming.opportunity):null;
+ const baseOpportunity=incoming.baseOpportunity&&typeof incoming.baseOpportunity==="object"?clone(incoming.baseOpportunity):null;
+ const saleId=String(incoming.saleId||fieldValues.sales[0]?.id||"");
+ const sale=fieldValues.sales.find((row)=>String(row?.id||"")===saleId)||fieldValues.sales[0]||{};
+ const opportunityId=String(opportunity?.id||sale?.opportunityId||"");
+ const processId=String(sale?.processId||opportunity?.processId||"");
+ const projectIds=new Set([String(sale?.projectId||""),String(opportunity?.projectId||"")].filter(Boolean));
+ fieldValues.projects.forEach((row)=>{if(row?.id)projectIds.add(String(row.id));});
+ const costCenterIds=new Set(fieldValues.projects.map((row)=>String(row?.costCenterId||"")).filter(Boolean));
+ const protocolIds=new Set(fieldValues.protocols.map((row)=>String(row?.id||"")).filter(Boolean));
+ const related=(row,{allowProject=true}={})=>Boolean(row&&(
+  (saleId&&String(row.saleId||"")===saleId)
+  ||(opportunityId&&String(row.opportunityId||"")===opportunityId)
+  ||(processId&&String(row.processId||"")===processId)
+  ||(allowProject&&String(row.projectId||"")&&projectIds.has(String(row.projectId)))
+ ));
+ const matchesField=(field,row)=>{
+  if(!row||typeof row!=="object") return false;
+  if(field==="sales") return Boolean(saleId&&String(row.id||"")===saleId);
+  if(field==="projects") return Boolean((row.id&&projectIds.has(String(row.id)))||related(row,{allowProject:false}));
+  if(field==="costCenters") return Boolean(costCenterIds.has(String(row.id||""))||(row.projectId&&projectIds.has(String(row.projectId)))||related(row,{allowProject:false}));
+  if(field==="protocolHistory") return protocolIds.has(String(row.protocolId||""));
+  if(field==="transactions"||field==="salesRankingEntries") return related(row,{allowProject:false});
+  return related(row);
+ };
+ const sanitizeRows=(field,rows)=>(Array.isArray(rows)?rows:[]).filter((row)=>matchesField(field,row)).map(clone);
+ Object.keys(fieldValues).forEach((field)=>{fieldValues[field]=sanitizeRows(field,fieldValues[field]);});
+ const baseValues={};
+ Object.keys(fieldValues).forEach((field)=>{baseValues[field]=sanitizeRows(field,baseData[field]);});
+
  return transaction(async(client)=>{
   await acquireWriteLock(client);
-  const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
-  if(duplicate.rowCount){
-   return {ok:true,committed:true,duplicate:true,mutationId,...(await meta(client))};
-  }
   const currentMeta=await meta(client);
+  const actorId=String(actor.actorId||"");
+  const actorRole=String(actor.actorRole||"");
+  const hasBaseRevision=incoming.baseRevision!==undefined&&incoming.baseRevision!==null&&incoming.baseRevision!=="";
+  const requestedBaseRevision=hasBaseRevision?Math.max(0,Number(incoming.baseRevision||0)):currentMeta.revision;
+  const clientBaseRevision=Math.min(currentMeta.revision,Number.isFinite(requestedBaseRevision)?requestedBaseRevision:currentMeta.revision);
+  const concurrentFields=clientBaseRevision<currentMeta.revision
+   ? await changedFieldsBetween(clientBaseRevision,currentMeta.revision,actorId,actorRole,client)
+   : [];
+  const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
   const changedPhysical=[];
-  for(const [field,value] of Object.entries(fieldValues)){
-   // Merge by record id under the same DB lock. A stale browser can no longer
-   // replace a whole shared collection and erase another user's recent commit.
+  const changedFields=[];
+  const authoritativeOperations=[];
+
+  // Uma venda/pós-venda só pode alterar os registros ligados ao seu próprio fluxo.
+  // Para cada coleção, preserve registros de outros projetos e também registros
+  // concorrentes criados depois da base local. Exclusões só são aplicadas quando
+  // o item existia na base que o navegador realmente leu.
+  for(const [field,incomingRows] of Object.entries(fieldValues)){
    const holder=await readLogicalField(field,String(actor.actorId||""),client);
    const currentRows=Array.isArray(holder.value)?clone(holder.value):[];
-   const byId=new Map(currentRows.map((row,index)=>[String(row?.id||`@${index}`),row]));
-   for(const row of value){
-    const key=String(row?.id||"");
-    if(!key) continue;
-    byId.set(key,{...(byId.get(key)||{}),...clone(row)});
+   const currentRelevant=currentRows.filter((row)=>matchesField(field,row));
+   const baseRows=baseValues[field]||[];
+   const currentById=new Map(currentRelevant.map((row,index)=>[String(row?.id||`@${index}`),row]));
+   const baseById=new Map(baseRows.map((row,index)=>[String(row?.id||`@${index}`),row]));
+   const incomingById=new Map(incomingRows.map((row,index)=>[String(row?.id||`@${index}`),row]));
+   let finalRelevant=[];
+
+   if(duplicate.rowCount){
+    // Mutation idempotente: o recibo precisa refletir o banco como ele esta agora;
+    // nunca simule novamente a intencao antiga sobre dados que mudaram depois.
+    finalRelevant=currentRelevant.map(clone);
+   } else for(const [id,row] of incomingById){
+    const currentRow=currentById.get(id);
+    const baseRow=baseById.get(id);
+    if(currentRow){
+     finalRelevant.push(mergeConcurrentRecord(baseRow||{},row,currentRow).value);
+    }else{
+     finalRelevant.push(clone(row));
+    }
    }
-   const merged=[...byId.values()];
+   if(!duplicate.rowCount) for(const [id,currentRow] of currentById){
+    if(incomingById.has(id)) continue;
+    // Registro que nao estava na base foi criado por outro usuario enquanto este
+    // fluxo estava aberto. Preserve-o. Se estava na base e sumiu localmente, a
+    // exclusao faz parte da intencao do fluxo (ex.: parcelas recalculadas).
+    if(!baseKnown||!baseById.has(id)) finalRelevant.push(clone(currentRow));
+   }
+
+   const unrelated=currentRows.filter((row)=>!matchesField(field,row));
+   const merged=[...unrelated,...finalRelevant];
    const physical=holder.physical||field;
-   await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(merged),currentMeta.revision+1]);
-   changedPhysical.push(physical);
+   const changed=canon(currentRows)!==canon(merged);
+   if(changed&&!duplicate.rowCount){
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(merged),currentMeta.revision+1]);
+    changedPhysical.push(physical);
+    changedFields.push(field);
+   }
+   const finalById=new Map(finalRelevant.map((row,index)=>[String(row?.id||`@${index}`),row]));
+   const idsForReceipt=new Set([...incomingById.keys(),...baseById.keys()]);
+   idsForReceipt.forEach((id)=>{
+    if(finalById.has(id)) authoritativeOperations.push({field,type:"upsert",id,value:clone(finalById.get(id))});
+    else authoritativeOperations.push({field,type:"delete",id});
+   });
   }
+
   if(opportunity?.id){
    const holder=await readLogicalField("opportunities",String(actor.actorId||""),client);
    const opportunities=Array.isArray(holder.value)?clone(holder.value):[];
    const index=opportunities.findIndex((item)=>String(item?.id||"")===String(opportunity.id));
-   if(index>=0) opportunities[index]={...opportunities[index],...opportunity,id:opportunities[index].id};
-   else opportunities.push(opportunity);
-   const physical=holder.physical||privateField("opportunities",String(actor.actorId||""));
-   await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(opportunities),currentMeta.revision+1]);
-   changedPhysical.push(physical);
+   const current=index>=0?opportunities[index]:null;
+   const next=duplicate.rowCount
+    ? clone(current||opportunity)
+    : (current?mergeConcurrentRecord(baseOpportunity||{},opportunity,current).value:clone(opportunity));
+   const changed=!current||canon(current)!==canon(next);
+   if(changed&&!duplicate.rowCount){
+    if(index>=0) opportunities[index]={...next,id:current.id};
+    else opportunities.push(next);
+    const physical=holder.physical||privateField("opportunities",String(actor.actorId||""));
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(opportunities),currentMeta.revision+1]);
+    changedPhysical.push(physical);
+    changedFields.push("opportunities");
+   }
+   authoritativeOperations.push({field:"opportunities",type:"upsert",id:String(opportunity.id),value:clone(next)});
   }
+
+  if(duplicate.rowCount){
+   const finalMeta=await meta(client);
+   const response={ok:true,committed:true,duplicate:true,mutationId,operationCount:authoritativeOperations.length,authoritativeOperations,...finalMeta};
+   if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+   return response;
+  }
+
+  if(!changedFields.length){
+   await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
+    mutationId,currentMeta.revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify([])
+   ]);
+   const response={ok:true,committed:true,noChanges:true,mutationId,operationCount:authoritativeOperations.length,changedFields:[],authoritativeOperations,...currentMeta};
+   if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+   return response;
+  }
+
   const revision=currentMeta.revision+1;
-  for(const field of changedPhysical){
+  for(const field of new Set(changedPhysical)){
    await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,field]);
   }
   await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
-  const changedFields=["sales","salesRankingEntries","transactions","projects","costCenters","installations","protocols","protocolHistory",...(opportunity?["opportunities"]:[])];
+  const uniqueChanged=[...new Set(changedFields)];
   await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[
-   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify(changedFields)
+   mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify(uniqueChanged)
   ]);
   const finalMeta=await meta(client);
-  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","protocolo","crm"],changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:changedFields.length,adminVisible:Boolean(opportunity),...finalMeta};
+  const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","protocolo","crm"],changedFields:uniqueChanged,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:authoritativeOperations.length,adminVisible:Boolean(opportunity),...finalMeta};
   await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-  return {ok:true,committed:true,mutationId,changedFields,...finalMeta};
+  const response={ok:true,committed:true,mutationId,operationCount:authoritativeOperations.length,changedFields:uniqueChanged,authoritativeOperations,...finalMeta};
+  if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+  return response;
  });
 }
-
 async function upsertSharedPerson(person, actor={}) {
   const mutationId=String(actor.mutationId||`person-${crypto.randomUUID()}`);
   const incoming=clone(person||{});
   if(!incoming.id) incoming.id=crypto.randomUUID();
   return transaction(async(client)=>{
     await acquireWriteLock(client);
-    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
-    if(duplicate.rows[0]){
-      const current=await readLogicalField("people",String(actor.actorId||""),client);
-      return {ok:true,committed:true,noChanges:true,mutationId,person:incoming,people:clone(current.value||[]),...(await meta(client))};
-    }
     const currentMeta=await meta(client);
-    const current=await readLogicalField("people",String(actor.actorId||""),client);
+    const actorId=String(actor.actorId||"");
+    const actorRole=String(actor.actorRole||"");
+    const hasBaseRevision=actor.baseRevision!==undefined&&actor.baseRevision!==null&&actor.baseRevision!=="";
+    const requestedBaseRevision=hasBaseRevision?Math.max(0,Number(actor.baseRevision||0)):currentMeta.revision;
+    const clientBaseRevision=Math.min(currentMeta.revision,Number.isFinite(requestedBaseRevision)?requestedBaseRevision:currentMeta.revision);
+    const concurrentFields=clientBaseRevision<currentMeta.revision
+      ? await changedFieldsBetween(clientBaseRevision,currentMeta.revision,actorId,actorRole,client)
+      : [];
+    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
+    const current=await readLogicalField("people",actorId,client);
     const people=Array.isArray(current.value)?clone(current.value):[];
     const index=people.findIndex((item)=>String(item?.id||"")===String(incoming.id));
-    if(index>=0) people[index]={...people[index],...incoming,id:people[index].id};
-    else people.push(incoming);
+    if(duplicate.rows[0]){
+      const confirmed=index>=0?clone(people[index]):clone(incoming);
+      const response={ok:true,committed:true,duplicate:true,mutationId,person:confirmed,authoritativeOperations:[{field:"people",type:index>=0?"upsert":"delete",id:String(incoming.id),...(index>=0?{value:confirmed}:{})}],...currentMeta};
+      if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+      return response;
+    }
+    const basePerson=actor.basePerson&&typeof actor.basePerson==="object"?actor.basePerson:{};
+    const confirmed=index>=0
+      ? {...mergeConcurrentRecord(basePerson,incoming,people[index]).value,id:people[index].id}
+      : clone(incoming);
+    const changed=index<0||canon(people[index])!==canon(confirmed);
+    if(!changed){
+      await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
+        mutationId,currentMeta.revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["financeiro"]),JSON.stringify([])
+      ]);
+      const response={ok:true,committed:true,noChanges:true,mutationId,person:clone(confirmed),authoritativeOperations:[{field:"people",type:"upsert",id:String(confirmed.id),value:clone(confirmed)}],...currentMeta};
+      if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+      return response;
+    }
+    if(index>=0) people[index]=confirmed; else people.push(confirmed);
     const revision=currentMeta.revision+1;
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,["people",JSON.stringify(people),revision]);
     await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,"people"]);
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
-      mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["financeiro"]),JSON.stringify(["people"])
+      mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["financeiro"]),JSON.stringify(["people"])
     ]);
     const finalMeta=await meta(client);
-    const event={type:"state:changed",mutationId,scopes:["financeiro"],changedFields:["people"],actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"pessoas",operationCount:1,...finalMeta};
+    const event={type:"state:changed",mutationId,scopes:["financeiro"],changedFields:["people"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"pessoas",operationCount:1,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-    return {ok:true,committed:true,mutationId,person:clone(incoming),people:clone(people),...finalMeta};
+    const response={ok:true,committed:true,mutationId,person:clone(confirmed),authoritativeOperations:[{field:"people",type:"upsert",id:String(confirmed.id),value:clone(confirmed)}],...finalMeta};
+    if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+    return response;
   });
 }
-
 async function setProposalPricingConfig(value, actor={}) {
   const mutationId = String(actor.mutationId || `proposal-settings-${crypto.randomUUID()}`);
   return transaction(async (client) => {
     await acquireWriteLock(client);
     const currentMeta = await meta(client);
-    const current = await readLogicalField("proposalPricingConfig", String(actor.actorId||""), client);
+    const actorId=String(actor.actorId||"");
+    const actorRole=String(actor.actorRole||"");
+    const hasBaseRevision=actor.baseRevision!==undefined&&actor.baseRevision!==null&&actor.baseRevision!=="";
+    const requestedBaseRevision=hasBaseRevision?Math.max(0,Number(actor.baseRevision||0)):currentMeta.revision;
+    const clientBaseRevision=Math.min(currentMeta.revision,Number.isFinite(requestedBaseRevision)?requestedBaseRevision:currentMeta.revision);
+    const concurrentFields=clientBaseRevision<currentMeta.revision
+      ? await changedFieldsBetween(clientBaseRevision,currentMeta.revision,actorId,actorRole,client)
+      : [];
+    const duplicate=await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`,[mutationId]);
+    const current = await readLogicalField("proposalPricingConfig", actorId, client);
+    if(duplicate.rowCount){
+      const response={ok:true,committed:true,duplicate:true,mutationId,proposalPricingConfig:clone(current.value),...currentMeta};
+      if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+      return response;
+    }
     const nextValue = clone(value || {});
     if (canon(current.value) === canon(nextValue)) {
-      return {ok:true,committed:true,noChanges:true,mutationId,proposalPricingConfig:clone(current.value),...(await meta(client))};
+      await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[mutationId,currentMeta.revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["config"]),JSON.stringify([])]);
+      const response={ok:true,committed:true,noChanges:true,mutationId,proposalPricingConfig:clone(current.value),...currentMeta};
+      if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+      return response;
     }
     const revision = currentMeta.revision + 1;
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,["proposalPricingConfig",JSON.stringify(nextValue),revision]);
     await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,"proposalPricingConfig"]);
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
-    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["config"]),JSON.stringify(["proposalPricingConfig"])]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["config"]),JSON.stringify(["proposalPricingConfig"])]);
     const finalMeta = await meta(client);
-    const event={type:"state:changed",mutationId,scopes:["config"],changedFields:["proposalPricingConfig"],actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"configpropostas",operationCount:1,...finalMeta};
+    const event={type:"state:changed",mutationId,scopes:["config"],changedFields:["proposalPricingConfig"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"configpropostas",operationCount:1,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
-    return {ok:true,committed:true,mutationId,proposalPricingConfig:clone(nextValue),...finalMeta};
+    const response={ok:true,committed:true,mutationId,proposalPricingConfig:clone(nextValue),...finalMeta};
+    if(concurrentFields.length) response.concurrentData=await getStateForActor(concurrentFields,actorId,false,client,actorRole);
+    return response;
   });
 }
-
 
 async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) {
   const opportunityIdValue=String(opportunityId||"").trim();

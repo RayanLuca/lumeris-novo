@@ -76,8 +76,11 @@ test("erro visual posterior nao desfaz etapa confirmada",async()=>{
 test("venda confirmada nao depende de GET posterior",async()=>{
  const c=stageContext();c.state.sales=[{id:"s1",total:20}];
  c.fetchWithTimeout=async()=>({ok:true,json:async()=>ack({mutationId:"stage-test"})});
- c.SYNC_TIMEOUT_MS=25000;c.hydrateProjectOptions=()=>{};
- vm.runInContext(section("async function commitRegisteredSaleBusinessFlow(","async function saveSale("),c);
+ c.SYNC_TIMEOUT_MS=25000;c.hydrateProjectOptions=()=>{};c.SYNC_PROTOCOL_VERSION=23;
+ c.applyRemoteSyncMetadata=()=>{};c.storeSyncBase=()=>true;c.applySyncOperationsLocally=(base)=>base;
+ c.rebaseSyncOperationsLocally=(base)=>base;
+ c.reconcileDirectSyncConfirmation=({serverBase})=>{c.remoteSyncBaseState=serverBase||c.remoteSyncBaseState;return {confirmedBase:c.remoteSyncBaseState};};
+ vm.runInContext(section("function registeredSaleFlowSnapshot(","async function saveSale("),c);
  assert.equal((await c.commitRegisteredSaleBusinessFlow(c.state.sales[0],null)).committed,true);
  assert.equal(c.state.transactions[0].amount,5);assert.equal(c.remoteRevision,7);
 });

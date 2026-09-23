@@ -17,13 +17,23 @@ test("mescla alteracoes concorrentes em campos diferentes",()=>{
   assert.equal(result.value.status,"concluido");
 });
 
-test("detecta conflito real no mesmo campo",()=>{
+test("ultima gravacao vence no mesmo campo sem bloquear a fila",()=>{
   const base={id:"p1",status:"aberto"};
   const local={id:"p1",status:"cancelado"};
   const remote={id:"p1",status:"concluido"};
   const result=store.mergeConcurrentRecord(base,local,remote);
-  assert.deepEqual(result.conflicts,["status"]);
-  assert.equal(result.value,undefined);
+  assert.deepEqual(result.conflicts,[]);
+  assert.equal(result.value.status,"cancelado");
+});
+
+test("mescla objetos aninhados preservando mudancas remotas",()=>{
+  const base={id:"p1",contract:{entry:1000,installments:10},notes:"base"};
+  const local={id:"p1",contract:{entry:1500,installments:10},notes:"base"};
+  const remote={id:"p1",contract:{entry:1000,installments:12},notes:"remoto"};
+  const result=store.mergeConcurrentRecord(base,local,remote);
+  assert.equal(result.value.contract.entry,1500);
+  assert.equal(result.value.contract.installments,12);
+  assert.equal(result.value.notes,"remoto");
 });
 
 test("frontend mantem lote completo entre recarregamentos",()=>{
@@ -38,4 +48,65 @@ test("build serverless nao tenta conectar Socket.IO",()=>{
   const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8");
   assert.doesNotMatch(app,/socket\.io-client|\bio\(/);
   assert.doesNotMatch(server,/new Server\(|createListener\(/);
+});
+
+
+test("frontend usa confirmacao leve, rebase automatico e mutation id seguro",()=>{
+  const source=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+  assert.match(source,/confirmation:"operations-v1"/);
+  assert.match(source,/reconcileRecordConflictsAutomatically\(error\.conflicts\|\|\[\], scopes\)/);
+  assert.match(source,/existingSignature === signature/);
+  assert.match(source,/duringFlightOperations = buildSyncOperations\(localSnapshot, currentAfterResponse/);
+});
+
+test("cliente e servidor usam o mesmo protocolo convergente",()=>{
+  const client=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+  const server=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(client,/SYNC_PROTOCOL_VERSION = 23/);
+  assert.match(server,/PROTOCOL_VERSION\s*=\s*23/);
+});
+
+
+test("POST fecha lacunas de revisao antes de avancar o cursor local",()=>{
+  const client=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+  const server=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(client,/baseRevision:Number\(remoteRevision\|\|0\)/);
+  assert.match(client,/result\.concurrentData/);
+  assert.match(client,/function reconcileDirectSyncConfirmation/);
+  assert.match(server,/changedFieldsBetween\(clientBaseRevision,currentMeta\.revision/);
+  assert.match(server,/response\.concurrentData=await getStateForActor/);
+});
+
+test("no-op de sincronizacao tambem recebe recibo idempotente",()=>{
+  const server=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  const start=server.indexOf("if(!changedLogical.size){");
+  const end=server.indexOf("const revision=currentMeta.revision+1",start);
+  const block=server.slice(start,end);
+  assert.match(block,/insert into \$\{T\.mutations\}/);
+  assert.match(block,/noChanges:true/);
+});
+
+test("rotas diretas preservam intencao local e pessoa usa base de tres vias",()=>{
+  const client=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+  const server=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(client,/reconcileDirectSyncConfirmation\(\{/);
+  assert.match(client,/basePerson,person/);
+  assert.match(server,/mergeConcurrentRecord\(basePerson,incoming,people\[index\]\)/);
+});
+
+
+test("frontend e backend usam identidade estavel para registros legados sem id",()=>{
+  const client=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+  const server=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(client,/function syncStableId\(item, index = 0\)/);
+  assert.match(client,/\["id","uuid","code","key","username","name"\]/);
+  assert.match(client,/baseItems\.map\(\(item,index\) => \[syncStableId\(item,index\), item\]\)/);
+  assert.match(server,/\["id","uuid","code","key","username","name"\]/);
+});
+
+test("backend compara JSON de forma canonica independente da ordem das chaves",()=>{
+  const server=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(server,/function canonicalValue\(v\)/);
+  assert.match(server,/Object\.keys\(v\)\.sort\(\)/);
+  assert.match(server,/const canon = canonicalValue/);
 });
