@@ -1,5 +1,23 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 *.log
 .DS_Store
+
+# Dados operacionais, exportações e backups nunca pertencem ao repositório.
+/exports/
+/migration/
+/server/data/
+/backups/
+/private/
+*.sql
+*.csv
+*.pem
+*.key
+
+# Nenhum conjunto de dados de negócio pode ser publicado como ativo estático.
+/public/assets/*-data.js
+/public/legacy/assets/*-data.js
+/public/preview_*.html
