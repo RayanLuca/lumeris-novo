@@ -150,3 +150,12 @@ test("protecao de sessao e transporte limita superficie do navegador",()=>{
   assert.match(server,/app\.use\("\/api",apiRateLimit\)/);
   assert.match(server,/process\.env\.NODE_ENV==="production"\)console\.error/);
 });
+
+test("servidor rejeita lancamentos e estoque inconsistentes",()=>{
+  const validTransaction={id:"t1",type:"receber",amount:100,dueDate:"2026-09-23",status:"aberto",allocations:[{projectId:"p1",amount:100}]};
+  assert.doesNotThrow(()=>store.validateDomainValue("transactions",validTransaction));
+  assert.throws(()=>store.validateDomainValue("transactions",{...validTransaction,amount:-1}),/invalid_transaction_amount/);
+  assert.throws(()=>store.validateDomainValue("transactions",{...validTransaction,allocations:[{projectId:"p1",amount:90}]}),/transaction_allocation_mismatch/);
+  assert.doesNotThrow(()=>store.validateDomainValue("stockItems",{id:"i1",quantity:0,averageCost:0}));
+  assert.throws(()=>store.validateDomainValue("stockMovements",{itemId:"i1",type:"saida",quantity:1,date:"2026-09-23",balanceAfter:-1}),/negative_stock_balance/);
+});

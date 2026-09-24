@@ -523,6 +523,57 @@ async function authoritativeOperationsForRequest(operations, actorId, actorRole,
   return out;
 }
 
+function businessValidationError(code) {
+  return Object.assign(new Error(code),{code,statusCode:400});
+}
+function isPositiveMoney(value) {
+  const number=Number(value);
+  return Number.isFinite(number)&&number>0;
+}
+function isNonNegativeNumber(value) {
+  const number=Number(value);
+  return Number.isFinite(number)&&number>=0;
+}
+function isIsoDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value||""))&&Number.isFinite(Date.parse(`${value}T00:00:00Z`));
+}
+function validateTransaction(record) {
+  if(!record||typeof record!=="object") throw businessValidationError("invalid_transaction");
+  if(!["pagar","receber"].includes(String(record.type||""))) throw businessValidationError("invalid_transaction_type");
+  if(!isPositiveMoney(record.amount)) throw businessValidationError("invalid_transaction_amount");
+  if(!isIsoDate(record.dueDate)) throw businessValidationError("invalid_transaction_due_date");
+  const allowedStatus=new Set(["aberto","pago","paga","recebido","recebida","conciliada","cancelada"]);
+  if(!allowedStatus.has(String(record.status||"aberto"))) throw businessValidationError("invalid_transaction_status");
+  const allocations=record.allocations;
+  if(allocations===undefined||allocations===null||!Array.isArray(allocations)||allocations.length===0)return;
+  let total=0;
+  for(const allocation of allocations){
+    if(!allocation||!String(allocation.projectId||"").trim()||!isPositiveMoney(allocation.amount)) throw businessValidationError("invalid_transaction_allocation");
+    total+=Number(allocation.amount);
+  }
+  if(Math.abs(total-Number(record.amount))>0.02) throw businessValidationError("transaction_allocation_mismatch");
+}
+function validateStockItem(record) {
+  if(!record||typeof record!=="object") throw businessValidationError("invalid_stock_item");
+  if(!isNonNegativeNumber(record.quantity)) throw businessValidationError("invalid_stock_quantity");
+  if(record.averageCost!==undefined&&!isNonNegativeNumber(record.averageCost)) throw businessValidationError("invalid_stock_cost");
+}
+function validateStockMovement(record) {
+  if(!record||typeof record!=="object") throw businessValidationError("invalid_stock_movement");
+  if(!String(record.itemId||"").trim()) throw businessValidationError("stock_movement_item_required");
+  if(!["entrada","saida","ajuste","transferencia"].includes(String(record.type||""))) throw businessValidationError("invalid_stock_movement_type");
+  if(!isPositiveMoney(record.quantity)) throw businessValidationError("invalid_stock_movement_quantity");
+  if(!isIsoDate(record.date)) throw businessValidationError("invalid_stock_movement_date");
+  if(record.balanceAfter!==undefined&&!isNonNegativeNumber(record.balanceAfter)) throw businessValidationError("negative_stock_balance");
+  if(record.totalCost!==undefined&&!isNonNegativeNumber(record.totalCost)) throw businessValidationError("invalid_stock_movement_cost");
+}
+function validateDomainValue(field,value) {
+  const rows=Array.isArray(value)?value:[value];
+  if(field==="transactions") rows.forEach(validateTransaction);
+  if(field==="stockItems") rows.forEach(validateStockItem);
+  if(field==="stockMovements") rows.forEach(validateStockMovement);
+}
+
 async function applyPatch(payload){
   const mutationId=String(payload.mutationId||crypto.randomUUID());
   const scopes=Array.isArray(payload.scopes)?payload.scopes:[payload.scopes].filter(Boolean);
@@ -558,6 +609,7 @@ async function applyPatch(payload){
     const byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set();
     for(const op of operations){
       const field=String(op.field||"");
+      if(op.type==="replace"||op.type==="upsert") validateDomainValue(field,op.value);
       const resolved=await holderForOperation(op,actorId,actorRole,client);
       if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value)});
       const holder=byPhysical.get(resolved.key);
@@ -699,6 +751,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
  };
  const sanitizeRows=(field,rows)=>(Array.isArray(rows)?rows:[]).filter((row)=>matchesField(field,row)).map(clone);
  Object.keys(fieldValues).forEach((field)=>{fieldValues[field]=sanitizeRows(field,fieldValues[field]);});
+ Object.entries(fieldValues).forEach(([field,value])=>validateDomainValue(field,value));
  const baseValues={};
  Object.keys(fieldValues).forEach((field)=>{baseValues[field]=sanitizeRows(field,baseData[field]);});
 
@@ -1096,4 +1149,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue};
