@@ -16,10 +16,14 @@ test("Conta Azul foi removida da navegacao e do backend ativo",()=>{
  assert.equal(fs.existsSync(path.join(root,"server/integrations/conta-azul.js")),false);
 });
 
-test("financeiro unificado incorpora custos e mantem os blocos gerais",()=>{
+test("financeiro unificado mantem resumo geral e abre o detalhe completo do projeto",()=>{
  const page=read("src/pages/FinanceiroGeral.jsx");
- for(const id of ["financeControlKpis","financeControlCashSummary","financeControlCashMonths","financeControlAlerts","projectCostFinanceKpis","projectCostFinanceCards","projectCostExpenseForm","projectCostFinanceEntries","projectCostFinanceInvoices"]){
-  assert.match(page,new RegExp(`id=[\\\"']${id}[\\\"']`));
+ const detail=read("src/pages/DetalheCustosProjeto.jsx");
+ for(const id of ["financeControlKpis","financeControlCashSummary","financeControlCashMonths","financeControlAlerts","projectCostFinanceKpis","projectCostFinanceCards"]){
+  assert.match(page,new RegExp(`id=[\"']${id}[\"']`));
+ }
+ for(const id of ["projectCostExpenseForm","projectCostFullReceivables","projectCostFullPayables","projectCostFullList","projectCostFullInvoices"]){
+  assert.match(detail,new RegExp(`id=[\"']${id}[\"']`));
  }
  assert.doesNotMatch(page,/financeControlProjectCards/);
  assert.doesNotMatch(page,/Conta Azul/i);

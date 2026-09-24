@@ -265,16 +265,18 @@ export default function InstalacoesPage() {
           </section>
           <section className={"full installation-stock-card"}>
             <div className={"panel-head tight"}>
-              <div><h3>Materiais da instalação</h3><small id={"installationMaterialSummary"}>0 materiais vinculados</small></div>
-              <span className={"installation-stock-badge"}>Baixa automática no estoque</span>
+              <div><h3>Solicitação de materiais ao estoque</h3><small id={"installationMaterialSummary"}>0 materiais solicitados</small></div>
+              <span className={"installation-stock-badge"}>Sem baixa automática</span>
             </div>
             <div className={"installation-stock-picker"}>
               <select id={"installationMaterialItem"}></select>
               <input id={"installationMaterialQuantity"} type={"number"} min={"0.01"} step={"0.01"} placeholder={"Quantidade"} />
-              <button className={"secondary-btn"} id={"addInstallationMaterialBtn"} type={"button"}>Adicionar material</button>
+              <button className={"secondary-btn"} id={"addInstallationMaterialBtn"} type={"button"}>Adicionar à solicitação</button>
             </div>
             <div id={"installationMaterialList"} className={"installation-material-list"}></div>
-            <label className={"installation-material-notes"}>Observações sobre materiais
+            <div className={"row-actions"}><button className={"primary-btn"} id={"sendInstallationMaterialRequestBtn"} type={"button"}>Enviar solicitação ao estoque</button><label className={"checkbox-line"}><input id={"installationNoMaterialRequired"} type={"checkbox"}/> Serviço não requer materiais</label></div>
+            <div id={"installationMaterialRequestStatus"} className={"muted"}></div>
+            <label className={"installation-material-notes"}>Observações da solicitação
               <textarea id={"installationMaterials"} rows={"2"} maxLength={"600"} placeholder={"Separação, lote, observações ou materiais não cadastrados"}></textarea>
             </label>
           </section>

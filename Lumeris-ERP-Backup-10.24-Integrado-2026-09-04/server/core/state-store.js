@@ -4,7 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
 
-const PROTOCOL_VERSION = 23;
+const PROTOCOL_VERSION = 24;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
@@ -687,6 +687,144 @@ async function applyPatch(payload){
     return response;
   });
 }
+
+async function commitWorkflowMutation({ mutationId, actor = {}, scopes = [], fields = [], mutate }) {
+  const id = String(mutationId || crypto.randomUUID());
+  const logicalFields = [...new Set(fields.map((field)=>String(field||"")).filter(Boolean))];
+  if (!logicalFields.length) throw businessValidationError("workflow_fields_required");
+  return transaction(async (client) => {
+    await acquireWriteLock(client);
+    const currentMeta = await meta(client);
+    const duplicate = await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`, [id]);
+    const current = {};
+    for (const field of logicalFields) {
+      const row = await client.query(`select data from ${T.fields} where field=$1`, [field]);
+      current[field] = row.rowCount ? clone(row.rows[0].data) : [];
+    }
+    if (duplicate.rowCount) {
+      return { ok:true, committed:true, duplicate:true, mutationId:id, changedFields:[], data:current, ...currentMeta };
+    }
+    const next = await mutate(clone(current), client);
+    const changedFields = [];
+    for (const field of logicalFields) {
+      if (canon(current[field]) !== canon(next[field])) changedFields.push(field);
+    }
+    if (!changedFields.length) {
+      await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`, [
+        id,currentMeta.revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(scopes),JSON.stringify([])
+      ]);
+      return { ok:true, committed:true, noChanges:true, mutationId:id, changedFields:[], data:next, ...currentMeta };
+    }
+    const revision = currentMeta.revision + 1;
+    for (const field of changedFields) {
+      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [field, JSON.stringify(next[field]), revision]);
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, field]);
+    }
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [
+      id,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(scopes),JSON.stringify(changedFields)
+    ]);
+    const finalMeta = await meta(client);
+    await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
+      type:"state:changed",mutationId:id,scopes,changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:String(actor.view||""),operationCount:changedFields.length,...finalMeta
+    })]);
+    return { ok:true, committed:true, mutationId:id, changedFields, data:Object.fromEntries(logicalFields.map((field)=>[field,next[field]])), ...finalMeta };
+  });
+}
+
+async function updateProjectSectorStatus(payload={}, actor={}) {
+  const projectId=String(payload.projectId||"").trim();
+  const sector=String(payload.sector||"").trim();
+  const stage=String(payload.stage||"").trim();
+  const description=String(payload.description||"").trim().slice(0,700);
+  if(!projectId) throw businessValidationError("project_required");
+  if(!sector||!stage) throw businessValidationError("sector_stage_required");
+  if(!description) throw businessValidationError("status_description_required");
+  const expectedDate=String(payload.expectedDate||"").slice(0,10);
+  const actualDate=String(payload.actualDate||"").slice(0,10);
+  if(expectedDate&&!isIsoDate(expectedDate)) throw businessValidationError("invalid_expected_date");
+  if(actualDate&&!isIsoDate(actualDate)) throw businessValidationError("invalid_actual_date");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`project-status-${crypto.randomUUID()}`),actor,scopes:[`status:${sector}`],fields:["projectSectorStatuses"],mutate:async(current,client)=>{
+    const projectRow=await client.query(`select data from ${T.fields} where field='projects'`);
+    const projects=Array.isArray(projectRow.rows[0]?.data)?projectRow.rows[0].data:[];
+    if(!projects.some((item)=>String(item?.id||"")===projectId)) throw Object.assign(new Error("project_not_found"),{code:"project_not_found",statusCode:404});
+    const rows=Array.isArray(current.projectSectorStatuses)?current.projectSectorStatuses:[];
+    const recordId=`${projectId}:${sector}`;
+    const index=rows.findIndex((item)=>String(item?.id||"")===recordId || (String(item?.projectId||"")===projectId&&String(item?.sector||"")===sector));
+    const previous=index>=0?rows[index]:null;
+    const now=new Date().toISOString();
+    const history=[...(Array.isArray(previous?.history)?previous.history:[]),{id:crypto.randomUUID(),from:previous?.stage||"",to:stage,description,expectedDate,actualDate,changedAt:now,changedBy:String(actor.actorName||actor.actorUsername||""),changedById:String(actor.actorId||"")}].slice(-100);
+    const next={...(previous||{}),id:recordId,projectId,sector,stage,description,expectedDate,actualDate,updatedAt:now,updatedBy:String(actor.actorName||actor.actorUsername||""),updatedById:String(actor.actorId||""),history};
+    if(index>=0) rows[index]=next; else rows.push(next);
+    current.projectSectorStatuses=rows;
+    return current;
+  }});
+}
+
+async function createMaterialRequest(payload={}, actor={}) {
+  const projectId=String(payload.projectId||"").trim();
+  const installationId=String(payload.installationId||"").trim();
+  const notes=String(payload.notes||"").trim().slice(0,600);
+  const requestedItems=(Array.isArray(payload.items)?payload.items:[]).map((item)=>({itemId:String(item?.itemId||"").trim(),quantity:Number(item?.quantity||0)})).filter((item)=>item.itemId&&Number.isFinite(item.quantity)&&item.quantity>0);
+  if(!projectId) throw businessValidationError("project_required");
+  if(!installationId) throw businessValidationError("installation_required");
+  if(!requestedItems.length) throw businessValidationError("material_request_items_required");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`material-request-${crypto.randomUUID()}`),actor,scopes:["material-request"],fields:["materialRequests"],mutate:async(current,client)=>{
+    const projectRow=await client.query(`select data from ${T.fields} where field='projects'`);
+    const projects=Array.isArray(projectRow.rows[0]?.data)?projectRow.rows[0].data:[];
+    if(!projects.some((item)=>String(item?.id||"")===projectId)) throw Object.assign(new Error("project_not_found"),{code:"project_not_found",statusCode:404});
+    const stockRow=await client.query(`select data from ${T.fields} where field='stockItems'`);
+    const stockItems=Array.isArray(stockRow.rows[0]?.data)?stockRow.rows[0].data:[];
+    const requestItems=requestedItems.map((item)=>{
+      const stock=stockItems.find((row)=>String(row?.id||"")===item.itemId);
+      if(!stock) throw businessValidationError("material_not_found");
+      return {...item,itemName:String(stock.name||stock.description||item.itemId),unit:String(stock.unit||"")};
+    });
+    const rows=Array.isArray(current.materialRequests)?current.materialRequests:[];
+    const existingId=String(payload.id||"").trim();
+    const existingIndex=existingId?rows.findIndex((item)=>String(item?.id||"")===existingId):-1;
+    const existing=existingIndex>=0?rows[existingIndex]:null;
+    if(existing&&String(existing.status||"")==="atendida") throw businessValidationError("material_request_already_fulfilled");
+    const now=new Date().toISOString();
+    const request={...(existing||{}),id:existingId||crypto.randomUUID(),projectId,installationId,status:"pendente",notes,items:requestItems,requestedAt:existing?.requestedAt||now,updatedAt:now,requestedBy:String(actor.actorName||actor.actorUsername||""),requestedById:String(actor.actorId||""),fulfilledAt:"",fulfilledBy:"",stockMovementIds:[]};
+    if(existingIndex>=0) rows[existingIndex]=request; else rows.push(request);
+    current.materialRequests=rows;
+    return current;
+  }});
+}
+
+async function fulfillMaterialRequest(payload={}, actor={}) {
+  const requestId=String(payload.requestId||"").trim();
+  if(!requestId) throw businessValidationError("material_request_required");
+  const movementDate=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
+  if(!isIsoDate(movementDate)) throw businessValidationError("invalid_stock_movement_date");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`material-fulfill-${crypto.randomUUID()}`),actor,scopes:["estoque","material-request"],fields:["materialRequests","stockItems","stockMovements"],mutate:async(current)=>{
+    const requests=Array.isArray(current.materialRequests)?current.materialRequests:[];
+    const index=requests.findIndex((item)=>String(item?.id||"")===requestId);
+    if(index<0) throw Object.assign(new Error("material_request_not_found"),{code:"material_request_not_found",statusCode:404});
+    const request=requests[index];
+    if(String(request.status||"")==="atendida") return current;
+    const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
+    const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const movementIds=[];
+    for(const requested of Array.isArray(request.items)?request.items:[]){
+      const item=stockItems.find((row)=>String(row?.id||"")===String(requested?.itemId||""));
+      if(!item) throw businessValidationError("material_not_found");
+      const qty=Number(requested?.quantity||0);
+      if(!(qty>0)) throw businessValidationError("invalid_stock_movement_quantity");
+      const before=Number(item.quantity||0);
+      if(qty>before+0.000001) throw Object.assign(new Error(`insufficient_stock:${item.name||item.id}`),{code:"insufficient_stock",statusCode:409,details:{itemId:item.id,available:before,requested:qty}});
+      const after=Math.round((before-qty)*1000000)/1000000;
+      item.quantity=after; item.updatedAt=new Date().toISOString();
+      const movementId=crypto.randomUUID(); movementIds.push(movementId);
+      movements.push({id:movementId,itemId:item.id,type:"saida",date:movementDate,quantity:qty,unitCost:Number(item.averageCost||0),totalCost:Math.round(qty*Number(item.averageCost||0)*100)/100,balanceBefore:before,balanceAfter:after,projectId:String(request.projectId||""),installationId:String(request.installationId||""),materialRequestId:requestId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
+    }
+    requests[index]={...request,status:"atendida",fulfilledAt:new Date().toISOString(),fulfilledBy:String(actor.actorName||actor.actorUsername||""),fulfilledById:String(actor.actorId||""),stockMovementIds:movementIds,updatedAt:new Date().toISOString()};
+    current.materialRequests=requests; current.stockItems=stockItems; current.stockMovements=movements;
+    return current;
+  }});
+}
+
 async function merge(payload){
   // Compatibilidade com clientes antigos: converte estado/base em operações simples.
   const fields=fieldsForScopes(payload.scopes)||[...new Set([...Object.keys(payload.baseData||{}),...Object.keys(payload.data||{})])];
@@ -1149,4 +1287,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest};

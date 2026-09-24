@@ -36,9 +36,6 @@ export default function ProtocolosPage() {
           <button type={"button"} className={"chip-tab active"} data-protocol-tab={"tabela"}>
             {"Tabela"}
           </button>
-          <button type={"button"} className={"chip-tab"} data-protocol-tab={"kanban"}>
-            {"Kanban"}
-          </button>
           <button className={"primary-btn toolbar-action-right"} id={"newProtocolInlineBtn"} type={"button"}>
             {"Novo protocolo"}
           </button>
@@ -205,9 +202,6 @@ export default function ProtocolosPage() {
               <tbody id={"protocolsTable"}></tbody>
             </table>
           </div>
-        </div>
-        <div className={"crm-panel hidden"} data-protocol-panel={"kanban"}>
-          <div className={"kanban-board"} id={"protocolKanbanBoard"} aria-label={"Protocolos por status"}></div>
         </div>
       </section>
       <aside className={"project-drawer"} id={"protocolDrawer"} aria-hidden={"true"}>

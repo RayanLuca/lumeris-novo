@@ -26,7 +26,7 @@ export default function Sidebar() {
             {"Gestão operacional"}
           </small>
           <small className={"brand-version"}>
-            {"v23.02"}
+            {"v24.00"}
           </small>
         </div>
       </div>
@@ -89,6 +89,9 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"visualizarcustosprojeto"} data-short={"VC"} type={"button"}>
             {"Visualizar custos do projeto"}
           </button>
+          <button className={"nav-item"} data-view={"visualizacaoprojeto"} data-short={"VG"} type={"button"}>
+            {"Visualização Geral do Projeto"}
+          </button>
           <button className={"nav-item"} data-view={"protocolos"} data-short={"PR"} type={"button"}>
             {"Central de Protocolos"}
           </button>
@@ -98,6 +101,15 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"estoque"} data-short={"ES"} type={"button"}>
             {"Estoque"}
           </button>
+        </div>
+        <div className={"nav-group"}>
+          <span className={"nav-group-title"}>
+            {"Status por setor"}
+          </span>
+          <button className={"nav-item"} data-view={"statusvendas"} data-short={"SV"} type={"button"}>{"Status Vendas"}</button>
+          <button className={"nav-item"} data-view={"statusfinanceiro"} data-short={"SF"} type={"button"}>{"Status Financeiro"}</button>
+          <button className={"nav-item"} data-view={"statusprotocolos"} data-short={"SP"} type={"button"}>{"Status Protocolos"}</button>
+          <button className={"nav-item"} data-view={"statusinstalacao"} data-short={"SI"} type={"button"}>{"Status Instalação"}</button>
         </div>
         <div className={"nav-group"}>
           <span className={"nav-group-title"}>

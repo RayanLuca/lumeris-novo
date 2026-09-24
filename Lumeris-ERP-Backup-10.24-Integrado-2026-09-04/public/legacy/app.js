@@ -20,7 +20,7 @@ const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 3: fila duravel, polling compativel com serverless e retries limitados.
 // Exige recibo remoto e identidade unica de clientes antes de a
 // interface informar que CRM, Rank ou outro setor foi gravado na nuvem.
-const SYNC_PROTOCOL_VERSION = 23;
+const SYNC_PROTOCOL_VERSION = 24;
 const SYNC_CLIENT_STORAGE_KEY = "financeiro-lumeris-sync-client-v2";
 const SYNC_OUTBOX_STORAGE_KEY = "financeiro-lumeris-sync-outbox-v2";
 const SYNC_BASE_STORAGE_KEY = "financeiro-lumeris-sync-base-v2";
@@ -193,13 +193,15 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto"],
- comercial: ["crm", "rankvendas", "vendas", "pessoas"],
- vendas: ["crm", "rankvendas", "vendas", "pessoas"],
- projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
- instaladores: ["instalacoes", "estoque"],
- engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas"],
+ financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "statusfinanceiro"],
+ comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "statusvendas"],
+ vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "statusvendas"],
+ projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ instaladores: ["instalacoes", "visualizacaoprojeto", "statusinstalacao"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ estoque: ["estoque", "visualizacaoprojeto"],
+ protocolos: ["protocolos", "visualizacaoprojeto", "statusprotocolos"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -228,6 +230,8 @@ const SECTOR_LABELS = {
  projetos: "Projetos",
  instaladores: "Instaladores",
  engenharia: "Engenharia",
+ estoque: "Estoque",
+ protocolos: "Protocolos",
  diretoria: "Diretoria",
 };
 
@@ -235,6 +239,8 @@ const DEFAULT_USER_SECTORS = Object.keys(SECTOR_ALLOWED_VIEWS);
 let currentStockTab = "itens";
 let selectedStockCategoryCard = "";
 let installationStockMaterialDraft = [];
+let pendingWorkflowStatusChange = null;
+let selectedProjectOverviewId = "";
 let bankApiAutoSyncRunning = false;
 
 // Central de Protocolos: cadastro de concessionárias e tipos de atividade usa ids fixos
@@ -352,9 +358,35 @@ const OPPORTUNITY_STAGES = [
  { key: "diagnostico", label: "Diagnóstico" },
  { key: "proposta", label: "Proposta" },
  { key: "negociacao", label: "Negociação" },
+ { key: "negociacao_futura", label: "Negociações Futuras" },
  { key: "ganho", label: "Ganho" },
  { key: "perdido", label: "Perdido" },
 ];
+
+
+const PROJECT_SECTOR_STAGES = {
+ vendas: [
+  { id: "pendente_envio_documentos", label: "Pendente envio de documentos" },
+  { id: "documentos_enviados", label: "Documentos enviados" },
+  { id: "aguardando_status_homologacao", label: "Aguardando status da homologação" },
+ ],
+ financeiro: [
+  { id: "status_pagamento", label: "Status do pagamento" },
+  { id: "pagamento_pendente", label: "Pagamento pendente" },
+  { id: "pagamento_recebido", label: "Pagamento recebido" },
+ ],
+ instalacao: [
+  { id: "aguardando_compra_kit", label: "Aguardando compra do kit" },
+  { id: "aguardando_entrega_kit", label: "Aguardando entrega kit" },
+  { id: "entrega_kit_realizada", label: "Entrega do kit realizada" },
+  { id: "aguardando_instalacao", label: "Aguardando instalação" },
+  { id: "instalacao_em_andamento", label: "Instalação em andamento" },
+  { id: "instalacao_concluida", label: "Instalação concluída" },
+  { id: "aguardando_entrega_tecnica", label: "Aguardando entrega técnica" },
+  { id: "entrega_tecnica_realizada", label: "Entrega técnica realizada" },
+ ],
+};
+const PROJECT_SECTOR_LABELS = { vendas:"Vendas", financeiro:"Financeiro", instalacao:"Instalação" };
 
 const INSTALLATION_BACKLOG_SEED = [
  { code: "IEV 0183-05-26", client: "Suzy Yamamoto", date: "02062026", note: "PG" },
@@ -593,6 +625,8 @@ const els = {
  stockMovementTitle: document.querySelector("#stockMovementTitle"),
  stockMovementDetails: document.querySelector("#stockMovementDetails"),
  stockPurchaseNeedTable: document.querySelector("#stockPurchaseNeedTable"),
+ stockMaterialRequestSummary: document.querySelector("#stockMaterialRequestSummary"),
+ stockMaterialRequestList: document.querySelector("#stockMaterialRequestList"),
  pipelineBoard: document.querySelector("#pipelineBoard"),
  opportunityDialog: document.querySelector("#opportunityDialog"),
  opportunityForm: document.querySelector("#opportunityForm"),
@@ -1024,6 +1058,9 @@ const els = {
  addInstallationMaterialBtn: document.querySelector("#addInstallationMaterialBtn"),
  installationMaterialList: document.querySelector("#installationMaterialList"),
  installationMaterialSummary: document.querySelector("#installationMaterialSummary"),
+ sendInstallationMaterialRequestBtn: document.querySelector("#sendInstallationMaterialRequestBtn"),
+ installationNoMaterialRequired: document.querySelector("#installationNoMaterialRequired"),
+ installationMaterialRequestStatus: document.querySelector("#installationMaterialRequestStatus"),
  installationNotes: document.querySelector("#installationNotes"),
  installationConclusion: document.querySelector("#installationConclusion"),
  technicalWarrantyStart: document.querySelector("#technicalWarrantyStart"),
@@ -1068,6 +1105,20 @@ const els = {
  reportStart: document.querySelector("#reportStart"),
  reportEnd: document.querySelector("#reportEnd"),
  dreBasis: document.querySelector("#dreBasis"),
+ workflowStatusDialog: document.querySelector("#workflowStatusDialog"),
+ workflowStatusForm: document.querySelector("#workflowStatusForm"),
+ workflowStatusDialogTitle: document.querySelector("#workflowStatusDialogTitle"),
+ workflowStatusDialogSubtitle: document.querySelector("#workflowStatusDialogSubtitle"),
+ workflowStatusKind: document.querySelector("#workflowStatusKind"),
+ workflowStatusRecordId: document.querySelector("#workflowStatusRecordId"),
+ workflowStatusTargetStage: document.querySelector("#workflowStatusTargetStage"),
+ workflowStatusDescription: document.querySelector("#workflowStatusDescription"),
+ workflowStatusExpectedDate: document.querySelector("#workflowStatusExpectedDate"),
+ workflowStatusActualDate: document.querySelector("#workflowStatusActualDate"),
+ projectOverviewSelect: document.querySelector("#projectOverviewSelect"),
+ projectOverviewSearch: document.querySelector("#projectOverviewSearch"),
+ projectOverviewList: document.querySelector("#projectOverviewList"),
+ projectOverviewDetail: document.querySelector("#projectOverviewDetail"),
  toast: document.querySelector("#toast"),
 };
 
@@ -1076,6 +1127,11 @@ const viewNames = {
  financeirogeral: "Controle financeiro e custos",
  contasfinanceiras: "Contas a Receber / Pagar",
  visualizarcustosprojeto: "Visualizar custos do projeto",
+ visualizacaoprojeto: "Visualização Geral do Projeto",
+ statusvendas: "Status do setor — Vendas",
+ statusfinanceiro: "Status do setor — Financeiro",
+ statusprotocolos: "Status do setor — Protocolos",
+ statusinstalacao: "Status do setor — Instalação",
  detalhecustoprojeto: "Detalhes do custo do projeto",
  crm: "Pipeline comercial",
  receber: "Contas a receber",
@@ -1103,8 +1159,9 @@ function getDefaultCrmStages() {
  { id: "diagnostico", name: "Diagnóstico", color: "#a06418", order: 3 },
  { id: "proposta", name: "Proposta", color: "#146c5f", order: 4 },
  { id: "negociacao", name: "Negociação", color: "#8757a2", order: 5 },
- { id: "ganho", name: "Fechado - Ganho", color: "#25744f", order: 6 },
- { id: "perdido", name: "Fechado - Perdido", color: "#aa2f2f", order: 7 },
+ { id: "negociacao_futura", name: "Negociações Futuras", color: "#536d93", order: 6 },
+ { id: "ganho", name: "Fechado - Ganho", color: "#25744f", order: 7 },
+ { id: "perdido", name: "Fechado - Perdido", color: "#aa2f2f", order: 8 },
  ];
 }
 
@@ -1489,6 +1546,7 @@ function bindEvents() {
  els.stockEntryUnitCost.addEventListener("input", updateStockEntryTotalCost);
  els.stockExitForm.addEventListener("submit", saveStockExit);
  els.stockExitType.addEventListener("change", updateStockExitTypeUi);
+ els.stockMaterialRequestList?.addEventListener("click", handleStockMaterialRequestAction);
  els.newStockExitProjectBtn.addEventListener("click", createProjectFromStockExitDialog);
  enhanceSearchableSelect(els.stockEntryItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockExitItem, { placeholder: "Buscar item" });
@@ -1497,7 +1555,7 @@ function bindEvents() {
  enhanceSearchableSelect(els.stockFilterProject, { placeholder: "Todos os projetos" });
  enhanceSearchableSelect(els.stockFilterItem, { placeholder: "Todos os itens" });
  els.protocolProject?.addEventListener("change", fillProtocolFromSelectedProject);
- els.installationProject?.addEventListener("change", fillInstallationFromSelectedProject);
+ els.installationProject?.addEventListener("change", () => { fillInstallationFromSelectedProject(); updateInstallationMaterialRequestUi(); });
  els.stockExitProject?.addEventListener("change", () => {
   const project = state.projects.find((item) => item.id === els.stockExitProject.value);
   if (project && !els.stockExitReason.value.trim()) els.stockExitReason.value = `Material destinado ao projeto ${projectLabel(project)}`;
@@ -1953,6 +2011,9 @@ function bindEvents() {
  els.installationLaborRows.addEventListener("change", handleInstallationLaborWorkerSelect);
  els.addInstallationWorkerBtn.addEventListener("click", addInstallationWorker);
  if (els.addInstallationMaterialBtn) els.addInstallationMaterialBtn.addEventListener("click", addInstallationStockMaterial);
+ els.sendInstallationMaterialRequestBtn?.addEventListener("click", sendInstallationMaterialRequest);
+ els.installationNoMaterialRequired?.addEventListener("change", updateInstallationMaterialRequestUi);
+ els.installationScheduledDate?.addEventListener("focus", updateInstallationMaterialRequestUi);
  els.toggleInstallationFormBtn.addEventListener("click", () => {
   const isHidden = els.installationForm.classList.contains("hidden");
   if (isHidden) resetInstallationForm();
@@ -1964,6 +2025,11 @@ function bindEvents() {
  els.fillSampleTechnicalReportBtn.addEventListener("click", fillSampleTechnicalReport);
  els.generateTechnicalReportBtn.addEventListener("click", () => generateTechnicalDeliveryPdf());
  els.deleteInstallationBtn.addEventListener("click", deleteCurrentInstallation);
+
+ els.workflowStatusForm?.addEventListener("submit", confirmWorkflowStatusChange);
+ document.querySelectorAll("[data-close-workflow-status]").forEach((button)=>button.addEventListener("click", closeWorkflowStatusDialog));
+ els.projectOverviewSelect?.addEventListener("change", () => { selectedProjectOverviewId = els.projectOverviewSelect.value; renderProjectOverview(); });
+ els.projectOverviewSearch?.addEventListener("input", renderProjectOverview);
 
  document.querySelector("#newProtocolBtn").addEventListener("click", () => openProtocolDialog());
  document.querySelector("#newProtocolInlineBtn").addEventListener("click", () => openProtocolDialog());
@@ -2094,6 +2160,8 @@ function loadState() {
   protocolActivityTypes: [],
   protocols: [],
   protocolHistory: [],
+  projectSectorStatuses: [],
+  materialRequests: [],
   proposalPricingConfig: DEFAULT_PROPOSAL_PRICING_CONFIG,
   maintenance: { enabled: false, message: "", startedAt: "", startedBy: "" },
  });
@@ -2152,6 +2220,8 @@ function normalizeState(data) {
   protocolActivityTypes: Array.isArray(data.protocolActivityTypes) ? data.protocolActivityTypes : [],
   protocols: Array.isArray(data.protocols) ? data.protocols : [],
   protocolHistory: Array.isArray(data.protocolHistory) ? data.protocolHistory : [],
+  projectSectorStatuses: Array.isArray(data.projectSectorStatuses) ? data.projectSectorStatuses : [],
+  materialRequests: Array.isArray(data.materialRequests) ? data.materialRequests : [],
   proposalPricingConfig: normalizeProposalPricingConfig(data.proposalPricingConfig),
   maintenance: data.maintenance && typeof data.maintenance === "object"
    ? {
@@ -2472,6 +2542,27 @@ normalized.salesTargets = normalized.salesTargets
   ...item,
  }));
 
+ normalized.projectSectorStatuses = normalized.projectSectorStatuses.map((item) => ({
+  id: item.id || `${item.projectId || "project"}:${item.sector || "setor"}`,
+  projectId: item.projectId || "",
+  sector: item.sector || "",
+  stage: item.stage || "",
+  description: item.description || "",
+  expectedDate: item.expectedDate || "",
+  actualDate: item.actualDate || "",
+  updatedAt: item.updatedAt || item.createdAt || "",
+  updatedBy: item.updatedBy || "",
+  history: Array.isArray(item.history) ? item.history : [],
+  ...item,
+ }));
+ normalized.materialRequests = normalized.materialRequests.map((item) => ({
+  id: item.id || crypto.randomUUID(), projectId: item.projectId || "", installationId: item.installationId || "",
+  status: item.status || "pendente", notes: item.notes || "", items: Array.isArray(item.items) ? item.items : [],
+  requestedAt: item.requestedAt || item.createdAt || "", requestedBy: item.requestedBy || "",
+  fulfilledAt: item.fulfilledAt || "", fulfilledBy: item.fulfilledBy || "", stockMovementIds: Array.isArray(item.stockMovementIds) ? item.stockMovementIds : [],
+  ...item,
+ }));
+
  normalized.users = normalized.users.map((item) => ({
   id: item.id,
   name: "",
@@ -2512,6 +2603,11 @@ normalized.salesTargets = normalized.salesTargets
 
  if (!normalized.opportunityStages.length) {
   normalized.opportunityStages = getDefaultCrmStages();
+ } else {
+  const defaults = getDefaultCrmStages();
+  const byId = new Map(normalized.opportunityStages.map((stage) => [stage.id, stage]));
+  defaults.forEach((stage) => { if (!byId.has(stage.id)) normalized.opportunityStages.push(stage); });
+  normalized.opportunityStages.sort((a,b)=>Number(a.order||999)-Number(b.order||999));
  }
 
  normalized.opportunities = normalized.opportunities.map((item) => ({
@@ -4552,7 +4648,7 @@ function normalizeUserSectors(user) {
   const valid = user.sectors.filter((sector) => SECTOR_ALLOWED_VIEWS[sector]);
   if (valid.length) return [...new Set(valid)];
  }
- if (user.role === "estoque") return ["financeiro"];
+ if (user.role === "estoque") return ["estoque"];
  return DEFAULT_USER_SECTORS.slice();
 }
 
@@ -5522,6 +5618,11 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("relatorios de projetos", renderProjectReports);
   },
   visualizarcustosprojeto: () => safeRender("visualizar custos do projeto", renderProjectCostViewer),
+  visualizacaoprojeto: () => safeRender("visualização geral do projeto", renderProjectOverview),
+  statusvendas: () => safeRender("status de vendas", () => renderSectorStatusBoard("vendas")),
+  statusfinanceiro: () => safeRender("status financeiro", () => renderSectorStatusBoard("financeiro")),
+  statusprotocolos: () => safeRender("status de protocolos", renderProtocols),
+  statusinstalacao: () => safeRender("status de instalação", () => renderSectorStatusBoard("instalacao")),
   protocolos: () => safeRender("protocolos", renderProtocols),
   instalacoes: () => safeRender("instalacoes", renderInstallations),
   banco: () => safeRender("bancos", renderBank),
@@ -5548,6 +5649,228 @@ function renderAll() {
  const requested=currentRequestedView();
  renderCurrentView(requested);
  navigationRenderCache.set(requested,navigationDataSignature());
+}
+
+
+async function commitWorkflowApi(url, body = {}) {
+ const response = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  credentials: "same-origin",
+  body: JSON.stringify({ ...body, clientId: syncClientId(), view: String(document.body?.dataset?.view || "") }),
+ });
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result.ok) {
+  const error = new Error(result.error || `Falha HTTP ${response.status}`);
+  error.code = result.error || `http_${response.status}`;
+  error.details = result.details || null;
+  throw error;
+ }
+ applyRemoteSyncMetadata(result);
+ remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
+ if (result.data && typeof result.data === "object") {
+  const nextState = normalizeState({ ...cloneStateValue(state), ...cloneStateValue(result.data) });
+  Object.assign(state, nextState);
+  const nextBase = normalizeState({ ...cloneStateValue(remoteSyncBaseState || state), ...cloneStateValue(result.data) });
+  remoteSyncBaseState = nextBase;
+  saveLocalState();
+  storeSyncBase(nextBase);
+ }
+ renderAll();
+ return result;
+}
+
+function sectorStatusStages(sector) { return PROJECT_SECTOR_STAGES[sector] || []; }
+function sectorStatusInitialStage(sector) { return sectorStatusStages(sector)[0]?.id || ""; }
+function sectorStatusRecord(projectId, sector) {
+ return state.projectSectorStatuses.find((item) => item.projectId === projectId && item.sector === sector) || null;
+}
+function sectorStatusStageInfo(sector, stage) {
+ return sectorStatusStages(sector).find((item) => item.id === stage) || { id: stage || sectorStatusInitialStage(sector), label: stage || "Sem etapa" };
+}
+function activeProjectsForStatus() {
+ return state.projects.filter((project) => !["cancelado"].includes(String(project.status || "")));
+}
+function sectorStatusBoardId(sector) {
+ return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban" }[sector] || "";
+}
+function sectorStatusSummaryId(sector) {
+ return { vendas:"statusVendasSummary", financeiro:"statusFinanceiroSummary", instalacao:"statusInstalacaoSummary" }[sector] || "";
+}
+function renderSectorStatusBoard(sector) {
+ const board = document.getElementById(sectorStatusBoardId(sector));
+ if (!board) return;
+ const projects = activeProjectsForStatus();
+ const stages = sectorStatusStages(sector);
+ board.innerHTML = stages.map((stage) => {
+  const rows = projects.filter((project) => (sectorStatusRecord(project.id, sector)?.stage || sectorStatusInitialStage(sector)) === stage.id);
+  return `<section class="kanban-column" data-sector-status-column="${escapeHtml(stage.id)}">
+   <header class="kanban-head"><strong>${escapeHtml(stage.label)}</strong><span>${rows.length} projeto(s)</span></header>
+   <div class="kanban-cards" data-sector-status-drop="${escapeHtml(stage.id)}" data-sector="${escapeHtml(sector)}">
+    ${rows.map((project) => sectorStatusProjectCard(project, sector)).join("")}
+   </div>
+  </section>`;
+ }).join("");
+ const summary = document.getElementById(sectorStatusSummaryId(sector));
+ if (summary) {
+  const withExpected = projects.filter((project) => sectorStatusRecord(project.id, sector)?.expectedDate).length;
+  const updatedToday = projects.filter((project) => String(sectorStatusRecord(project.id, sector)?.updatedAt || "").slice(0,10) === todayIso).length;
+  summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>Projetos</span><strong>${projects.length}</strong></article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
+ }
+ bindSectorStatusBoardEvents(sector);
+}
+function sectorStatusProjectCard(project, sector) {
+ const record = sectorStatusRecord(project.id, sector);
+ const client = personName(project.customerId);
+ const expected = record?.expectedDate ? `Previsto: ${formatDate(record.expectedDate)}` : "Sem data prevista";
+ return `<article class="opportunity-card workflow-status-card" draggable="true" data-sector-project-id="${escapeHtml(project.id)}" data-sector="${escapeHtml(sector)}">
+  <strong>${escapeHtml(projectLabel(project))}</strong>
+  <span class="muted">${escapeHtml(client)}</span>
+  ${record?.description ? `<span class="workflow-card-note">${escapeHtml(record.description)}</span>` : `<span class="workflow-card-note muted">Sem descrição registrada.</span>`}
+  <div class="workflow-card-meta"><span class="status aberto">${escapeHtml(expected)}</span>${record?.updatedBy ? `<span class="status baixado">${escapeHtml(record.updatedBy)}</span>` : ""}</div>
+ </article>`;
+}
+function bindSectorStatusBoardEvents(sector) {
+ const board = document.getElementById(sectorStatusBoardId(sector));
+ if (!board) return;
+ board.querySelectorAll("[data-sector-project-id]").forEach((card) => {
+  card.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", card.dataset.sectorProjectId); card.classList.add("dragging"); });
+  card.addEventListener("dragend", () => card.classList.remove("dragging"));
+  card.addEventListener("click", () => { selectedProjectOverviewId = card.dataset.sectorProjectId; setView("visualizacaoprojeto"); });
+ });
+ board.querySelectorAll("[data-sector-status-drop]").forEach((drop) => {
+  drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("drop-active"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("drop-active"));
+  drop.addEventListener("drop", (event) => {
+   event.preventDefault(); drop.classList.remove("drop-active");
+   const projectId = event.dataTransfer.getData("text/plain");
+   if (!projectId) return;
+   const current = sectorStatusRecord(projectId, sector)?.stage || sectorStatusInitialStage(sector);
+   if (current === drop.dataset.sectorStatusDrop) return;
+   openWorkflowStatusDialog({ kind:"sector", sector, recordId:projectId, targetStage:drop.dataset.sectorStatusDrop });
+  });
+ });
+}
+
+function openWorkflowStatusDialog({ kind, sector="", recordId="", targetStage="", reopenDrawer=true }) {
+ const dialog = els.workflowStatusDialog;
+ if (!dialog) return;
+ pendingWorkflowStatusChange = { kind, sector, recordId, targetStage, reopenDrawer };
+ els.workflowStatusKind.value = kind;
+ els.workflowStatusRecordId.value = recordId;
+ els.workflowStatusTargetStage.value = targetStage;
+ els.workflowStatusDescription.value = "";
+ els.workflowStatusExpectedDate.value = "";
+ els.workflowStatusActualDate.value = todayIso;
+ if (kind === "protocol") {
+  const protocol = state.protocols.find((item) => item.id === recordId);
+  els.workflowStatusDialogTitle.textContent = `Atualizar Protocolo — ${protocolStatusInfo(targetStage).label}`;
+  els.workflowStatusDialogSubtitle.textContent = protocol ? `${personName(protocol.customerId)} · ${protocol.projectId ? projectName(protocol.projectId) : "Sem projeto"}` : "";
+  els.workflowStatusExpectedDate.value = protocol?.expectedDate || protocol?.utilityDeadline || "";
+ } else {
+  const project = state.projects.find((item) => item.id === recordId);
+  const stageInfo = sectorStatusStageInfo(sector, targetStage);
+  els.workflowStatusDialogTitle.textContent = `${PROJECT_SECTOR_LABELS[sector] || sector} — ${stageInfo.label}`;
+  els.workflowStatusDialogSubtitle.textContent = project ? `${projectLabel(project)} · ${personName(project.customerId)}` : "";
+ }
+ dialog.showModal();
+ els.workflowStatusDescription.focus();
+}
+function closeWorkflowStatusDialog() {
+ pendingWorkflowStatusChange = null;
+ if (els.workflowStatusDialog?.open) els.workflowStatusDialog.close();
+}
+async function confirmWorkflowStatusChange(event) {
+ event.preventDefault();
+ const pending = pendingWorkflowStatusChange;
+ if (!pending) return closeWorkflowStatusDialog();
+ const description = els.workflowStatusDescription.value.trim();
+ if (!description) return toast("Adicione uma descrição antes de confirmar a etapa.");
+ const expectedDate = els.workflowStatusExpectedDate.value;
+ const actualDate = els.workflowStatusActualDate.value || todayIso;
+ try {
+  if (pending.kind === "protocol") {
+   await applyProtocolStatusChange(pending.recordId, pending.targetStage, { description, expectedDate, actualDate, reopenDrawer:pending.reopenDrawer !== false });
+  } else {
+   await commitWorkflowApi(`/api/project-status/${encodeURIComponent(pending.sector)}/${encodeURIComponent(pending.recordId)}`, {
+    mutationId:`project-status-${pending.sector}-${pending.recordId}-${Date.now()}`,
+    stage:pending.targetStage, description, expectedDate, actualDate,
+   });
+   toast("Status do setor atualizado e compartilhado com todos os usuários.");
+  }
+  closeWorkflowStatusDialog();
+ } catch (error) {
+  console.error("Falha ao atualizar etapa", error);
+  toast(error.code === "scope_forbidden" ? "Seu usuário não possui permissão para atualizar este setor." : "Não foi possível confirmar a mudança de etapa no servidor.");
+ }
+}
+
+function projectOverviewStatusBadge(project, sector) {
+ const record = sectorStatusRecord(project.id, sector);
+ const stage = sectorStatusStageInfo(sector, record?.stage || sectorStatusInitialStage(sector));
+ return `<span class="status aberto">${escapeHtml(PROJECT_SECTOR_LABELS[sector] || sector)}: ${escapeHtml(stage.label)}</span>`;
+}
+function projectOverviewProtocolBadge(project) {
+ const protocols = state.protocols.filter((item) => item.projectId === project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+ if (!protocols.length) return `<span class="status">Protocolos: sem registro</span>`;
+ return `<span class="status aberto">Protocolos: ${escapeHtml(protocolStatusInfo(protocols[0].status).label)}</span>`;
+}
+function renderProjectOverview() {
+ if (!els.projectOverviewList || !els.projectOverviewDetail) return;
+ const search = normalizeText(els.projectOverviewSearch?.value || "");
+ const projects = state.projects.filter((project) => !search || normalizeText(`${projectLabel(project)} ${personName(project.customerId)} ${project.city || ""} ${project.code || ""}`).includes(search));
+ const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("");
+ if (els.projectOverviewSelect) {
+  const current = selectedProjectOverviewId || els.projectOverviewSelect.value;
+  els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
+  if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
+ }
+ els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>`<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}" data-project-overview-open="${project.id}">
+  <strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span>
+  <div class="project-overview-status-row">${projectOverviewStatusBadge(project,"vendas")}${projectOverviewStatusBadge(project,"financeiro")}${projectOverviewProtocolBadge(project)}${projectOverviewStatusBadge(project,"instalacao")}</div>
+ </button>`).join("") : emptyMessage("Nenhum projeto encontrado.");
+ els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((button)=>button.addEventListener("click",()=>{
+  selectedProjectOverviewId=button.dataset.projectOverviewOpen;
+  if (els.projectOverviewSelect) els.projectOverviewSelect.value=selectedProjectOverviewId;
+  renderProjectOverview();
+ }));
+ if (!selectedProjectOverviewId && projects.length === 1) selectedProjectOverviewId = projects[0].id;
+ const project = state.projects.find((item)=>item.id===selectedProjectOverviewId);
+ if (!project) { els.projectOverviewDetail.innerHTML = `<div class="muted">Selecione um projeto para visualizar todas as informações.</div>`; return; }
+ els.projectOverviewDetail.innerHTML = projectOverviewDetailHtml(project);
+}
+function projectOverviewDetailHtml(project) {
+ const installation = state.installations.find((item)=>item.projectId===project.id && String(item.status||"")!=="cancelada") || null;
+ const requests = state.materialRequests.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.requestedAt||"").localeCompare(String(a.requestedAt||"")));
+ const protocols = state.protocols.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+ const statusSections = ["vendas","financeiro","instalacao"].map((sector)=>projectSectorOverviewSection(project,sector)).join("");
+ return `<div class="panel-head"><div><h2>${escapeHtml(projectLabel(project))}</h2><small>${escapeHtml(personName(project.customerId))}</small></div><span class="status aberto">${escapeHtml(projectStatusLabel(project.status || "ativo"))}</span></div>
+ <div class="project-overview-grid">
+  <section class="project-overview-section"><h3>Dados do projeto</h3><div class="project-overview-kv">
+   <strong>Cliente</strong><span>${escapeHtml(personName(project.customerId))}</span><strong>Cidade</strong><span>${escapeHtml(project.city || "-")}</span><strong>Início</strong><span>${formatDate(project.startDate)}</span><strong>Fim previsto</strong><span>${formatDate(project.endDate)}</span><strong>Valor contratado</strong><span>${money(Number(project.contractValue||0))}</span><strong>Observações</strong><span>${escapeHtml(project.notes || "-")}</span>
+  </div></section>
+  ${statusSections}
+  <section class="project-overview-section"><h3>Protocolos</h3>${protocols.length?protocols.map(projectProtocolOverviewHtml).join(""):emptyMessage("Nenhum protocolo vinculado.")}</section>
+  <section class="project-overview-section"><h3>Instalação / serviço</h3>${installation?`<div class="project-overview-kv"><strong>Status</strong><span>${escapeHtml(installationStatusLabel(installation.status))}</span><strong>Data prevista</strong><span>${formatDate(installation.scheduledDate)}</span><strong>Equipe</strong><span>${escapeHtml(installation.team||"-")}</span><strong>Observações</strong><span>${escapeHtml(installation.notes||"-")}</span></div>`:emptyMessage("Nenhuma instalação vinculada.")}</section>
+  <section class="project-overview-section"><h3>Solicitações de materiais</h3>${requests.length?requests.map(materialRequestOverviewHtml).join(""):emptyMessage("Nenhuma solicitação de materiais.")}</section>
+ </div>`;
+}
+function projectSectorOverviewSection(project, sector) {
+ const record = sectorStatusRecord(project.id, sector);
+ const stage = sectorStatusStageInfo(sector, record?.stage || sectorStatusInitialStage(sector));
+ const history = Array.isArray(record?.history) ? record.history.slice().reverse().slice(0,8) : [];
+ return `<section class="project-overview-section"><h3>${escapeHtml(PROJECT_SECTOR_LABELS[sector])}</h3><div class="project-overview-kv"><strong>Etapa atual</strong><span>${escapeHtml(stage.label)}</span><strong>Descrição</strong><span>${escapeHtml(record?.description || "Sem descrição")}</span><strong>Data prevista</strong><span>${formatDate(record?.expectedDate)}</span><strong>Data realizada / atualização</strong><span>${formatDate(record?.actualDate)}</span><strong>Atualizado por</strong><span>${escapeHtml(record?.updatedBy || "-")}</span><strong>Última atualização</strong><span>${record?.updatedAt ? formatDateTime(record.updatedAt) : "-"}</span></div>${history.length?`<div class="project-status-history">${history.map((entry)=>`<article><strong>${escapeHtml(sectorStatusStageInfo(sector,entry.to).label)}</strong><span>${escapeHtml(entry.description||"")}</span><small>${entry.expectedDate?`Previsto ${formatDate(entry.expectedDate)} · `:""}${entry.actualDate?`Realizado/atualizado ${formatDate(entry.actualDate)} · `:""}${entry.changedAt?formatDateTime(entry.changedAt):""} ${entry.changedBy?`· ${escapeHtml(entry.changedBy)}`:""}</small></article>`).join("")}</div>`:""}</section>`;
+}
+function projectProtocolOverviewHtml(protocol) {
+ const history = state.protocolHistory
+  .filter((entry) => entry.protocolId === protocol.id && entry.action === "Mudança de status")
+  .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))
+  .slice(0,8);
+ return `<article class="project-status-history"><strong>${escapeHtml(activityTypeName(protocol.activityTypeId))} · ${escapeHtml(protocolStatusInfo(protocol.status).label)}</strong><span>${escapeHtml(utilityCompanyName(protocol.utilityCompanyId))}</span><small>Previsto: ${formatDate(protocol.expectedDate || protocol.utilityDeadline)} · ${escapeHtml(protocol.lastStatusDescription || protocol.notes || "Sem observações")}</small>${history.length?`<div class="project-status-history">${history.map((entry)=>`<article><strong>${escapeHtml(protocolStatusInfo(entry.toStatus).label)}</strong><span>${escapeHtml(entry.notes||"")}</span><small>${entry.createdAt?formatDateTime(entry.createdAt):""}${entry.user?` · ${escapeHtml(entry.user)}`:""}</small></article>`).join("")}</div>`:""}</article>`;
+}
+
+function materialRequestOverviewHtml(request) {
+ return `<article class="material-request-card"><div><strong>${request.status === "atendida" ? "Atendida" : "Pendente no estoque"}</strong><small class="muted">Solicitada ${request.requestedAt ? formatDateTime(request.requestedAt) : "-"}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}</small></div><div class="material-request-items">${(request.items||[]).map((entry)=>{const item=state.stockItems.find((row)=>row.id===entry.itemId);return `<div class="material-request-item"><span>${escapeHtml(item?.name||entry.itemName||entry.itemId)}</span><strong>${formatQuantity(entry.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit||entry.unit]||item?.unit||entry.unit||"")}</strong></div>`;}).join("")}</div>${request.notes?`<small>${escapeHtml(request.notes)}</small>`:""}</article>`;
 }
 
 function hydrateCrmOptions() {
@@ -11041,18 +11364,40 @@ function deleteProtocol(protocolId) {
 function changeProtocolStatus(protocolId, newStatus, { reopenDrawer = true } = {}) {
  const protocol = state.protocols.find((item) => item.id === protocolId);
  if (!protocol || protocol.status === newStatus) return;
+ openWorkflowStatusDialog({ kind:"protocol", recordId:protocolId, targetStage:newStatus, reopenDrawer });
+}
+
+async function applyProtocolStatusChange(protocolId, newStatus, { description="", expectedDate="", actualDate="", reopenDrawer=true } = {}) {
+ const protocol = state.protocols.find((item) => item.id === protocolId);
+ if (!protocol || protocol.status === newStatus) return;
+ const previousState = normalizeState(cloneStateValue(state));
  const previousStatus = protocol.status;
+ const now = new Date().toISOString();
  protocol.status = newStatus;
- protocol.lastMovementAt = new Date().toISOString();
- protocol.updatedAt = protocol.lastMovementAt;
- addProtocolHistory(protocolId, "Mudança de status", previousStatus, newStatus);
- if (newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId) {
-  releaseProjectFromHomologation(protocol.projectId);
+ protocol.expectedDate = expectedDate || protocol.expectedDate || "";
+ protocol.lastStatusDescription = description;
+ protocol.lastStatusActualDate = actualDate || todayIso;
+ protocol.lastStatusUpdatedBy = currentSessionUser()?.name || currentSessionUser()?.username || "";
+ protocol.lastMovementAt = now;
+ protocol.updatedAt = now;
+ const noteParts = [description];
+ if (expectedDate) noteParts.push(`Data prevista: ${formatDate(expectedDate)}`);
+ if (actualDate) noteParts.push(`Data realizada/atualização: ${formatDate(actualDate)}`);
+ addProtocolHistory(protocolId, "Mudança de status", previousStatus, newStatus, noteParts.filter(Boolean).join(" · "));
+ if (newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId) releaseProjectFromHomologation(protocol.projectId);
+ try {
+  renderProtocols();
+  await persistAndConfirm(newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId ? ["protocolo", "projetos"] : ["protocolo"]);
+  if (reopenDrawer) openProtocolDrawer(protocolId);
+  renderProjectOverview();
+  toast("Status do protocolo atualizado e compartilhado com todos os usuários.");
+ } catch (error) {
+  console.error("Falha ao atualizar status do protocolo", error);
+  Object.assign(state, previousState);
+  renderAll();
+  if (reopenDrawer) openProtocolDrawer(protocolId);
+  throw error;
  }
- persist(newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId ? ["protocolo", "projetos"] : "protocolo");
- renderProtocols();
- if (reopenDrawer) openProtocolDrawer(protocolId);
- toast("Status do protocolo atualizado.");
 }
 
 function protocolResponsibleOptions(selectedId = "") {
@@ -11215,8 +11560,9 @@ function legacyOpenInstallationForProject(project) {
  els.installationCustomer.value = project.customerId;
  refreshSearchableSelect(els.installationProject);
  refreshSearchableSelect(els.installationCustomer);
- els.installationScheduledDate.value = project.endDate || "";
- toast("Revise os dados e salve a instalação.");
+ els.installationScheduledDate.value = "";
+ updateInstallationMaterialRequestUi();
+ toast("Revise os dados, solicite os materiais e depois confirme a data da instalação.");
 }
 
 function legacyResetInstallationForm() {
@@ -11342,7 +11688,8 @@ function openInstallationForProject(project) {
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
  els.installationPostSaleContactedAt.value = "";
  els.installationDeadlineDate.value = addBusinessDaysIso(todayIso, 15);
- els.installationScheduledDate.value = project.endDate || "";
+ els.installationScheduledDate.value = "";
+ updateInstallationMaterialRequestUi();
  updateInstallationFormCalculations();
  toast("Revise os dados e salve o serviço.");
 }
@@ -11361,7 +11708,15 @@ function scrollToInstallationForm() {
  }, 50);
 }
 
+function materialRequestsForInstallation(installationId) {
+ return state.materialRequests.filter((item)=>item.installationId===installationId).sort((a,b)=>String(b.requestedAt||"").localeCompare(String(a.requestedAt||"")));
+}
+function latestMaterialRequestForInstallation(installationId) {
+ return materialRequestsForInstallation(installationId)[0] || null;
+}
 function installationExistingStockMaterials(installationId) {
+ const request=latestMaterialRequestForInstallation(installationId);
+ if (request) return Array.isArray(request.items) ? request.items : [];
  const installation = state.installations.find((item)=>item.id===installationId);
  return Array.isArray(installation?.stockMaterials) ? installation.stockMaterials : [];
 }
@@ -11371,9 +11726,9 @@ function hydrateInstallationMaterialOptions() {
  const current = els.installationMaterialItem.value;
  const options = state.stockItems.filter(isStockItemActive).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map((item)=>{
   const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || '';
-  return `<option value="${item.id}">${escapeHtml(item.name)} · ${formatQuantity(item.quantity)} ${escapeHtml(unit)} disponível</option>`;
+  return `<option value="${item.id}">${escapeHtml(item.name)} · saldo ${formatQuantity(item.quantity)} ${escapeHtml(unit)}</option>`;
  }).join('');
- els.installationMaterialItem.innerHTML = `<option value="">Selecione um material do estoque</option>${options}`;
+ els.installationMaterialItem.innerHTML = `<option value="">Selecione o material solicitado</option>${options}`;
  if ([...els.installationMaterialItem.options].some((o)=>o.value===current)) els.installationMaterialItem.value=current;
  refreshSearchableSelect(els.installationMaterialItem);
 }
@@ -11388,81 +11743,78 @@ function renderInstallationStockMaterials() {
   const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || '';
   return `<article class="installation-material-row health-${level}">
    <div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.category || 'Sem categoria')} · saldo atual ${formatQuantity(item.quantity)} ${escapeHtml(unit)}</span></div>
-   <div class="installation-material-row-qty"><strong>${formatQuantity(entry.quantity)} ${escapeHtml(unit)}</strong><span>${money(Number(item.averageCost||0)*Number(entry.quantity||0))}</span></div>
+   <div class="installation-material-row-qty"><strong>Solicitar ${formatQuantity(entry.quantity)} ${escapeHtml(unit)}</strong></div>
    <button type="button" data-remove-installation-material="${item.id}" aria-label="Remover material">×</button>
   </article>`;
- }).join('') : `<div class="installation-material-empty">Nenhum material vinculado. Adicione os materiais que serão usados nesta instalação.</div>`;
+ }).join('') : `<div class="installation-material-empty">Nenhum material na solicitação. Adicione o que a equipe precisará para o serviço.</div>`;
  els.installationMaterialList.querySelectorAll('[data-remove-installation-material]').forEach((button)=>button.addEventListener('click',()=>{
   installationStockMaterialDraft=installationStockMaterialDraft.filter((entry)=>entry.itemId!==button.dataset.removeInstallationMaterial);
   renderInstallationStockMaterials();
+  updateInstallationMaterialRequestUi();
  }));
- if (els.installationMaterialSummary) {
-  const total=sum(installationStockMaterialDraft.map((entry)=>{
-   const item=state.stockItems.find((stock)=>stock.id===entry.itemId);
-   return Number(item?.averageCost||0)*Number(entry.quantity||0);
-  }));
-  els.installationMaterialSummary.textContent = `${installationStockMaterialDraft.length} material(is) · custo estimado ${money(total)}`;
- }
+ if (els.installationMaterialSummary) els.installationMaterialSummary.textContent = `${installationStockMaterialDraft.length} material(is) solicitado(s)`;
+ updateInstallationMaterialRequestUi();
 }
 
 function addInstallationStockMaterial() {
  const item=state.stockItems.find((stock)=>stock.id===els.installationMaterialItem?.value);
  const quantity=Number(els.installationMaterialQuantity?.value||0);
- if(!item) return toast('Selecione um material do estoque.');
- if(!(quantity>0)) return toast('Informe a quantidade utilizada.');
- const installationId=els.installationId?.value || '';
- const previous=installationExistingStockMaterials(installationId).find((entry)=>entry.itemId===item.id);
- const availableForInstallation=Number(item.quantity||0)+Number(previous?.quantity||0);
+ if(!item) return toast('Selecione um material para solicitar ao estoque.');
+ if(!(quantity>0)) return toast('Informe a quantidade solicitada.');
  const draftExisting=installationStockMaterialDraft.find((entry)=>entry.itemId===item.id);
- const nextQty=Number(draftExisting?.quantity||0)+quantity;
- if(nextQty>availableForInstallation) return toast(`Estoque insuficiente. Disponível para esta instalação: ${formatQuantity(availableForInstallation)} ${STOCK_UNIT_LABELS[item.unit]||item.unit}.`);
- if(draftExisting) draftExisting.quantity=roundCurrency(nextQty);
+ if(draftExisting) draftExisting.quantity=roundCurrency(Number(draftExisting.quantity||0)+quantity);
  else installationStockMaterialDraft.push({itemId:item.id,quantity:roundCurrency(quantity)});
  els.installationMaterialQuantity.value='';
  renderInstallationStockMaterials();
 }
 
-function validateInstallationStockMaterials(existing, nextMaterials) {
- for (const entry of nextMaterials) {
-  const item=state.stockItems.find((stock)=>stock.id===entry.itemId);
-  if(!item) return `Material removido do estoque: ${entry.itemId}`;
-  const oldQty=Number((existing||[]).find((old)=>old.itemId===entry.itemId)?.quantity||0);
-  const delta=Number(entry.quantity||0)-oldQty;
-  if(delta>Number(item.quantity||0)+0.000001) return `Estoque insuficiente para ${item.name}. Disponível: ${formatQuantity(item.quantity)} ${STOCK_UNIT_LABELS[item.unit]||item.unit}.`;
+function updateInstallationMaterialRequestUi() {
+ if (!els.installationScheduledDate) return;
+ const installationId=els.installationId?.value || '';
+ const request=installationId ? latestMaterialRequestForInstallation(installationId) : null;
+ const projectId=els.installationProject?.value || "";
+ const noMaterial=Boolean(els.installationNoMaterialRequired?.checked);
+ const hasRequest=Boolean(request && request.projectId===projectId && ["pendente","atendida"].includes(String(request.status||"")));
+ const existingInstallation=state.installations.find((item)=>item.id===installationId);
+ const hasLegacyScheduledDate=Boolean(existingInstallation?.scheduledDate);
+ els.installationScheduledDate.disabled = Boolean(!hasLegacyScheduledDate && !noMaterial && !hasRequest);
+ if (els.sendInstallationMaterialRequestBtn) els.sendInstallationMaterialRequestBtn.disabled = noMaterial || !installationStockMaterialDraft.length;
+ if (els.installationMaterialRequestStatus) {
+  els.installationMaterialRequestStatus.textContent = noMaterial
+   ? 'Este serviço foi marcado como sem necessidade de materiais.'
+   : request
+    ? (request.status === 'atendida' ? `Solicitação atendida pelo estoque${request.fulfilledAt ? ` em ${formatDateTime(request.fulfilledAt)}` : ''}.` : `Solicitação enviada ao estoque${request.requestedAt ? ` em ${formatDateTime(request.requestedAt)}` : ''}.`)
+    : 'Envie a solicitação ao estoque antes de confirmar a data da instalação.';
  }
- return '';
 }
 
-function applyInstallationStockMaterialChanges(installationId, projectId, existingMaterials, nextMaterials) {
- const oldMap=new Map((existingMaterials||[]).map((entry)=>[entry.itemId,Number(entry.quantity||0)]));
- const newMap=new Map((nextMaterials||[]).map((entry)=>[entry.itemId,Number(entry.quantity||0)]));
- const ids=new Set([...oldMap.keys(),...newMap.keys()]);
- const flowProject=projectId ? state.projects.find((project)=>project.id===projectId) : null;
- const flowOpportunity=flowProject ? state.opportunities.find((opportunity)=>opportunity.id===flowProject.opportunityId || opportunity.projectId===flowProject.id) : null;
- ids.forEach((itemId)=>{
-  const item=state.stockItems.find((stock)=>stock.id===itemId);
-  if(!item) return;
-  const delta=roundCurrency(Number(newMap.get(itemId)||0)-Number(oldMap.get(itemId)||0));
-  if(Math.abs(delta)<0.000001) return;
-  const balanceBefore=Number(item.quantity||0);
-  if(delta>0){
-   item.quantity=roundCurrency(balanceBefore-delta);
-   appendStockMovement({
-    itemId:item.id,type:'saida',date:todayIso,quantity:delta,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(delta*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',processId:flowProject?.processId||flowOpportunity?.processId||'',opportunityId:flowOpportunity?.id||'',contractId:flowProject?.contractId||flowOpportunity?.contractId||'',exitType:'consumo_instalacao',reason:'Material utilizado em instalação',recipientName:els.installationTeam?.value.trim()||'',installationId,notes:'Baixa automática gerada pelo registro de materiais da instalação.'
-   });
-  } else {
-   const returned=Math.abs(delta);
-   item.quantity=roundCurrency(balanceBefore+returned);
-   appendStockMovement({
-    itemId:item.id,type:'entrada',date:todayIso,quantity:returned,unitCost:Number(item.averageCost||0),totalCost:roundCurrency(returned*Number(item.averageCost||0)),balanceBefore,balanceAfter:item.quantity,projectId:projectId||'',processId:flowProject?.processId||flowOpportunity?.processId||'',opportunityId:flowOpportunity?.id||'',contractId:flowProject?.contractId||flowOpportunity?.contractId||'',installationId,reason:'Devolução/ajuste de material da instalação',notes:'Entrada automática por redução ou remoção do material vinculado à instalação.'
-   });
-  }
-  item.updatedAt=new Date().toISOString();
- });
+async function sendInstallationMaterialRequest() {
+ const project=state.projects.find((item)=>item.id===els.installationProject?.value);
+ if(!project) return toast('Selecione o projeto antes de solicitar os materiais.');
+ if(!installationStockMaterialDraft.length) return toast('Adicione pelo menos um material à solicitação.');
+ if(els.installationNoMaterialRequired?.checked) return toast('Desmarque “Serviço não requer materiais” para enviar uma solicitação.');
+ let installationId=els.installationId?.value || '';
+ if(!installationId){ installationId=crypto.randomUUID(); els.installationId.value=installationId; }
+ const latest=latestMaterialRequestForInstallation(installationId);
+ const editable=latest && latest.projectId===project.id && latest.status!=="atendida" ? latest : null;
+ try {
+  await commitWorkflowApi('/api/material-requests',{
+   mutationId:`material-request-${installationId}-${Date.now()}`,
+   id:editable?.id || '', projectId:project.id, installationId,
+   notes:els.installationMaterials?.value.trim() || '',
+   items:installationStockMaterialDraft.map((entry)=>({itemId:entry.itemId,quantity:Number(entry.quantity||0)})),
+  });
+  updateInstallationMaterialRequestUi();
+  toast('Solicitação enviada ao estoque. A data da instalação já pode ser confirmada.');
+ } catch(error) {
+  console.error('Falha ao enviar solicitação de materiais',error);
+  toast(error.code==='scope_forbidden'?'Seu usuário não possui permissão para solicitar materiais.':'Não foi possível confirmar a solicitação no servidor.');
+ }
 }
 
 function resetInstallationForm() {
  els.installationForm.reset();
+ installationStockMaterialDraft = [];
  els.installationId.value = "";
  els.deleteInstallationBtn.classList.add("hidden");
  els.installationStatus.value = "sem_programacao";
@@ -11477,6 +11829,8 @@ function resetInstallationForm() {
  setTechnicalReportForm({}, "instalacao_projeto");
  hydrateProjectOptions();
  renderInstallationStockMaterials();
+ if (els.installationNoMaterialRequired) els.installationNoMaterialRequired.checked = false;
+ updateInstallationMaterialRequestUi();
  updateInstallationFormCalculations();
 }
 
@@ -12194,11 +12548,17 @@ async function saveInstallation(event) {
   toast("Selecione um cliente para serviço sem projeto.");
   return;
  }
- const nextStockMaterials=installationStockMaterialDraft.map((entry)=>({itemId:entry.itemId,quantity:roundCurrency(Number(entry.quantity||0))})).filter((entry)=>entry.itemId && entry.quantity>0);
- const previousStockMaterials=Array.isArray(existing?.stockMaterials) ? existing.stockMaterials : [];
- const stockError=validateInstallationStockMaterials(previousStockMaterials,nextStockMaterials);
- if(stockError){toast(stockError);return;}
- const previousState=normalizeState(cloneStateValue(state));
+ const noMaterialRequired = Boolean(els.installationNoMaterialRequired?.checked);
+ const materialRequest = latestMaterialRequestForInstallation(id);
+ const requestMatchesProject = Boolean(materialRequest && materialRequest.projectId === (project?.id || "") && ["pendente", "atendida"].includes(String(materialRequest.status || "")));
+ const scheduledDate = els.installationScheduledDate.value;
+ const schedulingChanged = Boolean(scheduledDate) && (!existing || String(existing.scheduledDate || "") !== String(scheduledDate));
+ if (project && schedulingChanged && !noMaterialRequired && !requestMatchesProject) {
+  toast("Envie a solicitação de materiais ao estoque antes de confirmar a data da instalação.");
+  updateInstallationMaterialRequestUi();
+  return;
+ }
+ const previousState = normalizeState(cloneStateValue(state));
  const data = {
   ...(existing || {}),
   id,
@@ -12210,7 +12570,7 @@ async function saveInstallation(event) {
   postSaleDueDate: els.installationPostSaleDueDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 2),
   postSaleContactedAt: els.installationPostSaleContactedAt.value,
   deadlineDate: els.installationDeadlineDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 15),
-  scheduledDate: els.installationScheduledDate.value,
+  scheduledDate,
   completedDate: els.installationCompletedDate.value || (els.installationStatus.value === "concluida" ? todayIso : ""),
   panels: Number(els.installationPanels.value || 0),
   outsourcingCost: Number(els.installationOutsourcingCost.value || 0),
@@ -12218,7 +12578,10 @@ async function saveInstallation(event) {
   labor: installationLaborEntriesFromForm(),
   technicalReport: technicalReportFromForm(),
   materials: els.installationMaterials.value.trim(),
-  stockMaterials: nextStockMaterials,
+  // A instalação apenas referencia a solicitação. A baixa física acontece exclusivamente no Estoque.
+  stockMaterials: Array.isArray(existing?.stockMaterials) ? existing.stockMaterials : [],
+  materialRequestId: requestMatchesProject ? materialRequest.id : "",
+  noMaterialRequired,
   notes: els.installationNotes.value.trim(),
   conclusion: els.installationConclusion.value.trim(),
   opportunityId: existing?.opportunityId || project?.opportunityId || "",
@@ -12230,7 +12593,6 @@ async function saveInstallation(event) {
   updatedAt: new Date().toISOString(),
  };
  try {
-  applyInstallationStockMaterialChanges(id,data.projectId,previousStockMaterials,nextStockMaterials);
   const index = state.installations.findIndex((item) => item.id === id);
   if (index >= 0) state.installations[index] = data;
   else state.installations.push(data);
@@ -12243,22 +12605,18 @@ async function saveInstallation(event) {
   if (flowProject) synchronizeProjectBusinessFlow(flowProject);
   mirrorSiblingInstallationStatus(data);
   syncInstallationLaborProjectCost(data);
-  // A instalação altera transações/baixas que alimentam Custos do Projeto.
-  // Invalida o índice antes do render para o custo aparecer imediatamente.
   invalidateProjectAllocationIndex();
   renderAll();
-  // A instalação altera somente estes domínios. Não use scope "all": usuários
-  // setoriais podem não ter permissão para CRM/config e o servidor rejeitaria
-  // todo o commit depois de alguns segundos, fazendo o custo desaparecer.
-  await persistAndConfirm(["projetos", "estoque"]);
+  // Nenhuma baixa de estoque é feita aqui: o responsável do estoque atende a solicitação em sua própria tela.
+  await persistAndConfirm(["projetos"]);
   resetInstallationForm();
   setInstallationFormVisible(false);
-  toast(nextStockMaterials.length ? "Instalação salva: materiais e mão de obra atualizados no custo do projeto." : "Serviço salvo e mão de obra atualizada no custo do projeto.");
+  toast(requestMatchesProject ? "Serviço salvo com a solicitação de materiais vinculada ao estoque." : "Serviço salvo. Nenhuma baixa de estoque foi realizada pela instalação.");
  } catch(error) {
-  console.error('Falha ao salvar instalação e estoque',error);
-  Object.assign(state,previousState);
+  console.error("Falha ao salvar instalação", error);
+  Object.assign(state, previousState);
   renderAll();
-  toast('A instalação não foi confirmada no servidor. Nenhuma baixa de estoque foi mantida.');
+  toast("A instalação não foi confirmada no servidor. Nenhuma alteração foi mantida.");
  }
 }
 
@@ -12351,6 +12709,11 @@ function handleInstallationAction(action, id) {
   renderInstallationLaborRows(installation.labor || []);
   setTechnicalReportForm(installation.technicalReport || {}, installation.serviceType || "instalacao_projeto");
   els.installationMaterials.value = installation.materials;
+  const linkedRequest = latestMaterialRequestForInstallation(installation.id);
+  installationStockMaterialDraft = linkedRequest?.items?.map((entry) => ({ ...entry })) || [];
+  if (els.installationNoMaterialRequired) els.installationNoMaterialRequired.checked = Boolean(installation.noMaterialRequired);
+  renderInstallationStockMaterials();
+  updateInstallationMaterialRequestUi();
   els.installationNotes.value = installation.notes;
   els.installationConclusion.value = installation.conclusion;
   updateInstallationFormCalculations();
@@ -16051,6 +16414,7 @@ function setStockTab(tab) {
  const itemsOverview = document.querySelector("#stockItemsOverview");
  if (itemsOverview) itemsOverview.classList.toggle("hidden", tab !== "itens");
  if (tab === "compras") renderStockPurchaseCategoryCards();
+ if (tab === "solicitacoes") renderStockMaterialRequests();
 }
 
 function hydrateStockCatalogOptions() {
@@ -16750,6 +17114,83 @@ function renderStockPurchaseNeed() {
   : `<tr><td colspan="5">${emptyMessage("Nenhum item abaixo do estoque mínimo.")}</td></tr>`;
 }
 
+function canFulfillMaterialRequests() {
+ return isAdmin() || currentUserSectors().some((sector) => ["estoque", "diretoria"].includes(sector));
+}
+
+function materialRequestAvailability(request) {
+ const items = Array.isArray(request?.items) ? request.items : [];
+ const missing = items.filter((entry) => {
+  const stock = state.stockItems.find((item) => item.id === entry.itemId);
+  return !stock || Number(stock.quantity || 0) + 0.000001 < Number(entry.quantity || 0);
+ });
+ return { ok: missing.length === 0, missing };
+}
+
+function renderStockMaterialRequests() {
+ if (!els.stockMaterialRequestList) return;
+ const rows = state.materialRequests.slice().sort((a, b) => {
+  const statusOrder = (value) => value === "pendente" ? 0 : 1;
+  return statusOrder(a.status) - statusOrder(b.status) || String(b.requestedAt || "").localeCompare(String(a.requestedAt || ""));
+ });
+ const pending = rows.filter((item) => item.status !== "atendida");
+ const fulfilled = rows.filter((item) => item.status === "atendida");
+ if (els.stockMaterialRequestSummary) {
+  const pendingProjects = new Set(pending.map((item) => item.projectId).filter(Boolean)).size;
+  els.stockMaterialRequestSummary.innerHTML = `<article class="kpi"><span>Solicitações pendentes</span><strong>${pending.length}</strong></article><article class="kpi"><span>Projetos aguardando</span><strong>${pendingProjects}</strong></article><article class="kpi"><span>Solicitações atendidas</span><strong>${fulfilled.length}</strong></article>`;
+ }
+ els.stockMaterialRequestList.innerHTML = rows.length ? rows.map((request) => {
+  const project = state.projects.find((item) => item.id === request.projectId);
+  const installation = state.installations.find((item) => item.id === request.installationId);
+  const availability = materialRequestAvailability(request);
+  const canFulfill = canFulfillMaterialRequests();
+  const items = (request.items || []).map((entry) => {
+   const item = state.stockItems.find((stock) => stock.id === entry.itemId);
+   const available = Number(item?.quantity || 0);
+   const requested = Number(entry.quantity || 0);
+   const enough = item && available + 0.000001 >= requested;
+   return `<div class="material-request-item"><span>${escapeHtml(item?.name || entry.itemId)}<small class="muted">Saldo: ${formatQuantity(available)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit] || item?.unit || "")}</small></span><strong>${formatQuantity(requested)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit] || item?.unit || "")}</strong><span class="status ${enough ? "baixado" : "vencido"}">${enough ? "Disponível" : "Estoque insuficiente"}</span></div>`;
+  }).join("");
+  return `<article class="material-request-card" data-material-request-card="${escapeHtml(request.id)}">
+   <div class="panel-head tight"><div><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong><small class="muted">${escapeHtml(project ? personName(project.customerId) : "")} · solicitada ${request.requestedAt ? formatDateTime(request.requestedAt) : "-"}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}</small></div><span class="status ${request.status === "atendida" ? "baixado" : "aberto"}">${request.status === "atendida" ? "Atendida" : "Pendente"}</span></div>
+   ${installation ? `<small class="muted">Serviço: ${escapeHtml(installationTypeLabel(installation.serviceType))}</small>` : ""}
+   <div class="material-request-items">${items}</div>
+   ${request.notes ? `<small>${escapeHtml(request.notes)}</small>` : ""}
+   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? formatDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Somente o setor Estoque pode registrar a saída desta solicitação.</small>`}
+  </article>`;
+ }).join("") : emptyMessage("Nenhuma solicitação de materiais recebida.");
+}
+
+async function handleStockMaterialRequestAction(event) {
+ const button = event.target.closest("[data-fulfill-material-request]");
+ if (!button) return;
+ const request = state.materialRequests.find((item) => item.id === button.dataset.fulfillMaterialRequest);
+ if (!request || request.status === "atendida") return;
+ if (!canFulfillMaterialRequests()) return toast("Somente o setor Estoque pode registrar a saída da solicitação.");
+ const project = state.projects.find((item) => item.id === request.projectId);
+ const availability = materialRequestAvailability(request);
+ if (!availability.ok) return toast("Não há saldo suficiente para todos os materiais solicitados.");
+ if (!window.confirm(`Registrar a saída dos materiais solicitados para ${project ? projectLabel(project) : "este projeto"}?`)) return;
+ button.disabled = true;
+ try {
+  await commitWorkflowApi(`/api/material-requests/${encodeURIComponent(request.id)}/fulfill`, {
+   mutationId:`material-fulfill-${request.id}-${Date.now()}`,
+   date:todayIso,
+   recipientName:project ? projectLabel(project) : "Projeto",
+   notes:"Saída registrada a partir da solicitação da equipe de instalação.",
+  });
+  renderStockMaterialRequests();
+  toast("Saída registrada. A solicitação foi marcada como atendida.");
+ } catch (error) {
+  console.error("Falha ao atender solicitação de materiais", error);
+  if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para atender a solicitação.");
+  else if (error.code === "scope_forbidden") toast("Seu usuário não possui permissão para dar saída nesta solicitação.");
+  else toast("Não foi possível registrar a saída dos materiais no servidor.");
+ } finally {
+  button.disabled = false;
+ }
+}
+
 function renderStock() {
  reconcileStockBalancesFromMovements();
  // Mantém o seletor Projeto de destino sincronizado com os projetos criados pelas vendas.
@@ -16765,6 +17206,7 @@ function renderStock() {
  renderStockAlerts();
  renderStockPurchaseNeed();
  renderStockPurchaseCategoryCards();
+ renderStockMaterialRequests();
 }
 
 function ensureIluminarStockLoaded() {

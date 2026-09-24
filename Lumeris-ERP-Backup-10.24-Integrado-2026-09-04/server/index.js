@@ -63,10 +63,14 @@ app.use("/api",apiRateLimit);
 function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forbidden"}); }
 function requireScope(req,res,scope){ return auth.canScope(req.auth,scope) ? true : (forbidden(res),false); }
 function requireAnyScope(req,res,scopes){ return scopes.some((scope)=>auth.canScope(req.auth,scope)) ? true : (forbidden(res),false); }
+const GLOBAL_PROJECT_OVERVIEW_FIELDS = ["projects","people","projectSectorStatuses","materialRequests","protocols","protocolHistory","installations"];
 function visibleFields(authRecord){
  if(String(authRecord?.role||"")==="administrador") return null;
  const scopes=Object.keys(store.SCOPE_FIELDS).filter((scope)=>auth.canScope(authRecord,scope));
- return store.fieldsForScopes(scopes);
+ const readOnlyExtras=[...GLOBAL_PROJECT_OVERVIEW_FIELDS];
+ // Instalação precisa consultar o catálogo para solicitar materiais, mas a escrita continua protegida pelo escopo Estoque.
+ if(auth.canScope(authRecord,"projetos")) readOnlyExtras.push("stockItems");
+ return [...new Set([...(store.fieldsForScopes(scopes)||[]),...readOnlyExtras])];
 }
 function filterVisibleFields(authRecord,fields){
  const visible=visibleFields(authRecord);
@@ -122,6 +126,23 @@ app.post("/api/crm/opportunities/:id/stage",async(req,res,next)=>{try{
  const result=await businessMediator.send("crm.change-stage",{...body,opportunityId:req.params.id},{auth:req.auth});
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
+
+
+app.post("/api/project-status/:sector/:projectId",async(req,res,next)=>{try{
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const result=await businessMediator.send("project-status.update",{...body,sector:req.params.sector,projectId:req.params.projectId},{auth:req.auth});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
+app.post("/api/material-requests",async(req,res,next)=>{try{
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const result=await businessMediator.send("materials.request",body,{auth:req.auth});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
+app.post("/api/material-requests/:id/fulfill",async(req,res,next)=>{try{
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const result=await businessMediator.send("materials.fulfill",{...body,requestId:req.params.id},{auth:req.auth});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
 
 app.post("/api/crm/opportunities/:id/proposal-generation",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});

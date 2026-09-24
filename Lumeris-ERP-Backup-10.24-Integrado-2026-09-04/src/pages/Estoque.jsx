@@ -29,6 +29,9 @@ export default function EstoquePage() {
         <button type={"button"} className={"chip-tab"} data-stock-tab={"compras"}>
           {"Necessidade de Compra"}
         </button>
+        <button type={"button"} className={"chip-tab"} data-stock-tab={"solicitacoes"}>
+          {"Verificar solicitações de materiais"}
+        </button>
 
       </div>
       </nav>
@@ -537,6 +540,13 @@ export default function EstoquePage() {
             <tbody id={"stockPurchaseNeedTable"}></tbody>
           </table>
         </section>
+      <div className={"stock-panel hidden"} data-stock-panel={"solicitacoes"}>
+        <section className={"panel"}>
+          <div className={"panel-head"}><div><h2>Solicitações de materiais</h2><small className={"muted"}>Solicitações enviadas pela equipe de instalação. O estoque é responsável por registrar a saída para o projeto.</small></div></div>
+          <div id={"stockMaterialRequestSummary"} className={"kpi-grid"}></div>
+          <div id={"stockMaterialRequestList"} className={"report-list"}></div>
+        </section>
+      </div>
       </div>
     </section>
   );

@@ -20,6 +20,12 @@ import RelatoriosPage from '../../pages/Relatorios';
 import FinanceiroGeralPage from '../../pages/FinanceiroGeral';
 import VisualizarCustosProjetoPage from '../../pages/VisualizarCustosProjeto';
 import DetalheCustosProjetoPage from '../../pages/DetalheCustosProjeto';
+import StatusVendasPage from '../../pages/StatusVendas';
+import StatusFinanceiroPage from '../../pages/StatusFinanceiro';
+import StatusProtocolosPage from '../../pages/StatusProtocolos';
+import StatusInstalacaoPage from '../../pages/StatusInstalacao';
+import VisualizacaoProjetoPage from '../../pages/VisualizacaoProjeto';
+import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
 
 export default function AppLayout() {
   return (
@@ -35,6 +41,11 @@ export default function AppLayout() {
         <VendasPage />
         <ProjetosPage />
         <VisualizarCustosProjetoPage />
+        <VisualizacaoProjetoPage />
+        <StatusVendasPage />
+        <StatusFinanceiroPage />
+        <StatusProtocolosPage />
+        <StatusInstalacaoPage />
         <ProtocolosPage />
         <InstalacoesPage />
         <BancoPage />
@@ -46,6 +57,7 @@ export default function AppLayout() {
         <ConfiguracaoPropostasPage />
         <UsuariosPage />
         <RelatoriosPage />
+        <WorkflowStatusDialog />
       </main>
     </div>
   );
