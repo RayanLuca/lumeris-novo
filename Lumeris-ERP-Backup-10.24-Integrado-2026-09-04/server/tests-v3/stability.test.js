@@ -110,3 +110,17 @@ test("backend compara JSON de forma canonica independente da ordem das chaves",(
   assert.match(server,/Object\.keys\(v\)\.sort\(\)/);
   assert.match(server,/const canon = canonicalValue/);
 });
+
+test("API restringe dados e operacoes ao escopo do usuario",()=>{
+  const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8");
+  const state=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(server,/function visibleFields\(authRecord\)/);
+  assert.match(server,/if\(Array\.isArray\(requested\)&&requested\.length===0\) return Promise\.resolve\(\{\}\)/);
+  assert.match(server,/filterVisibleFields\(req\.auth,changed\)/);
+  assert.match(server,/body\.action==="sync\.bootstrap"&&String\(req\.auth\?\.role\|\|""\)!=="administrador"/);
+  assert.match(server,/if\(!requireScope\(req,res,"vendas"\)\)return/);
+  assert.match(server,/if\(!requireScope\(req,res,"financeiro"\)\)return/);
+  assert.match(server,/String\(req\.auth\?\.role\|\|""\)!=="administrador"\)return forbidden\(res\)/);
+  assert.doesNotMatch(server,/migrateBundledBackupV321\(\)/);
+  assert.match(state,/crm: \[\.\.\.CRM_PRIVATE_FIELDS,"salesRankingEntries","people"\]/);
+});

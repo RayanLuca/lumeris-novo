@@ -53,16 +53,63 @@ app.get("/api/conta-azul/callback",async(req,res)=>{
 });
 app.use("/api",auth.middleware);
 
-app.get("/api/sync",async(req,res,next)=>{try{const actorId=String(req.auth?.sub||""); const m=await store.meta(); const maintenance=(await store.getStateForActor(["maintenance"],actorId,false,db(),String(req.auth?.role||""))).maintenance||{enabled:false,message:""}; const known=Number(req.query.knownRevision??-1); if(known===m.revision)return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); if(String(req.query.maintenance||"")==="1")return res.json({ok:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); if(known>=0&&String(req.query.partial||"")==="fields-v1"){const fields=await store.changedFieldsSince(known,actorId,String(req.auth?.role||"")); if(fields.length)return res.json({ok:true,initialized:true,partial:"fields-v1",changedFields:fields,data:await store.getStateForActor(fields,actorId,false,db(),String(req.auth?.role||"")),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m}); return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});} res.json({ok:true,initialized:m.revision>0,data:await store.getStateForActor(null,actorId,false,db(),String(req.auth?.role||"")),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});}catch(e){next(e);}});
-app.post("/api/sync",async(req,res,next)=>{try{const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; if(Number(body.protocolVersion||0)!==store.PROTOCOL_VERSION)return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:store.PROTOCOL_VERSION}); const scopes=Array.isArray(body.scopes)?body.scopes:[body.scopes].filter(Boolean); if(body.action!=="sync.bootstrap"&&!scopes.every(s=>auth.canScope(req.auth,s)))return res.status(403).json({ok:false,error:"scope_forbidden"}); const actor={...body,actorId:req.auth.sub,actorName:req.auth.name,actorUsername:req.auth.username,actorRole:req.auth.role}; let result; if(body.action==="sync.bootstrap")result=await store.bootstrap(body.data||{},actor); else if(body.action==="sync.merge")result=await store.merge(actor); else if(body.action==="sync.patch")result=await store.applyPatch(actor); else return res.status(400).json({ok:false,error:"unsupported_action"}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
+function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forbidden"}); }
+function requireScope(req,res,scope){ return auth.canScope(req.auth,scope) ? true : (forbidden(res),false); }
+function requireAnyScope(req,res,scopes){ return scopes.some((scope)=>auth.canScope(req.auth,scope)) ? true : (forbidden(res),false); }
+function visibleFields(authRecord){
+ if(String(authRecord?.role||"")==="administrador") return null;
+ const scopes=Object.keys(store.SCOPE_FIELDS).filter((scope)=>auth.canScope(authRecord,scope));
+ return store.fieldsForScopes(scopes);
+}
+function filterVisibleFields(authRecord,fields){
+ const visible=visibleFields(authRecord);
+ if(visible===null) return fields;
+ const allowed=new Set(visible);
+ return (Array.isArray(fields)?fields:[]).filter((field)=>allowed.has(field));
+}
+function actorState(req,fields){
+ const requested=fields===undefined ? visibleFields(req.auth) : filterVisibleFields(req.auth,fields);
+ if(Array.isArray(requested)&&requested.length===0) return Promise.resolve({});
+ return store.getStateForActor(requested,String(req.auth?.sub||""),false,db(),String(req.auth?.role||""));
+}
 
-app.get("/api/conta-azul/status",async(req,res,next)=>{try{res.json({ok:true,...(await contaAzul.status())});}catch(e){next(e);}});
+app.get("/api/sync",async(req,res,next)=>{try{
+ const actorId=String(req.auth?.sub||""); const m=await store.meta();
+ const maintenance=(await store.getStateForActor(["maintenance"],actorId,false,db(),String(req.auth?.role||""))).maintenance||{enabled:false,message:""};
+ const known=Number(req.query.knownRevision??-1);
+ if(known===m.revision)return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});
+ if(String(req.query.maintenance||"")==="1")return res.json({ok:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});
+ if(known>=0&&String(req.query.partial||"")==="fields-v1"){
+  const changed=await store.changedFieldsSince(known,actorId,String(req.auth?.role||""));
+  const fields=filterVisibleFields(req.auth,changed);
+  if(fields.length)return res.json({ok:true,initialized:true,partial:"fields-v1",changedFields:fields,data:await actorState(req,fields),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});
+  return res.json({ok:true,notModified:true,maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});
+ }
+ res.json({ok:true,initialized:m.revision>0,data:await actorState(req),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});
+}catch(e){next(e);}});
+app.post("/api/sync",async(req,res,next)=>{try{
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ if(Number(body.protocolVersion||0)!==store.PROTOCOL_VERSION)return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:store.PROTOCOL_VERSION});
+ const scopes=Array.isArray(body.scopes)?body.scopes:[body.scopes].filter(Boolean);
+ if(!scopes.length)return res.status(400).json({ok:false,error:"scopes_required"});
+ if(body.action==="sync.bootstrap"&&String(req.auth?.role||"")!=="administrador")return forbidden(res);
+ if(!scopes.every((scope)=>auth.canScope(req.auth,scope)))return forbidden(res);
+ const actor={...body,actorId:req.auth.sub,actorName:req.auth.name,actorUsername:req.auth.username,actorRole:req.auth.role};
+ let result;
+ if(body.action==="sync.bootstrap")result=await store.bootstrap(body.data||{},actor);
+ else if(body.action==="sync.merge")result=await store.merge(actor);
+ else if(body.action==="sync.patch")result=await store.applyPatch(actor);
+ else return res.status(400).json({ok:false,error:"unsupported_action"});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){next(e);}});
+
+app.get("/api/conta-azul/status",async(req,res,next)=>{try{if(!requireScope(req,res,"financeiro"))return;res.json({ok:true,...(await contaAzul.status())});}catch(e){next(e);}});
 app.post("/api/conta-azul/connect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});res.json({ok:true,authorizationUrl:await contaAzul.createAuthorization({actorId:req.auth.sub})});}catch(e){next(e);}});
 app.post("/api/conta-azul/sync",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador"&&!auth.canScope(req.auth,"financeiro"))return res.status(403).json({ok:false,error:"scope_forbidden"});res.json({ok:true,snapshot:await contaAzul.syncFinancial()});}catch(e){next(e);}});
-app.get("/api/conta-azul/financial",async(req,res,next)=>{try{res.json({ok:true,snapshot:await contaAzul.cachedFinancial()});}catch(e){next(e);}});
+app.get("/api/conta-azul/financial",async(req,res,next)=>{try{if(!requireScope(req,res,"financeiro"))return;res.json({ok:true,snapshot:await contaAzul.cachedFinancial()});}catch(e){next(e);}});
 app.post("/api/conta-azul/disconnect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});await contaAzul.disconnect();res.json({ok:true});}catch(e){next(e);}});
 
-app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await store.getStateForActor(null,String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")),...(await store.meta())});}catch(e){next(e);}});
+app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await actorState(req),...(await store.meta())});}catch(e){next(e);}});
 app.get("/api/crm/opportunities/:id",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
  const opportunity=await store.getOpportunityByIdForActor(req.params.id,{actorId:String(req.auth?.sub||""),actorRole:String(req.auth?.role||"")});
@@ -95,10 +142,11 @@ app.get("/api/sales/crm-won-opportunities",async(req,res,next)=>{try{
  res.json({ok:true,opportunities,...(await store.meta())});
 }catch(e){next(e);}});
 
-app.get("/api/proposal-settings",async(req,res,next)=>{try{const data=await store.getStateForActor(["proposalPricingConfig"],String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")); res.json({ok:true,proposalPricingConfig:data.proposalPricingConfig||{},...(await store.meta())});}catch(e){next(e);}});
+app.get("/api/proposal-settings",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return forbidden(res);const data=await store.getStateForActor(["proposalPricingConfig"],String(req.auth?.sub||""),false,db(),String(req.auth?.role||"")); res.json({ok:true,proposalPricingConfig:data.proposalPricingConfig||{},...(await store.meta())});}catch(e){next(e);}});
 app.post("/api/proposal-settings",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; const result=await store.setProposalPricingConfig(body.proposalPricingConfig||body.value||{}, {mutationId:String(body.mutationId||""),clientId:String(body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||""),baseRevision:body.baseRevision}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
 
 app.post("/api/sales/commit-flow",async(req,res,next)=>{try{
+ if(!requireScope(req,res,"vendas"))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
  const result=await store.commitRegisteredSaleFlow(body,{
   mutationId:String(body.mutationId||""),
@@ -112,6 +160,7 @@ app.post("/api/sales/commit-flow",async(req,res,next)=>{try{
 }catch(e){next(e);}});
 
 app.post("/api/people/upsert",async(req,res,next)=>{try{
+ if(!requireAnyScope(req,res,["crm","financeiro","protocolo","projetos"]))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
  const person=body.person||body.value||{};
  if(!person || !String(person.name||"").trim()) return res.status(400).json({ok:false,error:"person_name_required"});
@@ -128,12 +177,13 @@ app.post("/api/people/upsert",async(req,res,next)=>{try{
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){next(e);}});
 
-for(const [route,field] of Object.entries({people:"people",stockItems:"stockItems",stock:"stockItems",transactions:"transactions",sales:"sales",opportunities:"opportunities",users:"users",projects:"projects",invoices:"invoices",protocols:"protocols",pipelines:"crmPipelines"})) app.get(`/api/data/${route}`,async(req,res,next)=>{try{const d=await store.getStateForActor([field],String(req.auth?.sub||""),false,db(),String(req.auth?.role||""));res.json({ok:true,data:d[field]||[],[field]:d[field]||[]});}catch(e){next(e);}});
+for(const [route,{field,scopes}] of Object.entries({people:{field:"people",scopes:["crm","financeiro","protocolo","projetos"]},stockItems:{field:"stockItems",scopes:["estoque"]},stock:{field:"stockItems",scopes:["estoque"]},transactions:{field:"transactions",scopes:["financeiro"]},sales:{field:"sales",scopes:["vendas"]},opportunities:{field:"opportunities",scopes:["crm"]},users:{field:"users",scopes:["config"]},projects:{field:"projects",scopes:["projetos"]},invoices:{field:"invoices",scopes:["financeiro"]},protocols:{field:"protocols",scopes:["protocolo"]},pipelines:{field:"crmPipelines",scopes:["crm"]}})) app.get(`/api/data/${route}`,async(req,res,next)=>{try{if(!requireAnyScope(req,res,scopes))return;const d=await actorState(req,[field]);res.json({ok:true,data:d[field]||[],[field]:d[field]||[]});}catch(e){next(e);}});
 
 function mount(route,handler){app.all(route,async(req,res,next)=>{try{await handler(req,res);}catch(e){next(e);}});}
-mount("/api/proposals/generate",require("./api/proposal-generate")); mount("/api/proposal-generate",require("./api/proposal-generate")); mount("/api/proposal/generate",require("./api/proposal-generate"));
-app.get("/api/proposals",(_req,res)=>res.json({ok:true,generate:"/api/proposals/generate",types:["LE","LSS","LMN"]}));
-for(const name of ["health","inter","receita","santander"]){try{mount(`/api/bank/${name}`,require(`./api/bank/${name}`));}catch{}}
+const proposalHandler=require("./api/proposal-generate");
+for(const route of ["/api/proposals/generate","/api/proposal-generate","/api/proposal/generate"]) mount(route,async(req,res)=>{if(!requireScope(req,res,"crm"))return;await proposalHandler(req,res);});
+app.get("/api/proposals",(req,res)=>{if(!requireScope(req,res,"crm"))return;res.json({ok:true,generate:"/api/proposals/generate",types:["LE","LSS","LMN"]});});
+for(const name of ["health","inter","receita","santander"]){try{const handler=require(`./api/bank/${name}`);mount(`/api/bank/${name}`,async(req,res)=>{if(!requireScope(req,res,"financeiro"))return;await handler(req,res);});}catch{}}
 
 app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});
 
@@ -149,11 +199,8 @@ let initializePromise = null;
 async function initialize(){
  if (!initializePromise) initializePromise = (async()=>{
   await migrate();
-  // v3.2.2: o deploy carrega uma unica vez o backup oficial de 21/09/2026.
-  // A restauracao e substitutiva: o estado ativo anterior e removido, mas uma
-  // copia e preservada em app_backups. O marcador impede reaplicacao em cold starts.
-  const bundledRestore=await store.migrateBundledBackupV321();
-  if(bundledRestore?.applied) console.log(`Backup oficial 21/09/2026 aplicado em modo substituição: ${bundledRestore.restoredFields} campos, revisão ${bundledRestore.revision}.`);
+  // Restauracoes exigem procedimento operacional explicito e backup externo.
+  // A inicializacao nunca pode importar um snapshot embarcado no repositório.
   return true;
  })().catch(e=>{ initializePromise=null; throw e; });
  return initializePromise;

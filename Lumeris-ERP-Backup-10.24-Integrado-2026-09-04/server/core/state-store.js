@@ -8,7 +8,7 @@ const PROTOCOL_VERSION = 23;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
-  crm: [...CRM_PRIVATE_FIELDS,"salesRankingEntries"],
+  crm: [...CRM_PRIVATE_FIELDS,"salesRankingEntries","people"],
   vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
