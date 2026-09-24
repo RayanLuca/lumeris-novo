@@ -51,7 +51,7 @@ Compare origem e destino pelas consultas de inventário: schemas, tabelas, índi
 ## Itens que exigem backup separado
 
 - anexos no Google Drive;
-- variáveis de ambiente, `AUTH_SECRET`, credenciais bancárias/Conta Azul e certificados;
+- variáveis de ambiente, `AUTH_SECRET`, credenciais de integrações bancárias e certificados;
 - configurações Hostinger/DNS e script de deploy;
 - configuração do conversor de PDF e demais integrações externas.
 

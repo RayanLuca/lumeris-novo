@@ -5,8 +5,10 @@ loadEnv();
 const {db,migrate,DB_SCHEMA}=require("./core/database");
 const store=require("./core/state-store");
 const auth=require("./core/auth");
-const contaAzul=require("./integrations/conta-azul");
+const {createBusinessMediator}=require("./services/business-mediator");
+const driveScript=require("./integrations/google-drive-script");
 const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
+const businessMediator=createBusinessMediator({store,auth});
 const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
 const allow=(origin,cb)=>cb(null,!origin||origins.has(origin));
 app.disable("x-powered-by");
@@ -16,7 +18,7 @@ app.use((req,res,next)=>{
  res.setHeader("X-Frame-Options","DENY");
  res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");
  res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
- res.setHeader("Content-Security-Policy","default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleapis.com https://script.googleusercontent.com");
+ res.setHeader("Content-Security-Policy","default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'");
  if(process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");
  next();
 });
@@ -53,18 +55,9 @@ app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json
 app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
 
 app.post("/api/auth/login",loginRateLimit,auth.login);
-app.get("/api/conta-azul/callback",async(req,res)=>{
- try{
-  await contaAzul.handleCallback({code:req.query.code,state:req.query.state});
-  const target=String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",")[0].trim();
-  res.redirect(`${target}/?contaAzul=connected`);
- }catch(error){
-  console.error("Conta Azul callback:",error.message);
-  const target=String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",")[0].trim();
-  res.redirect(`${target}/?contaAzul=error&message=${encodeURIComponent(error.message)}`);
- }
-});
+app.post("/api/auth/logout",auth.logout);
 app.use("/api",auth.middleware);
+app.get("/api/auth/session",auth.session);
 app.use("/api",apiRateLimit);
 
 function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forbidden"}); }
@@ -117,12 +110,6 @@ app.post("/api/sync",async(req,res,next)=>{try{
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){next(e);}});
 
-app.get("/api/conta-azul/status",async(req,res,next)=>{try{if(!requireScope(req,res,"financeiro"))return;res.json({ok:true,...(await contaAzul.status())});}catch(e){next(e);}});
-app.post("/api/conta-azul/connect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});res.json({ok:true,authorizationUrl:await contaAzul.createAuthorization({actorId:req.auth.sub})});}catch(e){next(e);}});
-app.post("/api/conta-azul/sync",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador"&&!auth.canScope(req.auth,"financeiro"))return res.status(403).json({ok:false,error:"scope_forbidden"});res.json({ok:true,snapshot:await contaAzul.syncFinancial()});}catch(e){next(e);}});
-app.get("/api/conta-azul/financial",async(req,res,next)=>{try{if(!requireScope(req,res,"financeiro"))return;res.json({ok:true,snapshot:await contaAzul.cachedFinancial()});}catch(e){next(e);}});
-app.post("/api/conta-azul/disconnect",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});await contaAzul.disconnect();res.json({ok:true});}catch(e){next(e);}});
-
 app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await actorState(req),...(await store.meta())});}catch(e){next(e);}});
 app.get("/api/crm/opportunities/:id",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
@@ -131,13 +118,10 @@ app.get("/api/crm/opportunities/:id",async(req,res,next)=>{try{
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.message});next(e);}});
 
 app.post("/api/crm/opportunities/:id/stage",async(req,res,next)=>{try{
- if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
- const result=await store.setOpportunityStageAtomic(req.params.id,body.stage,{
-  mutationId:String(body.mutationId||""),clientId:String(body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||"")
- });
+ const result=await businessMediator.send("crm.change-stage",{...body,opportunityId:req.params.id},{auth:req.auth});
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
-}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.message});next(e);}});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
 
 app.post("/api/crm/opportunities/:id/proposal-generation",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
@@ -160,35 +144,26 @@ app.get("/api/proposal-settings",async(req,res,next)=>{try{if(String(req.auth?.r
 app.post("/api/proposal-settings",async(req,res,next)=>{try{if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{}; const result=await store.setProposalPricingConfig(body.proposalPricingConfig||body.value||{}, {mutationId:String(body.mutationId||""),clientId:String(body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||""),baseRevision:body.baseRevision}); res.json({...result,protocolVersion:store.PROTOCOL_VERSION});}catch(e){next(e);}});
 
 app.post("/api/sales/commit-flow",async(req,res,next)=>{try{
- if(!requireScope(req,res,"vendas"))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
- const result=await store.commitRegisteredSaleFlow(body,{
-  mutationId:String(body.mutationId||""),
-  clientId:String(body.clientId||""),
-  actorId:String(req.auth?.sub||""),
-  actorName:String(req.auth?.name||""),
-  actorUsername:String(req.auth?.username||""),
-  actorRole:String(req.auth?.role||"")
- });
+ const result=await businessMediator.send("sales.commit-flow",body,{auth:req.auth});
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
-}catch(e){next(e);}});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
 
 app.post("/api/people/upsert",async(req,res,next)=>{try{
- if(!requireAnyScope(req,res,["crm","financeiro","protocolo","projetos"]))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
- const person=body.person||body.value||{};
- if(!person || !String(person.name||"").trim()) return res.status(400).json({ok:false,error:"person_name_required"});
- const result=await store.upsertSharedPerson(person,{
-  mutationId:String(body.mutationId||""),
-  clientId:String(body.clientId||""),
-  actorId:String(req.auth?.sub||""),
-  actorName:String(req.auth?.name||""),
-  actorUsername:String(req.auth?.username||""),
-  actorRole:String(req.auth?.role||""),
-  baseRevision:body.baseRevision,
-  basePerson:body.basePerson&&typeof body.basePerson==="object"?body.basePerson:null
- });
+ const result=await businessMediator.send("people.upsert",body,{auth:req.auth});
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
+
+app.post("/api/crm/drive",async(req,res,next)=>{try{
+ if(!requireScope(req,res,"crm"))return;
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const action=String(body.action||"");
+ const allowed=new Set(["crm.capabilities","crm.createLeadFolder","crm.uploadLeadFile","crm.listAttachmentFolders"]);
+ if(!allowed.has(action))return res.status(400).json({ok:false,error:"unsupported_drive_action"});
+ const payload={...body}; delete payload.action; delete payload.authToken;
+ const result=action==="crm.capabilities"?await driveScript.capabilities():await driveScript.post(action,payload);
+ res.json(result);
 }catch(e){next(e);}});
 
 for(const [route,{field,scopes}] of Object.entries({people:{field:"people",scopes:["crm","financeiro","protocolo","projetos"]},stockItems:{field:"stockItems",scopes:["estoque"]},stock:{field:"stockItems",scopes:["estoque"]},transactions:{field:"transactions",scopes:["financeiro"]},sales:{field:"sales",scopes:["vendas"]},opportunities:{field:"opportunities",scopes:["crm"]},users:{field:"users",scopes:["config"]},projects:{field:"projects",scopes:["projetos"]},invoices:{field:"invoices",scopes:["financeiro"]},protocols:{field:"protocols",scopes:["protocolo"]},pipelines:{field:"crmPipelines",scopes:["crm"]}})) app.get(`/api/data/${route}`,async(req,res,next)=>{try{if(!requireAnyScope(req,res,scopes))return;const d=await actorState(req,[field]);res.json({ok:true,data:d[field]||[],[field]:d[field]||[]});}catch(e){next(e);}});

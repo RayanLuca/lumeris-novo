@@ -30,7 +30,8 @@ test("frontend usa protocolo 20 e nao carrega o segundo loader de dados", () => 
   const sync = fs.readFileSync(path.join(root,"server/api/sync.js"),"utf8");
   assert.match(app,/SYNC_PROTOCOL_VERSION = 20/);
   assert.match(sync,/SYNC_PROTOCOL_VERSION = 20/);
-  assert.match(app,/headers\.set\("Authorization", `Bearer \$\{token\}`\)/);
+  assert.match(app,/credentials: "same-origin"/);
+  assert.doesNotMatch(app,/Authorization[^\n]*Bearer/);
   assert.doesNotMatch(react,/load-backend-data\.js/);
 });
 

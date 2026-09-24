@@ -58,10 +58,7 @@ export default function Sidebar() {
             {"Financeiro"}
           </span>
           <button className={"nav-item"} data-view={"financeirogeral"} data-short={"FG"} type={"button"}>
-            {"Controle Financeiro"}
-          </button>
-          <button className={"nav-item"} data-view={"custosprojetos"} data-short={"CP"} type={"button"}>
-            {"Custos do Projeto"}
+            {"Controle Financeiro e Custos"}
           </button>
           <button className={"nav-item"} data-view={"contasfinanceiras"} data-short={"CT"} type={"button"}>
             {"Contas a Receber / Pagar"}
@@ -74,9 +71,6 @@ export default function Sidebar() {
           </button>
           <button className={"nav-item"} data-view={"apisbancarias"} data-short={"API"} type={"button"}>
             {"APIs Bancárias"}
-          </button>
-          <button className={"nav-item"} data-view={"contaazul"} data-short={"CA"} type={"button"}>
-            {"Conta Azul"}
           </button>
           <button className={"nav-item"} data-view={"notasfiscais"} data-short={"NF"} type={"button"}>
             {"Notas Fiscais"}

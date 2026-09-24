@@ -3,26 +3,14 @@ const LEGACY_STORAGE_KEYS = ["financeiro-lumeris-v2", "financeiro-lumeris-v1"];
 const CRM_RANKING = window.LumerisCrmRanking;
 const PROPOSAL_ENGINE = window.LumerisProposalEngine;
 
-// GitHub Pages e Vercel publicam o mesmo branch/app.js. Enquanto os dois
-// sistemas convivem, o GitHub Pages (host legado) continua falando com o
-// Google Apps Script; qualquer outro host (Vercel, inclusive dominio proprio
-// que venha a ser configurado) usa o backend novo em api/sync.js (mesma
-// origem, caminho relativo). Quando o Apps Script for desativado de vez,
-// remover IS_LEGACY_GITHUB_PAGES e deixar so o caminho relativo.
-const IS_LEGACY_GITHUB_PAGES = window.location.hostname === "eduardosaarcaetano-ui.github.io";
-const LEGACY_APPS_SCRIPT_ENDPOINT = "https://script.google.com/macros/s/AKfycbwvq0ov-i-Zdk3T5G-jm5WGPYLPnvZTvxxM53lTy4yAqd9XWQL4I2UKVeGAOdWCzQ83/exec";
+// O PostgreSQL/Node é a única fonte autoritativa de sincronização.
+// O navegador nunca acessa Apps Script diretamente; anexos passam pelo
+// backend autenticado, que atua como gateway para o Google Drive.
 const APP_QUERY_PARAMS = new URLSearchParams(window.location.search);
 const IS_LOCAL_TEST = APP_QUERY_PARAMS.get("localtest") === "1";
 const IS_DESKTOP_SANDBOX = APP_QUERY_PARAMS.get("desktoptest") === "1";
-const SHEETS_ENDPOINT = IS_LOCAL_TEST
- ? ""
- : IS_LEGACY_GITHUB_PAGES ? LEGACY_APPS_SCRIPT_ENDPOINT : "/api/sync";
-// Anexos do CRM continuam sempre no Google Drive via Apps Script, em
-// qualquer host - so a sincronizacao geral dos dados mudou para o backend
-// novo. Ver AppsScript_Code.gs (acoes crm.createLeadFolder/crm.uploadLeadFile).
-const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
- ? ""
- : LEGACY_APPS_SCRIPT_ENDPOINT;
+const SHEETS_ENDPOINT = IS_LOCAL_TEST ? "" : "/api/sync";
+const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX ? "" : "/api/crm/drive";
 const SYNC_DEBOUNCE_MS = 450;
 const SYNC_TIMEOUT_MS = 25000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
@@ -71,15 +59,17 @@ let realtimeFallbackTimer = null;
 
 const AUTH_STORAGE_KEY = "financeiro-lumeris-session";
 const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
+const COOKIE_SESSION_MARKER = "cookie-session";
 
-// v3.2: sessão persistente entre recargas. O backend continua validando
-// assinatura, expiração e usuário ativo em toda chamada protegida.
+// A credencial de autenticação agora fica exclusivamente em cookie HttpOnly.
+// O sessionStorage guarda apenas um marcador sem valor de autenticação para que
+// rotinas legadas saibam se devem iniciar polling/sync.
 function getAccessToken() {
- try { const active=sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY); if(active)return active; const legacy=localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)||""; if(legacy){sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY,legacy);localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);} return legacy; } catch (_) { return ""; }
+ try { return sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) === COOKIE_SESSION_MARKER ? COOKIE_SESSION_MARKER : ""; } catch (_) { return ""; }
 }
-function storeAccessToken(token) {
+function storeAccessToken() {
  try { localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY); } catch (_) {}
- try { sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, String(token || "")); } catch (_) {}
+ try { sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, COOKIE_SESSION_MARKER); } catch (_) {}
 }
 function clearAccessToken() {
  try { localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY); } catch (_) {}
@@ -87,12 +77,27 @@ function clearAccessToken() {
 }
 function accessTokenUser() {
  try {
-  const token = getAccessToken(); const part = token.split(".")[1]; if (!part) return null;
-  const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
-  const payload = JSON.parse(decodeURIComponent(escape(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")))));
-  if (!payload?.sub || Number(payload.exp || 0) * 1000 <= Date.now()) return null;
-  return { id:String(payload.sub), username:String(payload.username||""), name:String(payload.name||payload.username||""), role:String(payload.role||"usuario"), sectors:Array.isArray(payload.sectors)?payload.sectors:[], active:true };
+  const session = getSession();
+  if (!session) return null;
+  const cached = state.users.find((item) => String(item.id || "") === String(session.userId || "") || String(item.username || "").toLowerCase() === String(session.username || "").toLowerCase());
+  if (cached && cached.active !== false) return cached;
+  const saved = session.user;
+  if (saved && saved.active !== false) return { ...saved, active: true };
+  return null;
  } catch (_) { return null; }
+}
+async function restoreCookieSession() {
+ try {
+  const response = await fetch("/api/auth/session", { method: "GET", cache: "no-store", credentials: "same-origin" });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result?.ok || !result.user) { clearAccessToken(); clearSession(); return null; }
+  storeAccessToken();
+  setSession(result.user);
+  return result.user;
+ } catch (_) {
+  clearAccessToken();
+  return null;
+ }
 }
 
 const MASTER_USERNAME = "adm";
@@ -188,13 +193,13 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "visualizarcustosprojeto"],
+ financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto"],
  comercial: ["crm", "rankvendas", "vendas", "pessoas"],
  vendas: ["crm", "rankvendas", "vendas", "pessoas"],
  projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
  instaladores: ["instalacoes", "estoque"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque"],
- diretoria: ["financeirogeral", "custosprojetos", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1056,24 +1061,10 @@ const els = {
  financeControlProject: document.querySelector("#financeControlProject"),
  financeControlBudgetStatus: document.querySelector("#financeControlBudgetStatus"),
  financeControlKpis: document.querySelector("#financeControlKpis"),
- financeControlProjectCount: document.querySelector("#financeControlProjectCount"),
- financeControlProjectCards: document.querySelector("#financeControlProjectCards"),
  financeControlCashSummary: document.querySelector("#financeControlCashSummary"),
  financeControlCashMonths: document.querySelector("#financeControlCashMonths"),
  financeControlAlerts: document.querySelector("#financeControlAlerts"),
  financeControlProjectTable: document.querySelector("#financeControlProjectTable"),
- contaAzulConfigured: document.querySelector("#contaAzulConfigured"),
- contaAzulConnected: document.querySelector("#contaAzulConnected"),
- contaAzulConnectedAt: document.querySelector("#contaAzulConnectedAt"),
- contaAzulLastSync: document.querySelector("#contaAzulLastSync"),
- contaAzulConnectBtn: document.querySelector("#contaAzulConnectBtn"),
- contaAzulSyncBtn: document.querySelector("#contaAzulSyncBtn"),
- contaAzulDisconnectBtn: document.querySelector("#contaAzulDisconnectBtn"),
- contaAzulSummary: document.querySelector("#contaAzulSummary"),
- contaAzulAccounts: document.querySelector("#contaAzulAccounts"),
- contaAzulWarnings: document.querySelector("#contaAzulWarnings"),
- financeControlContaAzulSummary: document.querySelector("#financeControlContaAzulSummary"),
- financeControlContaAzulSyncBtn: document.querySelector("#financeControlContaAzulSyncBtn"),
  reportStart: document.querySelector("#reportStart"),
  reportEnd: document.querySelector("#reportEnd"),
  dreBasis: document.querySelector("#dreBasis"),
@@ -1082,8 +1073,7 @@ const els = {
 
 const viewNames = {
  dashboard: "Dashboard",
- financeirogeral: "Controle geral financeiro",
- custosprojetos: "Custos do Projeto",
+ financeirogeral: "Controle financeiro e custos",
  contasfinanceiras: "Contas a Receber / Pagar",
  visualizarcustosprojeto: "Visualizar custos do projeto",
  detalhecustoprojeto: "Detalhes do custo do projeto",
@@ -1097,7 +1087,6 @@ const viewNames = {
  instalacoes: "Instalações",
  banco: "Conciliação bancária",
  apisbancarias: "APIs bancárias",
- contaazul: "Integração Conta Azul",
  notasfiscais: "Notas Fiscais",
  estoque: "Estoque",
  crm: "CRM",
@@ -1300,8 +1289,8 @@ async function boot() {
   // podia montar um diff sobre um snapshot local incompleto.
   renderAll();
   renderUsers();
-  const tokenUser = accessTokenUser();
-  if (getAccessToken() && !getSession() && tokenUser) setSession(tokenUser);
+  const verifiedUser = await restoreCookieSession();
+  const tokenUser = verifiedUser || accessTokenUser();
   const hasAuthenticatedSession = Boolean(getAccessToken() && getSession() && tokenUser);
   if (!hasAuthenticatedSession) {
    clearAccessToken();
@@ -1634,7 +1623,18 @@ function bindEvents() {
 
  els.navItems.forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
  [els.financeControlPeriod, els.financeControlProject, els.financeControlBudgetStatus].filter(Boolean).forEach((field) => {
-  field.addEventListener("change", renderFinancialControl);
+  field.addEventListener("change", () => {
+   if (field === els.financeControlProject) {
+    const costProject = document.querySelector("#projectCostFinanceProject");
+    if (costProject && [...costProject.options].some((option)=>option.value===field.value)) costProject.value = field.value;
+   }
+   if (field === els.financeControlBudgetStatus) {
+    const costStatus = document.querySelector("#projectCostFinanceStatus");
+    if (costStatus && [...costStatus.options].some((option)=>option.value===field.value)) costStatus.value = field.value;
+   }
+   renderFinancialControl();
+   renderProjectCostsFinance();
+  });
  });
  document.querySelector("#newTransactionBtn").addEventListener("click", () => openTransactionDialog());
  document.querySelector("#newSaleBtn").addEventListener("click", openSaleDialog);
@@ -3410,18 +3410,15 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
  const requestUrl = new URL(url, window.location.origin);
  const headers = new Headers(options.headers || {});
- // Todas as rotas /api (exceto login) sao protegidas pelo backend. Versoes
- // anteriores faziam o login corretamente, mas o motor legado de sync usava
- // fetch() sem Bearer token, o que podia transformar gravacoes em 401 silencioso.
- if (requestUrl.origin === window.location.origin && requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/api/auth/login") {
-  const token = getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
- }
- return fetch(requestUrl.toString(), { ...options, headers, signal: controller.signal })
+ // A sessão é enviada pelo navegador em cookie HttpOnly/SameSite. Nenhum JWT
+ // fica disponível ao JavaScript; o backend continua aceitando Bearer apenas para
+ // compatibilidade com integrações externas autorizadas.
+ return fetch(requestUrl.toString(), { ...options, headers, signal: controller.signal, credentials: "same-origin" })
   .then((response) => {
    if (response.status === 401 && requestUrl.pathname !== "/api/auth/login") {
     clearAccessToken();
     clearSession();
+    clearSensitiveBrowserCaches();
     setSyncStatus("Sessao expirada. Entre novamente para continuar.", "error");
     window.setTimeout(showLogin, 0);
    }
@@ -3505,7 +3502,7 @@ function inferPersistScopes() {
  const view = document.body.dataset.view || "";
  if (view === "crm") return ["crm"];
  if (view === "vendas") return ["vendas"];
- if (["receber", "pagar", "pessoas", "banco", "apisbancarias", "contaazul", "notasfiscais", "relatorios", "custosprojetos", "detalhecustoprojeto"].includes(view)) return ["financeiro"];
+ if (["financeirogeral", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "detalhecustoprojeto"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
  if (["projetos", "instalacoes"].includes(view)) return ["projetos"];
@@ -4303,18 +4300,28 @@ async function ensureMasterUser({ save = true } = {}) {
 
 function getSession() {
  try {
-  return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null");
+  return JSON.parse(sessionStorage.getItem(AUTH_STORAGE_KEY) || "null");
  } catch {
   return null;
  }
 }
 
 function setSession(user) {
- localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ userId: user.id, username: user.username }));
+ const safeUser = { id:String(user?.id||""), username:String(user?.username||""), name:String(user?.name||user?.username||""), role:String(user?.role||"usuario"), sectors:Array.isArray(user?.sectors)?user.sectors:[], active:user?.active!==false };
+ try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
+ sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ userId: safeUser.id, username: safeUser.username, user: safeUser }));
 }
 
 function clearSession() {
- localStorage.removeItem(AUTH_STORAGE_KEY);
+ try { sessionStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
+ try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
+}
+
+function clearSensitiveBrowserCaches() {
+ try {
+  [STORAGE_KEY, ...LEGACY_STORAGE_KEYS, SYNC_OUTBOX_STORAGE_KEY, SYNC_BASE_STORAGE_KEY, SYNC_BASE_METADATA_STORAGE_KEY, SYNC_BATCH_STORAGE_KEY]
+   .forEach((key)=>localStorage.removeItem(key));
+ } catch (_) {}
 }
 
 function currentSessionUser() {
@@ -4327,6 +4334,7 @@ function currentSessionUser() {
  if (user && user.active) return user;
  const tokenUser = accessTokenUser();
  if (tokenUser && (String(tokenUser.id) === String(session.userId) || String(tokenUser.username).toLowerCase() === sessionUsername)) return tokenUser;
+ if (session.user && session.user.active !== false) return { ...session.user, active:true };
  return null;
 }
 
@@ -4561,6 +4569,7 @@ function allowedViewsForSectors(sectors) {
 function canonicalView(view) {
  if (view === "rankvendas") return "vendas";
  if (view === "receber" || view === "pagar") return "contasfinanceiras";
+ if (view === "custosprojetos" || view === "contaazul") return "financeirogeral";
  return view;
 }
 
@@ -4737,11 +4746,11 @@ async function handleLogin(event) {
    body: JSON.stringify({ username, password }),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok || !result.token || !result.user) {
+  if (!response.ok || !result.ok || !result.user) {
    els.loginError.textContent = "Usuário ou senha inválidos. No localhost, confira também o modo de recuperação administrativa no arquivo .env.";
    return;
   }
-  storeAccessToken(result.token);
+  storeAccessToken();
   const user = { ...result.user };
   if (result.bootstrap) {
    user.salt = randomSalt();
@@ -4753,7 +4762,7 @@ async function handleLogin(event) {
   if (existingIndex >= 0) state.users[existingIndex] = { ...state.users[existingIndex], ...user };
   else state.users.push(user);
   setSession(user);
-  window.dispatchEvent(new CustomEvent("lumeris:authenticated", { detail: { token: result.token } }));
+  window.dispatchEvent(new CustomEvent("lumeris:authenticated", { detail: { user: result.user } }));
   await initRemoteSync();
   if (isMaintenanceActive()) {
    showMaintenance();
@@ -4770,10 +4779,12 @@ async function handleLogin(event) {
  }
 }
 
-function handleLogout() {
+async function handleLogout() {
+ try { await fetch("/api/auth/logout", { method:"POST", cache:"no-store", credentials:"same-origin" }); } catch (_) {}
  clearAccessToken();
- window.dispatchEvent(new Event("lumeris:logged-out"));
  clearSession();
+ clearSensitiveBrowserCaches();
+ window.dispatchEvent(new Event("lumeris:logged-out"));
  showLogin();
 }
 
@@ -5495,8 +5506,10 @@ function renderCurrentView(requestedView = currentRequestedView()) {
  const view = canonicalView(requestedView);
  const renderers = {
   dashboard: () => safeRender("dashboard", renderDashboard),
-  financeirogeral: () => safeRender("controle geral financeiro", renderFinancialControl),
-  custosprojetos: () => safeRender("custos do projeto", renderProjectCostsFinance),
+  financeirogeral: () => {
+   safeRender("controle financeiro", renderFinancialControl);
+   safeRender("custos dos projetos", renderProjectCostsFinance);
+  },
   detalhecustoprojeto: () => safeRender("detalhes do custo do projeto", renderProjectCostFullDetail),
   crm: () => {
    safeRender("opcoes do CRM", hydrateCrmOptions);
@@ -5516,7 +5529,6 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("APIs bancarias", renderBankApiConfigs);
    safeRender("sincronizacao diaria bancaria", runDailyBankApiSync);
   },
-  contaazul: () => safeRender("Conta Azul", renderContaAzulIntegration),
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
   pessoas: () => safeRender("cadastros", renderPeople),
@@ -5856,11 +5868,13 @@ async function checkDriveAutomationAvailable() {
  if (driveAutomationCapability === true) return true;
  if (!ATTACHMENTS_ENDPOINT) return false;
  try {
-  const capabilitiesUrl = new URL(ATTACHMENTS_ENDPOINT, window.location.origin);
-  capabilitiesUrl.searchParams.set("capabilities", "drive");
-  const response = await fetchWithTimeout(capabilitiesUrl.toString(), {}, 8000);
+  const response = await fetchWithTimeout(ATTACHMENTS_ENDPOINT, {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ action: "crm.capabilities" }),
+  }, 8000);
   const result = await response.json();
-  driveAutomationCapability = Boolean(result.capabilities.driveUploads);
+  driveAutomationCapability = Boolean(result?.ok && result?.capabilities?.driveUploads);
  } catch (error) {
   console.error(error);
   driveAutomationCapability = false;
@@ -9129,7 +9143,7 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
  // (Banco, Instalações, Estoque e Financeiro) sejam refeitos na próxima abertura.
  try { hydrateProjectOptions(); } catch (_) {}
  if (typeof navigationRenderCache !== "undefined" && typeof navigationRenderCache?.delete === "function") {
-  ["vendas","projetos","custosprojetos","visualizarcustosprojeto","contasfinanceiras","banco","instalacoes","estoque"].forEach((key)=>navigationRenderCache.delete(key));
+  ["vendas","projetos","financeirogeral","visualizarcustosprojeto","contasfinanceiras","banco","instalacoes","estoque"].forEach((key)=>navigationRenderCache.delete(key));
  }
  return result;
 }
@@ -12715,17 +12729,6 @@ function hydrateFinancialControlProjectOptions() {
 }
 
 
-let contaAzulUiBound=false;
-function formatIntegrationDate(v){if(!v)return"Nunca";const d=new Date(v);return Number.isNaN(d.getTime())?"Nunca":d.toLocaleString("pt-BR")}
-function contaAzulSummaryMarkup(s){if(!s)return emptyMessage("Conecte e sincronize o Conta Azul para visualizar os dados.");const rows=[["Saldo das contas",money(s.bankBalance||0),`${s.accounts||0} conta(s)`],["A receber",money(s.receivableOpen||0),`${s.receivables||0} lançamento(s)`],["A pagar",money(s.payableOpen||0),`${s.payables||0} lançamento(s)`],["Caixa projetado",money(s.projectedCash||0),"Saldo + receber − pagar"],["Recebido",money(s.receivablePaid||0),"Baixas retornadas pela API"]];return rows.map(([l,v,h])=>`<article class="conta-azul-kpi"><span>${escapeHtml(l)}</span><strong>${escapeHtml(v)}</strong><small>${escapeHtml(h)}</small></article>`).join("")}
-function financialContaAzulMarkup(s,last){if(!s)return`<div class="muted">Conta Azul ainda não sincronizado. Abra Financeiro → Conta Azul.</div>`;return[["Saldo Conta Azul",money(s.bankBalance||0),"Contas financeiras"],["A receber Conta Azul",money(s.receivableOpen||0),"Em aberto"],["A pagar Conta Azul",money(s.payableOpen||0),"Em aberto"],["Caixa projetado CA",money(s.projectedCash||0),`Atualizado ${formatIntegrationDate(last)}`]].map(([l,v,h])=>`<article class="financial-conta-azul-metric"><span>${escapeHtml(l)}</span><strong>${escapeHtml(v)}</strong><small>${escapeHtml(h)}</small></article>`).join("")}
-async function fetchContaAzulStatus(){const r=await fetchWithTimeout("/api/conta-azul/status",{},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha ao consultar Conta Azul");return d}
-async function fetchContaAzulFinancial(){const r=await fetchWithTimeout("/api/conta-azul/financial",{},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha ao consultar Conta Azul");return d.snapshot||null}
-async function syncContaAzulNow(button){if(button)button.disabled=true;try{setSyncStatus("Sincronizando Conta Azul...","syncing");const r=await fetchWithTimeout("/api/conta-azul/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},120000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Falha na sincronização");toast("Conta Azul sincronizado.");setSyncStatus("Conta Azul sincronizado","ok");await renderContaAzulIntegration();await renderContaAzulFinancialControl()}catch(e){console.error(e);toast(`Conta Azul: ${e.message}`);setSyncStatus("Falha na sincronização Conta Azul","error")}finally{if(button)button.disabled=false}}
-function bindContaAzulUi(){if(contaAzulUiBound)return;contaAzulUiBound=true;els.contaAzulConnectBtn?.addEventListener("click",async()=>{els.contaAzulConnectBtn.disabled=true;try{const r=await fetchWithTimeout("/api/conta-azul/connect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.message||d.error||"Não foi possível iniciar OAuth");window.location.assign(d.authorizationUrl)}catch(e){toast(`Conta Azul: ${e.message}`);els.contaAzulConnectBtn.disabled=false}});els.contaAzulSyncBtn?.addEventListener("click",()=>syncContaAzulNow(els.contaAzulSyncBtn));els.financeControlContaAzulSyncBtn?.addEventListener("click",()=>syncContaAzulNow(els.financeControlContaAzulSyncBtn));els.contaAzulDisconnectBtn?.addEventListener("click",async()=>{if(!window.confirm("Desconectar o Conta Azul?"))return;const r=await fetchWithTimeout("/api/conta-azul/disconnect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)return toast("Não foi possível desconectar.");toast("Conta Azul desconectado.");renderContaAzulIntegration();renderContaAzulFinancialControl()})}
-async function renderContaAzulIntegration(){if(!els.contaAzulConfigured)return;bindContaAzulUi();try{const st=await fetchContaAzulStatus();els.contaAzulConfigured.textContent=st.configured?"Pronto no servidor":"Faltam variáveis";els.contaAzulConnected.textContent=st.connected?"Conectado":"Não conectado";els.contaAzulConnectedAt.textContent=st.connectedAt?`Desde ${formatIntegrationDate(st.connectedAt)}`:"Autorize a conta pelo botão acima.";els.contaAzulLastSync.textContent=formatIntegrationDate(st.lastSyncAt);els.contaAzulConnectBtn.classList.toggle("hidden",st.connected);els.contaAzulDisconnectBtn.classList.toggle("hidden",!st.connected);els.contaAzulSyncBtn.disabled=!st.connected;const snap=st.connected?await fetchContaAzulFinancial():null;els.contaAzulSummary.innerHTML=contaAzulSummaryMarkup(snap?.summary||st.summary);const accounts=snap?.accounts||[],balances=snap?.balances||{};els.contaAzulAccounts.innerHTML=accounts.length?accounts.map(a=>{const id=String(a.id||a.uuid||""),name=a.nome||a.name||"Conta financeira",type=a.tipo||a.type||"";return`<article class="conta-azul-account"><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(type)}</span></div><b>${money(Number(balances[id]||0))}</b></article>`}).join(""):emptyMessage(st.connected?"Sincronize para carregar as contas.":"Conecte o Conta Azul primeiro.");const warnings=[...(st.warnings||[]),...(snap?.warnings||[])];els.contaAzulWarnings.innerHTML=warnings.length?warnings.map(w=>`<div class="conta-azul-warning">${escapeHtml(w)}</div>`).join(""):""}catch(e){console.error(e);els.contaAzulConfigured.textContent="Erro";els.contaAzulConnected.textContent="Indisponível";els.contaAzulSummary.innerHTML=emptyMessage(e.message)}}
-async function renderContaAzulFinancialControl(){if(!els.financeControlContaAzulSummary)return;bindContaAzulUi();try{const st=await fetchContaAzulStatus();els.financeControlContaAzulSummary.innerHTML=financialContaAzulMarkup(st.summary,st.lastSyncAt);if(els.financeControlContaAzulSyncBtn)els.financeControlContaAzulSyncBtn.disabled=!st.connected}catch(e){els.financeControlContaAzulSummary.innerHTML=`<div class="muted">Integração Conta Azul indisponível: ${escapeHtml(e.message)}</div>`}}
-
 
 let selectedFinanceProjectCostId = "";
 let selectedProjectCostFullDetailId = "";
@@ -12742,8 +12745,8 @@ function openProjectCostFullDetail(projectId){
 function closeProjectCostFullDetail(){
  selectedProjectCostFullDetailId="";
  try { sessionStorage.removeItem(PROJECT_COST_DETAIL_STORAGE_KEY); } catch (_) {}
- setView("custosprojetos");
- requestAnimationFrame(()=>renderProjectCostsFinance());
+ setView("financeirogeral");
+ requestAnimationFrame(()=>{ renderFinancialControl(); renderProjectCostsFinance(); });
 }
 
 function projectExpenseInvoices(projectId) {
@@ -12813,8 +12816,18 @@ function renderProjectCostFinanceDetail(projectId){
 }
 function bindProjectCostsUi(){
  if(projectCostsUiBound)return;projectCostsUiBound=true;
- document.querySelector("#projectCostFinanceProject")?.addEventListener("change",renderProjectCostsFinance);
- document.querySelector("#projectCostFinanceStatus")?.addEventListener("change",renderProjectCostsFinance);
+ document.querySelector("#projectCostFinanceProject")?.addEventListener("change",(event)=>{
+  const value=event.currentTarget.value||"todos";
+  if(els.financeControlProject&&[...els.financeControlProject.options].some((option)=>option.value===value)) els.financeControlProject.value=value;
+  renderProjectCostsFinance();
+  renderFinancialControl();
+ });
+ document.querySelector("#projectCostFinanceStatus")?.addEventListener("change",(event)=>{
+  const value=event.currentTarget.value||"todos";
+  if(els.financeControlBudgetStatus&&[...els.financeControlBudgetStatus.options].some((option)=>option.value===value)) els.financeControlBudgetStatus.value=value;
+  renderProjectCostsFinance();
+  renderFinancialControl();
+ });
  document.querySelector("#projectCostViewerProject")?.addEventListener("change",renderProjectCostViewer);
  const status=document.querySelector("#projectCostExpenseStatus");
  status?.addEventListener("change",()=>{const paid=document.querySelector("#projectCostExpensePaidDate");if(paid){paid.disabled=status.value!=="pago";if(status.value==="pago"&&!paid.value)paid.value=todayIso;if(status.value!=="pago")paid.value="";}});
@@ -12834,7 +12847,7 @@ function renderProjectCostsFinance(){
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Orçamento total",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do orçamento`:"Sem orçamento consolidado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
- if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>openProjectCostFullDetail(button.dataset.costProject)));}
+ if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedFinanceProjectCostId=button.dataset.costProject||"";renderProjectCostFinanceDetail(selectedFinanceProjectCostId);document.querySelector("#projectCostFinanceDetailTitle")?.scrollIntoView({behavior:"smooth",block:"start"});}));}
  const preferred=selectedFinanceProjectCostId&&rows.some((row)=>row.project.id===selectedFinanceProjectCostId)?selectedFinanceProjectCostId:(filterProject!=="todos"&&rows.some((row)=>row.project.id===filterProject)?filterProject:"");renderProjectCostFinanceDetail(preferred);
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
 }
@@ -12979,7 +12992,6 @@ function financialControlCashEvents(range) {
 
 function renderFinancialControl() {
  if (!els.financeControlKpis) return;
- renderContaAzulFinancialControl();
  hydrateFinancialControlProjectOptions();
  const rows = financialControlRows();
  const allOpenRows = state.projects.filter(isOpenProjectForStockExit).map((project)=>({ project, summary:projectSummary(project) }));
@@ -13007,17 +13019,6 @@ function renderFinancialControl() {
   <article class="financial-kpi ${payable>bankBalance?'warning':''}"><span>A pagar</span><strong>${money(payable)}</strong><small>Compromissos em aberto</small></article>
   <article class="financial-kpi ${overBudgetCount?'danger':'positive'}"><span>Caixa projetado</span><strong>${money(projectedCash)}</strong><small>${overBudgetCount} projeto(s) acima do orçamento</small></article>`;
 
- els.financeControlProjectCount.textContent = `${rows.length} projeto(s)`;
- els.financeControlProjectCards.innerHTML = rows.length ? rows.map((row)=>{
-  const tone = row.budgetStatus==="estourado"?"over":row.budgetStatus==="atencao"?"attention":row.budgetStatus==="sem_orcamento"?"no-budget":"";
-  const width = Math.min(100, Math.max(0,row.budgetUse));
-  return `<article class="financial-project-card ${tone}">
-   <div class="financial-project-card-head"><div><h3>${escapeHtml(projectLabel(row.project))}</h3><small>${escapeHtml(personName(row.project.customerId))} · ${escapeHtml(projectStatusLabel(row.project.status))}</small></div><span class="financial-budget-badge">${financialControlStatusLabel(row.budgetStatus)}</span></div>
-   <div class="financial-project-values"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.summary.costs)}</strong></div><div><span>Desvio</span><strong class="${row.deviation>0?'financial-value-negative':'financial-value-positive'}">${row.budget>0?(row.deviation>0?'+':'')+money(row.deviation):'-'}</strong></div></div>
-   <div class="financial-budget-progress"><i style="width:${width}%"></i></div>
-   <div class="financial-project-footer"><small>${row.budget>0?`${formatNumber(row.budgetUse,1)}% do orçamento utilizado`:'Defina o orçamento inicial do projeto'}</small><button type="button" class="financial-project-open" data-financial-project="${row.project.id}">Abrir projeto</button></div>
-  </article>`;
- }).join("") : emptyMessage("Nenhum projeto em aberto corresponde aos filtros selecionados.");
 
  els.financeControlProjectTable.innerHTML = rows.length ? rows.map((row)=>{
   const tone=row.budgetUse>100?'danger':row.budgetUse>=85?'warning':'';
@@ -18706,19 +18707,10 @@ async function loadSalesRankingTvStateFromServer() {
  Object.assign(state, loadState());
  if (window.location.protocol === "file:" || !SHEETS_ENDPOINT) return false;
 
- // Em alguns navegadores a nova aba não herda sessionStorage. Como a TV é aberta
- // pelo próprio ERP e permanece na mesma origem, recupere a sessão do opener sem
- // expor token na URL.
- if (!getAccessToken()) {
-  try {
-   const openerToken = window.opener?.sessionStorage?.getItem(ACCESS_TOKEN_STORAGE_KEY);
-   if (openerToken) storeAccessToken(openerToken);
-  } catch (_) {}
- }
-
- if (!getAccessToken()) {
-  throw new Error("Sessão não disponível para consultar o ranking da TV.");
- }
+ // A nova aba compartilha o cookie HttpOnly da mesma origem, mas não o marcador
+ // de sessionStorage. Revalide a sessão no backend antes de consultar o ranking.
+ if (!getAccessToken()) await restoreCookieSession();
+ if (!getAccessToken()) throw new Error("Sessão não disponível para consultar o ranking da TV.");
 
  const result = await fetchRemoteState();
  if (!result?.data) return false;
@@ -20105,12 +20097,24 @@ function renderAllocationTotal() {
  els.allocationTotal.classList.toggle("invalid", allocations.length > 0 && Math.abs(diff) >= 0.01);
 }
 
+function reportTransactionDate(item, basis = els.dreBasis?.value || "competencia") {
+ return basis === "caixa" ? item.paidDate : item.dueDate;
+}
+
+function reportTransactionEligible(item, basis = els.dreBasis?.value || "competencia") {
+ if (basis !== "caixa") return true;
+ return ["recebido", "pago"].includes(item.status) && Boolean(item.paidDate);
+}
+
 function renderReports() {
  const period = getReportPeriod();
- const periodTransactions = businessTransactions().filter((item) => isInPeriod(item.dueDate, period.start, period.end));
+ const basis = els.dreBasis.value;
+ const periodTransactions = businessTransactions().filter((item) =>
+  reportTransactionEligible(item, basis) && isInPeriod(reportTransactionDate(item, basis), period.start, period.end)
+ );
  const receberPeriod = periodTransactions.filter((item) => item.type === "receber");
  const pagarPeriod = periodTransactions.filter((item) => item.type === "pagar");
- const bankOnly = els.dreBasis.value === "caixa" ?
+ const bankOnly = basis === "caixa" ?
    state.bankMovements.filter((item) => item.category && !item.transactionId && isInPeriod(item.date, period.start, period.end))
   : [];
  const receitas = sum(receberPeriod) + sum(bankOnly.filter((item) => item.type === "entrada"));
@@ -20123,8 +20127,8 @@ function renderReports() {
  document.querySelector("#dreMargem").textContent = receitas ? `${((dre.result / receitas) * 100).toFixed(1)}%` : "0,0%";
 
  renderDreReport(dre);
- renderPeriodReport("receberPeriodReport", receberPeriod);
- renderPeriodReport("pagarPeriodReport", pagarPeriod);
+ renderPeriodReport("receberPeriodReport", receberPeriod, basis);
+ renderPeriodReport("pagarPeriodReport", pagarPeriod, basis);
  renderCategoryReport(periodTransactions);
  renderOverdueReport();
  renderInvoiceReports(period);
@@ -20294,12 +20298,13 @@ function renderDreReport(dre) {
   </article>`;
 }
 
-function renderPeriodReport(targetId, rows) {
+function renderPeriodReport(targetId, rows, basis = "competencia") {
+ const dateOf = (item) => reportTransactionDate(item, basis) || "";
  document.querySelector(`#${targetId}`).innerHTML = rows.length ?
-   rows.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((item) => `
+   [...rows].sort((a, b) => dateOf(a).localeCompare(dateOf(b))).map((item) => `
    <article class="report-item">
     <strong><span>${escapeHtml(item.description)}</span><span>${money(item.amount)}</span></strong>
-    <span class="muted">${formatDate(item.dueDate)} - ${personName(item.personId)} - ${statusLabel(item.status)}</span>
+    <span class="muted">${formatDate(dateOf(item))} - ${personName(item.personId)} - ${statusLabel(item.status)}</span>
    </article>`).join("")
   : emptyMessage("Nenhum lançamento no período.");
 }
@@ -20330,11 +20335,9 @@ function renderOverdueReport() {
 function calculateDre() {
  const period = getReportPeriod();
  const basis = els.dreBasis.value;
- const rows = businessTransactions().filter((item) => {
-  const date = basis === "caixa" ? item.paidDate : item.dueDate;
-  if (basis === "caixa" && !["recebido", "pago"].includes(item.status)) return false;
-  return isInPeriod(date, period.start, period.end);
- });
+ const rows = businessTransactions().filter((item) =>
+  reportTransactionEligible(item, basis) && isInPeriod(reportTransactionDate(item, basis), period.start, period.end)
+ );
 
  const groups = Object.fromEntries(dreGroups.map((group) => [group.key, 0]));
  rows.forEach((item) => {
@@ -20376,8 +20379,17 @@ function exportBackup() {
 function importBackup(event) {
  const file = event.target.files[0];
  if (!file) return;
+ if (!isAdmin()) {
+  toast("Somente administradores podem restaurar backups.");
+  event.target.value = "";
+  return;
+ }
+ if (!window.confirm("Restaurar este backup substituirá dados operacionais atuais. Uma cópia de segurança do estado atual será baixada antes da restauração. Deseja continuar?")) {
+  event.target.value = "";
+  return;
+ }
  const reader = new FileReader();
- reader.onload = () => {
+ reader.onload = async () => {
   let data;
   try {
    data = normalizeState(JSON.parse(reader.result));
@@ -20385,6 +20397,9 @@ function importBackup(event) {
    toast("Arquivo inválido.");
    return;
   }
+
+  const previousState = normalizeState(cloneStateValue(state));
+  download(`financeiro-lumeris-pre-restauracao-${todayIso}.json`, JSON.stringify(previousState, null, 2), "application/json");
 
   state.people = data.people;
   state.sales = data.sales;
@@ -20408,9 +20423,19 @@ function importBackup(event) {
   state.protocolActivityTypes = data.protocolActivityTypes;
   state.protocols = data.protocols;
   state.protocolHistory = data.protocolHistory;
-  persist("all");
+  saveLocalState();
   renderAll();
-  toast("Backup importado.");
+  try {
+   await persistAndConfirm("all");
+   toast("Backup restaurado e confirmado no servidor.");
+  } catch (error) {
+   console.error("Falha ao confirmar restauração de backup", error);
+   Object.keys(state).forEach((key) => delete state[key]);
+   Object.assign(state, previousState);
+   saveLocalState();
+   renderAll();
+   toast("A restauração não foi confirmada no servidor. O estado anterior foi recuperado.");
+  }
  };
  reader.readAsText(file);
  event.target.value = "";
@@ -20437,9 +20462,10 @@ function exportReport(report) {
  }
 
  const type = report === "receber-periodo" ? "receber" : "pagar";
+ const basis = els.dreBasis.value;
  const rows = businessTransactions()
-  .filter((item) => item.type === type && isInPeriod(item.dueDate, period.start, period.end))
-  .map((item) => [personName(item.personId), item.description, item.category, dreGroupLabel(item.dreGroup), item.dueDate, item.amount, item.status, item.paidDate]);
+  .filter((item) => item.type === type && reportTransactionEligible(item, basis) && isInPeriod(reportTransactionDate(item, basis), period.start, period.end))
+  .map((item) => [personName(item.personId), item.description, item.category, dreGroupLabel(item.dreGroup), reportTransactionDate(item, basis), item.amount, item.status, item.paidDate]);
  downloadCsv(`${type}-periodo-${period.start}-${period.end}.csv`, [["pessoa", "descricao", "categoria", "grupo_dre", "data", "valor", "status", "baixa"], ...rows]);
 }
 

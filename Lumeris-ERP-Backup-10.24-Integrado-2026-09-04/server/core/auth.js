@@ -5,6 +5,27 @@ const TTL = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 8*60*60);
 const ISSUER = "lumeris-erp";
 const AUDIENCE = "lumeris-web";
 const SCRYPT_N = 16384, SCRYPT_R = 8, SCRYPT_P = 1, SCRYPT_KEYLEN = 32;
+const SESSION_COOKIE = "lumeris_session";
+function cookieValue(req,name){
+ const raw=String(req?.headers?.cookie||"");
+ for(const part of raw.split(";")){
+  const index=part.indexOf("=");
+  if(index<0) continue;
+  const key=part.slice(0,index).trim();
+  if(key!==name) continue;
+  try{return decodeURIComponent(part.slice(index+1).trim());}catch{return part.slice(index+1).trim();}
+ }
+ return "";
+}
+function sessionCookie(token,{clear=false}={}){
+ const secure=String(process.env.NODE_ENV||"").toLowerCase()==="production";
+ const parts=[`${SESSION_COOKIE}=${clear?"":encodeURIComponent(String(token||""))}`,"Path=/","HttpOnly","SameSite=Lax"];
+ if(secure) parts.push("Secure");
+ if(clear) parts.push("Max-Age=0");
+ return parts.join("; ");
+}
+function setSessionCookie(res,token){res.setHeader("Set-Cookie",sessionCookie(token));}
+function clearSessionCookie(res){res.setHeader("Set-Cookie",sessionCookie("",{clear:true}));}
 function secret(){ const s=String(process.env.AUTH_SECRET||"").trim(); if(!s) throw new Error("AUTH_SECRET obrigatorio."); return s; }
 function b64(v){return Buffer.from(JSON.stringify(v)).toString("base64url");}
 function sign(v){return crypto.createHmac("sha256",secret()).update(v).digest("base64url");}
@@ -26,13 +47,14 @@ async function allUsers(){
 }
 async function validate(token){const p=verify(token); if(!p)return null; const users=await allUsers(); if(!users.length)return p; const u=users.find(x=>String(x.id||"")===String(p.sub||"")); if(!u||!u.active)return null; return {...p,username:String(u.username||p.username||"").toLowerCase(),name:String(u.name||p.name||""),role:String(u.role||p.role||"usuario"),sectors:Array.isArray(u.sectors)?u.sectors:[]};}
 async function login(req,res){
+ res.setHeader("Cache-Control","no-store");
  const username=String(req.body?.username||"").trim().toLowerCase(), password=String(req.body?.password||"");
  if(!username||!password)return res.status(400).json({ok:false,error:"credentials_required"});
  const users=await allUsers();
  const u=users.find(x=>String(x.username||"").trim().toLowerCase()===username||String(x.name||"").trim().toLowerCase()===username);
  if(u&&u.active&&u.salt&&u.passwordHash&&verifyPassword(password,u)){
   if(needsPasswordUpgrade(u)) await store.upgradeUserPasswordHash(u.id,scryptHash(legacyHash(password,u.salt),u.salt));
-  return res.json({ok:true,token:issue(u),expiresIn:TTL,user:{id:u.id,username:u.username,name:u.name,role:u.role,sectors:u.sectors||[],active:true}});
+  const token=issue(u); setSessionCookie(res,token); return res.json({ok:true,session:true,expiresIn:TTL,user:{id:u.id,username:u.username,name:u.name,role:u.role,sectors:u.sectors||[],active:true}});
  }
 
  // Recuperação administrativa explícita. Não altera hash/senha persistidos.
@@ -43,16 +65,25 @@ async function login(req,res){
  if(recoveryEnabled&&ip&&username===iu&&password===ip){
   const existingAdmin=users.find(x=>String(x.username||"").trim().toLowerCase()===iu&&String(x.role||"")==="administrador"&&x.active!==false);
   const admin=existingAdmin||{id:"master-adm",username:iu,name:"Administrador",role:"administrador",sectors:["financeiro","comercial","vendas","projetos","instaladores","engenharia","diretoria"],active:true};
-  return res.json({ok:true,token:issue(admin),expiresIn:TTL,user:{id:admin.id,username:admin.username,name:admin.name,role:admin.role,sectors:admin.sectors||[],active:true},recovery:true,bootstrap:!existingAdmin});
+  const token=issue(admin); setSessionCookie(res,token); return res.json({ok:true,session:true,expiresIn:TTL,user:{id:admin.id,username:admin.username,name:admin.name,role:admin.role,sectors:admin.sectors||[],active:true},recovery:true,bootstrap:!existingAdmin});
  }
 
  // Bootstrap inicial somente quando ainda não há usuários.
  if(!users.length&&ip&&username===iu&&password===ip){
   const admin={id:"master-adm",username:iu,name:"Administrador",role:"administrador",sectors:["financeiro","comercial","vendas","projetos","instaladores","engenharia","diretoria"],active:true};
-  return res.json({ok:true,token:issue(admin),expiresIn:TTL,user:admin,bootstrap:true});
+  const token=issue(admin); setSessionCookie(res,token); return res.json({ok:true,session:true,expiresIn:TTL,user:admin,bootstrap:true});
  }
  return res.status(401).json({ok:false,error:"invalid_credentials"});
 }
-async function middleware(req,res,next){try{const h=String(req.headers.authorization||""); const a=await validate(h.startsWith("Bearer ")?h.slice(7):""); if(!a)return res.status(401).json({ok:false,error:"authentication_required"}); req.auth=a; next();}catch(e){next(e);}}
+async function middleware(req,res,next){try{
+ const h=String(req.headers.authorization||"");
+ const bearer=h.startsWith("Bearer ")?h.slice(7):"";
+ const token=bearer||cookieValue(req,SESSION_COOKIE);
+ const a=await validate(token);
+ if(!a){clearSessionCookie(res);return res.status(401).json({ok:false,error:"authentication_required"});}
+ req.auth=a; next();
+}catch(e){next(e);}}
+function logout(_req,res){res.setHeader("Cache-Control","no-store");clearSessionCookie(res);return res.json({ok:true});}
+function session(req,res){res.setHeader("Cache-Control","no-store");const a=req.auth||{};return res.json({ok:true,user:{id:a.sub,username:a.username,name:a.name,role:a.role,sectors:Array.isArray(a.sectors)?a.sectors:[],active:true},expiresAt:Number(a.exp||0)*1000});}
 function canScope(auth,scope){if(auth?.role==="administrador")return true; const s=new Set(auth?.sectors||[]); if(scope==="crm"||scope==="vendas")return ["comercial","vendas","diretoria"].some(x=>s.has(x)); if(scope==="financeiro")return ["financeiro","diretoria"].some(x=>s.has(x)); if(["protocolo","estoque","projetos"].includes(scope))return ["projetos","engenharia","instaladores","diretoria"].some(x=>s.has(x)); if(scope==="config")return false; return false;}
-module.exports={issue,verify,validate,login,middleware,canScope,legacyHash,scryptHash,verifyPassword};
+module.exports={issue,verify,validate,login,logout,session,middleware,canScope,legacyHash,scryptHash,verifyPassword,SESSION_COOKIE};

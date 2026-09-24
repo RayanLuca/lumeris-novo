@@ -115,11 +115,13 @@ test("backend compara JSON de forma canonica independente da ordem das chaves",(
 test("API restringe dados e operacoes ao escopo do usuario",()=>{
   const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8");
   const state=fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  const mediator=fs.readFileSync(path.join(root,"server/services/business-mediator.js"),"utf8");
   assert.match(server,/function visibleFields\(authRecord\)/);
   assert.match(server,/if\(Array\.isArray\(requested\)&&requested\.length===0\) return Promise\.resolve\(\{\}\)/);
   assert.match(server,/filterVisibleFields\(req\.auth,changed\)/);
   assert.match(server,/body\.action==="sync\.bootstrap"&&String\(req\.auth\?\.role\|\|""\)!=="administrador"/);
-  assert.match(server,/if\(!requireScope\(req,res,"vendas"\)\)return/);
+  assert.match(server,/businessMediator\.send\("sales\.commit-flow"/);
+  assert.match(mediator,/auth\.canScope\(context\.auth, "vendas"\)/);
   assert.match(server,/if\(!requireScope\(req,res,"financeiro"\)\)return/);
   assert.match(server,/String\(req\.auth\?\.role\|\|""\)!=="administrador"\)return forbidden\(res\)/);
   assert.doesNotMatch(server,/migrateBundledBackupV321\(\)/);
@@ -143,8 +145,12 @@ test("senha endurecida e token exigem contrato de emissao atual",()=>{
 test("protecao de sessao e transporte limita superficie do navegador",()=>{
   const client=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
   const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8");
-  assert.match(client,/sessionStorage\.setItem\(ACCESS_TOKEN_STORAGE_KEY,legacy\)/);
-  assert.match(client,/localStorage\.removeItem\(ACCESS_TOKEN_STORAGE_KEY\)/);
+  const authSource=fs.readFileSync(path.join(root,"server/core/auth.js"),"utf8");
+  assert.match(client,/COOKIE_SESSION_MARKER = "cookie-session"/);
+  assert.doesNotMatch(client,/headers\.set\("Authorization", `Bearer/);
+  assert.match(authSource,/HttpOnly/);
+  assert.match(authSource,/SameSite=Lax/);
+  assert.match(authSource,/SESSION_COOKIE = "lumeris_session"/);
   assert.match(server,/Content-Security-Policy/);
   assert.match(server,/function apiRateLimit\(req,res,next\)/);
   assert.match(server,/app\.use\("\/api",apiRateLimit\)/);

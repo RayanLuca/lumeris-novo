@@ -44,16 +44,19 @@ test("novo usuario no escopo config e aplicado ao estado compartilhado", () => {
 
 test("frontend confirma usuario no servidor antes de exibir sucesso", () => {
   const source = fs.readFileSync(path.resolve(__dirname, "../../public/legacy/app.js"), "utf8");
-  assert.match(source, /await persistAndConfirm\("config"\)/);
-  assert.match(source, /Usuário salvo e sincronizado/);
+  const saveBlock = source.slice(source.indexOf("async function saveUser(event)"), source.indexOf("async function deleteUser", source.indexOf("async function saveUser(event)")));
+  assert.match(saveBlock, /await persistUserUpsertImmediately\(data\)/);
+  assert.match(saveBlock, /Usuário salvo e sincronizado/);
+  assert.match(saveBlock, /state\.users = previousUsers/);
 });
 
-test("login envia credenciais ao backend antes de abrir a sessao", () => {
+test("login valida no backend e usa sessao HttpOnly antes de carregar o estado", () => {
   const source = fs.readFileSync(path.resolve(__dirname, "../../public/legacy/app.js"), "utf8");
   const loginIndex = source.indexOf('fetch("/api/auth/login"');
-  const tokenIndex = source.indexOf("sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY", loginIndex);
-  const syncIndex = source.indexOf("await initRemoteSync();", tokenIndex);
+  const markerIndex = source.indexOf("storeAccessToken();", loginIndex);
+  const syncIndex = source.indexOf("await initRemoteSync();", markerIndex);
   assert.ok(loginIndex >= 0, "credenciais devem ser validadas no backend");
-  assert.ok(tokenIndex > loginIndex, "token deve ser salvo apenas depois da resposta do backend");
-  assert.ok(syncIndex > tokenIndex, "estado remoto deve ser carregado somente depois da autenticacao");
+  assert.ok(markerIndex > loginIndex, "a sessao so deve ser marcada depois da resposta do backend");
+  assert.ok(syncIndex > markerIndex, "estado remoto deve ser carregado somente depois da autenticacao");
+  assert.doesNotMatch(source, /Authorization[^\n]*Bearer/);
 });
