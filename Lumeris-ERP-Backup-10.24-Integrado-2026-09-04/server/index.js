@@ -16,6 +16,7 @@ app.use((req,res,next)=>{
  res.setHeader("X-Frame-Options","DENY");
  res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");
  res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+ res.setHeader("Content-Security-Policy","default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleapis.com https://script.googleusercontent.com");
  if(process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");
  next();
 });
@@ -35,6 +36,18 @@ function loginRateLimit(req,res,next){
  next();
 }
 setInterval(()=>{const now=Date.now();for(const [k,v] of loginAttempts)if(now>=v.resetAt)loginAttempts.delete(k);},15*60*1000).unref();
+const apiRequests=new Map();
+function apiRateLimit(req,res,next){
+ const now=Date.now(),windowMs=15*60*1000,max=Math.max(60,Number(process.env.API_RATE_LIMIT||600));
+ const key=String(req.auth?.sub||req.ip||req.socket?.remoteAddress||"unknown");
+ const item=apiRequests.get(key)||{count:0,resetAt:now+windowMs};
+ if(now>=item.resetAt){item.count=0;item.resetAt=now+windowMs;}
+ item.count++;apiRequests.set(key,item);
+ res.setHeader("X-RateLimit-Limit",String(max));res.setHeader("X-RateLimit-Remaining",String(Math.max(0,max-item.count)));
+ if(item.count>max)return res.status(429).json({ok:false,error:"too_many_requests",retryAfterSeconds:Math.ceil((item.resetAt-now)/1000)});
+ next();
+}
+setInterval(()=>{const now=Date.now();for(const [k,v] of apiRequests)if(now>=v.resetAt)apiRequests.delete(k);},15*60*1000).unref();
 app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-stable-v3",storage:"postgresql",dbSchema:DB_SCHEMA,realtime:"adaptive-polling",...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
@@ -52,6 +65,7 @@ app.get("/api/conta-azul/callback",async(req,res)=>{
  }
 });
 app.use("/api",auth.middleware);
+app.use("/api",apiRateLimit);
 
 function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forbidden"}); }
 function requireScope(req,res,scope){ return auth.canScope(req.auth,scope) ? true : (forbidden(res),false); }
@@ -192,7 +206,7 @@ app.use(express.static(dist,{index:false,maxAge:0,setHeaders:(res,filePath)=>{
  if(/\.(?:html|js|css)$/i.test(filePath)) res.setHeader("Cache-Control","no-store, no-cache, must-revalidate");
 }}));
 app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")||req.path==="/health")return next(); const index=path.join(dist,"index.html"); if(fs.existsSync(index)){res.setHeader("Cache-Control","no-store, no-cache, must-revalidate");return res.sendFile(index);} next();});
-app.use((err,req,res,_next)=>{const requestId=cryptoRandomId(); console.error(`[${requestId}] ${req.method} ${req.originalUrl}`, {message:err?.message,code:err?.code,detail:err?.detail,constraint:err?.constraint,stack:err?.stack}); const status=Number(err?.statusCode||500); const publicCode=status<500?String(err?.code||err?.message||"request_failed"):"server_error"; res.status(status).json({ok:false,error:publicCode,requestId,message:status<500?String(err?.message||publicCode):(process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err))});});
+app.use((err,req,res,_next)=>{const requestId=cryptoRandomId();const details={message:String(err?.message||""),code:String(err?.code||""),constraint:String(err?.constraint||"")};if(process.env.NODE_ENV==="production")console.error(`[${requestId}] ${req.method} ${req.path}`,details);else console.error(`[${requestId}] ${req.method} ${req.path}`,{...details,stack:err?.stack});const status=Number(err?.statusCode||500);const publicCode=status<500?String(err?.code||err?.message||"request_failed"):"server_error";res.status(status).json({ok:false,error:publicCode,requestId,message:status<500?String(err?.message||publicCode):(process.env.NODE_ENV==="production"?"Falha interna no servidor.":String(err.message||err))});});
 function cryptoRandomId(){try{return require("crypto").randomUUID();}catch{return String(Date.now());}}
 
 let initializePromise = null;

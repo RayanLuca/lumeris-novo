@@ -75,10 +75,10 @@ const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
 // v3.2: sessão persistente entre recargas. O backend continua validando
 // assinatura, expiração e usuário ativo em toda chamada protegida.
 function getAccessToken() {
- try { return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) || ""; } catch (_) { return ""; }
+ try { const active=sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY); if(active)return active; const legacy=localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)||""; if(legacy){sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY,legacy);localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);} return legacy; } catch (_) { return ""; }
 }
 function storeAccessToken(token) {
- try { localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, String(token || "")); } catch (_) {}
+ try { localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY); } catch (_) {}
  try { sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, String(token || "")); } catch (_) {}
 }
 function clearAccessToken() {

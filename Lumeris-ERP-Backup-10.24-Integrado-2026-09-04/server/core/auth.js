@@ -2,12 +2,19 @@
 const crypto = require("crypto");
 const store = require("./state-store");
 const TTL = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 8*60*60);
+const ISSUER = "lumeris-erp";
+const AUDIENCE = "lumeris-web";
+const SCRYPT_N = 16384, SCRYPT_R = 8, SCRYPT_P = 1, SCRYPT_KEYLEN = 32;
 function secret(){ const s=String(process.env.AUTH_SECRET||"").trim(); if(!s) throw new Error("AUTH_SECRET obrigatorio."); return s; }
 function b64(v){return Buffer.from(JSON.stringify(v)).toString("base64url");}
 function sign(v){return crypto.createHmac("sha256",secret()).update(v).digest("base64url");}
-function issue(user){const now=Math.floor(Date.now()/1000); const payload={sub:String(user.id||""),username:String(user.username||"").toLowerCase(),name:String(user.name||user.username||""),role:String(user.role||"usuario"),sectors:Array.isArray(user.sectors)?user.sectors:[],iat:now,exp:now+TTL}; const body=`${b64({alg:"HS256",typ:"JWT"})}.${b64(payload)}`; return `${body}.${sign(body)}`;}
-function verify(token){try{const p=String(token||"").split("."); if(p.length!==3)return null; const expected=sign(`${p[0]}.${p[1]}`); if(expected.length!==p[2].length||!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(p[2])))return null; const payload=JSON.parse(Buffer.from(p[1],"base64url").toString("utf8")); if(Number(payload.exp||0)<=Math.floor(Date.now()/1000))return null; return payload;}catch{return null;}}
-function hash(password,salt){return crypto.createHash("sha256").update(`${salt}:${password}`,"utf8").digest("hex");}
+function issue(user){const now=Math.floor(Date.now()/1000); const payload={sub:String(user.id||""),username:String(user.username||"").toLowerCase(),name:String(user.name||user.username||""),role:String(user.role||"usuario"),sectors:Array.isArray(user.sectors)?user.sectors:[],iss:ISSUER,aud:AUDIENCE,jti:crypto.randomUUID(),iat:now,exp:now+TTL}; const body=`${b64({alg:"HS256",typ:"JWT"})}.${b64(payload)}`; return `${body}.${sign(body)}`;}
+function verify(token){try{const p=String(token||"").split("."); if(p.length!==3)return null; const header=JSON.parse(Buffer.from(p[0],"base64url").toString("utf8")); if(header?.alg!=="HS256"||header?.typ!=="JWT")return null; const expected=sign(`${p[0]}.${p[1]}`); if(expected.length!==p[2].length||!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(p[2])))return null; const payload=JSON.parse(Buffer.from(p[1],"base64url").toString("utf8")); if(payload?.iss!==ISSUER||payload?.aud!==AUDIENCE||Number(payload.exp||0)<=Math.floor(Date.now()/1000))return null; return payload;}catch{return null;}}
+function legacyHash(password,salt){return crypto.createHash("sha256").update(`${salt}:${password}`,"utf8").digest("hex");}
+function scryptHash(value,salt){const derived=crypto.scryptSync(String(value||""),String(salt||""),SCRYPT_KEYLEN,{N:SCRYPT_N,r:SCRYPT_R,p:SCRYPT_P,maxmem:64*1024*1024});return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${Buffer.from(salt).toString("base64url")}$${derived.toString("base64url")}`;}
+function verifyScrypt(value,encoded){try{const parts=String(encoded||"").split("$");if(parts.length!==6||parts[0]!=="scrypt")return false;const [,n,r,p,salt64,hash64]=parts;const salt=Buffer.from(salt64,"base64url");const expected=Buffer.from(hash64,"base64url");const derived=crypto.scryptSync(String(value||""),salt,expected.length,{N:Number(n),r:Number(r),p:Number(p),maxmem:64*1024*1024});return derived.length===expected.length&&crypto.timingSafeEqual(derived,expected);}catch{return false;}}
+function verifyPassword(password,user){try{const legacy=legacyHash(password,user?.salt||"");const stored=String(user?.passwordHash||"");if(stored.startsWith("scrypt$"))return verifyScrypt(legacy,stored);const expected=Buffer.from(stored);const actual=Buffer.from(legacy);return Boolean(stored)&&actual.length===expected.length&&crypto.timingSafeEqual(actual,expected);}catch{return false;}}
+function needsPasswordUpgrade(user){return !String(user?.passwordHash||"").startsWith("scrypt$");}
 let usersCache={expiresAt:0,value:[]};
 async function allUsers(){
  const now=Date.now();
@@ -23,7 +30,8 @@ async function login(req,res){
  if(!username||!password)return res.status(400).json({ok:false,error:"credentials_required"});
  const users=await allUsers();
  const u=users.find(x=>String(x.username||"").trim().toLowerCase()===username||String(x.name||"").trim().toLowerCase()===username);
- if(u&&u.active&&u.salt&&u.passwordHash&&hash(password,u.salt)===String(u.passwordHash)){
+ if(u&&u.active&&u.salt&&u.passwordHash&&verifyPassword(password,u)){
+  if(needsPasswordUpgrade(u)) await store.upgradeUserPasswordHash(u.id,scryptHash(legacyHash(password,u.salt),u.salt));
   return res.json({ok:true,token:issue(u),expiresIn:TTL,user:{id:u.id,username:u.username,name:u.name,role:u.role,sectors:u.sectors||[],active:true}});
  }
 
@@ -47,4 +55,4 @@ async function login(req,res){
 }
 async function middleware(req,res,next){try{const h=String(req.headers.authorization||""); const a=await validate(h.startsWith("Bearer ")?h.slice(7):""); if(!a)return res.status(401).json({ok:false,error:"authentication_required"}); req.auth=a; next();}catch(e){next(e);}}
 function canScope(auth,scope){if(auth?.role==="administrador")return true; const s=new Set(auth?.sectors||[]); if(scope==="crm"||scope==="vendas")return ["comercial","vendas","diretoria"].some(x=>s.has(x)); if(scope==="financeiro")return ["financeiro","diretoria"].some(x=>s.has(x)); if(["protocolo","estoque","projetos"].includes(scope))return ["projetos","engenharia","instaladores","diretoria"].some(x=>s.has(x)); if(scope==="config")return false; return false;}
-module.exports={issue,verify,validate,login,middleware,canScope};
+module.exports={issue,verify,validate,login,middleware,canScope,legacyHash,scryptHash,verifyPassword};

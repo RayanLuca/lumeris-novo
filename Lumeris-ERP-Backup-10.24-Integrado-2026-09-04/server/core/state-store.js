@@ -65,11 +65,18 @@ function stableId(item, index) {
   if (item && typeof item === "object") for (const k of ["id","uuid","code","key","username","name"]) if (item[k] != null && item[k] !== "") return String(item[k]);
   return `@${index}:${canon(item)}`;
 }
+function hardenPasswordHash(value,salt) {
+  const raw=String(value||"");
+  if(!raw||raw.startsWith("scrypt$")) return raw;
+  const derived=crypto.scryptSync(raw,String(salt||""),32,{N:16384,r:8,p:1,maxmem:64*1024*1024});
+  return `scrypt$16384$8$1$${Buffer.from(String(salt||"")).toString("base64url")}$${derived.toString("base64url")}`;
+}
 function preserveUserSecrets(current, next) {
-  if (!current || !next || typeof next !== "object") return next;
+  if (!next || typeof next !== "object") return next;
   const out = { ...next };
-  if (!out.salt && current.salt) out.salt = current.salt;
-  if (!out.passwordHash && current.passwordHash) out.passwordHash = current.passwordHash;
+  if (!out.salt && current?.salt) out.salt = current.salt;
+  if (!out.passwordHash && current?.passwordHash) out.passwordHash = current.passwordHash;
+  if (out.passwordHash) out.passwordHash=hardenPasswordHash(out.passwordHash,out.salt);
   return out;
 }
 function userPublicRecord(value) {
@@ -312,6 +319,26 @@ async function getState(fields=null, includeSecrets=false, client=db()) {
   for(const row of rows) if(!isPrivatePhysical(row.field)) out[row.field]=row.data;
   if(!includeSecrets&&Array.isArray(out.users)) out.users=out.users.map(({salt,passwordHash,...u})=>u);
   return out;
+}
+async function upgradeUserPasswordHash(userId,passwordHash) {
+  const id=String(userId||"");
+  const nextHash=String(passwordHash||"");
+  if(!id||!nextHash.startsWith("scrypt$")) return false;
+  return transaction(async(client)=>{
+    await acquireWriteLock(client);
+    const currentMeta=await meta(client);
+    const loaded=await readPhysicalField("users",client);
+    const users=Array.isArray(loaded.value)?clone(loaded.value):[];
+    const index=users.findIndex((user)=>String(user?.id||"")===id);
+    if(index<0||String(users[index]?.passwordHash||"")===nextHash) return false;
+    users[index]={...users[index],passwordHash:nextHash,passwordUpgradedAt:new Date().toISOString()};
+    const revision=currentMeta.revision+1;
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('users',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[JSON.stringify(users),revision]);
+    await client.query(`insert into ${T.changes}(revision,field) values($1,'users') on conflict do nothing`,[revision]);
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
+    await client.query(`insert into ${T.mutations}(mutation_id,revision,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb) on conflict(mutation_id) do nothing`,[`password-upgrade-${crypto.randomUUID()}`,revision,id,"Sistema","system",JSON.stringify(["config"]),JSON.stringify(["users"])]);
+    return true;
+  });
 }
 function recordFreshness(value) {
   if (!value || typeof value !== "object") return 0;
@@ -1069,4 +1096,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord};

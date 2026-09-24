@@ -4,6 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const store=require("../core/state-store");
+const auth=require("../core/auth");
 
 const root=path.resolve(__dirname,"../..");
 
@@ -123,4 +124,29 @@ test("API restringe dados e operacoes ao escopo do usuario",()=>{
   assert.match(server,/String\(req\.auth\?\.role\|\|""\)!=="administrador"\)return forbidden\(res\)/);
   assert.doesNotMatch(server,/migrateBundledBackupV321\(\)/);
   assert.match(state,/crm: \[\.\.\.CRM_PRIVATE_FIELDS,"salesRankingEntries","people"\]/);
+});
+
+test("senha endurecida e token exigem contrato de emissao atual",()=>{
+  const previous=process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET="test-secret-only-for-stability";
+  try{
+    const salt="salt-de-teste";
+    const legacy=auth.legacyHash("senha-correta",salt);
+    const hardened=auth.scryptHash(legacy,salt);
+    assert.match(hardened,/^scrypt\$16384\$8\$1\$/);
+    assert.equal(auth.verifyPassword("senha-correta",{salt,passwordHash:hardened}),true);
+    assert.equal(auth.verifyPassword("senha-incorreta",{salt,passwordHash:hardened}),false);
+    assert.ok(auth.verify(auth.issue({id:"u1",username:"teste"})));
+  }finally{if(previous===undefined)delete process.env.AUTH_SECRET;else process.env.AUTH_SECRET=previous;}
+});
+
+test("protecao de sessao e transporte limita superficie do navegador",()=>{
+  const client=fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
+  const server=fs.readFileSync(path.join(root,"server/index.js"),"utf8");
+  assert.match(client,/sessionStorage\.setItem\(ACCESS_TOKEN_STORAGE_KEY,legacy\)/);
+  assert.match(client,/localStorage\.removeItem\(ACCESS_TOKEN_STORAGE_KEY\)/);
+  assert.match(server,/Content-Security-Policy/);
+  assert.match(server,/function apiRateLimit\(req,res,next\)/);
+  assert.match(server,/app\.use\("\/api",apiRateLimit\)/);
+  assert.match(server,/process\.env\.NODE_ENV==="production"\)console\.error/);
 });
