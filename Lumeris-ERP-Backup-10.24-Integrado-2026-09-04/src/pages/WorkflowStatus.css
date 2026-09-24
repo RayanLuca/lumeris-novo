@@ -36,3 +36,47 @@
  .workflow-status-dialog .workflow-dialog-grid,.project-overview-toolbar{grid-template-columns:1fr;}
  .project-overview-kv{grid-template-columns:1fr;}
 }
+
+
+/* v3.4.1 — alinhamento dos novos fluxos setoriais */
+.workflow-status-page .kanban-board {
+  align-items: stretch;
+}
+.workflow-status-page .kanban-column {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.workflow-status-page .kanban-column > .kanban-cards {
+  grid-row: 2;
+}
+.workflow-status-card {
+  min-height: 142px;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+}
+.workflow-status-card .workflow-card-meta {
+  align-self: end;
+  margin-top: 4px;
+}
+.project-overview-list {
+  align-items: stretch;
+}
+.project-overview-card {
+  height: 100%;
+  align-content: start;
+}
+.workflow-status-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+.workflow-status-dialog > form.modal {
+  width: 100%;
+}
+.workflow-status-dialog .dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (max-width: 760px) {
+  .workflow-status-card { min-height: 0; }
+  .workflow-status-dialog .dialog-actions > button { flex: 1 1 0; }
+}

@@ -1,6 +1,6 @@
 import React from 'react';
-export default function WorkflowStatusDialog(){return <dialog className="modal workflow-status-dialog" id="workflowStatusDialog">
-  <form method="dialog" id="workflowStatusForm">
+export default function WorkflowStatusDialog(){return <dialog className="workflow-status-dialog" id="workflowStatusDialog">
+  <form method="dialog" className="modal" id="workflowStatusForm">
     <div className="modal-head"><div><h2 id="workflowStatusDialogTitle">Atualizar etapa</h2><small id="workflowStatusDialogSubtitle" className="muted"></small></div><button type="button" className="icon-btn" data-close-workflow-status>×</button></div>
     <input type="hidden" id="workflowStatusKind"/><input type="hidden" id="workflowStatusRecordId"/><input type="hidden" id="workflowStatusTargetStage"/>
     <div className="workflow-dialog-grid">
