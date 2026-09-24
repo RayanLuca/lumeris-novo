@@ -12744,6 +12744,7 @@ function openProjectCostFullDetail(projectId){
 }
 function closeProjectCostFullDetail(){
  selectedProjectCostFullDetailId="";
+ const expenseProject=document.querySelector("#projectCostExpenseProject");if(expenseProject)expenseProject.disabled=false;
  try { sessionStorage.removeItem(PROJECT_COST_DETAIL_STORAGE_KEY); } catch (_) {}
  setView("financeirogeral");
  requestAnimationFrame(()=>{ renderFinancialControl(); renderProjectCostsFinance(); });
@@ -12836,7 +12837,7 @@ function bindProjectCostsUi(){
   if(!project)return toast("Selecione um projeto.");if(!description||amount<=0)return toast("Informe descrição e valor do gasto.");
   const now=new Date().toISOString();
   state.transactions.push({id:crypto.randomUUID(),processId:project.processId||"",type:"pagar",personId:document.querySelector("#projectCostExpenseSupplier")?.value||"",description,category:document.querySelector("#projectCostExpenseCategory")?.value.trim()||"Custo do projeto",dreGroup:"custos_operacionais",dueDate,amount:roundCurrency(amount),status:statusValue,paidDate:statusValue==="pago"?(document.querySelector("#projectCostExpensePaidDate")?.value||todayIso):"",notes:document.querySelector("#projectCostExpenseNotes")?.value.trim()||"",projectId:project.id,allocations:[{projectId:project.id,amount:roundCurrency(amount)}],saleId:project.saleId||"",opportunityId:project.opportunityId||"",source:"project_cost_manual",createdAt:now,updatedAt:now});
-  try{renderAll();await persistAndConfirm("financeiro");event.currentTarget.reset();document.querySelector("#projectCostExpenseDueDate").value=todayIso;document.querySelector("#projectCostExpensePaidDate").disabled=true;toast("Gasto do projeto registrado e confirmado no Financeiro.");selectedFinanceProjectCostId=project.id;renderProjectCostsFinance();}catch(error){console.error("Falha ao salvar custo do projeto",error);toast("O gasto não foi confirmado no servidor.");}
+  try{renderAll();await persistAndConfirm("financeiro");event.currentTarget.reset();document.querySelector("#projectCostExpenseDueDate").value=todayIso;document.querySelector("#projectCostExpensePaidDate").disabled=true;toast("Gasto do projeto registrado e confirmado no Financeiro.");selectedFinanceProjectCostId=project.id;renderProjectCostsFinance();if(selectedProjectCostFullDetailId===project.id)renderProjectCostFullDetail(project.id);}catch(error){console.error("Falha ao salvar custo do projeto",error);toast("O gasto não foi confirmado no servidor.");}
  });
 }
 function renderProjectCostsFinance(){
@@ -12847,8 +12848,7 @@ function renderProjectCostsFinance(){
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Orçamento total",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do orçamento`:"Sem orçamento consolidado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
- if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedFinanceProjectCostId=button.dataset.costProject||"";renderProjectCostFinanceDetail(selectedFinanceProjectCostId);document.querySelector("#projectCostFinanceDetailTitle")?.scrollIntoView({behavior:"smooth",block:"start"});}));}
- const preferred=selectedFinanceProjectCostId&&rows.some((row)=>row.project.id===selectedFinanceProjectCostId)?selectedFinanceProjectCostId:(filterProject!=="todos"&&rows.some((row)=>row.project.id===filterProject)?filterProject:"");renderProjectCostFinanceDetail(preferred);
+ if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedFinanceProjectCostId=button.dataset.costProject||"";openProjectCostFullDetail(selectedFinanceProjectCostId);}));}
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
 }
 
@@ -12887,6 +12887,13 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  if(projectCostBackButton) projectCostBackButton.onclick=closeProjectCostFullDetail;
  if(!project){title.textContent="Custos do projeto";subtitle.textContent="Selecione um projeto na tela anterior.";kpis.innerHTML="";list.innerHTML=invoiceList.innerHTML=categoryList.innerHTML=emptyMessage("Nenhum projeto selecionado.");return;}
  selectedProjectCostFullDetailId=project.id;
+ const expenseProject=document.querySelector("#projectCostExpenseProject");
+ if(expenseProject){
+  if(![...expenseProject.options].some((option)=>option.value===project.id)){
+   const option=document.createElement("option");option.value=project.id;option.textContent=projectLabel(project);expenseProject.appendChild(option);
+  }
+  expenseProject.value=project.id;expenseProject.disabled=true;
+ }
  const row=projectCostSnapshot(project),allRows=projectCostUnifiedRows(row);
  const receivableList=document.querySelector("#projectCostFullReceivables"),payableList=document.querySelector("#projectCostFullPayables"),receivableTotal=document.querySelector("#projectCostFullReceivableTotal"),payableTotal=document.querySelector("#projectCostFullPayableTotal");
  const actionableEntries=projectAllocations(project.id).filter((entry)=>entry.kind==="transaction");
