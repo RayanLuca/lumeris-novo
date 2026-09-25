@@ -1,6 +1,30 @@
 const { defineConfig } = require('vite');
 const react = require('@vitejs/plugin-react');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const { generateProposalWorkbook } = require('./server/services/proposal-generator');
+
+const packageInfo = require('./package.json');
+function legacyBuildFingerprint() {
+  const files = [
+    'public/legacy/app.js',
+    'public/legacy/proposal-engine.js',
+    'public/legacy/proposal-pdf.js',
+    'public/legacy/person-identity.js',
+    'public/legacy/sync-confirmation.js',
+    'public/legacy/crm-ranking.js',
+  ];
+  const hash = crypto.createHash('sha256');
+  hash.update(String(packageInfo.version || '0'));
+  for (const relative of files) {
+    const absolute = path.resolve(__dirname, relative);
+    hash.update(relative);
+    if (fs.existsSync(absolute)) hash.update(fs.readFileSync(absolute));
+  }
+  return `${packageInfo.version}-${hash.digest('hex').slice(0, 12)}`;
+}
+const LEGACY_BUILD_FINGERPRINT = legacyBuildFingerprint();
 
 function proposalDevRoute() {
   return {
@@ -49,6 +73,7 @@ function proposalDevRoute() {
 }
 
 module.exports = defineConfig({
+  define: { __LUMERIS_LEGACY_BUILD__: JSON.stringify(LEGACY_BUILD_FINGERPRINT) },
   plugins: [proposalDevRoute(), react()],
   server: {
     port: 5173,

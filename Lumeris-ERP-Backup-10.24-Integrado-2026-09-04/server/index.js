@@ -54,6 +54,7 @@ app.get("/health",async(_req,res)=>{try{await db().query("select 1");res.json({o
 app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json({ok:true,service:"lumeris-erp-realtime-v2",storage:"postgresql",dbSchema:DB_SCHEMA,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});}catch(e){res.status(503).json({ok:false,error:e.message});}});
 app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
 
+app.use("/api",(_req,res,next)=>{res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0");next();});
 app.post("/api/auth/login",loginRateLimit,auth.login);
 app.post("/api/auth/logout",auth.logout);
 app.use("/api",auth.middleware);
@@ -118,8 +119,9 @@ app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await actor
 app.get("/api/project-overview/:projectId",async(req,res,next)=>{try{
  const projectId=String(req.params.projectId||"");
  const m=await store.meta();
- const known=Number(req.query.knownRevision??-1);
- if(known===m.revision)return res.json({ok:true,notModified:true,protocolVersion:store.PROTOCOL_VERSION,...m});
+ // O detalhe do projeto e pequeno e precisa priorizar consistencia. Sempre devolva
+ // o recorte autoritativo atual em vez de confiar em revisao/cache do navegador.
+ res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0");
  const data=await store.getProjectOverviewSnapshot(projectId);
  if(!data?.project)return res.status(404).json({ok:false,error:"project_not_found"});
  res.json({ok:true,data,protocolVersion:store.PROTOCOL_VERSION,...m});

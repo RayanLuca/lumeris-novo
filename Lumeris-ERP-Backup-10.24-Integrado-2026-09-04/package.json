@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.4.6",
+  "version": "3.4.8",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -36,5 +36,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP v3.4.6 - visualização do projeto com status autoritativo e sincronização confirmada"
+  "description": "Lumeris ERP v3.4.8 - status da Visualização Geral unificados com os Kanbans setoriais"
 }
