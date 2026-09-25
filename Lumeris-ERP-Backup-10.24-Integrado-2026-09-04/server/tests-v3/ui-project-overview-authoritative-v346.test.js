@@ -18,7 +18,7 @@ test('detalhes do projeto consultam snapshot autoritativo do backend', () => {
 });
 
 test('registro setorial mais recente vence registros antigos ou duplicados', () => {
-  assert.match(app, /const candidates = state\.projectSectorStatuses\.filter/);
+  assert.match(app, /const rows = Array\.isArray\(state\.projectSectorStatuses\) \? state\.projectSectorStatuses : \[\]/);
   assert.match(app, /freshness\(b\) - freshness\(a\)/);
   assert.match(store, /const matches=rows\.filter/);
   assert.match(store, /current\.projectSectorStatuses=\[\.\.\.rows\.filter/);
