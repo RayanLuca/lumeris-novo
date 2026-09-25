@@ -15,6 +15,7 @@ const SYNC_DEBOUNCE_MS = 450;
 const SYNC_TIMEOUT_MS = 25000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
+const PROJECT_OVERVIEW_LIVE_REFRESH_MS = 3000;
 const DEFAULT_SALES_RANK_SELLER_GOAL = 200000;
 const SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD = 33.33;
 // Versao 3: fila duravel, polling compativel com serverless e retries limitados.
@@ -56,6 +57,7 @@ let realtimeRefreshQueued = false;
 let realtimeRequestedRevision = 0;
 let realtimeRefreshTimer = null;
 let realtimeFallbackTimer = null;
+let workflowStatusBroadcastChannel = null;
 
 const AUTH_STORAGE_KEY = "financeiro-lumeris-session";
 const ACCESS_TOKEN_STORAGE_KEY = "lumeris-access-token";
@@ -303,6 +305,8 @@ const PROTOCOL_RELEASE_STATUS = "instalacao_liberada";
 const PROJECT_STATUS_RELEASED_FOR_INSTALLATION = "liberado_instalacao";
 
 const PROTOCOL_STALE_DAYS = 10;
+// Visualização Geral: status normais ficam neutros; após este período sem mudança, entram em atenção.
+const PROJECT_STATUS_STALE_DAYS = 15;
 const PROTOCOL_ALERT_CATEGORIES = [
  { key: "vencidos", label: "Vencidos", apply: () => { els.protocolFilterDeadline.value = "atraso"; } },
  { key: "venceHoje", label: "Prazo termina hoje", apply: () => { els.protocolFilterDeadline.value = "hoje"; } },
@@ -1224,6 +1228,35 @@ function queueRealtimeRefresh(detail = {}) {
  realtimeRefreshTimer = window.setTimeout(flushRealtimeRefresh, 10);
 }
 
+// Mantem outras abas do mesmo navegador alinhadas imediatamente apos uma mudanca
+// de status. Em computadores diferentes, o heartbeat abaixo consulta a revisao
+// autoritativa do Neon e aplica o mesmo estado sem F5.
+function initWorkflowStatusBroadcastChannel() {
+ if (workflowStatusBroadcastChannel || typeof BroadcastChannel !== "function") return;
+ try {
+  workflowStatusBroadcastChannel = new BroadcastChannel("lumeris-workflow-status-v1");
+  workflowStatusBroadcastChannel.addEventListener("message", (event) => {
+   const detail = event?.data || {};
+   if (Number(detail.revision || 0) > Number(remoteRevision || 0)) queueRealtimeRefresh(detail);
+  });
+ } catch (error) {
+  workflowStatusBroadcastChannel = null;
+  console.warn("Canal local de status indisponivel; usando sincronizacao do servidor.", error);
+ }
+}
+
+function broadcastWorkflowStatusRevision(result = {}, extra = {}) {
+ const detail = {
+  type: "workflow-status:changed",
+  revision: Number(result?.revision || remoteRevision || 0),
+  version: String(result?.version || remoteVersion || ""),
+  changedFields: Array.isArray(result?.changedFields) ? result.changedFields : [],
+  ...extra,
+ };
+ try { workflowStatusBroadcastChannel?.postMessage(detail); } catch (_) {}
+ window.dispatchEvent(new CustomEvent("lumeris:workflow-status-changed", { detail }));
+}
+
 async function flushRealtimeRefresh() {
  window.clearTimeout(realtimeRefreshTimer);
  realtimeRefreshTimer = null;
@@ -1270,6 +1303,26 @@ window.addEventListener("lumeris:remote-update", (event) => {
  queueRealtimeRefresh(event?.detail || {});
 });
 
+window.addEventListener("lumeris:workflow-status-changed", () => {
+ const view = canonicalView(currentRequestedView());
+ if (view === "visualizacaoprojeto") renderProjectOverview();
+ if (view === "detalhevisualizacaoprojeto") renderProjectOverviewFullDetail();
+});
+
+// Mesmo sem chegar nenhuma alteração do servidor, a cor de atenção precisa mudar
+// quando o status ultrapassa o limite de dias enquanto a tela está aberta.
+let projectStatusFreshnessTimer = null;
+function startProjectStatusFreshnessTimer() {
+ if (projectStatusFreshnessTimer) return;
+ projectStatusFreshnessTimer = window.setInterval(() => {
+  if (document.hidden) return;
+  const view = canonicalView(currentRequestedView());
+  if (view === "visualizacaoprojeto") renderProjectOverview();
+  if (view === "detalhevisualizacaoprojeto") renderProjectOverviewFullDetail();
+ }, 15 * 60 * 1000);
+}
+startProjectStatusFreshnessTimer();
+
 // O servidor informa a revisao atual ao concluir cada autenticacao/reconexao.
 window.addEventListener("lumeris:realtime-ready", (event) => {
  const detail = event?.detail || {};
@@ -1310,11 +1363,11 @@ function startRealtimeConsistencyHeartbeat() {
  if (realtimeConsistencyTimer) return;
  realtimeConsistencyTimer = window.setInterval(() => {
   if (document.hidden || !getAccessToken() || remoteInitInFlight || syncInFlight) return;
-  // Na Vercel o endpoint e serverless, portanto usamos uma consulta condicional
-  // curta. Quando a revisao nao mudou a resposta e minima; quando mudou, somente
-  // os campos alterados sao baixados. Isso aproxima os navegadores sem refresh.
+  // Consulta condicional curta: quando a revisao nao mudou a resposta e minima;
+  // quando mudou, somente os campos alterados sao baixados. O intervalo menor
+  // garante que os status dos kanbans aparecam na Visualizacao Geral sem F5.
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
- }, 5000);
+ }, PROJECT_OVERVIEW_LIVE_REFRESH_MS);
 }
 
 window.addEventListener("lumeris:realtime-status", (event) => {
@@ -1363,6 +1416,7 @@ async function boot() {
    return;
   }
   restoreSessionOrShowLogin();
+  initWorkflowStatusBroadcastChannel();
   startRealtimeConsistencyHeartbeat();
   initRemoteSync()
    .then(async () => {
@@ -3335,6 +3389,9 @@ function hasActiveUserDraft() {
  if (openDialog) return true;
  const active = document.activeElement;
  if (!active || active === document.body) return false;
+ // Busca e selecao da Visualizacao Geral sao apenas filtros de leitura. Manter
+ // foco neles nao pode congelar a chegada de um novo status de outro setor.
+ if (active.matches?.("#projectOverviewSearch, #projectOverviewSelect")) return false;
  return Boolean(active.matches?.("input, select, textarea, [contenteditable='true'], [role='combobox']"));
 }
 
@@ -5686,6 +5743,7 @@ async function commitWorkflowApi(url, body = {}) {
   storeSyncBase(nextBase);
  }
  renderAll();
+ broadcastWorkflowStatusRevision(result, { source: "workflow-api" });
  return result;
 }
 
@@ -5814,15 +5872,51 @@ async function confirmWorkflowStatusChange(event) {
  }
 }
 
+function projectStatusAgeInfo(timestamp) {
+ const raw = String(timestamp || "").trim();
+ if (!raw) return { stale:false, days:null, title:"Sem data de atualização registrada" };
+ const parsed = new Date(raw.length === 10 ? `${raw}T00:00:00` : raw);
+ const time = parsed.getTime();
+ if (!Number.isFinite(time)) return { stale:false, days:null, title:"Sem data de atualização registrada" };
+ const days = Math.max(0, Math.floor((Date.now() - time) / 86400000));
+ return {
+  stale: days > PROJECT_STATUS_STALE_DAYS,
+  days,
+  title: days === 0 ? "Atualizado hoje" : `Sem mudança de status há ${days} dia${days === 1 ? "" : "s"}`,
+ };
+}
+function projectSectorStatusAge(project, sector) {
+ const record = sectorStatusRecord(project.id, sector);
+ const history = Array.isArray(record?.history) ? record.history : [];
+ const lastHistory = history.length ? history[history.length - 1] : null;
+ // Use apenas eventos do próprio status. Alterar outro dado do projeto não deve
+ // mascarar um setor que está parado. Para projetos ainda sem registro setorial,
+ // a criação/início do projeto é o marco inicial da contagem.
+ const timestamp = record?.updatedAt || lastHistory?.changedAt || project?.createdAt || project?.startDate || "";
+ return projectStatusAgeInfo(timestamp);
+}
+function projectProtocolStatusAge(project, protocols = null) {
+ const rows = Array.isArray(protocols)
+  ? protocols
+  : state.protocols.filter((item) => item.projectId === project.id).sort((a,b)=>String(b.updatedAt||b.lastMovementAt||"").localeCompare(String(a.updatedAt||a.lastMovementAt||"")));
+ const latest = rows[0] || null;
+ const history = latest ? state.protocolHistory
+  .filter((entry) => entry.protocolId === latest.id && entry.action === "Mudança de status")
+  .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))) : [];
+ const timestamp = history[0]?.createdAt || latest?.lastMovementAt || latest?.updatedAt || latest?.createdAt || project?.createdAt || project?.startDate || "";
+ return projectStatusAgeInfo(timestamp);
+}
 function projectOverviewStatusBadge(project, sector) {
  const record = sectorStatusRecord(project.id, sector);
  const stage = sectorStatusStageInfo(sector, record?.stage || sectorStatusInitialStage(sector));
- return `<span class="status aberto">${escapeHtml(PROJECT_SECTOR_LABELS[sector] || sector)}: ${escapeHtml(stage.label)}</span>`;
+ const age = projectSectorStatusAge(project, sector);
+ return `<span class="status project-overview-status-pill${age.stale ? " stale" : ""}" title="${escapeHtml(age.title)}">${escapeHtml(PROJECT_SECTOR_LABELS[sector] || sector)}: ${escapeHtml(stage.label)}</span>`;
 }
 function projectOverviewProtocolBadge(project) {
- const protocols = state.protocols.filter((item) => item.projectId === project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
- if (!protocols.length) return `<span class="status">Protocolos: sem registro</span>`;
- return `<span class="status aberto">Protocolos: ${escapeHtml(protocolStatusInfo(protocols[0].status).label)}</span>`;
+ const protocols = state.protocols.filter((item) => item.projectId === project.id).sort((a,b)=>String(b.updatedAt||b.lastMovementAt||"").localeCompare(String(a.updatedAt||a.lastMovementAt||"")));
+ const age = projectProtocolStatusAge(project, protocols);
+ if (!protocols.length) return `<span class="status project-overview-status-pill${age.stale ? " stale" : ""}" title="${escapeHtml(age.title)}">Protocolos: sem registro</span>`;
+ return `<span class="status project-overview-status-pill${age.stale ? " stale" : ""}" title="${escapeHtml(age.title)}">Protocolos: ${escapeHtml(protocolStatusInfo(protocols[0].status).label)}</span>`;
 }
 function renderProjectOverview() {
  if (!els.projectOverviewList) return;
@@ -5867,6 +5961,9 @@ function projectOverviewCurrentStatus(project, sector) {
 
 function renderProjectOverviewFullDetail(explicitProjectId="") {
  if (!els.projectOverviewFullContent) return;
+ const previouslyOpenSections = new Set(
+  [...els.projectOverviewFullContent.querySelectorAll("details.project-overview-expand-card[open][id]")].map((item) => item.id)
+ );
  let requestedId = String(explicitProjectId || selectedProjectOverviewId || "");
  if (!requestedId) {
   try { requestedId = String(sessionStorage.getItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY) || ""); } catch (_) {}
@@ -5890,13 +5987,17 @@ function renderProjectOverviewFullDetail(explicitProjectId="") {
  const protocolLabel = protocols.length ? protocolStatusInfo(protocols[0].status).label : "Sem registro";
  if (els.projectOverviewFullStatus) {
   els.projectOverviewFullStatus.innerHTML = [
-   ["vendas","Vendas",vendas.stage.label,vendas.record?.expectedDate],
-   ["financeiro","Financeiro",financeiro.stage.label,financeiro.record?.expectedDate],
-   ["protocolos","Protocolos",protocolLabel,protocols[0]?.expectedDate || protocols[0]?.utilityDeadline],
-   ["instalacao","Instalação",instalacao.stage.label,instalacao.record?.expectedDate],
-  ].map(([target,label,status,date])=>`<button type="button" class="project-overview-status-card" data-overview-jump="${target}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(status)}</strong><small>${date ? `Previsto: ${formatDate(date)}` : "Clique para visualizar"}</small></button>`).join("");
+   ["vendas","Vendas",vendas.stage.label,vendas.record?.expectedDate,projectSectorStatusAge(project,"vendas")],
+   ["financeiro","Financeiro",financeiro.stage.label,financeiro.record?.expectedDate,projectSectorStatusAge(project,"financeiro")],
+   ["protocolos","Protocolos",protocolLabel,protocols[0]?.expectedDate || protocols[0]?.utilityDeadline,projectProtocolStatusAge(project,protocols)],
+   ["instalacao","Instalação",instalacao.stage.label,instalacao.record?.expectedDate,projectSectorStatusAge(project,"instalacao")],
+  ].map(([target,label,status,date,age])=>`<button type="button" class="project-overview-status-card${age?.stale ? " stale" : ""}" data-overview-jump="${target}" title="${escapeHtml(age?.title || "")}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(status)}</strong><small>${date ? `Previsto: ${formatDate(date)}` : "Clique para visualizar"}</small></button>`).join("");
  }
  els.projectOverviewFullContent.innerHTML = projectOverviewFullDetailHtml(project);
+ previouslyOpenSections.forEach((id) => {
+  const section = document.getElementById(id);
+  if (section?.matches?.("details.project-overview-expand-card")) section.open = true;
+ });
  bindProjectOverviewFullInteractions();
 }
 
@@ -11480,9 +11581,11 @@ async function applyProtocolStatusChange(protocolId, newStatus, { description=""
  if (newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId) releaseProjectFromHomologation(protocol.projectId);
  try {
   renderProtocols();
-  await persistAndConfirm(newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId ? ["protocolo", "projetos"] : ["protocolo"]);
+  const protocolSyncResult = await persistAndConfirm(newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId ? ["protocolo", "projetos"] : ["protocolo"]);
+  broadcastWorkflowStatusRevision(protocolSyncResult, { source: "protocol-status", projectId: String(protocol.projectId || ""), protocolId: String(protocolId || "") });
   if (reopenDrawer) openProtocolDrawer(protocolId);
   renderProjectOverview();
+  if (canonicalView(currentRequestedView()) === "detalhevisualizacaoprojeto") renderProjectOverviewFullDetail();
   toast("Status do protocolo atualizado e compartilhado com todos os usuários.");
  } catch (error) {
   console.error("Falha ao atualizar status do protocolo", error);

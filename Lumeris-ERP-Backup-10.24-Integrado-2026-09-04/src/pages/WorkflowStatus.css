@@ -94,3 +94,19 @@
 .project-overview-related-block{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--border-color,#e5e7eb)}
 .project-protocol-overview-item{display:grid;gap:10px;padding:12px;border:1px solid var(--border-color,#e5e7eb);border-radius:12px;background:rgba(148,163,184,.045)}
 .project-protocol-overview-item+.project-protocol-overview-item{margin-top:10px}
+
+
+/* v3.4.4 — status da Visualização Geral: neutro por padrão e amarelo quando parado */
+.project-overview-status-pill{
+  color:#111 !important;
+  background:#f3f3f0 !important;
+  border:1px solid #deded8;
+}
+.project-overview-status-pill.stale{
+  color:var(--warn,#a06418) !important;
+  background:#fff3dd !important;
+  border-color:#e9c26a;
+}
+.project-overview-status-card strong{color:#111}
+.project-overview-status-card.stale{border-color:#e9c26a;background:#fffaf0}
+.project-overview-status-card.stale strong{color:var(--warn,#a06418)}

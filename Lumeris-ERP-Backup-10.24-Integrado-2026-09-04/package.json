@@ -1,6 +1,6 @@
 {
   "name": "lumeris-erp-realtime-v2",
-  "version": "3.4.2",
+  "version": "3.4.5",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -36,5 +36,5 @@
   "engines": {
     "node": "22.x"
   },
-  "description": "Lumeris ERP v3.4.2 - visualização geral do projeto com detalhe interno e cards expansíveis"
+  "description": "Lumeris ERP v3.4.4 - alerta visual por tempo sem atualização nos status da Visualização Geral do Projeto"
 }
