@@ -5786,10 +5786,49 @@ function sectorStatusBoardId(sector) {
 function sectorStatusSummaryId(sector) {
  return { vendas:"statusVendasSummary", financeiro:"statusFinanceiroSummary", instalacao:"statusInstalacaoSummary" }[sector] || "";
 }
+function sectorStatusSearchId(sector) {
+ return { vendas:"statusVendasProjectSearch", financeiro:"statusFinanceiroProjectSearch", instalacao:"statusInstalacaoProjectSearch" }[sector] || "";
+}
+function sectorStatusProjectMatchesSearch(project, sector) {
+ const input = document.getElementById(sectorStatusSearchId(sector));
+ const search = normalizeText(input?.value || "");
+ if (!search) return true;
+ const customer = state.people.find((person) => String(person?.id || "") === String(project?.customerId || ""));
+ const haystack = normalizeText([
+  projectLabel(project),
+  project?.name,
+  project?.code,
+  personName(project?.customerId),
+  customer?.name,
+  project?.city,
+  project?.location,
+  project?.address?.city,
+ ].filter(Boolean).join(" "));
+ return haystack.includes(search);
+}
+function bindSectorStatusSearch(sector) {
+ const input = document.getElementById(sectorStatusSearchId(sector));
+ if (input && input.dataset.sectorSearchBound !== "1") {
+  input.dataset.sectorSearchBound = "1";
+  input.addEventListener("input", () => renderSectorStatusBoard(sector));
+  input.addEventListener("search", () => renderSectorStatusBoard(sector));
+ }
+ const clear = document.querySelector(`[data-sector-search-clear="${sector}"]`);
+ if (clear && clear.dataset.sectorSearchBound !== "1") {
+  clear.dataset.sectorSearchBound = "1";
+  clear.addEventListener("click", () => {
+   if (input) input.value = "";
+   renderSectorStatusBoard(sector);
+   input?.focus();
+  });
+ }
+}
 function renderSectorStatusBoard(sector) {
  const board = document.getElementById(sectorStatusBoardId(sector));
  if (!board) return;
- const projects = activeProjectsForStatus();
+ bindSectorStatusSearch(sector);
+ const allProjects = activeProjectsForStatus();
+ const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
  const stages = sectorStatusStages(sector);
  board.innerHTML = stages.map((stage) => {
   const rows = projects.filter((project) => (sectorStatusRecord(project.id, sector)?.stage || sectorStatusInitialStage(sector)) === stage.id);
@@ -5804,7 +5843,8 @@ function renderSectorStatusBoard(sector) {
  if (summary) {
   const withExpected = projects.filter((project) => sectorStatusRecord(project.id, sector)?.expectedDate).length;
   const updatedToday = projects.filter((project) => String(sectorStatusRecord(project.id, sector)?.updatedAt || "").slice(0,10) === todayIso).length;
-  summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>Projetos</span><strong>${projects.length}</strong></article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
+  const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
+  summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>${hasSearch ? "Projetos encontrados" : "Projetos"}</span><strong>${projects.length}</strong>${hasSearch ? `<small>de ${allProjects.length} no setor</small>` : ""}</article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
  }
  bindSectorStatusBoardEvents(sector);
 }
@@ -11303,9 +11343,56 @@ function filteredProtocols() {
   .filter(matchesProtocolFilters)
   .sort((a, b) => (a.utilityDeadline || "9999-99-99").localeCompare(b.utilityDeadline || "9999-99-99"));
 }
+function statusProtocolProjectSearchText() {
+ return normalizeText(document.querySelector("#statusProtocolProjectSearch")?.value || "");
+}
+function statusProtocolMatchesProjectSearch(protocol) {
+ const search = statusProtocolProjectSearchText();
+ if (!search) return true;
+ if (!protocol?.projectId) return false;
+ const project = state.projects.find((item) => String(item?.id || "") === String(protocol.projectId || ""));
+ if (!project) return false;
+ const customer = state.people.find((person) => String(person?.id || "") === String(project?.customerId || protocol?.customerId || ""));
+ const haystack = normalizeText([
+  projectLabel(project),
+  project?.name,
+  project?.code,
+  personName(project?.customerId || protocol?.customerId),
+  customer?.name,
+  project?.city,
+  project?.location,
+  project?.address?.city,
+  protocol?.city,
+ ].filter(Boolean).join(" "));
+ return haystack.includes(search);
+}
+function statusProtocolRows() {
+ const rows = Array.isArray(state.protocols) ? state.protocols : [];
+ return rows.filter(statusProtocolMatchesProjectSearch)
+  .sort((a, b) => (a.utilityDeadline || "9999-99-99").localeCompare(b.utilityDeadline || "9999-99-99"));
+}
+function bindStatusProtocolProjectSearch() {
+ const input = document.querySelector("#statusProtocolProjectSearch");
+ if (input && input.dataset.statusProtocolSearchBound !== "1") {
+  input.dataset.statusProtocolSearchBound = "1";
+  const refresh = () => renderProtocolKanban(statusProtocolRows());
+  input.addEventListener("input", refresh);
+  input.addEventListener("search", refresh);
+ }
+ const clear = document.querySelector("[data-protocol-status-search-clear]");
+ if (clear && clear.dataset.statusProtocolSearchBound !== "1") {
+  clear.dataset.statusProtocolSearchBound = "1";
+  clear.addEventListener("click", () => {
+   if (input) input.value = "";
+   renderProtocolKanban(statusProtocolRows());
+   input?.focus();
+  });
+ }
+}
 
 function renderProtocols() {
  hydrateProtocolOptions();
+ bindStatusProtocolProjectSearch();
  const rows = filteredProtocols();
  els.protocolsTable.innerHTML = rows.length ?
    rows.map(protocolRow).join("")
@@ -11313,7 +11400,8 @@ function renderProtocols() {
  document.querySelectorAll("[data-protocol-open]").forEach((row) => {
   row.addEventListener("click", () => openProtocolDrawer(row.dataset.protocolOpen));
  });
- renderProtocolKanban(rows);
+ const protocolKanbanRows = canonicalView(currentRequestedView()) === "statusprotocolos" ? statusProtocolRows() : rows;
+ renderProtocolKanban(protocolKanbanRows);
  renderProtocolKpis();
  renderProtocolAlerts();
 }

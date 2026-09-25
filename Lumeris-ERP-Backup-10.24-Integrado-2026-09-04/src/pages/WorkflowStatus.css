@@ -110,3 +110,13 @@
 .project-overview-status-card strong{color:#111}
 .project-overview-status-card.stale{border-color:#e9c26a;background:#fffaf0}
 .project-overview-status-card.stale strong{color:var(--warn,#a06418)}
+
+
+/* v3.5.0 — busca rápida de projetos nos kanbans setoriais */
+.workflow-status-search{display:grid;gap:7px;margin:0 0 16px;max-width:820px}
+.workflow-status-search>label{font-weight:700;font-size:.9rem}
+.workflow-status-search-control{display:flex;align-items:stretch;gap:8px;min-width:0}
+.workflow-status-search-control input{flex:1 1 auto;min-width:0;width:100%;padding:10px 12px;border:1px solid var(--border-color,#dbe2e8);border-radius:10px;background:var(--panel-bg,#fff);color:inherit;font:inherit}
+.workflow-status-search-control input:focus{outline:2px solid rgba(31,111,235,.25);outline-offset:1px;border-color:#1f6feb}
+.workflow-status-search-control button{flex:0 0 auto}
+@media (max-width:600px){.workflow-status-search-control{display:grid;grid-template-columns:1fr}.workflow-status-search-control button{width:100%}}
