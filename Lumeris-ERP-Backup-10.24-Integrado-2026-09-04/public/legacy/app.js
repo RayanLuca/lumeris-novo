@@ -193,15 +193,15 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "statusfinanceiro"],
- comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "statusvendas"],
- vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "statusvendas"],
- projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
- instaladores: ["instalacoes", "visualizacaoprojeto", "statusinstalacao"],
- engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
- estoque: ["estoque", "visualizacaoprojeto"],
- protocolos: ["protocolos", "visualizacaoprojeto", "statusprotocolos"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao"],
+ financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
+ comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
+ vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
+ projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto"],
+ protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -241,6 +241,7 @@ let selectedStockCategoryCard = "";
 let installationStockMaterialDraft = [];
 let pendingWorkflowStatusChange = null;
 let selectedProjectOverviewId = "";
+const PROJECT_OVERVIEW_DETAIL_STORAGE_KEY = "lumeris-project-overview-detail-id";
 let bankApiAutoSyncRunning = false;
 
 // Central de Protocolos: cadastro de concessionárias e tipos de atividade usa ids fixos
@@ -1119,6 +1120,11 @@ const els = {
  projectOverviewSearch: document.querySelector("#projectOverviewSearch"),
  projectOverviewList: document.querySelector("#projectOverviewList"),
  projectOverviewDetail: document.querySelector("#projectOverviewDetail"),
+ projectOverviewFullTitle: document.querySelector("#projectOverviewFullTitle"),
+ projectOverviewFullSubtitle: document.querySelector("#projectOverviewFullSubtitle"),
+ projectOverviewFullStatus: document.querySelector("#projectOverviewFullStatus"),
+ projectOverviewFullContent: document.querySelector("#projectOverviewFullContent"),
+ projectOverviewFullBack: document.querySelector("#projectOverviewFullBack"),
  toast: document.querySelector("#toast"),
 };
 
@@ -1128,6 +1134,7 @@ const viewNames = {
  contasfinanceiras: "Contas a Receber / Pagar",
  visualizarcustosprojeto: "Visualizar custos do projeto",
  visualizacaoprojeto: "Visualização Geral do Projeto",
+ detalhevisualizacaoprojeto: "Detalhes do Projeto",
  statusvendas: "Status do setor — Vendas",
  statusfinanceiro: "Status do setor — Financeiro",
  statusprotocolos: "Status do setor — Protocolos",
@@ -2028,8 +2035,9 @@ function bindEvents() {
 
  els.workflowStatusForm?.addEventListener("submit", confirmWorkflowStatusChange);
  document.querySelectorAll("[data-close-workflow-status]").forEach((button)=>button.addEventListener("click", closeWorkflowStatusDialog));
- els.projectOverviewSelect?.addEventListener("change", () => { selectedProjectOverviewId = els.projectOverviewSelect.value; renderProjectOverview(); });
+ els.projectOverviewSelect?.addEventListener("change", () => { const id = els.projectOverviewSelect.value; if (id) openProjectOverviewFullDetail(id); });
  els.projectOverviewSearch?.addEventListener("input", renderProjectOverview);
+ els.projectOverviewFullBack?.addEventListener("click", closeProjectOverviewFullDetail);
 
  document.querySelector("#newProtocolBtn").addEventListener("click", () => openProtocolDialog());
  document.querySelector("#newProtocolInlineBtn").addEventListener("click", () => openProtocolDialog());
@@ -5619,6 +5627,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   },
   visualizarcustosprojeto: () => safeRender("visualizar custos do projeto", renderProjectCostViewer),
   visualizacaoprojeto: () => safeRender("visualização geral do projeto", renderProjectOverview),
+  detalhevisualizacaoprojeto: () => safeRender("detalhes da visualização do projeto", renderProjectOverviewFullDetail),
   statusvendas: () => safeRender("status de vendas", () => renderSectorStatusBoard("vendas")),
   statusfinanceiro: () => safeRender("status financeiro", () => renderSectorStatusBoard("financeiro")),
   statusprotocolos: () => safeRender("status de protocolos", renderProtocols),
@@ -5736,7 +5745,7 @@ function bindSectorStatusBoardEvents(sector) {
  board.querySelectorAll("[data-sector-project-id]").forEach((card) => {
   card.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", card.dataset.sectorProjectId); card.classList.add("dragging"); });
   card.addEventListener("dragend", () => card.classList.remove("dragging"));
-  card.addEventListener("click", () => { selectedProjectOverviewId = card.dataset.sectorProjectId; setView("visualizacaoprojeto"); });
+  card.addEventListener("click", () => { openProjectOverviewFullDetail(card.dataset.sectorProjectId); });
  });
  board.querySelectorAll("[data-sector-status-drop]").forEach((drop) => {
   drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("drop-active"); });
@@ -5816,61 +5825,145 @@ function projectOverviewProtocolBadge(project) {
  return `<span class="status aberto">Protocolos: ${escapeHtml(protocolStatusInfo(protocols[0].status).label)}</span>`;
 }
 function renderProjectOverview() {
- if (!els.projectOverviewList || !els.projectOverviewDetail) return;
+ if (!els.projectOverviewList) return;
  const search = normalizeText(els.projectOverviewSearch?.value || "");
- const projects = state.projects.filter((project) => !search || normalizeText(`${projectLabel(project)} ${personName(project.customerId)} ${project.city || ""} ${project.code || ""}`).includes(search));
+ const projects = state.projects
+  .filter((project) => !search || normalizeText(`${projectLabel(project)} ${personName(project.customerId)} ${project.city || ""} ${project.code || ""}`).includes(search))
+  .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
  const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("");
  if (els.projectOverviewSelect) {
   const current = selectedProjectOverviewId || els.projectOverviewSelect.value;
   els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
  }
- els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>`<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}" data-project-overview-open="${project.id}">
-  <strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span>
+ els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>`<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
+  <div class="project-overview-card-head"><div><strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span></div><span class="project-overview-card-arrow" aria-hidden="true">→</span></div>
   <div class="project-overview-status-row">${projectOverviewStatusBadge(project,"vendas")}${projectOverviewStatusBadge(project,"financeiro")}${projectOverviewProtocolBadge(project)}${projectOverviewStatusBadge(project,"instalacao")}</div>
+  <small class="project-overview-open-hint">Abrir status e informações completas</small>
  </button>`).join("") : emptyMessage("Nenhum projeto encontrado.");
- els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((button)=>button.addEventListener("click",()=>{
-  selectedProjectOverviewId=button.dataset.projectOverviewOpen;
-  if (els.projectOverviewSelect) els.projectOverviewSelect.value=selectedProjectOverviewId;
-  renderProjectOverview();
- }));
- if (!selectedProjectOverviewId && projects.length === 1) selectedProjectOverviewId = projects[0].id;
- const project = state.projects.find((item)=>item.id===selectedProjectOverviewId);
- if (!project) { els.projectOverviewDetail.innerHTML = `<div class="muted">Selecione um projeto para visualizar todas as informações.</div>`; return; }
- els.projectOverviewDetail.innerHTML = projectOverviewDetailHtml(project);
+ els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((button)=>button.addEventListener("click",()=>openProjectOverviewFullDetail(button.dataset.projectOverviewOpen)));
 }
-function projectOverviewDetailHtml(project) {
+
+function openProjectOverviewFullDetail(projectId) {
+ const id = String(projectId || "");
+ if (!state.projects.some((project)=>String(project.id)===id)) return toast("Projeto não encontrado.");
+ selectedProjectOverviewId = id;
+ try { sessionStorage.setItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY, id); } catch (_) {}
+ setView("detalhevisualizacaoprojeto");
+ requestAnimationFrame(()=>renderProjectOverviewFullDetail(id));
+}
+
+function closeProjectOverviewFullDetail() {
+ try { sessionStorage.removeItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY); } catch (_) {}
+ setView("visualizacaoprojeto");
+ requestAnimationFrame(()=>renderProjectOverview());
+}
+
+function projectOverviewCurrentStatus(project, sector) {
+ const record = sectorStatusRecord(project.id, sector);
+ const stage = sectorStatusStageInfo(sector, record?.stage || sectorStatusInitialStage(sector));
+ return { record, stage };
+}
+
+function renderProjectOverviewFullDetail(explicitProjectId="") {
+ if (!els.projectOverviewFullContent) return;
+ let requestedId = String(explicitProjectId || selectedProjectOverviewId || "");
+ if (!requestedId) {
+  try { requestedId = String(sessionStorage.getItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY) || ""); } catch (_) {}
+ }
+ const project = state.projects.find((item)=>String(item.id)===requestedId);
+ if (!project) {
+  if (els.projectOverviewFullTitle) els.projectOverviewFullTitle.textContent = "Detalhes do projeto";
+  if (els.projectOverviewFullSubtitle) els.projectOverviewFullSubtitle.textContent = "O projeto selecionado não foi encontrado.";
+  if (els.projectOverviewFullStatus) els.projectOverviewFullStatus.innerHTML = "";
+  els.projectOverviewFullContent.innerHTML = `<section class="panel">${emptyMessage("Selecione novamente um projeto na Visualização Geral.")}</section>`;
+  return;
+ }
+ selectedProjectOverviewId = project.id;
+ try { sessionStorage.setItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY, project.id); } catch (_) {}
+ if (els.projectOverviewFullTitle) els.projectOverviewFullTitle.textContent = projectLabel(project);
+ if (els.projectOverviewFullSubtitle) els.projectOverviewFullSubtitle.textContent = `${personName(project.customerId)}${project.city ? ` · ${project.city}` : ""} · ${projectStatusLabel(project.status || "ativo")}`;
+ const vendas = projectOverviewCurrentStatus(project,"vendas");
+ const financeiro = projectOverviewCurrentStatus(project,"financeiro");
+ const instalacao = projectOverviewCurrentStatus(project,"instalacao");
+ const protocols = state.protocols.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+ const protocolLabel = protocols.length ? protocolStatusInfo(protocols[0].status).label : "Sem registro";
+ if (els.projectOverviewFullStatus) {
+  els.projectOverviewFullStatus.innerHTML = [
+   ["vendas","Vendas",vendas.stage.label,vendas.record?.expectedDate],
+   ["financeiro","Financeiro",financeiro.stage.label,financeiro.record?.expectedDate],
+   ["protocolos","Protocolos",protocolLabel,protocols[0]?.expectedDate || protocols[0]?.utilityDeadline],
+   ["instalacao","Instalação",instalacao.stage.label,instalacao.record?.expectedDate],
+  ].map(([target,label,status,date])=>`<button type="button" class="project-overview-status-card" data-overview-jump="${target}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(status)}</strong><small>${date ? `Previsto: ${formatDate(date)}` : "Clique para visualizar"}</small></button>`).join("");
+ }
+ els.projectOverviewFullContent.innerHTML = projectOverviewFullDetailHtml(project);
+ bindProjectOverviewFullInteractions();
+}
+
+function bindProjectOverviewFullInteractions() {
+ document.querySelectorAll("#detalhevisualizacaoprojeto [data-overview-jump]").forEach((button)=>button.addEventListener("click",()=>{
+  const target = document.querySelector(`#overview-detail-${button.dataset.overviewJump}`);
+  if (!target) return;
+  target.open = true;
+  target.scrollIntoView({ behavior:"smooth", block:"start" });
+  target.querySelector("summary")?.focus({ preventScroll:true });
+ }));
+}
+
+function projectOverviewDetailsCard({ id, title, subtitle="", body="", open=false, full=false }) {
+ return `<details class="project-overview-expand-card${full?" full":""}" id="overview-detail-${escapeHtml(id)}"${open?" open":""}>
+  <summary tabindex="0"><div><h3>${escapeHtml(title)}</h3>${subtitle?`<small>${escapeHtml(subtitle)}</small>`:""}</div><span class="project-overview-chevron" aria-hidden="true">⌄</span></summary>
+  <div class="project-overview-expand-card-body">${body}</div>
+ </details>`;
+}
+
+function projectOverviewFullDetailHtml(project) {
  const installation = state.installations.find((item)=>item.projectId===project.id && String(item.status||"")!=="cancelada") || null;
  const requests = state.materialRequests.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.requestedAt||"").localeCompare(String(a.requestedAt||"")));
  const protocols = state.protocols.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
- const statusSections = ["vendas","financeiro","instalacao"].map((sector)=>projectSectorOverviewSection(project,sector)).join("");
- return `<div class="panel-head"><div><h2>${escapeHtml(projectLabel(project))}</h2><small>${escapeHtml(personName(project.customerId))}</small></div><span class="status aberto">${escapeHtml(projectStatusLabel(project.status || "ativo"))}</span></div>
- <div class="project-overview-grid">
-  <section class="project-overview-section"><h3>Dados do projeto</h3><div class="project-overview-kv">
-   <strong>Cliente</strong><span>${escapeHtml(personName(project.customerId))}</span><strong>Cidade</strong><span>${escapeHtml(project.city || "-")}</span><strong>Início</strong><span>${formatDate(project.startDate)}</span><strong>Fim previsto</strong><span>${formatDate(project.endDate)}</span><strong>Valor contratado</strong><span>${money(Number(project.contractValue||0))}</span><strong>Observações</strong><span>${escapeHtml(project.notes || "-")}</span>
-  </div></section>
-  ${statusSections}
-  <section class="project-overview-section"><h3>Protocolos</h3>${protocols.length?protocols.map(projectProtocolOverviewHtml).join(""):emptyMessage("Nenhum protocolo vinculado.")}</section>
-  <section class="project-overview-section"><h3>Instalação / serviço</h3>${installation?`<div class="project-overview-kv"><strong>Status</strong><span>${escapeHtml(installationStatusLabel(installation.status))}</span><strong>Data prevista</strong><span>${formatDate(installation.scheduledDate)}</span><strong>Equipe</strong><span>${escapeHtml(installation.team||"-")}</span><strong>Observações</strong><span>${escapeHtml(installation.notes||"-")}</span></div>`:emptyMessage("Nenhuma instalação vinculada.")}</section>
-  <section class="project-overview-section"><h3>Solicitações de materiais</h3>${requests.length?requests.map(materialRequestOverviewHtml).join(""):emptyMessage("Nenhuma solicitação de materiais.")}</section>
+ const vendas = projectOverviewCurrentStatus(project,"vendas");
+ const financeiro = projectOverviewCurrentStatus(project,"financeiro");
+ const instalacao = projectOverviewCurrentStatus(project,"instalacao");
+ const projectBody = `<div class="project-overview-kv">
+   <strong>Cliente</strong><span>${escapeHtml(personName(project.customerId))}</span>
+   <strong>Código</strong><span>${escapeHtml(project.code || "-")}</span>
+   <strong>Cidade</strong><span>${escapeHtml(project.city || "-")}</span>
+   <strong>Status</strong><span>${escapeHtml(projectStatusLabel(project.status || "ativo"))}</span>
+   <strong>Início</strong><span>${formatDate(project.startDate)}</span>
+   <strong>Fim previsto</strong><span>${formatDate(project.endDate)}</span>
+   <strong>Valor contratado</strong><span>${money(Number(project.contractValue||0))}</span>
+   <strong>Observações</strong><span>${escapeHtml(project.notes || "-")}</span>
+  </div>`;
+ const protocolBody = protocols.length ? protocols.map(projectProtocolOverviewHtml).join("") : emptyMessage("Nenhum protocolo vinculado.");
+ const installationServiceBody = installation ? `<div class="project-overview-kv"><strong>Status do serviço</strong><span>${escapeHtml(installationStatusLabel(installation.status))}</span><strong>Data agendada</strong><span>${formatDate(installation.scheduledDate)}</span><strong>Data concluída</strong><span>${formatDate(installation.closedDate)}</span><strong>Equipe</strong><span>${escapeHtml(installation.team||"-")}</span><strong>Tipo de serviço</strong><span>${escapeHtml(installationTypeLabel(installation.serviceType))}</span><strong>Observações</strong><span>${escapeHtml(installation.notes||"-")}</span></div>` : emptyMessage("Nenhuma instalação vinculada.");
+ const installationBody = `${projectSectorOverviewBody(project,"instalacao")}<div class="project-overview-related-block"><strong>Serviço / agenda vinculada</strong>${installationServiceBody}</div>`;
+ const requestBody = requests.length ? requests.map(materialRequestOverviewHtml).join("") : emptyMessage("Nenhuma solicitação de materiais.");
+ return `<div class="project-overview-full-grid">
+  ${projectOverviewDetailsCard({id:"projeto",title:"Dados do projeto",subtitle:`${personName(project.customerId)} · ${project.city || "Sem cidade"}`,body:projectBody,open:true})}
+  ${projectOverviewDetailsCard({id:"vendas",title:"Status de Vendas",subtitle:vendas.stage.label,body:projectSectorOverviewBody(project,"vendas")})}
+  ${projectOverviewDetailsCard({id:"financeiro",title:"Status Financeiro",subtitle:financeiro.stage.label,body:projectSectorOverviewBody(project,"financeiro")})}
+  ${projectOverviewDetailsCard({id:"protocolos",title:"Protocolos",subtitle:protocols.length?`${protocols.length} protocolo(s) · ${protocolStatusInfo(protocols[0].status).label}`:"Sem registros",body:protocolBody})}
+  ${projectOverviewDetailsCard({id:"instalacao",title:"Status de Instalação",subtitle:instalacao.stage.label,body:installationBody})}
+  ${projectOverviewDetailsCard({id:"materiais",title:"Solicitações de materiais",subtitle:requests.length?`${requests.filter((item)=>item.status!=="atendida").length} pendente(s) · ${requests.length} total`:"Sem solicitações",body:requestBody})}
  </div>`;
 }
-function projectSectorOverviewSection(project, sector) {
+
+function projectSectorOverviewBody(project, sector) {
  const record = sectorStatusRecord(project.id, sector);
  const stage = sectorStatusStageInfo(sector, record?.stage || sectorStatusInitialStage(sector));
- const history = Array.isArray(record?.history) ? record.history.slice().reverse().slice(0,8) : [];
- return `<section class="project-overview-section"><h3>${escapeHtml(PROJECT_SECTOR_LABELS[sector])}</h3><div class="project-overview-kv"><strong>Etapa atual</strong><span>${escapeHtml(stage.label)}</span><strong>Descrição</strong><span>${escapeHtml(record?.description || "Sem descrição")}</span><strong>Data prevista</strong><span>${formatDate(record?.expectedDate)}</span><strong>Data realizada / atualização</strong><span>${formatDate(record?.actualDate)}</span><strong>Atualizado por</strong><span>${escapeHtml(record?.updatedBy || "-")}</span><strong>Última atualização</strong><span>${record?.updatedAt ? formatDateTime(record.updatedAt) : "-"}</span></div>${history.length?`<div class="project-status-history">${history.map((entry)=>`<article><strong>${escapeHtml(sectorStatusStageInfo(sector,entry.to).label)}</strong><span>${escapeHtml(entry.description||"")}</span><small>${entry.expectedDate?`Previsto ${formatDate(entry.expectedDate)} · `:""}${entry.actualDate?`Realizado/atualizado ${formatDate(entry.actualDate)} · `:""}${entry.changedAt?formatDateTime(entry.changedAt):""} ${entry.changedBy?`· ${escapeHtml(entry.changedBy)}`:""}</small></article>`).join("")}</div>`:""}</section>`;
+ const history = Array.isArray(record?.history) ? record.history.slice().reverse() : [];
+ return `<div class="project-overview-kv"><strong>Etapa atual</strong><span>${escapeHtml(stage.label)}</span><strong>Descrição</strong><span>${escapeHtml(record?.description || "Sem descrição")}</span><strong>Data prevista</strong><span>${formatDate(record?.expectedDate)}</span><strong>Data realizada / atualização</strong><span>${formatDate(record?.actualDate)}</span><strong>Atualizado por</strong><span>${escapeHtml(record?.updatedBy || "-")}</span><strong>Última atualização</strong><span>${record?.updatedAt ? formatDateTime(record.updatedAt) : "-"}</span></div>${history.length?`<div class="project-status-history"><strong>Histórico de etapas</strong>${history.map((entry)=>`<article><strong>${escapeHtml(sectorStatusStageInfo(sector,entry.to).label)}</strong><span>${escapeHtml(entry.description||"")}</span><small>${entry.expectedDate?`Previsto ${formatDate(entry.expectedDate)} · `:""}${entry.actualDate?`Realizado/atualizado ${formatDate(entry.actualDate)} · `:""}${entry.changedAt?formatDateTime(entry.changedAt):""} ${entry.changedBy?`· ${escapeHtml(entry.changedBy)}`:""}</small></article>`).join("")}</div>`:`<small class="muted">Ainda não há histórico de mudanças neste setor.</small>`}`;
 }
+
 function projectProtocolOverviewHtml(protocol) {
  const history = state.protocolHistory
   .filter((entry) => entry.protocolId === protocol.id && entry.action === "Mudança de status")
-  .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))
-  .slice(0,8);
- return `<article class="project-status-history"><strong>${escapeHtml(activityTypeName(protocol.activityTypeId))} · ${escapeHtml(protocolStatusInfo(protocol.status).label)}</strong><span>${escapeHtml(utilityCompanyName(protocol.utilityCompanyId))}</span><small>Previsto: ${formatDate(protocol.expectedDate || protocol.utilityDeadline)} · ${escapeHtml(protocol.lastStatusDescription || protocol.notes || "Sem observações")}</small>${history.length?`<div class="project-status-history">${history.map((entry)=>`<article><strong>${escapeHtml(protocolStatusInfo(entry.toStatus).label)}</strong><span>${escapeHtml(entry.notes||"")}</span><small>${entry.createdAt?formatDateTime(entry.createdAt):""}${entry.user?` · ${escapeHtml(entry.user)}`:""}</small></article>`).join("")}</div>`:""}</article>`;
+  .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+ return `<article class="project-protocol-overview-item"><div class="project-overview-kv"><strong>Atividade</strong><span>${escapeHtml(activityTypeName(protocol.activityTypeId))}</span><strong>Status</strong><span>${escapeHtml(protocolStatusInfo(protocol.status).label)}</span><strong>Concessionária</strong><span>${escapeHtml(utilityCompanyName(protocol.utilityCompanyId))}</span><strong>Data prevista</strong><span>${formatDate(protocol.expectedDate || protocol.utilityDeadline)}</span><strong>Última informação</strong><span>${escapeHtml(protocol.lastStatusDescription || protocol.notes || "Sem observações")}</span></div>${history.length?`<div class="project-status-history"><strong>Histórico do protocolo</strong>${history.map((entry)=>`<article><strong>${escapeHtml(protocolStatusInfo(entry.toStatus).label)}</strong><span>${escapeHtml(entry.notes||"")}</span><small>${entry.createdAt?formatDateTime(entry.createdAt):""}${entry.user?` · ${escapeHtml(entry.user)}`:""}</small></article>`).join("")}</div>`:""}</article>`;
 }
 
 function materialRequestOverviewHtml(request) {
- return `<article class="material-request-card"><div><strong>${request.status === "atendida" ? "Atendida" : "Pendente no estoque"}</strong><small class="muted">Solicitada ${request.requestedAt ? formatDateTime(request.requestedAt) : "-"}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}</small></div><div class="material-request-items">${(request.items||[]).map((entry)=>{const item=state.stockItems.find((row)=>row.id===entry.itemId);return `<div class="material-request-item"><span>${escapeHtml(item?.name||entry.itemName||entry.itemId)}</span><strong>${formatQuantity(entry.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit||entry.unit]||item?.unit||entry.unit||"")}</strong></div>`;}).join("")}</div>${request.notes?`<small>${escapeHtml(request.notes)}</small>`:""}</article>`;
+ return `<article class="material-request-card"><div><strong>${request.status === "atendida" ? "Atendida" : "Pendente no estoque"}</strong><small class="muted">Solicitada ${request.requestedAt ? formatDateTime(request.requestedAt) : "-"}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}${request.fulfilledAt ? ` · saída ${formatDateTime(request.fulfilledAt)}` : ""}</small></div><div class="material-request-items">${(request.items||[]).map((entry)=>{const item=state.stockItems.find((row)=>row.id===entry.itemId);return `<div class="material-request-item"><span>${escapeHtml(item?.name||entry.itemName||entry.itemId)}</span><strong>${formatQuantity(entry.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit||entry.unit]||item?.unit||entry.unit||"")}</strong></div>`;}).join("")}</div>${request.notes?`<small>${escapeHtml(request.notes)}</small>`:""}</article>`;
 }
 
 function hydrateCrmOptions() {

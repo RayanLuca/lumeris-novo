@@ -80,3 +80,17 @@
   .workflow-status-card { min-height: 0; }
   .workflow-status-dialog .dialog-actions > button { flex: 1 1 0; }
 }
+
+/* v3.4.2 — abertura da visualização geral em tela interna de detalhes */
+.project-overview-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+.project-overview-card-head>div{min-width:0;display:grid;gap:3px}
+.project-overview-card-arrow{flex:0 0 auto;width:30px;height:30px;border-radius:999px;border:1px solid var(--border-color,#dbe2e8);display:grid;place-items:center;font-size:1rem;font-weight:800}
+.project-overview-open-hint{display:block;color:var(--muted,#64748b);font-weight:600;margin-top:2px}
+.project-overview-status-card{appearance:none;text-align:left;cursor:pointer;padding:12px 14px;border:1px solid var(--border-color,#e5e7eb);border-radius:13px;background:var(--panel-bg,#fff);min-width:0;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+.project-overview-status-card:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(15,23,42,.07)}
+.project-overview-status-card:focus-visible{outline:2px solid #1f6feb;outline-offset:2px}
+.project-overview-status-card span,.project-overview-status-card small{display:block;color:var(--muted,#667085)}
+.project-overview-status-card strong{display:block;margin:4px 0;overflow-wrap:anywhere;color:inherit}
+.project-overview-related-block{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--border-color,#e5e7eb)}
+.project-protocol-overview-item{display:grid;gap:10px;padding:12px;border:1px solid var(--border-color,#e5e7eb);border-radius:12px;background:rgba(148,163,184,.045)}
+.project-protocol-overview-item+.project-protocol-overview-item{margin-top:10px}
