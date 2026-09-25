@@ -1306,7 +1306,10 @@ window.addEventListener("lumeris:remote-update", (event) => {
 window.addEventListener("lumeris:workflow-status-changed", () => {
  const view = canonicalView(currentRequestedView());
  if (view === "visualizacaoprojeto") renderProjectOverview();
- if (view === "detalhevisualizacaoprojeto") renderProjectOverviewFullDetail();
+ if (view === "detalhevisualizacaoprojeto") {
+  renderProjectOverviewFullDetail();
+  scheduleProjectOverviewAuthoritativeRefresh(selectedProjectOverviewId, 0);
+ }
 });
 
 // Mesmo sem chegar nenhuma alteração do servidor, a cor de atenção precisa mudar
@@ -1366,6 +1369,11 @@ function startRealtimeConsistencyHeartbeat() {
   // Consulta condicional curta: quando a revisao nao mudou a resposta e minima;
   // quando mudou, somente os campos alterados sao baixados. O intervalo menor
   // garante que os status dos kanbans aparecam na Visualizacao Geral sem F5.
+  const activeView = canonicalView(currentRequestedView());
+  if (activeView === "detalhevisualizacaoprojeto" && selectedProjectOverviewId) {
+   refreshProjectOverviewAuthoritative(selectedProjectOverviewId).catch(() => {});
+   return;
+  }
   initRemoteSync({ background: true, consistencyHeartbeat: true }).catch(() => {});
  }, PROJECT_OVERVIEW_LIVE_REFRESH_MS);
 }
@@ -2605,17 +2613,17 @@ normalized.salesTargets = normalized.salesTargets
  }));
 
  normalized.projectSectorStatuses = normalized.projectSectorStatuses.map((item) => ({
-  id: item.id || `${item.projectId || "project"}:${item.sector || "setor"}`,
-  projectId: item.projectId || "",
-  sector: item.sector || "",
-  stage: item.stage || "",
-  description: item.description || "",
-  expectedDate: item.expectedDate || "",
-  actualDate: item.actualDate || "",
-  updatedAt: item.updatedAt || item.createdAt || "",
-  updatedBy: item.updatedBy || "",
-  history: Array.isArray(item.history) ? item.history : [],
   ...item,
+  id: String(item.id || `${item.projectId || "project"}:${item.sector || "setor"}`),
+  projectId: String(item.projectId || ""),
+  sector: String(item.sector || "").trim().toLowerCase(),
+  stage: String(item.stage || ""),
+  description: String(item.description || ""),
+  expectedDate: String(item.expectedDate || ""),
+  actualDate: String(item.actualDate || ""),
+  updatedAt: String(item.updatedAt || item.createdAt || ""),
+  updatedBy: String(item.updatedBy || ""),
+  history: Array.isArray(item.history) ? item.history : [],
  }));
  normalized.materialRequests = normalized.materialRequests.map((item) => ({
   id: item.id || crypto.randomUUID(), projectId: item.projectId || "", installationId: item.installationId || "",
@@ -5750,7 +5758,20 @@ async function commitWorkflowApi(url, body = {}) {
 function sectorStatusStages(sector) { return PROJECT_SECTOR_STAGES[sector] || []; }
 function sectorStatusInitialStage(sector) { return sectorStatusStages(sector)[0]?.id || ""; }
 function sectorStatusRecord(projectId, sector) {
- return state.projectSectorStatuses.find((item) => item.projectId === projectId && item.sector === sector) || null;
+ const wantedProjectId = String(projectId || "");
+ const wantedSector = String(sector || "").trim().toLowerCase();
+ const candidates = state.projectSectorStatuses.filter((item) =>
+  String(item?.projectId || "") === wantedProjectId && String(item?.sector || "").trim().toLowerCase() === wantedSector
+ );
+ if (!candidates.length) return null;
+ const freshness = (item) => {
+  const history = Array.isArray(item?.history) ? item.history : [];
+  const lastHistory = history.length ? history[history.length - 1] : null;
+  const raw = item?.updatedAt || lastHistory?.changedAt || item?.actualDate || item?.createdAt || "";
+  const time = new Date(String(raw || "")).getTime();
+  return Number.isFinite(time) ? time : 0;
+ };
+ return candidates.slice().sort((a,b) => freshness(b) - freshness(a))[0] || null;
 }
 function sectorStatusStageInfo(sector, stage) {
  return sectorStatusStages(sector).find((item) => item.id === stage) || { id: stage || sectorStatusInitialStage(sector), label: stage || "Sem etapa" };
@@ -5863,7 +5884,15 @@ async function confirmWorkflowStatusChange(event) {
     mutationId:`project-status-${pending.sector}-${pending.recordId}-${Date.now()}`,
     stage:pending.targetStage, description, expectedDate, actualDate,
    });
-   toast("Status do setor atualizado e compartilhado com todos os usuários.");
+   const confirmed = await refreshProjectOverviewAuthoritative(pending.recordId, { render:false });
+   const authoritativeRecord = sectorStatusRecord(pending.recordId, pending.sector);
+   if (!confirmed || String(authoritativeRecord?.stage || "") !== String(pending.targetStage || "")) {
+    const verifyError = new Error("status_not_confirmed");
+    verifyError.code = "status_not_confirmed";
+    throw verifyError;
+   }
+   renderAll();
+   toast("Status do setor atualizado e confirmado no projeto.");
   }
   closeWorkflowStatusDialog();
  } catch (error) {
@@ -5945,6 +5974,7 @@ function openProjectOverviewFullDetail(projectId) {
  try { sessionStorage.setItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY, id); } catch (_) {}
  setView("detalhevisualizacaoprojeto");
  requestAnimationFrame(()=>renderProjectOverviewFullDetail(id));
+ scheduleProjectOverviewAuthoritativeRefresh(id, 0);
 }
 
 function closeProjectOverviewFullDetail() {
@@ -5957,6 +5987,86 @@ function projectOverviewCurrentStatus(project, sector) {
  const record = sectorStatusRecord(project.id, sector);
  const stage = sectorStatusStageInfo(sector, record?.stage || sectorStatusInitialStage(sector));
  return { record, stage };
+}
+
+let projectOverviewAuthoritativeInFlight = false;
+let projectOverviewAuthoritativeTimer = null;
+let projectOverviewAuthoritativeRevision = 0;
+let projectOverviewAuthoritativeProjectId = "";
+
+function mergeProjectOverviewAuthoritativeData(targetState, payload, projectId) {
+ const id = String(projectId || "");
+ if (!targetState || !payload || !id) return targetState;
+ const replaceProjectRows = (field, rows) => {
+  if (!Array.isArray(rows)) return;
+  const current = Array.isArray(targetState[field]) ? targetState[field] : [];
+  targetState[field] = [...current.filter((item) => String(item?.projectId || item?.id || "") !== id), ...cloneStateValue(rows)];
+ };
+ if (payload.project && typeof payload.project === "object") {
+  const current = Array.isArray(targetState.projects) ? targetState.projects : [];
+  targetState.projects = [...current.filter((item) => String(item?.id || "") !== id), cloneStateValue(payload.project)];
+ }
+ if (payload.person && typeof payload.person === "object") {
+  const personId = String(payload.person.id || "");
+  const current = Array.isArray(targetState.people) ? targetState.people : [];
+  targetState.people = [...current.filter((item) => String(item?.id || "") !== personId), cloneStateValue(payload.person)];
+ }
+ replaceProjectRows("projectSectorStatuses", payload.projectSectorStatuses);
+ replaceProjectRows("materialRequests", payload.materialRequests);
+ replaceProjectRows("installations", payload.installations);
+ if (Array.isArray(payload.protocols)) {
+  const returnedProtocolIds = new Set(payload.protocols.map((item) => String(item?.id || "")).filter(Boolean));
+  const currentProtocols = Array.isArray(targetState.protocols) ? targetState.protocols : [];
+  const previousProjectProtocolIds = new Set(currentProtocols.filter((item) => String(item?.projectId || "") === id).map((item)=>String(item?.id || "")));
+  targetState.protocols = [...currentProtocols.filter((item) => String(item?.projectId || "") !== id), ...cloneStateValue(payload.protocols)];
+  if (Array.isArray(payload.protocolHistory)) {
+   const affectedIds = new Set([...previousProjectProtocolIds, ...returnedProtocolIds]);
+   const currentHistory = Array.isArray(targetState.protocolHistory) ? targetState.protocolHistory : [];
+   targetState.protocolHistory = [...currentHistory.filter((entry) => !affectedIds.has(String(entry?.protocolId || ""))), ...cloneStateValue(payload.protocolHistory)];
+  }
+ }
+ return targetState;
+}
+
+async function refreshProjectOverviewAuthoritative(projectId = selectedProjectOverviewId, { render = true } = {}) {
+ const id = String(projectId || "");
+ if (!id || projectOverviewAuthoritativeInFlight || !getAccessToken()) return false;
+ projectOverviewAuthoritativeInFlight = true;
+ try {
+  const url = new URL(`/api/project-overview/${encodeURIComponent(id)}`, window.location.origin);
+  const sameProject = projectOverviewAuthoritativeProjectId === id;
+  if (sameProject && projectOverviewAuthoritativeRevision > 0) url.searchParams.set("knownRevision", String(projectOverviewAuthoritativeRevision));
+  url.searchParams.set("_", String(Date.now()));
+  const response = await fetchWithTimeout(url.toString(), { cache:"no-store" }, SYNC_TIMEOUT_MS);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result?.ok) throw new Error(result?.error || `Falha HTTP ${response.status}`);
+  projectOverviewAuthoritativeProjectId = id;
+  projectOverviewAuthoritativeRevision = Number(result.revision || projectOverviewAuthoritativeRevision || 0);
+  if (result.notModified) return true;
+  if (!result?.data) throw new Error("project_overview_data_missing");
+  // Esta rota devolve apenas o recorte do projeto selecionado. Ela atualiza a
+  // visualização, mas NÃO avança remoteRevision/remoteVersion: avançar a revisão
+  // global com um payload parcial poderia fazer o sync geral pular alterações de
+  // outros módulos ocorridas na mesma revisão.
+  mergeProjectOverviewAuthoritativeData(state, result.data, id);
+  saveLocalState();
+  if (render && canonicalView(currentRequestedView()) === "detalhevisualizacaoprojeto" && String(selectedProjectOverviewId || "") === id) {
+   renderProjectOverviewFullDetail(id);
+  }
+  return true;
+ } catch (error) {
+  console.warn("Não foi possível atualizar a visualização autoritativa do projeto:", error);
+  return false;
+ } finally {
+  projectOverviewAuthoritativeInFlight = false;
+ }
+}
+
+function scheduleProjectOverviewAuthoritativeRefresh(projectId = selectedProjectOverviewId, delayMs = 50) {
+ window.clearTimeout(projectOverviewAuthoritativeTimer);
+ const id = String(projectId || "");
+ if (!id) return;
+ projectOverviewAuthoritativeTimer = window.setTimeout(() => refreshProjectOverviewAuthoritative(id).catch(() => {}), delayMs);
 }
 
 function renderProjectOverviewFullDetail(explicitProjectId="") {
@@ -5983,7 +6093,7 @@ function renderProjectOverviewFullDetail(explicitProjectId="") {
  const vendas = projectOverviewCurrentStatus(project,"vendas");
  const financeiro = projectOverviewCurrentStatus(project,"financeiro");
  const instalacao = projectOverviewCurrentStatus(project,"instalacao");
- const protocols = state.protocols.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+ const protocols = state.protocols.filter((item)=>String(item.projectId||"")===String(project.id||"")).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
  const protocolLabel = protocols.length ? protocolStatusInfo(protocols[0].status).label : "Sem registro";
  if (els.projectOverviewFullStatus) {
   els.projectOverviewFullStatus.innerHTML = [
@@ -6019,9 +6129,9 @@ function projectOverviewDetailsCard({ id, title, subtitle="", body="", open=fals
 }
 
 function projectOverviewFullDetailHtml(project) {
- const installation = state.installations.find((item)=>item.projectId===project.id && String(item.status||"")!=="cancelada") || null;
- const requests = state.materialRequests.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.requestedAt||"").localeCompare(String(a.requestedAt||"")));
- const protocols = state.protocols.filter((item)=>item.projectId===project.id).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+ const installation = state.installations.find((item)=>String(item.projectId||"")===String(project.id||"") && String(item.status||"")!=="cancelada") || null;
+ const requests = state.materialRequests.filter((item)=>String(item.projectId||"")===String(project.id||"")).sort((a,b)=>String(b.requestedAt||"").localeCompare(String(a.requestedAt||"")));
+ const protocols = state.protocols.filter((item)=>String(item.projectId||"")===String(project.id||"")).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
  const vendas = projectOverviewCurrentStatus(project,"vendas");
  const financeiro = projectOverviewCurrentStatus(project,"financeiro");
  const instalacao = projectOverviewCurrentStatus(project,"instalacao");
@@ -6058,7 +6168,7 @@ function projectSectorOverviewBody(project, sector) {
 
 function projectProtocolOverviewHtml(protocol) {
  const history = state.protocolHistory
-  .filter((entry) => entry.protocolId === protocol.id && entry.action === "Mudança de status")
+  .filter((entry) => String(entry.protocolId||"") === String(protocol.id||"") && entry.action === "Mudança de status")
   .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
  return `<article class="project-protocol-overview-item"><div class="project-overview-kv"><strong>Atividade</strong><span>${escapeHtml(activityTypeName(protocol.activityTypeId))}</span><strong>Status</strong><span>${escapeHtml(protocolStatusInfo(protocol.status).label)}</span><strong>Concessionária</strong><span>${escapeHtml(utilityCompanyName(protocol.utilityCompanyId))}</span><strong>Data prevista</strong><span>${formatDate(protocol.expectedDate || protocol.utilityDeadline)}</span><strong>Última informação</strong><span>${escapeHtml(protocol.lastStatusDescription || protocol.notes || "Sem observações")}</span></div>${history.length?`<div class="project-status-history"><strong>Histórico do protocolo</strong>${history.map((entry)=>`<article><strong>${escapeHtml(protocolStatusInfo(entry.toStatus).label)}</strong><span>${escapeHtml(entry.notes||"")}</span><small>${entry.createdAt?formatDateTime(entry.createdAt):""}${entry.user?` · ${escapeHtml(entry.user)}`:""}</small></article>`).join("")}</div>`:""}</article>`;
 }
@@ -11583,10 +11693,11 @@ async function applyProtocolStatusChange(protocolId, newStatus, { description=""
   renderProtocols();
   const protocolSyncResult = await persistAndConfirm(newStatus === PROTOCOL_RELEASE_STATUS && protocol.projectId ? ["protocolo", "projetos"] : ["protocolo"]);
   broadcastWorkflowStatusRevision(protocolSyncResult, { source: "protocol-status", projectId: String(protocol.projectId || ""), protocolId: String(protocolId || "") });
+  if (protocol.projectId) await refreshProjectOverviewAuthoritative(protocol.projectId, { render:false });
   if (reopenDrawer) openProtocolDrawer(protocolId);
   renderProjectOverview();
   if (canonicalView(currentRequestedView()) === "detalhevisualizacaoprojeto") renderProjectOverviewFullDetail();
-  toast("Status do protocolo atualizado e compartilhado com todos os usuários.");
+  toast("Status do protocolo atualizado e confirmado no projeto.");
  } catch (error) {
   console.error("Falha ao atualizar status do protocolo", error);
   Object.assign(state, previousState);

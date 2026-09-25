@@ -115,6 +115,15 @@ app.post("/api/sync",async(req,res,next)=>{try{
 }catch(e){next(e);}});
 
 app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await actorState(req),...(await store.meta())});}catch(e){next(e);}});
+app.get("/api/project-overview/:projectId",async(req,res,next)=>{try{
+ const projectId=String(req.params.projectId||"");
+ const m=await store.meta();
+ const known=Number(req.query.knownRevision??-1);
+ if(known===m.revision)return res.json({ok:true,notModified:true,protocolVersion:store.PROTOCOL_VERSION,...m});
+ const data=await store.getProjectOverviewSnapshot(projectId);
+ if(!data?.project)return res.status(404).json({ok:false,error:"project_not_found"});
+ res.json({ok:true,data,protocolVersion:store.PROTOCOL_VERSION,...m});
+}catch(e){next(e);}});
 app.get("/api/crm/opportunities/:id",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
  const opportunity=await store.getOpportunityByIdForActor(req.params.id,{actorId:String(req.auth?.sub||""),actorRole:String(req.auth?.role||"")});

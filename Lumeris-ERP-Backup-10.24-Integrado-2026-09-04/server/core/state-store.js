@@ -732,6 +732,32 @@ async function commitWorkflowMutation({ mutationId, actor = {}, scopes = [], fie
   });
 }
 
+async function arrayFieldItemsByKey(field, key, value, client=db()) {
+  const r=await client.query(`select item from ${T.fields} f cross join lateral jsonb_array_elements(case when jsonb_typeof(f.data)='array' then f.data else '[]'::jsonb end) item where f.field=$1 and jsonb_extract_path_text(item,$2)=$3`,[String(field||""),String(key||""),String(value||"")]);
+  return r.rows.map((row)=>row.item);
+}
+async function arrayFieldItemsByValues(field, key, values, client=db()) {
+  const list=[...new Set((Array.isArray(values)?values:[]).map((value)=>String(value||"")).filter(Boolean))];
+  if(!list.length)return [];
+  const r=await client.query(`select item from ${T.fields} f cross join lateral jsonb_array_elements(case when jsonb_typeof(f.data)='array' then f.data else '[]'::jsonb end) item where f.field=$1 and jsonb_extract_path_text(item,$2)=any($3::text[])`,[String(field||""),String(key||""),list]);
+  return r.rows.map((row)=>row.item);
+}
+async function getProjectOverviewSnapshot(projectId, client=db()) {
+  const id=String(projectId||"").trim();
+  if(!id)return null;
+  const projects=await arrayFieldItemsByKey("projects","id",id,client);
+  const project=projects[0]||null;
+  if(!project)return null;
+  const [projectSectorStatuses,materialRequests,protocols,installations]=await Promise.all([
+    arrayFieldItemsByKey("projectSectorStatuses","projectId",id,client),
+    arrayFieldItemsByKey("materialRequests","projectId",id,client),
+    arrayFieldItemsByKey("protocols","projectId",id,client),
+    arrayFieldItemsByKey("installations","projectId",id,client),
+  ]);
+  const protocolHistory=await arrayFieldItemsByValues("protocolHistory","protocolId",protocols.map((item)=>item?.id),client);
+  return {project,projectSectorStatuses,materialRequests,protocols,protocolHistory,installations};
+}
+
 async function updateProjectSectorStatus(payload={}, actor={}) {
   const projectId=String(payload.projectId||"").trim();
   const sector=String(payload.sector||"").trim();
@@ -750,13 +776,13 @@ async function updateProjectSectorStatus(payload={}, actor={}) {
     if(!projects.some((item)=>String(item?.id||"")===projectId)) throw Object.assign(new Error("project_not_found"),{code:"project_not_found",statusCode:404});
     const rows=Array.isArray(current.projectSectorStatuses)?current.projectSectorStatuses:[];
     const recordId=`${projectId}:${sector}`;
-    const index=rows.findIndex((item)=>String(item?.id||"")===recordId || (String(item?.projectId||"")===projectId&&String(item?.sector||"")===sector));
-    const previous=index>=0?rows[index]:null;
+    const matches=rows.filter((item)=>String(item?.id||"")===recordId || (String(item?.projectId||"")===projectId&&String(item?.sector||"").trim().toLowerCase()===sector));
+    const freshness=(item)=>{const history=Array.isArray(item?.history)?item.history:[];const last=history.length?history[history.length-1]:null;const time=new Date(String(item?.updatedAt||last?.changedAt||item?.actualDate||item?.createdAt||"")).getTime();return Number.isFinite(time)?time:0;};
+    const previous=matches.slice().sort((a,b)=>freshness(b)-freshness(a))[0]||null;
     const now=new Date().toISOString();
     const history=[...(Array.isArray(previous?.history)?previous.history:[]),{id:crypto.randomUUID(),from:previous?.stage||"",to:stage,description,expectedDate,actualDate,changedAt:now,changedBy:String(actor.actorName||actor.actorUsername||""),changedById:String(actor.actorId||"")}].slice(-100);
     const next={...(previous||{}),id:recordId,projectId,sector,stage,description,expectedDate,actualDate,updatedAt:now,updatedBy:String(actor.actorName||actor.actorUsername||""),updatedById:String(actor.actorId||""),history};
-    if(index>=0) rows[index]=next; else rows.push(next);
-    current.projectSectorStatuses=rows;
+    current.projectSectorStatuses=[...rows.filter((item)=>!(String(item?.id||"")===recordId || (String(item?.projectId||"")===projectId&&String(item?.sector||"").trim().toLowerCase()===sector))),next];
     return current;
   }});
 }
@@ -1287,4 +1313,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest};
