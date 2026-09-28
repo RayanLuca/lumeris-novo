@@ -19872,6 +19872,15 @@ function renderSalesRankingTvMode() {
   ? `Dados consultados às ${rankingTvLastDataRefreshAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
   : "Clique para buscar vendas novas";
  screen.innerHTML = `
+  ${showMonthlyGoal && tvGoal?.monthlyPercentage >= 100 ? `
+   <div class="ranking-tv-fireworks" aria-hidden="true">
+    <span class="ranking-tv-firework burst-a"></span>
+    <span class="ranking-tv-firework burst-b"></span>
+    <span class="ranking-tv-firework burst-c"></span>
+    <span class="ranking-tv-firework burst-d"></span>
+   </div>
+   <div class="ranking-tv-achievement" role="status"><span aria-hidden="true">✦</span> META MENSAL ATINGIDA <span aria-hidden="true">✦</span></div>
+  ` : ""}
   <section class="ranking-tv-hero">
    <div>
     <img class="ranking-tv-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
@@ -19902,7 +19911,7 @@ function renderSalesRankingTvMode() {
        <span class="medal-number">${place}</span>
       </div>
       <h2>${escapeHtml(row.name)}</h2>
-      <strong>${money(row.total)}</strong>
+      <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
       <span>${row.count} venda${row.count === 1 ? "" : "s"} registrada${row.count === 1 ? "" : "s"}</span>
      </article>` : `
      <article class="podium-card empty ${heightClass}">

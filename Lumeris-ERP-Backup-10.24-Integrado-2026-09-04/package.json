@@ -17,8 +17,7 @@
     "production:check": "node scripts/production-check.cjs",
     "healthcheck": "node scripts/healthcheck.cjs",
     "backup:db": "node scripts/backup-postgres.cjs",
-    "backup:verify": "node scripts/verify-postgres-backup.cjs",
-    "restore:backup": "node scripts/restore-backup-10.25.cjs production-sync-full.json --force"
+    "backup:verify": "node scripts/verify-postgres-backup.cjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
