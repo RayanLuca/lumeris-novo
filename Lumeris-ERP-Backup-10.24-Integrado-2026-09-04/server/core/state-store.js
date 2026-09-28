@@ -553,9 +553,13 @@ function validateTransaction(record) {
   }
   if(Math.abs(total-Number(record.amount))>0.02) throw businessValidationError("transaction_allocation_mismatch");
 }
-function validateStockItem(record) {
+function validateStockItem(record,{allowNegativeQuantity=false}={}) {
   if(!record||typeof record!=="object") throw businessValidationError("invalid_stock_item");
-  if(!isNonNegativeNumber(record.quantity)) throw businessValidationError("invalid_stock_quantity");
+  // Backups legados podem conter saldo negativo real (estoque em falta). Preserve-o
+  // durante a restauracao; operacoes normais continuam exigindo saldo >= 0.
+  const quantity=Number(record.quantity);
+  const validImportedQuantity=allowNegativeQuantity&&Number.isFinite(quantity);
+  if(!validImportedQuantity&&!isNonNegativeNumber(record.quantity)) throw businessValidationError("invalid_stock_quantity");
   if(record.averageCost!==undefined&&!isNonNegativeNumber(record.averageCost)) throw businessValidationError("invalid_stock_cost");
 }
 function validateStockMovement(record) {
@@ -567,10 +571,10 @@ function validateStockMovement(record) {
   if(record.balanceAfter!==undefined&&!isNonNegativeNumber(record.balanceAfter)) throw businessValidationError("negative_stock_balance");
   if(record.totalCost!==undefined&&!isNonNegativeNumber(record.totalCost)) throw businessValidationError("invalid_stock_movement_cost");
 }
-function validateDomainValue(field,value) {
+function validateDomainValue(field,value,options={}) {
   const rows=Array.isArray(value)?value:[value];
   if(field==="transactions") rows.forEach(validateTransaction);
-  if(field==="stockItems") rows.forEach(validateStockItem);
+  if(field==="stockItems") rows.forEach((record)=>validateStockItem(record,options));
   if(field==="stockMovements") rows.forEach(validateStockMovement);
 }
 
@@ -1228,7 +1232,7 @@ function prepareImportedPhysicalState(input, currentPhysical = {}) {
 
   for (const [field, value] of Object.entries(source)) {
     if (String(field).startsWith("crm_user:")) continue;
-    validateDomainValue(field, value);
+    validateDomainValue(field, value, field === "stockItems" ? {allowNegativeQuantity:true} : {});
   }
   validateDomainValue("users", users);
 
@@ -1319,7 +1323,7 @@ async function importFullBackup(payload = {}, actor = {}) {
     await client.query(`delete from ${T.fields}`);
     await client.query(`delete from ${T.changes}`);
     for (const [field, value] of prepared.fields) {
-      validateDomainValue(field, value);
+      validateDomainValue(field, value, field === "stockItems" ? {allowNegativeQuantity:true} : {});
       await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())`, [field, JSON.stringify(value), nextRevision]);
     }
     for (const field of physicalFields) {
