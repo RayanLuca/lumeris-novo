@@ -1,21 +1,23 @@
 node_modules/
+dist/
 .env
 .env.*
 !.env.example
-!.env.*.example
-backend-integration/.env
-backend-integration/node_modules/
-backend-integration/certs/
-backend-integration/*.crt
-backend-integration/*.key
-backend-integration/*.pem
-backend-integration/*.pfx
-backend-integration/*.p12
-backups/
-tmp/
-output/
-__pycache__/
-*.pyc
+*.log
+.DS_Store
 
-.vercel
-.env*
+# Dados operacionais, exportações e backups nunca pertencem ao repositório.
+/exports/
+/migration/
+/server/data/
+/backups/
+/private/
+*.sql
+*.csv
+*.pem
+*.key
+
+# Nenhum conjunto de dados de negócio pode ser publicado como ativo estático.
+/public/assets/*-data.js
+/public/legacy/assets/*-data.js
+/public/preview_*.html
