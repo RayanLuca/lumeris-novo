@@ -18,6 +18,23 @@ export default function UsuariosPage() {
             {"Usuário/login "}
             <input id={"userUsername"} required maxLength={"40"} autoComplete={"off"} />
           </label>
+          <div className={"user-avatar-editor"}>
+            <span className={"user-avatar-editor-label"}>Foto de perfil</span>
+            <div className={"user-avatar-editor-row"}>
+              <div className={"user-avatar-preview"} id={"userAvatarPreview"} aria-label={"Prévia da foto de perfil"}>
+                <span>Foto</span>
+              </div>
+              <div className={"user-avatar-actions"}>
+                <input id={"userAvatarDataUrl"} type={"hidden"} />
+                <label className={"user-avatar-upload"}>
+                  {"Escolher foto"}
+                  <input id={"userAvatarFile"} type={"file"} accept={"image/*"} />
+                </label>
+                <button className={"secondary-btn"} id={"removeUserAvatarBtn"} type={"button"}>Remover foto</button>
+                <small className={"muted"}>JPG, PNG ou WebP. A imagem será reduzida para caber no cadastro e aparecerá no ranking de TV.</small>
+              </div>
+            </div>
+          </div>
           <label>
             <span id={"userPasswordLabel"}>
               {"Senha"}

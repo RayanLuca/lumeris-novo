@@ -5414,3 +5414,50 @@ body:has(#opportunityDialog[open]) #crm {
  .ranking-tv-screen .podium-card, .ranking-tv-screen .podium-card.first, .ranking-tv-screen .podium-card.second, .ranking-tv-screen .podium-card.third { min-height: 300px; }
  .ranking-tv-screen .podium-platform { min-height: 90px; }
 }
+
+/* TV Mês: paleta restrita a preto, amarelo e branco. */
+.ranking-tv-screen-month {
+  --tv-navy: #050505; --tv-panel: #111111; --tv-panel-2: #1a1a1a;
+  --tv-blue: #f5c400; --tv-blue-light: #ffe45c; --tv-gold: #f5c400;
+  background: radial-gradient(ellipse at 50% 14%, rgba(245,196,0,.13), transparent 38%), linear-gradient(145deg,#000 0%,#101010 55%,#030303 100%);
+  color: #fff;
+}
+.ranking-tv-screen-month .ranking-tv-hero { border-bottom-color: rgba(245,196,0,.4); background: linear-gradient(90deg,rgba(255,255,255,.045),transparent); }
+.ranking-tv-screen-month .ranking-tv-hero span { color: #f5c400; }
+.ranking-tv-screen-month .ranking-tv-date-card { border-color: rgba(245,196,0,.45); background: linear-gradient(120deg,rgba(245,196,0,.12),rgba(255,255,255,.025)); }
+.ranking-tv-screen-month .ranking-tv-date-card .ranking-tv-weekday { background: #f5c400; color: #080808; }
+.ranking-tv-screen-month .ranking-tv-month-goal { border-color: rgba(245,196,0,.48); background: linear-gradient(135deg,rgba(245,196,0,.13),rgba(255,255,255,.025)); }
+.ranking-tv-screen-month .ranking-tv-month-bar { background: rgba(255,255,255,.12); }
+.ranking-tv-screen-month .ranking-tv-month-bar i { background: linear-gradient(90deg,#b98e00,#ffe45c); }
+.ranking-tv-screen-month .podium-card,
+.ranking-tv-screen-month .podium-card.second,
+.ranking-tv-screen-month .podium-card.third { border-color: rgba(255,255,255,.17); background: linear-gradient(155deg,rgba(255,255,255,.07),rgba(15,15,15,.98)); }
+.ranking-tv-screen-month .podium-card.first { border-color: #f5c400; background: linear-gradient(155deg,rgba(245,196,0,.2),#171717 60%,#050505); }
+.ranking-tv-screen-month .podium-place-label { border-color: rgba(245,196,0,.65); background: #090909; color: #ffe45c; }
+.ranking-tv-screen-month .podium-avatar { border-color: #fff; background: radial-gradient(circle at 30% 20%,#555,#080808 76%); color: #fff; box-shadow: 0 0 0 5px rgba(255,255,255,.06),0 12px 35px rgba(0,0,0,.45); }
+.ranking-tv-screen-month .podium-avatar-1 { border-color: #f5c400; background: #17130a; color: #ffe45c; box-shadow: 0 0 0 6px rgba(245,196,0,.15),0 0 35px rgba(245,196,0,.18); }
+.ranking-tv-screen-month .podium-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.ranking-tv-screen-month .podium-platform { border-color: #fff; background: linear-gradient(180deg,#383838,#101010 90%); box-shadow: 0 -8px 24px rgba(255,255,255,.06); }
+.ranking-tv-screen-month .podium-platform b { color: #fff; text-shadow: 0 4px 0 #333; }
+.ranking-tv-screen-month .podium-platform span { color: #eee; }
+.ranking-tv-screen-month .podium-platform-1 { border-color: #ffe45c; background: linear-gradient(180deg,#6a5200,#171300 90%); box-shadow: 0 -8px 34px rgba(245,196,0,.2); }
+.ranking-tv-screen-month .podium-platform-1 b { color: #ffe45c; text-shadow: 0 5px 0 #7c5e00; }
+.ranking-tv-screen-month .podium-platform-1 span { color: #fff4b0; }
+.ranking-tv-screen-month .podium-platform-3 { border-color: #b8b8b8; background: linear-gradient(180deg,#3b3b3b,#101010 90%); }
+.ranking-tv-screen-month .podium-platform-3 b { color: #ddd; }
+.ranking-tv-screen-month .ranking-tv-list article,
+.ranking-tv-screen-month .ranking-tv-general-card,
+.ranking-tv-screen-month .ranking-tv-decade { border-color: rgba(245,196,0,.25); background: linear-gradient(145deg,rgba(255,255,255,.055),rgba(8,8,8,.98)); }
+.ranking-tv-screen-month .ranking-tv-list span,
+.ranking-tv-screen-month .ranking-tv-list em,
+.ranking-tv-screen-month .ranking-tv-general-card h2,
+.ranking-tv-screen-month .ranking-tv-general-table th,
+.ranking-tv-screen-month .ranking-tv-decade-ring strong { color: #f5c400; }
+.ranking-tv-screen-month .ranking-tv-general-table th { border-bottom-color: rgba(245,196,0,.4); }
+.ranking-tv-screen-month .ranking-tv-general-table td { border-bottom-color: rgba(255,255,255,.1); }
+.ranking-tv-screen-month .ranking-tv-general-table .ranking-tv-first-row td { color: #ffe45c; background: rgba(245,196,0,.07); }
+.ranking-tv-screen-month .ranking-tv-decade-ring { background: conic-gradient(#f5c400 var(--ring-progress),rgba(255,255,255,.12) 0); }
+.ranking-tv-screen-month .ranking-tv-decade-ring::before { background: radial-gradient(circle at 50% 35%,#24200b,#050505 72%); }
+.ranking-tv-screen-month .ranking-tv-decade.achieved .ranking-tv-decade-ring { background: conic-gradient(#ffe45c var(--ring-progress),rgba(255,255,255,.12) 0); }
+.ranking-tv-screen-month .ranking-tv-achievement { border-color: #f5c400; background: rgba(0,0,0,.95); color: #ffe45c; }
+.ranking-tv-screen-month .ranking-tv-firework { background: #f5c400; box-shadow: 0 -48px #fff,0 48px #f5c400,48px 0 #fff,-48px 0 #f5c400,34px 34px #ffe45c,-34px -34px #fff,34px -34px #f5c400,-34px 34px #fff,18px -44px #fff,-18px 44px #f5c400,44px 18px #fff,-44px -18px #f5c400; }

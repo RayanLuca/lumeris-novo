@@ -504,6 +504,10 @@ const els = {
  userId: document.querySelector("#userId"),
  userName: document.querySelector("#userName"),
  userUsername: document.querySelector("#userUsername"),
+ userAvatarFile: document.querySelector("#userAvatarFile"),
+ userAvatarDataUrl: document.querySelector("#userAvatarDataUrl"),
+ userAvatarPreview: document.querySelector("#userAvatarPreview"),
+ removeUserAvatarBtn: document.querySelector("#removeUserAvatarBtn"),
  userPassword: document.querySelector("#userPassword"),
  userPasswordLabel: document.querySelector("#userPasswordLabel"),
  toggleUserPasswordBtn: document.querySelector("#toggleUserPasswordBtn"),
@@ -1519,6 +1523,8 @@ function bindEvents() {
  els.maintenanceControlForm.addEventListener("submit", saveMaintenanceControl);
  els.proposalSettingsForm?.addEventListener("submit", saveProposalSettings);
  els.userForm.addEventListener("submit", saveUser);
+ els.userAvatarFile?.addEventListener("change", handleUserAvatarFileChange);
+ els.removeUserAvatarBtn?.addEventListener("click", () => setUserAvatarPreview(""));
  els.userRole.addEventListener("change", updateUserSectorUi);
  els.toggleUserPasswordBtn.addEventListener("click", toggleUserPasswordVisibility);
  els.userPassword.value = "";
@@ -4988,6 +4994,59 @@ function toggleUserPasswordVisibility() {
  setUserPasswordVisibility(els.userPassword.type === "password");
 }
 
+function setUserAvatarPreview(dataUrl = "") {
+ const safeUrl = typeof dataUrl === "string" && dataUrl.startsWith("data:image/") ? dataUrl : "";
+ if (els.userAvatarDataUrl) els.userAvatarDataUrl.value = safeUrl;
+ if (!els.userAvatarPreview) return;
+ els.userAvatarPreview.innerHTML = safeUrl
+  ? `<img src="${safeUrl}" alt="Prévia da foto de perfil" />`
+  : `<span>Foto</span>`;
+}
+
+async function handleUserAvatarFileChange(event) {
+ const file = event.target.files?.[0];
+ if (!file) return;
+ if (!file.type.startsWith("image/")) { toast("Selecione um arquivo de imagem."); event.target.value = ""; return; }
+ try {
+  const sourceUrl = await new Promise((resolve, reject) => {
+   const reader = new FileReader();
+   reader.onload = () => resolve(String(reader.result || ""));
+   reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+   reader.readAsDataURL(file);
+  });
+  const compressed = await new Promise((resolve, reject) => {
+   const image = new Image();
+   image.onload = () => {
+    const maxSide = 320;
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) { reject(new Error("Não foi possível processar a imagem.")); return; }
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    resolve(canvas.toDataURL("image/jpeg", 0.78));
+   };
+   image.onerror = () => reject(new Error("Formato de imagem não suportado."));
+   image.src = sourceUrl;
+  });
+  if (compressed.length > 220000) { toast("A foto ficou muito grande. Escolha uma imagem menor."); return; }
+  setUserAvatarPreview(compressed);
+ } catch (error) {
+  console.error("Falha ao preparar foto do usuário:", error);
+  toast("Não foi possível preparar a foto. Tente outra imagem.");
+ }
+}
+
+function avatarForSellerName(name) {
+ const normalized = normalizeText(name || "");
+ const user = (state.users || []).find((item) =>
+  normalizeText(item.name || "") === normalized || normalizeText(item.username || "") === normalized
+ );
+ const avatar = String(user?.avatarDataUrl || "");
+ return avatar.startsWith("data:image/") ? avatar : "";
+}
+
 function renderUsers() {
  const users = [...state.users].sort((a, b) => a.username.localeCompare(b.username));
  els.usersList.innerHTML = users.length ?
@@ -5204,6 +5263,7 @@ async function saveUser(event) {
   id,
   name: els.userName.value.trim(),
   username,
+  avatarDataUrl: els.userAvatarDataUrl ? els.userAvatarDataUrl.value : (existing?.avatarDataUrl || ""),
   passwordHash,
   salt,
   role: els.userRole.value,
@@ -5224,6 +5284,8 @@ async function saveUser(event) {
  try {
   const confirmation = await persistUserUpsertImmediately(data);
   els.userForm.reset();
+  setUserAvatarPreview("");
+  if (els.userAvatarFile) els.userAvatarFile.value = "";
   els.userId.value = "";
   els.userPasswordLabel.textContent = "Senha";
   els.userPassword.value = "";
@@ -5277,6 +5339,8 @@ async function handleUserAction(action, id) {
   els.userId.value = user.id;
   els.userName.value = user.name;
   els.userUsername.value = user.username;
+  setUserAvatarPreview(user.avatarDataUrl || "");
+  if (els.userAvatarFile) els.userAvatarFile.value = "";
   els.userPassword.value = "";
   els.userPasswordLabel.textContent = "Nova senha";
   setUserPasswordVisibility(false);
@@ -19862,10 +19926,11 @@ function renderSalesRankingTvMode() {
  if (!screen) {
   screen = document.createElement("main");
   screen.id = "salesRankingTvScreen";
-  screen.className = "ranking-tv-screen";
+  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
   document.body.appendChild(screen);
  }
 
+ screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
  const podium = [rows[1], rows[0], rows[2]];
  const topFive = rows.slice(3, 5);
  const lastQueryText = rankingTvLastDataRefreshAt
@@ -19906,10 +19971,11 @@ function renderSalesRankingTvMode() {
      const place = index === 1 ? 1 : index === 0 ? 2 : 3;
      const heightClass = place === 1 ? "first" : place === 2 ? "second" : "third";
      const initials = row ? row.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") : "?";
+     const avatarUrl = row ? avatarForSellerName(row.name) : "";
      return row ? `
       <article class="podium-card ${heightClass}">
        <div class="podium-place-label">${place}º LUGAR</div>
-       <div class="podium-avatar podium-avatar-${place}" aria-label="Avatar de ${escapeHtml(row.name)}">${escapeHtml(initials)}</div>
+       <div class="podium-avatar podium-avatar-${place}" aria-label="Foto de ${escapeHtml(row.name)}">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(row.name)}" />` : escapeHtml(initials)}</div>
        <h2>${escapeHtml(row.name)}</h2>
        <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
        <span>${row.count} venda${row.count === 1 ? "" : "s"} no período</span>
