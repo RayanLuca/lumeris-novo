@@ -19979,7 +19979,7 @@ function renderSalesRankingTvMode() {
        <h2>${escapeHtml(row.name)}</h2>
        <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
        <span>${row.count} venda${row.count === 1 ? "" : "s"} no período</span>
-       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b><span>${place === 1 ? "CAMPEÃO" : place === 2 ? "2º COLOCADO" : "3º COLOCADO"}</span></div>
+       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b><span>${place === 1 ? "1º COLOCADO" : place === 2 ? "2º COLOCADO" : "3º COLOCADO"}</span></div>
       </article>` : `
       <article class="podium-card empty ${heightClass}">
        <div class="podium-place-label">${place}º LUGAR</div>
