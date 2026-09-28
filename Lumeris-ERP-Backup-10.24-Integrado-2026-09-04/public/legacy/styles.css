@@ -5212,3 +5212,20 @@ body:has(#opportunityDialog[open]) #crm {
 @media (prefers-reduced-motion: reduce) {
   .ranking-tv-firework, .ranking-tv-achievement { animation: none !important; }
 }
+
+
+/* Ranking TV — quadro geral inspirado no layout RankingVendas */
+.ranking-tv-general-card {
+  position: relative; z-index: 1; margin-top: clamp(18px, 3vh, 34px);
+  padding: clamp(18px, 2.2vw, 32px); border: 1px solid rgba(245,196,0,.38);
+  border-radius: 18px; background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+}
+.ranking-tv-general-card h2 { margin: 0 0 18px; color: #f5c400; font-size: clamp(24px, 2vw, 36px); }
+.ranking-tv-general-scroll { width: 100%; overflow-x: auto; }
+.ranking-tv-general-table { width: 100%; border-collapse: collapse; color: #fff; text-align: left; }
+.ranking-tv-general-table th { padding: 14px 16px; color: #f5c400; font-size: clamp(15px, 1.1vw, 21px); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid rgba(245,196,0,.42); }
+.ranking-tv-general-table td { padding: 14px 16px; font-size: clamp(17px, 1.35vw, 25px); border-bottom: 1px solid rgba(255,255,255,.09); }
+.ranking-tv-general-table td:nth-child(1), .ranking-tv-general-table td:nth-child(3), .ranking-tv-general-table td:nth-child(4) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ranking-tv-general-table .ranking-tv-first-row td { color: #ffe45c; font-weight: 900; background: rgba(245,196,0,.075); }
+.ranking-tv-general-table tbody tr:last-child td { border-bottom: 0; }
+@media (max-width: 700px) { .ranking-tv-general-table th, .ranking-tv-general-table td { padding: 10px 9px; } }

@@ -19935,6 +19935,20 @@ function renderSalesRankingTvMode() {
     </article>
    `).join("") || `<article><strong>Aguardando 4º e 5º colocados</strong><em>${money(0)}</em><small>Cadastre mais vendas no ranking</small></article>`}
   </section>
+  <section class="ranking-tv-general-card">
+   <h2>Ranking geral</h2>
+   <div class="ranking-tv-general-scroll">
+    <table class="ranking-tv-general-table">
+     <thead><tr><th>Posição</th><th>Colaborador</th><th>Vendas</th><th>Quantidade</th></tr></thead>
+     <tbody>
+      ${rows.map((row, index) => `
+       <tr class="${index === 0 ? "ranking-tv-first-row" : ""}">
+        <td>${index + 1}º</td><td>${escapeHtml(row.name)}</td><td>${money(row.total)}</td><td>${row.count}</td>
+       </tr>`).join("") || `<tr><td colspan="4">Nenhuma venda registrada neste período.</td></tr>`}
+     </tbody>
+    </table>
+   </div>
+  </section>
  ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
  `;
  bindSalesRankingTvControls();
