@@ -1,0 +1,66 @@
+import React from 'react';
+import Sidebar from './Sidebar';
+import Topbar from './Topbar';
+import DashboardPage from '../../pages/Dashboard';
+import CrmPage from '../../pages/Crm';
+import ContasFinanceirasPage from '../../pages/ContasFinanceiras';
+import VendasPage from '../../pages/Vendas';
+import ProjetosPage from '../../pages/Projetos';
+import ProtocolosPage from '../../pages/Protocolos';
+import InstalacoesPage from '../../pages/Instalacoes';
+import BancoPage from '../../pages/Banco';
+import ApisbancariasPage from '../../pages/Apisbancarias';
+import NotasfiscaisPage from '../../pages/Notasfiscais';
+import EstoquePage from '../../pages/Estoque';
+import CrmSupportPage from '../../pages/CrmSupport';
+import PessoasPage from '../../pages/Pessoas';
+import UsuariosPage from '../../pages/Usuarios';
+import ConfiguracaoPropostasPage from '../../pages/ConfiguracaoPropostas';
+import RelatoriosPage from '../../pages/Relatorios';
+import FinanceiroGeralPage from '../../pages/FinanceiroGeral';
+import VisualizarCustosProjetoPage from '../../pages/VisualizarCustosProjeto';
+import DetalheCustosProjetoPage from '../../pages/DetalheCustosProjeto';
+import StatusVendasPage from '../../pages/StatusVendas';
+import StatusFinanceiroPage from '../../pages/StatusFinanceiro';
+import StatusProtocolosPage from '../../pages/StatusProtocolos';
+import StatusInstalacaoPage from '../../pages/StatusInstalacao';
+import VisualizacaoProjetoPage from '../../pages/VisualizacaoProjeto';
+import DetalheVisualizacaoProjetoPage from '../../pages/DetalheVisualizacaoProjeto';
+import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
+
+export default function AppLayout() {
+  return (
+    <div className="app-shell hidden" id="appShell">
+      <Sidebar />
+      <main className="main">
+        <Topbar />
+        <DashboardPage />
+        <CrmPage />
+        <FinanceiroGeralPage />
+        <DetalheCustosProjetoPage />
+        <ContasFinanceirasPage />
+        <VendasPage />
+        <ProjetosPage />
+        <VisualizarCustosProjetoPage />
+        <VisualizacaoProjetoPage />
+        <DetalheVisualizacaoProjetoPage />
+        <StatusVendasPage />
+        <StatusFinanceiroPage />
+        <StatusProtocolosPage />
+        <StatusInstalacaoPage />
+        <ProtocolosPage />
+        <InstalacoesPage />
+        <BancoPage />
+        <ApisbancariasPage />
+        <NotasfiscaisPage />
+        <EstoquePage />
+        <CrmSupportPage />
+        <PessoasPage />
+        <ConfiguracaoPropostasPage />
+        <UsuariosPage />
+        <RelatoriosPage />
+        <WorkflowStatusDialog />
+      </main>
+    </div>
+  );
+}
