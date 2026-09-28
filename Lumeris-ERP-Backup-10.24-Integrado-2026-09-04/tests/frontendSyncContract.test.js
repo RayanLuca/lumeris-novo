@@ -1,0 +1,202 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const localStorageSafety = fs.readFileSync(path.join(root, "local-storage-safety.js"), "utf8");
+const api = fs.readFileSync(path.join(root, "api", "sync.js"), "utf8");
+const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const crmRanking = fs.readFileSync(path.join(root, "crm-ranking.js"), "utf8");
+const proposalEngine = fs.readFileSync(path.join(root, "proposal-engine.js"), "utf8");
+const proposalPdf = fs.readFileSync(path.join(root, "proposal-pdf.js"), "utf8");
+const vercel = fs.readFileSync(path.join(root, "vercel.json"), "utf8");
+
+assert.match(app, /const SYNC_PROTOCOL_VERSION = 10;/);
+assert.match(app, /async function saveOpportunity[\s\S]{0,9000}await persistAndConfirm\("crm"\)/);
+assert.match(app, /async function saveManualSalesRankEntry[\s\S]{0,3500}await persistAndConfirm\("crm"\)/);
+assert.match(app, /LumerisSyncConfirmation\.assertSyncAcknowledgement/);
+
+const noopStart = app.indexOf("function discardNoopPendingSyncScopes");
+const noopBlock = app.slice(noopStart, noopStart + 1300);
+assert.ok(noopStart >= 0);
+assert.doesNotMatch(noopBlock, /setSyncStatus\("Sincronizado com a nuvem"/);
+assert.match(noopBlock, /Nenhuma alteração nova para enviar/);
+
+assert.match(api, /committed: true/);
+assert.match(api, /mutationId/);
+assert.match(index, /Versão 10\.25/);
+assert.ok(index.indexOf("local-storage-safety.js?v=10.25-opportunity-sequence-r1") < index.indexOf("person-identity.js?v=10.25-opportunity-sequence-r1"));
+assert.ok(index.indexOf("person-identity.js?v=10.25-opportunity-sequence-r1") < index.indexOf("sync-confirmation.js?v=10.25-opportunity-sequence-r1"));
+assert.ok(index.indexOf("sync-confirmation.js?v=10.25-opportunity-sequence-r1") < index.indexOf("crm-ranking.js?v=10.25-opportunity-sequence-r1"));
+assert.ok(index.indexOf("crm-ranking.js?v=10.25-opportunity-sequence-r1") < index.indexOf("proposal-engine.js?v=10.25-opportunity-sequence-r1"));
+assert.ok(index.indexOf("proposal-engine.js?v=10.25-opportunity-sequence-r1") < index.indexOf("assets/vendor/pdf-lib.min.js"));
+assert.ok(index.indexOf("assets/vendor/pdf-lib.min.js") < index.indexOf("proposal-pdf.js?v=10.25-opportunity-sequence-r1"));
+assert.ok(index.indexOf("proposal-pdf.js?v=10.25-opportunity-sequence-r1") < index.indexOf("app.js?v=10.25-opportunity-sequence-r1"));
+assert.match(localStorageSafety, /migrateLegacyStateCopies/);
+assert.match(localStorageSafety, /removeRedundantLegacyStateCopies/);
+assert.match(localStorageSafety, /createIndexedDbValueStore/);
+assert.match(localStorageSafety, /moveLocalStorageValueToAsyncStore/);
+assert.match(app, /LOCAL_STORAGE_SAFETY\.migrateLegacyStateCopies\(localStorage/);
+assert.match(app, /removeRedundantLegacyStateCopies\(localStorage/);
+assert.match(app, /await migrateStoredSyncBaseToIndexedDb\(\)/);
+assert.match(app, /await LARGE_LOCAL_STORAGE\.setItem\(SYNC_BASE_STORAGE_KEY/);
+assert.match(app, /localStorage\.removeItem\(SYNC_BASE_STORAGE_KEY\)/);
+assert.match(app, /stored = stored \|\| localStorage\.getItem\(SYNC_BASE_STORAGE_KEY\)/);
+assert.match(app, /localStorage\.setItem\(SYNC_BASE_STORAGE_KEY, serialized\)/);
+assert.match(app, /async function reserveOpportunityNumber/);
+assert.match(app, /action: "opportunity.reserve-number"/);
+assert.match(api, /opportunity\.reserve-number/);
+assert.match(api, /opportunity_number_conflict/);
+assert.match(vercel, /local-storage-safety\.js/);
+assert.match(index, /id="configpropostas"/);
+assert.match(index, /id="proposalSettingsForm"/);
+assert.match(index, /data-proposal-manager-only/);
+assert.match(app, /proposalPricingConfig/);
+assert.match(app, /baseView === "configpropostas"/);
+assert.match(index, /id="proposalGenerationFactor" type="number"/);
+assert.match(index, /id="proposalDistanceKm" type="number"/);
+assert.match(index, /id="proposalPriceAdjustmentPercent" type="number"/);
+assert.match(index, /id="proposalProjectExtraCost" type="number"/);
+assert.match(index, /id="proposalTariff"[^>]+value="0\.95"/);
+assert.match(index, /id="proposalPaymentTerms"[^>]+value="A negociar"/);
+assert.match(index, /id="proposalPriceAdjustmentPercent"[^>]+value="20"/);
+assert.match(index, /id="proposalLatitude"[^>]+value="24,00 Graus"/);
+assert.ok(index.indexOf('id="proposalInverterBrand"') < index.indexOf('id="proposalInverterPower"'));
+assert.ok(index.indexOf('id="proposalInverterPower"') < index.indexOf('id="proposalModuleBrand"'));
+assert.doesNotMatch(index, /id="proposalSellerDocument"/);
+assert.match(index, /id="proposalServiceEntranceNotes"/);
+assert.match(index, /id="proposalExtraItem1Name"/);
+assert.match(index, /id="proposalExtraItem2Name"/);
+assert.match(app, /function opportunityChangeSummary/);
+assert.match(app, /alteração da oportunidade/);
+assert.match(app, /distanceKm: formPricing\.distanceKm/);
+assert.match(app, /priceAdjustmentPercent: formPricing\.priceAdjustmentPercent/);
+assert.match(app, /projectExtraCost: formPricing\.projectExtraCost/);
+assert.match(index, /id="proposalRecommendedPower"/);
+assert.match(index, /id="applyProposalRecommendedPowerBtn"/);
+assert.match(app, /calculateRecommendedPowerKwp/);
+assert.match(app, /function applyProposalRecommendedPower/);
+assert.match(app, /function proposalWithDesktopTestDefaults/);
+assert.match(app, /moduleBrand: proposal\.moduleBrand \|\| "DAH"/);
+assert.match(app, /inverterBrand: proposal\.inverterBrand \|\| "Micro Growatt"/);
+assert.match(proposalPdf, /ESTRUTURA DE FIXAÇÃO EM TELHADO[^\n]+"KIT"/);
+assert.match(proposalPdf, /every pixel of the official supplier signature/);
+assert.doesNotMatch(proposalPdf, /cover\(page, PDFLib, 50, 240, 140, 55\)/);
+assert.doesNotMatch(proposalPdf, /cover\(page, PDFLib, 270, 240, 266, 60\)/);
+assert.match(proposalPdf, /page\.drawText\("CLIENTE", \{ x: 350, y: 254/);
+assert.match(proposalPdf, /cover\(page, PDFLib, 315, 82, 221, 150\)/);
+assert.match(proposalPdf, /CPF\/CNPJ:/);
+assert.match(app, /clientAddress:/);
+assert.match(app, /clientCity:/);
+assert.match(app, /function isWebAddress/);
+assert.match(app, /maps\\\.app\\\.goo\\\.gl/);
+assert.match(app, /clientAddress: proposalStreetAddress\(proposal\.locationAddress/);
+assert.match(app, /function opportunityResponsibleName/);
+assert.match(app, /function opportunityResponsibleName\(opportunity = \{\}\)[\s\S]{0,400}CRM_RANKING\.opportunityResponsibleName/);
+assert.match(app, /function opportunityResponsibleId\(opportunity = \{\}\)[\s\S]{0,300}CRM_RANKING\.opportunityResponsibleId/);
+assert.match(app, /function renderFollowUpList\(\)[\s\S]{0,2200}opportunityResponsibleName\(opportunity\)/);
+assert.match(app, /function saveInteraction\(\)[\s\S]{0,1200}sellerId: opportunityResponsibleId\(opportunity\)/);
+assert.match(app, /function taskResponsibleName/);
+assert.match(app, /function renderTaskGroup\(container, tasks, emptyText\)[\s\S]{0,1000}taskResponsibleName\(task\)/);
+assert.match(app, /function registerFirstProposalGeneration/);
+assert.match(app, /proposalFirstGeneratedAt/);
+assert.match(app, /dashboardProposalTotal/);
+assert.match(app, /function applyCurrentProposalSettingsToForm/);
+assert.match(index, /id="applyCurrentProposalSettingsBtn"/);
+assert.doesNotMatch(index, /Orçamento técnico\/comercial unificado para vendedor e gerência/);
+assert.match(index, /id="dashboardStockManagement"/);
+assert.match(index, /id="dashboardStockKpis"/);
+assert.match(index, /id="dashboardStockStatuses"/);
+assert.match(index, /id="dashboardStockFocus"/);
+assert.ok(index.indexOf('id="dashboardProtocolManagement"') < index.indexOf('id="dashboardStockManagement"'));
+assert.ok(index.indexOf('id="dashboardStockManagement"') < index.indexOf('id="dashboardInstallationManagement"'));
+assert.match(app, /function stockDashboardSummary/);
+assert.match(app, /function renderDashboardStockManagement/);
+assert.match(app, /R\$ requisitado no mês/);
+assert.match(app, /R\$ comprado para reposição/);
+assert.match(index, /id="applyProposalConsumptionAverageBtn"/);
+assert.match(app, /averageFilled\(values\)/);
+assert.match(app, /distributeMonthlyAverage\(rawAverage\)/);
+assert.match(app, /calculateSystemPowerKwp\(els\.proposalModuleQuantity\.value, els\.proposalModulePower\.value\)/);
+assert.match(app, /data-proposal-monthly-factor/);
+assert.match(app, /const goalSurpassed = goal\.monthlyPercentage > 100/);
+assert.match(app, /const monthlyGoalSurpassed = Boolean\(tvGoal && tvGoal\.monthlyPercentage > 100\)/);
+assert.match(app, /monthlyGoalSurpassed \? " goal-surpassed"/);
+assert.match(app, /monthlyGoalSurpassed \? rankingTvCelebrationHtml\(\)/);
+assert.match(app, /function salesRankTargetRecordForPeriod/);
+assert.match(app, /CRM_RANKING\.latestSalesTargetRecordForPeriod\(state\.salesTargets, period\)/);
+assert.match(app, /meta mantida de/);
+assert.match(app, /RANKING_TV_AUTO_REFRESH_MS = 30000/);
+assert.match(app, /function startSalesRankingTvAutoRefresh/);
+assert.match(app, /window\.setInterval\([\s\S]{0,250}refreshSalesRankingTvMode\(\)[\s\S]{0,120}RANKING_TV_AUTO_REFRESH_MS/);
+assert.match(app, /automático a cada 30s/);
+assert.match(app, /async function saveUser[\s\S]*?await persistAndConfirm\("config"\)/);
+assert.match(app, /async function saveProtocol[\s\S]*?await persistAndConfirm\(releasesProject/);
+assert.match(app, /async function saveInstallation[\s\S]*?await persistAndConfirm\("projetos"\)/);
+assert.match(app, /Usuário gravado na nuvem/);
+assert.match(app, /Protocolo gravado na nuvem/);
+assert.match(app, /Serviço gravado na nuvem/);
+assert.match(app, /async function changeProtocolStatus[\s\S]*?await persistAndConfirm\(newStatus/);
+assert.match(app, /Status do protocolo gravado na nuvem/);
+assert.match(app, /async function handleInstallationAction[\s\S]*?await persistAndConfirm\("projetos"\)/);
+assert.match(app, /Serviço concluído e gravado na nuvem/);
+assert.match(app, /REMOTE_REFRESH_INTERVAL_MS = 30000/);
+assert.match(app, /startRemoteRefreshPolling\(\)/);
+assert.match(app, /Number\(result\.revision \|\| 0\) > Number\(remoteRevision \|\| 0\)/);
+assert.equal(
+ (app.match(/\bpersist\(/g) || []).length,
+ 4,
+ "ações de usuário não devem chamar persist() sem exigir confirmação da nuvem",
+);
+assert.match(app, /async function confirmPersist[\s\S]*?await persistAndConfirm\(scopes\)/);
+assert.match(crmRanking, /crm_won_sale/);
+assert.match(proposalEngine, /DEFAULT_GENERATION_FACTOR = 105/);
+assert.match(proposalEngine, /index >= 1 \? "ok" : "revisar"/);
+assert.match(proposalPdf, /template oficial LEV/);
+assert.match(proposalPdf, /pages\.length !== 8/);
+assert.match(app, /PROPOSAL_ENGINE\.calculatePricing/);
+assert.match(app, /assets\/proposals\/lev-template\.pdf/);
+assert.match(app, /LumerisProposalPdf\.createLevPdf/);
+assert.match(app, /monthlyConsumption\) && proposal\.monthlyConsumption\.some\(Number\)/);
+assert.match(app, /monthlyGeneration\) && proposal\.monthlyGeneration\.some\(Number\)/);
+assert.match(app, /#5b9bd5/);
+assert.match(app, /#70ad47/);
+assert.match(app, /Energia consumida/);
+assert.match(app, /Energia gerada/);
+assert.match(app, /Proposta LEV não liberada/);
+assert.match(app, /syncOpportunitySalesRank/);
+assert.match(app, /syncOpportunitySalesRank\(data,[\s\S]{0,200}createIfMissing:/);
+assert.match(app, /syncOpportunitySalesRank\(opportunity, \{ createIfMissing: newStage === "ganho"/);
+assert.match(app, /seller: opportunityOwnerDisplay\(opportunity\)/);
+assert.match(app, /saleDate: opportunityWonDate\(opportunity\) \|\| todayIso/);
+assert.match(app, /personId: opportunity\.personId/);
+assert.match(app, /Automático do CRM\$\{item\.manualOverrideAt \? " — editado manualmente"/);
+assert.match(app, /reason: "manual_rank_exclusion"/);
+assert.match(app, /existing\.manualOverrideAt/);
+[
+ "opportunityPerson",
+ "opportunityUnit",
+ "opportunityPipeline",
+ "opportunityStage",
+ "opportunityOwner",
+ "opportunityProject",
+ "salePerson",
+ "saleProject",
+].forEach((field) => assert.match(app, new RegExp(`enhanceSearchableSelect\\(els\\.${field}`)));
+assert.match(app, /normalizeText\(option\.label\)\.includes\(filter\)/);
+assert.match(app, /SEARCHABLE_SELECT_RESULT_LIMIT = 100/);
+assert.match(app, /event\.key === "ArrowDown" \|\| event\.key === "ArrowUp"/);
+assert.match(app, /role="option"/);
+assert.match(app, /function sortPeopleByName/);
+assert.match(app, /localeCompare\(String\(b\?\.name \|\| ""\), "pt-BR", \{ sensitivity: "base" \}\)/);
+assert.match(vercel, /crm-ranking\.js/);
+assert.match(vercel, /proposal-engine\.js/);
+assert.match(vercel, /proposal-pdf\.js/);
+assert.match(vercel, /app\.js\|styles\.css\|local-storage-safety\.js\|sync-confirmation\.js/);
+assert.match(vercel, /max-age=0, must-revalidate/);
+assert.match(vercel, /no-store, max-age=0/);
+
+console.log("frontendSyncContract: confirmação, versão e cache crítico validados");

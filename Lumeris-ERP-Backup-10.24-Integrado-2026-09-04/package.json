@@ -1,40 +1,17 @@
 {
-  "name": "lumeris-erp-realtime-v2",
-  "version": "3.5.0",
+  "name": "financeiro-lumeris",
+  "version": "10.26.0",
   "private": true,
-  "type": "commonjs",
+  "description": "ERP Lumeris - front-end estatico + funcoes serverless (Vercel) para sync de dados e integracao bancaria. Anexos do CRM continuam no Google Drive via Apps Script.",
   "scripts": {
-    "dev": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0\" \"node server/index.js\"",
-    "dev:web": "vite --host 0.0.0.0",
-    "dev:api": "node server/index.js",
-    "build": "vite build",
-    "start": "node server/index.js",
-    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check server/core/mediator.js && node --check server/services/business-mediator.js && node --check server/integrations/google-drive-script.js && node --check public/legacy/app.js && node --check vite.config.js",
-    "test:stability": "node --test server/tests-v3/*.test.js",
-    "local": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0 --port 5173\" \"node server/index.js\"",
-    "local:web": "vite --host 0.0.0.0 --port 5173",
-    "local:api": "node server/index.js",
-    "production:check": "node scripts/production-check.cjs",
-    "healthcheck": "node scripts/healthcheck.cjs",
-    "backup:db": "node scripts/backup-postgres.cjs",
-    "backup:verify": "node scripts/verify-postgres-backup.cjs"
-  },
-  "dependencies": {
-    "cors": "^2.8.5",
-    "express": "^4.21.1",
-    "pg": "^8.13.1",
-    "fflate": "^0.8.3"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^5.2.0",
-    "concurrently": "^9.0.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "read-excel-file": "^9.3.10",
-    "vite": "^7.3.6"
+    "check": "node --check local-storage-safety.js && node --check person-identity.js && node --check proposal-engine.js && node --check proposal-pdf.js && node --check app.js && node --check crm-ranking.js && node --check sync-confirmation.js && node --check tools/local-desktop-sandbox.js && node --check tools/person-consolidation-migration.js && node --check api/sync.js && node --check api/bank/inter.js && node --check api/bank/receita.js && node --check api/bank/health.js && node --check api/_lib/db.js && node --check api/_lib/opportunitySequence.js && node --check api/_lib/syncEngine.js && node --check api/_lib/bankProviders/inter.js && node --check api/_lib/bankProviders/receita.js",
+    "start:desktop-sandbox": "node --use-system-ca tools/local-desktop-sandbox.js",
+    "test": "node tests/localStorageSafety.test.js && node tests/opportunitySequence.test.js && node tests/personIdentity.test.js && node tests/personConsolidationMigration.test.js && node tests/syncEngine.test.js && node tests/dbEnvironment.test.js && node tests/syncConfirmation.test.js && node tests/crmRanking.test.js && node tests/proposalEngine.test.js && node tests/proposalPdf.test.js && node tests/frontendSyncContract.test.js"
   },
   "engines": {
-    "node": "22.x"
+    "node": ">=18"
   },
-  "description": "Lumeris ERP v3.5.0 - busca rápida de projetos nos kanbans setoriais"
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
 }
