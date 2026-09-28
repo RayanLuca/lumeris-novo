@@ -19900,30 +19900,31 @@ function renderSalesRankingTvMode() {
     <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
    </div>
   </section>
-  <section class="ranking-podium">
-   ${podium.map((row, index) => {
-    const place = index === 1 ? 1 : index === 0 ? 2 : 3;
-    const heightClass = place === 1 ? "first" : place === 2 ? "second" : "third";
-    return row ? `
-     <article class="podium-card ${heightClass}">
-      <div class="medal medal-${place}" aria-label="${place}º lugar">
-       <span class="medal-cup" aria-hidden="true"></span>
-       <span class="medal-number">${place}</span>
-      </div>
-      <h2>${escapeHtml(row.name)}</h2>
-      <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
-      <span>${row.count} venda${row.count === 1 ? "" : "s"} registrada${row.count === 1 ? "" : "s"}</span>
-     </article>` : `
-     <article class="podium-card empty ${heightClass}">
-      <div class="medal medal-${place}" aria-label="${place}º lugar">
-       <span class="medal-cup" aria-hidden="true"></span>
-       <span class="medal-number">${place}</span>
-      </div>
-      <h2>Sem vendedor</h2>
-      <strong>${money(0)}</strong>
-      <span>Aguardando venda fechada</span>
-     </article>`;
-   }).join("")}
+  <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
+   <div class="ranking-podium">
+    ${podium.map((row, index) => {
+     const place = index === 1 ? 1 : index === 0 ? 2 : 3;
+     const heightClass = place === 1 ? "first" : place === 2 ? "second" : "third";
+     const initials = row ? row.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") : "?";
+     return row ? `
+      <article class="podium-card ${heightClass}">
+       <div class="podium-place-label">${place}º LUGAR</div>
+       <div class="podium-avatar podium-avatar-${place}" aria-label="Avatar de ${escapeHtml(row.name)}">${escapeHtml(initials)}</div>
+       <h2>${escapeHtml(row.name)}</h2>
+       <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
+       <span>${row.count} venda${row.count === 1 ? "" : "s"} no período</span>
+       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b><span>${place === 1 ? "CAMPEÃO" : place === 2 ? "2º COLOCADO" : "3º COLOCADO"}</span></div>
+      </article>` : `
+      <article class="podium-card empty ${heightClass}">
+       <div class="podium-place-label">${place}º LUGAR</div>
+       <div class="podium-avatar">—</div>
+       <h2>Aguardando vendedor</h2>
+       <strong>${money(0)}</strong>
+       <span>Sem vendas registradas</span>
+       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b></div>
+      </article>`;
+    }).join("")}
+   </div>
   </section>
   <section class="ranking-tv-list">
    ${topFive.map((row, index) => `

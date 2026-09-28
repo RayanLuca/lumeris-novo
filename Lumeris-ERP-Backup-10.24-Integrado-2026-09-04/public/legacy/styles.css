@@ -5323,3 +5323,94 @@ body:has(#opportunityDialog[open]) #crm {
 @media (max-width: 900px) {
   .ranking-tv-hero { background: rgba(7,26,51,.7); }
 }
+
+
+/* Pódio TV inspirado na referência: avatares circulares, posições e base em degraus. */
+.ranking-tv-screen .ranking-podium-stage {
+  position: relative;
+  margin: clamp(18px, 3vh, 34px) 0 clamp(16px, 2.5vh, 28px);
+  padding: 0 clamp(8px, 1.5vw, 24px) 12px;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 90%, rgba(255, 201, 40, .10), transparent 58%);
+}
+.ranking-tv-screen .ranking-podium {
+  grid-template-columns: minmax(0, 1fr) minmax(1.12fr, 1.2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(12px, 2vw, 30px);
+  min-height: clamp(360px, 48vh, 570px);
+}
+.ranking-tv-screen .podium-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(8px, 1.3vh, 15px);
+  text-align: center;
+  min-height: clamp(300px, 39vh, 430px);
+  padding: clamp(18px, 2.2vw, 32px) clamp(12px, 1.5vw, 24px) 0;
+  overflow: visible;
+  border-radius: 20px 20px 8px 8px;
+}
+.ranking-tv-screen .podium-card.second { min-height: clamp(275px, 34vh, 385px); }
+.ranking-tv-screen .podium-card.third { min-height: clamp(250px, 31vh, 350px); }
+.ranking-tv-screen .podium-card.first { min-height: clamp(340px, 44vh, 500px); }
+.ranking-tv-screen .podium-place-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 18px;
+  border: 1px solid rgba(255, 201, 40, .65);
+  border-radius: 999px;
+  background: #07162d;
+  color: #ffd64a;
+  font-size: clamp(15px, 1.2vw, 22px);
+  font-weight: 900;
+  letter-spacing: .07em;
+}
+.ranking-tv-screen .podium-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: clamp(86px, 10vw, 150px);
+  aspect-ratio: 1;
+  border: 5px solid #7fbfff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 22%, #2e6095, #07162d 75%);
+  color: #fff;
+  font-size: clamp(28px, 3vw, 46px);
+  font-weight: 900;
+  box-shadow: 0 0 0 5px rgba(53,160,255,.12), 0 12px 35px rgba(0,0,0,.35);
+}
+.ranking-tv-screen .podium-avatar-1 { width: clamp(112px, 11vw, 168px); border-color: #ffc928; background: radial-gradient(circle at 30% 20%, #70531b, #08162d 76%); color: #ffe16a; box-shadow: 0 0 0 6px rgba(255,201,40,.16), 0 0 35px rgba(255,201,40,.22); }
+.ranking-tv-screen .podium-avatar-3 { border-color: #d99a42; }
+.ranking-tv-screen .podium-card h2 { margin: 0; font-size: clamp(22px, 2.1vw, 34px); line-height: 1.12; overflow-wrap: anywhere; }
+.ranking-tv-screen .podium-card.first h2 { font-size: clamp(27px, 2.5vw, 42px); }
+.ranking-tv-screen .podium-card .podium-value { font-size: clamp(24px, 2.4vw, 40px); }
+.ranking-tv-screen .podium-card.first .podium-value { font-size: clamp(30px, 3vw, 50px); }
+.ranking-tv-screen .podium-card > span { font-size: clamp(14px, 1.1vw, 20px); }
+.ranking-tv-screen .podium-platform {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: calc(100% + clamp(24px, 3vw, 48px));
+  min-height: clamp(95px, 13vh, 150px);
+  margin-top: auto;
+  border-top: 3px solid #78b9ff;
+  border-bottom: 4px solid #163b69;
+  background: linear-gradient(180deg, rgba(25,89,153,.95), rgba(4,20,43,.98));
+  box-shadow: 0 -8px 24px rgba(53,160,255,.18), inset 0 1px rgba(255,255,255,.15);
+}
+.ranking-tv-screen .podium-platform b { font-size: clamp(52px, 5vw, 82px); line-height: 1; color: #8bc8ff; text-shadow: 0 4px 0 #164a80; }
+.ranking-tv-screen .podium-platform span { color: #d9ecff; font-size: clamp(11px, .9vw, 15px); font-weight: 900; letter-spacing: .1em; }
+.ranking-tv-screen .podium-platform-1 { min-height: clamp(125px, 16vh, 185px); border-color: #ffd84d; background: linear-gradient(180deg, #62480d, #201803 90%); box-shadow: 0 -8px 34px rgba(255,201,40,.25), inset 0 1px rgba(255,255,255,.18); }
+.ranking-tv-screen .podium-platform-1 b { color: #ffe16a; font-size: clamp(70px, 6vw, 104px); text-shadow: 0 5px 0 #9c6900; }
+.ranking-tv-screen .podium-platform-1 span { color: #fff0a8; }
+.ranking-tv-screen .podium-platform-3 { border-color: #d99a42; background: linear-gradient(180deg, #4a3215, #101b30 90%); }
+.ranking-tv-screen .podium-platform-3 b { color: #e6ad5d; }
+@media (max-width: 980px) {
+ .ranking-tv-screen .ranking-podium { grid-template-columns: 1fr; min-height: 0; align-items: stretch; }
+ .ranking-tv-screen .podium-card, .ranking-tv-screen .podium-card.first, .ranking-tv-screen .podium-card.second, .ranking-tv-screen .podium-card.third { min-height: 300px; }
+ .ranking-tv-screen .podium-platform { min-height: 90px; }
+}
