@@ -16222,12 +16222,106 @@ function reconcileStockBalancesFromMovements(targetState = state) {
  });
 }
 
+
+function normalizeStockSpreadsheetHeader(value) {
+ return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "");
+}
+
+function stockSpreadsheetNumber(value) {
+ if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+ let text = String(value ?? "").trim().replace(/[R$\s]/g, "");
+ if (!text) return 0;
+ if (text.includes(",") && text.includes(".")) text = text.replace(/\./g, "").replace(",", ".");
+ else if (text.includes(",")) text = text.replace(",", ".");
+ const parsed = Number(text);
+ return Number.isFinite(parsed) ? parsed : 0;
+}
+
+async function importStockSpreadsheet(event) {
+ const file = event?.target?.files?.[0];
+ if (!file) return;
+ try {
+  if (file.size > 15 * 1024 * 1024) throw new Error("A planilha excede o limite de 15 MB.");
+  if (typeof window.LumerisReadXlsxFile !== "function") throw new Error("Leitor de Excel não carregado. Atualize a página e tente novamente.");
+  const rows = await window.LumerisReadXlsxFile(file);
+  if (!Array.isArray(rows) || rows.length < 2) throw new Error("A planilha precisa ter cabeçalho e pelo menos uma linha de item.");
+  const headers = rows[0].map(normalizeStockSpreadsheetHeader);
+  const findColumn = (...aliases) => headers.findIndex((header) => aliases.some((alias) => header === normalizeStockSpreadsheetHeader(alias)));
+  const columns = {
+   code: findColumn("codigo", "codigo interno", "codigointerno", "cod", "sku", "referencia", "ref"),
+   name: findColumn("produto", "item", "material", "nome", "descricao", "descricaodoproduto", "nomedoproduto"),
+   category: findColumn("categoria", "grupo", "familia"),
+   subcategory: findColumn("subcategoria", "subgrupo"),
+   brand: findColumn("marca", "fabricante"),
+   model: findColumn("modelo"),
+   unit: findColumn("unidade", "un", "und"),
+   quantity: findColumn("quantidade", "saldo", "estoque", "estoqueatual", "quantidadeatual", "qtd"),
+   min: findColumn("estoqueminimo", "quantidademinima", "minimo", "min"),
+   max: findColumn("estoquemaximo", "quantidademaxima", "maximo", "max"),
+   cost: findColumn("custounitario", "custo", "customedio", "precocusto", "valorunitario", "custo medio"),
+   barcode: findColumn("codigo de barras", "codigodebarras", "ean", "gtin"),
+   notes: findColumn("observacao", "observacoes", "notas"),
+  };
+  if (columns.name < 0) throw new Error("Não encontrei a coluna de nome/descrição do item. Use um cabeçalho como Produto, Item, Material ou Descrição.");
+  const mainLocationId = ensureStockLocation("Estoque principal");
+  let added = 0, updated = 0, ignored = 0;
+  const sourceFile = file.name || "Planilha de estoque";
+  const now = new Date().toISOString();
+  const imported = [];
+  rows.slice(1).forEach((row, index) => {
+   const name = String(row[columns.name] ?? "").trim();
+   const code = columns.code >= 0 ? String(row[columns.code] ?? "").trim() : "";
+   if (!name) { ignored += 1; return; }
+   const existing = state.stockItems.find((item) =>
+    (code && String(item.internalCode || "").trim().toLowerCase() === code.toLowerCase()) ||
+    (!code && String(item.name || "").trim().toLowerCase() === name.toLowerCase())
+   );
+   const sourceItem = {
+    id: existing?.id || crypto.randomUUID(),
+    internalCode: code || existing?.internalCode || "",
+    barcode: columns.barcode >= 0 ? String(row[columns.barcode] ?? "").trim() : existing?.barcode || "",
+    name,
+    description: name,
+    category: columns.category >= 0 ? String(row[columns.category] ?? "").trim() || "SEM CATEGORIA" : existing?.category || "SEM CATEGORIA",
+    subcategory: columns.subcategory >= 0 ? String(row[columns.subcategory] ?? "").trim() : existing?.subcategory || "",
+    brand: columns.brand >= 0 ? String(row[columns.brand] ?? "").trim() : existing?.brand || "",
+    model: columns.model >= 0 ? String(row[columns.model] ?? "").trim() : existing?.model || "",
+    unit: columns.unit >= 0 ? String(row[columns.unit] ?? "").trim() || "unidade" : existing?.unit || "unidade",
+    quantity: columns.quantity >= 0 ? stockSpreadsheetNumber(row[columns.quantity]) : Number(existing?.quantity || 0),
+    minQuantity: columns.min >= 0 ? stockSpreadsheetNumber(row[columns.min]) : Number(existing?.minQuantity || 0),
+    maxQuantity: columns.max >= 0 ? stockSpreadsheetNumber(row[columns.max]) : Number(existing?.maxQuantity || 0),
+    averageCost: columns.cost >= 0 ? stockSpreadsheetNumber(row[columns.cost]) : Number(existing?.averageCost || 0),
+    notes: columns.notes >= 0 ? String(row[columns.notes] ?? "").trim() : existing?.notes || "",
+    source: sourceFile,
+    sourceRow: index + 2,
+    active: true,
+   };
+   const item = buildStockItemFromImport(sourceItem, mainLocationId, existing || {}, sourceFile);
+   item.updatedAt = now;
+   const at = state.stockItems.findIndex((entry) => entry.id === item.id);
+   if (at >= 0) { state.stockItems[at] = { ...state.stockItems[at], ...item }; updated += 1; }
+   else { state.stockItems.push(item); added += 1; }
+   imported.push(item);
+  });
+  if (!imported.length) throw new Error("Nenhum item válido foi encontrado na planilha.");
+  renderAll();
+  await persistAndConfirm("estoque");
+  setStockTab("itens");
+  toast(`Planilha importada: ${added} item(ns) adicionado(s), ${updated} atualizado(s), ${ignored} linha(s) ignorada(s).`);
+ } catch (error) {
+  console.error("Falha ao importar planilha de estoque", error);
+  toast(error?.message || "Não foi possível importar a planilha de estoque.");
+ } finally {
+  if (event?.target) event.target.value = "";
+ }
+}
+
 function importIluminarStock(options = {}) {
  const silent = options.silent === true;
  const includeMovements = options.includeMovements !== false;
  const payload = stockImportPayload();
  if (!payload.items.length) {
-  if (!silent) toast("Base da planilha Iluminar não encontrada no sistema.");
+  if (!silent) toast("Base da planilha Lumeris não encontrada no sistema.");
   return { changed: false, importedItems: 0, updatedItems: 0, importedMovements: 0 };
  }
  if (!includeMovements) {
@@ -16236,7 +16330,7 @@ function importIluminarStock(options = {}) {
    persist("estoque");
    renderAll();
    setStockTab("itens");
-   toast(`Estoque atualizado pela última planilha Iluminar: ${stockCatalogSourceItems(payload).length} item(ns) mantido(s).`);
+   toast(`Estoque atualizado pela última planilha Lumeris: ${stockCatalogSourceItems(payload).length} item(ns) mantido(s).`);
   }
   return {
    changed,
@@ -16312,7 +16406,7 @@ function importIluminarStock(options = {}) {
   persist("estoque");
   renderAll();
   setStockTab("itens");
-  toast(`Planilha Iluminar importada: ${importedItems} item(ns), ${updatedItems} atualizado(s), ${importedMovements} movimento(s).`);
+  toast(`Planilha Lumeris importada: ${importedItems} item(ns), ${updatedItems} atualizado(s), ${importedMovements} movimento(s).`);
  }
  return result;
 }

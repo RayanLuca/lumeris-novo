@@ -677,3 +677,21 @@
     text-align: left;
   }
 }
+
+
+.stock-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .stock-header-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .stock-header-actions .stock-header-action {
+    flex: 1 1 100%;
+  }
+}

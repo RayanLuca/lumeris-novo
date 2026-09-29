@@ -10,10 +10,17 @@ export default function EstoquePage() {
           <h1>Estoque</h1>
           <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
         </div>
-        <button className={"secondary-btn stock-import-btn stock-header-action"} id={"importIluminarStockBtn"} type={"button"}>
-          <span aria-hidden={"true"}>↻</span>
-          {"Atualizar planilha Iluminar"}
-        </button>
+        <div className={"stock-header-actions"}>
+          <button className={"secondary-btn stock-import-btn stock-header-action"} id={"stockSpreadsheetImportBtn"} type={"button"}>
+            <span aria-hidden={"true"}>＋</span>
+            {"Adicionar planilha de estoque"}
+          </button>
+          <input className={"hidden"} id={"stockSpreadsheetFileInput"} type={"file"} accept={".xlsx,.xls,.csv"} />
+          <button className={"secondary-btn stock-import-btn stock-header-action"} id={"importIluminarStockBtn"} type={"button"}>
+            <span aria-hidden={"true"}>↻</span>
+            {"Atualizar planilha Lumeris"}
+          </button>
+        </div>
       </header>
       <nav className={"stock-tabs-shell"} aria-label={"Seções do estoque"}>
       <div className={"toolbar invoice-kind-tabs"} id={"stockTabs"}>
