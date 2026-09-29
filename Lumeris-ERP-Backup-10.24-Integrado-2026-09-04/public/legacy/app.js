@@ -593,6 +593,8 @@ const els = {
  stockItemCount: document.querySelector("#stockItemCount"),
  stockItemTable: document.querySelector("#stockItemTable"),
  importIluminarStockBtn: document.querySelector("#importIluminarStockBtn"),
+ stockSpreadsheetImportBtn: document.querySelector("#stockSpreadsheetImportBtn"),
+ stockSpreadsheetFileInput: document.querySelector("#stockSpreadsheetFileInput"),
  stockTotalValue: document.querySelector("#stockTotalValue"),
  stockPurchaseCount: document.querySelector("#stockPurchaseCount"),
  stockMonthEntryTotal: document.querySelector("#stockMonthEntryTotal"),
