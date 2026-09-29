@@ -374,11 +374,13 @@ const PROJECT_SECTOR_STAGES = {
   { id: "pendente_envio_documentos", label: "Pendente envio de documentos" },
   { id: "documentos_enviados", label: "Documentos enviados" },
   { id: "aguardando_status_homologacao", label: "Aguardando status da homologação" },
+  { id: "concluido", label: "Concluído" },
  ],
  financeiro: [
   { id: "status_pagamento", label: "Status do pagamento" },
   { id: "pagamento_pendente", label: "Pagamento pendente" },
   { id: "pagamento_recebido", label: "Pagamento recebido" },
+  { id: "concluido", label: "Concluído" },
  ],
  instalacao: [
   { id: "aguardando_compra_kit", label: "Aguardando compra do kit" },
@@ -389,6 +391,7 @@ const PROJECT_SECTOR_STAGES = {
   { id: "instalacao_concluida", label: "Instalação concluída" },
   { id: "aguardando_entrega_tecnica", label: "Aguardando entrega técnica" },
   { id: "entrega_tecnica_realizada", label: "Entrega técnica realizada" },
+  { id: "concluido", label: "Concluído" },
  ],
 };
 const PROJECT_SECTOR_LABELS = { vendas:"Vendas", financeiro:"Financeiro", instalacao:"Instalação" };
