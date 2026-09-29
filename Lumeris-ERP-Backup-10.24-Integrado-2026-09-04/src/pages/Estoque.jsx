@@ -15,7 +15,7 @@ export default function EstoquePage() {
             <span aria-hidden={"true"}>＋</span>
             {"Adicionar planilha de estoque"}
           </button>
-          <input className={"hidden"} id={"stockSpreadsheetFileInput"} type={"file"} accept={".xlsx,.xls,.csv"} />
+          <input className={"hidden"} id={"stockSpreadsheetFileInput"} type={"file"} accept={".xlsx,.csv"} />
           <button className={"secondary-btn stock-import-btn stock-header-action"} id={"importIluminarStockBtn"} type={"button"}>
             <span aria-hidden={"true"}>↻</span>
             {"Atualizar planilha Lumeris"}

@@ -1600,6 +1600,8 @@ function bindEvents() {
  els.stockCategory.addEventListener("change", toggleNewStockCategoryField);
  els.stockItemSearch.addEventListener("input", renderStockItems);
  els.importIluminarStockBtn.addEventListener("click", () => importIluminarStock({ includeMovements: false }));
+ els.stockSpreadsheetImportBtn?.addEventListener("click", () => els.stockSpreadsheetFileInput?.click());
+ els.stockSpreadsheetFileInput?.addEventListener("change", importStockSpreadsheet);
  [els.stockFilterStart, els.stockFilterEnd, els.stockFilterType, els.stockFilterProject, els.stockFilterItem, els.stockFilterStatus, els.stockFilterCategory].forEach((field) => {
   field.addEventListener("input", renderStock);
  });
@@ -16237,13 +16239,37 @@ function stockSpreadsheetNumber(value) {
  return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function parseStockCsv(text) {
+ const firstLine = String(text || "").split(/\r?\n/, 1)[0] || "";
+ const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ";" : ",";
+ const rows = [];
+ let row = [], value = "", quoted = false;
+ const input = String(text || "").replace(/^\uFEFF/, "");
+ for (let i = 0; i < input.length; i += 1) {
+  const char = input[i];
+  if (char === '"' && quoted && input[i + 1] === '"') { value += '"'; i += 1; }
+  else if (char === '"') quoted = !quoted;
+  else if (char === delimiter && !quoted) { row.push(value.trim()); value = ""; }
+  else if ((char === "\n" || char === "\r") && !quoted) {
+   if (char === "\r" && input[i + 1] === "\n") i += 1;
+   row.push(value.trim());
+   if (row.some((cell) => cell !== "")) rows.push(row);
+   row = []; value = "";
+  } else value += char;
+ }
+ row.push(value.trim());
+ if (row.some((cell) => cell !== "")) rows.push(row);
+ return rows;
+}
+
 async function importStockSpreadsheet(event) {
  const file = event?.target?.files?.[0];
  if (!file) return;
  try {
   if (file.size > 15 * 1024 * 1024) throw new Error("A planilha excede o limite de 15 MB.");
-  if (typeof window.LumerisReadXlsxFile !== "function") throw new Error("Leitor de Excel não carregado. Atualize a página e tente novamente.");
-  const rows = await window.LumerisReadXlsxFile(file);
+  const isCsv = /\.csv$/i.test(file.name || "");
+  if (!isCsv && typeof window.LumerisReadXlsxFile !== "function") throw new Error("Leitor de Excel não carregado. Atualize a página e tente novamente.");
+  const rows = isCsv ? parseStockCsv(await file.text()) : await window.LumerisReadXlsxFile(file);
   if (!Array.isArray(rows) || rows.length < 2) throw new Error("A planilha precisa ter cabeçalho e pelo menos uma linha de item.");
   const headers = rows[0].map(normalizeStockSpreadsheetHeader);
   const findColumn = (...aliases) => headers.findIndex((header) => aliases.some((alias) => header === normalizeStockSpreadsheetHeader(alias)));
