@@ -592,6 +592,8 @@ const els = {
  stockItemSearch: document.querySelector("#stockItemSearch"),
  stockItemCount: document.querySelector("#stockItemCount"),
  stockItemTable: document.querySelector("#stockItemTable"),
+ addStockSpreadsheetBtn: document.querySelector("#addStockSpreadsheetBtn"),
+ stockSpreadsheetFileInput: document.querySelector("#stockSpreadsheetFileInput"),
  importIluminarStockBtn: document.querySelector("#importIluminarStockBtn"),
  stockTotalValue: document.querySelector("#stockTotalValue"),
  stockPurchaseCount: document.querySelector("#stockPurchaseCount"),
@@ -1436,6 +1438,7 @@ async function boot() {
   initRemoteSync()
    .then(async () => {
     if (ensureSalesTargetCompatibilityEntries()) persist("vendas", { resolveConflict: false });
+    await loadBundledStockSpreadsheet();
     ensureIluminarStockLoaded();
     renderAll();
     renderUsers();
@@ -1599,7 +1602,18 @@ function bindEvents() {
  els.cancelStockItemEditBtn.addEventListener("click", resetStockItemForm);
  els.stockCategory.addEventListener("change", toggleNewStockCategoryField);
  els.stockItemSearch.addEventListener("input", renderStockItems);
- els.importIluminarStockBtn.addEventListener("click", () => importIluminarStock({ includeMovements: false }));
+ if (els.addStockSpreadsheetBtn && els.stockSpreadsheetFileInput) {
+  els.addStockSpreadsheetBtn.addEventListener("click", () => els.stockSpreadsheetFileInput.click());
+  els.stockSpreadsheetFileInput.addEventListener("change", (event) => {
+   const file = event.target?.files?.[0];
+   event.target.value = "";
+   if (file) importStockSpreadsheetFile(file).catch((error) => {
+    console.error("Falha ao importar planilha de estoque", error);
+    toast(error?.message || "Não foi possível importar a planilha de estoque.");
+   });
+  });
+ }
+ if (els.importIluminarStockBtn) els.importIluminarStockBtn.addEventListener("click", () => refreshBundledStockSpreadsheet());
  [els.stockFilterStart, els.stockFilterEnd, els.stockFilterType, els.stockFilterProject, els.stockFilterItem, els.stockFilterStatus, els.stockFilterCategory].forEach((field) => {
   field.addEventListener("input", renderStock);
  });
@@ -16222,88 +16236,191 @@ function reconcileStockBalancesFromMovements(targetState = state) {
  });
 }
 
-async function importLumerisStockSpreadsheet(event) {
- const file = event?.target?.files?.[0];
- if (!file) return;
+
+function normalizeSpreadsheetHeader(value) {
+ return String(value ?? "")
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toUpperCase()
+  .replace(/[^A-Z0-9]+/g, " ")
+  .trim();
+}
+
+function spreadsheetNumber(value, fallback = 0) {
+ if (value === null || value === undefined || value === "") return fallback;
+ if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
+ const text = String(value).trim().replace(/\s/g, "");
+ if (!text) return fallback;
+ const normalized = text.includes(",") && text.includes(".")
+  ? (text.lastIndexOf(",") > text.lastIndexOf(".") ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, ""))
+  : text.replace(/,/g, ".");
+ const number = Number(normalized);
+ return Number.isFinite(number) ? number : fallback;
+}
+
+function stockSpreadsheetColumnIndexes(headerRow) {
+ const headers = (headerRow || []).map(normalizeSpreadsheetHeader);
+ const find = (...names) => {
+  for (const name of names) {
+   const target = normalizeSpreadsheetHeader(name);
+   const index = headers.findIndex((header) => header === target);
+   if (index >= 0) return index;
+  }
+  return -1;
+ };
+ return {
+  code: find("CÓDIGO", "CODIGO", "CÓDIGO ITEM", "CODIGO ITEM"),
+  name: find("ITEM", "DESCRIÇÃO", "DESCRICAO", "PRODUTO"),
+  category: find("CATEGORIA", "CATEGORIA DO ITEM"),
+  min: find("MÍN", "MIN", "MÍNIMO", "MINIMO", "ESTOQUE MINIMO"),
+  max: find("MÁX", "MAX", "MÁXIMO", "MAXIMO", "ESTOQUE MAXIMO"),
+  quantity: find("SALDO ATUAL", "SALDO", "QUANTIDADE", "ESTOQUE ATUAL"),
+  averageCost: find("CUSTO MÉDIO (R$)", "CUSTO MEDIO (R$)", "CUSTO MÉDIO", "CUSTO MEDIO"),
+ };
+}
+
+async function parseStockSpreadsheetFile(file) {
+ if (!file) throw new Error("Selecione uma planilha de estoque.");
+ if (!/\.xlsx$/i.test(file.name)) {
+  throw new Error("A planilha de estoque deve estar no formato .xlsx. Use a planilha Controle Estoque Iluminar Atualizada.xlsx.");
+ }
+ if (!window.LumerisReadXlsxFile) throw new Error("Leitor de Excel não carregado. Recarregue a aplicação e tente novamente.");
+ let rows;
  try {
-  if (!window.LumerisReadXlsxFile) throw new Error("Leitor de planilha não carregado. Recarregue a aplicação e tente novamente.");
-  if (file.size > 20 * 1024 * 1024) throw new Error("A planilha excede o limite de 20 MB.");
-  const extension = String(file.name.split(".").pop() || "").toLowerCase();
-  if (extension === "csv") {
-   const rows = parseDelimitedRows(await file.text());
-   if (!rows.length) throw new Error("A planilha está vazia.");
-   const headers = rows[0].map((header) => normalizeStockImportHeader(header));
-   const objects = rows.slice(1).map((row, index) => Object.fromEntries(headers.map((header, column) => [header, row[column] ?? ""]))).map((row, index) => ({ ...row, __row: index + 2 }));
-   return applyUploadedStockRows(objects, file.name);
-  }
-  let rows;
-  try {
-   rows = await window.LumerisReadXlsxFile(file, { sheet: "Base_Estoque" });
-  } catch (_) {
-   rows = await window.LumerisReadXlsxFile(file);
-  }
-  if (!rows?.length) throw new Error("Não encontrei dados na planilha.");
-  const headers = rows[0].map((header) => normalizeStockImportHeader(header));
-  const objects = rows.slice(1).map((row, index) => Object.fromEntries(headers.map((header, column) => [header, row[column] ?? ""]))).map((row, index) => ({ ...row, __row: index + 2 }));
-  await applyUploadedStockRows(objects, file.name);
+  rows = await window.LumerisReadXlsxFile(file, { sheet: "Base_Estoque" });
  } catch (error) {
-  console.error("Falha ao importar estoque:", error);
-  toast(error?.message || "Não foi possível importar a planilha de estoque.");
+  throw new Error("Não foi possível ler a aba Base_Estoque da planilha.");
+ }
+ if (!Array.isArray(rows) || rows.length < 2) throw new Error("A aba Base_Estoque não possui itens para importar.");
+ const columns = stockSpreadsheetColumnIndexes(rows[0]);
+ if (columns.code < 0 || columns.name < 0 || columns.quantity < 0) {
+  throw new Error("A planilha precisa conter as colunas CÓDIGO, ITEM e SALDO ATUAL.");
+ }
+ const items = [];
+ const seen = new Set();
+ rows.slice(1).forEach((row, offset) => {
+  const internalCode = String(row[columns.code] ?? "").trim();
+  const name = String(row[columns.name] ?? "").trim();
+  if (!internalCode || !name) return;
+  const key = `${normalizeSpreadsheetHeader(internalCode)}::${normalizeSpreadsheetHeader(name)}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  const averageCost = spreadsheetNumber(columns.averageCost >= 0 ? row[columns.averageCost] : 0);
+  items.push({
+   id: `stock-sheet-${crypto.randomUUID()}`,
+   internalCode,
+   name,
+   description: name,
+   category: String(columns.category >= 0 ? row[columns.category] ?? "" : "").trim() || "SEM CATEGORIA",
+   unit: /METROS?|M\b/i.test(name) ? "metro" : "unidade",
+   quantity: spreadsheetNumber(row[columns.quantity]),
+   minQuantity: spreadsheetNumber(columns.min >= 0 ? row[columns.min] : 0),
+   maxQuantity: spreadsheetNumber(columns.max >= 0 ? row[columns.max] : 0),
+   averageCost,
+   lastPurchaseCost: averageCost,
+   active: true,
+   notes: `Importado da planilha ${file.name}.`,
+   source: file.name,
+   sourceRow: offset + 2,
+  });
+ });
+ if (!items.length) throw new Error("Nenhum item válido foi encontrado na aba Base_Estoque.");
+ return { sourceFile: file.name, baselineVersion: `${file.name}-${file.lastModified || Date.now()}`, generatedAt: new Date().toISOString(), items, uncatalogedItems: [], movements: [] };
+}
+
+function mergeStockSpreadsheetPayload(payload) {
+ const sourceItems = stockCatalogSourceItems(payload);
+ const mainLocationId = ensureStockLocation("Estoque principal");
+ let importedItems = 0;
+ let updatedItems = 0;
+ const existingByExact = new Map();
+ (state.stockItems || []).forEach((item, index) => {
+  const key = stockCatalogKey(item);
+  if (!existingByExact.has(key)) existingByExact.set(key, []);
+  existingByExact.get(key).push({ item, index });
+ });
+ sourceItems.forEach((sourceItem) => {
+  const exactCandidates = existingByExact.get(stockCatalogKey(sourceItem)) || [];
+  const match = exactCandidates.find((entry) => isStockItemActive(entry.item)) || exactCandidates[0];
+  if (match) {
+   const current = state.stockItems[match.index];
+   state.stockItems[match.index] = {
+    ...current,
+    internalCode: sourceItem.internalCode || current.internalCode || "",
+    name: sourceItem.name || current.name || "",
+    description: sourceItem.description || current.description || sourceItem.name || "",
+    category: sourceItem.category || current.category || "SEM CATEGORIA",
+    unit: sourceItem.unit || current.unit || "unidade",
+    locationId: current.locationId || mainLocationId,
+    quantity: spreadsheetNumber(sourceItem.quantity),
+    minQuantity: spreadsheetNumber(sourceItem.minQuantity),
+    maxQuantity: spreadsheetNumber(sourceItem.maxQuantity),
+    averageCost: spreadsheetNumber(sourceItem.averageCost),
+    lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost || sourceItem.averageCost),
+    active: true,
+    notes: sourceItem.notes || current.notes || `Importado da planilha ${payload.sourceFile}.`,
+    source: payload.sourceFile,
+    sourceRow: sourceItem.sourceRow || current.sourceRow || "",
+    inventorySnapshotAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+   };
+   updatedItems += 1;
+  } else {
+   const item = buildStockItemFromImport({ ...sourceItem, id: crypto.randomUUID() }, mainLocationId, {}, payload.sourceFile);
+   state.stockItems.push({ ...item, inventorySnapshotAt: new Date().toISOString() });
+   importedItems += 1;
+  }
+ });
+ return { importedItems, updatedItems, total: sourceItems.length };
+}
+
+async function importStockSpreadsheetFile(file) {
+ const button = els.addStockSpreadsheetBtn;
+ if (button) button.disabled = true;
+ try {
+  const payload = await parseStockSpreadsheetFile(file);
+  const result = mergeStockSpreadsheetPayload(payload);
+  window.LUMERIS_STOCK_IMPORT = payload;
+  if (!result.importedItems && !result.updatedItems) throw new Error("Nenhum item foi alterado.");
+  persist("estoque");
+  renderAll();
+  setStockTab("itens");
+  toast(`Planilha importada: ${result.importedItems} item(ns) novo(s) e ${result.updatedItems} atualizado(s).`);
+  return result;
  } finally {
-  if (event?.target) event.target.value = "";
+  if (button) button.disabled = false;
  }
 }
 
-function normalizeStockImportHeader(value) {
- return String(value ?? "")
-  .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-  .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+async function loadBundledStockSpreadsheet() {
+ if (window.LUMERIS_STOCK_IMPORT?.items?.length) return window.LUMERIS_STOCK_IMPORT;
+ try {
+  const response = await fetch("/assets/stock/lumeris-stock-baseline.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const payload = await response.json();
+  window.LUMERIS_STOCK_IMPORT = payload;
+  return payload;
+ } catch (error) {
+  console.warn("Base de estoque integrada não pôde ser carregada", error);
+  return { items: [], uncatalogedItems: [], movements: [] };
+ }
 }
 
-function stockUploadedNumber(value) {
- if (typeof value === "number") return Number.isFinite(value) ? value : 0;
- const text = String(value ?? "").trim();
- if (!text) return 0;
- const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
- const number = Number(normalized.replace(/[^0-9.-]/g, ""));
- return Number.isFinite(number) ? number : 0;
-}
-
-async function applyUploadedStockRows(rows, sourceFile) {
- const get = (row, ...names) => {
-  for (const name of names) {
-   const key = normalizeStockImportHeader(name);
-   if (Object.prototype.hasOwnProperty.call(row, key)) return row[key];
-  }
-  return "";
- };
- const sourceItems = rows.map((row) => ({
-  id: `upload-${String(get(row,"CÓDIGO","CODIGO") || get(row,"ITEM") || row.__row).trim()}-${row.__row}`,
-  internalCode: String(get(row,"CÓDIGO","CODIGO") || "").trim(),
-  name: String(get(row,"ITEM","DESCRICAO","DESCRIÇÃO","NOME") || "").trim(),
-  description: String(get(row,"ITEM","DESCRICAO","DESCRIÇÃO","NOME") || "").trim(),
-  category: String(get(row,"CATEGORIA","GRUPO") || "SEM CATEGORIA").trim(),
-  unit: "unidade",
-  quantity: stockUploadedNumber(get(row,"SALDO ATUAL","SALDO","QUANTIDADE","QTD")),
-  minQuantity: stockUploadedNumber(get(row,"MIN","MÍN","MINIMO","MÍNIMO")),
-  maxQuantity: stockUploadedNumber(get(row,"MAX","MÁX","MAXIMO","MÁXIMO")),
-  averageCost: stockUploadedNumber(get(row,"CUSTO MÉDIO (R$)","CUSTO MEDIO (R$)","CUSTO MEDIO","CUSTO MÉDIO","CUSTO")),
-  lastPurchaseCost: stockUploadedNumber(get(row,"CUSTO INICIAL (R$)","CUSTO INICIAL","CUSTO")),
-  active: true,
-  source: sourceFile,
-  sourceRow: row.__row,
-  notes: `Importado da planilha ${sourceFile}.`,
- })).filter((item) => item.internalCode || item.name);
- if (!sourceItems.length) throw new Error("Não encontrei itens válidos. Verifique se a aba Base_Estoque possui as colunas CÓDIGO e ITEM.");
- const payload = { sourceFile, baselineVersion: `upload-${sourceFile}-${Date.now()}`, items: sourceItems, uncatalogedItems: [], movements: [] };
- const changed = applyLatestStockCatalog(payload);
- if (!changed) throw new Error("Nenhum item foi alterado na importação.");
- persist("estoque");
- renderAll();
- setStockTab("itens");
- const activeCodes = new Set(sourceItems.map((item) => normalizeStockCatalogText(item.internalCode)).filter(Boolean));
- const updated = state.stockItems.filter((item) => activeCodes.has(normalizeStockCatalogText(item.internalCode))).length;
- toast(`Planilha ${sourceFile} importada: ${sourceItems.length} item(ns) processado(s), ${updated} item(ns) no estoque.`);
+async function refreshBundledStockSpreadsheet() {
+ const button = els.importIluminarStockBtn;
+ if (button) button.disabled = true;
+ try {
+  const payload = await loadBundledStockSpreadsheet();
+  if (!payload.items?.length) throw new Error("A planilha Lumeris integrada não foi encontrada.");
+  const result = mergeStockSpreadsheetPayload(payload);
+  persist("estoque");
+  renderAll();
+  setStockTab("itens");
+  toast(`Planilha Lumeris atualizada: ${result.importedItems} item(ns) novo(s) e ${result.updatedItems} atualizado(s).`);
+  return result;
+ } finally {
+  if (button) button.disabled = false;
+ }
 }
 
 function importIluminarStock(options = {}) {
@@ -16311,7 +16428,7 @@ function importIluminarStock(options = {}) {
  const includeMovements = options.includeMovements !== false;
  const payload = stockImportPayload();
  if (!payload.items.length) {
-  if (!silent) toast("Base da planilha Iluminar não encontrada no sistema.");
+  if (!silent) toast("Base da planilha Lumeris não encontrada no sistema.");
   return { changed: false, importedItems: 0, updatedItems: 0, importedMovements: 0 };
  }
  if (!includeMovements) {
@@ -16320,7 +16437,7 @@ function importIluminarStock(options = {}) {
    persist("estoque");
    renderAll();
    setStockTab("itens");
-   toast(`Estoque atualizado pela última planilha Iluminar: ${stockCatalogSourceItems(payload).length} item(ns) mantido(s).`);
+   toast(`Estoque atualizado pela última planilha Lumeris: ${stockCatalogSourceItems(payload).length} item(ns) mantido(s).`);
   }
   return {
    changed,
@@ -16396,7 +16513,7 @@ function importIluminarStock(options = {}) {
   persist("estoque");
   renderAll();
   setStockTab("itens");
-  toast(`Planilha Iluminar importada: ${importedItems} item(ns), ${updatedItems} atualizado(s), ${importedMovements} movimento(s).`);
+  toast(`Planilha Lumeris importada: ${importedItems} item(ns), ${updatedItems} atualizado(s), ${importedMovements} movimento(s).`);
  }
  return result;
 }
@@ -16405,14 +16522,14 @@ function stockImportPayload() {
  const payload = window.ILUMINAR_STOCK_IMPORT || {};
  return {
   ...payload,
-  sourceFile: payload.sourceFile || "Controle Estoque Iluminar.xlsx",
+  sourceFile: payload.sourceFile || "Controle Estoque Iluminar Atualizada.xlsx",
   items: Array.isArray(payload.items) ? payload.items : [],
   uncatalogedItems: Array.isArray(payload.uncatalogedItems) ? payload.uncatalogedItems : [],
   movements: Array.isArray(payload.movements) ? payload.movements : [],
  };
 }
 
-function buildStockItemFromImport(sourceItem, mainLocationId, existing = {}, sourceFile = "Controle Estoque Iluminar.xlsx") {
+function buildStockItemFromImport(sourceItem, mainLocationId, existing = {}, sourceFile = "Controle Estoque Iluminar Atualizada.xlsx") {
  const now = new Date().toISOString();
  const hasExistingActiveStatus = Object.prototype.hasOwnProperty.call(existing, "active");
  return {
@@ -16505,12 +16622,8 @@ function applyLatestStockCatalog(payload = stockImportPayload()) {
  });
 
  sourceItems.forEach((sourceItem) => {
-  const sourceCode = normalizeStockCatalogText(sourceItem.internalCode);
-  const candidates = [
-   ...(buckets.get(stockCatalogKey(sourceItem)) || []),
-   ...(sourceCode ? existingItems.map((item, index) => ({ item, index })).filter((entry) => normalizeStockCatalogText(entry.item.internalCode) === sourceCode) : []),
-  ]
-   .filter((entry, index, list) => !usedIndexes.has(entry.index) && list.findIndex((candidate) => candidate.index === entry.index) === index)
+  const candidates = (buckets.get(stockCatalogKey(sourceItem)) || [])
+   .filter((entry) => !usedIndexes.has(entry.index))
    .sort((a, b) => {
     const activeDifference = Number(isStockItemActive(b.item)) - Number(isStockItemActive(a.item));
     if (activeDifference) return activeDifference;
@@ -16590,7 +16703,7 @@ function createImportedUncatalogedItem(movement, locationId) {
   lastPurchaseCost: Number(movement.unitCost || 0),
   active: true,
   notes: "Criado automaticamente porque apareceu em movimentação importada sem cadastro localizado.",
-  source: movement.source || "Controle Estoque Iluminar.xlsx",
+  source: movement.source || "Controle Estoque Iluminar Atualizada.xlsx",
   sourceRow: movement.sourceRow || "",
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),

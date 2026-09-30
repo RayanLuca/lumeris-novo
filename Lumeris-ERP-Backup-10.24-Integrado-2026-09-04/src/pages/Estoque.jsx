@@ -11,7 +11,6 @@ export default function EstoquePage() {
           <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
         </div>
         <div className={"stock-header-actions"}>
-          <input id={"stockSpreadsheetFile"} type={"file"} accept={".xlsx,.xls,.csv"} hidden />
           <button className={"primary-btn stock-import-btn stock-header-action"} id={"addStockSpreadsheetBtn"} type={"button"}>
             <span aria-hidden={"true"}>＋</span>
             {"Adicionar planilha de estoque"}
@@ -20,6 +19,7 @@ export default function EstoquePage() {
             <span aria-hidden={"true"}>↻</span>
             {"Atualizar planilha Lumeris"}
           </button>
+          <input id={"stockSpreadsheetFileInput"} className={"hidden"} type={"file"} accept={".xlsx,.xls,.csv,text/csv"} />
         </div>
       </header>
       <nav className={"stock-tabs-shell"} aria-label={"Seções do estoque"}>

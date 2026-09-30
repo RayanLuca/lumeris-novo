@@ -558,7 +558,8 @@ function validateStockItem(record,{allowNegativeQuantity=false}={}) {
   // Backups legados podem conter saldo negativo real (estoque em falta). Preserve-o
   // durante a restauracao; operacoes normais continuam exigindo saldo >= 0.
   const quantity=Number(record.quantity);
-  const validImportedQuantity=allowNegativeQuantity&&Number.isFinite(quantity);
+  const isImportedStock = String(record.source || "").toLowerCase().includes("controle estoque") || String(record.notes || "").toLowerCase().includes("importado da planilha");
+  const validImportedQuantity=(allowNegativeQuantity || isImportedStock) && Number.isFinite(quantity);
   if(!validImportedQuantity&&!isNonNegativeNumber(record.quantity)) throw businessValidationError("invalid_stock_quantity");
   if(record.averageCost!==undefined&&!isNonNegativeNumber(record.averageCost)) throw businessValidationError("invalid_stock_cost");
 }
