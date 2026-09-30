@@ -6144,10 +6144,10 @@ function renderProjectOverview() {
   els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
  }
- els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>{ const overviewSummary=projectSummary(project); const overviewOver=projectCostRatio(project, overviewSummary.costs)>1; return `<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}${overviewOver?" cost-overrun":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
+ els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>{ const overviewSummary=projectSummary(project); const costStatus=financialControlProjectStatus(project, overviewSummary); const costCritical=["maximo","estourado"].includes(costStatus); const costLabel=financialControlStatusLabel(costStatus); return `<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}${costCritical?" cost-critical":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
   <div class="project-overview-card-head"><div><strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span></div><span class="project-overview-card-arrow" aria-hidden="true">→</span></div>
   <div class="project-overview-status-row">${projectOverviewStatusBadge(project,"vendas")}${projectOverviewStatusBadge(project,"financeiro")}${projectOverviewProtocolBadge(project)}${projectOverviewStatusBadge(project,"instalacao")}</div>
-  ${overviewOver?`<strong class="project-overview-cost-alert">Ultrapassou o orçamento · custos ${money(overviewSummary.costs)} / valor ${money(project.contractValue||0)}</strong>`:""}
+  ${costCritical?`<strong class="project-overview-cost-alert">${escapeHtml(costLabel)} · custos ${money(overviewSummary.costs)} / valor ${money(project.contractValue||0)}</strong>`:""}
   <small class="project-overview-open-hint">Abrir status e informações completas</small>
  </button>`; }).join("") : emptyMessage("Nenhum projeto encontrado.");
  els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((button)=>button.addEventListener("click",()=>openProjectOverviewFullDetail(button.dataset.projectOverviewOpen)));
@@ -6396,7 +6396,7 @@ function projectOverviewFullDetailHtml(snapshot) {
  const protocolSubtitle = projectOverviewSafeBlock(projectId, "resumo-protocolo", () => protocols.length ? `${protocols.length} protocolo(s) · ${protocolStatusInfo(protocols[0]?.status).label}` : "Sem registros", "Protocolos");
  const costSummary = projectSummary(project);
  const costStatus = projectCostSnapshot(project);
- const costAlert = costStatus.status === "estourado" ? `<section class="project-overview-cost-alert-banner"><strong>Ultrapassou o orçamento</strong><span>Custos de ${money(costSummary.costs)} representam ${costStatus.budgetUse.toFixed(1)}% do valor do projeto (${money(project.contractValue||0)}).</span></section>` : "";
+ const costAlert = ["maximo","estourado"].includes(costStatus.status) ? `<section class="project-overview-cost-alert-banner"><strong>${escapeHtml(projectCostStatusLabel(costStatus.status))}</strong><span>Custos de ${money(costSummary.costs)} representam ${costStatus.budgetUse.toFixed(1)}% do valor do projeto (${money(project.contractValue||0)}).</span></section>` : "";
 
  return `<div class="project-overview-full-grid" data-overview-project-id="${escapeHtml(projectId)}">
   ${costAlert}

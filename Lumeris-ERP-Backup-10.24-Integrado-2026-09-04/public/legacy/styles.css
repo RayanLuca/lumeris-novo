@@ -5509,3 +5509,10 @@ body:has(#opportunityDialog[open]) #crm {
 .ranking-tv-screen-year .ranking-tv-decade.achieved .ranking-tv-decade-ring { background: conic-gradient(#ffe45c var(--ring-progress),rgba(255,255,255,.12) 0); }
 .ranking-tv-screen-year .ranking-tv-achievement { border-color: #f5c400; background: rgba(0,0,0,.95); color: #ffe45c; }
 .ranking-tv-screen-year .ranking-tv-firework { background: #f5c400; box-shadow: 0 -48px #fff,0 48px #f5c400,48px 0 #fff,-48px 0 #f5c400,34px 34px #ffe45c,-34px -34px #fff,34px -34px #f5c400,-34px 34px #fff,18px -44px #fff,-18px 44px #f5c400,44px 18px #fff,-44px -18px #f5c400; }
+
+/* v3.6.1 — custo máximo/estourado destacado na Visualização Geral */
+.project-overview-card.cost-critical{border-color:#dc2626 !important;background:#fff5f5 !important;box-shadow:0 0 0 1px rgba(220,38,38,.12)}
+.project-overview-card.cost-critical strong{color:#b91c1c !important}
+.project-overview-cost-alert{display:block;color:#b91c1c;background:#fee2e2;border:1px solid #fecaca;border-radius:9px;padding:7px 9px;font-size:.82rem}
+.project-overview-cost-alert-banner{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:13px 15px;border:1px solid #fecaca;border-left:5px solid #dc2626;border-radius:12px;background:#fff1f2;color:#991b1b}
+.project-overview-cost-alert-banner strong{font-size:1rem}
