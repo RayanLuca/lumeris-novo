@@ -69,6 +69,14 @@
   text-transform: uppercase;
 }
 
+.stock-header-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .stock-header-action {
   display: inline-flex;
   align-items: center;
@@ -514,6 +522,7 @@
 @media (max-width: 640px) {
   .estoque-page { gap: 14px; }
   .stock-page-header { padding-top: 0; }
+  .stock-header-actions { width: 100%; flex-direction: column; align-items: stretch; }
   .stock-header-action { width: 100%; }
   .estoque-page .stock-alert-kpis,
   .estoque-page .stock-filter-toolbar,
@@ -675,23 +684,5 @@
   }
   .stock-purchase-critical-qty {
     text-align: left;
-  }
-}
-
-
-.stock-header-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-@media (max-width: 720px) {
-  .stock-header-actions {
-    width: 100%;
-    justify-content: stretch;
-  }
-  .stock-header-actions .stock-header-action {
-    flex: 1 1 100%;
   }
 }
