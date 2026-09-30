@@ -59,10 +59,6 @@ export default function ProjetosPage() {
             <input id={"projectContractValue"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
           </label>
           <label>
-            {"Custos previstos "}
-            <input id={"projectExpectedCosts"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
-          </label>
-          <label>
             {"Margem mínima (%) "}
             <input id={"projectTargetMargin"} type={"number"} min={"-100"} max={"100"} step={"0.1"} defaultValue={"20"} />
           </label>
@@ -462,7 +458,7 @@ export default function ProjetosPage() {
                   {"A receber"}
                 </th>
                 <th className={"money"}>
-                  {"Custos previstos"}
+                  {"Custo previsto (LMN)"}
                 </th>
                 <th className={"money"}>
                   {"Custos realizados"}

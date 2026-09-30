@@ -1552,6 +1552,7 @@ function bindEvents() {
  enhanceSearchableSelect(els.taskSeller, { placeholder: "Digite o nome do vendedor" });
  enhanceSearchableSelect(els.taskOpportunity, { placeholder: "Digite o cliente ou a oportunidade" });
  enhanceSearchableSelect(els.salesRankSeller, { placeholder: "Digite o nome do vendedor" });
+ enhanceSearchableSelect(els.invoicePerson, { placeholder: "Digite o nome completo do cliente" });
 
  document.querySelectorAll("[data-invoice-kind]").forEach((button) => {
   button.addEventListener("click", () => setInvoiceKind(button.dataset.invoiceKind));
@@ -2777,6 +2778,10 @@ normalized.salesTargets = normalized.salesTargets
   ...item,
  }));
  normalized.projects.forEach((project)=>{ if (!Array.isArray(project.materialPlan)) project.materialPlan=[]; });
+ normalized.projects.forEach((project)=>{
+  const opportunity = normalized.opportunities.find((item)=>String(item.id||"")===String(project.opportunityId||"")) || normalized.opportunities.find((item)=>String(item.projectId||"")===String(project.id||""));
+  if (opportunity && !isLmnOpportunity(opportunity)) project.expectedCosts = 0;
+ });
 
  normalized.costCenters = normalized.costCenters.map((item) => ({
   id: item.id,
@@ -6139,11 +6144,12 @@ function renderProjectOverview() {
   els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
  }
- els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>`<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
+ els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>{ const overviewSummary=projectSummary(project); const overviewOver=projectCostRatio(project, overviewSummary.costs)>1; return `<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}${overviewOver?" cost-overrun":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
   <div class="project-overview-card-head"><div><strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span></div><span class="project-overview-card-arrow" aria-hidden="true">→</span></div>
   <div class="project-overview-status-row">${projectOverviewStatusBadge(project,"vendas")}${projectOverviewStatusBadge(project,"financeiro")}${projectOverviewProtocolBadge(project)}${projectOverviewStatusBadge(project,"instalacao")}</div>
+  ${overviewOver?`<strong class="project-overview-cost-alert">Ultrapassou o orçamento · custos ${money(overviewSummary.costs)} / valor ${money(project.contractValue||0)}</strong>`:""}
   <small class="project-overview-open-hint">Abrir status e informações completas</small>
- </button>`).join("") : emptyMessage("Nenhum projeto encontrado.");
+ </button>`; }).join("") : emptyMessage("Nenhum projeto encontrado.");
  els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((button)=>button.addEventListener("click",()=>openProjectOverviewFullDetail(button.dataset.projectOverviewOpen)));
 }
 
@@ -6388,8 +6394,12 @@ function projectOverviewFullDetailHtml(snapshot) {
   ? requests.map((request, index) => projectOverviewSafeBlock(projectId, `materiais-${index}`, () => materialRequestOverviewHtml(request), "Esta solicitação de materiais possui um registro antigo incompatível.")).join("")
   : emptyMessage("Nenhuma solicitação de materiais.");
  const protocolSubtitle = projectOverviewSafeBlock(projectId, "resumo-protocolo", () => protocols.length ? `${protocols.length} protocolo(s) · ${protocolStatusInfo(protocols[0]?.status).label}` : "Sem registros", "Protocolos");
+ const costSummary = projectSummary(project);
+ const costStatus = projectCostSnapshot(project);
+ const costAlert = costStatus.status === "estourado" ? `<section class="project-overview-cost-alert-banner"><strong>Ultrapassou o orçamento</strong><span>Custos de ${money(costSummary.costs)} representam ${costStatus.budgetUse.toFixed(1)}% do valor do projeto (${money(project.contractValue||0)}).</span></section>` : "";
 
  return `<div class="project-overview-full-grid" data-overview-project-id="${escapeHtml(projectId)}">
+  ${costAlert}
   ${projectOverviewDetailsCard({id:"projeto",title:"Dados do projeto",subtitle:`${personName(project.customerId)} · ${project.city || "Sem cidade"}`,body:projectBody,open:true})}
   ${projectOverviewDetailsCard({id:"vendas",title:"Status de Vendas",subtitle:vendas?.stage?.label || "Sem etapa",body:vendasBody})}
   ${projectOverviewDetailsCard({id:"financeiro",title:"Status Financeiro",subtitle:financeiro?.stage?.label || "Sem etapa",body:financeiroBody})}
@@ -8755,6 +8765,17 @@ async function handleTransactionAction(action, id) {
  }
 
  if (action === "toggle") {
+  if (item.type === "receber" && item.status === "aberto") {
+   const linkedReceipt = state.bankMovements.find((movement) => movement.transactionId === item.id && bankStatus(movement) === "conciliado" && normalizeAllocations(movement).some((allocation) => normalizeAllocations(item).some((itemAllocation) => itemAllocation.projectId === allocation.projectId)));
+   if (!linkedReceipt) {
+    toast("Esta parcela só pode ser marcada como recebida após a conciliação de um extrato bancário de recebimento com o projeto.");
+    return;
+   }
+  }
+  if (item.type === "receber" && item.status === "recebido" && item.bankMovementId) {
+   toast("Desfaça a conciliação bancária para reabrir esta parcela.");
+   return;
+  }
   const previousState = normalizeState(cloneStateValue(state));
   item.status = item.status === "aberto" ? (item.type === "receber" ? "recebido" : "pago") : "aberto";
   item.paidDate = item.status === "aberto" ? "" : todayIso;
@@ -9794,7 +9815,7 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
   startDate: sale.saleDate || todayIso,
   endDate: "",
   contractValue: Number(sale.total || 0),
-  expectedCosts: opportunity ? opportunityExpectedProjectCosts(opportunity) : 0,
+  expectedCosts: opportunity && isLmnOpportunity(opportunity) ? opportunityExpectedProjectCosts(opportunity) : 0,
   targetMargin: Number(opportunity?.proposal?.pricing?.targetMarginPercent || proposalPricingConfig().targetMarginPercent || 20),
   costCenterId: crypto.randomUUID(),
   notes: "Projeto criado automaticamente após o cadastro definitivo da venda.",
@@ -9821,8 +9842,14 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
 
 function ensureSaleExpectedPayables(sale, opportunity, project) {
  if (!project) return;
- const rows = opportunity ? saleProposalCostBreakdown(opportunity) : [];
+ const isLmn = Boolean(opportunity && isLmnOpportunity(opportunity));
  const now = new Date().toISOString();
+ if (!isLmn) {
+  state.transactions = state.transactions.filter((item) => !(item.saleId === sale.id && (item.source === "sale_budget_auto" || String(item.sourceKey || "").startsWith(`sale-budget:${sale.id}:`))));
+  project.expectedCosts = 0;
+  return;
+ }
+ const rows = opportunity ? saleProposalCostBreakdown(opportunity) : [];
  if (opportunity) {
   const expected = roundCurrency(sum(rows.map((row)=>Number(row.amount||0))));
   if (expected > 0) project.expectedCosts = expected;
@@ -10422,7 +10449,8 @@ function bindProjectFlowPlanning() {
    allocations:[{projectId:project.id,amount:roundCurrency(amount)}],
    source:"project_additional_cost",createdAt:now,updatedAt:now
   });
-  project.expectedCosts=roundCurrency(Number(project.expectedCosts||0)+amount);
+  const linkedOpportunity = project.opportunityId ? state.opportunities.find((item)=>String(item.id)===String(project.opportunityId)) : state.opportunities.find((item)=>String(item.projectId)===String(project.id));
+  if (isLmnOpportunity(linkedOpportunity)) project.expectedCosts=roundCurrency(Number(project.expectedCosts||0)+amount); else project.expectedCosts=0;
   project.updatedAt=now;
   costForm.reset();
   persist(["projetos","financeiro"]);
@@ -10478,7 +10506,7 @@ function saveProject() {
   startDate: els.projectStartDate.value,
   endDate: els.projectEndDate.value,
   contractValue: Number(els.projectContractValue.value || 0),
-  expectedCosts: Number(els.projectExpectedCosts.value || 0),
+  expectedCosts: Number(existing?.expectedCosts || 0),
   targetMargin: Number(els.projectTargetMargin.value || 0),
   costCenterId,
   notes: els.projectNotes.value.trim(),
@@ -10548,7 +10576,7 @@ function handleProjectAction(action, id) {
   els.projectStartDate.value = project.startDate;
   els.projectEndDate.value = project.endDate;
   els.projectContractValue.value = project.contractValue;
-  els.projectExpectedCosts.value = project.expectedCosts;
+  if (els.projectExpectedCosts) els.projectExpectedCosts.value = project.expectedCosts;
   els.projectTargetMargin.value = project.targetMargin;
   els.projectNotes.value = project.notes;
   return;
@@ -11097,7 +11125,7 @@ function renderProjectDashboardTable(rows) {
    <td>${formatCurrency(row.summary.contracted || row.summary.invoiced)}</td>
    <td>${formatCurrency(row.summary.received)}</td>
    <td>${formatCurrency(row.summary.receivable)}</td>
-   <td>${formatCurrency(row.summary.expectedCosts)}</td>
+   <td>${isLmnOpportunity(state.opportunities.find((item)=>String(item.id||"")===String(row.project.opportunityId||"")) || state.opportunities.find((item)=>String(item.projectId||"")===String(row.project.id||""))) ? formatCurrency(row.summary.expectedCosts) : "-"}</td>
    <td>${formatCurrency(row.summary.costs)}</td>
    <td>${formatCurrency(row.summary.expectedResult)}</td>
    <td>${formatPercent(row.summary.marginPercent)}</td>
@@ -13510,7 +13538,12 @@ function fillInstallationFromSelectedProject() {
  updateInstallationFormCalculations();
 }
 
+function isLmnOpportunity(opportunity) {
+ return normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType) === "LMN";
+}
+
 function opportunityExpectedProjectCosts(opportunity) {
+ if (!isLmnOpportunity(opportunity)) return 0;
  const proposal = opportunity?.proposal || {};
  const pricing = proposal.pricing || {};
  const modules = Number(proposal.moduleQuantity || 0);
@@ -13530,12 +13563,11 @@ function opportunityExpectedProjectCosts(opportunity) {
 }
 
 function effectiveProjectExpectedCosts(project) {
- const explicit = Number(project?.expectedCosts || 0);
- if (explicit > 0) return explicit;
  const opportunity = project?.opportunityId
   ? state.opportunities.find((item) => item.id === project.opportunityId)
   : state.opportunities.find((item) => item.projectId === project?.id);
- return opportunityExpectedProjectCosts(opportunity);
+ if (opportunity) return isLmnOpportunity(opportunity) ? Number(project?.expectedCosts || 0) || opportunityExpectedProjectCosts(opportunity) : 0;
+ return Number(project?.expectedCosts || 0);
 }
 
 function synchronizeWonOpportunityFlowRecords(opportunity) {
@@ -13559,9 +13591,13 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
   project.protocolId = protocol?.id || project.protocolId || "";
   project.installationId = installation?.id || project.installationId || "";
   if (!Number(project.contractValue || 0)) project.contractValue = Number(opportunity.value || sale?.total || 0);
-  if (!Number(project.expectedCosts || 0)) {
-   const budget = opportunityExpectedProjectCosts(opportunity);
-   if (budget > 0) project.expectedCosts = budget;
+  if (isLmnOpportunity(opportunity)) {
+   if (!Number(project.expectedCosts || 0)) {
+    const budget = opportunityExpectedProjectCosts(opportunity);
+    if (budget > 0) project.expectedCosts = budget;
+   }
+  } else {
+   project.expectedCosts = 0;
   }
   if (!Number(project.targetMargin || 0)) project.targetMargin = Number(opportunity.proposal?.pricing?.targetMarginPercent || 20);
   project.updatedAt = now;
@@ -13637,17 +13673,25 @@ function synchronizeWonOpportunityFlowRecords(opportunity) {
  opportunity.updatedAt = now;
 }
 
+function projectCostReferenceValue(project) {
+ return Number(project?.contractValue || 0);
+}
+function projectCostRatio(project, costs) {
+ const value = projectCostReferenceValue(project);
+ return value > 0 ? Number(costs || 0) / value : 0;
+}
 function financialControlProjectStatus(project, summary) {
- const budget = effectiveProjectExpectedCosts(project);
- if (budget <= 0) return "sem_orcamento";
- const ratio = Number(summary.costs || 0) / budget;
+ const value = projectCostReferenceValue(project);
+ if (value <= 0) return "sem_orcamento";
+ const ratio = projectCostRatio(project, summary.costs);
  if (ratio > 1) return "estourado";
- if (ratio >= 0.85) return "atencao";
+ if (ratio >= 0.8) return "maximo";
+ if (ratio >= 0.6) return "atencao";
  return "saudavel";
 }
 
 function financialControlStatusLabel(status) {
- return { saudavel:"Dentro do orçamento", atencao:"Atenção", estourado:"Acima do orçamento", sem_orcamento:"Sem orçamento" }[status] || "-";
+ return { saudavel:"Dentro do limite de custos", atencao:"Próximo ao limite de custos do projeto", maximo:"Custo máximo atingido", estourado:"Ultrapassou o orçamento", sem_orcamento:"Sem valor do projeto" }[status] || "-";
 }
 
 function financialControlPeriodRange(mode) {
@@ -13670,7 +13714,7 @@ function financialControlRows() {
   .filter(isOpenProjectForStockExit)
   .map((project) => {
    const summary = projectSummary(project);
-   const budget = effectiveProjectExpectedCosts(project);
+   const budget = projectCostReferenceValue(project);
    const budgetStatus = financialControlProjectStatus(project, summary);
    const budgetUse = budget > 0 ? (Number(summary.costs || 0) / budget) * 100 : 0;
    const deviation = Number(summary.costs || 0) - budget;
@@ -13751,12 +13795,13 @@ function projectCostSnapshot(project) {
    .map((entry)=>Number(entry.amount||0))
  ));
  const realizedCost=roundCurrency(Number(summary.costs||0)+standaloneInvoiceCost);
- const budget=effectiveProjectExpectedCosts(project),budgetUse=budget>0?(realizedCost/budget)*100:0,deviation=realizedCost-budget;
- const status=budget<=0?"sem_orcamento":budgetUse>100?"estourado":budgetUse>=85?"atencao":"saudavel";
+ const budget=projectCostReferenceValue(project),budgetUse=budget>0?(realizedCost/budget)*100:0,deviation=realizedCost-budget;
+ const ratio=projectCostRatio(project,realizedCost);
+ const status=budget<=0?"sem_orcamento":ratio>1?"estourado":ratio>=0.8?"maximo":ratio>=0.6?"atencao":"saudavel";
  return{project,summary,budget,realizedCost,budgetUse,deviation,status,invoices,standaloneInvoices,standaloneInvoiceCost,invoiceTotal:sum(invoices.map(accountingValueOf)),transactions,bankExpenses,stockCost};
 }
-function projectCostStatusTone(status){return status==="estourado"?"danger":status==="atencao"?"warn":status==="sem_orcamento"?"neutral":"ok"}
-function projectCostStatusLabel(status){return{saudavel:"Dentro do orçamento",atencao:"Atenção",estourado:"Acima do orçamento",sem_orcamento:"Sem orçamento"}[status]||status}
+function projectCostStatusTone(status){return status==="estourado"||status==="maximo"?"danger":status==="atencao"?"warn":status==="sem_orcamento"?"neutral":"ok"}
+function projectCostStatusLabel(status){return{saudavel:"Dentro do limite de custos",atencao:"Próximo ao limite de custos do projeto",maximo:"Custo máximo atingido",estourado:"Ultrapassou o orçamento",sem_orcamento:"Sem valor do projeto"}[status]||status}
 function hydrateProjectCostCommonOptions(){
  const projects=[...state.projects].filter((project)=>!isOperationalTestProject(project)).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
  const open=projects.filter(isOpenProjectForStockExit);
@@ -13775,7 +13820,7 @@ function renderProjectCostFinanceDetail(projectId){
  const project=state.projects.find((item)=>item.id===projectId);
  if(!project){title.textContent="Detalhamento do projeto";subtitle.textContent="Selecione um projeto para visualizar os custos.";kpis.innerHTML="";entries.innerHTML=emptyMessage("Nenhum projeto selecionado.");invoices.innerHTML=emptyMessage("Nenhum projeto selecionado.");return;}
  selectedFinanceProjectCostId=project.id;const row=projectCostSnapshot(project);title.textContent=projectLabel(project);subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
- kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["Notas fiscais",money(row.invoiceTotal)],["Desvio",money(row.deviation)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+ kpis.innerHTML=[["Valor do projeto",money(Number(project.contractValue||0))],["Recebido",money(row.summary.received)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["Notas fiscais",money(row.invoiceTotal)],["Valor restante até 100%",money(row.budget-row.realizedCost)],["Custos / valor do projeto",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem valor"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  entries.innerHTML=row.transactions.length?row.transactions.map((entry)=>{const t=entry.transaction;return`<article class="project-cost-entry"><div><strong>${escapeHtml(t.description||"Gasto do projeto")}</strong><span>${escapeHtml(t.category||"Sem categoria")} · ${formatDate(t.paidDate||t.dueDate)}</span><small>${t.invoiceId?`NF vinculada: ${escapeHtml(t.invoiceNumber||t.invoiceId)}`:t.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`}).join(""):emptyMessage("Nenhum gasto financeiro vinculado ao projeto.");
  const invoiceAndBankRows=[...row.invoices.map((invoice)=>`<article class="project-cost-entry"><div><strong>NF ${escapeHtml(invoice.number||"-")} · ${escapeHtml(personName(invoice.personId))}</strong><span>${formatDate(invoice.issueDate)} · ${escapeHtml(invoice.category||"Sem categoria")}</span><small>${invoiceHasProjectFinancialLink(invoice,project.id)?"Vinculada ao financeiro":"Sem lançamento financeiro vinculado"}</small></div><strong>${money(accountingValueOf(invoice))}</strong></article>`),...row.bankExpenses.map((entry)=>projectBankExpenseMarkup(entry))];
  invoices.innerHTML=invoiceAndBankRows.length?invoiceAndBankRows.join(""):emptyMessage("Nenhuma nota fiscal ou saída bancária vinculada ao projeto.");
@@ -13809,13 +13854,20 @@ function bindProjectCostsUi(){
 function renderProjectCostsFinance(){
  bindProjectCostsUi();hydrateProjectCostCommonOptions();
  const filterProject=document.querySelector("#projectCostFinanceProject")?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos";
- const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).sort((a,b)=>({estourado:0,atencao:1,sem_orcamento:2,saudavel:3}[a.status]??9)-({estourado:0,atencao:1,sem_orcamento:2,saudavel:3}[b.status]??9)||b.realizedCost-a.realizedCost);
+ const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
  const all=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
- const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Orçamento total",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do orçamento`:"Sem orçamento consolidado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
+ const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Valor total dos projetos",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do valor dos projetos`:"Sem valor contratado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
- if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Orçamento</span><strong>${money(row.budget)}</strong></div><div><span>Realizado</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>Desvio</span><strong>${money(row.deviation)}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedFinanceProjectCostId=button.dataset.costProject||"";openProjectCostFullDetail(selectedFinanceProjectCostId);}));}
+ if(cards){cards.innerHTML=rows.length?rows.map((row)=>{const tone=projectCostStatusTone(row.status),pct=row.budget>0?Math.min(100,row.budgetUse):0;return`<button class="project-cost-card ${tone}" type="button" data-cost-project="${row.project.id}"><strong>${escapeHtml(projectLabel(row.project))}</strong><small>${escapeHtml(personName(row.project.customerId))}</small><span class="status ${tone==="danger"?"vencido":tone==="warn"?"aberto":"baixado"}">${escapeHtml(projectCostStatusLabel(row.status))}</span><div class="project-cost-card-metrics"><div><span>Valor do projeto</span><strong>${money(row.budget)}</strong></div><div><span>Custos</span><strong>${money(row.realizedCost)}</strong></div><div><span>NF</span><strong>${money(row.invoiceTotal)}</strong></div><div><span>% dos custos</span><strong>${row.budget>0?row.budgetUse.toFixed(1)+"%":"-"}</strong></div></div><div class="project-cost-progress"><i style="width:${pct}%"></i></div></button>`}).join(""):emptyMessage("Nenhum projeto encontrado.");cards.querySelectorAll("[data-cost-project]").forEach((button)=>button.addEventListener("click",()=>{selectedFinanceProjectCostId=button.dataset.costProject||"";openProjectCostFullDetail(selectedFinanceProjectCostId);}));}
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
+}
+
+function projectReconciledReceipts(projectId) {
+ return state.bankMovements
+  .filter((movement) => movement.type === "entrada" && bankStatus(movement) === "conciliado")
+  .flatMap((movement) => normalizeAllocations(movement).filter((allocation) => String(allocation.projectId) === String(projectId)).map((allocation) => ({ movement, amount: Number(allocation.amount || 0) })))
+  .sort((a,b)=>String(b.movement.date||"").localeCompare(String(a.movement.date||"")));
 }
 
 function projectCostUnifiedRows(row) {
@@ -13862,16 +13914,21 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  }
  const row=projectCostSnapshot(project),allRows=projectCostUnifiedRows(row);
  const receivableList=document.querySelector("#projectCostFullReceivables"),payableList=document.querySelector("#projectCostFullPayables"),receivableTotal=document.querySelector("#projectCostFullReceivableTotal"),payableTotal=document.querySelector("#projectCostFullPayableTotal");
+ const receivedList=document.querySelector("#projectCostFullReceivedPayments"),receivedTotal=document.querySelector("#projectCostFullReceivedTotal");
  const actionableEntries=projectAllocations(project.id).filter((entry)=>entry.kind==="transaction");
  const receivables=actionableEntries.filter((entry)=>entry.transaction.type==="receber").sort((a,b)=>String(a.transaction.dueDate||"").localeCompare(String(b.transaction.dueDate||"")));
  const payables=actionableEntries.filter((entry)=>entry.transaction.type==="pagar").sort((a,b)=>String(a.transaction.dueDate||"").localeCompare(String(b.transaction.dueDate||"")));
  const renderFinancialRows=(entries,type)=>entries.length?entries.map((entry)=>{
   const t=entry.transaction,done=t.status===(type==="receber"?"recebido":"pago"),overdue=!done&&t.dueDate&&t.dueDate<todayIso;
-  const actionLabel=type==="receber"?"Marcar recebido":"Marcar pago";
-  return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${!done?`<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`:`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">Reabrir</button>`}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
+  const actionLabel=type==="receber"?"Aguardando conciliação bancária":"Marcar pago";
+  const actionHtml=done?`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${type==="receber"?"Reabrir":"Reabrir"}</button>`:type==="receber"?`<button class="secondary-btn compact-btn" type="button" disabled title="Concilie primeiro um extrato bancário de recebimento com este projeto.">${actionLabel}</button>`:`<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`;
+  return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${actionHtml}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
  }).join(""):emptyMessage(type==="receber"?"Nenhuma conta a receber vinculada a este projeto.":"Nenhuma conta a pagar vinculada a este projeto.");
  if(receivableList)receivableList.innerHTML=renderFinancialRows(receivables,"receber");
  if(payableList)payableList.innerHTML=renderFinancialRows(payables,"pagar");
+ const projectReceipts=projectReconciledReceipts(project.id);
+ if(receivedList) receivedList.innerHTML=projectReceipts.length ? projectReceipts.map((entry)=>{const movement=entry.movement;const transaction=movement.transactionId?state.transactions.find((item)=>item.id===movement.transactionId):null;return `<article class="project-financial-row received"><div><strong>${escapeHtml(transaction?.description || movement.description || "Recebimento conciliado")}</strong><small>${formatDate(movement.date)} · Banco${transaction?.status==="recebido"?" · Parcela recebida":" · Recebimento conciliado"}</small></div><strong>${money(entry.amount)}</strong></article>`;}).join("") : emptyMessage("Nenhum recebimento bancário conciliado com este projeto.");
+ if(receivedTotal) receivedTotal.textContent=money(sum(projectReceipts.map((entry)=>entry.amount)));
  if(receivableTotal)receivableTotal.textContent=money(sum(receivables.filter((entry)=>entry.transaction.status==="aberto").map((entry)=>entry.amount)));
  if(payableTotal)payableTotal.textContent=money(sum(payables.filter((entry)=>entry.transaction.status==="aberto").map((entry)=>entry.amount)));
  document.querySelectorAll("#detalhecustoprojeto [data-project-finance-toggle]").forEach((button)=>button.addEventListener("click",async()=>{await handleTransactionAction("toggle",button.dataset.projectFinanceToggle);renderProjectCostFullDetail();}));
@@ -13881,13 +13938,13 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)} · ${projectCostStatusLabel(row.status)}`;
  kpis.innerHTML=[
   ["Valor contratado",money(Number(project.contractValue||0))],
-  ["Orçamento previsto",money(row.budget)],
+  ["Valor do projeto",money(row.budget)],
   ["Custo realizado",money(row.realizedCost)],
   ["A pagar",money(row.summary.payable)],
   ["Notas fiscais",money(row.invoiceTotal)],
-  ["Saldo do orçamento",money(row.budget-row.realizedCost)],
+  ["Valor restante até 100%",money(row.budget-row.realizedCost)],
   ["Resultado atual",money(Number(project.contractValue||0)-row.realizedCost)],
-  ["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"],
+  ["Custos / valor do projeto",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem valor"],
  ].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  list.innerHTML=allRows.length?allRows.map((item)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(item.date)}</strong><small>${escapeHtml(item.origin)}</small></div><div class="project-cost-full-main"><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.category)}${item.supplier&&item.supplier!=="Não informado"?` · ${escapeHtml(item.supplier)}`:""}</span><small>${escapeHtml(item.status)}${item.invoiceNumber?` · NF ${escapeHtml(item.invoiceNumber)}`:""}</small></div><strong class="project-cost-full-value">${money(item.amount)}</strong></article>`).join(""):emptyMessage("Nenhum custo registrado para este projeto.");
  const invoiceAndBankFullRows=[...row.invoices.map((invoice)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(invoice.issueDate)}</strong><small>Nota fiscal</small></div><div class="project-cost-full-main"><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${escapeHtml(invoice.category||"Sem categoria")} · ${escapeHtml(invoiceStatusLabel(invoice))}</small></div><div><strong class="project-cost-full-value">${money(accountingValueOf(invoice))}</strong><div class="project-financial-row-actions"><button class="secondary-btn compact-btn" type="button" data-additional-invoice-unlink="${invoice.id}">Desvincular</button></div></div></article>`),...row.bankExpenses.map((entry)=>{const movement=entry.movement;return `<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(movement.date)}</strong><small>Banco</small></div><div class="project-cost-full-main"><strong>${escapeHtml(movement.description||movement.notes||"Saída bancária")}</strong><span>${escapeHtml(movement.category||"Banco")}</span><small>Lançamento da página Bancos${movement.invoiceId?" · Nota fiscal conciliada":""}${movement.invoicePhoto?.dataUrl?` · <a href="${movement.invoicePhoto.dataUrl}" target="_blank" rel="noopener">Ver comprovante</a>`:""}</small></div><div><strong class="project-cost-full-value">${money(entry.amount)}</strong><div class="project-financial-row-actions"><button class="secondary-btn compact-btn" type="button" data-additional-bank-edit="${movement.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-additional-bank-unlink="${movement.id}" data-project-id="${project.id}">Desvincular</button></div></div></article>`})];
@@ -13905,8 +13962,8 @@ function renderProjectCostViewer(){
  if(!kpis||!summaryEl||!categoriesEl||!entriesEl||!invoicesEl)return;
  if(!project){kpis.innerHTML="";summaryEl.innerHTML=emptyMessage("Selecione um projeto.");categoriesEl.innerHTML=entriesEl.innerHTML=invoicesEl.innerHTML=emptyMessage("Nenhum projeto selecionado.");if(subtitle)subtitle.textContent="Selecione um projeto.";return;}
  const row=projectCostSnapshot(project);if(subtitle)subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
- kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Orçamento",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["A pagar",money(row.summary.payable)],["Resultado",money(Number(project.contractValue||0)-row.realizedCost)],["Uso do orçamento",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem orçamento"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
- summaryEl.innerHTML=[["Projeto",projectLabel(project)],["Cliente",personName(project.customerId)],["Status",projectStatusLabel(project.status)],["Início",formatDate(project.startDate)],["Venda vinculada",project.saleId?"Sim":"Não"],["Notas fiscais de despesa",String(row.invoices.length)],["Situação do orçamento",projectCostStatusLabel(row.status)]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value||"-"))}</strong></article>`).join("");
+ kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Valor do projeto",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["A pagar",money(row.summary.payable)],["Resultado",money(Number(project.contractValue||0)-row.realizedCost)],["Custos / valor do projeto",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem valor"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+ summaryEl.innerHTML=[["Projeto",projectLabel(project)],["Cliente",personName(project.customerId)],["Status",projectStatusLabel(project.status)],["Início",formatDate(project.startDate)],["Venda vinculada",project.saleId?"Sim":"Não"],["Notas fiscais de despesa",String(row.invoices.length)],["Situação dos custos",projectCostStatusLabel(row.status)]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value||"-"))}</strong></article>`).join("");
  const categories=new Map();row.transactions.forEach((entry)=>{const key=entry.transaction.category||"Sem categoria";categories.set(key,(categories.get(key)||0)+Number(entry.amount||0));});if(row.standaloneInvoiceCost>0)categories.set("NF sem lançamento financeiro",(categories.get("NF sem lançamento financeiro")||0)+row.standaloneInvoiceCost);
  categoriesEl.innerHTML=categories.size?[...categories.entries()].sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<article class="project-cost-category-row"><div><strong>${escapeHtml(name)}</strong><span>Participação no custo realizado</span></div><strong>${money(value)}</strong></article>`).join(""):emptyMessage("Sem custos por categoria.");
  entriesEl.innerHTML=row.transactions.length?row.transactions.slice(0,15).map((entry)=>`<article class="project-cost-view-row"><div><strong>${escapeHtml(entry.transaction.description||"Gasto")}</strong><span>${escapeHtml(entry.transaction.category||"Sem categoria")}</span><small>${formatDate(entry.transaction.paidDate||entry.transaction.dueDate)} · ${entry.transaction.status==="pago"?"Pago":"Em aberto"}</small></div><strong>${money(entry.amount)}</strong></article>`).join(""):emptyMessage("Nenhum gasto cadastrado.");
@@ -13979,7 +14036,7 @@ function renderFinancialControl() {
  const receivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const payable = sum(openTransactions.filter((item)=>item.type==="pagar" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const overdueReceivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto" && item.dueDate && item.dueDate < todayIso).map((item)=>Number(item.amount||0)));
- const overBudgetCount = allOpenRows.filter((row)=>financialControlProjectStatus(row.project,row.summary)==="estourado").length;
+ const overBudgetCount = allOpenRows.filter((row)=>["maximo","estourado"].includes(financialControlProjectStatus(row.project,row.summary))).length;
  const totalBudget = sum(rows.map((row)=>row.budget));
  const totalCosts = sum(rows.map((row)=>Number(row.summary.costs||0)));
  const projectedCash = bankBalance + receivable - payable;
@@ -13990,11 +14047,11 @@ function renderFinancialControl() {
   <article class="financial-kpi ${cashOut>cashIn?'warning':''}"><span>Saídas de caixa</span><strong>${money(cashOut)}</strong><small>Banco + baixas + notas fiscais realizadas</small></article>
   <article class="financial-kpi"><span>A receber</span><strong>${money(receivable)}</strong><small>${overdueReceivable>0?`${money(overdueReceivable)} vencido(s)`:"Sem atraso relevante"}</small></article>
   <article class="financial-kpi ${payable>bankBalance?'warning':''}"><span>A pagar</span><strong>${money(payable)}</strong><small>Compromissos em aberto</small></article>
-  <article class="financial-kpi ${overBudgetCount?'danger':'positive'}"><span>Caixa projetado</span><strong>${money(projectedCash)}</strong><small>${overBudgetCount} projeto(s) acima do orçamento</small></article>`;
+  <article class="financial-kpi ${overBudgetCount?'danger':'positive'}"><span>Caixa projetado</span><strong>${money(projectedCash)}</strong><small>${overBudgetCount} projeto(s) próximos ou acima do limite de custos</small></article>`;
 
 
  els.financeControlProjectTable.innerHTML = rows.length ? rows.map((row)=>{
-  const tone=row.budgetUse>100?'danger':row.budgetUse>=85?'warning':'';
+  const tone=row.budgetUse>100?'danger':row.budgetUse>=80?'danger':row.budgetUse>=60?'warning':'';
   const result=row.grossProfit;
   return `<tr>
    <td><strong>${escapeHtml(projectLabel(row.project))}</strong></td><td>${escapeHtml(personName(row.project.customerId))}</td><td>${projectBadge(projectStatusLabel(row.project.status),statusTone(row.project.status))}</td>
@@ -14014,8 +14071,8 @@ function renderFinancialControl() {
  els.financeControlCashMonths.innerHTML = monthRows.length ? monthRows.map(([month,v])=>`<div class="financial-cash-month"><strong>${month.slice(5,7)}/${month.slice(0,4)}</strong><div class="financial-cash-bars"><div class="financial-cash-labels"><span>Entradas ${money(v.entrada)}</span><span>Saídas ${money(v.saida)}</span></div><div class="financial-cash-bar in"><i style="width:${Math.round(v.entrada/maxMovement*100)}%"></i></div><div class="financial-cash-bar out"><i style="width:${Math.round(v.saida/maxMovement*100)}%"></i></div></div></div>`).join("") : emptyMessage("Sem entradas ou saídas realizadas no período selecionado.");
 
  const alerts=[];
- allOpenRows.filter((row)=>financialControlProjectStatus(row.project,row.summary)==="estourado").slice(0,5).forEach((row)=>alerts.push({tone:"danger",title:`Projeto acima do orçamento: ${projectLabel(row.project)}`,text:`Custo ${money(row.summary.costs)} para orçamento de ${money(effectiveProjectExpectedCosts(row.project))}.`}));
- allOpenRows.filter((row)=>effectiveProjectExpectedCosts(row.project)<=0).slice(0,3).forEach((row)=>alerts.push({tone:"warning",title:`Projeto sem orçamento inicial: ${projectLabel(row.project)}`,text:"Defina custos previstos para acompanhar o desvio financeiro corretamente."}));
+ allOpenRows.filter((row)=>["maximo","estourado"].includes(financialControlProjectStatus(row.project,row.summary))).slice(0,5).forEach((row)=>{const status=financialControlProjectStatus(row.project,row.summary);alerts.push({tone:"danger",title:`${status==="estourado"?"Projeto ultrapassou o orçamento":"Custo máximo atingido"}: ${projectLabel(row.project)}`,text:`Custo ${money(row.summary.costs)} de ${money(projectCostReferenceValue(row.project))} do valor do projeto.`});});
+ allOpenRows.filter((row)=>projectCostReferenceValue(row.project)<=0).slice(0,3).forEach((row)=>alerts.push({tone:"warning",title:`Projeto sem valor contratado: ${projectLabel(row.project)}`,text:"Cadastre o valor do projeto para acompanhar os custos em percentual."}));
  if(overdueReceivable>0) alerts.push({tone:"warning",title:"Contas a receber vencidas",text:`Existem ${money(overdueReceivable)} em recebimentos vencidos.`});
  if(payable>bankBalance) alerts.push({tone:"danger",title:"Contas a pagar acima do saldo bancário",text:`Compromissos de ${money(payable)} para saldo atual de ${money(bankBalance)}.`});
  if(!alerts.length) alerts.push({tone:"ok",title:"Financeiro sem alertas críticos",text:"Nenhum estouro de orçamento ou desequilíbrio crítico identificado agora."});
@@ -14183,7 +14240,7 @@ function renderSelectedProjectSummary(summary) {
   ["Receita faturada", summary.invoiced],
   ["Receita recebida", summary.received],
   ["Saldo a receber", summary.receivable],
-  ["Custos previstos", summary.expectedCosts],
+  ["Custo previsto (LMN)", isLmnOpportunity(state.opportunities.find((item)=>String(item.id||"")===String(summary.project.opportunityId||"")) || state.opportunities.find((item)=>String(item.projectId||"")===String(summary.project.id||""))) ? summary.expectedCosts : "-"],
   ["Custos realizados", summary.costs],
   ["Contas a pagar", summary.payable],
   ["Valores pagos", summary.paid],
@@ -14316,7 +14373,7 @@ function exportProjectsCsv() {
   summary.grossResult,
   summary.marginPercent.toFixed(2),
  ]);
- downloadCsv("projetos-centro-custos.csv", [["projeto", "cliente", "status", "receita_contratada", "receita_faturada", "receita_recebida", "saldo_receber", "custos_previstos", "custos_realizados", "contas_pagar", "valores_pagos", "resultado", "margem_percentual"], ...rows]);
+ downloadCsv("projetos-centro-custos.csv", [["projeto", "cliente", "status", "receita_contratada", "receita_faturada", "receita_recebida", "saldo_receber", "custo_previsto_lmn", "custos_realizados", "contas_pagar", "valores_pagos", "resultado", "margem_percentual"], ...rows]);
 }
 
 function importOfx(event) {
@@ -15378,7 +15435,7 @@ function createProjectFromBankDialog() {
  els.quickProjectStatus.value = "ativo";
  els.quickProjectStartDate.value = todayIso;
  els.quickProjectContractValue.value = movement.type === "entrada" ? Number(movement.amount || 0) : 0;
- els.quickProjectExpectedCosts.value = movement.type === "saida" ? Number(movement.amount || 0) : 0;
+ if (els.quickProjectExpectedCosts) els.quickProjectExpectedCosts.value = 0;
  els.quickProjectTargetMargin.value = 20;
  els.quickProjectNotes.value = movement ? `Criado a partir da conciliacao bancaria: ${movement.description}` : "Criado a partir da conciliacao bancaria.";
  els.quickProjectDialog.showModal();
@@ -17592,7 +17649,7 @@ function createProjectFromStockExitDialog() {
  els.quickProjectStatus.value = "ativo";
  els.quickProjectStartDate.value = els.stockExitDate.value || todayIso;
  els.quickProjectContractValue.value = 0;
- els.quickProjectExpectedCosts.value = expectedCost;
+ if (els.quickProjectExpectedCosts) els.quickProjectExpectedCosts.value = expectedCost;
  els.quickProjectTargetMargin.value = 20;
  els.quickProjectNotes.value = "Criado a partir da saída de material do estoque.";
  els.quickProjectDialog.showModal();
@@ -18967,7 +19024,7 @@ function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
   startDate: closedDate,
   endDate: "",
   contractValue: Number(opportunity.value || 0),
-  expectedCosts: opportunityExpectedProjectCosts(opportunity),
+  expectedCosts: isLmnOpportunity(opportunity) ? opportunityExpectedProjectCosts(opportunity) : 0,
   targetMargin: Number(opportunity.proposal?.pricing?.targetMarginPercent || proposalPricingConfig().targetMarginPercent || 20),
   costCenterId: crypto.randomUUID(),
   notes: `Criado automaticamente a partir de oportunidade ganha no CRM. P\u00f3s-venda at\u00e9 ${formatDate(addBusinessDaysIso(closedDate, 2))}.`,
@@ -21131,7 +21188,7 @@ function createProjectFromTransactionDialog() {
  els.quickProjectStatus.value = "ativo";
  els.quickProjectStartDate.value = todayIso;
  els.quickProjectContractValue.value = els.transactionType.value === "receber" ? amount : 0;
- els.quickProjectExpectedCosts.value = els.transactionType.value === "pagar" ? amount : 0;
+ if (els.quickProjectExpectedCosts) els.quickProjectExpectedCosts.value = els.transactionType.value === "pagar" ? amount : 0;
  els.quickProjectTargetMargin.value = 20;
  els.quickProjectNotes.value = "Criado a partir do lançamento financeiro.";
  els.quickProjectDialog.showModal();
@@ -21149,7 +21206,7 @@ function saveQuickProjectFromTransaction() {
   startDate: els.quickProjectStartDate.value,
   endDate: els.quickProjectEndDate.value,
   contractValue: Number(els.quickProjectContractValue.value || 0),
-  expectedCosts: Number(els.quickProjectExpectedCosts.value || 0),
+  expectedCosts: 0,
   targetMargin: Number(els.quickProjectTargetMargin.value || 0),
   costCenterId: crypto.randomUUID(),
   notes: els.quickProjectNotes.value.trim(),

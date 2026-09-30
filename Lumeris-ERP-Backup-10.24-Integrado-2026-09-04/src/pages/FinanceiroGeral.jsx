@@ -30,10 +30,11 @@ export default function FinanceiroGeralPage() {
             Situação de orçamento
             <select id="financeControlBudgetStatus" defaultValue="todos">
               <option value="todos">Todas</option>
-              <option value="saudavel">Dentro do orçamento</option>
-              <option value="atencao">Atenção</option>
-              <option value="estourado">Acima do orçamento</option>
-              <option value="sem_orcamento">Sem orçamento inicial</option>
+              <option value="saudavel">Dentro do limite de custos</option>
+              <option value="atencao">Próximo ao limite de custos</option>
+              <option value="maximo">Custo máximo atingido</option>
+              <option value="estourado">Ultrapassou o orçamento</option>
+              <option value="sem_orcamento">Sem valor do projeto</option>
             </select>
           </label>
         </div>
@@ -62,10 +63,11 @@ export default function FinanceiroGeralPage() {
               Situação
               <select id="projectCostFinanceStatus">
                 <option value="todos">Todas</option>
-                <option value="saudavel">Dentro do orçamento</option>
-                <option value="atencao">Atenção</option>
-                <option value="estourado">Acima do orçamento</option>
-                <option value="sem_orcamento">Sem orçamento</option>
+                <option value="saudavel">Dentro do limite de custos</option>
+                <option value="atencao">Próximo ao limite de custos</option>
+                <option value="maximo">Custo máximo atingido</option>
+                <option value="estourado">Ultrapassou o orçamento</option>
+                <option value="sem_orcamento">Sem valor do projeto</option>
               </select>
             </label>
           </div>

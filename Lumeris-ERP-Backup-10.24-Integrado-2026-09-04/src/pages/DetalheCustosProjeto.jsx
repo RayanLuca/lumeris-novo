@@ -9,6 +9,8 @@ export default function DetalheCustosProjetoPage(){return(
  </div>
  <div className="project-cost-full-kpis" id="projectCostFullKpis"></div>
 
+ <section className="panel project-financial-box received-payments-box"><div className="panel-head"><div><h2>Pagamentos recebidos</h2><small className="muted">Recebimentos de banco conciliados com este projeto. As parcelas só ficam recebidas após a conciliação bancária.</small></div><strong id="projectCostFullReceivedTotal">R$ 0,00</strong></div><div className="project-financial-list" id="projectCostFullReceivedPayments"></div></section>
+
  <section className="project-financial-operations">
   <section className="panel project-financial-box receivable"><div className="panel-head"><div><h2>Contas a receber</h2><small className="muted">Valores deste projeto. Use as ações para registrar cobrança/recebimento.</small></div><strong id="projectCostFullReceivableTotal">R$ 0,00</strong></div><div className="project-financial-list" id="projectCostFullReceivables"></div></section>
   <section className="panel project-financial-box payable"><div className="panel-head"><div><h2>Contas a pagar</h2><small className="muted">Compromissos deste projeto. Marque como pago quando o pagamento for realizado.</small></div><strong id="projectCostFullPayableTotal">R$ 0,00</strong></div><div className="project-financial-list" id="projectCostFullPayables"></div></section>

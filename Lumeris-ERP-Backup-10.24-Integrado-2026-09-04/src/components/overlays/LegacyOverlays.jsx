@@ -333,10 +333,6 @@ export default function LegacyOverlays() {
               <input id={"quickProjectContractValue"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
             <label>
-              {"Custos previstos "}
-              <input id={"quickProjectExpectedCosts"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
-            </label>
-            <label>
               {"Margem mínima (%) "}
               <input id={"quickProjectTargetMargin"} type={"number"} min={"-100"} max={"100"} step={"0.1"} defaultValue={"20"} />
             </label>
