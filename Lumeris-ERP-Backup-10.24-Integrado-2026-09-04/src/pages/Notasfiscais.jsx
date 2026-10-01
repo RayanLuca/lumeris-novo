@@ -72,15 +72,15 @@ export default function NotasfiscaisPage() {
           </label>
           <label>
             {"Valor bruto "}
-            <input id={"invoiceGrossAmount"} type={"number"} min={"0"} step={"0.01"} required />
+            <input id={"invoiceGrossAmount"} type={"text"} inputMode={"decimal"} placeholder={"0,00"} required autoComplete={"off"} />
           </label>
           <label>
             {"Impostos "}
-            <input id={"invoiceTaxAmount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
+            <input id={"invoiceTaxAmount"} type={"text"} inputMode={"decimal"} placeholder={"0,00"} defaultValue={"0,00"} autoComplete={"off"} />
           </label>
           <label>
             {"Valor contábil "}
-            <input id={"invoiceAccountingValue"} type={"number"} min={"0"} step={"0.01"} />
+            <input id={"invoiceAccountingValue"} type={"text"} inputMode={"decimal"} placeholder={"0,00"} autoComplete={"off"} />
           </label>
           <label>
             {"Status "}
