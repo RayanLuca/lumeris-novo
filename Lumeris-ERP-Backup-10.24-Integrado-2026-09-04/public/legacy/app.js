@@ -9397,11 +9397,32 @@ function syncSalesRankingTvMetricPercentage() {
  if (goal > 0) els.salesRankTvMetricPercentage.value = ((generated / goal) * 100).toFixed(2);
 }
 
+function hydrateSalesRankingTvMetricSellerOptions(selectedSeller = "") {
+ if (!els.salesRankTvMetricSeller) return;
+ const current = selectedSeller || els.salesRankTvMetricSeller.value || "";
+ const users = (state.users || [])
+  .filter((user) => user && user.active !== false)
+  .sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || ""), "pt-BR", { sensitivity: "base" }));
+ const unique = new Map();
+ users.forEach((user) => {
+  const name = String(user.name || user.username || "").trim();
+  if (!name) return;
+  const key = normalizeText(name);
+  if (!unique.has(key)) unique.set(key, name);
+ });
+ if (current && !unique.has(normalizeText(current))) unique.set(normalizeText(current), current);
+ els.salesRankTvMetricSeller.innerHTML = `<option value="">Selecione o vendedor</option>${[...unique.values()]
+  .map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+  .join("")}`;
+ els.salesRankTvMetricSeller.value = current;
+}
+
 function resetSalesRankingTvMetricForm() {
  if (!els.salesRankTvMetricsForm) return;
  els.salesRankTvMetricId.value = "";
  els.salesRankTvMetricMode.value = "month";
  els.salesRankTvMetricPeriod.value = todayIso.slice(0, 7);
+ hydrateSalesRankingTvMetricSellerOptions("");
  els.salesRankTvMetricSeller.value = "";
  els.salesRankTvMetricProposals.value = "";
  els.salesRankTvMetricProposalGoal.value = "";
@@ -9458,6 +9479,7 @@ function editSalesRankingTvMetric(metric) {
  els.salesRankTvMetricId.value = metric.id;
  els.salesRankTvMetricMode.value = metric.tvMode === "year" ? "year" : "month";
  els.salesRankTvMetricPeriod.value = metric.tvMode === "year" ? String(metric.tvPeriod || "").slice(0, 4) : String(metric.tvPeriod || "").slice(0, 7);
+ hydrateSalesRankingTvMetricSellerOptions(metric.seller || "");
  els.salesRankTvMetricSeller.value = metric.seller || "";
  els.salesRankTvMetricProposals.value = Number(metric.proposalCount || 0);
  els.salesRankTvMetricProposalGoal.value = Number(metric.proposalGoal || 0);
@@ -9489,6 +9511,7 @@ async function handleSalesRankingTvMetricAction(event) {
 
 function renderSalesRankingTvMetricsAdmin() {
  if (!els.salesRankTvMetricsList) return;
+ hydrateSalesRankingTvMetricSellerOptions();
  const mode = els.salesRankTvMetricMode?.value === "year" ? "year" : "month";
  const periodValue = els.salesRankTvMetricPeriod?.value || todayIso.slice(0, 7);
  const metrics = salesRankingTvMetricsForPeriod(mode, periodValue);
@@ -20392,16 +20415,13 @@ function renderSalesRankingTvMode() {
        <small>${row ? `${row.count} venda${row.count === 1 ? "" : "s"} no ranking` : "Indicadores manuais"}</small>
       </div>
      </div>
-     <div class="ranking-tv-seller-revenue">${money(rankingRevenue)}</div>
-     <div class="ranking-tv-seller-subline">Faturamento do ranking</div>
+     <div class="ranking-tv-seller-revenue">${metric ? money(manualRevenue) : money(rankingRevenue)}</div>
+     <div class="ranking-tv-seller-subline">Faturamento ranking</div>
      <div class="ranking-tv-seller-stats">
       <div><span>Propostas</span><b>${metric ? Number(metric.proposalCount || 0) : "—"}</b></div>
       <div><span>Meta propostas</span><b>${metric ? Number(metric.proposalGoal || 0) : "—"}</b></div>
       <div><span>% da meta</span><b>${metric ? proposalPercentage.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>
       <div><span>Vendas</span><b>${metric ? Number(metric.salesCount || 0) : row ? Number(row.count || 0) : "—"}</b></div>
-     </div>
-     <div class="ranking-tv-seller-bottom">
-      <span>Faturamento TV</span><strong>${metric ? money(manualRevenue) : "—"}</strong>
      </div>
     </article>`;
   }).join("");

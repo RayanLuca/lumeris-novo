@@ -173,7 +173,7 @@ export default function VendasPage() {
                 <input id={"salesRankTvMetricId"} type={"hidden"} />
                 <label>{"Visualização "}<select id={"salesRankTvMetricMode"}><option value={"month"}>{"TV mês"}</option><option value={"year"}>{"TV ano"}</option></select></label>
                 <label>{"Período "}<input id={"salesRankTvMetricPeriod"} type={"month"} required /></label>
-                <label>{"Vendedor "}<input id={"salesRankTvMetricSeller"} required placeholder={"Nome do vendedor"} /></label>
+                <label>{"Vendedor "}<select id={"salesRankTvMetricSeller"} required><option value={""}>{"Selecione o vendedor"}</option></select></label>
                 <label>{"Propostas geradas "}<input id={"salesRankTvMetricProposals"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
                 <label>{"Meta de propostas "}<input id={"salesRankTvMetricProposalGoal"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
                 <label>{"% da meta "}<input id={"salesRankTvMetricPercentage"} type={"number"} min={"0"} step={"0.01"} placeholder={"0,00"} /></label>
