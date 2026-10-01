@@ -5704,3 +5704,36 @@ body:has(#opportunityDialog[open]) #crm {
   .ranking-tv-seller-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ranking-tv-sellers-board-head { align-items: flex-start; flex-direction: column; }
 }
+
+/* v3.7 — TV: juntar ranking existente + indicadores manuais sem substituir o ranking original. */
+.ranking-tv-seller-subline {
+  margin: -3px 0 7px;
+  color: #9d9d9d;
+  font-size: clamp(8px, .58vw, 10px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.ranking-tv-seller-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+.ranking-tv-seller-bottom span {
+  color: #a8a8a8;
+  font-size: clamp(8px, .58vw, 10px);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.ranking-tv-seller-bottom strong {
+  color: #ffe45c;
+  font-size: clamp(11px, .82vw, 14px);
+  white-space: nowrap;
+}
+@media (min-width: 1201px) {
+  .ranking-tv-screen .ranking-tv-seller-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

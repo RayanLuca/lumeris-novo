@@ -20356,38 +20356,60 @@ function renderSalesRankingTvMode() {
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
  const podium = [rows[1], rows[0], rows[2]];
  const topFive = rows.slice(3, 5);
- const manualTvCards = [...tvMetrics]
-  .sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0) || Number(b.salesCount || 0) - Number(a.salesCount || 0) || String(a.seller || "").localeCompare(String(b.seller || ""), "pt-BR"))
-  .map((metric, index) => {
-   const proposalPercentage = Number(metric.proposalPercentage || 0);
-   const revenue = Number(metric.revenue || 0);
-   const seller = String(metric.seller || "Sem vendedor");
+ const metricBySeller = new Map(tvMetrics.map((metric) => [normalizeText(metric.seller), metric]));
+ const rowBySeller = new Map(rows.map((row, index) => [normalizeText(row.name), { ...row, rank: index + 1 }]));
+ const mergedSellerNames = [...new Set([
+  ...rows.map((row) => row.name),
+  ...tvMetrics.map((metric) => metric.seller),
+ ])].filter(Boolean);
+ const mergedSellers = mergedSellerNames
+  .map((seller) => ({
+   seller,
+   row: rowBySeller.get(normalizeText(seller)) || null,
+   metric: metricBySeller.get(normalizeText(seller)) || null,
+  }))
+  .sort((a, b) => {
+   if (a.row && b.row) return a.row.rank - b.row.rank;
+   if (a.row) return -1;
+   if (b.row) return 1;
+   return Number(b.metric?.revenue || 0) - Number(a.metric?.revenue || 0) || String(a.seller).localeCompare(String(b.seller), "pt-BR");
+  });
+ const manualTvCards = mergedSellers
+  .map(({ seller, row, metric }) => {
+   const proposalPercentage = Number(metric?.proposalPercentage || 0);
+   const rankingRevenue = Number(row?.total || 0);
+   const manualRevenue = Number(metric?.revenue || 0);
    const initials = seller.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") || "?";
    const avatarUrl = avatarForSellerName(seller);
+   const rank = row?.rank || "—";
    return `
-    <article class="ranking-tv-seller-card${index === 0 ? " is-first" : ""}">
+    <article class="ranking-tv-seller-card${rank === 1 ? " is-first" : ""}">
      <div class="ranking-tv-seller-card-top">
-      <span class="ranking-tv-seller-place">${index + 1}º</span>
+      <span class="ranking-tv-seller-place">${rank}${rank === "—" ? "" : "º"}</span>
       <div class="ranking-tv-seller-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(seller)}" />` : escapeHtml(initials)}</div>
       <div class="ranking-tv-seller-name">
        <strong>${escapeHtml(seller)}</strong>
-       <small>Vendedor</small>
+       <small>${row ? `${row.count} venda${row.count === 1 ? "" : "s"} no ranking` : "Indicadores manuais"}</small>
       </div>
      </div>
-     <div class="ranking-tv-seller-revenue">${money(revenue)}</div>
+     <div class="ranking-tv-seller-revenue">${money(rankingRevenue)}</div>
+     <div class="ranking-tv-seller-subline">Faturamento do ranking</div>
      <div class="ranking-tv-seller-stats">
-      <div><span>Propostas</span><b>${Number(metric.proposalCount || 0)}</b></div>
-      <div><span>Meta</span><b>${Number(metric.proposalGoal || 0)}</b></div>
-      <div><span>% da meta</span><b>${proposalPercentage.toFixed(1).replace(".", ",")}%</b></div>
-      <div><span>Vendas</span><b>${Number(metric.salesCount || 0)}</b></div>
+      <div><span>Propostas</span><b>${metric ? Number(metric.proposalCount || 0) : "—"}</b></div>
+      <div><span>Meta propostas</span><b>${metric ? Number(metric.proposalGoal || 0) : "—"}</b></div>
+      <div><span>% da meta</span><b>${metric ? proposalPercentage.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>
+      <div><span>Vendas</span><b>${metric ? Number(metric.salesCount || 0) : row ? Number(row.count || 0) : "—"}</b></div>
+     </div>
+     <div class="ranking-tv-seller-bottom">
+      <span>Faturamento TV</span><strong>${metric ? money(manualRevenue) : "—"}</strong>
      </div>
     </article>`;
   }).join("");
  const manualTvContent = `
-  <section class="ranking-tv-sellers-board" aria-label="Indicadores por vendedor">
+  <section class="ranking-tv-sellers-board" aria-label="Ranking e indicadores por vendedor">
    <div class="ranking-tv-sellers-board-head">
-    <div><span>RANKING COMERCIAL</span><h2>${mode === "year" ? "Desempenho anual por vendedor" : "Desempenho do mês por vendedor"}</h2></div>
-    <strong>${tvMetrics.length} vendedor${tvMetrics.length === 1 ? "" : "es"}</strong>
+    <div><span>RANKING + INDICADORES</span><h2>${mode === "year" ? "Ranking anual com desempenho por vendedor" : "Ranking mensal com desempenho por vendedor"}</h2></div>
+    <strong>${mergedSellers.length} vendedor${mergedSellers.length === 1 ? "" : "es"}</strong>
    </div>
    <div class="ranking-tv-seller-grid">
     ${manualTvCards || `<article class="ranking-tv-seller-empty">Nenhum vendedor cadastrado para este período.</article>`}
@@ -20425,7 +20447,7 @@ function renderSalesRankingTvMode() {
     <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
    </div>
   </section>
-  ${source === "manual" ? manualTvContent : `
+  ${source === "manual" ? manualTvContent : ""}
   <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
    <div class="ranking-podium">
     ${podium.map((row, index) => {
@@ -20477,24 +20499,7 @@ function renderSalesRankingTvMode() {
     </table>
    </div>
   </section>
-  ${source === "manual" ? `
-  <section class="ranking-tv-metrics-card">
-   <div class="ranking-tv-metrics-head"><div><h2>Indicadores comerciais</h2><p>Dados preenchidos manualmente para a TV ${mode === "year" ? "anual" : "mensal"}.</p></div></div>
-   <div class="ranking-tv-metrics-scroll">
-    <table class="ranking-tv-metrics-table">
-     <thead><tr><th>Vendedor</th><th>Propostas geradas</th><th>Meta de propostas</th><th>% da meta</th><th>Vendas</th><th>Faturamento</th></tr></thead>
-     <tbody>
-      ${tvMetrics.map((metric, index) => `
-       <tr class="${index === 0 ? "ranking-tv-first-row" : ""}">
-        <td>${escapeHtml(metric.seller)}</td><td>${Number(metric.proposalCount || 0)}</td><td>${Number(metric.proposalGoal || 0)}</td><td>${Number(metric.proposalPercentage || 0).toFixed(2).replace(".", ",")}%</td><td>${Number(metric.salesCount || 0)}</td><td>${money(metric.revenue || 0)}</td>
-       </tr>`).join("") || `<tr><td colspan="6">Nenhum indicador manual cadastrado para este período.</td></tr>`}
-     </tbody>
-    </table>
-   </div>
-  </section>` : ""}
  ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
-
-  `}
  `;
  bindSalesRankingTvControls();
  updateSalesRankingTvClock();
