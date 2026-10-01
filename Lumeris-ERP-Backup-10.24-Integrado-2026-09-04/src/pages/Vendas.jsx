@@ -162,6 +162,27 @@ export default function VendasPage() {
               </button>
             </div>
             <div className={"sales-rank-goal-progress"} id={"salesRankGoalProgress"}></div>
+            <section className={"sales-rank-tv-metrics-admin"}>
+              <div className={"panel-head"}>
+                <div>
+                  <h3>{"Dados manuais para TV mês / TV ano"}</h3>
+                  <small>{"Preencha manualmente os indicadores que deseja exibir na televisão."}</small>
+                </div>
+              </div>
+              <form className={"form-grid"} id={"salesRankTvMetricsForm"}>
+                <input id={"salesRankTvMetricId"} type={"hidden"} />
+                <label>{"Visualização "}<select id={"salesRankTvMetricMode"}><option value={"month"}>{"TV mês"}</option><option value={"year"}>{"TV ano"}</option></select></label>
+                <label>{"Período "}<input id={"salesRankTvMetricPeriod"} type={"month"} required /></label>
+                <label>{"Vendedor "}<input id={"salesRankTvMetricSeller"} required placeholder={"Nome do vendedor"} /></label>
+                <label>{"Propostas geradas "}<input id={"salesRankTvMetricProposals"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
+                <label>{"Meta de propostas "}<input id={"salesRankTvMetricProposalGoal"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
+                <label>{"% da meta "}<input id={"salesRankTvMetricPercentage"} type={"number"} min={"0"} step={"0.01"} placeholder={"0,00"} /></label>
+                <label>{"Quantidade de vendas "}<input id={"salesRankTvMetricSales"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
+                <label>{"Faturamento (R$) "}<input id={"salesRankTvMetricRevenue"} type={"number"} min={"0"} step={"0.01"} placeholder={"0,00"} /></label>
+                <div className={"form-actions full"}><button className={"primary-btn"} type={"submit"}>{"Adicionar aos dados da TV"}</button></div>
+              </form>
+              <div id={"salesRankTvMetricsList"} className={"sales-rank-tv-metrics-list"}></div>
+            </section>
             <div className={"sales-rank-list"} id={"salesRankList"}></div>
           </section>
         </div>

@@ -5516,3 +5516,27 @@ body:has(#opportunityDialog[open]) #crm {
 .project-overview-cost-alert{display:block;color:#b91c1c;background:#fee2e2;border:1px solid #fecaca;border-radius:9px;padding:7px 9px;font-size:.82rem}
 .project-overview-cost-alert-banner{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:13px 15px;border:1px solid #fecaca;border-left:5px solid #dc2626;border-radius:12px;background:#fff1f2;color:#991b1b}
 .project-overview-cost-alert-banner strong{font-size:1rem}
+
+
+/* Indicadores manuais para TV mês / TV ano */
+.sales-rank-tv-metrics-admin { margin-top: 22px; padding: 20px; border: 1px solid rgba(245, 196, 0, .28); border-radius: 16px; background: rgba(255,255,255,.035); }
+.sales-rank-tv-metrics-admin .panel-head { margin-bottom: 12px; }
+.sales-rank-tv-metrics-admin h3 { margin: 0; }
+.sales-rank-tv-metrics-list { display: grid; gap: 8px; margin-top: 14px; }
+.sales-rank-tv-metric-row { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 12px 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(255,255,255,.025); }
+.sales-rank-tv-metric-row > div:first-child { min-width: 0; display: grid; gap: 3px; }
+.sales-rank-tv-metric-row strong { font-size: 16px; }
+.sales-rank-tv-metric-row span { color: var(--muted, #9aa); font-size: 13px; }
+.sales-rank-tv-metric-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sales-rank-tv-metric-actions button { padding: 7px 10px; }
+.sales-rank-tv-metric-empty { color: var(--muted, #9aa); padding: 12px 0; }
+.ranking-tv-metrics-card { position: relative; z-index: 1; margin-top: clamp(18px, 3vh, 34px); padding: clamp(18px, 2.2vw, 32px); border: 1px solid rgba(245,196,0,.38); border-radius: 18px; background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025)); }
+.ranking-tv-metrics-head h2 { margin: 0; color: #f5c400; font-size: clamp(24px, 2vw, 36px); }
+.ranking-tv-metrics-head p { margin: 6px 0 18px; color: #cfe4da; font-size: clamp(14px, 1vw, 18px); }
+.ranking-tv-metrics-scroll { width: 100%; overflow-x: auto; }
+.ranking-tv-metrics-table { width: 100%; min-width: 820px; border-collapse: collapse; color: #fff; text-align: left; }
+.ranking-tv-metrics-table th { padding: 14px 16px; color: #f5c400; font-size: clamp(13px, 1vw, 19px); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid rgba(245,196,0,.42); }
+.ranking-tv-metrics-table td { padding: 14px 16px; font-size: clamp(16px, 1.25vw, 24px); border-bottom: 1px solid rgba(255,255,255,.09); white-space: nowrap; }
+.ranking-tv-metrics-table tbody tr:last-child td { border-bottom: 0; }
+.ranking-tv-metrics-table .ranking-tv-first-row td { color: #ffe45c; font-weight: 900; background: rgba(245,196,0,.075); }
+@media (max-width: 700px) { .sales-rank-tv-metric-row { align-items: flex-start; flex-direction: column; } .ranking-tv-metrics-table th, .ranking-tv-metrics-table td { padding: 10px 9px; } }

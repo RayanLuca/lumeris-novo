@@ -730,6 +730,17 @@ const els = {
  salesRankEntries: document.querySelector("#salesRankEntries"),
  salesRankList: document.querySelector("#salesRankList"),
  salesRankSummary: document.querySelector("#salesRankSummary"),
+ salesRankTvMetricsForm: document.querySelector("#salesRankTvMetricsForm"),
+ salesRankTvMetricId: document.querySelector("#salesRankTvMetricId"),
+ salesRankTvMetricMode: document.querySelector("#salesRankTvMetricMode"),
+ salesRankTvMetricPeriod: document.querySelector("#salesRankTvMetricPeriod"),
+ salesRankTvMetricSeller: document.querySelector("#salesRankTvMetricSeller"),
+ salesRankTvMetricProposals: document.querySelector("#salesRankTvMetricProposals"),
+ salesRankTvMetricProposalGoal: document.querySelector("#salesRankTvMetricProposalGoal"),
+ salesRankTvMetricPercentage: document.querySelector("#salesRankTvMetricPercentage"),
+ salesRankTvMetricSales: document.querySelector("#salesRankTvMetricSales"),
+ salesRankTvMetricRevenue: document.querySelector("#salesRankTvMetricRevenue"),
+ salesRankTvMetricsList: document.querySelector("#salesRankTvMetricsList"),
  salesRankSubmitBtn: document.querySelector("#salesRankSubmitBtn"),
  cancelSalesRankEditBtn: document.querySelector("#cancelSalesRankEditBtn"),
  openManualSalesRankMonthTvBtn: document.querySelector("#openManualSalesRankMonthTvBtn"),
@@ -1564,11 +1575,6 @@ function bindEvents() {
  els.invoiceSearch.addEventListener("input", renderInvoices);
  els.invoiceGrossAmount.addEventListener("input", suggestInvoiceAccountingValue);
  els.invoiceTaxAmount.addEventListener("input", suggestInvoiceAccountingValue);
- [els.invoiceGrossAmount, els.invoiceTaxAmount, els.invoiceAccountingValue].forEach((input) => {
-  input.addEventListener("blur", () => {
-   if (input.value.trim()) input.value = formatInvoiceMoneyInput(input.value);
-  });
- });
  els.invoiceXmlFile.addEventListener("change", importInvoiceXml);
  els.openNfeLookupTab?.addEventListener("click", openNfeLookupPanel);
  els.saveNfeLookupConfigBtn?.addEventListener("click", saveNfeLookupConfig);
@@ -1595,9 +1601,17 @@ function bindEvents() {
  els.salesRankPeriod.value = todayIso.slice(0, 7);
  els.salesRankDate.value = todayIso;
  els.salesRankFilterPeriod.value = todayIso.slice(0, 7);
+ syncSalesRankingTvMetricPeriod();
+ renderSalesRankingTvMetricsAdmin();
  els.salesRankPeriod.addEventListener("change", syncSalesRankDateToPeriod);
  els.salesRankSeller.addEventListener("change", syncSalesRankSellerGoalInput);
  els.saveSalesRankGoalBtn.addEventListener("click", saveSalesRankMonthlyGoal);
+ els.salesRankTvMetricsForm?.addEventListener("submit", saveSalesRankingTvMetric);
+ els.salesRankTvMetricsList?.addEventListener("click", handleSalesRankingTvMetricAction);
+ els.salesRankTvMetricMode?.addEventListener("change", () => { syncSalesRankingTvMetricPeriod(); renderSalesRankingTvMetricsAdmin(); });
+ els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricPercentage(); renderSalesRankingTvMetricsAdmin(); });
+ els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricPercentage);
+ els.salesRankTvMetricProposalGoal?.addEventListener("input", syncSalesRankingTvMetricPercentage);
  els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
@@ -9082,12 +9096,16 @@ function isSalesSellerTargetCompatibilityEntry(item) {
  return item?.recordType === "sales_seller_target" || String(item?.id || "").startsWith("sales-seller-target-entry-");
 }
 
+function isSalesTvMetricEntry(item) {
+ return item?.recordType === "sales_tv_metric";
+}
+
 function isSalesTargetCompatibilityEntry(item) {
  return isSalesMonthlyTargetCompatibilityEntry(item) || isSalesSellerTargetCompatibilityEntry(item);
 }
 
 function isActiveSalesRankEntry(item) {
- return !isSalesTargetCompatibilityEntry(item) && CRM_RANKING.isActiveEntry(item);
+ return !isSalesTargetCompatibilityEntry(item) && !isSalesTvMetricEntry(item) && CRM_RANKING.isActiveEntry(item);
 }
 
 function ensureSalesTargetCompatibilityEntries() {
@@ -9341,6 +9359,144 @@ function hydrateSalesRankSellerOptions() {
   .join("")}`;
  els.salesRankSeller.value = selectedSeller;
  refreshSearchableSelect(els.salesRankSeller);
+}
+
+function salesRankingTvMetricPeriodKey(mode, periodValue) {
+ const raw = String(periodValue || todayIso.slice(0, 7));
+ return mode === "year" ? raw.slice(0, 4) : raw.slice(0, 7);
+}
+
+function salesRankingTvMetricsForPeriod(mode, periodValue) {
+ const key = salesRankingTvMetricPeriodKey(mode, periodValue);
+ return state.salesRankingEntries
+  .filter((item) => isSalesTvMetricEntry(item) && String(item.tvMode || "month") === mode && String(item.tvPeriod || "") === key)
+  .sort((a, b) => Number(a.position || 9999) - Number(b.position || 9999) || String(a.seller || "").localeCompare(String(b.seller || ""), "pt-BR"));
+}
+
+function syncSalesRankingTvMetricPeriod() {
+ if (!els.salesRankTvMetricMode || !els.salesRankTvMetricPeriod) return;
+ const mode = els.salesRankTvMetricMode.value === "year" ? "year" : "month";
+ els.salesRankTvMetricPeriod.type = mode === "year" ? "number" : "month";
+ if (mode === "year") {
+  els.salesRankTvMetricPeriod.value = String(els.salesRankTvMetricPeriod.value || todayIso.slice(0, 7)).slice(0, 4);
+  els.salesRankTvMetricPeriod.min = "2020";
+  els.salesRankTvMetricPeriod.max = "2100";
+ } else {
+  const value = String(els.salesRankTvMetricPeriod.value || todayIso.slice(0, 7));
+  els.salesRankTvMetricPeriod.value = /^\d{4}-\d{2}$/.test(value) ? value : todayIso.slice(0, 7);
+  els.salesRankTvMetricPeriod.removeAttribute("min");
+  els.salesRankTvMetricPeriod.removeAttribute("max");
+ }
+ syncSalesRankingTvMetricPercentage();
+}
+
+function syncSalesRankingTvMetricPercentage() {
+ if (!els.salesRankTvMetricPercentage) return;
+ const generated = Number(els.salesRankTvMetricProposals?.value || 0);
+ const goal = Number(els.salesRankTvMetricProposalGoal?.value || 0);
+ if (goal > 0) els.salesRankTvMetricPercentage.value = ((generated / goal) * 100).toFixed(2);
+}
+
+function resetSalesRankingTvMetricForm() {
+ if (!els.salesRankTvMetricsForm) return;
+ els.salesRankTvMetricId.value = "";
+ els.salesRankTvMetricMode.value = "month";
+ els.salesRankTvMetricPeriod.value = todayIso.slice(0, 7);
+ els.salesRankTvMetricSeller.value = "";
+ els.salesRankTvMetricProposals.value = "";
+ els.salesRankTvMetricProposalGoal.value = "";
+ els.salesRankTvMetricPercentage.value = "";
+ els.salesRankTvMetricSales.value = "";
+ els.salesRankTvMetricRevenue.value = "";
+ const submit = els.salesRankTvMetricsForm.querySelector("button[type='submit']");
+ if (submit) submit.textContent = "Adicionar aos dados da TV";
+ syncSalesRankingTvMetricPeriod();
+}
+
+async function saveSalesRankingTvMetric(event) {
+ event.preventDefault();
+ const mode = els.salesRankTvMetricMode.value === "year" ? "year" : "month";
+ const rawPeriod = String(els.salesRankTvMetricPeriod.value || "").trim();
+ const period = salesRankingTvMetricPeriodKey(mode, rawPeriod);
+ const seller = String(els.salesRankTvMetricSeller.value || "").trim();
+ const proposals = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposals.value || 0)));
+ const proposalGoal = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposalGoal.value || 0)));
+ const percentage = Math.max(0, Number(els.salesRankTvMetricPercentage.value || 0));
+ const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
+ const revenue = Math.max(0, Number(els.salesRankTvMetricRevenue.value || 0));
+ if (!seller || !period || !Number.isFinite(percentage) || !Number.isFinite(revenue)) {
+  toast("Preencha vendedor, período e os indicadores da TV.");
+  return;
+ }
+ const id = els.salesRankTvMetricId.value || `sales-tv-metric-${crypto.randomUUID()}`;
+ const existingIndex = state.salesRankingEntries.findIndex((item) => item.id === id && isSalesTvMetricEntry(item));
+ const previous = existingIndex >= 0 ? state.salesRankingEntries[existingIndex] : null;
+ const periodRows = salesRankingTvMetricsForPeriod(mode, rawPeriod).filter((item) => item.id !== id);
+ const updatedAt = new Date().toISOString();
+ const metric = {
+  ...(previous || {}), id, recordType: "sales_tv_metric", source: "manual_tv", tvMode: mode, tvPeriod: period,
+  period: mode === "month" ? period : `${period}-01`, saleDate: `${period}-01`, seller, client: "Indicadores TV", city: "",
+  amount: roundCurrency(revenue), proposalCount: proposals, proposalGoal, proposalPercentage: roundCurrency(percentage),
+  salesCount: sales, revenue: roundCurrency(revenue), position: periodRows.length + 1,
+  createdAt: previous?.createdAt || updatedAt, updatedAt,
+ };
+ if (existingIndex >= 0) state.salesRankingEntries[existingIndex] = metric;
+ else state.salesRankingEntries.push(metric);
+ try {
+  await persistAndConfirm("vendas");
+  resetSalesRankingTvMetricForm();
+  renderSalesRankingTvMetricsAdmin();
+  toast("Dados da TV gravados na nuvem.");
+ } catch (error) {
+  console.error("Dados da TV não confirmados", error);
+  renderSalesRankingTvMetricsAdmin();
+  toast("Dados preservados neste computador, mas ainda não confirmados na nuvem.");
+ }
+}
+
+function editSalesRankingTvMetric(metric) {
+ els.salesRankTvMetricId.value = metric.id;
+ els.salesRankTvMetricMode.value = metric.tvMode === "year" ? "year" : "month";
+ els.salesRankTvMetricPeriod.value = metric.tvMode === "year" ? String(metric.tvPeriod || "").slice(0, 4) : String(metric.tvPeriod || "").slice(0, 7);
+ els.salesRankTvMetricSeller.value = metric.seller || "";
+ els.salesRankTvMetricProposals.value = Number(metric.proposalCount || 0);
+ els.salesRankTvMetricProposalGoal.value = Number(metric.proposalGoal || 0);
+ els.salesRankTvMetricPercentage.value = Number(metric.proposalPercentage || 0).toFixed(2);
+ els.salesRankTvMetricSales.value = Number(metric.salesCount || 0);
+ els.salesRankTvMetricRevenue.value = Number(metric.revenue ?? metric.amount ?? 0).toFixed(2);
+ const submit = els.salesRankTvMetricsForm?.querySelector("button[type='submit']");
+ if (submit) submit.textContent = "Salvar dados da TV";
+ syncSalesRankingTvMetricPeriod();
+ els.salesRankTvMetricsForm?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function handleSalesRankingTvMetricAction(event) {
+ const button = event.target.closest("[data-tv-metric-action]");
+ if (!button) return;
+ const metric = state.salesRankingEntries.find((item) => item.id === button.dataset.id && isSalesTvMetricEntry(item));
+ if (!metric) return;
+ if (button.dataset.tvMetricAction === "edit") return editSalesRankingTvMetric(metric);
+ if (button.dataset.tvMetricAction !== "delete") return;
+ if (!window.confirm(`Excluir os dados da TV de ${metric.seller}?`)) return;
+ const previous = state.salesRankingEntries.slice();
+ state.salesRankingEntries = state.salesRankingEntries.filter((item) => item.id !== metric.id);
+ try {
+  await persistAndConfirm("vendas"); renderSalesRankingTvMetricsAdmin(); toast("Dados da TV excluídos.");
+ } catch (error) {
+  state.salesRankingEntries = previous; renderSalesRankingTvMetricsAdmin(); toast("Não foi possível confirmar a exclusão na nuvem.");
+ }
+}
+
+function renderSalesRankingTvMetricsAdmin() {
+ if (!els.salesRankTvMetricsList) return;
+ const mode = els.salesRankTvMetricMode?.value === "year" ? "year" : "month";
+ const periodValue = els.salesRankTvMetricPeriod?.value || todayIso.slice(0, 7);
+ const metrics = salesRankingTvMetricsForPeriod(mode, periodValue);
+ els.salesRankTvMetricsList.innerHTML = metrics.length ? metrics.map((metric) => `
+  <article class="sales-rank-tv-metric-row">
+   <div><strong>${escapeHtml(metric.seller)}</strong><span>${metric.proposalCount || 0} propostas · meta ${metric.proposalGoal || 0} · ${(Number(metric.proposalPercentage || 0)).toFixed(2).replace(".", ",")}% · ${metric.salesCount || 0} vendas · ${money(metric.revenue || 0)}</span></div>
+   <div class="sales-rank-tv-metric-actions"><button type="button" data-tv-metric-action="edit" data-id="${metric.id}">Editar</button><button type="button" data-tv-metric-action="delete" data-id="${metric.id}">Excluir</button></div>
+  </article>`).join("") : `<div class="sales-rank-tv-metric-empty">Nenhum indicador manual cadastrado para este período.</div>`;
 }
 
 function renderManualSalesRanking() {
@@ -20176,6 +20332,8 @@ function renderSalesRankingTvMode() {
  const source = params.get("source") === "manual" ? "manual" : "crm";
  const { period, rows, won } = source === "manual" ? manualSalesRankingRowsForPeriod(mode) : salesRankingRowsForPeriod(mode);
  const selectedMonth = params.get("month") || period.start || todayIso.slice(0, 7);
+ const tvMetricPeriod = mode === "year" ? (params.get("year") || selectedMonth.slice(0, 4)) : selectedMonth.slice(0, 7);
+ const tvMetrics = source === "manual" ? salesRankingTvMetricsForPeriod(mode, tvMetricPeriod) : [];
  const tvGoal = source === "manual" && mode === "month" ? salesRankingTvGoalData(won, selectedMonth.slice(0, 7)) : null;
  const showMonthlyGoal = source === "manual" && mode === "month";
  const tvNow = new Date();
@@ -20281,6 +20439,21 @@ function renderSalesRankingTvMode() {
     </table>
    </div>
   </section>
+  ${source === "manual" ? `
+  <section class="ranking-tv-metrics-card">
+   <div class="ranking-tv-metrics-head"><div><h2>Indicadores comerciais</h2><p>Dados preenchidos manualmente para a TV ${mode === "year" ? "anual" : "mensal"}.</p></div></div>
+   <div class="ranking-tv-metrics-scroll">
+    <table class="ranking-tv-metrics-table">
+     <thead><tr><th>Vendedor</th><th>Propostas geradas</th><th>Meta de propostas</th><th>% da meta</th><th>Vendas</th><th>Faturamento</th></tr></thead>
+     <tbody>
+      ${tvMetrics.map((metric, index) => `
+       <tr class="${index === 0 ? "ranking-tv-first-row" : ""}">
+        <td>${escapeHtml(metric.seller)}</td><td>${Number(metric.proposalCount || 0)}</td><td>${Number(metric.proposalGoal || 0)}</td><td>${Number(metric.proposalPercentage || 0).toFixed(2).replace(".", ",")}%</td><td>${Number(metric.salesCount || 0)}</td><td>${money(metric.revenue || 0)}</td>
+       </tr>`).join("") || `<tr><td colspan="6">Nenhum indicador manual cadastrado para este período.</td></tr>`}
+     </tbody>
+    </table>
+   </div>
+  </section>` : ""}
  ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
  `;
  bindSalesRankingTvControls();
@@ -20417,9 +20590,7 @@ function resetInvoiceForm() {
  els.invoiceXmlFile.value = "";
  els.invoiceIssueDate.value = todayIso;
  updateInvoiceFormForKind(currentInvoiceKind);
- els.invoiceTaxAmount.value = "0,00";
- els.invoiceGrossAmount.value = "";
- els.invoiceAccountingValue.value = "";
+ suggestInvoiceAccountingValue();
 }
 
 function updateInvoiceFormForKind(kind) {
@@ -20431,19 +20602,15 @@ function updateInvoiceFormForKind(kind) {
  els.invoiceDueDateWrap.classList.toggle("hidden", meta.direction !== "recebida");
  els.invoiceStatus.innerHTML = meta.statusOptions.map((option) => `<option value="${option.value}">${option.label}</option>`).join("");
  hydrateInvoicePersonOptions();
- hydrateProjectOptions();
 }
 
 function hydrateInvoicePersonOptions() {
  const meta = INVOICE_KIND_META[els.invoiceKind.value] || INVOICE_KIND_META.servico;
  const wantType = meta.direction === "emitida" ? "cliente" : "fornecedor";
- const people = state.people
-  .filter((person) => person.type === "ambos" || person.type === wantType)
-  .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR", { sensitivity: "base" }));
+ const people = state.people.filter((person) => person.type === "ambos" || person.type === wantType);
  els.invoicePerson.innerHTML = people.length ?
-   `<option value="">Selecione ${wantType === "cliente" ? "o cliente" : "o fornecedor"}</option>${people.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")}`
+   people.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")
   : `<option value="">Cadastre ${wantType === "cliente" ? "um cliente" : "um fornecedor"} primeiro</option>`;
- refreshSearchableSelect(els.invoicePerson);
 }
 
 async function importInvoiceXml(event) {
@@ -20464,9 +20631,9 @@ async function importInvoiceXml(event) {
   els.invoiceIssueDate.value = data.issueDate || els.invoiceIssueDate.value || todayIso;
   els.invoiceDueDate.value = data.dueDate || els.invoiceDueDate.value;
   els.invoiceCategory.value = data.category || els.invoiceCategory.value;
-  els.invoiceGrossAmount.value = formatInvoiceMoneyInput(data.grossAmount || parseInvoiceMoneyInput(els.invoiceGrossAmount.value));
-  els.invoiceTaxAmount.value = formatInvoiceMoneyInput(data.taxAmount || 0);
-  els.invoiceAccountingValue.value = formatInvoiceMoneyInput(data.accountingValue || data.grossAmount || 0);
+  els.invoiceGrossAmount.value = data.grossAmount || els.invoiceGrossAmount.value;
+  els.invoiceTaxAmount.value = data.taxAmount || 0;
+  els.invoiceAccountingValue.value = data.accountingValue || data.grossAmount || els.invoiceAccountingValue.value;
   els.invoiceDescription.value = data.description || els.invoiceDescription.value;
   els.invoiceProject.value = "";
 
@@ -20477,11 +20644,12 @@ async function importInvoiceXml(event) {
   }
 
   if (els.invoiceKind.value === "despesa") els.invoiceStatus.value = "aberto";
-  els.invoiceNotes.value = [els.invoiceNotes.value.trim(), "Importada por XML. Revise os dados e vincule o projeto antes de salvar."].filter(Boolean).join("\n");
-  toast("XML importado. Revise os dados e salve a NF para gravar no sistema.");
+  els.invoiceNotes.value = [els.invoiceNotes.value.trim(), "Importada por XML. Projeto pendente de conciliação."].filter(Boolean).join("\n");
+  suggestInvoiceAccountingValue();
+  toast("XML importado. Revise os dados e vincule o projeto quando necess?rio.");
  } catch (error) {
   console.error(error);
-  toast(error?.message || "Não foi possível ler o XML da NF.");
+  toast("Não foi possível ler o XML da NF.");
  } finally {
   event.target.value = "";
  }
@@ -20493,18 +20661,16 @@ function parseInvoiceXml(xmlText) {
  const tag = (...names) => {
   for (const name of names) {
    const node = [...doc.getElementsByTagName(name)][0];
-   const value = node?.textContent?.trim();
+   const value = node.textContent.trim();
    if (value) return value;
   }
   return "";
  };
  const emit = doc.getElementsByTagName("emit")[0] || doc;
- const dest = doc.getElementsByTagName("dest")[0] || doc;
- const counterparty = els.invoiceKind.value === "despesa" ? dest : emit;
- const counterpartyTag = (...names) => {
+ const emitTag = (...names) => {
   for (const name of names) {
-   const node = counterparty.getElementsByTagName(name)[0];
-   const value = node?.textContent?.trim();
+   const node = emit.getElementsByTagName(name)[0];
+   const value = node.textContent.trim();
    if (value) return value;
   }
   return "";
@@ -20514,19 +20680,17 @@ function parseInvoiceXml(xmlText) {
  const taxValue = tag("ValorDeducoes", "vTotTrib", "ValorIss", "ValorIssRetido");
  const issueRaw = tag("dhEmi", "dEmi", "DataEmissao", "Competencia");
  const description = tag("Discriminacao", "xProd", "infCpl", "xNome");
- const grossAmount = parseXmlMoney(productTotal || serviceValue);
- const taxAmount = parseXmlMoney(taxValue);
  return {
   number: tag("nNF", "Numero", "NumeroNfse", "NumeroNota"),
   series: tag("serie", "Serie", "SerieNfse"),
-  document: onlyDigits(counterpartyTag("CNPJ", "CPF", "CpfCnpj")),
-  personName: counterpartyTag("xNome", "RazaoSocial", "Nome"),
+  document: onlyDigits(emitTag("CNPJ", "CPF", "CpfCnpj")),
+  personName: emitTag("xNome", "RazaoSocial", "Nome"),
   issueDate: xmlDateToIso(issueRaw),
   dueDate: xmlDateToIso(tag("dVenc", "DataVencimento")),
   category: serviceValue ? "Serviços" : "Nota fiscal",
-  grossAmount,
-  taxAmount,
-  accountingValue: roundCurrency(Math.max(0, grossAmount - taxAmount)),
+  grossAmount: parseXmlMoney(productTotal || serviceValue),
+  taxAmount: parseXmlMoney(taxValue),
+  accountingValue: parseXmlMoney(productTotal || serviceValue),
   description,
  };
 }
@@ -20536,6 +20700,7 @@ function upsertPersonFromInvoiceXml(data) {
  const meta = INVOICE_KIND_META[els.invoiceKind.value] || INVOICE_KIND_META.servico;
  const type = meta.direction === "recebida" ? "fornecedor" : "cliente";
  const document = onlyDigits(data.document);
+ const personNameFromXml = data.personName || "";
  const result = upsertUniquePersonInState(state, {
   id: crypto.randomUUID(),
   type,
@@ -20547,6 +20712,8 @@ function upsertPersonFromInvoiceXml(data) {
   toast(personIdentityConflictMessage(result));
   return "";
  }
+ persist("financeiro");
+ renderPeople();
  return result.person.id;
 }
 
@@ -20565,180 +20732,48 @@ function xmlDateToIso(value) {
 }
 
 function parseXmlMoney(value) {
- return parseInvoiceMoneyInput(value);
-}
-
-function parseInvoiceMoneyInput(value) {
- if (typeof value === "number") return Number.isFinite(value) ? roundCurrency(value) : 0;
- const raw = String(value ?? "").trim().replace(/\s/g, "");
- if (!raw) return 0;
- let normalized = raw;
- if (raw.includes(",")) {
-  normalized = raw.replace(/\./g, "").replace(",", ".");
- } else if ((raw.match(/\./g) || []).length > 1) {
-  normalized = raw.replace(/\./g, "");
- }
- const parsed = Number(normalized);
+ if (!value) return 0;
+ const raw = String(value).trim();
+ const text = raw.includes(",") ? raw.replace(/\./g, "").replace(",", ".") : raw;
+ const parsed = Number(text);
  return Number.isFinite(parsed) ? roundCurrency(parsed) : 0;
-}
-
-function formatInvoiceMoneyInput(value) {
- const amount = parseInvoiceMoneyInput(value);
- return new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 }
 
 function suggestInvoiceAccountingValue() {
  if (els.invoiceId.value) return;
- const gross = parseInvoiceMoneyInput(els.invoiceGrossAmount.value);
- const tax = parseInvoiceMoneyInput(els.invoiceTaxAmount.value);
- const current = String(els.invoiceAccountingValue.value || "").trim();
- if (!current || parseInvoiceMoneyInput(current) === 0) {
-  els.invoiceAccountingValue.value = formatInvoiceMoneyInput(Math.max(0, gross - tax));
- }
+ const gross = Number(els.invoiceGrossAmount.value || 0);
+ const tax = Number(els.invoiceTaxAmount.value || 0);
+ els.invoiceAccountingValue.value = roundCurrency(gross - tax);
 }
 
 function accountingValueOf(invoice) {
- return parseInvoiceMoneyInput(invoice?.accountingValue);
+ return invoice.accountingValue || 0;
 }
 
 function linkedTransactionsForInvoice(invoiceId) {
  return state.transactions.filter((item) => item.invoiceId === invoiceId);
 }
 
-function invoiceAutoTransaction(invoiceId) {
- return state.transactions.find((item) =>
-  item.invoiceId === invoiceId &&
-  item.importSourceKey === `invoice-flow:${invoiceId}`
- ) || null;
-}
-
 function invoiceStatusLabel(invoice) {
  const meta = INVOICE_KIND_META[invoice.kind] || INVOICE_KIND_META.servico;
- return meta.statusOptions.find((option) => option.value === invoice.status)?.label || invoice.status || "Sem status";
+ return meta.statusOptions.find((option) => option.value === invoice.status).label || invoice.status;
 }
 
-function invoiceTransactionStatus(invoice) {
- const meta = INVOICE_KIND_META[invoice.kind] || INVOICE_KIND_META.servico;
- if (invoice.status === "cancelada") return "cancelada";
- if (meta.direction === "recebida") {
-  return ["paga", "conciliada"].includes(invoice.status) ? "pago" : "aberto";
- }
- return invoice.status === "recebida_total" ? "recebido" : "aberto";
-}
-
-function syncInvoiceFinancialFlow(invoice) {
- const sourceKey = `invoice-flow:${invoice.id}`;
- const meta = INVOICE_KIND_META[invoice.kind] || INVOICE_KIND_META.servico;
- const existingAuto = invoiceAutoTransaction(invoice.id);
- const linked = linkedTransactionsForInvoice(invoice.id);
- const manualLinked = linked.filter((item) => item.id !== existingAuto?.id && item.importSourceKey !== sourceKey);
- const desiredStatus = invoiceTransactionStatus(invoice);
-
- if (!existingAuto && manualLinked.length) {
-  return;
- }
-
- if (invoice.status === "cancelada") {
-  if (existingAuto) {
-   if (["pago", "recebido"].includes(existingAuto.status)) {
-    throw new Error("Esta NF já possui um lançamento financeiro liquidado. Estorne/desfaça a liquidação antes de cancelar a NF.");
-   }
-   state.transactions = state.transactions.filter((item) => item.id !== existingAuto.id);
-  }
-  return;
- }
-
- const amount = accountingValueOf(invoice);
- if (!(amount > 0)) throw new Error("O valor contábil da NF precisa ser maior que zero.");
-
- const allocations = invoice.projectId ? [{
-  projectId: invoice.projectId,
-  amount,
- }] : [];
- const transactionData = {
-  id: existingAuto?.id || crypto.randomUUID(),
-  type: meta.direction === "emitida" ? "receber" : "pagar",
-  personId: invoice.personId || "",
-  description: `NF ${invoice.number}${invoice.series ? ` / ${invoice.series}` : ""}${invoice.description ? ` - ${invoice.description}` : ""}`,
-  category: invoice.category || "Nota fiscal",
-  dreGroup: meta.direction === "emitida" ? "receita_bruta" : "despesas_operacionais",
-  dueDate: invoice.dueDate || invoice.issueDate || todayIso,
-  amount,
-  status: desiredStatus,
-  paidDate: ["pago", "recebido"].includes(desiredStatus) ? (existingAuto?.paidDate || todayIso) : "",
-  notes: invoice.notes || "",
-  directProjectCost: meta.direction === "recebida" && Boolean(invoice.projectId),
-  projectId: invoice.projectId || "",
-  allocations,
-  saleId: existingAuto?.saleId || "",
-  installmentNumber: existingAuto?.installmentNumber || "",
-  installmentTotal: existingAuto?.installmentTotal || "",
-  bankMovementId: existingAuto?.bankMovementId || "",
-  invoiceId: invoice.id,
-  importSource: "invoice",
-  importSourceKey: sourceKey,
-  sourceData: {
-   invoiceId: invoice.id,
-   invoiceNumber: invoice.number,
-   invoiceKind: invoice.kind,
-  },
-  createdAt: existingAuto?.createdAt || invoice.createdAt || new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
- };
- const index = state.transactions.findIndex((item) => item.id === transactionData.id);
- if (index >= 0) state.transactions[index] = { ...state.transactions[index], ...transactionData };
- else state.transactions.push(transactionData);
-}
-
-async function saveInvoice() {
+function saveInvoice() {
  if (!guardViewAccess("notasfiscais")) return;
  const kind = els.invoiceKind.value;
  const meta = INVOICE_KIND_META[kind] || INVOICE_KIND_META.servico;
  const id = els.invoiceId.value || crypto.randomUUID();
  const number = els.invoiceNumber.value.trim();
  const personId = els.invoicePerson.value;
- const grossAmount = parseInvoiceMoneyInput(els.invoiceGrossAmount.value);
- const taxAmount = parseInvoiceMoneyInput(els.invoiceTaxAmount.value);
- const accountingValue = parseInvoiceMoneyInput(els.invoiceAccountingValue.value || grossAmount - taxAmount);
 
- if (!number) {
-  toast("Informe o número da NF.");
-  return;
- }
- if (!personId) {
-  toast(`Selecione ${meta.personLabel.toLowerCase()}.`);
-  return;
- }
- if (!els.invoiceIssueDate.value) {
-  toast("Informe a data de emissão.");
-  return;
- }
- if (!(grossAmount > 0)) {
-  toast("Informe um valor bruto maior que zero.");
-  return;
- }
- if (taxAmount < 0 || accountingValue < 0) {
-  toast("Os valores da NF não podem ser negativos.");
-  return;
- }
- if (!(accountingValue > 0)) {
-  toast("O valor contábil precisa ser maior que zero.");
-  return;
- }
-
- const duplicate = state.invoices.some((item) =>
-  item.id !== id &&
-  item.kind === kind &&
-  item.personId === personId &&
-  String(item.number || "").trim().toLowerCase() === number.toLowerCase()
- );
+ const duplicate = state.invoices.some((item) => item.id !== id && item.kind === kind && item.personId === personId && item.number.trim().toLowerCase() === number.toLowerCase());
  if (duplicate) {
-  toast("Já existe uma NF com esse número para esse cliente/fornecedor.");
+  toast("Já existe uma NF com esse n?mero para esse cliente/fornecedor.");
   return;
  }
 
  const existing = state.invoices.find((item) => item.id === id);
- const previousState = normalizeState(cloneStateValue(state));
  const invoice = {
   id,
   kind,
@@ -20751,13 +20786,13 @@ async function saveInvoice() {
   document: els.invoiceDocument.value.trim(),
   projectId: els.invoiceProject.value,
   category: els.invoiceCategory.value.trim(),
-  grossAmount,
-  taxAmount,
-  accountingValue,
+  grossAmount: Number(els.invoiceGrossAmount.value || 0),
+  taxAmount: Number(els.invoiceTaxAmount.value || 0),
+  accountingValue: Number(els.invoiceAccountingValue.value || 0),
   description: els.invoiceDescription.value.trim(),
   status: els.invoiceStatus.value,
   notes: els.invoiceNotes.value.trim(),
-  createdAt: existing?.createdAt || new Date().toISOString(),
+  createdAt: existing.createdAt || new Date().toISOString(),
   updatedAt: new Date().toISOString(),
  };
 
@@ -20765,26 +20800,17 @@ async function saveInvoice() {
  if (index >= 0) state.invoices[index] = invoice;
  else state.invoices.push(invoice);
 
- try {
-  syncInvoiceFinancialFlow(invoice);
-  await persistAndConfirm("financeiro");
-  renderAll();
-  resetInvoiceForm();
-  toast("Nota fiscal salva e integrada ao financeiro e ao projeto.");
- } catch (error) {
-  console.error("Falha ao salvar NF e integrar o fluxo financeiro", error);
-  Object.assign(state, previousState);
-  renderAll();
-  setSyncStatus("Nota fiscal não confirmada na nuvem; alteração revertida", "error");
-  toast(error?.message || "Não foi possível salvar a NF no servidor. A alteração foi revertida.");
- }
+ persist("financeiro");
+ renderAll();
+ resetInvoiceForm();
+ toast("Nota fiscal salva.");
 }
 
 function renderInvoices() {
  const search = els.invoiceSearch.value.toLowerCase().trim();
  const invoices = state.invoices
   .filter((item) => item.kind === currentInvoiceKind)
-  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description} ${projectName(item.projectId)}`.toLowerCase().includes(search))
+  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description}`.toLowerCase().includes(search))
   .sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""));
 
  els.invoiceList.innerHTML = invoices.length ?
@@ -20798,15 +20824,13 @@ function renderInvoices() {
 
 function invoiceRow(invoice) {
  const linked = linkedTransactionsForInvoice(invoice.id);
- const auto = invoiceAutoTransaction(invoice.id);
- const linkText = linked.length ? `${linked.length} lançamento(s) financeiro(s) vinculado(s) (${money(sum(linked))})` : "sem vínculo financeiro";
+ const linkText = linked.length ? `${linked.length} parcela(s) vinculada(s) (${money(sum(linked))})` : "sem vínculo financeiro";
  const projectText = invoice.projectId ? `Projeto: ${projectName(invoice.projectId)}` : "Projeto pendente";
  const seriesText = cleanInvoiceSeries(invoice.series, personName(invoice.personId));
- const flowText = auto ? `Fluxo: ${statusLabel(auto.status)}` : "Fluxo financeiro pendente";
  return `
   <article class="person-item">
-   <strong><span>NF ${escapeHtml(invoice.number)}${seriesText ? " / " + escapeHtml(seriesText) : ""} - ${escapeHtml(personName(invoice.personId))}</span><span>${money(accountingValueOf(invoice))}</span></strong>
-   <span class="muted">${formatDate(invoice.issueDate)} - ${invoiceStatusLabel(invoice)} - ${linkText} - ${escapeHtml(projectText)} - ${escapeHtml(flowText)}</span>
+   <strong><span>NF ${escapeHtml(invoice.number)}${seriesText ? " / " + escapeHtml(seriesText) : ""} - ${escapeHtml(personName(invoice.personId))}</span><span>${money(invoice.accountingValue)}</span></strong>
+   <span class="muted">${formatDate(invoice.issueDate)} - ${invoiceStatusLabel(invoice)} - ${linkText} - ${escapeHtml(projectText)}</span>
    <div class="row-actions">
     <button type="button" data-invoice-action="edit" data-id="${invoice.id}">Editar</button>
     <button type="button" data-invoice-action="link" data-id="${invoice.id}">Vincular</button>
@@ -20823,32 +20847,29 @@ function cleanInvoiceSeries(series, person) {
  return text;
 }
 
-async function handleInvoiceAction(action, id) {
+function handleInvoiceAction(action, id) {
  const invoice = state.invoices.find((item) => item.id === id);
  if (!invoice) return;
 
  if (action === "edit") {
   setInvoiceKind(invoice.kind);
-  hydrateInvoicePersonOptions();
-  hydrateProjectOptions();
   els.invoiceId.value = invoice.id;
-  els.invoiceNumber.value = invoice.number || "";
-  els.invoiceSeries.value = invoice.series || "";
-  els.invoicePerson.value = invoice.personId || "";
-  els.invoiceDocument.value = invoice.document || "";
-  els.invoiceIssueDate.value = invoice.issueDate || todayIso;
-  els.invoiceCompetenceDate.value = invoice.competenceDate || "";
-  els.invoiceDueDate.value = invoice.dueDate || "";
-  els.invoiceProject.value = invoice.projectId || "";
-  els.invoiceCategory.value = invoice.category || "";
-  els.invoiceGrossAmount.value = formatInvoiceMoneyInput(invoice.grossAmount);
-  els.invoiceTaxAmount.value = formatInvoiceMoneyInput(invoice.taxAmount);
-  els.invoiceAccountingValue.value = formatInvoiceMoneyInput(invoice.accountingValue);
-  els.invoiceStatus.value = invoice.status || meta.statusOptions[0]?.value || "";
-  els.invoiceDescription.value = invoice.description || "";
-  els.invoiceNotes.value = invoice.notes || "";
+  els.invoiceNumber.value = invoice.number;
+  els.invoiceSeries.value = invoice.series;
+  els.invoicePerson.value = invoice.personId;
+  els.invoiceDocument.value = invoice.document;
+  els.invoiceIssueDate.value = invoice.issueDate;
+  els.invoiceCompetenceDate.value = invoice.competenceDate;
+  els.invoiceDueDate.value = invoice.dueDate;
+  els.invoiceProject.value = invoice.projectId;
+  els.invoiceCategory.value = invoice.category;
+  els.invoiceGrossAmount.value = invoice.grossAmount;
+  els.invoiceTaxAmount.value = invoice.taxAmount;
+  els.invoiceAccountingValue.value = invoice.accountingValue;
+  els.invoiceStatus.value = invoice.status;
+  els.invoiceDescription.value = invoice.description;
+  els.invoiceNotes.value = invoice.notes;
   els.invoiceFormTitle.textContent = `Editar ${(INVOICE_KIND_META[invoice.kind] || INVOICE_KIND_META.servico).label}`;
-  setInvoicePanel("form");
   return;
  }
 
@@ -20858,33 +20879,17 @@ async function handleInvoiceAction(action, id) {
  }
 
  if (action === "delete") {
-  const linked = linkedTransactionsForInvoice(invoice.id);
-  const auto = invoiceAutoTransaction(invoice.id);
-  const manualLinked = linked.filter((item) => item.id !== auto?.id);
-  if (manualLinked.length) {
-   toast("Desvincule os lançamentos financeiros manuais antes de excluir esta NF.");
+  if (linkedTransactionsForInvoice(invoice.id).length) {
+   toast("Desvincule os lançamentos financeiros antes de excluir esta NF.");
    return;
   }
-  if (auto && ["pago", "recebido"].includes(auto.status)) {
-   toast("Não é possível excluir uma NF com lançamento financeiro já liquidado.");
-   return;
-  }
-  const previousState = normalizeState(cloneStateValue(state));
   state.bankMovements.filter((item) => item.invoiceId === invoice.id).forEach((item) => {
    item.invoiceId = "";
   });
-  if (auto) state.transactions = state.transactions.filter((item) => item.id !== auto.id);
   state.invoices = state.invoices.filter((item) => item.id !== invoice.id);
-  try {
-   await persistAndConfirm("financeiro");
-   renderAll();
-   toast("Nota fiscal excluída e removida do fluxo financeiro.");
-  } catch (error) {
-   console.error("Falha ao excluir NF", error);
-   Object.assign(state, previousState);
-   renderAll();
-   toast("A exclusão da NF não foi confirmada no servidor e foi revertida.");
-  }
+  persist("financeiro");
+  renderAll();
+  toast("Nota fiscal excluída.");
  }
 }
 
@@ -20894,7 +20899,7 @@ function openInvoiceLinkDialog(invoice) {
 
  els.invoiceLinkId.value = invoice.id;
  els.invoiceLinkTitle.textContent = `Vincular NF ${invoice.number} a lançamentos`;
- els.invoiceLinkSummary.textContent = `Valor contábil da NF: ${money(accountingValueOf(invoice))}`;
+ els.invoiceLinkSummary.textContent = `Valor contábil da NF: ${money(invoice.accountingValue)}`;
  hydrateProjectOptions();
  els.invoiceLinkProject.value = invoice.projectId || "";
 
@@ -20902,7 +20907,7 @@ function openInvoiceLinkDialog(invoice) {
   .filter((item) => item.type === wantType)
   .filter((item) => !item.invoiceId || item.invoiceId === invoice.id)
   .filter((item) => !invoice.personId || item.personId === invoice.personId)
-  .sort((a, b) => String(a.dueDate || "").localeCompare(String(b.dueDate || "")));
+  .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
  els.invoiceLinkList.innerHTML = candidates.length ?
    candidates.map((item) => `
@@ -20915,15 +20920,11 @@ function openInvoiceLinkDialog(invoice) {
  els.invoiceLinkDialog.showModal();
 }
 
-async function saveInvoiceLink() {
+function saveInvoiceLink() {
  if (!guardViewAccess("notasfiscais")) return;
  const invoiceId = els.invoiceLinkId.value;
  const invoice = state.invoices.find((item) => item.id === invoiceId);
- if (!invoice) return;
-
- const previousState = normalizeState(cloneStateValue(state));
- const projectId = els.invoiceLinkProject.value;
- invoice.projectId = projectId;
+ if (invoice) invoice.projectId = els.invoiceLinkProject.value;
  const checkboxes = els.invoiceLinkList.querySelectorAll("[data-link-transaction]");
 
  checkboxes.forEach((box) => {
@@ -20931,28 +20932,15 @@ async function saveInvoiceLink() {
   if (!transaction) return;
   if (box.checked) {
    transaction.invoiceId = invoiceId;
-   if (projectId && transaction.type === "pagar") {
-    transaction.projectId = projectId;
-    transaction.allocations = [{ projectId, amount: transaction.amount }];
-    transaction.directProjectCost = true;
-   }
-  } else if (transaction.invoiceId === invoiceId && transaction.importSourceKey !== `invoice-flow:${invoiceId}`) {
+  } else if (transaction.invoiceId === invoiceId) {
    transaction.invoiceId = "";
   }
  });
 
- try {
-  syncInvoiceFinancialFlow(invoice);
-  await persistAndConfirm("financeiro");
-  renderAll();
-  els.invoiceLinkDialog.close();
-  toast("Vínculo atualizado e confirmado no servidor.");
- } catch (error) {
-  console.error("Falha ao atualizar vínculo da NF", error);
-  Object.assign(state, previousState);
-  renderAll();
-  toast("O vínculo não foi confirmado no servidor e foi revertido.");
- }
+ persist("financeiro");
+ renderAll();
+ els.invoiceLinkDialog.close();
+ toast("V?nculo atualizado.");
 }
 
 function renderPeople() {
