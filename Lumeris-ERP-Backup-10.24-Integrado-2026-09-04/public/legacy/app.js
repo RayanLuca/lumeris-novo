@@ -20356,6 +20356,43 @@ function renderSalesRankingTvMode() {
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
  const podium = [rows[1], rows[0], rows[2]];
  const topFive = rows.slice(3, 5);
+ const manualTvCards = [...tvMetrics]
+  .sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0) || Number(b.salesCount || 0) - Number(a.salesCount || 0) || String(a.seller || "").localeCompare(String(b.seller || ""), "pt-BR"))
+  .map((metric, index) => {
+   const proposalPercentage = Number(metric.proposalPercentage || 0);
+   const revenue = Number(metric.revenue || 0);
+   const seller = String(metric.seller || "Sem vendedor");
+   const initials = seller.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") || "?";
+   const avatarUrl = avatarForSellerName(seller);
+   return `
+    <article class="ranking-tv-seller-card${index === 0 ? " is-first" : ""}">
+     <div class="ranking-tv-seller-card-top">
+      <span class="ranking-tv-seller-place">${index + 1}º</span>
+      <div class="ranking-tv-seller-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(seller)}" />` : escapeHtml(initials)}</div>
+      <div class="ranking-tv-seller-name">
+       <strong>${escapeHtml(seller)}</strong>
+       <small>Vendedor</small>
+      </div>
+     </div>
+     <div class="ranking-tv-seller-revenue">${money(revenue)}</div>
+     <div class="ranking-tv-seller-stats">
+      <div><span>Propostas</span><b>${Number(metric.proposalCount || 0)}</b></div>
+      <div><span>Meta</span><b>${Number(metric.proposalGoal || 0)}</b></div>
+      <div><span>% da meta</span><b>${proposalPercentage.toFixed(1).replace(".", ",")}%</b></div>
+      <div><span>Vendas</span><b>${Number(metric.salesCount || 0)}</b></div>
+     </div>
+    </article>`;
+  }).join("");
+ const manualTvContent = `
+  <section class="ranking-tv-sellers-board" aria-label="Indicadores por vendedor">
+   <div class="ranking-tv-sellers-board-head">
+    <div><span>RANKING COMERCIAL</span><h2>${mode === "year" ? "Desempenho anual por vendedor" : "Desempenho do mês por vendedor"}</h2></div>
+    <strong>${tvMetrics.length} vendedor${tvMetrics.length === 1 ? "" : "es"}</strong>
+   </div>
+   <div class="ranking-tv-seller-grid">
+    ${manualTvCards || `<article class="ranking-tv-seller-empty">Nenhum vendedor cadastrado para este período.</article>`}
+   </div>
+  </section>`;
  const lastQueryText = rankingTvLastDataRefreshAt
   ? `Dados consultados às ${rankingTvLastDataRefreshAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
   : "Clique para buscar vendas novas";
@@ -20388,6 +20425,7 @@ function renderSalesRankingTvMode() {
     <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
    </div>
   </section>
+  ${source === "manual" ? manualTvContent : `
   <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
    <div class="ranking-podium">
     ${podium.map((row, index) => {
@@ -20455,6 +20493,8 @@ function renderSalesRankingTvMode() {
    </div>
   </section>` : ""}
  ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
+
+  `}
  `;
  bindSalesRankingTvControls();
  updateSalesRankingTvClock();
