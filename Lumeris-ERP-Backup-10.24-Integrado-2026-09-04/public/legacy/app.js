@@ -736,9 +736,8 @@ const els = {
  salesRankTvMetricPeriod: document.querySelector("#salesRankTvMetricPeriod"),
  salesRankTvMetricSeller: document.querySelector("#salesRankTvMetricSeller"),
  salesRankTvMetricProposals: document.querySelector("#salesRankTvMetricProposals"),
- salesRankTvMetricProposalGoal: document.querySelector("#salesRankTvMetricProposalGoal"),
- salesRankTvMetricPercentage: document.querySelector("#salesRankTvMetricPercentage"),
  salesRankTvMetricSales: document.querySelector("#salesRankTvMetricSales"),
+ salesRankTvMetricConversion: document.querySelector("#salesRankTvMetricConversion"),
  salesRankTvMetricRevenue: document.querySelector("#salesRankTvMetricRevenue"),
  salesRankTvMetricsList: document.querySelector("#salesRankTvMetricsList"),
  salesRankSubmitBtn: document.querySelector("#salesRankSubmitBtn"),
@@ -1609,9 +1608,9 @@ function bindEvents() {
  els.salesRankTvMetricsForm?.addEventListener("submit", saveSalesRankingTvMetric);
  els.salesRankTvMetricsList?.addEventListener("click", handleSalesRankingTvMetricAction);
  els.salesRankTvMetricMode?.addEventListener("change", () => { syncSalesRankingTvMetricPeriod(); renderSalesRankingTvMetricsAdmin(); });
- els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricPercentage(); renderSalesRankingTvMetricsAdmin(); });
- els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricPercentage);
- els.salesRankTvMetricProposalGoal?.addEventListener("input", syncSalesRankingTvMetricPercentage);
+ els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); renderSalesRankingTvMetricsAdmin(); });
+ els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricConversion);
+ els.salesRankTvMetricSales?.addEventListener("input", syncSalesRankingTvMetricConversion);
  els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
@@ -9387,14 +9386,26 @@ function syncSalesRankingTvMetricPeriod() {
   els.salesRankTvMetricPeriod.removeAttribute("min");
   els.salesRankTvMetricPeriod.removeAttribute("max");
  }
- syncSalesRankingTvMetricPercentage();
+ syncSalesRankingTvMetricConversion();
 }
 
-function syncSalesRankingTvMetricPercentage() {
- if (!els.salesRankTvMetricPercentage) return;
+function salesRankingTvMetricConversionRate(metricOrProposals, closedSales = null) {
+ const generated = typeof metricOrProposals === "object" && metricOrProposals !== null
+  ? Number(metricOrProposals.proposalCount || 0)
+  : Number(metricOrProposals || 0);
+ const closed = typeof metricOrProposals === "object" && metricOrProposals !== null
+  ? Number(metricOrProposals.salesCount || 0)
+  : Number(closedSales || 0);
+ if (generated <= 0) return 0;
+ return Math.max(0, Math.min(100, (closed / generated) * 100));
+}
+
+function syncSalesRankingTvMetricConversion() {
+ if (!els.salesRankTvMetricConversion) return;
  const generated = Number(els.salesRankTvMetricProposals?.value || 0);
- const goal = Number(els.salesRankTvMetricProposalGoal?.value || 0);
- if (goal > 0) els.salesRankTvMetricPercentage.value = ((generated / goal) * 100).toFixed(2);
+ const closed = Number(els.salesRankTvMetricSales?.value || 0);
+ const conversion = salesRankingTvMetricConversionRate(generated, closed);
+ els.salesRankTvMetricConversion.value = `${conversion.toFixed(2).replace(".", ",")}%`;
 }
 
 function hydrateSalesRankingTvMetricSellerOptions(selectedSeller = "") {
@@ -9425,8 +9436,7 @@ function resetSalesRankingTvMetricForm() {
  hydrateSalesRankingTvMetricSellerOptions("");
  els.salesRankTvMetricSeller.value = "";
  els.salesRankTvMetricProposals.value = "";
- els.salesRankTvMetricProposalGoal.value = "";
- els.salesRankTvMetricPercentage.value = "";
+ if (els.salesRankTvMetricConversion) els.salesRankTvMetricConversion.value = "0,00%";
  els.salesRankTvMetricSales.value = "";
  els.salesRankTvMetricRevenue.value = "";
  const submit = els.salesRankTvMetricsForm.querySelector("button[type='submit']");
@@ -9441,11 +9451,10 @@ async function saveSalesRankingTvMetric(event) {
  const period = salesRankingTvMetricPeriodKey(mode, rawPeriod);
  const seller = String(els.salesRankTvMetricSeller.value || "").trim();
  const proposals = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposals.value || 0)));
- const proposalGoal = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposalGoal.value || 0)));
- const percentage = Math.max(0, Number(els.salesRankTvMetricPercentage.value || 0));
  const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
+ const conversionRate = salesRankingTvMetricConversionRate(proposals, sales);
  const revenue = Math.max(0, Number(els.salesRankTvMetricRevenue.value || 0));
- if (!seller || !period || !Number.isFinite(percentage) || !Number.isFinite(revenue)) {
+ if (!seller || !period || !Number.isFinite(conversionRate) || !Number.isFinite(revenue)) {
   toast("Preencha vendedor, período e os indicadores da TV.");
   return;
  }
@@ -9457,7 +9466,8 @@ async function saveSalesRankingTvMetric(event) {
  const metric = {
   ...(previous || {}), id, recordType: "sales_tv_metric", source: "manual_tv", tvMode: mode, tvPeriod: period,
   period: mode === "month" ? period : `${period}-01`, saleDate: `${period}-01`, seller, client: "Indicadores TV", city: "",
-  amount: roundCurrency(revenue), proposalCount: proposals, proposalGoal, proposalPercentage: roundCurrency(percentage),
+  amount: roundCurrency(revenue), proposalCount: proposals,
+  proposalConversionRate: roundCurrency(conversionRate),
   salesCount: sales, revenue: roundCurrency(revenue), position: periodRows.length + 1,
   createdAt: previous?.createdAt || updatedAt, updatedAt,
  };
@@ -9482,9 +9492,8 @@ function editSalesRankingTvMetric(metric) {
  hydrateSalesRankingTvMetricSellerOptions(metric.seller || "");
  els.salesRankTvMetricSeller.value = metric.seller || "";
  els.salesRankTvMetricProposals.value = Number(metric.proposalCount || 0);
- els.salesRankTvMetricProposalGoal.value = Number(metric.proposalGoal || 0);
- els.salesRankTvMetricPercentage.value = Number(metric.proposalPercentage || 0).toFixed(2);
  els.salesRankTvMetricSales.value = Number(metric.salesCount || 0);
+ syncSalesRankingTvMetricConversion();
  els.salesRankTvMetricRevenue.value = Number(metric.revenue ?? metric.amount ?? 0).toFixed(2);
  const submit = els.salesRankTvMetricsForm?.querySelector("button[type='submit']");
  if (submit) submit.textContent = "Salvar dados da TV";
@@ -9517,7 +9526,7 @@ function renderSalesRankingTvMetricsAdmin() {
  const metrics = salesRankingTvMetricsForPeriod(mode, periodValue);
  els.salesRankTvMetricsList.innerHTML = metrics.length ? metrics.map((metric) => `
   <article class="sales-rank-tv-metric-row">
-   <div><strong>${escapeHtml(metric.seller)}</strong><span>${metric.proposalCount || 0} propostas · meta ${metric.proposalGoal || 0} · ${(Number(metric.proposalPercentage || 0)).toFixed(2).replace(".", ",")}% · ${metric.salesCount || 0} vendas · ${money(metric.revenue || 0)}</span></div>
+   <div><strong>${escapeHtml(metric.seller)}</strong><span>${metric.proposalCount || 0} propostas · ${metric.salesCount || 0} vendas fechadas · conversão ${salesRankingTvMetricConversionRate(metric).toFixed(2).replace(".", ",")}% · ${money(metric.revenue || 0)}</span></div>
    <div class="sales-rank-tv-metric-actions"><button type="button" data-tv-metric-action="edit" data-id="${metric.id}">Editar</button><button type="button" data-tv-metric-action="delete" data-id="${metric.id}">Excluir</button></div>
   </article>`).join("") : `<div class="sales-rank-tv-metric-empty">Nenhum indicador manual cadastrado para este período.</div>`;
 }
@@ -20399,7 +20408,7 @@ function renderSalesRankingTvMode() {
   });
  const manualTvCards = mergedSellers
   .map(({ seller, row, metric }) => {
-   const proposalPercentage = Number(metric?.proposalPercentage || 0);
+   const proposalConversionRate = metric ? salesRankingTvMetricConversionRate(metric) : 0;
    const rankingRevenue = Number(row?.total || 0);
    const manualRevenue = Number(metric?.revenue || 0);
    const initials = seller.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") || "?";
@@ -20419,9 +20428,8 @@ function renderSalesRankingTvMode() {
      <div class="ranking-tv-seller-subline">Faturamento ranking</div>
      <div class="ranking-tv-seller-stats">
       <div><span>Propostas</span><b>${metric ? Number(metric.proposalCount || 0) : "—"}</b></div>
-      <div><span>Meta propostas</span><b>${metric ? Number(metric.proposalGoal || 0) : "—"}</b></div>
-      <div><span>% da meta</span><b>${metric ? proposalPercentage.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>
-      <div><span>Vendas</span><b>${metric ? Number(metric.salesCount || 0) : row ? Number(row.count || 0) : "—"}</b></div>
+      <div><span>Fechadas</span><b>${metric ? Number(metric.salesCount || 0) : row ? Number(row.count || 0) : "—"}</b></div>
+      <div><span>Conversão</span><b>${metric ? proposalConversionRate.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>
      </div>
     </article>`;
   }).join("");
@@ -20489,7 +20497,7 @@ function renderSalesRankingTvMode() {
        <div class="podium-avatar">—</div>
        <h2>Aguardando vendedor</h2>
        <strong>${money(0)}</strong>
-       <span>Sem vendas registradas</span>
+       <span>Sem vendas e sem propostas</span>
        <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b></div>
       </article>`;
     }).join("")}

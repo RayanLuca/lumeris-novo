@@ -175,9 +175,8 @@ export default function VendasPage() {
                 <label>{"Período "}<input id={"salesRankTvMetricPeriod"} type={"month"} required /></label>
                 <label>{"Vendedor "}<select id={"salesRankTvMetricSeller"} required><option value={""}>{"Selecione o vendedor"}</option></select></label>
                 <label>{"Propostas geradas "}<input id={"salesRankTvMetricProposals"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
-                <label>{"Meta de propostas "}<input id={"salesRankTvMetricProposalGoal"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
-                <label>{"% da meta "}<input id={"salesRankTvMetricPercentage"} type={"number"} min={"0"} step={"0.01"} placeholder={"0,00"} /></label>
-                <label>{"Quantidade de vendas "}<input id={"salesRankTvMetricSales"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
+                <label>{"Vendas fechadas "}<input id={"salesRankTvMetricSales"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
+                <label>{"Taxa de conversão "}<input id={"salesRankTvMetricConversion"} type={"text"} placeholder={"0,00%"} readOnly /></label>
                 <label>{"Faturamento (R$) "}<input id={"salesRankTvMetricRevenue"} type={"number"} min={"0"} step={"0.01"} placeholder={"0,00"} /></label>
                 <div className={"form-actions full"}><button className={"primary-btn"} type={"submit"}>{"Adicionar aos dados da TV"}</button></div>
               </form>

@@ -5652,7 +5652,7 @@ body:has(#opportunityDialog[open]) #crm {
 .ranking-tv-seller-card.is-first .ranking-tv-seller-revenue { color: #ffe45c; }
 .ranking-tv-seller-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: auto;
   border-top: 1px solid rgba(255,255,255,.1);
   padding-top: 7px;
