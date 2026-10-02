@@ -711,37 +711,14 @@ export default function LegacyOverlays() {
                     <input id={"proposalDistanceKm"} type={"number"} min={"0"} step={"0.01"} defaultValue={"100"} />
                   </label>
                   <label>
-                    {"Mão de obra por placa "}
-                    <input id={"proposalLaborPerPanel"} type={"number"} min={"0"} step={"0.01"} defaultValue={"80"} />
-                  </label>
-                  <label>
                     {"Material de instalação "}
                     <input id={"proposalInstallMaterialCost"} type={"number"} min={"0"} step={"0.01"} />
-                  </label>
-                  <label>
-                    {"Custos extras "}
-                    <input id={"proposalExtraCost"} type={"number"} min={"0"} step={"0.01"} />
-                  </label>
-                  <label>
-                    {"Imposto (%) "}
-                    <input id={"proposalTaxPercent"} type={"number"} min={"0"} step={"0.01"} defaultValue={"5"} />
-                  </label>
-                  <label>
-                    {"Comissão (%) "}
-                    <input id={"proposalCommissionPercent"} type={"number"} min={"0"} step={"0.01"} defaultValue={"5"} />
-                  </label>
-                  <label>
-                    {"Margem mínima (%) "}
-                    <input id={"proposalTargetMarginPercent"} type={"number"} min={"0"} step={"0.01"} defaultValue={"20"} />
                   </label>
                   <label>
                     {"Ajuste sobre sugerido (%) "}
                     <input id={"proposalPriceAdjustmentPercent"} type={"number"} step={"0.01"} defaultValue={"0"} />
                   </label>
-                  <label data-proposal-manager-only>{"Custo variável por km "}<input id={"proposalDistanceRatePerKm"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label data-proposal-manager-only>{"Custo fixo de deslocamento "}<input id={"proposalDistanceFixedCost"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label data-proposal-manager-only>{"Custo extra do projeto "}<input id={"proposalProjectExtraCost"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <button className={"secondary-btn"} id={"applyCurrentProposalSettingsBtn"} type={"button"}>{"Aplicar padrões gerenciais"}</button>
                 </div>
                 <small className={"muted full"} id={"proposalPricingPolicyNotice"}></small><div className={"pricing-result"} id={"proposalPricingResult"}></div>
               </section>

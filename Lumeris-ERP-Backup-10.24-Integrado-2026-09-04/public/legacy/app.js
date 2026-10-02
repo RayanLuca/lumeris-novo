@@ -1537,7 +1537,7 @@ function bindEvents() {
  els.maintenanceLogoutBtn.addEventListener("click", handleLogout);
  els.maintenanceToggleBtn.addEventListener("click", openMaintenanceControl);
  els.maintenanceControlForm.addEventListener("submit", saveMaintenanceControl);
- els.proposalSettingsForm?.addEventListener("submit", saveProposalSettings);
+ 
  els.userForm.addEventListener("submit", saveUser);
  els.userAvatarFile?.addEventListener("change", handleUserAvatarFileChange);
  els.removeUserAvatarBtn?.addEventListener("click", () => setUserAvatarPreview(""));
@@ -5574,10 +5574,18 @@ function enhanceSearchableSelect(selectEl, { placeholder = "Buscar" } = {}) {
 
 function proposalPricingConfig() { return normalizeProposalPricingConfig(state.proposalPricingConfig); }
 function canManageProposalRules() { return isAdmin() || isCommercialManager(); }
+function proposalSettingsFormElements() {
+ const form = document.querySelector("#proposalSettingsForm");
+ if (!form) return null;
+ const ids = ["proposalSettingGenerationFactor","proposalSettingLaborPerPanel","proposalSettingExtraCost","proposalSettingMaterialSmall","proposalSettingMaterialMedium","proposalSettingMaterialLarge","proposalSettingTaxPercent","proposalSettingCommissionPercent","proposalSettingTargetMarginPercent","proposalSettingDistanceRatePerKm","proposalSettingDistanceFixedCost"];
+ return { form, ...Object.fromEntries(ids.map((id)=>[id, document.querySelector(`#${id}`)])) };
+}
 function renderProposalSettings() {
- if (!els.proposalSettingsForm || !canManageProposalRules()) return;
+ const fields = proposalSettingsFormElements();
+ if (!fields || !canManageProposalRules()) return;
  const config = proposalPricingConfig();
- [[els.proposalSettingLaborPerPanel,config.laborPerPanel],[els.proposalSettingExtraCost,config.extraCost],[els.proposalSettingMaterialSmall,config.materialSmall],[els.proposalSettingMaterialMedium,config.materialMedium],[els.proposalSettingMaterialLarge,config.materialLarge],[els.proposalSettingTaxPercent,config.taxPercent],[els.proposalSettingCommissionPercent,config.commissionPercent],[els.proposalSettingTargetMarginPercent,config.targetMarginPercent],[els.proposalSettingDistanceRatePerKm,config.distanceRatePerKm]].forEach(([field,value])=>{if(field) field.value=String(value);});
+ [[fields.proposalSettingGenerationFactor,config.generationFactor],[fields.proposalSettingLaborPerPanel,config.laborPerPanel],[fields.proposalSettingExtraCost,config.extraCost],[fields.proposalSettingMaterialSmall,config.materialSmall],[fields.proposalSettingMaterialMedium,config.materialMedium],[fields.proposalSettingMaterialLarge,config.materialLarge],[fields.proposalSettingTaxPercent,config.taxPercent],[fields.proposalSettingCommissionPercent,config.commissionPercent],[fields.proposalSettingTargetMarginPercent,config.targetMarginPercent],[fields.proposalSettingDistanceRatePerKm,config.distanceRatePerKm],[fields.proposalSettingDistanceFixedCost,config.distanceFixedCost]].forEach(([field,value])=>{if(field) field.value=String(value);});
+ if (!fields.form.dataset.bound) { fields.form.addEventListener("submit", saveProposalSettings); fields.form.dataset.bound="1"; }
 }
 async function persistProposalPricingConfigImmediately(nextConfig) {
  const normalizedNext = normalizeProposalPricingConfig(nextConfig);
@@ -5618,9 +5626,11 @@ async function persistProposalPricingConfigImmediately(nextConfig) {
 async function saveProposalSettings(event) {
  event.preventDefault();
  if (!canManageProposalRules()) return toast("Apenas administrador ou gerente comercial pode alterar estas configurações.");
+ const fields=proposalSettingsFormElements();
+ if (!fields) return;
  const val=(field)=>Math.max(0,Number(field?.value||0));
  const previous=normalizeProposalPricingConfig(state.proposalPricingConfig);
- const next=normalizeProposalPricingConfig({...proposalPricingConfig(),laborPerPanel:val(els.proposalSettingLaborPerPanel),extraCost:val(els.proposalSettingExtraCost),materialSmall:val(els.proposalSettingMaterialSmall),materialMedium:val(els.proposalSettingMaterialMedium),materialLarge:val(els.proposalSettingMaterialLarge),taxPercent:val(els.proposalSettingTaxPercent),commissionPercent:val(els.proposalSettingCommissionPercent),targetMarginPercent:val(els.proposalSettingTargetMarginPercent),distanceRatePerKm:val(els.proposalSettingDistanceRatePerKm),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""});
+ const next=normalizeProposalPricingConfig({...proposalPricingConfig(),generationFactor:val(fields.proposalSettingGenerationFactor),laborPerPanel:val(fields.proposalSettingLaborPerPanel),extraCost:val(fields.proposalSettingExtraCost),materialSmall:val(fields.proposalSettingMaterialSmall),materialMedium:val(fields.proposalSettingMaterialMedium),materialLarge:val(fields.proposalSettingMaterialLarge),taxPercent:val(fields.proposalSettingTaxPercent),commissionPercent:val(fields.proposalSettingCommissionPercent),targetMarginPercent:val(fields.proposalSettingTargetMarginPercent),distanceRatePerKm:val(fields.proposalSettingDistanceRatePerKm),distanceFixedCost:val(fields.proposalSettingDistanceFixedCost),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""});
  if (next.taxPercent + next.commissionPercent + next.targetMarginPercent >= 100) return toast("Imposto, comissão e margem mínima devem somar menos de 100%.");
  try {
   state.proposalPricingConfig=next;
