@@ -20387,7 +20387,6 @@ function renderSalesRankingTvMode() {
 
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
  const podium = [rows[1], rows[0], rows[2]];
- const topFive = rows.slice(3, 5);
  const metricBySeller = new Map(tvMetrics.map((metric) => [normalizeText(metric.seller), metric]));
  const rowBySeller = new Map(rows.map((row, index) => [normalizeText(row.name), { ...row, rank: index + 1 }]));
  const mergedSellerNames = [...new Set([
@@ -20501,30 +20500,6 @@ function renderSalesRankingTvMode() {
        <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b></div>
       </article>`;
     }).join("")}
-   </div>
-  </section>
-  <section class="ranking-tv-list">
-   ${topFive.map((row, index) => `
-    <article>
-     <span>${index + 4}</span>
-     <strong>${escapeHtml(row.name)}</strong>
-     <em>${money(row.total)}</em>
-     <small>${row.count} venda${row.count === 1 ? "" : "s"}</small>
-    </article>
-   `).join("") || `<article><strong>Aguardando 4º e 5º colocados</strong><em>${money(0)}</em><small>Cadastre mais vendas no ranking</small></article>`}
-  </section>
-  <section class="ranking-tv-general-card">
-   <h2>Ranking geral</h2>
-   <div class="ranking-tv-general-scroll">
-    <table class="ranking-tv-general-table">
-     <thead><tr><th>Posição</th><th>Colaborador</th><th>Vendas</th><th>Quantidade</th></tr></thead>
-     <tbody>
-      ${rows.map((row, index) => `
-       <tr class="${index === 0 ? "ranking-tv-first-row" : ""}">
-        <td>${index + 1}º</td><td>${escapeHtml(row.name)}</td><td>${money(row.total)}</td><td>${row.count}</td>
-       </tr>`).join("") || `<tr><td colspan="4">Nenhuma venda registrada neste período.</td></tr>`}
-     </tbody>
-    </table>
    </div>
   </section>
  ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
