@@ -5904,3 +5904,254 @@ body:has(#opportunityDialog[open]) #crm {
   .ranking-tv-screen .podium-card, .ranking-tv-screen .podium-card.first, .ranking-tv-screen .podium-card.second, .ranking-tv-screen .podium-card.third { height: 110px; }
   .ranking-tv-screen .podium-card.first { height: 116px; }
 }
+
+
+/* v4.0 — TV Mês/Ano: compacto, estável e sem overflow de textos. */
+.ranking-tv-screen {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  padding: 8px 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ranking-tv-screen *,
+.ranking-tv-screen *::before,
+.ranking-tv-screen *::after { box-sizing: border-box; }
+.ranking-tv-screen .ranking-tv-hero,
+.ranking-tv-screen .ranking-tv-sellers-board,
+.ranking-tv-screen .ranking-podium-stage,
+.ranking-tv-screen .ranking-tv-decades { min-width: 0; }
+.ranking-tv-screen .ranking-tv-hero {
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, .72fr) 150px;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 5px;
+}
+.ranking-tv-screen .ranking-tv-hero > * { min-width: 0; }
+.ranking-tv-screen .ranking-tv-logo { height: 23px; max-width: 150px; object-fit: contain; }
+.ranking-tv-screen .ranking-tv-hero h1 {
+  margin: 1px 0 3px;
+  font-size: clamp(22px, 2.5vw, 34px);
+  line-height: 1;
+  white-space: nowrap;
+}
+.ranking-tv-screen .ranking-tv-date-card { margin: 0; padding: 4px 7px 4px 4px; gap: 6px; min-width: 0; }
+.ranking-tv-screen .ranking-tv-date-card > div { min-width: 0; }
+.ranking-tv-screen .ranking-tv-date-card strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(12px, 1.25vw, 18px);
+}
+.ranking-tv-screen .ranking-tv-date-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.ranking-tv-screen .ranking-tv-controls { min-width: 0; width: 150px; gap: 3px; }
+.ranking-tv-screen .ranking-tv-clock { min-width: 0; padding: 4px 6px; font-size: 18px; }
+.ranking-tv-screen .ranking-tv-refresh { width: 100%; padding: 4px 6px; font-size: 9px; white-space: nowrap; }
+.ranking-tv-screen .ranking-tv-updated { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; }
+
+.ranking-tv-screen .ranking-tv-month-goal {
+  min-width: 0;
+  padding: 5px 8px;
+  gap: 3px;
+  overflow: hidden;
+}
+.ranking-tv-screen .ranking-tv-month-goal > div { min-width: 0; }
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child strong { flex: 0 0 auto; font-size: 19px; }
+.ranking-tv-screen .ranking-tv-month-values { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
+.ranking-tv-screen .ranking-tv-month-values b { font-size: 13px; white-space: nowrap; }
+.ranking-tv-screen .ranking-tv-month-values span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.ranking-tv-screen .ranking-tv-month-bar { height: 5px; }
+.ranking-tv-screen .ranking-tv-month-goal em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; }
+
+.ranking-tv-screen .ranking-tv-sellers-board {
+  flex: 0 0 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 7px;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.ranking-tv-screen .ranking-tv-sellers-board-head { min-width: 0; margin-bottom: 4px; }
+.ranking-tv-screen .ranking-tv-sellers-board-head > div { min-width: 0; overflow: hidden; }
+.ranking-tv-screen .ranking-tv-sellers-board-head span,
+.ranking-tv-screen .ranking-tv-sellers-board-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-tv-screen .ranking-tv-sellers-board-head h2 { font-size: 12px; line-height: 1.05; }
+.ranking-tv-screen .ranking-tv-sellers-board-head span { font-size: 7px; }
+.ranking-tv-screen .ranking-tv-sellers-board-head > strong { flex: 0 0 auto; font-size: 7px; }
+.ranking-tv-screen .ranking-tv-seller-grid {
+  min-width: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.ranking-tv-screen .ranking-tv-seller-card {
+  min-width: 0;
+  width: 100%;
+  height: 86px;
+  min-height: 86px;
+  padding: 5px 6px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.ranking-tv-screen .ranking-tv-seller-card > * { min-width: 0; }
+.ranking-tv-screen .ranking-tv-seller-card-top { min-width: 0; grid-template-columns: auto 25px minmax(0, 1fr); gap: 4px; }
+.ranking-tv-screen .ranking-tv-seller-place { font-size: 11px; }
+.ranking-tv-screen .ranking-tv-seller-avatar { width: 25px; height: 25px; flex: 0 0 25px; }
+.ranking-tv-screen .ranking-tv-seller-name { min-width: 0; overflow: hidden; }
+.ranking-tv-screen .ranking-tv-seller-name strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  line-height: 1.1;
+}
+.ranking-tv-screen .ranking-tv-seller-name small { display: none; }
+.ranking-tv-screen .ranking-tv-seller-revenue {
+  min-width: 0;
+  margin: 3px 0 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(11px, 1.15vw, 15px);
+  line-height: 1;
+}
+.ranking-tv-screen .ranking-tv-seller-subline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6px; }
+.ranking-tv-screen .ranking-tv-seller-stats { min-width: 0; padding-top: 3px; gap: 3px; }
+.ranking-tv-screen .ranking-tv-seller-stats > div { min-width: 0; overflow: hidden; }
+.ranking-tv-screen .ranking-tv-seller-stats span,
+.ranking-tv-screen .ranking-tv-seller-stats b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-tv-screen .ranking-tv-seller-stats span { font-size: 5px; }
+.ranking-tv-screen .ranking-tv-seller-stats b { font-size: 8px; }
+
+.ranking-tv-screen .ranking-podium-stage { flex: 0 0 auto; min-height: 0; margin: 0; overflow: hidden; }
+.ranking-tv-screen .ranking-podium {
+  min-width: 0;
+  width: 100%;
+  height: 126px;
+  min-height: 0;
+  gap: 6px;
+  overflow: hidden;
+}
+.ranking-tv-screen .podium-card,
+.ranking-tv-screen .podium-card.first,
+.ranking-tv-screen .podium-card.second,
+.ranking-tv-screen .podium-card.third {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 118px;
+  padding: 5px 7px;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.ranking-tv-screen .podium-card.first { height: 126px; }
+.ranking-tv-screen .podium-place-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; }
+.ranking-tv-screen .podium-avatar { width: 32px; height: 32px; flex: 0 0 32px; }
+.ranking-tv-screen .podium-avatar-1 { width: 38px; height: 38px; flex-basis: 38px; }
+.ranking-tv-screen .podium-card h2,
+.ranking-tv-screen .podium-card.first h2 {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.05;
+}
+.ranking-tv-screen .podium-card .podium-value,
+.ranking-tv-screen .podium-card.first .podium-value,
+.ranking-tv-screen .podium-card.first .winner-value {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: clamp(14px, 1.55vw, 21px);
+  line-height: 1;
+}
+.ranking-tv-screen .podium-card > span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; }
+.ranking-tv-screen .podium-platform { display: none; }
+.ranking-tv-screen .medal { transform: scale(.42); transform-origin: top right; top: 1px; right: 2px; }
+
+.ranking-tv-screen .ranking-tv-decades {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  overflow: hidden;
+}
+.ranking-tv-screen .ranking-tv-decade {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 5px;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.ranking-tv-screen .ranking-tv-decade-ring { width: 46px; height: 46px; flex: 0 0 46px; }
+.ranking-tv-screen .ranking-tv-decade-ring::before { inset: 5px; }
+.ranking-tv-screen .ranking-tv-decade-ring strong { font-size: 12px; }
+.ranking-tv-screen .ranking-tv-decade-ring span { font-size: 6px; }
+.ranking-tv-screen .ranking-tv-decade h3,
+.ranking-tv-screen .ranking-tv-decade p,
+.ranking-tv-screen .ranking-tv-decade small { width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-tv-screen .ranking-tv-decade h3 { font-size: 7px; }
+.ranking-tv-screen .ranking-tv-decade p { font-size: 7px; }
+.ranking-tv-screen .ranking-tv-decade small { min-height: 9px; font-size: 5px; }
+.ranking-tv-screen .ranking-tv-decade-sellers { min-width: 0; flex: 1 1 auto; margin-top: 1px; overflow: hidden; border-radius: 5px; }
+.ranking-tv-screen .ranking-tv-decade-seller-head,
+.ranking-tv-screen .ranking-tv-decade-seller-row {
+  min-width: 0;
+  min-height: 16px;
+  height: 16px;
+  padding: 1px 4px;
+  gap: 4px;
+}
+.ranking-tv-screen .ranking-tv-decade-seller-head span,
+.ranking-tv-screen .ranking-tv-decade-seller-row > span,
+.ranking-tv-screen .ranking-tv-decade-seller-row > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ranking-tv-screen .ranking-tv-decade-seller-head span { font-size: 5px; }
+.ranking-tv-screen .ranking-tv-decade-seller-row > span { font-size: 6px; }
+.ranking-tv-screen .ranking-tv-decade-seller-row > b { font-size: 7px; }
+
+@media (max-width: 1100px) {
+  .ranking-tv-screen { padding: 6px 8px; gap: 4px; }
+  .ranking-tv-screen .ranking-tv-hero { grid-template-columns: minmax(0, 1fr) minmax(190px, .7fr) 120px; }
+  .ranking-tv-screen .ranking-tv-controls { width: 120px; }
+  .ranking-tv-screen .ranking-tv-seller-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@media (max-height: 800px) {
+  .ranking-tv-screen { padding-top: 5px; padding-bottom: 5px; gap: 4px; }
+  .ranking-tv-screen .ranking-tv-hero { padding-bottom: 3px; }
+  .ranking-tv-screen .ranking-tv-logo { height: 20px; }
+  .ranking-tv-screen .ranking-tv-hero h1 { font-size: 27px; }
+  .ranking-tv-screen .ranking-tv-seller-card { height: 82px; min-height: 82px; }
+  .ranking-tv-screen .ranking-podium { height: 116px; }
+  .ranking-tv-screen .podium-card,
+  .ranking-tv-screen .podium-card.first,
+  .ranking-tv-screen .podium-card.second,
+  .ranking-tv-screen .podium-card.third { height: 108px; }
+  .ranking-tv-screen .podium-card.first { height: 116px; }
+}

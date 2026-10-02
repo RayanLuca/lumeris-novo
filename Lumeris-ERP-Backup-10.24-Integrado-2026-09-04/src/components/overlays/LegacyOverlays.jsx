@@ -537,7 +537,6 @@ export default function LegacyOverlays() {
                 <input id={"proposalConsumption"} type={"number"} min={"0"} step={"0.01"} />
                 <button className={"secondary-btn compact-btn"} id={"applyProposalConsumptionAverageBtn"} type={"button"}>{"Aplicar nos 12 meses"}</button>
               </label>
-              <label>{"Fator de geração (kWh/kWp) "}<input id={"proposalGenerationFactor"} type={"number"} min={"0"} step={"0.01"} defaultValue={"105"} /></label>
               <label>{"Potência indicada (kWp) "}<input id={"proposalRecommendedPower"} type={"number"} readOnly /><button className={"secondary-btn compact-btn"} id={"applyProposalRecommendedPowerBtn"} type={"button"}>{"Usar potência indicada"}</button></label>
               <label>
                 {"Geração estimada (kWh/mês) "}

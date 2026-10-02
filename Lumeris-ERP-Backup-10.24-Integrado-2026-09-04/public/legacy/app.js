@@ -7085,21 +7085,22 @@ function defaultProposalMaterialCost(moduleQuantity) {
 
 function readProposalPricingFromForm() {
  const moduleQuantity = Number(els.proposalModuleQuantity.value || 0);
- const materialValue = els.proposalInstallMaterialCost.value;
+ const materialValue = els.proposalInstallMaterialCost?.value;
+ const config = proposalPricingConfig();
  return {
   kitProvider: els.proposalKitProvider.value.trim() || "",
   kitValue: Number(els.proposalKitValue.value || 0),
-  distanceKm: Number(els.proposalDistanceKm.value || 0),
-  distanceRatePerKm: Number(els.proposalDistanceRatePerKm?.value || proposalPricingConfig().distanceRatePerKm || 0),
-  distanceFixedCost: Number(els.proposalDistanceFixedCost?.value || proposalPricingConfig().distanceFixedCost || 0),
-  laborPerPanel: Number(els.proposalLaborPerPanel.value || 80),
+  distanceKm: Number(els.proposalDistanceKm?.value || 0),
+  distanceRatePerKm: Number(config.distanceRatePerKm || 0),
+  distanceFixedCost: Number(config.distanceFixedCost || 0),
+  laborPerPanel: Number(config.laborPerPanel || 0),
   installMaterialCost: materialValue === "" || materialValue == null ? defaultProposalMaterialCost(moduleQuantity) : Number(materialValue || 0),
-  extraCost: Number(els.proposalExtraCost.value || 0),
+  extraCost: Number(config.extraCost || 0),
   projectExtraCost: Number(els.proposalProjectExtraCost?.value || 0),
-  taxPercent: Number(els.proposalTaxPercent.value || 5),
-  commissionPercent: Number(els.proposalCommissionPercent.value || 5),
-  targetMarginPercent: Number(els.proposalTargetMarginPercent.value || 20),
-  priceAdjustmentPercent: Number(els.proposalPriceAdjustmentPercent.value || 0),
+  taxPercent: Number(config.taxPercent || 0),
+  commissionPercent: Number(config.commissionPercent || 0),
+  targetMarginPercent: Number(config.targetMarginPercent || 0),
+  priceAdjustmentPercent: Number(els.proposalPriceAdjustmentPercent?.value || 0),
  };
 }
 
@@ -7253,7 +7254,7 @@ function renderProposalMonthlyRows(proposal = {}) {
 function recalculateProposalGenerationFromPower() {
  if (!els.proposalMonthlyRows) return;
  const powerKwp = Number(els.proposalPower.value || 0);
- const generationFactor = Number(els.proposalGenerationFactor?.value || proposalPricingConfig().generationFactor || 105);
+ const generationFactor = Number(proposalPricingConfig().generationFactor || 105);
  const baseGeneration = powerKwp * generationFactor;
  const generationInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-generation-month]")];
  const adjustmentInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-adjustment-month]")];
@@ -7284,8 +7285,7 @@ function bindProposalMonthlyEvents() {
 function setOpportunityProposalForm(proposal = {}) {
  if (!els.proposalConsumption) return;
  if(els.proposalCode) els.proposalCode.value=proposal.code||""; if(els.proposalDate) els.proposalDate.value=proposal.date||""; if(els.proposalValidity) els.proposalValidity.value=proposal.validity||""; if(els.proposalCity) els.proposalCity.value=proposal.city||""; if(els.proposalLocationAddress) els.proposalLocationAddress.value=proposal.locationAddress||""; if(els.proposalServiceEntrance) els.proposalServiceEntrance.value=proposal.serviceEntrance||""; if(els.proposalLatitude) els.proposalLatitude.value=proposal.latitude||""; if(els.proposalServiceEntranceNotes) els.proposalServiceEntranceNotes.value=proposal.serviceEntranceNotes||""; if(els.proposalInverterPower) els.proposalInverterPower.value=proposal.inverterPower||""; if(els.proposalAvailability) els.proposalAvailability.value=proposal.availability||""; if(els.proposalInstallationScope) els.proposalInstallationScope.value=proposal.installationScope||""; if(els.proposalNotIncluded) els.proposalNotIncluded.value=proposal.notIncluded||"";
- if(els.proposalGenerationFactor) els.proposalGenerationFactor.value=proposal.generationFactor||proposalPricingConfig().generationFactor;
- els.proposalConsumption.value = proposal.consumptionKwh || "";
+  els.proposalConsumption.value = proposal.consumptionKwh || "";
  els.proposalGeneration.value = proposal.generationKwh || "";
  renderProposalMonthlyRows(proposal);
  els.proposalPower.value = proposal.powerKwp || "";
@@ -7367,7 +7367,6 @@ function applyProposalConsumptionAverageToMonths(){ if(!PROPOSAL_ENGINE)return; 
 async function applyCurrentProposalSettingsToForm(){
  await refreshGlobalProposalPricingConfig();
  const c=proposalPricingConfig();
- if(els.proposalGenerationFactor)els.proposalGenerationFactor.value=c.generationFactor;
  applyProposalDefaultsToCurrentForm();
  updateProposalRecommendedPower();
  updateProposalPricingUi(true);
