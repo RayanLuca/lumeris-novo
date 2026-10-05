@@ -5909,16 +5909,7 @@ function sectorStatusProjectMatchesSearch(project, sector) {
  const search = normalizeText(input?.value || "");
  if (!search) return true;
  const customer = state.people.find((person) => String(person?.id || "") === String(project?.customerId || ""));
- const haystack = normalizeText([
-  projectLabel(project),
-  project?.name,
-  project?.code,
-  personName(project?.customerId),
-  customer?.name,
-  project?.city,
-  project?.location,
-  project?.address?.city,
- ].filter(Boolean).join(" "));
+ const haystack = `${projectSearchHaystack(project)} ${normalizeText(customer?.name || "")}`.trim();
  return haystack.includes(search);
 }
 function bindSectorStatusSearch(sector) {
@@ -6165,7 +6156,7 @@ function renderProjectOverview() {
  if (!els.projectOverviewList) return;
  const search = normalizeText(els.projectOverviewSearch?.value || "");
  const projects = state.projects
-  .filter((project) => !search || normalizeText(`${projectLabel(project)} ${personName(project.customerId)} ${project.city || ""} ${project.code || ""}`).includes(search))
+  .filter((project) => projectNameMatchesSearch(project, search))
   .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
  const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("");
  if (els.projectOverviewSelect) {
@@ -10664,9 +10655,9 @@ function bindProjectFlowPlanning() {
 function renderProjects() {
  bindProjectFlowPlanning();
  renderProjectFlowPlanning();
- const search = document.querySelector("#projectSearch").value.toLowerCase().trim();
+ const search = normalizeText(document.querySelector("#projectSearch").value || "");
  const projects = state.projects
-  .filter((project) => `${project.name} ${personName(project.customerId)} ${project.status}`.toLowerCase().includes(search))
+  .filter((project) => projectNameMatchesSearch(project, search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
  document.querySelector("#projectList").innerHTML = projects.length ?
@@ -10839,6 +10830,25 @@ function hydrateProjectOptions() {
 
 function projectLabel(project) {
  return project.name || project.code || "Projeto sem nome";
+}
+
+function projectSearchHaystack(project) {
+ const customer = personName(project?.customerId);
+ return normalizeText([
+  projectLabel(project),
+  project?.name,
+  project?.code,
+  customer,
+  project?.city,
+  project?.location,
+  project?.address?.city,
+  projectStatusLabel(project?.status),
+ ].filter(Boolean).join(" "));
+}
+
+function projectNameMatchesSearch(project, search) {
+ const normalizedSearch = normalizeText(search);
+ return !normalizedSearch || projectSearchHaystack(project).includes(normalizedSearch);
 }
 
 function projectStatusLabel(status) {
@@ -12417,7 +12427,7 @@ function legacyInstallationStatusLabel(status) {
 
 function legacyRenderInstallations() {
  hydrateProjectOptions();
- const search = (els.installationSearch.value || "").toLowerCase().trim();
+ const search = normalizeText(els.installationSearch.value || "");
  const rows = state.installations
   .filter((item) => `${projectName(item.projectId)} ${personName(item.customerId)} ${item.team} ${item.status}`.toLowerCase().includes(search))
   .sort((a, b) => (a.scheduledDate || "").localeCompare(b.scheduledDate || ""));
@@ -13229,7 +13239,7 @@ function clearInstallationFilters() {
 }
 
 function installationMatchesFilters(item) {
- const search = (els.installationSearch.value || "").toLowerCase().trim();
+ const search = normalizeText(els.installationSearch.value || "");
  const start = els.installationDateStart.value;
  const end = els.installationDateEnd.value;
  const type = els.installationTypeFilter.value;
@@ -13243,7 +13253,7 @@ function installationMatchesFilters(item) {
   installationTypeLabel(item.serviceType),
   item.materials,
   item.notes,
- ].join(" ").toLowerCase();
+ ].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
  if (search && !haystack.includes(search)) return false;
  if (start && (!refDate || refDate < start)) return false;
  if (end && (!refDate || refDate > end)) return false;
