@@ -352,6 +352,7 @@ let driveAutomationCapability = null;
 let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
 let rankingTvClockTimer = null;
+let rankingTvAutoRefreshTimer = null;
 let rankingTvLastDataRefreshAt = null;
 
 // Ordem do funil é usada tanto para renderizar as colunas quanto para calcular
@@ -20265,14 +20266,19 @@ function updateSalesRankingTvClock() {
 
 function startSalesRankingTvClock() {
  window.clearInterval(rankingTvClockTimer);
+ window.clearInterval(rankingTvAutoRefreshTimer);
  updateSalesRankingTvClock();
- // Atualização local: usa apenas a hora do Windows e não chama Neon, Vercel ou Google Drive.
+ // Relógio e data são atualizados localmente.
  rankingTvClockTimer = window.setInterval(updateSalesRankingTvClock, 30000);
+ // A TV consulta automaticamente os dados a cada 1 minuto, sem botão manual.
+ rankingTvAutoRefreshTimer = window.setInterval(() => {
+  if (document.hidden || rankingTvRefreshInFlight) return;
+  refreshSalesRankingTvMode();
+ }, 60000);
 }
 
 function bindSalesRankingTvControls() {
- const refreshButton = document.querySelector("[data-ranking-tv-refresh]");
- if (refreshButton) refreshButton.addEventListener("click", refreshSalesRankingTvMode);
+ // A atualização da TV é automática a cada 1 minuto; não há botão manual.
 }
 
 function salesRankingTvGoalData(entries, month) {
@@ -20467,18 +20473,11 @@ function renderSalesRankingTvMode() {
    <div>
     <img class="ranking-tv-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
     <h1>Ranking de vendas</h1>
-    <div class="ranking-tv-date-card">
-     <span class="ranking-tv-weekday">${escapeHtml(tvWeekday)}</span>
-     <div>
-      <strong data-ranking-tv-date>${escapeHtml(tvFullDate)}</strong>
-      <small>${escapeHtml(period.label)} • ${won.length} venda${won.length === 1 ? "" : "s"} registrada${won.length === 1 ? "" : "s"}</small>
-     </div>
-    </div>
    </div>
    ${showMonthlyGoal ? rankingTvMonthlyGoalHtml(tvGoal) : ""}
    <div class="ranking-tv-controls">
+    <div class="ranking-tv-date-compact"><span>${escapeHtml(tvWeekday)}</span><b data-ranking-tv-date>${escapeHtml(tvFullDate)}</b></div>
     <div class="ranking-tv-clock">${tvNow.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
-    <button class="ranking-tv-refresh" type="button" data-ranking-tv-refresh>Atualizar vendas</button>
     <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
    </div>
   </section>

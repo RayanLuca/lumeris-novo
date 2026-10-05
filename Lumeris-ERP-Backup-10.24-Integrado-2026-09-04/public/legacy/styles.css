@@ -7862,3 +7862,69 @@ body:has(#opportunityDialog[open]) #crm {
   .ranking-tv-screen .ranking-tv-decade-seller-row > span { font-size: 7px; }
   .ranking-tv-screen .ranking-tv-decade-seller-row > b { font-size: 9px; }
 }
+
+/* v5.0 — TV: data discreta no canto superior direito + atualização automática */
+.ranking-tv-screen .ranking-tv-hero {
+  position: relative;
+  grid-template-columns: minmax(280px,1fr) minmax(360px,.95fr) 155px;
+}
+.ranking-tv-screen .ranking-tv-date-card,
+.ranking-tv-screen .ranking-tv-refresh {
+  display: none !important;
+}
+.ranking-tv-screen .ranking-tv-controls {
+  width: 155px;
+  min-width: 155px;
+  gap: 3px;
+  justify-self: end;
+  align-self: start;
+}
+.ranking-tv-screen .ranking-tv-date-compact {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: rgba(255,255,255,.72);
+  font-size: 7px;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ranking-tv-screen .ranking-tv-date-compact span {
+  color: rgba(245,196,0,.9);
+  font-size: 7px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.ranking-tv-screen .ranking-tv-date-compact b {
+  color: rgba(255,255,255,.82);
+  font-size: 7px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ranking-tv-screen .ranking-tv-clock {
+  min-width: 0;
+  width: 100%;
+  padding: 5px 6px;
+  font-size: 16px;
+  line-height: 1;
+  box-sizing: border-box;
+}
+.ranking-tv-screen .ranking-tv-controls .ranking-tv-updated {
+  font-size: 5px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1100px) {
+  .ranking-tv-screen .ranking-tv-hero {
+    grid-template-columns: minmax(240px,1fr) minmax(300px,.9fr) 135px;
+  }
+  .ranking-tv-screen .ranking-tv-controls { width: 135px; min-width: 135px; }
+}
