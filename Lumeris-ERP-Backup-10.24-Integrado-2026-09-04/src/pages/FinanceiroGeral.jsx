@@ -53,6 +53,10 @@ export default function FinanceiroGeralPage() {
           </div>
 
           <div className="project-cost-filters project-cost-filters-inline">
+            <label className="project-cost-name-search">
+              Buscar projeto
+              <input id="projectCostFinanceSearch" type="search" placeholder="Digite o nome completo do projeto" autoComplete="off" />
+            </label>
             <label>
               Projeto
               <select id="projectCostFinanceProject">

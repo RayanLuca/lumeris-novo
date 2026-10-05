@@ -7987,3 +7987,49 @@ body:has(#opportunityDialog[open]) #crm {
   .ranking-tv-screen .ranking-tv-decade-seller-row > span { font-size: 6px; }
   .ranking-tv-screen .ranking-tv-decade-seller-row > b { font-size: 8px; }
 }
+
+/* v5.2 — TV: meta mensal centralizada e busca completa de projetos nos custos */
+@media (min-width: 1001px) {
+  .ranking-tv-screen .ranking-tv-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 520px) minmax(135px, 1fr);
+    align-items: center;
+  }
+  .ranking-tv-screen .ranking-tv-hero > .ranking-tv-month-goal {
+    grid-column: 2;
+    justify-self: center;
+    width: min(100%, 520px);
+    box-sizing: border-box;
+  }
+  .ranking-tv-screen .ranking-tv-controls {
+    justify-self: end;
+  }
+  .ranking-tv-screen .ranking-tv-month-goal > div:first-child span {
+    font-size: 9px;
+  }
+}
+
+.project-cost-name-search {
+  min-width: min(340px, 100%);
+  flex: 1 1 340px;
+}
+.project-cost-name-search input {
+  width: 100%;
+  min-height: 40px;
+  box-sizing: border-box;
+  border: 1px solid rgba(245,196,0,.28);
+  border-radius: 9px;
+  background: rgba(255,255,255,.035);
+  color: #fff;
+  padding: 9px 12px;
+  outline: none;
+}
+.project-cost-name-search input::placeholder {
+  color: rgba(255,255,255,.42);
+}
+.project-cost-name-search input:focus {
+  border-color: rgba(245,196,0,.75);
+  box-shadow: 0 0 0 2px rgba(245,196,0,.10);
+}
+@media (max-width: 900px) {
+  .project-cost-name-search { min-width: 100%; flex-basis: 100%; }
+}

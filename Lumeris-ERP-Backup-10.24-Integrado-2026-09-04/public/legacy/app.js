@@ -14052,6 +14052,7 @@ function bindProjectCostsUi(){
   renderProjectCostsFinance();
   renderFinancialControl();
  });
+ document.querySelector("#projectCostFinanceSearch")?.addEventListener("input",()=>renderProjectCostsFinance());
  document.querySelector("#projectCostViewerProject")?.addEventListener("change",renderProjectCostViewer);
  const status=document.querySelector("#projectCostExpenseStatus");
  status?.addEventListener("change",()=>{const paid=document.querySelector("#projectCostExpensePaidDate");if(paid){paid.disabled=status.value!=="pago";if(status.value==="pago"&&!paid.value)paid.value=todayIso;if(status.value!=="pago")paid.value="";}});
@@ -14065,8 +14066,8 @@ function bindProjectCostsUi(){
 }
 function renderProjectCostsFinance(){
  bindProjectCostsUi();hydrateProjectCostCommonOptions();
- const filterProject=document.querySelector("#projectCostFinanceProject")?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos";
- const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
+ const filterProject=document.querySelector("#projectCostFinanceProject")?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos",projectSearch=normalizeText(document.querySelector("#projectCostFinanceSearch")?.value||"");
+ const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||normalizeText(projectLabel(row.project)).includes(projectSearch)).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
  const all=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Valor total dos projetos",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do valor dos projetos`:"Sem valor contratado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
