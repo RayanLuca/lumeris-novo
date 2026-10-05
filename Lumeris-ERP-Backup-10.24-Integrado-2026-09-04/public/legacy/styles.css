@@ -7394,3 +7394,181 @@ body:has(#opportunityDialog[open]) #crm {
     margin-right: auto;
   }
 }
+
+/* v4.8 — TV 125%/viewport ~1093x614: preservar indicadores e ocupar o card inteiro do pódio. */
+@media (min-width: 1000px) {
+  /* O texto do rótulo da meta não é necessário; mantém-se o percentual e os valores. */
+  .ranking-tv-screen .ranking-tv-month-goal > div:first-child span {
+    display: none !important;
+  }
+
+  /* Pódio ocupa integralmente o card: sem sensação de estar deslocado para a esquerda. */
+  .ranking-tv-screen .ranking-podium-stage {
+    width: calc(100% - 12px);
+    max-width: none;
+    margin: 0 auto;
+    padding: 0;
+    overflow: visible;
+    box-sizing: border-box;
+  }
+  .ranking-tv-screen .ranking-podium {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr) minmax(0, 1fr);
+    gap: 8px;
+    justify-items: stretch;
+  }
+  .ranking-tv-screen .podium-card,
+  .ranking-tv-screen .podium-card.second,
+  .ranking-tv-screen .podium-card.third,
+  .ranking-tv-screen .podium-card.first {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* Em zoom 125% (viewport vertical próximo de 614px), os indicadores ganham altura
+   suficiente para mostrar Propostas, Fechadas e Conversão sem cortar os valores. */
+@media (min-width: 1000px) and (max-height: 650px) {
+  .ranking-tv-screen .ranking-tv-hero {
+    min-height: 74px;
+  }
+  .ranking-tv-screen .ranking-tv-month-goal {
+    min-height: 48px;
+    padding: 5px 9px;
+  }
+  .ranking-tv-screen .ranking-tv-month-goal > div:first-child strong {
+    font-size: 16px;
+  }
+  .ranking-tv-screen .ranking-tv-month-values b { font-size: 10px; }
+  .ranking-tv-screen .ranking-tv-month-values span { font-size: 6px; }
+  .ranking-tv-screen .ranking-tv-month-bar { height: 4px; }
+  .ranking-tv-screen .ranking-tv-month-goal em { font-size: 5px; }
+
+  .ranking-tv-screen .ranking-tv-sellers-board {
+    flex: 0 0 88px;
+    height: 88px;
+    min-height: 88px;
+    padding: 5px 7px 6px;
+  }
+  .ranking-tv-screen .ranking-tv-sellers-board-head {
+    margin-bottom: 4px;
+  }
+  .ranking-tv-screen .ranking-tv-sellers-board-head span { font-size: 6px; }
+  .ranking-tv-screen .ranking-tv-sellers-board-head h2 { font-size: 10px; }
+  .ranking-tv-screen .ranking-tv-seller-grid { gap: 6px; }
+  .ranking-tv-screen .ranking-tv-seller-card {
+    height: 68px;
+    min-height: 68px;
+    padding: 4px 6px 5px;
+  }
+  .ranking-tv-screen .ranking-tv-seller-card-top {
+    grid-template-columns: auto 24px minmax(0,1fr);
+    gap: 4px;
+  }
+  .ranking-tv-screen .ranking-tv-seller-place { font-size: 10px; }
+  .ranking-tv-screen .ranking-tv-seller-avatar {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+    font-size: 8px;
+  }
+  .ranking-tv-screen .ranking-tv-seller-name strong {
+    display: block;
+    max-width: 100%;
+    font-size: 9px;
+    line-height: 1.05;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ranking-tv-screen .ranking-tv-seller-name small {
+    display: block;
+    max-width: 100%;
+    font-size: 5px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ranking-tv-screen .ranking-tv-seller-revenue {
+    margin: 2px 0 1px;
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ranking-tv-screen .ranking-tv-seller-subline {
+    font-size: 5px;
+    line-height: 1;
+    margin: 0 0 2px;
+  }
+  .ranking-tv-screen .ranking-tv-seller-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 2px;
+    padding-top: 2px;
+    min-width: 0;
+  }
+  .ranking-tv-screen .ranking-tv-seller-stats > div {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .ranking-tv-screen .ranking-tv-seller-stats span {
+    display: block;
+    font-size: 5px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ranking-tv-screen .ranking-tv-seller-stats b {
+    display: block;
+    font-size: 8px;
+    line-height: 1.05;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Pódio continua sendo o foco, mas usa toda a largura disponível. */
+  .ranking-tv-screen .ranking-podium-stage {
+    flex: 0 0 178px;
+    height: 178px;
+    min-height: 178px;
+  }
+  .ranking-tv-screen .ranking-podium {
+    height: 178px;
+    min-height: 178px;
+  }
+  .ranking-tv-screen .podium-card.second,
+  .ranking-tv-screen .podium-card.third {
+    height: 151px;
+  }
+  .ranking-tv-screen .podium-card.first {
+    height: 176px;
+  }
+  .ranking-tv-screen .podium-card h2 {
+    font-size: 14px;
+  }
+  .ranking-tv-screen .podium-card.first h2 {
+    font-size: 17px;
+  }
+  .ranking-tv-screen .podium-card .podium-value {
+    font-size: 20px;
+  }
+  .ranking-tv-screen .podium-card.first .podium-value,
+  .ranking-tv-screen .podium-card.first .winner-value {
+    font-size: 25px;
+  }
+
+  .ranking-tv-screen .ranking-tv-decade-ring {
+    width: 58px;
+    height: 58px;
+    flex-basis: 58px;
+  }
+  .ranking-tv-screen .ranking-tv-decade-ring strong { font-size: 15px; }
+  .ranking-tv-screen .ranking-tv-decade-ring span { font-size: 7px; }
+}
