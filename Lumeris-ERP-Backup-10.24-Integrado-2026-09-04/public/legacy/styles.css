@@ -7351,3 +7351,46 @@ body:has(#opportunityDialog[open]) #crm {
   .ranking-tv-screen .podium-card.first { height: 158px; }
   .ranking-tv-screen .ranking-tv-decade-ring { width: 55px; height: 55px; flex-basis: 55px; }
 }
+
+
+/* v4.7 — TV: remove o banner de meta atingida e centraliza o pódio dentro do próprio card. */
+@media (min-width: 1000px) {
+  .ranking-tv-screen .ranking-tv-achievement { display: none !important; }
+
+  .ranking-tv-screen .ranking-podium-stage {
+    width: calc(100% - 24px);
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 7px 18px 0;
+    box-sizing: border-box;
+    border: 1px solid rgba(245,196,0,.28);
+    border-radius: 12px;
+    background:
+      radial-gradient(ellipse at 50% 100%, rgba(245,196,0,.13), transparent 48%),
+      linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.20));
+    box-shadow: inset 0 1px rgba(255,255,255,.04);
+  }
+
+  .ranking-tv-screen .ranking-podium {
+    width: min(980px, 100%);
+    margin-left: auto;
+    margin-right: auto;
+    grid-template-columns: minmax(220px, .9fr) minmax(280px, 1.15fr) minmax(220px, .9fr);
+    gap: 14px;
+  }
+}
+
+@media (max-width: 999px) {
+  .ranking-tv-screen .ranking-tv-achievement { display: none !important; }
+  .ranking-tv-screen .ranking-podium-stage {
+    width: calc(100% - 12px);
+    margin: 0 auto;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .ranking-tv-screen .ranking-podium {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

@@ -20462,7 +20462,6 @@ function renderSalesRankingTvMode() {
     <span class="ranking-tv-firework burst-c"></span>
     <span class="ranking-tv-firework burst-d"></span>
    </div>
-   <div class="ranking-tv-achievement" role="status"><span aria-hidden="true">✦</span> META MENSAL ATINGIDA <span aria-hidden="true">✦</span></div>
   ` : ""}
   <section class="ranking-tv-hero">
    <div>
