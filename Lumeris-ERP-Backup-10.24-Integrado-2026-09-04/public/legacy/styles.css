@@ -6815,3 +6815,269 @@ body:has(#opportunityDialog[open]) #crm {
   .ranking-tv-screen .podium-card.first { width: 100%; height: 150px; }
   .ranking-tv-screen .ranking-tv-decades { grid-template-columns: 1fr; }
 }
+
+/* v4.5 — TV 1366x768: pódio em destaque, meta mensal compacta e leitura protegida. */
+.ranking-tv-screen {
+  padding: 6px 12px 7px;
+  gap: 5px;
+}
+
+/* Meta mensal: menos espaço visual para deixar o pódio ser o foco. */
+.ranking-tv-screen .ranking-tv-month-goal {
+  min-height: 58px;
+  padding: 6px 10px;
+  gap: 3px;
+  border-radius: 10px;
+}
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child {
+  align-items: center;
+}
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child span {
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: .01em;
+}
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child strong {
+  font-size: 19px;
+  line-height: 1;
+}
+.ranking-tv-screen .ranking-tv-month-values {
+  gap: 4px;
+  line-height: 1;
+}
+.ranking-tv-screen .ranking-tv-month-values b { font-size: 11px; }
+.ranking-tv-screen .ranking-tv-month-values span { font-size: 7px; }
+.ranking-tv-screen .ranking-tv-month-bar { height: 5px; }
+.ranking-tv-screen .ranking-tv-month-goal em { font-size: 6px; line-height: 1; }
+
+/* O bloco de vendedores permanece completo, mas sem roubar espaço do pódio. */
+.ranking-tv-screen .ranking-tv-sellers-board {
+  padding: 5px 8px;
+}
+.ranking-tv-screen .ranking-tv-sellers-board-head {
+  margin-bottom: 4px;
+}
+.ranking-tv-screen .ranking-tv-seller-card {
+  height: 74px;
+  min-height: 74px;
+}
+
+/* Pódio: formato clássico de degraus, com o 1º lugar claramente elevado. */
+.ranking-tv-screen .ranking-podium-stage {
+  height: 184px;
+  min-height: 184px;
+  padding: 0 8px;
+  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  overflow: visible;
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(245,196,0,.20), transparent 52%),
+    linear-gradient(180deg, transparent 0%, rgba(255,255,255,.015) 100%);
+}
+.ranking-tv-screen .ranking-podium {
+  height: 184px;
+  min-height: 184px;
+  gap: 12px;
+  align-items: end;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.12fr) minmax(0, .92fr);
+}
+.ranking-tv-screen .podium-card,
+.ranking-tv-screen .podium-card.second,
+.ranking-tv-screen .podium-card.third,
+.ranking-tv-screen .podium-card.first {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  padding: 7px 10px 0;
+  border-radius: 13px 13px 5px 5px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 19px 46px 20px 27px 15px 31px;
+  box-sizing: border-box;
+}
+.ranking-tv-screen .podium-card.second,
+.ranking-tv-screen .podium-card.third {
+  height: 150px;
+}
+.ranking-tv-screen .podium-card.first {
+  height: 180px;
+  grid-template-rows: 20px 55px 22px 31px 15px 35px;
+  padding-top: 7px;
+  border-width: 2px;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(245,196,0,.25), transparent 48%),
+    linear-gradient(180deg, rgba(245,196,0,.18), rgba(18,16,7,.98) 68%, #080808);
+  box-shadow:
+    0 0 0 1px rgba(245,196,0,.12),
+    0 0 34px rgba(245,196,0,.24),
+    0 18px 40px rgba(0,0,0,.5);
+  z-index: 3;
+}
+.ranking-tv-screen .podium-card.second {
+  background: linear-gradient(180deg, rgba(255,255,255,.11), rgba(20,20,20,.98) 75%, #090909);
+  border-color: rgba(255,255,255,.26);
+  z-index: 2;
+}
+.ranking-tv-screen .podium-card.third {
+  background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(19,19,19,.98) 75%, #090909);
+  border-color: rgba(166,124,33,.46);
+  z-index: 1;
+}
+.ranking-tv-screen .podium-place-label {
+  max-width: 100%;
+  padding: 3px 10px;
+  font-size: 8px;
+  line-height: 1;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.ranking-tv-screen .podium-avatar,
+.ranking-tv-screen .podium-avatar-1 {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  border-width: 3px;
+  font-size: 17px;
+  box-shadow: 0 5px 18px rgba(0,0,0,.45);
+}
+.ranking-tv-screen .podium-avatar-1 {
+  width: 55px;
+  height: 55px;
+  min-width: 55px;
+  min-height: 55px;
+  border-width: 4px;
+  box-shadow: 0 0 22px rgba(245,196,0,.28), 0 6px 20px rgba(0,0,0,.5);
+}
+.ranking-tv-screen .podium-card h2,
+.ranking-tv-screen .podium-card.first h2 {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 900;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ranking-tv-screen .podium-card.first h2 {
+  font-size: 17px;
+  line-height: 22px;
+}
+.ranking-tv-screen .podium-card .podium-value,
+.ranking-tv-screen .podium-card.first .podium-value,
+.ranking-tv-screen .podium-card.first .winner-value,
+.ranking-tv-screen .podium-card strong {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  font-size: 21px;
+  line-height: 27px;
+  font-weight: 1000;
+  letter-spacing: -.02em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.ranking-tv-screen .podium-card.first .podium-value,
+.ranking-tv-screen .podium-card.first .winner-value {
+  font-size: 28px;
+  line-height: 31px;
+  color: #ffe45c;
+  text-shadow: 0 0 16px rgba(245,196,0,.28);
+}
+.ranking-tv-screen .podium-card > span {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 7px;
+  line-height: 15px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Base do pódio: deixa o degrau visual evidente sem esconder os dados. */
+.ranking-tv-screen .podium-platform {
+  position: relative;
+  width: calc(100% + 20px);
+  min-width: calc(100% + 20px);
+  height: 31px;
+  min-height: 31px;
+  margin: 0;
+  align-self: end;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-top: 2px solid #d8aa00;
+  border-bottom: 4px solid #5b4700;
+  background: linear-gradient(180deg, #51400d 0%, #201804 55%, #0b0a05 100%);
+  box-shadow: inset 0 1px rgba(255,255,255,.13), 0 -5px 15px rgba(245,196,0,.12);
+}
+.ranking-tv-screen .podium-platform::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 4px;
+  background: #0a0a0a;
+  box-shadow: 0 5px 0 rgba(245,196,0,.10);
+}
+.ranking-tv-screen .podium-platform b {
+  font-size: 18px;
+  line-height: 1;
+  color: #ffe45c;
+  font-weight: 1000;
+}
+.ranking-tv-screen .podium-platform span {
+  width: auto;
+  font-size: 7px;
+  line-height: 1;
+  color: #fff4bd;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.ranking-tv-screen .podium-platform-1 {
+  height: 36px;
+  min-height: 36px;
+  border-top-color: #ffe45c;
+  background: linear-gradient(180deg, #72590c 0%, #2a2105 58%, #0b0a05 100%);
+  box-shadow: 0 -7px 20px rgba(245,196,0,.20), inset 0 1px rgba(255,255,255,.16);
+}
+.ranking-tv-screen .podium-platform-1 b { font-size: 24px; }
+.ranking-tv-screen .podium-platform-3 { border-top-color: #a67c21; }
+
+/* Dezenas: preservadas e legíveis, inclusive as porcentagens. */
+.ranking-tv-screen .ranking-tv-decade-ring {
+  width: 64px;
+  height: 64px;
+  flex-basis: 64px;
+}
+.ranking-tv-screen .ranking-tv-decade-ring strong { font-size: 16px; }
+.ranking-tv-screen .ranking-tv-decade-ring span { font-size: 7px; }
+.ranking-tv-screen .ranking-tv-decade-seller-row > span { font-size: 8px; }
+.ranking-tv-screen .ranking-tv-decade-seller-row > b { font-size: 10px; }
+
+/* Alturas menores: só comprime proporcionalmente, sem deixar conteúdo escapar. */
+@media (max-height: 720px) and (min-width: 1000px) {
+  .ranking-tv-screen .ranking-podium-stage,
+  .ranking-tv-screen .ranking-podium { height: 165px; min-height: 165px; }
+  .ranking-tv-screen .podium-card.second,
+  .ranking-tv-screen .podium-card.third { height: 135px; }
+  .ranking-tv-screen .podium-card.first { height: 160px; }
+  .ranking-tv-screen .podium-card.first .winner-value { font-size: 24px; }
+}
