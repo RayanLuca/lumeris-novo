@@ -7555,7 +7555,7 @@ function setOpportunityProposalForm(proposal = {}) {
  updateProposalPricingUi(false);
  els.proposalAcceptanceData.value = proposal.acceptanceData || "";
  els.proposalNotes.value = proposal.notes || "";
- const lss=proposal.lss||{}; if(els.proposalLssPrice1Year)els.proposalLssPrice1Year.value=lss.price1Year ?? 235.04; if(els.proposalLssPrice2Years)els.proposalLssPrice2Years.value=lss.price2Years ?? 294.70; if(els.proposalLssPrice3Years)els.proposalLssPrice3Years.value=lss.price3Years ?? 381.80;
+ const lss=proposal.lss||{}; if(els.proposalLssPrice1Year)els.proposalLssPrice1Year.value=lss.price1Year ?? ""; if(els.proposalLssPrice2Years)els.proposalLssPrice2Years.value=lss.price2Years ?? ""; if(els.proposalLssPrice3Years)els.proposalLssPrice3Years.value=lss.price3Years ?? "";
  const leAutotransformer=document.querySelector("#proposalLeAutotransformer"); if(leAutotransformer)leAutotransformer.value=proposal.autotransformer||"";
  const proposalSuppliers=Array.isArray(proposal.suppliers)?proposal.suppliers:[]; [1,2,3,4,5,6].forEach((n)=>{const item=proposalSuppliers[n-1]||{};const name=document.querySelector(`#proposalLeSupplier${n}Name`),value=document.querySelector(`#proposalLeSupplier${n}Value`),selected=document.querySelector(`#proposalLeSupplier${n}Selected`);if(name)name.value=item.name||"";if(value)value.value=item.value??"";if(selected)selected.checked=Boolean(item.selected);});
  const lmn=proposal.lmn||{}; const lmnServices=Array.isArray(lmn.services)?lmn.services:[]; [1,2,3,4,5,6].forEach((n)=>{const item=lmnServices[n-1]||{};const description=document.querySelector(`#proposalLmnService${n}Description`),quantity=document.querySelector(`#proposalLmnService${n}Quantity`),value=document.querySelector(`#proposalLmnService${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
@@ -14377,13 +14377,24 @@ function renderProjectCostsFinance(){
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
 }
 
-function projectReconciledBankMovements(projectId) {
+function bankMovementMatchesProject(movement, projectId){
+ const pid=String(projectId||"");
+ if(!pid||!movement)return false;
+ if(String(movement.projectId||"")===pid)return true;
+ return normalizeAllocations(movement).some((allocation)=>String(allocation.projectId||"")===pid);
+}
+
+function projectReconciledBankMovements(projectId,{includeProjectLinked=false}={}) {
  const pid = String(projectId || "");
  if (!pid) return [];
  const seen = new Set();
  const rows = [];
  state.bankMovements
-  .filter((movement) => !isSimulatedBankMovement(movement) && bankStatus(movement) === "conciliado")
+  .filter((movement) => {
+   if (isSimulatedBankMovement(movement)) return false;
+   if (bankStatus(movement) === "conciliado") return true;
+   return includeProjectLinked && bankMovementMatchesProject(movement, pid);
+  })
   .forEach((movement) => {
    const transaction = movement.transactionId
     ? state.transactions.find((item) => String(item?.id || "") === String(movement.transactionId || ""))
@@ -14442,9 +14453,9 @@ function renderProjectBankReconciledDialog(projectIdOrType = "", maybeType = "en
  const linkTransaction = projectBankReconciledLinkTransactionId
   ? state.transactions.find((item) => String(item?.id || "") === String(projectBankReconciledLinkTransactionId || ""))
   : null;
- const rows = projectReconciledBankMovements(project.id).filter((row) => row.movement.type === type);
- const totals = projectReconciledBankTotals(project.id);
  const canLink = Boolean(linkTransaction && linkTransaction.status === "aberto" && !linkTransaction.bankMovementId);
+ const rows = projectReconciledBankMovements(project.id,{includeProjectLinked: canLink}).filter((row) => row.movement.type === type);
+ const totals = projectReconciledBankTotals(project.id);
  if (els.projectBankReconciledTitle) {
   els.projectBankReconciledTitle.textContent = canLink
    ? `Vincular extrato · ${projectLabel(project)}`
@@ -14453,7 +14464,7 @@ function renderProjectBankReconciledDialog(projectIdOrType = "", maybeType = "en
  const hint = document.querySelector("#projectBankReconciledHint");
  if (hint) {
   hint.textContent = canLink
-   ? `Selecione uma ${type === "entrada" ? "entrada" : "saída"} já conciliada com este projeto para vincular à conta financeira “${linkTransaction.description || "Lançamento"}”.`
+   ? `Selecione uma ${type === "entrada" ? "entrada" : "saída"} já vinculada a este projeto para vincular à conta financeira “${linkTransaction.description || "Lançamento"}”.`
    : "Somente entradas e saídas já conciliadas com este projeto.";
  }
  if (els.projectBankReconciledSummary) {
@@ -14503,14 +14514,12 @@ async function linkProjectBankMovementToTransaction(movementId, transactionId) {
  if (transaction.status !== "aberto" || transaction.bankMovementId) return toast("Esta conta financeira já está conciliada.");
  if (movement.transactionId) return toast("Este extrato já está vinculado a outra conta.");
  if (movement.invoiceId) return toast("Este extrato já está vinculado a uma nota fiscal.");
- if (bankStatus(movement) !== "conciliado") return toast("Selecione um extrato que já esteja conciliado com o projeto.");
  const expectedType = movement.type === "entrada" ? "receber" : "pagar";
  if (transaction.type !== expectedType) return toast(movement.type === "entrada" ? "Uma entrada deve ser vinculada a uma conta a receber." : "Uma saída deve ser vinculada a uma conta a pagar.");
  const projectId = inferredTransactionAllocations(transaction)[0]?.projectId || normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
  if (!projectId) return toast("Esta conta financeira não está vinculada a um projeto.");
- const projectMatch = String(movement.projectId || "") === String(projectId)
-  || normalizeAllocations(movement).some((allocation) => String(allocation.projectId) === String(projectId));
- if (!projectMatch) return toast("O extrato selecionado não está conciliado com o mesmo projeto da conta.");
+ const projectMatch = bankMovementMatchesProject(movement,projectId);
+ if (!projectMatch) return toast("O extrato selecionado não está vinculado ao mesmo projeto da conta.");
  const reconciledEntry = projectReconciledBankMovements(projectId).find((entry) => String(entry.movement.id) === String(movement.id));
  const projectAmount = reconciledEntry ? Number(reconciledEntry.amount || 0) : Number(movement.amount || 0);
  if (Math.abs(projectAmount - Number(transaction.amount || 0)) > 0.02) return toast(`O valor do extrato (${money(projectAmount)}) é diferente do valor da conta (${money(Number(transaction.amount || 0))}).`);

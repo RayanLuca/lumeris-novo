@@ -484,9 +484,9 @@ export default function LegacyOverlays() {
               <section className={"full panel embedded-panel lss-proposal-fields"} id={"proposalLssFields"} data-proposal-model={"LSS"}>
                 <div className={"panel-head tight"}><div><h3>{"LSS · Seguro"}</h3><small>{"Os três preços abaixo alimentam diretamente os três círculos de preço do template oficial LSS."}</small></div></div>
                 <div className={"form-grid"}>
-                  <label>{"Preço 1 ano (R$) "}<input id={"proposalLssPrice1Year"} type={"number"} min={"0"} step={"0.01"} defaultValue={"235.04"} /></label>
-                  <label>{"Preço 2 anos (R$) "}<input id={"proposalLssPrice2Years"} type={"number"} min={"0"} step={"0.01"} defaultValue={"294.70"} /></label>
-                  <label>{"Preço 3 anos (R$) "}<input id={"proposalLssPrice3Years"} type={"number"} min={"0"} step={"0.01"} defaultValue={"381.80"} /></label>
+                  <label>{"Preço 1 ano (R$) "}<input id={"proposalLssPrice1Year"} type={"number"} min={"0"} step={"0.01"} defaultValue={""} /></label>
+                  <label>{"Preço 2 anos (R$) "}<input id={"proposalLssPrice2Years"} type={"number"} min={"0"} step={"0.01"} defaultValue={""} /></label>
+                  <label>{"Preço 3 anos (R$) "}<input id={"proposalLssPrice3Years"} type={"number"} min={"0"} step={"0.01"} defaultValue={""} /></label>
                 </div>
               </section>
 

@@ -6,7 +6,7 @@ const { unzipSync, zipSync, strFromU8, strToU8 } = require("fflate");
 const TEMPLATE_DIR = path.resolve(__dirname, "..", "templates", "proposals");
 const TYPE_ALIASES = Object.freeze({ LE:"LE", IE:"LE", IEV:"LE", LSS:"LSS", IEP:"LSS", LMN:"LMN", LMS:"LMN", MN:"LMN" });
 const TEMPLATE_FILES = Object.freeze({ LE:"LE.xlsx", LSS:"LSS.xlsx", LMN:"LMN.xlsx" });
-const SHEETS = Object.freeze({ LE:"xl/worksheets/sheet2.xml", LSS:"xl/worksheets/sheet1.xml", LMN:"xl/worksheets/sheet1.xml" });
+const SHEETS = Object.freeze({ LE:"xl/worksheets/sheet2.xml", LE_PROPOSAL:"xl/worksheets/sheet3.xml", LSS:"xl/worksheets/sheet1.xml", LMN:"xl/worksheets/sheet1.xml" });
 const DRAWINGS = Object.freeze({ LSS:"xl/drawings/drawing1.xml" });
 
 function clean(v,f){const o=String(v??"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/^-+|-+$/g,"");return o||f;}
@@ -27,22 +27,20 @@ function renderCellFromExistingAttrs(attrs,value){
  nextAttrs += ` t="inlineStr"`;
  return `<c${nextAttrs}><is><t xml:space="preserve">${esc(value)}</t></is></c>`;
 }
-function setExistingCell(xml,ref,value){
- if(!hasValue(value)) return xml;
+function setExistingCell(xml,ref,value,{allowEmpty=false}={}){
+ if(!hasValue(value) && !(allowEmpty && value === "")) return xml;
  const safeRef=escapeRegex(ref);
  const selfClosing=new RegExp(`<c([^>]*\br="${safeRef}"[^>]*)\s*\/>`);
  if(selfClosing.test(xml)) return xml.replace(selfClosing,(_all,attrs)=>renderCellFromExistingAttrs(attrs,value));
- const full=new RegExp(`<c([^>]*\br="${safeRef}"[^>]*)>([^<]|<(?!\/c>))*<\/c>`);
+ const full=new RegExp(`<c([^>]*\br="${safeRef}"[^>]*)>([\s\S]*?)<\/c>`);
  if(full.test(xml)) return xml.replace(full,(_all,attrs)=>renderCellFromExistingAttrs(attrs,value));
- // Segurança: se o template mudar e a célula deixar de existir, não injeta uma célula
- // sem estilo/mesclagem. O template continua visualmente íntegro.
  return xml;
 }
-function patchSheetXml(files,type,cells){
+function patchSheetXml(files,type,cells,{allowEmpty=false}={}){
  const p=SHEETS[type];
  if(!p||!files[p]) return;
  let xml=strFromU8(files[p]);
- Object.entries(cells||{}).forEach(([ref,val])=>{ if(hasValue(val)) xml=setExistingCell(xml,ref,val); });
+ Object.entries(cells||{}).forEach(([ref,val])=>{ xml=setExistingCell(xml,ref,val,{allowEmpty}); });
  files[p]=strToU8(xml);
 }
 function brl(value){
@@ -61,36 +59,45 @@ function patchLssDrawing(files,p){
   ["R$381,80", lss.price3Years, false],
  ];
  for(const [current,value,keepTail] of replacements){
-  if(value===undefined||value===null||value==="") continue;
-  const formatted=brl(value);
-  if(!formatted) continue;
+  const numeric = value!==undefined && value!==null && value!=="" ? Number(value) : NaN;
+  const formatted=Number.isFinite(numeric) ? brl(numeric) : "—";
   const next=keepTail?`${formatted}    `:formatted;
   xml=xml.replace(current,next);
  }
  files[drawingPath]=strToU8(xml);
 }
+
 function patchWorkbook(buffer,type,cells,p,data){
  const files=unzipSync(new Uint8Array(buffer));
- patchSheetXml(files,type,cells);
+ // Primeiro limpa e preenche as áreas editáveis do template. Isso remove valores de exemplo
+ // antigos quando o usuário deixa um campo vazio, em vez de carregar dados de outro cliente.
+ patchSheetXml(files,type,cells,{allowEmpty:true});
  if(type==="LE") {
-  const proposal={
-   A55:excelDateSerial(p.date),
-   A58:p.validity||undefined,
-   C113:p.latitude||undefined,
-   A111:[p.installationAddress||data.address||"", p.serviceEntrance?`Entrada: ${p.serviceEntrance}`:"", p.serviceEntranceNotes?`Obs. entrada: ${p.serviceEntranceNotes}`:""].filter(Boolean).join(" | ")||undefined,
-   C285:[p.clientDocument||data.document||"", p.acceptanceData||""].filter(Boolean).join(" · ")||undefined,
-   A241:numericOrUndefined(p.investment||data.value),
-   A247:p.paymentTerms||undefined,
-   C247:p.deliveryDeadline||undefined,
-   A249:p.installationScope||undefined,
-   A250:p.notIncluded||undefined,
-   A284:data.sellerName||undefined,
-   C284:data.clientName||undefined,
-   C288:p.cityState||p.city||data.cityState||undefined,
+  const visible={
+   A52:p.code||data.opportunityNumber||"",
+   C52:data.clientName||"",
+   A55:p.date?excelDateSerial(p.date):"",
+   C55:p.installationAddress||data.address||"",
+   A58:p.validity||"",
+   C58:p.cityState||p.city||data.cityState||"",
+   A109:p.cityState||p.city||data.cityState||"",
+   A113:p.electricalStandard||p.serviceEntrance||"",
+   C113:p.latitude||"",
+   A158:[p.availability||"",p.serviceEntrance?`Entrada de serviço: ${p.serviceEntrance}`:"",p.serviceEntranceNotes?`Observações: ${p.serviceEntranceNotes}`:""].filter(Boolean).join(" | "),
+   A241:numericOrUndefined(p.investment||data.value) ?? "",
+   A247:p.paymentTerms||"",
+   C247:p.deliveryDeadline||"",
+   A249:p.installationScope||"",
+   A250:p.notIncluded||"",
+   A284:data.sellerName||"",
+   C284:data.clientName||"",
+   C285:p.clientDocument||data.document||"",
+   C287:p.installationAddress||data.address||"",
+   C288:p.cityState||p.city||data.cityState||"",
+   A327:data.sellerName||"",
+   A328:p.sellerContact||data.phone||"",
   };
-  const normalized={};
-  Object.entries(proposal).forEach(([k,v])=>{if(v!==undefined&&v!==null&&v!=="")normalized[k]=v;});
-  patchProposalSheetXml(files,normalized);
+  patchProposalSheetXml(files,visible,{allowEmpty:true});
  }
  if(type==="LSS") patchLssDrawing(files,p);
  if(files["xl/calcChain.xml"]) delete files["xl/calcChain.xml"];
@@ -109,74 +116,79 @@ function excelDateSerial(iso){
  const value=(utc-epoch)/86400000;
  return Number.isFinite(value)?value:undefined;
 }
-function patchProposalSheetXml(files,cells){
+function patchProposalSheetXml(files,cells,{allowEmpty=true}={}){
  const p=SHEETS.LE_PROPOSAL;
  if(!p||!files[p]) return;
  let xml=strFromU8(files[p]);
- Object.entries(cells||{}).forEach(([ref,val])=>{ if(hasValue(val)) xml=setExistingCell(xml,ref,val); });
+ Object.entries(cells||{}).forEach(([ref,val])=>{ xml=setExistingCell(xml,ref,val,{allowEmpty}); });
  files[p]=strToU8(xml);
 }
 function leCells(data,p){
  const c={
-  G1:p.code||data.opportunityNumber||undefined,
-  G2:data.sellerName||undefined,
-  G3:p.sellerContact||undefined,
-  G6:data.clientName||undefined,
-  G7:p.installationAddress||data.address||undefined,
-  G8:p.cityState||data.cityState||undefined,
-  G9:p.clientDocument||data.document||undefined,
-  G10:data.phone||undefined,
-  H9:p.electricalStandard||undefined,
-  G5:numericOrUndefined(p.tariff),
-  B19:p.moduleBrand||undefined,
-  B20:numericOrUndefined(p.moduleQuantity),
-  B21:numericOrUndefined(p.modulePowerWp),
-  F13:p.inverterBrand||undefined,
-  G13:numericOrUndefined(p.inverterPowerKw||p.inverterPower),
-  H13:numericOrUndefined(p.inverterQuantity),
-  G15:p.autotransformer||undefined,
-  D27:numericOrUndefined(p.pricing?.distanceKm),
-  D26:numericOrUndefined(p.pricing?.taxPercent)!=null?Number(p.pricing.taxPercent)/100:undefined,
-  H32:numericOrUndefined(p.pricing?.commissionPercent)!=null?Number(p.pricing.commissionPercent)/100:undefined,
-  B36:numericOrUndefined(p.investment||data.value),
+  G1:p.code||data.opportunityNumber||"",
+  G2:data.sellerName||"",
+  G3:p.sellerContact||"",
+  G5:numericOrUndefined(p.tariff) ?? "",
+  G6:data.clientName||"",
+  G7:p.installationAddress||data.address||"",
+  G8:p.cityState||p.city||data.cityState||"",
+  G9:p.clientDocument||data.document||"",
+  G10:data.phone||"",
+  H9:p.electricalStandard||"",
+  B19:p.moduleBrand||"",
+  B20:numericOrUndefined(p.moduleQuantity) ?? "",
+  B21:numericOrUndefined(p.modulePowerWp) ?? "",
+  F13:p.inverterBrand||"",
+  G13:numericOrUndefined(p.inverterPowerKw||p.inverterPower) ?? "",
+  H13:numericOrUndefined(p.inverterQuantity) ?? "",
+  G15:p.autotransformer||"",
+  D26:numericOrUndefined(p.pricing?.taxPercent)!=null?Number(p.pricing.taxPercent)/100:"",
+  D27:numericOrUndefined(p.pricing?.distanceKm) ?? "",
+  H32:numericOrUndefined(p.pricing?.commissionPercent)!=null?Number(p.pricing.commissionPercent)/100:"",
+  B36:numericOrUndefined(p.investment||data.value) ?? "",
  };
- const qty=numericOrUndefined(p.moduleQuantity);
- const labor=numericOrUndefined(p.pricing?.laborPerPanel);
- if(qty!==undefined&&labor!==undefined)c.B28=labor*qty;
- const material=numericOrUndefined(p.pricing?.installMaterialCost); if(material!==undefined)c.B30=material;
- (Array.isArray(p.monthlyConsumption)?p.monthlyConsumption:[]).slice(0,12).forEach((v,i)=>{const n=numericOrUndefined(v);if(n!==undefined)c[`B${i+2}`]=n;});
- const roofs={telha_colonial:17,fibrocimento:18,solo:19,metalico:20,carport:19,laje:20,madeira:17};
- if(p.roofType){[17,18,19,20].forEach(r=>c[`H${r}`]="");if(roofs[p.roofType])c[`H${roofs[p.roofType]}`]="X";}
+ // Limpa os 12 consumos antes de aplicar os valores preenchidos.
+ for(let i=0;i<12;i++) c[`B${i+2}`]=Array.isArray(p.monthlyConsumption)&&p.monthlyConsumption.length ? (numericOrUndefined(p.monthlyConsumption[i]) ?? "") : "";
+ // Células de seleção de telhado: nenhum X antigo deve sobreviver.
+ [17,18,19,20].forEach(r=>c[`H${r}`]="");
+ const roofs={telha_colonial:17,fibrocimento:18,solo:19,carport:19,laje:20,metalico:20};
+ if(p.roofType && roofs[p.roofType]) c[`H${roofs[p.roofType]}`]="X";
+ const qty=numericOrUndefined(p.moduleQuantity), labor=numericOrUndefined(p.pricing?.laborPerPanel);
+ c.B28=(qty!==undefined&&labor!==undefined)?labor*qty:"";
+ const material=numericOrUndefined(p.pricing?.installMaterialCost); c.B30=material!==undefined?material:"";
+ // Limpa a grade de fornecedores e depois escreve apenas os fornecedores informados.
+ for(let i=0;i<6;i++){const r=23+i;c[`F${r}`]="";c[`G${r}`]="";c[`H${r}`]="";}
  const suppliers=Array.isArray(p.suppliers)?p.suppliers:[];
- suppliers.slice(0,6).forEach((x,i)=>{const r=23+i;if(x?.name)c[`F${r}`]=x.name;const n=numericOrUndefined(x?.value);if(n!==undefined)c[`G${r}`]=n;if(x?.selected!==undefined)c[`H${r}`]=x.selected?"X":"";});
+ suppliers.slice(0,6).forEach((x,i)=>{const r=23+i;if(x?.name)c[`F${r}`]=x.name;const n=numericOrUndefined(x?.value);if(n!==undefined)c[`G${r}`]=n;if(x?.selected)c[`H${r}`]="X";});
  return c;
 }
+
 function lssCells(){return {};}
 function lmnCells(data,p){
  const c={
-  Y3:p.code||data.opportunityNumber||undefined,
-  U3:p.validity?`VALIDADE: ${p.validity}`:undefined,
-  P3:excelDateSerial(p.date),
-  P5:data.clientName||undefined,
-  P6:p.clientDocument||data.document||undefined,
-  P7:p.installationAddress||data.address||undefined,
-  P8:p.cityState||p.city||data.cityState||p.city||undefined,
-  P9:data.phone||undefined,
-  C5:data.sellerName||undefined,
-  C9:p.sellerContact||undefined,
-  O32:numericOrUndefined(p.lmn?.distanceKm??p.pricing?.distanceKm),
-  O33:numericOrUndefined(p.lmn?.tollQuantity),
-  Y33:numericOrUndefined(p.lmn?.tollValue),
-  N41:p.lmn?.notes||p.notes||undefined,
+  Y3:p.code||data.opportunityNumber||"",
+  U3:p.validity?`VALIDADE: ${p.validity}`:"",
+  P3:p.date?excelDateSerial(p.date):"",
+  P5:data.clientName||"",
+  P6:p.clientDocument||data.document||"",
+  P7:p.installationAddress||data.address||"",
+  P8:p.cityState||p.city||data.cityState||"",
+  P9:data.phone||"",
+  C5:data.sellerName||"",
+  C9:p.sellerContact||data.phone||"",
+  O32:numericOrUndefined(p.lmn?.distanceKm??p.pricing?.distanceKm) ?? "",
+  O33:numericOrUndefined(p.lmn?.tollQuantity) ?? "",
+  Y33:numericOrUndefined(p.lmn?.tollValue) ?? "",
+  N41:p.lmn?.notes||p.notes||"",
  };
+ // Limpa completamente os slots editáveis do template, eliminando os dados de exemplo.
+ for(let i=0;i<6;i++){const r=14+i;c[`O${r}`]="";c[`X${r}`]="";c[`Y${r}`]="";}
  const services=Array.isArray(p.lmn?.services)?p.lmn.services:[];
  for(let i=0;i<6;i++){const r=14+i,s=services[i];if(!s)continue;if(s.description)c[`O${r}`]=s.description;const q=numericOrUndefined(s.quantity);if(q!==undefined)c[`X${r}`]=q;const v=numericOrUndefined(s.value);if(v!==undefined)c[`Y${r}`]=v;}
+ for(let i=0;i<7;i++){const r=23+i;c[`O${r}`]="";c[`R${r}`]="";c[`Y${r}`]="";}
  const materials=Array.isArray(p.lmn?.materials)?p.lmn.materials:[];
  for(let i=0;i<7;i++){const r=23+i,m=materials[i];if(!m)continue;const q=numericOrUndefined(m.quantity);if(q!==undefined)c[`O${r}`]=q;if(m.description)c[`R${r}`]=m.description;const v=numericOrUndefined(m.value);if(v!==undefined)c[`Y${r}`]=v;}
- const p1=numericOrUndefined(p.lmn?.payment1);if(p1!==undefined)c.Q39=p1;
- const p2=numericOrUndefined(p.lmn?.payment2);if(p2!==undefined)c.Q40=p2;
- if(p.lmn?.payment1Label)c.U39=p.lmn.payment1Label;
- if(p.lmn?.payment2Label)c.U40=p.lmn.payment2Label;
+ const p1=numericOrUndefined(p.lmn?.payment1);const p2=numericOrUndefined(p.lmn?.payment2);c.Q39=p1!==undefined?p1:"";c.Q40=p2!==undefined?p2:"";c.U39=p.lmn?.payment1Label||"";c.U40=p.lmn?.payment2Label||"";
  return c;
 }
 
