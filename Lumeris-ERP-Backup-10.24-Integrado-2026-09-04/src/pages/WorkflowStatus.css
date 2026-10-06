@@ -127,3 +127,16 @@
 .project-overview-cost-alert{display:block;color:#b91c1c;background:#fee2e2;border:1px solid #fecaca;border-radius:9px;padding:7px 9px;font-size:.82rem}
 .project-overview-cost-alert-banner{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:13px 15px;border:1px solid #fecaca;border-left:5px solid #dc2626;border-radius:12px;background:#fff1f2;color:#991b1b}
 .project-overview-cost-alert-banner strong{font-size:1rem}
+
+/* v3.6.2 — exclusão administrativa diretamente na lista da Visualização Geral */
+.project-overview-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  position: relative;
+  z-index: 2;
+}
+.project-overview-card-actions .project-overview-delete-btn {
+  padding: 7px 12px;
+  font-size: 12px;
+}

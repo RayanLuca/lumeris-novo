@@ -6182,13 +6182,31 @@ function renderProjectOverview() {
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
   refreshSearchableSelect(els.projectOverviewSelect);
  }
- els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>{ const overviewSummary=projectSummary(project); const costStatus=financialControlProjectStatus(project, overviewSummary); const costCritical=["maximo","estourado"].includes(costStatus); const costLabel=financialControlStatusLabel(costStatus); return `<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}${costCritical?" cost-critical":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
+ els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>{ const overviewSummary=projectSummary(project); const costStatus=financialControlProjectStatus(project, overviewSummary); const costCritical=["maximo","estourado"].includes(costStatus); const costLabel=financialControlStatusLabel(costStatus); return `<div class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}${costCritical?" cost-critical":""}" data-project-overview-open="${project.id}" role="button" tabindex="0" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
   <div class="project-overview-card-head"><div><strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span></div><span class="project-overview-card-arrow" aria-hidden="true">→</span></div>
   <div class="project-overview-status-row">${projectOverviewStatusBadge(project,"vendas")}${projectOverviewStatusBadge(project,"financeiro")}${projectOverviewProtocolBadge(project)}${projectOverviewStatusBadge(project,"instalacao")}</div>
   ${costCritical?`<strong class="project-overview-cost-alert">${escapeHtml(costLabel)}</strong>`:""}
   <small class="project-overview-open-hint">Abrir status e informações completas</small>
- </button>`; }).join("") : emptyMessage("Nenhum projeto encontrado.");
- els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((button)=>button.addEventListener("click",()=>openProjectOverviewFullDetail(button.dataset.projectOverviewOpen)));
+  ${isAdmin()?`<span class="project-overview-card-actions"><button type="button" class="danger-btn project-overview-delete-btn" data-project-overview-delete="${escapeHtml(project.id)}" aria-label="Excluir ${escapeHtml(projectLabel(project))}">Excluir projeto</button></span>`:""}
+ </div>`; }).join("") : emptyMessage("Nenhum projeto encontrado.");
+ els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((card)=>{
+  card.addEventListener("click",(event)=>{
+    if (event.target.closest("[data-project-overview-delete]")) return;
+    openProjectOverviewFullDetail(card.dataset.projectOverviewOpen);
+  });
+  card.addEventListener("keydown",(event)=>{
+    if (event.target.closest("[data-project-overview-delete]")) return;
+    if (event.key === "Enter" || event.key === " "){ event.preventDefault(); openProjectOverviewFullDetail(card.dataset.projectOverviewOpen); }
+  });
+ });
+ els.projectOverviewList.querySelectorAll("[data-project-overview-delete]").forEach((button)=>button.addEventListener("click",async (event)=>{
+  event.preventDefault();
+  event.stopPropagation();
+  const id=String(button.dataset.projectOverviewDelete || "");
+  if (!id) return;
+  selectedProjectOverviewId=id;
+  await deleteProjectFromOverview();
+ }));
 }
 
 function openProjectOverviewFullDetail(projectId) {
@@ -18624,7 +18642,10 @@ async function openOpportunityDialog(item = null) {
   els.opportunityProject,
  );
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
- if (els.opportunityDeleteBtn) els.opportunityDeleteBtn.hidden = !opportunity.id;
+ if (els.opportunityDeleteBtn) {
+  els.opportunityDeleteBtn.hidden = !opportunity.id;
+  els.opportunityDeleteBtn.title = opportunity.id ? "Excluir esta proposta" : "Salve a proposta antes de excluir";
+}
  renderOpportunityHistory(opportunity.id || "");
  els.opportunityDialog.showModal();
 }

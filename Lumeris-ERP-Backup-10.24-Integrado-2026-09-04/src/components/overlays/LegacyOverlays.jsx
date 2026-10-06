@@ -748,7 +748,7 @@ export default function LegacyOverlays() {
           </section>
           <menu className={"modal-actions"}>
             <button className={"danger-btn modal-delete-action"} id={"deleteOpportunityBtn"} type={"button"} hidden>
-              {"Excluir oportunidade"}
+              {"Excluir proposta"}
             </button>
             <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>
               {"Cancelar"}
