@@ -14096,6 +14096,7 @@ function hydrateFinancialControlProjectOptions() {
 
 let selectedFinanceProjectCostId = "";
 let selectedProjectCostFullDetailId = "";
+let projectBankReconciledLinkTransactionId = "";
 let projectCostsUiBound = false;
 const PROJECT_COST_DETAIL_STORAGE_KEY = "lumeris-project-cost-detail-id";
 function openProjectCostFullDetail(projectId){
@@ -14278,14 +14279,28 @@ function renderProjectBankReconciledDialog(projectIdOrType = "", maybeType = "en
  }
  const project = state.projects.find((item) => String(item.id) === String(projectId || ""));
  if (!project || !els.projectBankReconciledDialog) return;
+ const linkTransaction = projectBankReconciledLinkTransactionId
+  ? state.transactions.find((item) => String(item?.id || "") === String(projectBankReconciledLinkTransactionId || ""))
+  : null;
  const rows = projectReconciledBankMovements(project.id).filter((row) => row.movement.type === type);
  const totals = projectReconciledBankTotals(project.id);
- if (els.projectBankReconciledTitle) els.projectBankReconciledTitle.textContent = `Extrato conciliado · ${projectLabel(project)}`;
+ const canLink = Boolean(linkTransaction && linkTransaction.status === "aberto" && !linkTransaction.bankMovementId);
+ if (els.projectBankReconciledTitle) {
+  els.projectBankReconciledTitle.textContent = canLink
+   ? `Vincular extrato · ${projectLabel(project)}`
+   : `Extrato conciliado · ${projectLabel(project)}`;
+ }
+ const hint = document.querySelector("#projectBankReconciledHint");
+ if (hint) {
+  hint.textContent = canLink
+   ? `Selecione uma ${type === "entrada" ? "entrada" : "saída"} já conciliada com este projeto para vincular à conta financeira “${linkTransaction.description || "Lançamento"}”.`
+   : "Somente entradas e saídas já conciliadas com este projeto.";
+ }
  if (els.projectBankReconciledSummary) {
   els.projectBankReconciledSummary.innerHTML = `
    <article><span>Entradas conciliadas</span><strong>${money(totals.entradas)}</strong></article>
    <article><span>Saídas conciliadas</span><strong>${money(totals.saidas)}</strong></article>
-   <article><span>Lançamentos exibidos</span><strong>${rows.length}</strong></article>`;
+   <article><span>${canLink ? "Conta selecionada" : "Lançamentos exibidos"}</span><strong>${canLink ? escapeHtml(linkTransaction.description || "Lançamento") : rows.length}</strong></article>`;
  }
  const inActive = type === "entrada";
  els.projectBankReconciledTabIn?.classList.toggle("active", inActive);
@@ -14293,13 +14308,84 @@ function renderProjectBankReconciledDialog(projectIdOrType = "", maybeType = "en
  els.projectBankReconciledTabIn?.setAttribute("aria-selected", String(inActive));
  els.projectBankReconciledTabOut?.setAttribute("aria-selected", String(!inActive));
  if (els.projectBankReconciledList) {
-  els.projectBankReconciledList.innerHTML = rows.length ? rows.map(({ movement, transaction, amount }) => `
-   <article class="project-bank-reconciled-row">
+  els.projectBankReconciledList.innerHTML = rows.length ? rows.map(({ movement, transaction, invoice, amount }) => {
+   const alreadyLinked = Boolean(movement.transactionId);
+   const sameTransaction = String(movement.transactionId || "") === String(linkTransaction?.id || "");
+   const canLinkMovement = canLink && !alreadyLinked && !movement.invoiceId;
+   const action = canLinkMovement
+    ? `<button class="primary-btn compact-btn" type="button" data-project-bank-link="${escapeHtml(movement.id)}">Vincular a esta conta</button>`
+    : sameTransaction
+      ? `<span class="status baixado">Já vinculado</span>`
+      : alreadyLinked
+        ? `<span class="muted">Vinculado a outra conta</span>`
+        : movement.invoiceId
+          ? `<span class="muted">Vinculado a NF</span>`
+          : "";
+   return `<article class="project-bank-reconciled-row">
     <div><strong>${escapeHtml(transaction?.description || movement.description || (type === "entrada" ? "Recebimento bancário" : "Saída bancária"))}</strong><span>${formatDate(movement.date)} · ${escapeHtml(movement.bankId || "Banco")} ${movement.accountId ? `· Conta ${escapeHtml(movement.accountId)}` : ""}</span><small>${transaction ? `${escapeHtml(type === "entrada" ? "Conta a receber conciliada" : "Conta a pagar conciliada")} · ${escapeHtml(transactionProjectLabel(transaction))}` : invoice ? `NF ${escapeHtml(invoice.number || "-")} conciliada com o projeto` : "Conciliação direta com o projeto"}</small></div>
-    <strong>${money(amount)}</strong>
-   </article>`).join("") : emptyMessage(type === "entrada" ? "Nenhuma entrada bancária conciliada com este projeto." : "Nenhuma saída bancária conciliada com este projeto.");
+    <div class="project-bank-reconciled-row-action"><strong>${money(amount)}</strong>${action}</div>
+   </article>`;
+  }).join("") : emptyMessage(type === "entrada" ? "Nenhuma entrada bancária conciliada com este projeto." : "Nenhuma saída bancária conciliada com este projeto.");
+  els.projectBankReconciledList.querySelectorAll("[data-project-bank-link]").forEach((button) => {
+   button.addEventListener("click", async () => {
+    await linkProjectBankMovementToTransaction(button.dataset.projectBankLink, projectBankReconciledLinkTransactionId);
+   });
+  });
  }
  els.projectBankReconciledDialog.showModal();
+}
+
+async function linkProjectBankMovementToTransaction(movementId, transactionId) {
+ if (!guardViewAccess("banco")) return;
+ const movement = state.bankMovements.find((item) => String(item?.id || "") === String(movementId || ""));
+ const transaction = state.transactions.find((item) => String(item?.id || "") === String(transactionId || ""));
+ if (!movement || !transaction) return toast("Conciliação ou conta financeira não encontrada.");
+ if (transaction.status !== "aberto" || transaction.bankMovementId) return toast("Esta conta financeira já está conciliada.");
+ if (movement.transactionId) return toast("Este extrato já está vinculado a outra conta.");
+ if (movement.invoiceId) return toast("Este extrato já está vinculado a uma nota fiscal.");
+ if (bankStatus(movement) !== "conciliado") return toast("Selecione um extrato que já esteja conciliado com o projeto.");
+ const expectedType = movement.type === "entrada" ? "receber" : "pagar";
+ if (transaction.type !== expectedType) return toast(movement.type === "entrada" ? "Uma entrada deve ser vinculada a uma conta a receber." : "Uma saída deve ser vinculada a uma conta a pagar.");
+ const projectId = normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
+ if (!projectId) return toast("Esta conta financeira não está vinculada a um projeto.");
+ const projectMatch = String(movement.projectId || "") === String(projectId)
+  || normalizeAllocations(movement).some((allocation) => String(allocation.projectId) === String(projectId));
+ if (!projectMatch) return toast("O extrato selecionado não está conciliado com o mesmo projeto da conta.");
+ const reconciledEntry = projectReconciledBankMovements(projectId).find((entry) => String(entry.movement.id) === String(movement.id));
+ const projectAmount = reconciledEntry ? Number(reconciledEntry.amount || 0) : Number(movement.amount || 0);
+ if (Math.abs(projectAmount - Number(transaction.amount || 0)) > 0.02) return toast(`O valor do extrato (${money(projectAmount)}) é diferente do valor da conta (${money(Number(transaction.amount || 0))}).`);
+ const previousState = normalizeState(cloneStateValue(state));
+ const now = new Date().toISOString();
+ movement.transactionId = transaction.id;
+ movement.manualReconciled = false;
+ movement.reconciledAt = movement.reconciledAt || now;
+ movement.reconciledBy = movement.reconciledBy || currentCrmUser();
+ movement.updatedAt = now;
+ transaction.status = transaction.type === "receber" ? "recebido" : "pago";
+ transaction.paidDate = movement.date;
+ transaction.bankMovementId = movement.id;
+ transaction.projectId = projectId;
+ transaction.allocations = normalizeAllocations(transaction).length ? normalizeAllocations(transaction) : [{ projectId, amount: roundCurrency(Number(transaction.amount || 0)) }];
+ transaction.directProjectCost = transaction.type === "pagar" && Boolean(transaction.allocations.length);
+ transaction.updatedAt = now;
+ registerBankReconciliationHistory(movement, transaction, "conciliado");
+ invalidateProjectAllocationIndex();
+ renderAll();
+ try {
+  await persistAndConfirm("financeiro");
+  invalidateProjectAllocationIndex();
+  renderAll();
+  projectBankReconciledLinkTransactionId = "";
+  els.projectBankReconciledDialog?.close();
+  if (selectedProjectCostFullDetailId) requestAnimationFrame(() => renderProjectCostFullDetail(selectedProjectCostFullDetailId));
+  toast(transaction.type === "receber" ? "Entrada bancária vinculada ao recebimento do projeto." : "Saída bancária vinculada ao pagamento do projeto.");
+ } catch (error) {
+  console.error("Falha ao vincular extrato à conta financeira", error);
+  Object.assign(state, previousState);
+  invalidateProjectAllocationIndex();
+  renderAll();
+  toast("O vínculo não foi confirmado no servidor e foi revertido. Tente novamente.");
+ }
 }
 
 function projectCostUnifiedRows(row) {
@@ -14352,10 +14438,8 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  const payables=actionableEntries.filter((entry)=>entry.transaction.type==="pagar").sort((a,b)=>String(a.transaction.dueDate||"").localeCompare(String(b.transaction.dueDate||"")));
  const renderFinancialRows=(entries,type)=>entries.length?entries.map((entry)=>{
   const t=entry.transaction,done=t.status===(type==="receber"?"recebido":"pago"),overdue=!done&&t.dueDate&&t.dueDate<todayIso;
-  const actionLabel=type==="receber"?"Ver extrato conciliado":"Marcar pago";
-  const actionHtml=type==="receber"
-   ? `<button class="secondary-btn compact-btn" type="button" data-project-finance-reconcile="${t.id}" title="Ver somente as entradas e saídas já conciliadas com este projeto.">${actionLabel}</button>${done?`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">Reabrir</button>`:""}`
-   : `<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`;
+  const reconcileLabel=done?"Ver extrato conciliado":"Vincular extrato conciliado";
+  const actionHtml=`<button class="secondary-btn compact-btn" type="button" data-project-finance-reconcile="${t.id}" title="Ver ou vincular entradas e saídas já conciliadas com este projeto.">${reconcileLabel}</button>${done?`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">Reabrir</button>`:""}`;
   return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${actionHtml}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
  }).join(""):emptyMessage(type==="receber"?"Nenhuma conta a receber vinculada a este projeto.":"Nenhuma conta a pagar vinculada a este projeto.");
  if(receivableList)receivableList.innerHTML=renderFinancialRows(receivables,"receber");
@@ -15951,6 +16035,7 @@ function openBankReconciliationForTransaction(transactionId) {
   toast("Esta conta não está vinculada a um projeto.");
   return;
  }
+ projectBankReconciledLinkTransactionId = transaction.status === "aberto" && !transaction.bankMovementId ? transaction.id : "";
  renderProjectBankReconciledDialog(projectId, transaction.type === "receber" ? "entrada" : "saida");
 }
 

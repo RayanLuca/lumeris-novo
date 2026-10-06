@@ -1041,7 +1041,7 @@ export default function LegacyOverlays() {
             <div>
               <span className={"muted"}>Financeiro · Projeto</span>
               <h2 id={"projectBankReconciledTitle"}>Extrato conciliado do projeto</h2>
-              <p className={"muted"}>Somente entradas e saídas já conciliadas com este projeto.</p>
+              <p className={"muted"} id={"projectBankReconciledHint"}>Somente entradas e saídas já conciliadas com este projeto.</p>
             </div>
             <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"} formnovalidate={""}>
               {"×"}
