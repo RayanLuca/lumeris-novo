@@ -1034,6 +1034,30 @@ export default function LegacyOverlays() {
           </menu>
         </form>
       </dialog>
+      <dialog id={"projectBankReconciledDialog"}>
+        <form method={"dialog"} className={"modal project-bank-reconciled-modal"} id={"projectBankReconciledForm"}>
+          <button type={"submit"} className={"hidden"} tabIndex={"-1"} aria-hidden={"true"}></button>
+          <div className={"modal-head"}>
+            <div>
+              <span className={"muted"}>Financeiro · Projeto</span>
+              <h2 id={"projectBankReconciledTitle"}>Extrato conciliado do projeto</h2>
+              <p className={"muted"}>Somente entradas e saídas já conciliadas com este projeto.</p>
+            </div>
+            <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"} formnovalidate={""}>
+              {"×"}
+            </button>
+          </div>
+          <div className={"project-bank-reconciled-tabs"} role={"tablist"} aria-label={"Movimentos conciliados"}>
+            <button className={"secondary-btn active"} id={"projectBankReconciledTabIn"} type={"button"} role={"tab"} aria-selected={"true"}>Entradas</button>
+            <button className={"secondary-btn"} id={"projectBankReconciledTabOut"} type={"button"} role={"tab"} aria-selected={"false"}>Saídas</button>
+          </div>
+          <div className={"project-bank-reconciled-summary"} id={"projectBankReconciledSummary"}></div>
+          <div className={"project-bank-reconciled-list"} id={"projectBankReconciledList"></div>
+          <menu className={"modal-actions"}>
+            <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>Fechar</button>
+          </menu>
+        </form>
+      </dialog>
       <dialog id={"bankAccountDialog"}>
         <form method={"dialog"} className={"modal"} id={"bankAccountForm"}>
           <button type={"submit"} className={"hidden"} tabIndex={"-1"} aria-hidden={"true"}></button>

@@ -943,6 +943,13 @@ const els = {
  bankMonthFilter: document.querySelector("#bankMonthFilter"),
  bankYearFilter: document.querySelector("#bankYearFilter"),
  bankDialog: document.querySelector("#bankDialog"),
+ projectBankReconciledDialog: document.querySelector("#projectBankReconciledDialog"),
+ projectBankReconciledForm: document.querySelector("#projectBankReconciledForm"),
+ projectBankReconciledTitle: document.querySelector("#projectBankReconciledTitle"),
+ projectBankReconciledTabIn: document.querySelector("#projectBankReconciledTabIn"),
+ projectBankReconciledTabOut: document.querySelector("#projectBankReconciledTabOut"),
+ projectBankReconciledSummary: document.querySelector("#projectBankReconciledSummary"),
+ projectBankReconciledList: document.querySelector("#projectBankReconciledList"),
  bankForm: document.querySelector("#bankForm"),
  bankMovementId: document.querySelector("#bankMovementId"),
  bankMovementSummary: document.querySelector("#bankMovementSummary"),
@@ -2025,6 +2032,12 @@ function bindEvents() {
   }
   await saveBankClassification();
  });
+ els.projectBankReconciledForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  els.projectBankReconciledDialog?.close();
+ });
+ els.projectBankReconciledTabIn?.addEventListener("click", () => renderProjectBankReconciledDialog("entrada"));
+ els.projectBankReconciledTabOut?.addEventListener("click", () => renderProjectBankReconciledDialog("saida"));
  els.newBankProjectBtn.addEventListener("click", createProjectFromBankDialog);
  els.addBankAllocationBtn.addEventListener("click", () => addBankAllocationRow());
  els.bankBulkImportForm.addEventListener("submit", (event) => {
@@ -14205,22 +14218,88 @@ function renderProjectCostsFinance(){
  const due=document.querySelector("#projectCostExpenseDueDate");if(due&&!due.value)due.value=todayIso;const paid=document.querySelector("#projectCostExpensePaidDate");if(paid&&document.querySelector("#projectCostExpenseStatus")?.value!=="pago")paid.disabled=true;
 }
 
-function projectReconciledReceipts(projectId) {
- return state.bankMovements
-  .filter((movement) => movement.type === "entrada" && bankStatus(movement) === "conciliado")
-  .flatMap((movement) => {
-   const movementAllocations = normalizeAllocations(movement);
+function projectReconciledBankMovements(projectId) {
+ const pid = String(projectId || "");
+ if (!pid) return [];
+ const seen = new Set();
+ const rows = [];
+ state.bankMovements
+  .filter((movement) => !isSimulatedBankMovement(movement) && bankStatus(movement) === "conciliado")
+  .forEach((movement) => {
    const transaction = movement.transactionId
-    ? state.transactions.find((item) => String(item.id) === String(movement.transactionId))
+    ? state.transactions.find((item) => String(item?.id || "") === String(movement.transactionId || ""))
     : null;
-   const allocations = movementAllocations.length ? movementAllocations : normalizeAllocations(transaction || {});
-   const matched = allocations.filter((allocation) => String(allocation.projectId) === String(projectId));
-   if (!matched.length && transaction?.projectId && String(transaction.projectId) === String(projectId)) {
-    return [{ movement, amount: Number(transaction.amount || movement.amount || 0) }];
+   const invoice = movement.invoiceId
+    ? state.invoices.find((item) => String(item?.id || "") === String(movement.invoiceId || ""))
+    : null;
+   const movementAllocations = normalizeAllocations(movement);
+   const transactionAllocations = normalizeAllocations(transaction || {});
+   const directProjectMatch = String(movement.projectId || "") === pid;
+   const movementProjectMatch = movementAllocations.some((allocation) => String(allocation.projectId) === pid);
+   const transactionProjectMatch = String(transaction?.projectId || "") === pid || transactionAllocations.some((allocation) => String(allocation.projectId) === pid);
+   const invoiceProjectMatch = String(invoice?.projectId || "") === pid;
+   if (!directProjectMatch && !movementProjectMatch && !transactionProjectMatch && !invoiceProjectMatch) return;
+
+   const key = String(movement.id || "");
+   if (seen.has(key)) return;
+   seen.add(key);
+
+   let amount = Number(movement.amount || 0);
+   const matchedAllocation = movementAllocations.find((allocation) => String(allocation.projectId) === pid);
+   if (matchedAllocation) amount = Number(matchedAllocation.amount || 0);
+   else {
+    const transactionAllocation = transactionAllocations.find((allocation) => String(allocation.projectId) === pid);
+    if (transactionAllocation) amount = Number(transactionAllocation.amount || 0);
+    else if (movementAllocations.length === 1 && String(movementAllocations[0].projectId) === pid) amount = Number(movementAllocations[0].amount || 0);
    }
-   return matched.map((allocation) => ({ movement, amount: Number(allocation.amount || 0) }));
-  })
-  .sort((a,b)=>String(b.movement.date||"").localeCompare(String(a.movement.date||"")));
+   rows.push({ movement, transaction, amount: roundCurrency(amount) });
+  });
+ return rows.sort((a, b) => String(b.movement.date || "").localeCompare(String(a.movement.date || "")));
+}
+
+function projectReconciledReceipts(projectId) {
+ return projectReconciledBankMovements(projectId).filter((entry) => entry.movement.type === "entrada");
+}
+
+function projectReconciledBankTotals(projectId) {
+ const rows = projectReconciledBankMovements(projectId);
+ return {
+  entradas: sum(rows.filter((row) => row.movement.type === "entrada").map((row) => row.amount)),
+  saidas: sum(rows.filter((row) => row.movement.type === "saida").map((row) => row.amount)),
+ };
+}
+
+function renderProjectBankReconciledDialog(projectIdOrType = "", maybeType = "entrada") {
+ let projectId = projectIdOrType;
+ let type = maybeType;
+ if (projectIdOrType === "entrada" || projectIdOrType === "saida") {
+  type = projectIdOrType;
+  projectId = selectedProjectCostFullDetailId;
+ }
+ const project = state.projects.find((item) => String(item.id) === String(projectId || ""));
+ if (!project || !els.projectBankReconciledDialog) return;
+ const rows = projectReconciledBankMovements(project.id).filter((row) => row.movement.type === type);
+ const totals = projectReconciledBankTotals(project.id);
+ if (els.projectBankReconciledTitle) els.projectBankReconciledTitle.textContent = `Extrato conciliado · ${projectLabel(project)}`;
+ if (els.projectBankReconciledSummary) {
+  els.projectBankReconciledSummary.innerHTML = `
+   <article><span>Entradas conciliadas</span><strong>${money(totals.entradas)}</strong></article>
+   <article><span>Saídas conciliadas</span><strong>${money(totals.saidas)}</strong></article>
+   <article><span>Lançamentos exibidos</span><strong>${rows.length}</strong></article>`;
+ }
+ const inActive = type === "entrada";
+ els.projectBankReconciledTabIn?.classList.toggle("active", inActive);
+ els.projectBankReconciledTabOut?.classList.toggle("active", !inActive);
+ els.projectBankReconciledTabIn?.setAttribute("aria-selected", String(inActive));
+ els.projectBankReconciledTabOut?.setAttribute("aria-selected", String(!inActive));
+ if (els.projectBankReconciledList) {
+  els.projectBankReconciledList.innerHTML = rows.length ? rows.map(({ movement, transaction, amount }) => `
+   <article class="project-bank-reconciled-row">
+    <div><strong>${escapeHtml(transaction?.description || movement.description || (type === "entrada" ? "Recebimento bancário" : "Saída bancária"))}</strong><span>${formatDate(movement.date)} · ${escapeHtml(movement.bankId || "Banco")} ${movement.accountId ? `· Conta ${escapeHtml(movement.accountId)}` : ""}</span><small>${transaction ? `${escapeHtml(type === "entrada" ? "Conta a receber conciliada" : "Conta a pagar conciliada")} · ${escapeHtml(transactionProjectLabel(transaction))}` : invoice ? `NF ${escapeHtml(invoice.number || "-")} conciliada com o projeto` : "Conciliação direta com o projeto"}</small></div>
+    <strong>${money(amount)}</strong>
+   </article>`).join("") : emptyMessage(type === "entrada" ? "Nenhuma entrada bancária conciliada com este projeto." : "Nenhuma saída bancária conciliada com este projeto.");
+ }
+ els.projectBankReconciledDialog.showModal();
 }
 
 function projectCostUnifiedRows(row) {
@@ -14273,8 +14352,8 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  const payables=actionableEntries.filter((entry)=>entry.transaction.type==="pagar").sort((a,b)=>String(a.transaction.dueDate||"").localeCompare(String(b.transaction.dueDate||"")));
  const renderFinancialRows=(entries,type)=>entries.length?entries.map((entry)=>{
   const t=entry.transaction,done=t.status===(type==="receber"?"recebido":"pago"),overdue=!done&&t.dueDate&&t.dueDate<todayIso;
-  const actionLabel=type==="receber"?"Conciliar extrato bancário":"Marcar pago";
-  const actionHtml=done?`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${type==="receber"?"Reabrir":"Reabrir"}</button>`:type==="receber"?`<button class="secondary-btn compact-btn" type="button" data-project-finance-reconcile="${t.id}" title="Localizar e conciliar o extrato bancário deste recebimento.">${actionLabel}</button>`:`<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`;
+  const actionLabel=type==="receber"?"Ver extrato conciliado":"Marcar pago";
+  const actionHtml=done?`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${type==="receber"?"Reabrir":"Reabrir"}</button>`:type==="receber"?`<button class="secondary-btn compact-btn" type="button" data-project-finance-reconcile="${t.id}" title="Ver somente as entradas e saídas já conciliadas com este projeto.">${actionLabel}</button>`:`<button class="primary-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">${actionLabel}</button>`;
   return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${actionHtml}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
  }).join(""):emptyMessage(type==="receber"?"Nenhuma conta a receber vinculada a este projeto.":"Nenhuma conta a pagar vinculada a este projeto.");
  if(receivableList)receivableList.innerHTML=renderFinancialRows(receivables,"receber");
@@ -14458,7 +14537,16 @@ function projectSummary(project) {
  const revenueAllocations = allocations.filter((entry) => entry.transaction.type === "receber");
  const costAllocations = allocations.filter((entry) => entry.transaction.type === "pagar");
  const invoiced = sum(revenueAllocations.map((entry) => entry.amount));
- const received = sum(revenueAllocations.filter((entry) => entry.transaction.status === "recebido").map((entry) => entry.amount));
+ const receivedFromTransactions = sum(revenueAllocations.filter((entry) => entry.transaction.status === "recebido").map((entry) => entry.amount));
+ const receivedTransactionIds = new Set(revenueAllocations.filter((entry) => entry.transaction.status === "recebido").map((entry) => String(entry.transaction.id || "")));
+ const directBankReceipts = sum(projectReconciledBankMovements(project.id)
+  .filter((entry) => entry.movement.type === "entrada")
+  .filter((entry) => {
+   const transactionId = String(entry.transaction?.id || "");
+   return !transactionId || !receivedTransactionIds.has(transactionId);
+  })
+  .map((entry) => entry.amount));
+ const received = receivedFromTransactions + directBankReceipts;
  const receivable = sum(revenueAllocations.filter((entry) => entry.transaction.status === "aberto").map((entry) => entry.amount));
  // Custos do projeto são independentes da tela de origem. Saídas bancárias
  // rateadas diretamente ao projeto e sem conta a pagar vinculada também são
@@ -15684,6 +15772,12 @@ function openBankDialog(movement) {
   <span>${formatDate(movement.date)} - ${escapeHtml(movement.description)}</span>`;
  hydrateBankMatches(movement);
  els.bankMatchTransaction.value = movement.transactionId || (movement.manualReconciled ? MANUAL_BANK_RECONCILIATION_VALUE : "");
+ const initialTransaction = movement.transactionId ? state.transactions.find((item) => item.id === movement.transactionId) : null;
+ const initialTransactionAllocations = normalizeAllocations(initialTransaction || {});
+ if (initialTransactionAllocations.length === 1) {
+  els.bankProject.value = initialTransactionAllocations[0].projectId;
+  refreshSearchableSelect(els.bankProject);
+ }
  els.bankMatchTransaction.onchange = () => {
   const transaction = state.transactions.find((item) => item.id === els.bankMatchTransaction.value);
   const allocations = transaction ? normalizeAllocations(transaction) : [];
@@ -15850,26 +15944,12 @@ function matchScore(movement, transaction) {
 function openBankReconciliationForTransaction(transactionId) {
  const transaction = state.transactions.find((item) => String(item?.id || "") === String(transactionId || ""));
  if (!transaction) return;
- const linked = transaction.bankMovementId ? state.bankMovements.find((movement) => String(movement?.id || "") === String(transaction.bankMovementId)) : null;
- const expectedType = transaction.type === "receber" ? "entrada" : "saida";
- const movement = linked || state.bankMovements
-  .filter((item) => item.type === expectedType && !isSimulatedBankMovement(item) && (!item.transactionId || item.transactionId === transaction.id))
-  .filter((item) => Math.abs(Number(item.amount || 0) - Number(transaction.amount || 0)) <= 0.02)
-  .map((item) => ({ item, score: matchScore(item, transaction) }))
-  .sort((a, b) => b.score - a.score)[0]?.item;
- if (!movement) {
-  toast("Nenhum extrato bancário compatível foi encontrado para esta conta. Importe/sincronize o extrato primeiro.");
-  setView("banco");
+ const projectId = normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
+ if (!projectId) {
+  toast("Esta conta não está vinculada a um projeto.");
   return;
  }
- openBankDialog(movement);
- if ([...els.bankMatchTransaction.options].some((option) => option.value === transaction.id)) els.bankMatchTransaction.value = transaction.id;
- const allocations = normalizeAllocations(transaction);
- if (!normalizeAllocations(movement).length && allocations.length === 1) {
-  els.bankProject.value = allocations[0].projectId;
-  refreshSearchableSelect(els.bankProject);
- }
- renderBankAllocationRows(normalizeAllocations(movement));
+ renderProjectBankReconciledDialog(projectId, transaction.type === "receber" ? "entrada" : "saida");
 }
 
 async function bankInvoicePhotoFromFile(file) {
@@ -15919,11 +15999,15 @@ async function saveBankClassification() {
  }
  unlinkBankMovement(movement);
  const matchedAllocations = matchedTransaction ? normalizeAllocations(matchedTransaction) : [];
+ // Ao conciliar com uma conta financeira, o projeto já definido nessa conta é a fonte de verdade.
+ // Um rateio explícito no extrato continua tendo prioridade quando o usuário o informou.
  movement.allocations = bankAllocations.length ?
    bankAllocations
-  : els.bankProject.value ?
+  : matchedAllocations.length ?
+    matchedAllocations.map((allocation) => ({ ...allocation, amount: roundCurrency(Number(allocation.amount || 0)), category: allocation.category || movement.category }))
+   : els.bankProject.value ?
     [{ projectId: els.bankProject.value, amount: roundCurrency(Number(movement.amount || 0)), category: movement.category }]
-   : matchedAllocations;
+   : [];
  movement.projectId = movement.allocations.length === 1 ? movement.allocations[0].projectId : "";
  movement.notes = els.bankNotes.value.trim();
  // O orçamento é apenas gerencial: nunca bloqueia classificação/conciliação.
