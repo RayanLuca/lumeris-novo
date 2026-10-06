@@ -1,9 +1,18 @@
 import React from 'react';
+import './ContasFinanceiras.css';
 import './Pagar.css';
 
 export default function PagarPage() {
   return (
     <section className={"view"} id={"pagar"}>
+      <section className={"financial-accounts-hero"}>
+        <div>
+          <span className={"eyebrow"}>{"Financeiro operacional"}</span>
+          <h2>{"Contas a pagar"}</h2>
+          <p>{"Compromissos, fornecedores e pagamentos. Ao cadastrar uma conta, vincule-a ao projeto para que ela apareça automaticamente nas contas a pagar do projeto."}</p>
+        </div>
+        <button className={"secondary-btn"} type={"button"} data-new-finance-transaction={"pagar"}>{"+ Conta a pagar"}</button>
+      </section>
       <div className={"toolbar"}>
         <input id={"pagarSearch"} type={"search"} placeholder={"Buscar fornecedor, descrição, categoria"} />
         <select id={"pagarStatus"}>

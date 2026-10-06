@@ -3079,6 +3079,54 @@ function repairIntegratedBusinessFlow(target) {
    item.processId = processId; item.opportunityId = item.opportunityId || opportunity?.id || ""; item.contractId = item.contractId || contractId;
   });
  });
+
+ // Materializa vínculos inequívocos de contas financeiras com projetos.
+ // Isso cobre registros legados criados por Venda/CRM, NF, processo ou contrato
+ // que tinham o vínculo apenas em um campo secundário e, por isso, não apareciam
+ // na seção "Contas a pagar/receber" do projeto. Nunca escolhemos um projeto
+ // quando existem dois ou mais candidatos: nesse caso o rateio explícito continua
+ // sendo obrigatório.
+ const projectCandidatesById = new Map(projects.map((project) => [String(project.id), project]));
+ const addCandidate = (set, value) => {
+  const id = String(value || "").trim();
+  if (id && projectCandidatesById.has(id)) set.add(id);
+ };
+ const projectsByProcess = new Map();
+ const projectsByContract = new Map();
+ projects.forEach((project) => {
+  const processId = String(project.processId || "").trim();
+  const contractId = String(project.contractId || "").trim();
+  if (processId) {
+   if (!projectsByProcess.has(processId)) projectsByProcess.set(processId, []);
+   projectsByProcess.get(processId).push(String(project.id));
+  }
+  if (contractId) {
+   if (!projectsByContract.has(contractId)) projectsByContract.set(contractId, []);
+   projectsByContract.get(contractId).push(String(project.id));
+  }
+ });
+ transactions.forEach((item) => {
+  const candidates = new Set();
+  addCandidate(candidates, item.projectId);
+  (Array.isArray(item.allocations) ? item.allocations : []).forEach((allocation) => addCandidate(candidates, allocation?.projectId));
+  const sale = item.saleId ? sales.find((row) => String(row.id || "") === String(item.saleId)) : null;
+  const opportunity = item.opportunityId ? opportunities.find((row) => String(row.id || "") === String(item.opportunityId)) : null;
+  const invoice = item.invoiceId ? invoices.find((row) => String(row.id || "") === String(item.invoiceId)) : null;
+  addCandidate(candidates, sale?.projectId);
+  addCandidate(candidates, opportunity?.projectId);
+  addCandidate(candidates, invoice?.projectId);
+  (projectsByProcess.get(String(item.processId || "").trim()) || []).forEach((id) => candidates.add(id));
+  (projectsByContract.get(String(item.contractId || "").trim()) || []).forEach((id) => candidates.add(id));
+
+  if (candidates.size !== 1) return;
+  const [projectId] = [...candidates];
+  const hasValidAllocations = Array.isArray(item.allocations) && item.allocations.some((allocation) => String(allocation?.projectId || "") === projectId && Number(allocation?.amount || 0) > 0);
+  if (!String(item.projectId || "").trim()) item.projectId = projectId;
+  if (!hasValidAllocations && Number(item.amount || 0) > 0) {
+   item.allocations = [{ projectId, amount: Number(item.amount) }];
+  }
+  item.updatedAt = item.updatedAt || new Date().toISOString();
+ });
 }
 
 function isRecoverableFinanceImportPeopleConflict(detail) {
@@ -4814,7 +4862,6 @@ function allowedViewsForSectors(sectors) {
 
 function canonicalView(view) {
  if (view === "rankvendas") return "vendas";
- if (view === "receber" || view === "pagar") return "contasfinanceiras";
  if (view === "custosprojetos" || view === "contaazul") return "financeirogeral";
  return view;
 }
@@ -5715,20 +5762,64 @@ function refreshSearchableSelects(...selects) {
 }
 
 function normalizeAllocations(transaction, projects = state.projects) {
- const projectIds = new Set(projects.map((project) => project.id));
- const raw = Array.isArray(transaction.allocations) ? transaction.allocations : [];
+ const projectIds = new Set(projects.map((project) => String(project.id)));
+ const raw = Array.isArray(transaction?.allocations) ? transaction.allocations : [];
  const valid = raw
-  .filter((allocation) => allocation.projectId && projectIds.has(allocation.projectId))
+  .filter((allocation) => allocation?.projectId && projectIds.has(String(allocation.projectId)))
   .map((allocation) => ({
-   projectId: allocation.projectId,
+   projectId: String(allocation.projectId),
    amount: roundCurrency(Number(allocation.amount || 0)),
-   category: cleanText(allocation.category || transaction.category || ""),
+   category: cleanText(allocation.category || transaction?.category || ""),
   }))
   .filter((allocation) => allocation.amount > 0);
 
  if (valid.length) return valid;
- if (transaction.projectId && projectIds.has(transaction.projectId)) {
-  return [{ projectId: transaction.projectId, amount: roundCurrency(Number(transaction.amount || 0)), category: cleanText(transaction.category || "") }];
+ const directProjectId = String(transaction?.projectId || "");
+ if (directProjectId && projectIds.has(directProjectId)) {
+  return [{ projectId: directProjectId, amount: roundCurrency(Number(transaction?.amount || 0)), category: cleanText(transaction?.category || "") }];
+ }
+ return [];
+}
+
+// Uma conta financeira pode nascer em vários fluxos (Venda/CRM, projeto,
+// estoque, NF, importação ou edição legada). Este índice resolve também os
+// vínculos empresariais secundários para que nenhum pagamento fique invisível
+// dentro do projeto apenas porque o campo projectId não foi materializado no
+// registro original.
+function transactionLinkedProjectIds(transaction, projects = state.projects) {
+ const projectIds = new Set();
+ normalizeAllocations(transaction, projects).forEach((allocation) => projectIds.add(String(allocation.projectId)));
+ const directProjectId = String(transaction?.projectId || "");
+ if (directProjectId && projects.some((project) => String(project.id) === directProjectId)) projectIds.add(directProjectId);
+ const sale = transaction?.saleId ? state.sales.find((item) => String(item?.id || "") === String(transaction.saleId)) : null;
+ const opportunity = transaction?.opportunityId ? state.opportunities.find((item) => String(item?.id || "") === String(transaction.opportunityId)) : null;
+ const invoice = transaction?.invoiceId ? state.invoices.find((item) => String(item?.id || "") === String(transaction.invoiceId)) : null;
+ [sale?.projectId, opportunity?.projectId, invoice?.projectId].filter(Boolean).forEach((id) => {
+  if (projects.some((project) => String(project.id) === String(id))) projectIds.add(String(id));
+ });
+ const processId = String(transaction?.processId || "");
+ if (processId) {
+  projects.filter((project) => String(project?.processId || "") === processId).forEach((project) => projectIds.add(String(project.id)));
+ }
+ const contractId = String(transaction?.contractId || "");
+ if (contractId) {
+  projects.filter((project) => String(project?.contractId || "") === contractId).forEach((project) => projectIds.add(String(project.id)));
+ }
+ return [...projectIds];
+}
+
+function inferredTransactionAllocations(transaction, projects = state.projects) {
+ const direct = normalizeAllocations(transaction, projects);
+ if (direct.length) return direct;
+ const linked = transactionLinkedProjectIds(transaction, projects);
+ // Só inferimos automaticamente um rateio quando existe um único projeto
+ // inequívoco. Mais de um projeto exigiria um rateio explícito do usuário.
+ if (linked.length === 1) {
+  return [{
+   projectId: linked[0],
+   amount: roundCurrency(Number(transaction?.amount || 0)),
+   category: cleanText(transaction?.category || ""),
+  }];
  }
  return [];
 }
@@ -5830,6 +5921,8 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("CRM", renderCrm);
   },
   contasfinanceiras: () => safeRender("contas a receber e pagar", renderTransactionTables),
+  receber: () => safeRender("contas a receber", () => renderTransactionTable("receber")),
+  pagar: () => safeRender("contas a pagar", () => renderTransactionTable("pagar")),
   vendas: () => safeRender("vendas", renderSales),
   projetos: () => {
    safeRender("projetos", renderProjects);
@@ -8866,7 +8959,7 @@ function statusBadge(item) {
 }
 
 function transactionProjectLabel(transaction) {
- const allocations = normalizeAllocations(transaction);
+ const allocations = inferredTransactionAllocations(transaction);
  if (!allocations.length) return "Sem projeto";
  if (allocations.length === 1) return projectName(allocations[0].projectId);
  return `Rateio entre ${allocations.length} projetos`;
@@ -8911,7 +9004,8 @@ async function handleTransactionAction(action, id) {
 
  if (action === "toggle") {
   if (item.type === "receber" && item.status === "aberto") {
-   const linkedReceipt = state.bankMovements.find((movement) => movement.transactionId === item.id && bankStatus(movement) === "conciliado" && normalizeAllocations(movement).some((allocation) => normalizeAllocations(item).some((itemAllocation) => itemAllocation.projectId === allocation.projectId)));
+   const itemAllocations = inferredTransactionAllocations(item);
+   const linkedReceipt = state.bankMovements.find((movement) => movement.transactionId === item.id && bankStatus(movement) === "conciliado" && normalizeAllocations(movement).some((allocation) => itemAllocations.some((itemAllocation) => itemAllocation.projectId === allocation.projectId)));
    if (!linkedReceipt) {
     toast("Esta parcela só pode ser marcada como recebida após a conciliação de um extrato bancário de recebimento com o projeto.");
     return;
@@ -10047,12 +10141,16 @@ async function saveSaleInstallmentChanges() {
 function openCurrentSaleReceivables() {
  const sale = state.sales.find((item) => item.id === els.saleInstallmentsSaleId.value);
  if (!sale) return;
- document.querySelector("#receberSearch").value = sale.description;
- document.querySelector("#receberStatus").value = "todos";
- document.querySelector("#receberPeriodStart").value = "";
- document.querySelector("#receberPeriodEnd").value = "";
+ const receberSearch = document.querySelector("#receberSearch");
+ if (receberSearch) receberSearch.value = sale.description;
+ const receberStatus = document.querySelector("#receberStatus");
+ if (receberStatus) receberStatus.value = "todos";
+ const receberPeriodStart = document.querySelector("#receberPeriodStart");
+ if (receberPeriodStart) receberPeriodStart.value = "";
+ const receberPeriodEnd = document.querySelector("#receberPeriodEnd");
+ if (receberPeriodEnd) receberPeriodEnd.value = "";
  els.saleInstallmentsDialog.close();
- setView("contasfinanceiras");
+ setView("receber");
  renderTransactionTable("receber");
 }
 
@@ -10363,7 +10461,7 @@ async function commitRegisteredSaleBusinessFlow(sale, opportunity) {
  // (Banco, Instalações, Estoque e Financeiro) sejam refeitos na próxima abertura.
  try { hydrateProjectOptions(); } catch (_) {}
  if (typeof navigationRenderCache !== "undefined" && typeof navigationRenderCache?.delete === "function") {
-  ["vendas","projetos","financeirogeral","visualizarcustosprojeto","contasfinanceiras","banco","instalacoes","estoque"].forEach((key)=>navigationRenderCache.delete(key));
+  ["vendas","projetos","financeirogeral","visualizarcustosprojeto","contasfinanceiras","receber","pagar","banco","instalacoes","estoque"].forEach((key)=>navigationRenderCache.delete(key));
  }
  return result;
 }
@@ -11065,7 +11163,11 @@ function filteredProjectDashboardRows() {
 }
 
 function projectTransactions(projectId) {
- return businessTransactions().filter((transaction) => transaction.projectId === projectId || transaction.costCenterId === projectId);
+ const pid = String(projectId || "");
+ return businessTransactions().filter((transaction) =>
+  String(transaction.costCenterId || "") === pid
+  || transactionLinkedProjectIds(transaction).includes(pid)
+ );
 }
 
 function latestProjectInstallation(projectId) {
@@ -14237,7 +14339,9 @@ function projectReconciledBankMovements(projectId) {
    const transactionAllocations = normalizeAllocations(transaction || {});
    const directProjectMatch = String(movement.projectId || "") === pid;
    const movementProjectMatch = movementAllocations.some((allocation) => String(allocation.projectId) === pid);
-   const transactionProjectMatch = String(transaction?.projectId || "") === pid || transactionAllocations.some((allocation) => String(allocation.projectId) === pid);
+   const transactionProjectMatch = transactionLinkedProjectIds(transaction || {}).includes(pid)
+    || String(transaction?.projectId || "") === pid
+    || transactionAllocations.some((allocation) => String(allocation.projectId) === pid);
    const invoiceProjectMatch = String(invoice?.projectId || "") === pid;
    if (!directProjectMatch && !movementProjectMatch && !transactionProjectMatch && !invoiceProjectMatch) return;
 
@@ -14346,7 +14450,7 @@ async function linkProjectBankMovementToTransaction(movementId, transactionId) {
  if (bankStatus(movement) !== "conciliado") return toast("Selecione um extrato que já esteja conciliado com o projeto.");
  const expectedType = movement.type === "entrada" ? "receber" : "pagar";
  if (transaction.type !== expectedType) return toast(movement.type === "entrada" ? "Uma entrada deve ser vinculada a uma conta a receber." : "Uma saída deve ser vinculada a uma conta a pagar.");
- const projectId = normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
+ const projectId = inferredTransactionAllocations(transaction)[0]?.projectId || normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
  if (!projectId) return toast("Esta conta financeira não está vinculada a um projeto.");
  const projectMatch = String(movement.projectId || "") === String(projectId)
   || normalizeAllocations(movement).some((allocation) => String(allocation.projectId) === String(projectId));
@@ -14444,6 +14548,10 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  }).join(""):emptyMessage(type==="receber"?"Nenhuma conta a receber vinculada a este projeto.":"Nenhuma conta a pagar vinculada a este projeto.");
  if(receivableList)receivableList.innerHTML=renderFinancialRows(receivables,"receber");
  if(payableList)payableList.innerHTML=renderFinancialRows(payables,"pagar");
+ const newReceivableButton = document.querySelector("#projectCostNewReceivableBtn");
+ if (newReceivableButton) newReceivableButton.onclick = () => openTransactionDialog(null, { type: "receber", projectId: project.id });
+ const newPayableButton = document.querySelector("#projectCostNewPayableBtn");
+ if (newPayableButton) newPayableButton.onclick = () => openTransactionDialog(null, { type: "pagar", projectId: project.id });
  const projectReceipts=projectReconciledReceipts(project.id);
  if(receivedList) receivedList.innerHTML=projectReceipts.length ? projectReceipts.map((entry)=>{const movement=entry.movement;const transaction=movement.transactionId?state.transactions.find((item)=>item.id===movement.transactionId):null;return `<article class="project-financial-row received"><div><strong>${escapeHtml(transaction?.description || movement.description || "Recebimento conciliado")}</strong><small>${formatDate(movement.date)} · Banco${transaction?.status==="recebido"?" · Parcela recebida":" · Recebimento conciliado"}</small></div><strong>${money(entry.amount)}</strong></article>`;}).join("") : emptyMessage("Nenhum recebimento bancário conciliado com este projeto.");
  if(receivedTotal) receivedTotal.textContent=money(sum(projectReceipts.map((entry)=>entry.amount)));
@@ -14686,7 +14794,7 @@ function rebuildProjectAllocationIndex() {
  businessTransactions()
   .filter((transaction) => transaction.source !== "installation_labor" && !String(transaction.sourceKey || "").startsWith("installation-labor:"))
   .forEach((transaction) => {
-   normalizeAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
+   inferredTransactionAllocations(transaction).forEach((allocation) => push(allocation.projectId, {
     transaction, amount: allocation.amount, kind: "transaction", refId: transaction.id,
    }));
   });
@@ -16030,7 +16138,7 @@ function matchScore(movement, transaction) {
 function openBankReconciliationForTransaction(transactionId) {
  const transaction = state.transactions.find((item) => String(item?.id || "") === String(transactionId || ""));
  if (!transaction) return;
- const projectId = normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
+ const projectId = inferredTransactionAllocations(transaction)[0]?.projectId || normalizeAllocations(transaction)[0]?.projectId || transaction.projectId || "";
  if (!projectId) {
   toast("Esta conta não está vinculada a um projeto.");
   return;
@@ -17542,6 +17650,23 @@ function importedFinanceNotes(batch, row) {
  ].filter(Boolean).join("\n");
 }
 
+function resolveImportedFinanceProject(normalized, row) {
+ const projects = Array.isArray(normalized?.projects) ? normalized.projects : [];
+ if (!projects.length) return null;
+ const candidateValues = [
+  row?.projectId, row?.project, row?.projectName, row?.costCenter,
+  row?.costCenter1a, row?.costCenter2, row?.costCenter3, row?.costCenter4,
+  row?.costCenter1b, row?.costCenter1c,
+ ].map((value) => normalizeText(value)).filter(Boolean);
+ if (!candidateValues.length) return null;
+ const matches = projects.filter((project) => {
+  const identifiers = [project?.id, project?.code, project?.name, project?.costCenterId]
+   .map((value) => normalizeText(value)).filter(Boolean);
+  return candidateValues.some((candidate) => identifiers.includes(candidate));
+ });
+ return matches.length === 1 ? matches[0] : null;
+}
+
 function importedFinancePerson(normalized, batch, row) {
  const name = String(row.customerName || "Cliente importado").trim();
  const result = upsertUniquePersonInState(normalized, {
@@ -17582,6 +17707,7 @@ function applyFinanceReceivablesImports(normalized) {
     const transactionId = deterministicImportId("finance-import-receivable", sourceKey);
     const sourceData = { ...row, sourceFile: batch.sourceFile, sourceId: batch.sourceId, period: batch.period, importPortion: portion.key };
     const notes = [importedFinanceNotes(batch, row), splitRow ? `Parte importada: ${portion.label}.` : ""].filter(Boolean).join("\n");
+    const importedProject = resolveImportedFinanceProject(normalized, row);
     let existing = normalized.transactions.find((item) => item.id === transactionId || item.importSourceKey === sourceKey);
     if (!existing) {
      existing = normalized.transactions.find((item) =>
@@ -17598,6 +17724,10 @@ function applyFinanceReceivablesImports(normalized) {
      existing.importSource = existing.importSource || batch.sourceId;
      existing.importSourceKey = existing.importSourceKey || sourceKey;
      existing.sourceData = existing.sourceData || sourceData;
+     if (importedProject && !(Array.isArray(existing.allocations) && existing.allocations.length)) {
+      existing.projectId = importedProject.id;
+      existing.allocations = [{ projectId: importedProject.id, amount: roundCurrency(Number(existing.amount || portion.amount || 0)) }];
+     }
      if (!String(existing.notes || "").includes(batch.sourceFile)) {
       existing.notes = [existing.notes, notes].filter(Boolean).join("\n\n");
      }
@@ -17619,8 +17749,8 @@ function applyFinanceReceivablesImports(normalized) {
      paidDate: portion.paidDate,
      notes,
      directProjectCost: false,
-     projectId: "",
-     allocations: [],
+     projectId: importedProject?.id || "",
+     allocations: importedProject ? [{ projectId: importedProject.id, amount: portion.amount }] : [],
      saleId: "",
      installmentNumber: "",
      installmentTotal: "",
@@ -17735,6 +17865,7 @@ function applyFinancePayablesImports(normalized) {
      importedFinancePayableNotes(batch, row),
      splitRow ? `Parte importada: ${portion.label}.` : "",
     ].filter(Boolean).join("\n");
+    const importedProject = resolveImportedFinanceProject(normalized, row);
     let existing = normalized.transactions.find((item) => item.id === transactionId || item.importSourceKey === sourceKey);
     if (!existing) {
      existing = normalized.transactions.find((item) =>
@@ -17752,6 +17883,10 @@ function applyFinancePayablesImports(normalized) {
      existing.importSource = existing.importSource || batch.sourceId;
      existing.importSourceKey = existing.importSourceKey || sourceKey;
      existing.sourceData = existing.sourceData || sourceData;
+     if (importedProject && !(Array.isArray(existing.allocations) && existing.allocations.length)) {
+      existing.projectId = importedProject.id;
+      existing.allocations = [{ projectId: importedProject.id, amount: roundCurrency(Number(existing.amount || portion.amount || 0)) }];
+     }
      if (!String(existing.notes || "").includes(batch.sourceFile)) {
       existing.notes = [existing.notes, notes].filter(Boolean).join("\n\n");
      }
@@ -17771,9 +17906,9 @@ function applyFinancePayablesImports(normalized) {
      status: portion.status,
      paidDate: portion.paidDate,
      notes,
-     directProjectCost: false,
-     projectId: "",
-     allocations: [],
+     directProjectCost: Boolean(importedProject),
+     projectId: importedProject?.id || "",
+     allocations: importedProject ? [{ projectId: importedProject.id, amount: portion.amount }] : [],
      saleId: "",
      installmentNumber: "",
      installmentTotal: "",
@@ -21479,10 +21614,11 @@ async function handlePersonAction(action, id) {
  }
 }
 
-function openTransactionDialog(item = null) {
+function openTransactionDialog(item = null, options = {}) {
+ els.transactionDialog.dataset.contextProjectId = String(options.projectId || "");
  els.transactionForm.reset();
  els.transactionId.value = item?.id || "";
- els.transactionType.value = item?.type || (document.body?.dataset?.view === "pagar" ? "pagar" : "receber");
+ els.transactionType.value = item?.type || options.type || (document.body?.dataset?.view === "pagar" ? "pagar" : "receber");
  hydratePersonOptions();
  hydrateProjectOptions();
  hydrateStatusOptions();
@@ -21495,7 +21631,7 @@ function openTransactionDialog(item = null) {
  els.transactionStatus.value = item?.status || "aberto";
  els.transactionPaidDate.value = item?.paidDate || "";
  els.transactionDirectProjectCost.checked = Boolean(item?.directProjectCost);
- const allocations = item?.allocations || [];
+ const allocations = item ? inferredTransactionAllocations(item) : (options.projectId ? [{ projectId: String(options.projectId), amount: roundCurrency(Number(els.transactionAmount.value || 0)) }] : []);
  els.transactionProjectMode.value = allocations.length > 1 ? "split" : allocations.length === 1 ? "single" : "none";
  els.transactionProject.value = allocations[0]?.projectId || "";
  els.transactionUseInstallments.checked = false;
@@ -21513,11 +21649,21 @@ function openTransactionDialog(item = null) {
 
 async function saveTransaction() {
  const type = els.transactionType.value;
- if (!guardViewAccess("contasfinanceiras")) return;
+ if (!guardViewAccess(type === "receber" ? "receber" : "pagar")) return;
  const status = els.transactionStatus.value;
  const previousState = normalizeState(cloneStateValue(state));
  const existing = state.transactions.find((item) => item.id === els.transactionId.value);
- const allocations = getTransactionAllocations();
+ let allocations = getTransactionAllocations();
+ if (!allocations.length && existing) allocations = inferredTransactionAllocations(existing);
+ const contextProjectId = String(els.transactionDialog.dataset.contextProjectId || "");
+ if (contextProjectId) {
+  const amount = roundCurrency(Number(els.transactionAmount.value || 0));
+  if (amount > 0) {
+   allocations = [{ projectId: contextProjectId, amount }];
+   els.transactionProjectMode.value = "single";
+   els.transactionProject.value = contextProjectId;
+  }
+ }
  if (!validateAllocations(Number(els.transactionAmount.value), allocations)) {
   toast("A soma do rateio precisa ser igual ao valor total do lançamento.");
   return;

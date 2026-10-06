@@ -1,9 +1,18 @@
 import React from 'react';
+import './ContasFinanceiras.css';
 import './Receber.css';
 
 export default function ReceberPage() {
   return (
     <section className={"view"} id={"receber"}>
+      <section className={"financial-accounts-hero"}>
+        <div>
+          <span className={"eyebrow"}>{"Financeiro operacional"}</span>
+          <h2>{"Contas a receber"}</h2>
+          <p>{"Cobranças, parcelas e recebimentos. Ao cadastrar uma conta, vincule-a ao projeto para que ela apareça automaticamente no financeiro do projeto."}</p>
+        </div>
+        <button className={"primary-btn"} type={"button"} data-new-finance-transaction={"receber"}>{"+ Conta a receber"}</button>
+      </section>
       <div className={"toolbar"}>
         <input id={"receberSearch"} type={"search"} placeholder={"Buscar cliente, descrição, categoria"} />
         <select id={"receberStatus"}>

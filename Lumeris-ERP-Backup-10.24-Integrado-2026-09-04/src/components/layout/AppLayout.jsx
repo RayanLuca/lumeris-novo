@@ -3,7 +3,8 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import DashboardPage from '../../pages/Dashboard';
 import CrmPage from '../../pages/Crm';
-import ContasFinanceirasPage from '../../pages/ContasFinanceiras';
+import ReceberPage from '../../pages/Receber';
+import PagarPage from '../../pages/Pagar';
 import VendasPage from '../../pages/Vendas';
 import ProjetosPage from '../../pages/Projetos';
 import ProtocolosPage from '../../pages/Protocolos';
@@ -38,7 +39,8 @@ export default function AppLayout() {
         <CrmPage />
         <FinanceiroGeralPage />
         <DetalheCustosProjetoPage />
-        <ContasFinanceirasPage />
+        <ReceberPage />
+        <PagarPage />
         <VendasPage />
         <ProjetosPage />
         <VisualizarCustosProjetoPage />
