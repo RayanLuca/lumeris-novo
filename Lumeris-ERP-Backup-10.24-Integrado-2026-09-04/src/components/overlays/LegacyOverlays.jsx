@@ -413,9 +413,9 @@ export default function LegacyOverlays() {
               <button className={"secondary-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>{"Gerar / visualizar proposta"}</button>
             </div>
             <div className={"proposal-model-selector"} role={"group"} aria-label={"Modelo da proposta"}>
-              <button className={"proposal-model-card"} data-proposal-template={"LE"} type={"button"><strong>LE</strong><span>Fotovoltaico</span><small>Consumo, geração, módulos, inversor, telhado e preço.</small></button>
-              <button className={"proposal-model-card"} data-proposal-template={"LSS"} type={"button"><strong>LSS</strong><span>Seguro</span><small>Preços oficiais de 1, 2 e 3 anos.</small></button>
-              <button className={"proposal-model-card"} data-proposal-template={"LMN"} type={"button"><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
+              <button className={"proposal-model-card"} data-proposal-template={"LE"} type={"button"}><strong>LE</strong><span>Fotovoltaico</span><small>Consumo, geração, módulos, inversor, telhado e preço.</small></button>
+              <button className={"proposal-model-card"} data-proposal-template={"LSS"} type={"button"}><strong>LSS</strong><span>Seguro</span><small>Preços oficiais de 1, 2 e 3 anos.</small></button>
+              <button className={"proposal-model-card"} data-proposal-template={"LMN"} type={"button"}><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
             </div>
             <div className={"proposal-selection-status"} id={"proposalSelectionStatus"}>Escolha um modelo para liberar os campos específicos.</div>
             <div className={"proposal-template-map"} id={"proposalTemplateMappingStatus"}>
