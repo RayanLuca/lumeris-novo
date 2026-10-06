@@ -418,6 +418,7 @@ export default function LegacyOverlays() {
               <button className={"proposal-model-card"} data-proposal-template={"LMN"} type={"button"}><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
             </div>
             <div className={"proposal-selection-status"} id={"proposalSelectionStatus"}>Escolha um modelo para liberar os campos específicos.</div>
+            <div className={"proposal-validation-summary"} id={"proposalValidationSummary"} role={"alert"} hidden></div>
             <div className={"proposal-template-map"} id={"proposalTemplateMappingStatus"}>
               <strong>Como os dados serão usados</strong>
               <span>Os dados comerciais e técnicos relevantes são gravados na oportunidade e preenchidos no template oficial correspondente. Dados internos do CRM (pipeline, etapa e observações internas) continuam no CRM e não são impressos para o cliente.</span>

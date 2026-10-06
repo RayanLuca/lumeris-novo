@@ -63,7 +63,7 @@ function proposalDevRoute() {
             console.error('Falha ao gerar proposta Excel no Vite:', error);
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, error: error.message || 'proposal_generation_failed' }));
+            res.end(JSON.stringify({ ok: false, error: error.code || error.message || 'proposal_generation_failed', details: Array.isArray(error.details) ? error.details : [] }));
           }
         });
         req.on('error', next);

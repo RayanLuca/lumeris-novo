@@ -25,6 +25,93 @@ function proposalIdentity(data,p){
  return {clientName,document,phone,address,cityState,sellerName};
 }
 
+
+function normalizedProposalType(value){
+ const type=String(value||"").trim().toUpperCase();
+ return ({LE:"LE",IE:"LE",IEV:"LE",LSS:"LSS",IEP:"LSS",LMN:"LMN",LMS:"LMN",MN:"LMN"})[type]||"";
+}
+function fieldError(fieldId,label,message){return {fieldId,label,message};}
+function filled(v){return String(v??"").trim()!=="";}
+function positiveNumber(v){const n=Number(v);return Number.isFinite(n)&&n>0;}
+function finiteNumber(v){const n=Number(v);return Number.isFinite(n);}
+function validateProposalForGeneration(type,data={}){
+ const normalized=normalizedProposalType(type);
+ if(!normalized) return {ok:false,errors:[fieldError("proposalTemplate","Modelo da proposta","Selecione LE, LSS ou LMN.")]};
+ const p=data.proposal||{};
+ const id=proposalIdentity(data,p);
+ const errors=[];
+ const common=[
+  ["opportunityPerson","Cliente",id.clientName,"Selecione o cliente."],
+  ["proposalCode","Código da proposta",p.code||data.opportunityNumber,"Informe o código da proposta ou número da oportunidade."],
+  ["proposalDate","Data da proposta",p.date,"Informe a data da proposta."],
+  ["proposalValidity","Validade da proposta",p.validity,"Informe a validade da proposta."],
+  ["proposalClientDocument","CPF/CNPJ",id.document,"Informe o CPF/CNPJ do cliente."],
+  ["opportunityPhone","Telefone",id.phone,"Informe o telefone do cliente."],
+  ["proposalInstallationAddress","Endereço",id.address,"Informe o endereço da instalação."],
+  ["proposalCityState","Cidade/Estado",id.cityState,"Informe a cidade/estado da instalação."],
+ ];
+ for(const [fieldId,label,value,message] of common) if(!filled(value)) errors.push(fieldError(fieldId,label,message));
+ if(normalized==="LE"){
+  const le=[
+   ["opportunityOwner","Responsável / vendedor",id.sellerName,"Informe o responsável/vendedor."],
+   ["proposalSellerContact","Contato do vendedor",p.sellerContact,"Informe o telefone/contato do vendedor."],
+   ["proposalElectricalStandard","Padrão necessário",p.electricalStandard||p.serviceEntrance,"Informe o padrão/entrada de serviço."],
+   ["proposalLatitude","Latitude",p.latitude,"Informe a latitude do local."],
+   ["proposalModuleBrand","Marca dos módulos",p.moduleBrand,"Informe a marca dos módulos."],
+   ["proposalModuleQuantity","Quantidade de módulos",p.moduleQuantity,"Informe a quantidade de módulos."],
+   ["proposalModulePower","Potência por módulo (Wp)",p.modulePowerWp,"Informe a potência de cada módulo."],
+   ["proposalInverterBrand","Marca do inversor",p.inverterBrand,"Informe a marca do inversor."],
+   ["proposalInverterQuantity","Quantidade de inversores",p.inverterQuantity,"Informe a quantidade de inversores."],
+   ["proposalInverterPowerKw","Potência do inversor (kW)",p.inverterPowerKw||p.inverterPower,"Informe a potência do inversor."],
+   ["proposalTariff","Tarifa (R$/kWh)",p.tariff,"Informe a tarifa de energia."],
+   ["proposalPaymentTerms","Forma de pagamento",p.paymentTerms,"Informe a forma de pagamento."],
+   ["proposalDeliveryDeadline","Prazo de entrega",p.deliveryDeadline,"Informe o prazo de entrega."],
+   ["proposalInvestment","Investimento",p.investment||data.value,"Informe o investimento da proposta."],
+   ["proposalInstallationScope","Escopo de instalação",p.installationScope,"Informe o que está incluído no escopo."],
+   ["proposalNotIncluded","Itens não incluídos",p.notIncluded,"Informe o que não está incluído na proposta."],
+  ];
+  for(const [fieldId,label,value,message] of le){
+   if(fieldId==="proposalModuleQuantity"||fieldId==="proposalModulePower"||fieldId==="proposalInverterQuantity"||fieldId==="proposalInverterPowerKw"||fieldId==="proposalTariff"||fieldId==="proposalInvestment"||fieldId==="proposalKitValue"){
+    if(!positiveNumber(value)) errors.push(fieldError(fieldId,label,message));
+   } else if(!filled(value)) errors.push(fieldError(fieldId,label,message));
+  }
+  const roof=String(p.roofType||"").trim();
+  if(!roof) errors.push(fieldError("proposalRoofType","Tipo de telhado","Selecione o tipo de telhado."));
+  const selectedSuppliers=Array.isArray(p.suppliers)?p.suppliers.filter((x)=>x?.selected&&filled(x?.name)&&positiveNumber(x?.value)):[];
+  const kitProvider=String(p.pricing?.kitProvider||"").trim();
+  const kitValue=Number(p.pricing?.kitValue||0);
+  if(!selectedSuppliers.length && (!kitProvider || !(kitValue>0))){
+   errors.push(fieldError("proposalKitProvider","Fornecedor / kit","Informe fornecedor/kit e valor, ou marque um fornecedor da lista abaixo."));
+   errors.push(fieldError("proposalKitValue","Valor do kit","Informe um valor maior que zero."));
+  }
+  const monthly=Array.isArray(p.monthlyConsumption)?p.monthlyConsumption:[];
+  if(monthly.length!==12 || monthly.some((v)=>!positiveNumber(v))){
+   const firstMissing=monthly.findIndex((v)=>!positiveNumber(v));
+   errors.push(fieldError(firstMissing>=0?`proposalConsumptionMonth${firstMissing}`:"proposalMonthlyRows","Consumo mensal","Informe os 12 meses de consumo com valores maiores que zero."));
+  }
+ } else if(normalized==="LSS"){
+  const lss=p.lss||{};
+  for(const [fieldId,label,value,message] of [
+   ["proposalLssPrice1Year","Preço LSS · 1 ano",lss.price1Year,"Informe o preço de 1 ano."],
+   ["proposalLssPrice2Years","Preço LSS · 2 anos",lss.price2Years,"Informe o preço de 2 anos."],
+   ["proposalLssPrice3Years","Preço LSS · 3 anos",lss.price3Years,"Informe o preço de 3 anos."],
+  ]) if(!positiveNumber(value)) errors.push(fieldError(fieldId,label,message));
+ } else if(normalized==="LMN"){
+  const services=Array.isArray(p.lmn?.services)?p.lmn.services:[];
+  const completeServices=services.filter((x)=>filled(x?.description)&&positiveNumber(x?.quantity)&&positiveNumber(x?.value));
+  if(!completeServices.length) errors.push(fieldError("proposalLmnService1Description","Serviços LMN","Informe pelo menos um serviço completo (descrição, quantidade e valor)."));
+  const lm=p.lmn||{};
+  if(!finiteNumber(lm.distanceKm)) errors.push(fieldError("proposalLmnDistanceKm","Distância (km)","Informe a distância em quilômetros."));
+  if(!finiteNumber(lm.tollQuantity)) errors.push(fieldError("proposalLmnTollQuantity","Quantidade de pedágios","Informe a quantidade de pedágios (use 0 quando não houver)."));
+  if(!finiteNumber(lm.tollValue)) errors.push(fieldError("proposalLmnTollValue","Valor dos pedágios","Informe o valor dos pedágios (use 0 quando não houver)."));
+  if(!positiveNumber(lm.payment1)) errors.push(fieldError("proposalLmnPayment1","1º pagamento","Informe o valor do 1º pagamento."));
+  if(!filled(lm.payment1Label)) errors.push(fieldError("proposalLmnPayment1Label","Descrição do 1º pagamento","Informe a condição do 1º pagamento."));
+  if(!positiveNumber(lm.payment2)) errors.push(fieldError("proposalLmnPayment2","2º pagamento","Informe o valor do 2º pagamento."));
+  if(!filled(lm.payment2Label)) errors.push(fieldError("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do 2º pagamento."));
+ }
+ return {ok:errors.length===0,errors};
+}
+
 // Mantém integralmente os atributos do template (principalmente o índice de estilo "s").
 // O gerador anterior usava um regex que não reconhecia células auto-fechadas (<c .../>),
 // podendo consumir o restante da linha/planilha e destruir o layout. Aqui só alteramos a
@@ -40,9 +127,9 @@ function renderCellFromExistingAttrs(attrs,value){
 function setExistingCell(xml,ref,value,{allowEmpty=false}={}){
  if(!hasValue(value) && !(allowEmpty && value === "")) return xml;
  const safeRef=escapeRegex(ref);
- const selfClosing=new RegExp(`<c([^>]*\br="${safeRef}"[^>]*)\s*\/>`);
+ const selfClosing=new RegExp(`<c([^>]*\\br="${safeRef}"[^>]*)\\s*\\/>`);
  if(selfClosing.test(xml)) return xml.replace(selfClosing,(_all,attrs)=>renderCellFromExistingAttrs(attrs,value));
- const full=new RegExp(`<c([^>]*\br="${safeRef}"[^>]*)>([\s\S]*?)<\/c>`);
+ const full=new RegExp(`<c([^>]*\\br="${safeRef}"[^>]*)>([\\s\\S]*?)<\\/c>`);
  if(full.test(xml)) return xml.replace(full,(_all,attrs)=>renderCellFromExistingAttrs(attrs,value));
  return xml;
 }
@@ -78,6 +165,7 @@ function patchLssDrawing(files,p){
 }
 
 function patchWorkbook(buffer,type,cells,p,data){
+ const id=proposalIdentity(data,p);
  const files=unzipSync(new Uint8Array(buffer));
  // Primeiro limpa e preenche as áreas editáveis do template. Isso remove valores de exemplo
  // antigos quando o usuário deixa um campo vazio, em vez de carregar dados de outro cliente.
@@ -130,7 +218,6 @@ function patchWorkbook(buffer,type,cells,p,data){
   },{allowEmpty:true});
  }
  if(type==="LSS") {
-  const id=proposalIdentity(data,p);
   patchLssDrawing(files,p);
   // O template LSS original não possuía um campo de cliente. O valor agora é
   // gravado de forma determinística no cabeçalho e também em uma célula própria
@@ -206,7 +293,12 @@ function leCells(data,p){
  // Limpa a grade de fornecedores e depois escreve apenas os fornecedores informados.
  for(let i=0;i<6;i++){const r=23+i;c[`F${r}`]="";c[`G${r}`]="";c[`H${r}`]="";}
  const suppliers=Array.isArray(p.suppliers)?p.suppliers:[];
- suppliers.slice(0,6).forEach((x,i)=>{const r=23+i;if(x?.name)c[`F${r}`]=x.name;const n=numericOrUndefined(x?.value);if(n!==undefined)c[`G${r}`]=n;if(x?.selected)c[`H${r}`]="X";});
+ const selectedSuppliers=suppliers.filter((x)=>x?.selected && x?.name && positiveNumber(x?.value));
+ if(selectedSuppliers.length){
+  selectedSuppliers.slice(0,6).forEach((x,i)=>{const r=23+i;c[`F${r}`]=x.name;const n=numericOrUndefined(x?.value);if(n!==undefined)c[`G${r}`]=n;c[`H${r}`]="X";});
+ } else if(filled(p.pricing?.kitProvider) && positiveNumber(p.pricing?.kitValue)) {
+  c.F23=p.pricing.kitProvider; c.G23=Number(p.pricing.kitValue); c.H23="X";
+ }
  return c;
 }
 
@@ -270,8 +362,15 @@ function findSheetPath(entries,sheetName){
 }
 function generateProposalWorkbook(type,data={}){
  const requested=String(type||"").trim().toUpperCase(), normalized=TYPE_ALIASES[requested]; if(!normalized)throw new Error("Tipo de proposta inválido. Use LE, LSS ou LMN.");
+ const validation=validateProposalForGeneration(normalized,data);
+ if(!validation.ok){
+  const error=new Error("proposal_validation_failed");
+  error.code="proposal_validation_failed";
+  error.details=validation.errors;
+  throw error;
+ }
  const templatePath=path.join(TEMPLATE_DIR,TEMPLATE_FILES[normalized]); if(!fs.existsSync(templatePath))throw new Error(`Template ${normalized} não encontrado.`);
  const p=data.proposal||{}; const cells=normalized==="LE"?leCells(data,p):normalized==="LSS"?lssCells(data,p):lmnCells(data,p);
  const buffer=patchWorkbook(fs.readFileSync(templatePath),normalized,cells,p,data); const id=proposalIdentity(data,p); const client=clean(id.clientName,"Cliente"); return {buffer,filename:`${proposalCode(normalized,data)}-${client}.xlsx`,type:normalized};
 }
-module.exports={generateProposalWorkbook,TEMPLATE_FILES,TYPE_ALIASES,readZip,findSheetPath};
+module.exports={generateProposalWorkbook,validateProposalForGeneration,TEMPLATE_FILES,TYPE_ALIASES,readZip,findSheetPath};

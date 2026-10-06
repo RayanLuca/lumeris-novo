@@ -1854,6 +1854,8 @@ function bindEvents() {
  els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
  els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
+ els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
+ els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
  });
@@ -7403,9 +7405,7 @@ function readOpportunityProposalFromForm() {
  const selectedClientId = String(els.opportunityPerson?.value || "").trim();
  const selectedClientLabel = String(els.opportunityPerson?.selectedOptions?.[0]?.textContent || "").trim();
  const selectedClientRecord = selectedClientId ? state.people.find((item) => String(item?.id || "") === selectedClientId) : null;
- const proposalClientName = selectedClientLabel && !/^cadastre/i.test(selectedClientLabel)
-  ? selectedClientLabel
-  : String(selectedClientRecord?.name || "").trim();
+ const proposalClientName = String(selectedClientRecord?.name || "").trim() || (selectedClientLabel && !/^cadastre/i.test(selectedClientLabel) ? selectedClientLabel : "");
  const proposalClientPhone = String(els.opportunityPhone?.value || selectedClientRecord?.phone || selectedClientRecord?.contact || "").trim();
  const proposalInstallationAddress = String(els.proposalInstallationAddress?.value || els.proposalLocationAddress?.value || els.opportunityAddress?.value || "").trim();
  const proposalCityState = String(els.proposalCityState?.value || els.proposalCity?.value || "").trim();
@@ -7484,7 +7484,7 @@ function renderProposalMonthlyRows(proposal = {}) {
   <div class="proposal-month-head">Geração</div>
   ${PROPOSAL_MONTHS.map((month, index) => `
    <label>${month}</label>
-   <input data-proposal-consumption-month="${index}" type="number" min="0" step="0.01" value="${consumption[index] || ""}" />
+   <input id="proposalConsumptionMonth${index}" data-proposal-consumption-month="${index}" type="number" min="0" step="0.01" value="${consumption[index] || ""}" />
    <input data-proposal-adjustment-month="${index}" type="number" min="0" step="0.01" value="${adjustment[index] || ""}" />
    <input data-proposal-generation-month="${index}" type="number" min="0" step="0.01" value="${generation[index] || ""}" />
   `).join("")}
@@ -7800,6 +7800,111 @@ function proposalHtml(opportunity, proposal) {
  </html>`;
 }
 
+
+function proposalValidationField(fieldId, label, message){ return {fieldId, label, message}; }
+function proposalFieldValue(fieldId){ const el=document.getElementById(fieldId); return el ? String(el.value ?? "").trim() : ""; }
+function proposalNumberValue(fieldId){ const el=document.getElementById(fieldId); return el ? Number(el.value || 0) : 0; }
+function markProposalValidation(errors=[]){
+ document.querySelectorAll("#opportunityProposalPanel .proposal-field-error").forEach((el)=>el.classList.remove("proposal-field-error"));
+ document.querySelectorAll("#opportunityProposalPanel [aria-invalid='true']").forEach((el)=>el.removeAttribute("aria-invalid"));
+ const summary=document.querySelector("#proposalValidationSummary");
+ if(!summary) return;
+ if(!errors.length){ summary.hidden=true; summary.innerHTML=""; return; }
+ const seen=new Set();
+ errors.forEach((item)=>{
+  const el=document.getElementById(item.fieldId) || document.querySelector(`[data-proposal-validation-group="${CSS.escape(item.fieldId)}"]`);
+  if(el){
+   el.classList.add("proposal-field-error");
+   el.setAttribute("aria-invalid","true");
+   const container=el.closest("label,section,.proposal-month-table") || el;
+   if(container && !seen.has(container)){ container.scrollIntoView({block:"nearest",behavior:"smooth"}); seen.add(container); }
+  }
+ });
+ summary.hidden=false;
+ summary.innerHTML=`<strong>Não é possível gerar ainda.</strong><span>Preencha os campos abaixo para que o Excel seja montado somente com os dados desta proposta:</span><ul>${errors.map((item)=>`<li><button type="button" data-proposal-validation-jump="${escapeHtml(item.fieldId)}">${escapeHtml(item.label)}: ${escapeHtml(item.message)}</button></li>`).join("")}</ul>`;
+ summary.querySelectorAll("[data-proposal-validation-jump]").forEach((btn)=>btn.addEventListener("click",()=>{
+  const el=document.getElementById(btn.dataset.proposalValidationJump);
+  if(el){ el.focus?.(); el.scrollIntoView({behavior:"smooth",block:"center"}); }
+ }));
+}
+function validateCurrentProposalForGeneration(type=selectedProposalTemplate){
+ const normalized=normalizedProposalType(type)||"";
+ const errors=[];
+ const common=[
+  ["opportunityPerson","Cliente","Selecione o cliente."],
+  [proposalFieldValue("proposalCode") ? "" : "proposalCode","Código da proposta","Informe o código da proposta ou deixe o número da oportunidade preenchido."],
+  ["proposalDate","Data da proposta","Informe a data da proposta."],
+  ["proposalValidity","Validade da proposta","Informe a validade."],
+  ["proposalClientDocument","CPF/CNPJ","Informe o CPF/CNPJ do cliente."],
+  ["opportunityPhone","Telefone","Informe o telefone do cliente."],
+  ["proposalInstallationAddress","Endereço","Informe o endereço da instalação."],
+  ["proposalCityState","Cidade/Estado","Informe a cidade/UF."],
+ ];
+ const oppNumber=String(els.opportunityNumber?.value||"").trim();
+ const clientId=String(els.opportunityPerson?.value||"").trim();
+ const requiredCommon=[
+  ["opportunityPerson","Cliente",clientId,"Selecione o cliente."],
+  ["proposalDate","Data da proposta",proposalFieldValue("proposalDate"),"Informe a data da proposta."],
+  ["proposalValidity","Validade da proposta",proposalFieldValue("proposalValidity"),"Informe a validade."],
+  ["proposalClientDocument","CPF/CNPJ",proposalFieldValue("proposalClientDocument"),"Informe o CPF/CNPJ do cliente."],
+  ["opportunityPhone","Telefone",proposalFieldValue("opportunityPhone"),"Informe o telefone do cliente."],
+  ["proposalInstallationAddress","Endereço",proposalFieldValue("proposalInstallationAddress"),"Informe o endereço da instalação."],
+  ["proposalCityState","Cidade/Estado",proposalFieldValue("proposalCityState"),"Informe a cidade/UF."],
+ ];
+ if(!proposalFieldValue("proposalCode") && !oppNumber) requiredCommon.splice(1,0,["proposalCode","Código da proposta","","Informe o código da proposta ou o número da oportunidade."]);
+ requiredCommon.forEach(([id,label,val,msg])=>{if(!String(val||"").trim())errors.push(proposalValidationField(id,label,msg));});
+ if(!normalized) errors.push(proposalValidationField("proposalTemplate","Modelo da proposta","Selecione LE, LSS ou LMN."));
+ if(normalized==="LE"){
+  const req=[
+   ["opportunityOwner","Responsável / vendedor","Informe o responsável/vendedor."],
+   ["proposalSellerContact","Contato do vendedor","Informe o telefone/contato do vendedor."],
+   ["proposalElectricalStandard","Padrão necessário","Informe o padrão/entrada de serviço."],
+   ["proposalLatitude","Latitude","Informe a latitude do local."],
+   ["proposalModuleBrand","Marca dos módulos","Informe a marca dos módulos."],
+   ["proposalModuleQuantity","Quantidade de módulos","Informe uma quantidade maior que zero."],
+   ["proposalModulePower","Potência por módulo (Wp)","Informe uma potência maior que zero."],
+   ["proposalInverterBrand","Marca do inversor","Informe a marca do inversor."],
+   ["proposalInverterQuantity","Quantidade de inversores","Informe uma quantidade maior que zero."],
+   ["proposalInverterPowerKw","Potência do inversor (kW)","Informe uma potência maior que zero."],
+   ["proposalTariff","Tarifa","Informe a tarifa."],
+   ["proposalPaymentTerms","Forma de pagamento","Informe a forma de pagamento."],
+   ["proposalDeliveryDeadline","Prazo de entrega","Informe o prazo de entrega."],
+   ["proposalInvestment","Investimento","Informe o investimento."],
+   ["proposalInstallationScope","Escopo de instalação","Informe o que será executado."],
+   ["proposalNotIncluded","Não incluso","Informe o que não está incluído."],
+  ];
+  req.forEach(([id,label,msg])=>{const v=proposalFieldValue(id);const n=proposalNumberValue(id);const numeric=["proposalModuleQuantity","proposalModulePower","proposalInverterQuantity","proposalInverterPowerKw","proposalTariff","proposalInvestment","proposalKitValue"].includes(id);if(numeric?!(n>0):!v)errors.push(proposalValidationField(id,label,msg));});
+  if(!proposalFieldValue("proposalRoofType")) errors.push(proposalValidationField("proposalRoofType","Tipo de telhado","Selecione o tipo de telhado."));
+  const selectedSupplier=[1,2,3,4,5,6].some((n)=>Boolean(document.querySelector(`#proposalLeSupplier${n}Selected`)?.checked) && proposalFieldValue(`proposalLeSupplier${n}Name`) && proposalNumberValue(`proposalLeSupplier${n}Value`)>0);
+  if(!selectedSupplier && (!proposalFieldValue("proposalKitProvider") || !(proposalNumberValue("proposalKitValue")>0))){
+   errors.push(proposalValidationField("proposalKitProvider","Fornecedor / kit","Informe fornecedor/kit e valor, ou marque um fornecedor selecionado."));
+   errors.push(proposalValidationField("proposalKitValue","Valor do kit","Informe um valor maior que zero."));
+  }
+  const monthly=[...document.querySelectorAll("[data-proposal-consumption-month]")];
+  const missing=monthly.findIndex((input)=>!(Number(input.value)>0));
+  if(monthly.length!==12 || missing>=0) errors.push(proposalValidationField(missing>=0?`proposalConsumptionMonth${missing}`:"proposalMonthlyRows","Consumo mensal","Informe os 12 meses com consumo maior que zero."));
+ } else if(normalized==="LSS"){
+  [["proposalLssPrice1Year","Preço LSS · 1 ano"],["proposalLssPrice2Years","Preço LSS · 2 anos"],["proposalLssPrice3Years","Preço LSS · 3 anos"]].forEach(([id,label])=>{if(!(proposalNumberValue(id)>0))errors.push(proposalValidationField(id,label,"Informe um preço maior que zero."));});
+ } else if(normalized==="LMN"){
+  const services=[1,2,3,4,5,6].map((n)=>({d:proposalFieldValue(`proposalLmnService${n}Description`),q:proposalNumberValue(`proposalLmnService${n}Quantity`),v:proposalNumberValue(`proposalLmnService${n}Value`),n}));
+  if(!services.some((x)=>x.d&&x.q>0&&x.v>0)) errors.push(proposalValidationField("proposalLmnService1Description","Serviços LMN","Informe pelo menos um serviço completo: descrição, quantidade e valor."));
+  [["proposalLmnDistanceKm","Distância (km)"],["proposalLmnTollQuantity","Quantidade de pedágios"],["proposalLmnTollValue","Valor dos pedágios"]].forEach(([id,label])=>{if(proposalFieldValue(id)==="")errors.push(proposalValidationField(id,label,"Preencha o campo; use 0 quando não houver."));});
+  [["proposalLmnPayment1","1º pagamento"],["proposalLmnPayment2","2º pagamento"]].forEach(([id,label])=>{if(!(proposalNumberValue(id)>0))errors.push(proposalValidationField(id,label,"Informe um valor maior que zero."));});
+  [["proposalLmnPayment1Label","Descrição do 1º pagamento"],["proposalLmnPayment2Label","Descrição do 2º pagamento"]].forEach(([id,label])=>{if(!proposalFieldValue(id))errors.push(proposalValidationField(id,label,"Informe a condição do pagamento."));});
+ }
+ markProposalValidation(errors);
+ return errors;
+}
+function enforceProposalGeneration(type=selectedProposalTemplate){
+ const errors=validateCurrentProposalForGeneration(type);
+ if(errors.length){
+  toast("Preencha os campos destacados antes de gerar o Excel/PDF.");
+  const first=document.getElementById(errors[0].fieldId); if(first){setTimeout(()=>{first.focus?.();first.scrollIntoView?.({behavior:"smooth",block:"center"});},50);}
+  return false;
+ }
+ return true;
+}
+
 function resolveCurrentOpportunityClient() {
  const selectedId = String(els.opportunityPerson?.value || "").trim();
  const selectedLabel = String(els.opportunityPerson?.selectedOptions?.[0]?.textContent || "").trim();
@@ -7812,9 +7917,7 @@ function resolveCurrentOpportunityClient() {
  const person = personById || personByLabel || personBySavedId || {};
  // A seleção visível na tela é a fonte primária. Isso impede que uma cópia antiga
  // no estado local do CRM substitua o cliente que acabou de ser selecionado.
- const clientName = selectedLabel && !/^cadastre/i.test(selectedLabel)
-  ? selectedLabel
-  : String(person?.name || opportunity?.proposal?.clientName || "").trim();
+ const clientName = String(person?.name || "").trim() || (selectedLabel && !/^cadastre/i.test(selectedLabel) ? selectedLabel : String(opportunity?.proposal?.clientName || "").trim());
  const document = String(person?.document || opportunity?.proposal?.clientDocument || "").trim();
  const fallbackPhone = String(person?.contact || person?.phone || person?.whatsapp || opportunity?.proposal?.clientPhone || "").trim();
  return { person, clientName, document, phone: String(els.opportunityPhone?.value || fallbackPhone || "").trim(), opportunity };
@@ -7955,6 +8058,7 @@ async function generateOpportunityProposalPdf() {
  }
  const proposal = readOpportunityProposalFromForm();
  const templateType = selectedProposalTemplate || "LE";
+ if(!enforceProposalGeneration(templateType)) return;
  const clientContext = resolveCurrentOpportunityClient();
  const person = clientContext.person || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
@@ -7985,9 +8089,9 @@ async function generateOpportunityProposalPdf() {
    body: JSON.stringify(payload),
   });
   if (!response.ok) {
-   let detail = "";
-   try { detail = (await response.json())?.error || ""; } catch (_) {}
-   throw new Error(detail || `Falha HTTP ${response.status}`);
+   let detail = ""; let body = {};
+   try { body = await response.json(); detail = body?.error || ""; if(Array.isArray(body?.details)&&body.details.length) markProposalValidation(body.details); } catch (_) {}
+   throw new Error(detail === "proposal_validation_failed" ? "Preencha os campos destacados antes de gerar." : (detail || `Falha HTTP ${response.status}`));
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
@@ -8043,6 +8147,8 @@ async function generateOpportunityProposalExcel(type, button = null) {
  updateProposalPricingUi(true);
  const opportunity = currentOpportunityDraftFromForm();
  const proposal = readOpportunityProposalFromForm();
+ const templateType = selectedProposalTemplate || type;
+ if(!enforceProposalGeneration(templateType)) return;
  const clientContext = resolveCurrentOpportunityClient();
  const person = clientContext.person || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
@@ -8069,9 +8175,9 @@ async function generateOpportunityProposalExcel(type, button = null) {
    body: JSON.stringify(payload),
   });
   if (!response.ok) {
-   let detail = "";
-   try { detail = (await response.json())?.error || ""; } catch (_) {}
-   throw new Error(detail || `Falha HTTP ${response.status}`);
+   let detail = ""; let body = {};
+   try { body = await response.json(); detail = body?.error || ""; if(Array.isArray(body?.details)&&body.details.length) markProposalValidation(body.details); } catch (_) {}
+   throw new Error(detail === "proposal_validation_failed" ? "Preencha os campos destacados antes de gerar." : (detail || `Falha HTTP ${response.status}`));
   }
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";

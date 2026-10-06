@@ -114,6 +114,6 @@ module.exports = async function proposalHandler(req, res) {
     return res.status(200).send(result.buffer);
   } catch (error) {
     console.error("Falha ao gerar proposta:", error);
-    return res.status(400).json({ ok:false, error:error.message || "proposal_generation_failed" });
+    return res.status(400).json({ ok:false, error:error.code || error.message || "proposal_generation_failed", details:Array.isArray(error.details)?error.details:[] });
   }
 };
