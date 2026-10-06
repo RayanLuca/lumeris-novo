@@ -1052,7 +1052,7 @@ export default function LegacyOverlays() {
             <button className={"secondary-btn"} id={"projectBankReconciledTabOut"} type={"button"} role={"tab"} aria-selected={"false"}>Saídas</button>
           </div>
           <div className={"project-bank-reconciled-summary"} id={"projectBankReconciledSummary"}></div>
-          <div className={"project-bank-reconciled-list"} id={"projectBankReconciledList"></div>
+          <div className={"project-bank-reconciled-list"} id={"projectBankReconciledList"}></div>
           <menu className={"modal-actions"}>
             <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>Fechar</button>
           </menu>
