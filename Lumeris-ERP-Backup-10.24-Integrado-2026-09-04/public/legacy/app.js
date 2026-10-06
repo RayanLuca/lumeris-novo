@@ -1564,6 +1564,21 @@ function bindEvents() {
  enhanceSearchableSelect(els.taskOpportunity, { placeholder: "Digite o cliente ou a oportunidade" });
  enhanceSearchableSelect(els.salesRankSeller, { placeholder: "Digite o nome do vendedor" });
  enhanceSearchableSelect(els.invoicePerson, { placeholder: "Digite o nome completo do cliente" });
+ enhanceSearchableSelect(els.transactionProject, { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(els.projectReportSelect, { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#projectOverviewSelect"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#projectCostViewerProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#financeControlProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#projectCostFinanceProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#projectCostExpenseProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#stockFilterProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#stockEntryProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#stockExitProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#crmProjectFilter"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#invoiceProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#invoiceLinkProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#protocolFilterProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#quickBankInvoiceProject"), { placeholder: "Digite o nome completo do projeto" });
 
  document.querySelectorAll("[data-invoice-kind]").forEach((button) => {
   button.addEventListener("click", () => setInvoiceKind(button.dataset.invoiceKind));
@@ -2029,8 +2044,9 @@ function bindEvents() {
   const personSelect = document.querySelector("#quickBankInvoicePerson");
   const projectSelect = document.querySelector("#quickBankInvoiceProject");
   personSelect.innerHTML = state.people.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("");
-  projectSelect.innerHTML = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(project.name || project.title || project.id)}</option>`).join("");
+  projectSelect.innerHTML = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("");
   projectSelect.value = els.bankProject.value || "";
+  enhanceSearchableSelect(projectSelect, { placeholder: "Digite o nome completo do projeto" });
   document.querySelector("#quickBankInvoiceDate").value = todayIso;
   const movement = state.bankMovements.find((item) => item.id === els.bankMovementId.value);
   document.querySelector("#quickBankInvoiceAmount").value = Math.abs(Number(movement?.amount || 0)).toFixed(2);
@@ -2143,6 +2159,7 @@ function bindEvents() {
  els.projectOverviewSelect?.addEventListener("change", () => { const id = els.projectOverviewSelect.value; if (id) openProjectOverviewFullDetail(id); });
  els.projectOverviewSearch?.addEventListener("input", renderProjectOverview);
  els.projectOverviewFullBack?.addEventListener("click", closeProjectOverviewFullDetail);
+ els.projectOverviewFullDelete?.addEventListener("click", deleteProjectFromOverview);
 
  document.querySelector("#newProtocolBtn").addEventListener("click", () => openProtocolDialog());
  document.querySelector("#newProtocolInlineBtn").addEventListener("click", () => openProtocolDialog());
@@ -6163,6 +6180,7 @@ function renderProjectOverview() {
   const current = selectedProjectOverviewId || els.projectOverviewSelect.value;
   els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
+  refreshSearchableSelect(els.projectOverviewSelect);
  }
  els.projectOverviewList.innerHTML = projects.length ? projects.map((project)=>{ const overviewSummary=projectSummary(project); const costStatus=financialControlProjectStatus(project, overviewSummary); const costCritical=["maximo","estourado"].includes(costStatus); const costLabel=financialControlStatusLabel(costStatus); return `<button type="button" class="project-overview-card ${selectedProjectOverviewId===project.id?"active":""}${costCritical?" cost-critical":""}" data-project-overview-open="${project.id}" aria-label="Abrir detalhes de ${escapeHtml(projectLabel(project))}">
   <div class="project-overview-card-head"><div><strong>${escapeHtml(projectLabel(project))}</strong><span class="muted">${escapeHtml(personName(project.customerId))}</span></div><span class="project-overview-card-arrow" aria-hidden="true">→</span></div>
@@ -6197,9 +6215,11 @@ async function deleteProjectFromOverview() {
   const label = projectLabel(project);
   if (!window.confirm(`Excluir o projeto "${label}"? Essa ação remove o cadastro do projeto. Dados financeiros, notas e demais históricos não serão apagados; apenas perderão o vínculo com este projeto.`)) return;
   const previousState = normalizeState(cloneStateValue(state));
+  const baseBeforeRequest = remoteSyncBaseState ? normalizeState(cloneStateValue(remoteSyncBaseState)) : null;
+  // Exclusão administrativa é uma operação atômica no servidor. Não usamos
+  // uma sincronização global, pois isso poderia enviar um snapshot local antigo
+  // e afetar dados de outros módulos/usuários.
   state.projects = state.projects.filter((item) => String(item?.id || "") !== id);
-  // Mantém os históricos e lançamentos, mas elimina referências ao projeto
-  // para não deixar registros apontando para um ID inexistente.
   ["transactions", "bankMovements", "invoices", "protocols", "installations", "stockMovements", "materialRequests", "projectSectorStatuses", "protocolHistory"].forEach((field) => {
     if (!Array.isArray(state[field])) return;
     state[field] = state[field].map((item) => {
@@ -6214,7 +6234,31 @@ async function deleteProjectFromOverview() {
   invalidateProjectAllocationIndex();
   renderAll();
   try {
-    await persistAndConfirm("all");
+    const mutationId = `${syncClientId()}-project-delete-${Date.now()}-${crypto.randomUUID()}`;
+    const response = await fetchWithTimeout(`/api/projects/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: { "X-Mutation-Id": mutationId },
+    }, SYNC_TIMEOUT_MS);
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw Object.assign(new Error(result.message || result.error || `Falha HTTP ${response.status}`), { code: result.error || `http_${response.status}` });
+    LumerisSyncConfirmation.assertSyncAcknowledgement(result, { mutationId, operationCount: 1 });
+    const latest = await fetchRemoteState();
+    const latestState = normalizeState(latest.data || {});
+    if (baseBeforeRequest) {
+      reconcileDirectSyncConfirmation({
+        baseBeforeRequest,
+        localBeforeRequest: previousState,
+        serverBase: latestState,
+        authoritativeOperations: [],
+      });
+    } else {
+      Object.assign(state, latestState);
+      remoteSyncBaseState = latestState;
+    }
+    applyRemoteSyncMetadata(latest);
+    invalidateProjectAllocationIndex();
+    renderAll();
     selectedProjectOverviewId = "";
     try { sessionStorage.removeItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY); } catch (_) {}
     setView("visualizacaoprojeto");
@@ -6225,7 +6269,7 @@ async function deleteProjectFromOverview() {
     Object.assign(state, previousState);
     invalidateProjectAllocationIndex();
     renderAll();
-    toast("Não foi possível excluir o projeto. A alteração foi revertida.");
+    toast(error.code === "forbidden" ? "Apenas administradores podem excluir projetos." : "Não foi possível excluir o projeto. A alteração foi revertida.");
   }
 }
 
@@ -6401,6 +6445,7 @@ function renderProjectOverviewFullDetail(explicitProjectId="") {
  if (els.projectOverviewFullTitle) els.projectOverviewFullTitle.textContent = projectLabel(project);
  if (els.projectOverviewFullSubtitle) els.projectOverviewFullSubtitle.textContent = `${personName(project.customerId)}${project.city ? ` · ${project.city}` : ""} · ${projectStatusLabel(project.status || "ativo")}`;
  if (els.projectOverviewFullStatus) els.projectOverviewFullStatus.innerHTML = statusHtml;
+ if (els.projectOverviewFullDelete) els.projectOverviewFullDelete.classList.toggle("hidden", !isAdmin());
  els.projectOverviewFullContent.innerHTML = contentHtml;
  previouslyOpenSections.forEach((id) => {
   const section = document.getElementById(id);
@@ -8739,6 +8784,10 @@ function renderTransactionTable(type) {
     openSaleInstallmentsDialog(button.dataset.id);
     return;
    }
+   if (button.dataset.action === "reconcile-bank") {
+    openBankReconciliationForTransaction(button.dataset.id);
+    return;
+   }
    handleTransactionAction(button.dataset.action, button.dataset.id);
   });
  });
@@ -8763,6 +8812,7 @@ function transactionRow(item, type) {
    <td>
     <div class="row-actions">
      <button type="button" data-action="toggle" data-id="${item.id}">${item.status === "aberto" ? "Baixar" : "Reabrir"}</button>
+     ${item.bankMovementId ? `<button type="button" data-action="reconcile-bank" data-id="${item.id}" title="Abrir o extrato bancário vinculado">Extrato vinculado</button>` : `<button type="button" data-action="reconcile-bank" data-id="${item.id}">Vincular extrato</button>`}
      <button type="button" data-action="edit" data-id="${item.id}">Editar</button>
      <button type="button" data-action="delete" data-id="${item.id}">Excluir</button>
     </div>
@@ -10838,13 +10888,17 @@ function hydrateProjectOptions() {
  const optionalProjectOptions = `<option value="">Sem projeto</option>${projectOptions}`;
 
  els.transactionProject.innerHTML = projectOptions;
+ refreshSearchableSelect(els.transactionProject);
  els.saleProject.innerHTML = optionalProjectOptions;
  refreshSearchableSelect(els.saleProject);
  els.bankProject.innerHTML = optionalProjectOptions;
  refreshSearchableSelect(els.bankProject);
  els.projectReportSelect.innerHTML = optionalProjectOptions;
+ refreshSearchableSelect(els.projectReportSelect);
  els.invoiceProject.innerHTML = optionalProjectOptions;
+ refreshSearchableSelect(els.invoiceProject);
  els.invoiceLinkProject.innerHTML = optionalProjectOptions;
+ refreshSearchableSelect(els.invoiceLinkProject);
  els.stockEntryProject.innerHTML = optionalProjectOptions;
  const currentStockExitProject = els.stockExitProject?.value || "";
  const openProjects = sortedProjects.filter(isOpenProjectForStockExit);
@@ -10862,6 +10916,16 @@ function hydrateProjectOptions() {
  refreshSearchableSelect(els.stockFilterProject);
  els.installationProject.innerHTML = optionalProjectOptions;
  refreshSearchableSelect(els.installationProject);
+ refreshSearchableSelect(document.querySelector("#crmProjectFilter"));
+ refreshSearchableSelect(document.querySelector("#protocolFilterProject"));
+ refreshSearchableSelect(document.querySelector("#financeControlProject"));
+ refreshSearchableSelect(document.querySelector("#projectCostFinanceProject"));
+ refreshSearchableSelect(document.querySelector("#projectCostViewerProject"));
+ refreshSearchableSelect(document.querySelector("#projectCostExpenseProject"));
+ refreshSearchableSelect(document.querySelector("#projectOverviewSelect"));
+ refreshSearchableSelect(document.querySelector("#quickBankInvoiceProject"));
+ refreshSearchableSelect(document.querySelector("#opportunityProject"));
+ refreshSearchableSelect(document.querySelector("#protocolProject"));
  els.installationCustomer.innerHTML = `<option value="">Sem cliente vinculado</option>${sortedCustomers
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("")}`;
@@ -13994,6 +14058,7 @@ function hydrateFinancialControlProjectOptions() {
  const projects = state.projects.filter(isOpenProjectForStockExit).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
  els.financeControlProject.innerHTML = `<option value="todos">Todos os projetos em aberto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
  els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
+ refreshSearchableSelect(els.financeControlProject);
 }
 
 
@@ -15647,6 +15712,8 @@ function addBankAllocationRow(allocation = {}) {
   <input data-bank-allocation-amount type="number" min="0.01" step="0.01" placeholder="Valor" />
   <button class="secondary-btn" data-remove-bank-allocation type="button">Remover</button>`;
  els.bankAllocationRows.appendChild(row);
+ const projectSelect = row.querySelector("[data-bank-allocation-project]");
+ enhanceSearchableSelect(projectSelect, { placeholder: "Digite o nome completo do projeto" });
  row.querySelector("[data-bank-allocation-amount]").value = allocation.amount || "";
  row.querySelector("[data-bank-allocation-project]").addEventListener("change", renderBankAllocationTotal);
  row.querySelector("[data-bank-allocation-amount]").addEventListener("input", renderBankAllocationTotal);
@@ -15747,6 +15814,31 @@ function matchScore(movement, transaction) {
  const dayDiff = Math.abs(daysBetween(movement.date, transaction.dueDate));
  if (dayDiff > 15) return 10 - dayDiff;
  return 100 - dayDiff;
+}
+
+function openBankReconciliationForTransaction(transactionId) {
+ const transaction = state.transactions.find((item) => String(item?.id || "") === String(transactionId || ""));
+ if (!transaction) return;
+ const linked = transaction.bankMovementId ? state.bankMovements.find((movement) => String(movement?.id || "") === String(transaction.bankMovementId)) : null;
+ const expectedType = transaction.type === "receber" ? "entrada" : "saida";
+ const movement = linked || state.bankMovements
+  .filter((item) => item.type === expectedType && !isSimulatedBankMovement(item) && (!item.transactionId || item.transactionId === transaction.id))
+  .filter((item) => Math.abs(Number(item.amount || 0) - Number(transaction.amount || 0)) <= 0.02)
+  .map((item) => ({ item, score: matchScore(item, transaction) }))
+  .sort((a, b) => b.score - a.score)[0]?.item;
+ if (!movement) {
+  toast("Nenhum extrato bancário compatível foi encontrado para esta conta. Importe/sincronize o extrato primeiro.");
+  setView("banco");
+  return;
+ }
+ openBankDialog(movement);
+ if ([...els.bankMatchTransaction.options].some((option) => option.value === transaction.id)) els.bankMatchTransaction.value = transaction.id;
+ const allocations = normalizeAllocations(transaction);
+ if (!normalizeAllocations(movement).length && allocations.length === 1) {
+  els.bankProject.value = allocations[0].projectId;
+  refreshSearchableSelect(els.bankProject);
+ }
+ renderBankAllocationRows(normalizeAllocations(movement));
 }
 
 async function bankInvoicePhotoFromFile(file) {

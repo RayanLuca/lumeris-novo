@@ -617,7 +617,16 @@ async function applyPatch(payload){
     if (userOps.length) {
       const currentUsersState = await getStateForActor(["users"], actorId, false, client, actorRole);
       const currentUsers = Array.isArray(currentUsersState.users) ? currentUsersState.users : [];
-      const deleteIds = new Set(userOps.filter((op) => op.type === "delete").map((op) => String(op.id || "")));
+      const deleteOps = userOps.filter((op) => op.type === "delete");
+      const replaceOps = userOps.filter((op) => op.type === "replace");
+      // Usuários são registros administrativos independentes. Uma sincronização
+      // normal deve editar/excluir registros individualmente; replace(users) ou
+      // vários deletes na mesma requisição é o padrão clássico de uma lista local
+      // desatualizada que chegou vazia e tentaria apagar a base inteira.
+      if (replaceOps.length || deleteOps.length > 1) {
+        throw businessValidationError("users_bulk_replace_delete_blocked");
+      }
+      const deleteIds = new Set(deleteOps.map((op) => String(op.id || "")));
       const upsertIds = new Set(userOps.filter((op) => op.type === "upsert").map((op) => String(op.id || "")));
       const remaining = currentUsers.filter((item, idx) => !deleteIds.has(String(item?.id || stableId(item, idx)))).length;
       const newUsers = [...upsertIds].filter((id) => !currentUsers.some((item, idx) => String(item?.id || stableId(item, idx)) === id)).length;
@@ -749,6 +758,29 @@ async function commitWorkflowMutation({ mutationId, actor = {}, scopes = [], fie
     })]);
     return { ok:true, committed:true, mutationId:id, changedFields, data:Object.fromEntries(logicalFields.map((field)=>[field,next[field]])), ...finalMeta };
   });
+}
+
+async function deleteProject(projectId, actor={}) {
+  const id=String(projectId||"").trim();
+  if(!id) throw businessValidationError("project_required");
+  if(String(actor.actorRole||"")!=="administrador") throw Object.assign(new Error("forbidden"),{code:"forbidden",statusCode:403});
+  const fields=["projects","costCenters","transactions","bankMovements","invoices","protocols","protocolHistory","installations","stockMovements","materialRequests","projectSectorStatuses"];
+  return commitWorkflowMutation({mutationId:String(actor.mutationId||`project-delete-${crypto.randomUUID()}`),actor,scopes:["projetos","financeiro","protocolo","estoque"],fields,mutate:async(current)=>{
+    const projects=Array.isArray(current.projects)?current.projects:[];
+    if(!projects.some((item)=>String(item?.id||"")===id)) throw Object.assign(new Error("project_not_found"),{code:"project_not_found",statusCode:404});
+    const unlink=(items)=>Array.isArray(items)?items.map((item)=>{
+      if(!item||typeof item!=="object") return item;
+      const next=clone(item);
+      if(String(next.projectId||"")===id) next.projectId="";
+      if(Array.isArray(next.allocations)) next.allocations=next.allocations.filter((allocation)=>String(allocation?.projectId||"")!==id);
+      if(Array.isArray(next.history)) next.history=next.history.filter((entry)=>String(entry?.projectId||"")!==id);
+      return next;
+    }):[];
+    current.projects=projects.filter((item)=>String(item?.id||"")!==id);
+    current.costCenters=Array.isArray(current.costCenters)?current.costCenters.filter((item)=>String(item?.projectId||"")!==id):[];
+    for(const field of ["transactions","bankMovements","invoices","protocols","protocolHistory","installations","stockMovements","materialRequests","projectSectorStatuses"]) current[field]=unlink(current[field]);
+    return current;
+  }});
 }
 
 async function arrayFieldItemsByKey(field, key, value, client=db()) {
@@ -1502,4 +1534,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

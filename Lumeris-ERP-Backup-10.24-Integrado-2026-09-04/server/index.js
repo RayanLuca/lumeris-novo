@@ -126,6 +126,12 @@ app.get("/api/project-overview/:projectId",async(req,res,next)=>{try{
  if(!data?.project)return res.status(404).json({ok:false,error:"project_not_found"});
  res.json({ok:true,data,protocolVersion:store.PROTOCOL_VERSION,...m});
 }catch(e){next(e);}});
+app.delete("/api/projects/:projectId",async(req,res,next)=>{try{
+ if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});
+ const mutationId=String(req.get("X-Mutation-Id")||req.body?.mutationId||"");
+ const result=await store.deleteProject(req.params.projectId,{mutationId,clientId:String(req.auth?.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||"")});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
 app.get("/api/crm/opportunities/:id",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
  const opportunity=await store.getOpportunityByIdForActor(req.params.id,{actorId:String(req.auth?.sub||""),actorRole:String(req.auth?.role||"")});
