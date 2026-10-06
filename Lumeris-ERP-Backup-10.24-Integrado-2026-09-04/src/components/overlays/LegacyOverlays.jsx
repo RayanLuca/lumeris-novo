@@ -454,11 +454,11 @@ export default function LegacyOverlays() {
                 </section>
                 <label>{"Potência do sistema (kWp) "}<input id={"proposalPower"} type={"number"} min={"0"} step={"0.01"} /></label>
                 <label>{"Quantidade de placas "}<input id={"proposalModuleQuantity"} type={"number"} min={"0"} step={"1"} /></label>
+                <label>{"Marca/modelo das placas "}<input id={"proposalModuleBrand"} maxLength={"100"} /></label>
+                <label>{"Potência da placa (Wp) "}<input id={"proposalModulePower"} type={"number"} min={"0"} step={"1"} /></label>
                 <label>{"Tipo de inversor "}<select id={"proposalInverterType"}><option value={"microinversor"}>{"Micro inversor"}</option><option value={"convencional"}>{"Inversor convencional"}</option><option value={"hibrido"}>{"Inversor híbrido"}</option></select></label>
                 <label>{"Marca/modelo do inversor "}<input id={"proposalInverterBrand"} maxLength={"100"} /></label>
                 <label>{"Quantidade de inversores "}<input id={"proposalInverterQuantity"} type={"number"} min={"0"} step={"1"} /></label>
-                <label>{"Marca/modelo das placas "}<input id={"proposalModuleBrand"} maxLength={"100"} /></label>
-                <label>{"Potência da placa (Wp) "}<input id={"proposalModulePower"} type={"number"} min={"0"} step={"1"} /></label>
                 <label>{"Tipo de instalação "}<select id={"proposalRoofType"}><option value={"telha_colonial"}>{"Telha colonial"}</option><option value={"metalico"}>{"Metálico"}</option><option value={"fibrocimento"}>{"Fibrocimento"}</option><option value={"madeira"}>{"Madeira"}</option><option value={"laje"}>{"Laje"}</option><option value={"solo"}>{"Solo"}</option></select></label>
                 <label>{"Baterias / ciclos "}<input id={"proposalBattery"} maxLength={"100"} placeholder={"Ex.: 6000 ciclos"} /></label>
                 <label>{"Valor médio do kWh "}<input id={"proposalTariff"} type={"number"} min={"0"} step={"0.01"} placeholder={"Ex.: 0,95"} /></label>
