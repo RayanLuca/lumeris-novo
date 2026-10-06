@@ -7786,6 +7786,22 @@ function proposalHtml(opportunity, proposal) {
  </html>`;
 }
 
+function resolveCurrentOpportunityClient() {
+ const selectedId = String(els.opportunityPerson?.value || "").trim();
+ const selectedLabel = String(els.opportunityPerson?.selectedOptions?.[0]?.textContent || "").trim();
+ const opportunityId = String(els.opportunityId?.value || "").trim();
+ const opportunity = state.opportunities.find((item) => String(item?.id || "") === opportunityId);
+ const personById = selectedId ? state.people.find((item) => String(item?.id || "") === selectedId) : null;
+ const personBySavedId = !personById && opportunity?.personId ? state.people.find((item) => String(item?.id || "") === String(opportunity.personId)) : null;
+ const normalizedLabel = normalizeText(selectedLabel);
+ const personByLabel = !personById && normalizedLabel ? state.people.find((item) => normalizeText(item?.name || "") === normalizedLabel) : null;
+ const person = personById || personBySavedId || personByLabel || {};
+ const clientName = String(person?.name || selectedLabel || "").trim();
+ const document = String(person?.document || "").trim();
+ const fallbackPhone = String(person?.contact || person?.phone || person?.whatsapp || "").trim();
+ return { person, clientName, document, phone: String(els.opportunityPhone?.value || fallbackPhone || "").trim(), opportunity };
+}
+
 function currentOpportunityDraftFromForm() {
  return {
   id: els.opportunityId.value || "",
@@ -7921,7 +7937,8 @@ async function generateOpportunityProposalPdf() {
  }
  const proposal = readOpportunityProposalFromForm();
  const templateType = selectedProposalTemplate || "LE";
- const person = state.people.find((item) => item.id === opportunity.personId) || {};
+ const clientContext = resolveCurrentOpportunityClient();
+ const person = clientContext.person || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
  const payload = {
   type: templateType,
@@ -7929,9 +7946,9 @@ async function generateOpportunityProposalPdf() {
   opportunityNumber: opportunity.number || opportunity.title || "",
   title: opportunity.title || "",
   value: opportunity.value || proposal.investment || 0,
-  clientName: person.name || personName(opportunity.personId) || "",
-  document: person.document || "",
-  phone: els.opportunityPhone?.value.trim() || person.contact || "",
+  clientName: clientContext.clientName || person.name || personName(opportunity.personId) || "",
+  document: clientContext.document || person.document || "",
+  phone: clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
   address: proposal.installationAddress || "",
   cityState: proposal.cityState || "",
   sellerName: ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
@@ -8007,16 +8024,17 @@ async function generateOpportunityProposalExcel(type, button = null) {
  updateProposalPricingUi(true);
  const opportunity = currentOpportunityDraftFromForm();
  const proposal = readOpportunityProposalFromForm();
- const person = state.people.find((item) => item.id === opportunity.personId) || {};
+ const clientContext = resolveCurrentOpportunityClient();
+ const person = clientContext.person || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
  const payload = {
   type,
   opportunityNumber: opportunity.number || opportunity.title || "",
   title: opportunity.title || "",
   value: opportunity.value || proposal.investment || 0,
-  clientName: person.name || personName(opportunity.personId) || "",
-  document: person.document || "",
-  phone: els.opportunityPhone?.value.trim() || person.contact || "",
+  clientName: clientContext.clientName || person.name || personName(opportunity.personId) || "",
+  document: clientContext.document || person.document || "",
+  phone: clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
   address: proposal.installationAddress || "",
   cityState: proposal.cityState || "",
   sellerName: ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",

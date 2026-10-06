@@ -98,8 +98,42 @@ function patchWorkbook(buffer,type,cells,p,data){
    A328:p.sellerContact||data.phone||"",
   };
   patchProposalSheetXml(files,visible,{allowEmpty:true});
+  // Também escreve os dados diretamente na área visível da proposta, substituindo
+  // fórmulas/cache antigos do template. Assim o PDF/XLSX nunca reutiliza o cliente
+  // que estava salvo no arquivo original.
+  patchProposalSheetXml(files,{
+   A51:p.code||data.opportunityNumber||"",
+   C51:"Cliente",
+   A52:p.code||data.opportunityNumber||"",
+   C52:data.clientName||"",
+   A55:p.date?excelDateSerial(p.date):"",
+   C55:p.installationAddress||data.address||"",
+   A58:p.validity||"",
+   C58:p.cityState||p.city||data.cityState||"",
+   A109:p.cityState||p.city||data.cityState||"",
+   A113:p.electricalStandard||p.serviceEntrance||"",
+   C113:p.latitude||"",
+   C284:data.clientName||"",
+   C285:p.clientDocument||data.document||"",
+   C287:p.installationAddress||data.address||"",
+   C288:p.cityState||p.city||data.cityState||"",
+  },{allowEmpty:true});
  }
- if(type==="LSS") patchLssDrawing(files,p);
+ if(type==="LSS") {
+  patchLssDrawing(files,p);
+  // O template LSS original não possuía campo de cliente. O nome da oportunidade
+  // agora é inserido em uma área textual livre do cabeçalho, sem substituir imagens.
+  patchSheetXml(files,type,{C10:data.clientName?`CLIENTE: ${data.clientName}`:""},{allowEmpty:true});
+ }
+ // Força recálculo ao abrir/converter a planilha, evitando que o cache de fórmulas
+ // do template (que continha clientes de exemplo) seja exibido no PDF.
+ const workbookPath="xl/workbook.xml";
+ if(files[workbookPath]) {
+  let wb=strFromU8(files[workbookPath]);
+  if(/<calcPr\b/.test(wb)) wb=wb.replace(/<calcPr\b[^>]*\/>/, '<calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1"/>');
+  else wb=wb.replace('</workbook>','<calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>');
+  files[workbookPath]=strToU8(wb);
+ }
  if(files["xl/calcChain.xml"]) delete files["xl/calcChain.xml"];
  return Buffer.from(zipSync(files,{level:6}));
 }
@@ -174,8 +208,18 @@ function lmnCells(data,p){
   P7:p.installationAddress||data.address||"",
   P8:p.cityState||p.city||data.cityState||"",
   P9:data.phone||"",
-  C5:data.sellerName||"",
-  C9:p.sellerContact||data.phone||"",
+  // O template LMN traz dois blocos de dados do cliente. Preenchemos os dois
+  // lados para impedir que o bloco visível mantenha o cliente de exemplo.
+  C5:data.clientName||"",
+  C6:p.clientDocument||data.document||"",
+  C7:p.installationAddress||data.address||"",
+  C8:p.cityState||p.city||data.cityState||"",
+  C9:data.phone||"",
+  N5:"NOME",
+  N6:"CPF/CNPJ",
+  N7:"ENDEREÇO",
+  N8:"CIDADE",
+  N9:"TELEFONE",
   O32:numericOrUndefined(p.lmn?.distanceKm??p.pricing?.distanceKm) ?? "",
   O33:numericOrUndefined(p.lmn?.tollQuantity) ?? "",
   Y33:numericOrUndefined(p.lmn?.tollValue) ?? "",
