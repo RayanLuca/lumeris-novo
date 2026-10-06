@@ -7400,7 +7400,21 @@ function readOpportunityProposalFromForm() {
  const monthlyConsumption = [...(els.proposalMonthlyRows.querySelectorAll("[data-proposal-consumption-month]") || [])].map((input) => Number(input.value || 0));
  const monthlyAdjustmentPercent = [...(els.proposalMonthlyRows.querySelectorAll("[data-proposal-adjustment-month]") || [])].map((input) => Number(input.value || 0));
  const monthlyGeneration = [...(els.proposalMonthlyRows.querySelectorAll("[data-proposal-generation-month]") || [])].map((input) => Number(input.value || 0));
+ const selectedClientId = String(els.opportunityPerson?.value || "").trim();
+ const selectedClientLabel = String(els.opportunityPerson?.selectedOptions?.[0]?.textContent || "").trim();
+ const selectedClientRecord = selectedClientId ? state.people.find((item) => String(item?.id || "") === selectedClientId) : null;
+ const proposalClientName = selectedClientLabel && !/^cadastre/i.test(selectedClientLabel)
+  ? selectedClientLabel
+  : String(selectedClientRecord?.name || "").trim();
+ const proposalClientPhone = String(els.opportunityPhone?.value || selectedClientRecord?.phone || selectedClientRecord?.contact || "").trim();
+ const proposalInstallationAddress = String(els.proposalInstallationAddress?.value || els.proposalLocationAddress?.value || els.opportunityAddress?.value || "").trim();
+ const proposalCityState = String(els.proposalCityState?.value || els.proposalCity?.value || "").trim();
  return {
+  clientName: proposalClientName,
+  clientPhone: proposalClientPhone,
+  clientDocument: els.proposalClientDocument?.value.trim() || selectedClientRecord?.document || "",
+  clientAddress: proposalInstallationAddress,
+  clientCityState: proposalCityState,
   templateType: selectedProposalTemplate || "", code: els.proposalCode?.value.trim() || "", date: els.proposalDate?.value || "", validity: els.proposalValidity?.value.trim() || "", city: els.proposalCity?.value.trim() || "", locationAddress: els.proposalLocationAddress?.value.trim() || "", serviceEntrance: els.proposalServiceEntrance?.value.trim() || "", latitude: els.proposalLatitude?.value.trim() || "", serviceEntranceNotes: els.proposalServiceEntranceNotes?.value.trim() || "", inverterPower: els.proposalInverterPower?.value.trim() || "", availability: els.proposalAvailability?.value.trim() || "", installationScope: els.proposalInstallationScope?.value.trim() || "", notIncluded: els.proposalNotIncluded?.value.trim() || "",
   consumptionKwh: Number(els.proposalConsumption.value || 0), generationFactor: Number(els.proposalGenerationFactor?.value || proposalPricingConfig().generationFactor),
   generationKwh: Number(els.proposalGeneration.value || 0),
@@ -7792,13 +7806,17 @@ function resolveCurrentOpportunityClient() {
  const opportunityId = String(els.opportunityId?.value || "").trim();
  const opportunity = state.opportunities.find((item) => String(item?.id || "") === opportunityId);
  const personById = selectedId ? state.people.find((item) => String(item?.id || "") === selectedId) : null;
- const personBySavedId = !personById && opportunity?.personId ? state.people.find((item) => String(item?.id || "") === String(opportunity.personId)) : null;
+ const personBySavedId = opportunity?.personId ? state.people.find((item) => String(item?.id || "") === String(opportunity.personId)) : null;
  const normalizedLabel = normalizeText(selectedLabel);
- const personByLabel = !personById && normalizedLabel ? state.people.find((item) => normalizeText(item?.name || "") === normalizedLabel) : null;
- const person = personById || personBySavedId || personByLabel || {};
- const clientName = String(person?.name || selectedLabel || "").trim();
- const document = String(person?.document || "").trim();
- const fallbackPhone = String(person?.contact || person?.phone || person?.whatsapp || "").trim();
+ const personByLabel = normalizedLabel ? state.people.find((item) => normalizeText(item?.name || "") === normalizedLabel) : null;
+ const person = personById || personByLabel || personBySavedId || {};
+ // A seleção visível na tela é a fonte primária. Isso impede que uma cópia antiga
+ // no estado local do CRM substitua o cliente que acabou de ser selecionado.
+ const clientName = selectedLabel && !/^cadastre/i.test(selectedLabel)
+  ? selectedLabel
+  : String(person?.name || opportunity?.proposal?.clientName || "").trim();
+ const document = String(person?.document || opportunity?.proposal?.clientDocument || "").trim();
+ const fallbackPhone = String(person?.contact || person?.phone || person?.whatsapp || opportunity?.proposal?.clientPhone || "").trim();
  return { person, clientName, document, phone: String(els.opportunityPhone?.value || fallbackPhone || "").trim(), opportunity };
 }
 
@@ -7943,15 +7961,16 @@ async function generateOpportunityProposalPdf() {
  const payload = {
   type: templateType,
   output: "pdf",
+  opportunityId: opportunity.id || "",
   opportunityNumber: opportunity.number || opportunity.title || "",
   title: opportunity.title || "",
   value: opportunity.value || proposal.investment || 0,
-  clientName: clientContext.clientName || person.name || personName(opportunity.personId) || "",
-  document: clientContext.document || person.document || "",
-  phone: clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
-  address: proposal.installationAddress || "",
-  cityState: proposal.cityState || "",
-  sellerName: ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
+  clientName: proposal.clientName || clientContext.clientName || person.name || personName(opportunity.personId) || "",
+  document: proposal.clientDocument || clientContext.document || person.document || "",
+  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
+  address: proposal.clientAddress || proposal.installationAddress || "",
+  cityState: proposal.clientCityState || proposal.cityState || "",
+  sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
   proposal,
  };
  // Abre a aba imediatamente para não ser bloqueada pelo navegador enquanto o servidor converte o XLSX oficial em PDF.
@@ -8029,15 +8048,16 @@ async function generateOpportunityProposalExcel(type, button = null) {
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
  const payload = {
   type,
+  opportunityId: opportunity.id || "",
   opportunityNumber: opportunity.number || opportunity.title || "",
   title: opportunity.title || "",
   value: opportunity.value || proposal.investment || 0,
-  clientName: clientContext.clientName || person.name || personName(opportunity.personId) || "",
-  document: clientContext.document || person.document || "",
-  phone: clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
-  address: proposal.installationAddress || "",
-  cityState: proposal.cityState || "",
-  sellerName: ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
+  clientName: proposal.clientName || clientContext.clientName || person.name || personName(opportunity.personId) || "",
+  document: proposal.clientDocument || clientContext.document || person.document || "",
+  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
+  address: proposal.clientAddress || proposal.installationAddress || "",
+  cityState: proposal.clientCityState || proposal.cityState || "",
+  sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
   proposal,
  };
  const originalLabel = button?.textContent || "Gerar";
@@ -19107,7 +19127,19 @@ async function saveOpportunity(submitButton = null) {
   },
   driveFolderUrl: els.opportunityDriveFolder.value.trim(),
   attachments: readOpportunityAttachmentsFromForm(),
-  proposal: readOpportunityProposalFromForm(),
+  proposal: (() => {
+   const proposal = readOpportunityProposalFromForm();
+   const clientContext = resolveCurrentOpportunityClient();
+   return {
+    ...proposal,
+    clientName: clientContext.clientName || proposal.clientName || "",
+    clientPhone: proposal.clientPhone || clientContext.phone || "",
+    clientDocument: proposal.clientDocument || clientContext.document || "",
+    clientAddress: proposal.clientAddress || proposal.installationAddress || els.opportunityAddress.value.trim() || "",
+    clientCityState: proposal.clientCityState || proposal.cityState || proposal.city || "",
+    sellerName: ownerData.owner || "",
+   };
+  })(),
   createdAt: previous.createdAt || now,
   updatedAt: now,
   lastMovedAt: previous.lastMovedAt || now,

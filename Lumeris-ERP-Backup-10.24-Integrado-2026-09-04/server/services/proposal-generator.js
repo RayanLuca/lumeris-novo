@@ -14,6 +14,16 @@ function proposalCode(type,data){const raw=String(data?.opportunityNumber||data?
 function esc(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function escapeRegex(v){return String(v).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");}
 function hasValue(v){return v!==undefined&&v!==null&&!(typeof v==="number"&&!Number.isFinite(v));}
+function proposalIdentity(data,p){
+ const proposal=p||{};
+ const clientName=String(proposal.clientName||data?.clientName||"").trim();
+ const document=String(proposal.clientDocument||data?.document||"").trim();
+ const phone=String(proposal.clientPhone||data?.phone||"").trim();
+ const address=String(proposal.clientAddress||proposal.installationAddress||data?.address||"").trim();
+ const cityState=String(proposal.clientCityState||proposal.cityState||proposal.city||data?.cityState||"").trim();
+ const sellerName=String(proposal.sellerName||data?.sellerName||"").trim();
+ return {clientName,document,phone,address,cityState,sellerName};
+}
 
 // Mantém integralmente os atributos do template (principalmente o índice de estilo "s").
 // O gerador anterior usava um regex que não reconhecia células auto-fechadas (<c .../>),
@@ -75,11 +85,11 @@ function patchWorkbook(buffer,type,cells,p,data){
  if(type==="LE") {
   const visible={
    A52:p.code||data.opportunityNumber||"",
-   C52:data.clientName||"",
+   C52:id.clientName,
    A55:p.date?excelDateSerial(p.date):"",
-   C55:p.installationAddress||data.address||"",
+   C55:id.address,
    A58:p.validity||"",
-   C58:p.cityState||p.city||data.cityState||"",
+   C58:id.cityState,
    A109:p.cityState||p.city||data.cityState||"",
    A113:p.electricalStandard||p.serviceEntrance||"",
    C113:p.latitude||"",
@@ -105,25 +115,27 @@ function patchWorkbook(buffer,type,cells,p,data){
    A51:p.code||data.opportunityNumber||"",
    C51:"Cliente",
    A52:p.code||data.opportunityNumber||"",
-   C52:data.clientName||"",
+   C52:id.clientName,
    A55:p.date?excelDateSerial(p.date):"",
-   C55:p.installationAddress||data.address||"",
+   C55:id.address,
    A58:p.validity||"",
-   C58:p.cityState||p.city||data.cityState||"",
-   A109:p.cityState||p.city||data.cityState||"",
+   C58:id.cityState,
+   A109:id.cityState,
    A113:p.electricalStandard||p.serviceEntrance||"",
    C113:p.latitude||"",
-   C284:data.clientName||"",
-   C285:p.clientDocument||data.document||"",
-   C287:p.installationAddress||data.address||"",
-   C288:p.cityState||p.city||data.cityState||"",
+   C284:id.clientName,
+   C285:id.document,
+   C287:id.address,
+   C288:id.cityState,
   },{allowEmpty:true});
  }
  if(type==="LSS") {
+  const id=proposalIdentity(data,p);
   patchLssDrawing(files,p);
-  // O template LSS original não possuía campo de cliente. O nome da oportunidade
-  // agora é inserido em uma área textual livre do cabeçalho, sem substituir imagens.
-  patchSheetXml(files,type,{C10:data.clientName?`CLIENTE: ${data.clientName}`:""},{allowEmpty:true});
+  // O template LSS original não possuía um campo de cliente. O valor agora é
+  // gravado de forma determinística no cabeçalho e também em uma célula própria
+  // para o XLSX, sem reaproveitar qualquer identidade existente no modelo.
+  patchSheetXml(files,type,{C10:id.clientName?`CLIENTE: ${id.clientName}`:"",C11:id.document,C15:id.phone},{allowEmpty:true});
  }
  // Força recálculo ao abrir/converter a planilha, evitando que o cache de fórmulas
  // do template (que continha clientes de exemplo) seja exibido no PDF.
@@ -158,16 +170,17 @@ function patchProposalSheetXml(files,cells,{allowEmpty=true}={}){
  files[p]=strToU8(xml);
 }
 function leCells(data,p){
+ const id=proposalIdentity(data,p);
  const c={
   G1:p.code||data.opportunityNumber||"",
-  G2:data.sellerName||"",
+  G2:id.sellerName,
   G3:p.sellerContact||"",
   G5:numericOrUndefined(p.tariff) ?? "",
-  G6:data.clientName||"",
-  G7:p.installationAddress||data.address||"",
-  G8:p.cityState||p.city||data.cityState||"",
-  G9:p.clientDocument||data.document||"",
-  G10:data.phone||"",
+  G6:id.clientName,
+  G7:id.address,
+  G8:id.cityState,
+  G9:id.document,
+  G10:id.phone,
   H9:p.electricalStandard||"",
   B19:p.moduleBrand||"",
   B20:numericOrUndefined(p.moduleQuantity) ?? "",
@@ -199,22 +212,25 @@ function leCells(data,p){
 
 function lssCells(){return {};}
 function lmnCells(data,p){
+ const id=proposalIdentity(data,p);
  const c={
   Y3:p.code||data.opportunityNumber||"",
   U3:p.validity?`VALIDADE: ${p.validity}`:"",
   P3:p.date?excelDateSerial(p.date):"",
-  P5:data.clientName||"",
-  P6:p.clientDocument||data.document||"",
-  P7:p.installationAddress||data.address||"",
-  P8:p.cityState||p.city||data.cityState||"",
-  P9:data.phone||"",
+  P5:id.clientName,
+  P6:id.document,
+  P7:id.address,
+  P8:id.cityState,
+  P9:id.phone,
   // O template LMN traz dois blocos de dados do cliente. Preenchemos os dois
-  // lados para impedir que o bloco visível mantenha o cliente de exemplo.
-  C5:data.clientName||"",
-  C6:p.clientDocument||data.document||"",
-  C7:p.installationAddress||data.address||"",
-  C8:p.cityState||p.city||data.cityState||"",
-  C9:data.phone||"",
+  // lados e também o cache das fórmulas de fechamento.
+  C5:id.clientName,
+  C6:id.document,
+  C7:id.address,
+  C8:id.cityState,
+  C9:id.phone,
+  J43:id.clientName,
+  W43:id.clientName,
   N5:"NOME",
   N6:"CPF/CNPJ",
   N7:"ENDEREÇO",
@@ -256,6 +272,6 @@ function generateProposalWorkbook(type,data={}){
  const requested=String(type||"").trim().toUpperCase(), normalized=TYPE_ALIASES[requested]; if(!normalized)throw new Error("Tipo de proposta inválido. Use LE, LSS ou LMN.");
  const templatePath=path.join(TEMPLATE_DIR,TEMPLATE_FILES[normalized]); if(!fs.existsSync(templatePath))throw new Error(`Template ${normalized} não encontrado.`);
  const p=data.proposal||{}; const cells=normalized==="LE"?leCells(data,p):normalized==="LSS"?lssCells(data,p):lmnCells(data,p);
- const buffer=patchWorkbook(fs.readFileSync(templatePath),normalized,cells,p,data); const client=clean(data.clientName,"Cliente"); return {buffer,filename:`${proposalCode(normalized,data)}-${client}.xlsx`,type:normalized};
+ const buffer=patchWorkbook(fs.readFileSync(templatePath),normalized,cells,p,data); const id=proposalIdentity(data,p); const client=clean(id.clientName,"Cliente"); return {buffer,filename:`${proposalCode(normalized,data)}-${client}.xlsx`,type:normalized};
 }
 module.exports={generateProposalWorkbook,TEMPLATE_FILES,TYPE_ALIASES,readZip,findSheetPath};
