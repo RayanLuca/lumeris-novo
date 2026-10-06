@@ -4,6 +4,7 @@
 /**
  * Script de Backup de Dados - Lumeris ERP
  * Cria backup completo dos dados do sistema
+ * teste
  */
 
 const fs = require("fs");
