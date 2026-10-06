@@ -611,6 +611,20 @@ async function applyPatch(payload){
       else response.data=await getStateForActor(allowedFields,actorId,false,client,actorRole);
       return response;
     }
+    // Proteção crítica: nunca permita que uma sincronização genérica apague
+    // todos os usuários. Exclusões continuam sendo individuais e explícitas.
+    const userOps = operations.filter((op) => String(op?.field || "") === "users");
+    if (userOps.length) {
+      const currentUsersState = await getStateForActor(["users"], actorId, false, client, actorRole);
+      const currentUsers = Array.isArray(currentUsersState.users) ? currentUsersState.users : [];
+      const deleteIds = new Set(userOps.filter((op) => op.type === "delete").map((op) => String(op.id || "")));
+      const upsertIds = new Set(userOps.filter((op) => op.type === "upsert").map((op) => String(op.id || "")));
+      const remaining = currentUsers.filter((item, idx) => !deleteIds.has(String(item?.id || stableId(item, idx)))).length;
+      const newUsers = [...upsertIds].filter((id) => !currentUsers.some((item, idx) => String(item?.id || stableId(item, idx)) === id)).length;
+      if (currentUsers.length > 0 && remaining + newUsers === 0) {
+        throw businessValidationError("users_mass_delete_blocked");
+      }
+    }
     const byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set();
     for(const op of operations){
       const field=String(op.field||"");

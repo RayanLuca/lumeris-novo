@@ -11,7 +11,10 @@ export default function DetalheVisualizacaoProjetoPage(){
           <h1 id="projectOverviewFullTitle">Detalhes do projeto</h1>
           <p id="projectOverviewFullSubtitle">Selecione um projeto na tela anterior.</p>
         </div>
-        <button className="secondary-btn" id="projectOverviewFullBack" type="button">← Voltar para Visualização Geral</button>
+        <div className="project-overview-full-actions">
+          <button className="secondary-btn" id="projectOverviewFullBack" type="button">← Voltar para Visualização Geral</button>
+          <button className="danger-btn hidden" id="projectOverviewFullDelete" type="button">Excluir projeto</button>
+        </div>
       </div>
       <div className="project-overview-full-status" id="projectOverviewFullStatus"></div>
       <div className="project-overview-full-content" id="projectOverviewFullContent">

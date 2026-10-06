@@ -6183,6 +6183,52 @@ function openProjectOverviewFullDetail(projectId) {
  scheduleProjectOverviewAuthoritativeRefresh(id, 0);
 }
 
+async function deleteProjectFromOverview() {
+  if (!isAdmin()) {
+    toast("Apenas administradores podem excluir projetos.");
+    return;
+  }
+  const id = String(selectedProjectOverviewId || "");
+  const project = state.projects.find((item) => String(item?.id || "") === id);
+  if (!project) {
+    toast("Projeto não encontrado.");
+    return;
+  }
+  const label = projectLabel(project);
+  if (!window.confirm(`Excluir o projeto "${label}"? Essa ação remove o cadastro do projeto. Dados financeiros, notas e demais históricos não serão apagados; apenas perderão o vínculo com este projeto.`)) return;
+  const previousState = normalizeState(cloneStateValue(state));
+  state.projects = state.projects.filter((item) => String(item?.id || "") !== id);
+  // Mantém os históricos e lançamentos, mas elimina referências ao projeto
+  // para não deixar registros apontando para um ID inexistente.
+  ["transactions", "bankMovements", "invoices", "protocols", "installations", "stockMovements", "materialRequests", "projectSectorStatuses", "protocolHistory"].forEach((field) => {
+    if (!Array.isArray(state[field])) return;
+    state[field] = state[field].map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const next = cloneStateValue(item);
+      if (String(next.projectId || "") === id) next.projectId = "";
+      if (Array.isArray(next.allocations)) next.allocations = next.allocations.filter((allocation) => String(allocation?.projectId || "") !== id);
+      if (Array.isArray(next.history)) next.history = next.history.filter((entry) => String(entry?.projectId || "") !== id);
+      return next;
+    });
+  });
+  invalidateProjectAllocationIndex();
+  renderAll();
+  try {
+    await persistAndConfirm("all");
+    selectedProjectOverviewId = "";
+    try { sessionStorage.removeItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY); } catch (_) {}
+    setView("visualizacaoprojeto");
+    requestAnimationFrame(() => renderProjectOverview());
+    toast("Projeto excluído com sucesso.");
+  } catch (error) {
+    console.error("Falha ao excluir projeto:", error);
+    Object.assign(state, previousState);
+    invalidateProjectAllocationIndex();
+    renderAll();
+    toast("Não foi possível excluir o projeto. A alteração foi revertida.");
+  }
+}
+
 function closeProjectOverviewFullDetail() {
  try { sessionStorage.removeItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY); } catch (_) {}
  setView("visualizacaoprojeto");
@@ -15682,7 +15728,7 @@ function hydrateBankMatches(movement) {
  const expectedType = movement.type === "entrada" ? "receber" : "pagar";
  const matches = state.transactions
   .filter((item) => item.type === expectedType)
-  .filter((item) => item.status === "aberto" || item.id === movement.transactionId)
+  .filter((item) => !item.bankMovementId || item.id === movement.transactionId)
   .map((item) => ({ item, score: matchScore(movement, item) }))
   .filter((entry) => entry.score >= 0)
   .sort((a, b) => b.score - a.score)
@@ -21628,7 +21674,9 @@ function addAllocationRow(allocation = {}) {
   <button class="secondary-btn" data-remove-allocation type="button">Remover</button>
  `;
  els.allocationRows.appendChild(row);
- row.querySelector("[data-allocation-project]").value = allocation.projectId || state.projects[0].id || "";
+ const projectSelect = row.querySelector("[data-allocation-project]");
+ projectSelect.value = allocation.projectId || state.projects[0]?.id || "";
+ enhanceSearchableSelect(projectSelect, { placeholder: "Digite o nome completo do projeto" });
  row.querySelector("[data-allocation-amount]").value = allocation.amount || "";
  row.querySelector("[data-allocation-amount]").addEventListener("input", renderAllocationTotal);
  row.querySelector("[data-remove-allocation]").addEventListener("click", () => {
