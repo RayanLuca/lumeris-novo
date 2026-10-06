@@ -352,410 +352,233 @@ export default function LegacyOverlays() {
         </form>
       </dialog>
       <dialog id={"opportunityDialog"}>
-        <form method={"dialog"} className={"modal large-modal"} id={"opportunityForm"}>
-          <div className={"modal-head"}>
-            <h2 id={"opportunityTitle"}>
-              {"Nova oportunidade"}
-            </h2>
-            <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"} formnovalidate={""}>
-              {"×"}
-            </button>
+        <form method={"dialog"} className={"modal large-modal opportunity-modal"} id={"opportunityForm"}>
+          <div className={"modal-head opportunity-modal-head"}>
+            <div>
+              <div className={"opportunity-modal-kicker"}>CRM · OPORTUNIDADE</div>
+              <h2 id={"opportunityTitle"}>{"Nova oportunidade"}</h2>
+              <p className={"muted"}>Siga a ordem abaixo. A oportunidade e os dados da proposta são salvos juntos.</p>
+            </div>
+            <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"} formnovalidate={""}>×</button>
           </div>
           <input type={"hidden"} id={"opportunityId"} />
-          <div className={"form-grid"}>
-            <label>
-              {"Cliente "}
-              <div className={"inline-control"}>
-                <select id={"opportunityPerson"} required></select>
-                <button className={"secondary-btn"} id={"newOpportunityPersonBtn"} type={"button"}>
-                  {"Novo cliente"}
-                </button>
-              </div>
-            </label>
-            <label>
-              {"Empresa "}
-              <input id={"opportunityCompany"} maxLength={"120"} />
-            </label>
-            <label>
-              {"Número da oportunidade "}
-              <input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-0001"} />
-            </label>
-            <input id={"opportunityValue"} type={"hidden"} defaultValue={"0"} />
-            <label>
-              {"Unidade "}
-              <select id={"opportunityUnit"}></select>
-            </label>
-            <label>
-              {"Pipeline "}
-              <select id={"opportunityPipeline"}></select>
-            </label>
-            <label>
-              {"Etapa "}
-              <select id={"opportunityStage"}></select>
-            </label>
-            <label>
-              {"Data de fechamento "}
-              <input id={"opportunityClosedDate"} type={"date"} />
-            </label>
-            <label>
-              {"Responsável "}
-              <select id={"opportunityOwner"}></select>
-            </label>
-            <label>
-              {"Telefone "}
-              <input id={"opportunityPhone"} maxLength={"40"} />
-            </label>
-            <label>
-              {"E-mail "}
-              <input id={"opportunityEmail"} type={"email"} maxLength={"120"} />
-            </label>
-            <label>
-              {"Projeto vinculado "}
-              <select id={"opportunityProject"}></select>
-            </label>
-            <label>
-              {"Tags "}
-              <input id={"opportunityTags"} maxLength={"160"} placeholder={"PROPOSTA, INSTALAÇÃO"} />
-            </label>
-            <label>
-              {"Próxima atividade "}
-              <input id={"opportunityNextActivity"} type={"date"} />
-            </label>
-            <label className={"checkbox-line"}>
-              <input id={"opportunityPendingActivity"} type={"checkbox"} />
-              {" Possui atividade pendente "}
-            </label>
-            <label className={"full"}>
-              {"Observações "}
-              <textarea id={"opportunityNotes"} rows={"3"} maxLength={"600"}></textarea>
-            </label>
+          <input id={"opportunityValue"} type={"hidden"} defaultValue={"0"} />
+
+          <div className={"opportunity-flow-summary"}>
+            <div><span>1</span><strong>Cliente</strong><small>Identificação</small></div>
+            <div><span>2</span><strong>Projeto</strong><small>Vínculo e local</small></div>
+            <div><span>3</span><strong>Modelo</strong><small>LE / LSS / LMN</small></div>
+            <div><span>4</span><strong>Dados</strong><small>Preenchimento</small></div>
+            <div><span>5</span><strong>Arquivos</strong><small>Anexos</small></div>
+            <div><span>6</span><strong>Salvar</strong><small>Confirmar</small></div>
           </div>
-          <section className={"panel embedded-panel"}>
-            <div className={"panel-head"}>
-              <div>
-                <h2>
-                  {"Localização"}
-                </h2>
-                <small>
-                  {"Cole o link da localização compartilhada pelo Google Maps."}
-                </small>
-              </div>
-              <button className={"secondary-btn"} id={"openOpportunityMapBtn"} type={"button"}>
-                {"Visualizar no mapa"}
-              </button>
-            </div>
+
+          <details className={"opportunity-section"} open>
+            <summary><span className={"section-number"}>1</span><div><strong>Cliente e oportunidade</strong><small>Comece por quem é o cliente e pelo cadastro comercial.</small></div></summary>
             <div className={"form-grid"}>
-              <label className={"full"}>
-                {"Link da localização "}
-                <input id={"opportunityAddress"} type={"url"} maxLength={"500"} placeholder={"https://maps.app.goo.gl/..."} />
+              <label>
+                {"Cliente "}
+                <div className={"inline-control"}>
+                  <select id={"opportunityPerson"} required></select>
+                  <button className={"secondary-btn"} id={"newOpportunityPersonBtn"} type={"button"}>{"Novo cliente"}</button>
+                </div>
               </label>
+              <label>{"Empresa "}<input id={"opportunityCompany"} maxLength={"120"} placeholder={"Opcional"} /></label>
+              <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-0001"} /></label>
+              <label>{"Unidade "}<select id={"opportunityUnit"}></select></label>
+              <label>{"Pipeline "}<select id={"opportunityPipeline"}></select></label>
+              <label>{"Etapa "}<select id={"opportunityStage"}></select></label>
+              <label>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
+              <label>{"Responsável "}<select id={"opportunityOwner"}></select></label>
+              <label>{"Telefone "}<input id={"opportunityPhone"} maxLength={"40"} placeholder={"(DDD) 99999-9999"} /></label>
+              <label>{"E-mail "}<input id={"opportunityEmail"} type={"email"} maxLength={"120"} placeholder={"cliente@empresa.com"} /></label>
+              <label className={"full"}>{"Tags "}<input id={"opportunityTags"} maxLength={"160"} placeholder={"PROPOSTA, INSTALAÇÃO, URGENTE"} /></label>
             </div>
-          </section>
-          <section className={"panel embedded-panel"}>
-            <div className={"panel-head"}>
-              <div>
-                <h2>
-                  {"Anexos e mídia"}
-                </h2>
-                <small>
-                  {"Os arquivos serão enviados para Financeiro/Dados Oportunidades, em uma pasta com o nome do cliente e o número da oportunidade."}
-                </small>
-              </div>
-              <div className={"row-actions"}>
-                <button className={"secondary-btn"} id={"createOpportunityDriveFolderBtn"} type={"button"}>
-                  {"Criar pasta"}
-                </button>
-                <button className={"secondary-btn"} id={"pickOpportunityFilesBtn"} type={"button"}>
-                  {"Selecionar arquivos"}
-                </button>
-                <button className={"secondary-btn"} id={"addOpportunityAttachmentBtn"} type={"button"}>
-                  {"Adicionar link"}
-                </button>
-              </div>
-            </div>
-            <label className={"full"}>
-              {"Pasta da oportunidade no Google Drive "}
-              <input id={"opportunityDriveFolder"} type={"url"} maxLength={"300"} placeholder={"https://drive.google.com/drive/folders/..."} />
-            </label>
-            <input className={"hidden"} id={"opportunityFileInput"} type={"file"} multiple accept={"image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx,.txt"} />
-            <div className={"attachment-dropzone"} id={"opportunityAttachmentDropzone"}>
-              {" Arraste aqui fotos, PDFs, planilhas, contas de energia ou links do Google Drive. "}
-            </div>
-            <small className={"muted"} id={"opportunityAttachmentStatus"}>
-              {"Arquivos grandes dependem do limite do Google Apps Script. Para lotes pesados, envie direto no Drive e arraste o link aqui."}
-            </small>
-            <div className={"attachment-list"} id={"opportunityAttachmentRows"}></div>
-          </section>
-          <section className={"panel embedded-panel"}>
-            <div className={"panel-head"}>
-              <div>
-                <h2>
-                  {"Proposta fotovoltaica"}
-                </h2>
-                <small>
-                  {"Base para gerar proposta técnica/comercial em PDF."}
-                </small>
-              </div>
-              <div className={"row-actions proposal-template-actions"}>
-                <button className={"secondary-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>
-                  {"Imprimir / PDF"}
-                </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"LE"} type={"button"}>
-                  {"Criar LE"}
-                </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"LSS"} type={"button"}>
-                  {"Criar LSS"}
-                </button>
-                <button className={"primary-btn proposal-template-btn"} data-proposal-template={"LMN"} type={"button"}>
-                  {"Criar LMN"}
-                </button>
-              </div>
-            </div>
+          </details>
+
+          <details className={"opportunity-section"} open>
+            <summary><span className={"section-number"}>2</span><div><strong>Projeto, local e acompanhamento</strong><small>Vincule o projeto primeiro; depois confira localização e próximos passos.</small></div></summary>
             <div className={"form-grid"}>
-              <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LEV-0001-08-26"} /></label>
-              <label>{"Data da proposta "}<input id={"proposalDate"} type={"date"} /></label>
-              <label>{"Validade "}<input id={"proposalValidity"} maxLength={"80"} placeholder={"Ex.: 3 dias"} /></label>
-              <label>{"Cidade "}<input id={"proposalCity"} maxLength={"120"} /></label>
-              <label className={"full"}>{"Endereço/local da instalação "}<input id={"proposalLocationAddress"} maxLength={"220"} /></label>
-              <label>{"Entrada de serviço "}<input id={"proposalServiceEntrance"} maxLength={"120"} /></label>
-              <label>{"Latitude "}<input id={"proposalLatitude"} maxLength={"40"} /></label>
-              <label className={"full"}>{"Observações da entrada de serviço "}<input id={"proposalServiceEntranceNotes"} maxLength={"220"} /></label>
-              <label>{"Potência do inversor "}<input id={"proposalInverterPower"} maxLength={"80"} /></label>
-              <label>{"Disponibilidade "}<input id={"proposalAvailability"} maxLength={"120"} /></label>
-              <label className={"full"}>{"Escopo de instalação "}<textarea id={"proposalInstallationScope"} rows={"2"}></textarea></label>
-              <label className={"full"}>{"Não incluso "}<textarea id={"proposalNotIncluded"} rows={"2"}></textarea></label>
-              <section className={"full panel embedded-panel lss-proposal-fields"} id={"proposalLssFields"}>
-                <div className={"panel-head tight"}><div><h3>{"Valores do Seguro LSS"}</h3><small>{"Estes três valores são gravados diretamente nos círculos de preço do template LSS, sem alterar o restante do visual."}</small></div></div>
+              <label className={"full opportunity-primary-field"}>{"Projeto vinculado "}<select id={"opportunityProject"}></select><small>Este é o vínculo que conecta a oportunidade ao projeto financeiro/operacional.</small></label>
+              <label className={"full"}>{"Link da localização "}<div className={"inline-control"}><input id={"opportunityAddress"} type={"url"} maxLength={"500"} placeholder={"https://maps.app.goo.gl/..."} /><button className={"secondary-btn"} id={"openOpportunityMapBtn"} type={"button"}>{"Visualizar no mapa"}</button></div></label>
+              <label>{"Próxima atividade "}<input id={"opportunityNextActivity"} type={"date"} /></label>
+              <label className={"checkbox-line"}><input id={"opportunityPendingActivity"} type={"checkbox"} />{" Possui atividade pendente "}</label>
+              <label className={"full"}>{"Observações internas "}<textarea id={"opportunityNotes"} rows={"3"} maxLength={"600"} placeholder={"Próximos passos, pendências e orientações para a equipe."}></textarea></label>
+            </div>
+          </details>
+
+          <section className={"panel embedded-panel opportunity-proposal-panel"} id={"opportunityProposalPanel"}>
+            <div className={"opportunity-section-title"}>
+              <div><span className={"section-number"}>3</span><div><strong>Proposta</strong><small>Escolha o template antes de preencher os detalhes.</small></div></div>
+              <button className={"secondary-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>{"Gerar / visualizar proposta"}</button>
+            </div>
+            <div className={"proposal-model-selector"} role={"group"} aria-label={"Modelo da proposta"}>
+              <button className={"proposal-model-card"} data-proposal-template={"LE"} type={"button"><strong>LE</strong><span>Fotovoltaico</span><small>Consumo, geração, módulos, inversor, telhado e preço.</small></button>
+              <button className={"proposal-model-card"} data-proposal-template={"LSS"} type={"button"><strong>LSS</strong><span>Seguro</span><small>Preços oficiais de 1, 2 e 3 anos.</small></button>
+              <button className={"proposal-model-card"} data-proposal-template={"LMN"} type={"button"><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
+            </div>
+            <div className={"proposal-selection-status"} id={"proposalSelectionStatus"}>Escolha um modelo para liberar os campos específicos.</div>
+            <div className={"proposal-template-map"} id={"proposalTemplateMappingStatus"}>
+              <strong>Como os dados serão usados</strong>
+              <span>Os dados comerciais e técnicos relevantes são gravados na oportunidade e preenchidos no template oficial correspondente. Dados internos do CRM (pipeline, etapa e observações internas) continuam no CRM e não são impressos para o cliente.</span>
+            </div>
+
+            <div className={"proposal-section-block"}>
+              <div className={"proposal-subhead"}><div><strong>Identificação da proposta</strong><small>Cliente, vendedor e localidade são preenchidos automaticamente a partir da oportunidade sempre que possível. Só altere aqui quando a proposta precisar de um dado diferente.</small></div></div>
+              <div className={"form-grid"}>
+                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-OP-0001"} /></label>
+                <label>{"Data da proposta "}<input id={"proposalDate"} type={"date"} /></label>
+                <label>{"Validade "}<input id={"proposalValidity"} maxLength={"80"} placeholder={"Ex.: 3 dias"} /></label>
+                <label>{"Cidade "}<input id={"proposalCity"} maxLength={"120"} placeholder={"Ex.: Sorocaba"} /></label>
+                <label className={"full"}>{"Endereço / local da instalação "}<input id={"proposalLocationAddress"} maxLength={"220"} placeholder={"Rua, número, bairro"} /></label>
+                <label>{"Entrada de serviço "}<input id={"proposalServiceEntrance"} maxLength={"120"} placeholder={"Ex.: padrão existente"} /></label>
+                <label>{"Latitude "}<input id={"proposalLatitude"} maxLength={"40"} placeholder={"Ex.: -23.5012"} /></label>
+                <label className={"full"}>{"Observações da entrada de serviço "}<input id={"proposalServiceEntranceNotes"} maxLength={"220"} /></label>
+                <label>{"Potência do inversor "}<input id={"proposalInverterPower"} maxLength={"80"} /></label>
+                <label>{"Disponibilidade "}<input id={"proposalAvailability"} maxLength={"120"} /></label>
+                <label className={"full"}>{"Escopo de instalação "}<textarea id={"proposalInstallationScope"} rows={"2"} placeholder={"O que será executado."}></textarea></label>
+                <label className={"full"}>{"Não incluso "}<textarea id={"proposalNotIncluded"} rows={"2"} placeholder={"O que fica fora do escopo."}></textarea></label>
+              </div>
+            </div>
+
+            <div className={"proposal-section-block"} data-proposal-solar-fields>
+              <div className={"proposal-subhead"}><div><strong>Dados técnicos fotovoltaicos</strong><small>Use somente para LE. Comece pelo consumo e confira o dimensionamento.</small></div></div>
+              <div className={"form-grid"}>
+                <label>{"Consumo médio (kWh/mês) "}<input id={"proposalConsumption"} type={"number"} min={"0"} step={"0.01"} /><button className={"secondary-btn compact-btn"} id={"applyProposalConsumptionAverageBtn"} type={"button"}>{"Aplicar nos 12 meses"}</button></label>
+                <label>{"Potência indicada (kWp) "}<input id={"proposalRecommendedPower"} type={"number"} readOnly /><button className={"secondary-btn compact-btn"} id={"applyProposalRecommendedPowerBtn"} type={"button"}>{"Usar potência indicada"}</button></label>
+                <label>{"Geração estimada (kWh/mês) "}<input id={"proposalGeneration"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <section className={"full proposal-month-grid"}>
+                  <div className={"panel-head tight"}><h3>{"Consumo e geração mês a mês"}</h3><small>{"Revise os 12 meses antes de gerar a proposta."}</small></div>
+                  <div className={"proposal-month-table"} id={"proposalMonthlyRows"}></div>
+                </section>
+                <label>{"Potência do sistema (kWp) "}<input id={"proposalPower"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Quantidade de placas "}<input id={"proposalModuleQuantity"} type={"number"} min={"0"} step={"1"} /></label>
+                <label>{"Tipo de inversor "}<select id={"proposalInverterType"}><option value={"microinversor"}>{"Micro inversor"}</option><option value={"convencional"}>{"Inversor convencional"}</option><option value={"hibrido"}>{"Inversor híbrido"}</option></select></label>
+                <label>{"Marca/modelo do inversor "}<input id={"proposalInverterBrand"} maxLength={"100"} /></label>
+                <label>{"Quantidade de inversores "}<input id={"proposalInverterQuantity"} type={"number"} min={"0"} step={"1"} /></label>
+                <label>{"Marca/modelo das placas "}<input id={"proposalModuleBrand"} maxLength={"100"} /></label>
+                <label>{"Potência da placa (Wp) "}<input id={"proposalModulePower"} type={"number"} min={"0"} step={"1"} /></label>
+                <label>{"Tipo de instalação "}<select id={"proposalRoofType"}><option value={"telha_colonial"}>{"Telha colonial"}</option><option value={"metalico"}>{"Metálico"}</option><option value={"fibrocimento"}>{"Fibrocimento"}</option><option value={"madeira"}>{"Madeira"}</option><option value={"laje"}>{"Laje"}</option><option value={"solo"}>{"Solo"}</option></select></label>
+                <label>{"Baterias / ciclos "}<input id={"proposalBattery"} maxLength={"100"} placeholder={"Ex.: 6000 ciclos"} /></label>
+                <label>{"Valor médio do kWh "}<input id={"proposalTariff"} type={"number"} min={"0"} step={"0.01"} placeholder={"Ex.: 0,95"} /></label>
+              </div>
+            </div>
+
+            <div className={"proposal-section-block"}>
+              <div className={"proposal-subhead"}><div><strong>Cliente e instalação da proposta</strong><small>Dados comerciais que podem ser usados pelos templates.</small></div></div>
+              <div className={"form-grid"}>
+                <label>{"CPF/CNPJ para a proposta "}<input id={"proposalClientDocument"} maxLength={"40"} placeholder={"Preenchido pelo cadastro do cliente"} /></label>
+                <label>{"Contato do vendedor "}<input id={"proposalSellerContact"} maxLength={"80"} placeholder={"Telefone/WhatsApp"} /></label>
+                <label className={"full"}>{"Endereço da instalação "}<input id={"proposalInstallationAddress"} maxLength={"220"} placeholder={"Rua, número, bairro"} /></label>
+                <label>{"Cidade / UF "}<input id={"proposalCityState"} maxLength={"120"} placeholder={"Ex.: Sorocaba-SP"} /></label>
+                <label>{"Padrão necessário "}<input id={"proposalElectricalStandard"} maxLength={"80"} placeholder={"Ex.: 2X63A / 3X63A"} /></label>
+                <label>{"Potência de cada inversor (kW) "}<input id={"proposalInverterPowerKw"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Descrição do serviço (MN) "}<input id={"proposalServiceDescription"} maxLength={"220"} placeholder={"Usado pelo LMN legado/compatibilidade"} /></label>
+                <label>{"Material (MN) "}<input id={"proposalMaterialDescription"} maxLength={"180"} placeholder={"Ex.: Módulo fotovoltaico 550W"} /></label>
+                <label>{"Quantidade do material (MN) "}<input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} /></label>
+              </div>
+            </div>
+
+            <div className={"proposal-section-block proposal-model-data"}>
+              <div className={"proposal-subhead"}><div><strong>Detalhes do modelo escolhido</strong><small>Os blocos abaixo aparecem conforme LE, LSS ou LMN.</small></div></div>
+              <section className={"full panel embedded-panel lss-proposal-fields"} id={"proposalLssFields"} data-proposal-model={"LSS"}>
+                <div className={"panel-head tight"}><div><h3>{"LSS · Seguro"}</h3><small>{"Os três preços abaixo alimentam diretamente os três círculos de preço do template oficial LSS."}</small></div></div>
                 <div className={"form-grid"}>
                   <label>{"Preço 1 ano (R$) "}<input id={"proposalLssPrice1Year"} type={"number"} min={"0"} step={"0.01"} defaultValue={"235.04"} /></label>
                   <label>{"Preço 2 anos (R$) "}<input id={"proposalLssPrice2Years"} type={"number"} min={"0"} step={"0.01"} defaultValue={"294.70"} /></label>
                   <label>{"Preço 3 anos (R$) "}<input id={"proposalLssPrice3Years"} type={"number"} min={"0"} step={"0.01"} defaultValue={"381.80"} /></label>
                 </div>
               </section>
-              <label>
-                {"Consumo médio (kWh/mês) "}
-                <input id={"proposalConsumption"} type={"number"} min={"0"} step={"0.01"} />
-                <button className={"secondary-btn compact-btn"} id={"applyProposalConsumptionAverageBtn"} type={"button"}>{"Aplicar nos 12 meses"}</button>
-              </label>
-              <label>{"Potência indicada (kWp) "}<input id={"proposalRecommendedPower"} type={"number"} readOnly /><button className={"secondary-btn compact-btn"} id={"applyProposalRecommendedPowerBtn"} type={"button"}>{"Usar potência indicada"}</button></label>
-              <label>
-                {"Geração estimada (kWh/mês) "}
-                <input id={"proposalGeneration"} type={"number"} min={"0"} step={"0.01"} />
-              </label>
-              <section className={"full proposal-month-grid"}>
-                <div className={"panel-head tight"}>
-                  <h3>
-                    {"Consumo e geração mês a mês"}
-                  </h3>
-                  <small>
-                    {"Preencha o consumo da conta do cliente e, se desejar, ajuste a geração prevista."}
-                  </small>
-                </div>
-                <div className={"proposal-month-table"} id={"proposalMonthlyRows"}></div>
-              </section>
-              <label>
-                {"Potência do sistema (kWp) "}
-                <input id={"proposalPower"} type={"number"} min={"0"} step={"0.01"} />
-              </label>
-              <label>
-                {"Quantidade de placas "}
-                <input id={"proposalModuleQuantity"} type={"number"} min={"0"} step={"1"} />
-              </label>
-              <label>
-                {"Tipo de inversor "}
-                <select id={"proposalInverterType"}>
-                  <option value={"microinversor"}>
-                    {"Micro inversor"}
-                  </option>
-                  <option value={"convencional"}>
-                    {"Inversor convencional"}
-                  </option>
-                  <option value={"hibrido"}>
-                    {"Inversor híbrido"}
-                  </option>
-                </select>
-              </label>
-              <label>
-                {"Marca/modelo do inversor "}
-                <input id={"proposalInverterBrand"} maxLength={"100"} />
-              </label>
-              <label>
-                {"Quantidade de inversores "}
-                <input id={"proposalInverterQuantity"} type={"number"} min={"0"} step={"1"} />
-              </label>
-              <label>
-                {"Marca/modelo das placas "}
-                <input id={"proposalModuleBrand"} maxLength={"100"} />
-              </label>
-              <label>
-                {"Potência da placa (Wp) "}
-                <input id={"proposalModulePower"} type={"number"} min={"0"} step={"1"} />
-              </label>
-              <label>
-                {"Tipo de instalação "}
-                <select id={"proposalRoofType"}>
-                  <option value={"telha_colonial"}>
-                    {"Telha colonial"}
-                  </option>
-                  <option value={"metalico"}>
-                    {"Metálico"}
-                  </option>
-                  <option value={"fibrocimento"}>
-                    {"Fibrocimento"}
-                  </option>
-                  <option value={"madeira"}>
-                    {"Madeira"}
-                  </option>
-                  <option value={"laje"}>
-                    {"Laje"}
-                  </option>
-                  <option value={"solo"}>
-                    {"Solo"}
-                  </option>
-                </select>
-              </label>
-              <label>
-                {"Baterias / ciclos "}
-                <input id={"proposalBattery"} maxLength={"100"} placeholder={"Ex.: 6000 ciclos"} />
-              </label>
-              <label>
-                {"Valor médio do kWh "}
-                <input id={"proposalTariff"} type={"number"} min={"0"} step={"0.01"} placeholder={"Ex.: 0,95"} />
-              </label>
-              <label>
-                {"Forma de pagamento "}
-                <input id={"proposalPaymentTerms"} maxLength={"160"} placeholder={"Ex.: A negociar / entrada + parcelas"} />
-              </label>
-              <label>
-                {"CPF/CNPJ para a proposta "}
-                <input id={"proposalClientDocument"} maxLength={"40"} placeholder={"Preenchido pelo cadastro do cliente quando disponível"} />
-              </label>
-              <label>
-                {"Contato do vendedor "}
-                <input id={"proposalSellerContact"} maxLength={"80"} placeholder={"Telefone/WhatsApp que sairá na proposta"} />
-              </label>
-              <label className={"full"}>
-                {"Endereço da instalação "}
-                <input id={"proposalInstallationAddress"} maxLength={"220"} placeholder={"Rua, número, bairro"} />
-              </label>
-              <label>
-                {"Cidade / UF "}
-                <input id={"proposalCityState"} maxLength={"120"} placeholder={"Ex.: Sorocaba-SP"} />
-              </label>
-              <label>
-                {"Padrão necessário "}
-                <input id={"proposalElectricalStandard"} maxLength={"80"} placeholder={"Ex.: 2X63A / 3X63A"} />
-              </label>
-              <label>
-                {"Potência de cada inversor (kW) "}
-                <input id={"proposalInverterPowerKw"} type={"number"} min={"0"} step={"0.01"} />
-              </label>
-              <label className={"full"}>
-                {"Descrição do serviço (MN) "}
-                <input id={"proposalServiceDescription"} maxLength={"220"} placeholder={"Usado no modelo de manutenção MN"} />
-              </label>
-              <label>
-                {"Material (MN) "}
-                <input id={"proposalMaterialDescription"} maxLength={"180"} placeholder={"Ex.: Módulo fotovoltaico 550W"} />
-              </label>
-              <label>
-                {"Quantidade do material (MN) "}
-                <input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} />
-              </label>
+
               <section className={"full panel embedded-panel"} data-proposal-model={"LE"}>
-                <div className={"panel-head tight"}><div><h3>{"Campos específicos LE"}</h3><small>{"Valores gravados diretamente nas células do novo template LE."}</small></div></div>
+                <div className={"panel-head tight"}><div><h3>{"LE · Fornecedores e ajustes"}</h3><small>{"Esses valores são gravados diretamente nas células do template oficial LE."}</small></div></div>
                 <div className={"form-grid"}>
                   <label>{"Autotransformador "}<input id={"proposalLeAutotransformer"} maxLength={"120"} /></label>
                   {[1,2,3,4,5,6].map((n)=><React.Fragment key={`supplier-${n}`}><label>{`Fornecedor ${n} `}<input id={`proposalLeSupplier${n}Name`} maxLength={"100"} /></label><label>{"Valor (R$) "}<input id={`proposalLeSupplier${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label><label className={"checkbox-line"}><input id={`proposalLeSupplier${n}Selected`} type={"checkbox"} />{"Selecionado"}</label></React.Fragment>)}
                 </div>
               </section>
+
               <section className={"full panel embedded-panel"} data-proposal-model={"LMN"}>
-                <div className={"panel-head tight"}><div><h3>{"Campos específicos LMN"}</h3><small>{"Serviços, materiais, deslocamento e pagamento do novo orçamento de manutenção."}</small></div></div>
+                <div className={"panel-head tight"}><div><h3>{"LMN · Manutenção"}</h3><small>{"Cadastre primeiro os serviços, depois os materiais e por fim deslocamento/pagamentos."}</small></div></div>
                 <h4>{"Serviços"}</h4>
                 <div className={"form-grid"}>{[1,2,3,4,5,6].map((n)=><React.Fragment key={`service-${n}`}><label className={"full"}>{`Serviço ${n} `}<input id={`proposalLmnService${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnService${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor (R$) "}<input id={`proposalLmnService${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
                 <h4>{"Materiais"}</h4>
                 <div className={"form-grid"}>{[1,2,3,4,5,6,7].map((n)=><React.Fragment key={`material-${n}`}><label className={"full"}>{`Material ${n} `}<input id={`proposalLmnMaterial${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnMaterial${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor (R$) "}<input id={`proposalLmnMaterial${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
-                <div className={"form-grid"}><label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"Quantidade de pedágios "}<input id={"proposalLmnTollQuantity"} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor dos pedágios (R$) "}<input id={"proposalLmnTollValue"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"1º pagamento (R$) "}<input id={"proposalLmnPayment1"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"Descrição 1º pagamento "}<input id={"proposalLmnPayment1Label"} maxLength={"120"} defaultValue={"NO ACEITE DA PROPOSTA"} /></label><label>{"2º pagamento (R$) "}<input id={"proposalLmnPayment2"} type={"number"} min={"0"} step={"0.01"} /></label><label>{"Descrição 2º pagamento "}<input id={"proposalLmnPayment2Label"} maxLength={"120"} defaultValue={"APÓS FINALIZAR"} /></label><label className={"full"}>{"Observações LMN "}<textarea id={"proposalLmnNotes"} rows={"3"}></textarea></label></div>
-              </section>
-              <label>
-                {"Prazo de entrega "}
-                <input id={"proposalDeliveryDeadline"} maxLength={"160"} placeholder={"Ex.: até 20 dias úteis após chegada do kit"} />
-              </label>
-              <label>
-                {"Investimento "}
-                <input id={"proposalInvestment"} type={"number"} min={"0"} step={"0.01"} />
-              </label>
-              <section className={"full proposal-pricing-grid"} id={"proposalPricingPanel"}>
-                <div className={"panel-head tight"}>
-                  <div>
-                    <h3 id={"proposalPricingTitle"}>
-                      {"Precificação da proposta"}
-                    </h3>
-                    <small id={"proposalPricingDescription"}>
-                      {"Informe o valor do kit e revise os custos. O sistema calcula preço mínimo, preço sugerido e índice de acerto."}
-                    </small>
-                  </div>
-                </div>
                 <div className={"form-grid"}>
-                  <label>
-                    {"Fornecedor / kit "}
-                    <input id={"proposalKitProvider"} maxLength={"120"} placeholder={"Ex.: BEL MICRO"} />
-                  </label>
-                  <label>
-                    {"Valor do kit "}
-                    <input id={"proposalKitValue"} type={"number"} min={"0"} step={"0.01"} />
-                  </label>
-                  <label>
-                    {"Distância (km) "}
-                    <input id={"proposalDistanceKm"} type={"number"} min={"0"} step={"0.01"} defaultValue={"100"} />
-                  </label>
-                  <label>
-                    {"Material de instalação "}
-                    <input id={"proposalInstallMaterialCost"} type={"number"} min={"0"} step={"0.01"} />
-                  </label>
-                  <label>
-                    {"Ajuste sobre sugerido (%) "}
-                    <input id={"proposalPriceAdjustmentPercent"} type={"number"} step={"0.01"} defaultValue={"0"} />
-                  </label>
+                  <label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Quantidade de pedágios "}<input id={"proposalLmnTollQuantity"} type={"number"} min={"0"} step={"1"} /></label>
+                  <label>{"Valor dos pedágios (R$) "}<input id={"proposalLmnTollValue"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"1º pagamento (R$) "}<input id={"proposalLmnPayment1"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Descrição 1º pagamento "}<input id={"proposalLmnPayment1Label"} maxLength={"120"} defaultValue={"NO ACEITE DA PROPOSTA"} /></label>
+                  <label>{"2º pagamento (R$) "}<input id={"proposalLmnPayment2"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Descrição 2º pagamento "}<input id={"proposalLmnPayment2Label"} maxLength={"120"} defaultValue={"APÓS FINALIZAR"} /></label>
+                  <label className={"full"}>{"Observações LMN "}<textarea id={"proposalLmnNotes"} rows={"3"}></textarea></label>
+                </div>
+              </section>
+            </div>
+
+            <div className={"proposal-section-block"}>
+              <div className={"proposal-subhead"}><div><strong>Preço, prazo e fechamento</strong><small>Para LE, o cálculo abaixo mostra preço mínimo, sugerido e margem.</small></div></div>
+              <div className={"form-grid"}>
+                <label>{"Forma de pagamento "}<input id={"proposalPaymentTerms"} maxLength={"160"} placeholder={"Ex.: 50% + 50% / entrada + parcelas"} /></label>
+                <label>{"Prazo de entrega "}<input id={"proposalDeliveryDeadline"} maxLength={"160"} placeholder={"Ex.: até 20 dias úteis"} /></label>
+                <label>{"Investimento "}<input id={"proposalInvestment"} type={"number"} min={"0"} step={"0.01"} /></label>
+              </div>
+              <section className={"full proposal-pricing-grid"} id={"proposalPricingPanel"} data-proposal-pricing-model={"LE"}>
+                <div className={"panel-head tight"}><div><h3 id={"proposalPricingTitle"}>{"Precificação da proposta"}</h3><small id={"proposalPricingDescription"}>{"Informe kit, distância e custos. O sistema calcula preço mínimo e sugerido."}</small></div></div>
+                <div className={"form-grid"}>
+                  <label>{"Fornecedor / kit "}<input id={"proposalKitProvider"} maxLength={"120"} placeholder={"Ex.: BEL MICRO"} /></label>
+                  <label>{"Valor do kit "}<input id={"proposalKitValue"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Distância (km) "}<input id={"proposalDistanceKm"} type={"number"} min={"0"} step={"0.01"} defaultValue={"100"} /></label>
+                  <label>{"Material de instalação "}<input id={"proposalInstallMaterialCost"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label>{"Ajuste sobre sugerido (%) "}<input id={"proposalPriceAdjustmentPercent"} type={"number"} step={"0.01"} defaultValue={"0"} /></label>
                   <label data-proposal-manager-only>{"Custo extra do projeto "}<input id={"proposalProjectExtraCost"} type={"number"} min={"0"} step={"0.01"} /></label>
                 </div>
                 <small className={"muted full"} id={"proposalPricingPolicyNotice"}></small><div className={"pricing-result"} id={"proposalPricingResult"}></div>
               </section>
+            </div>
+
+            <div className={"proposal-section-block"}>
+              <div className={"proposal-subhead"}><div><strong>Itens adicionais e aceite</strong><small>Informações finais que devem ficar registradas junto à oportunidade.</small></div></div>
               <section className={"full panel embedded-panel proposal-extra-equipment"}>
-                <h3>{"Itens adicionais da proposta"}</h3>
                 <div className={"form-grid"}>
                   <label>{"Item 1 "}<input id={"proposalExtraItem1Name"} maxLength={"100"} /></label><label>{"Detalhe "}<input id={"proposalExtraItem1Detail"} maxLength={"100"} /></label><label>{"Extra "}<input id={"proposalExtraItem1Extra"} maxLength={"60"} /></label><label>{"Quantidade "}<input id={"proposalExtraItem1Quantity"} maxLength={"30"} /></label>
                   <label>{"Item 2 "}<input id={"proposalExtraItem2Name"} maxLength={"100"} /></label><label>{"Detalhe "}<input id={"proposalExtraItem2Detail"} maxLength={"100"} /></label><label>{"Extra "}<input id={"proposalExtraItem2Extra"} maxLength={"60"} /></label><label>{"Quantidade "}<input id={"proposalExtraItem2Quantity"} maxLength={"30"} /></label>
                 </div>
               </section>
-              <label className={"full"}>
-                {"Dados do cliente para aceite "}
-                <input id={"proposalAcceptanceData"} maxLength={"240"} placeholder={"Nome, CPF/CNPJ, endereço ou responsável pela assinatura"} />
-              </label>
-              <label className={"full"}>
-                {"Observações da proposta "}
-                <textarea id={"proposalNotes"} rows={"3"} maxLength={"2400"}></textarea>
-              </label>
+              <label className={"full"}>{"Dados do cliente para aceite "}<input id={"proposalAcceptanceData"} maxLength={"240"} placeholder={"Nome, CPF/CNPJ, endereço ou responsável pela assinatura"} /></label>
+              <label className={"full"}>{"Observações da proposta "}<textarea id={"proposalNotes"} rows={"3"} maxLength={"2400"} placeholder={"Texto final que deverá acompanhar a proposta."}></textarea></label>
             </div>
           </section>
-          <section className={"panel embedded-panel"}>
-            <div className={"panel-head"}>
-              <h2>
-                {"Histórico"}
-              </h2>
-            </div>
+
+          <details className={"opportunity-section"}>
+            <summary><span className={"section-number"}>4</span><div><strong>Anexos e mídia</strong><small>Centralize documentos, fotos e links da oportunidade.</small></div></summary>
+            <section className={"panel embedded-panel"}>
+              <div className={"panel-head"}>
+                <div><h2>{"Arquivos e links"}</h2><small>{"Os arquivos serão enviados para Financeiro/Dados Oportunidades, em uma pasta com o cliente e o número da oportunidade."}</small></div>
+                <div className={"row-actions"}>
+                  <button className={"secondary-btn"} id={"createOpportunityDriveFolderBtn"} type={"button"}>{"Criar pasta"}</button>
+                  <button className={"secondary-btn"} id={"pickOpportunityFilesBtn"} type={"button"}>{"Selecionar arquivos"}</button>
+                  <button className={"secondary-btn"} id={"addOpportunityAttachmentBtn"} type={"button"}>{"Adicionar link"}</button>
+                </div>
+              </div>
+              <label className={"full"}>{"Pasta da oportunidade no Google Drive "}<input id={"opportunityDriveFolder"} type={"url"} maxLength={"300"} placeholder={"https://drive.google.com/drive/folders/..."} /></label>
+              <input className={"hidden"} id={"opportunityFileInput"} type={"file"} multiple accept={"image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx,.txt"} />
+              <div className={"attachment-dropzone"} id={"opportunityAttachmentDropzone"}>{"Arraste aqui fotos, PDFs, planilhas, contas de energia ou links do Google Drive."}</div>
+              <small className={"muted"} id={"opportunityAttachmentStatus"}>{"Arquivos grandes dependem do limite do Google Apps Script. Para lotes pesados, envie direto no Drive e arraste o link aqui."}</small>
+              <div className={"attachment-list"} id={"opportunityAttachmentRows"}></div>
+            </section>
+          </details>
+
+          <details className={"opportunity-section"}>
+            <summary><span className={"section-number"}>5</span><div><strong>Histórico</strong><small>Use para acompanhar o que já aconteceu com a oportunidade.</small></div></summary>
             <div id={"opportunityHistory"} className={"report-list"}></div>
-          </section>
-          <menu className={"modal-actions"}>
-            <button className={"danger-btn modal-delete-action"} id={"deleteOpportunityBtn"} type={"button"} hidden>
-              {"Excluir proposta"}
-            </button>
-            <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>
-              {"Cancelar"}
-            </button>
-            <button className={"primary-btn"} value={"default"} type={"submit"}>
-              {"Salvar oportunidade"}
-            </button>
+          </details>
+
+          <menu className={"modal-actions opportunity-modal-actions"}>
+            <button className={"danger-btn modal-delete-action"} id={"deleteOpportunityBtn"} type={"button"} hidden>{"Excluir proposta"}</button>
+            <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>{"Fechar sem salvar"}</button>
+            <button className={"primary-btn"} value={"default"} type={"submit"}>{"Salvar oportunidade e proposta"}</button>
           </menu>
         </form>
       </dialog>

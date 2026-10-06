@@ -69,11 +69,30 @@ function patchLssDrawing(files,p){
  }
  files[drawingPath]=strToU8(xml);
 }
-function patchWorkbook(buffer,type,cells,p){
+function patchWorkbook(buffer,type,cells,p,data){
  const files=unzipSync(new Uint8Array(buffer));
  patchSheetXml(files,type,cells);
+ if(type==="LE") {
+  const proposal={
+   A55:excelDateSerial(p.date),
+   A58:p.validity||undefined,
+   C113:p.latitude||undefined,
+   A111:[p.installationAddress||data.address||"", p.serviceEntrance?`Entrada: ${p.serviceEntrance}`:"", p.serviceEntranceNotes?`Obs. entrada: ${p.serviceEntranceNotes}`:""].filter(Boolean).join(" | ")||undefined,
+   C285:[p.clientDocument||data.document||"", p.acceptanceData||""].filter(Boolean).join(" · ")||undefined,
+   A241:numericOrUndefined(p.investment||data.value),
+   A247:p.paymentTerms||undefined,
+   C247:p.deliveryDeadline||undefined,
+   A249:p.installationScope||undefined,
+   A250:p.notIncluded||undefined,
+   A284:data.sellerName||undefined,
+   C284:data.clientName||undefined,
+   C288:p.cityState||p.city||data.cityState||undefined,
+  };
+  const normalized={};
+  Object.entries(proposal).forEach(([k,v])=>{if(v!==undefined&&v!==null&&v!=="")normalized[k]=v;});
+  patchProposalSheetXml(files,normalized);
+ }
  if(type==="LSS") patchLssDrawing(files,p);
- // força Excel/LibreOffice a recalcular fórmulas dependentes sem tocar em estilos/desenhos
  if(files["xl/calcChain.xml"]) delete files["xl/calcChain.xml"];
  return Buffer.from(zipSync(files,{level:6}));
 }
@@ -81,6 +100,21 @@ function patchWorkbook(buffer,type,cells,p){
 function numericOrUndefined(v){
  if(v===undefined||v===null||v==="") return undefined;
  const n=Number(v); return Number.isFinite(n)?n:undefined;
+}
+function excelDateSerial(iso){
+ const match=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!match) return undefined;
+ const utc=Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3]));
+ const epoch=Date.UTC(1899,11,30);
+ const value=(utc-epoch)/86400000;
+ return Number.isFinite(value)?value:undefined;
+}
+function patchProposalSheetXml(files,cells){
+ const p=SHEETS.LE_PROPOSAL;
+ if(!p||!files[p]) return;
+ let xml=strFromU8(files[p]);
+ Object.entries(cells||{}).forEach(([ref,val])=>{ if(hasValue(val)) xml=setExistingCell(xml,ref,val); });
+ files[p]=strToU8(xml);
 }
 function leCells(data,p){
  const c={
@@ -92,6 +126,7 @@ function leCells(data,p){
   G8:p.cityState||data.cityState||undefined,
   G9:p.clientDocument||data.document||undefined,
   G10:data.phone||undefined,
+  H9:p.electricalStandard||undefined,
   G5:numericOrUndefined(p.tariff),
   B19:p.moduleBrand||undefined,
   B20:numericOrUndefined(p.moduleQuantity),
@@ -121,10 +156,11 @@ function lmnCells(data,p){
  const c={
   Y3:p.code||data.opportunityNumber||undefined,
   U3:p.validity?`VALIDADE: ${p.validity}`:undefined,
+  P3:excelDateSerial(p.date),
   P5:data.clientName||undefined,
   P6:p.clientDocument||data.document||undefined,
   P7:p.installationAddress||data.address||undefined,
-  P8:p.cityState||data.cityState||undefined,
+  P8:p.cityState||p.city||data.cityState||p.city||undefined,
   P9:data.phone||undefined,
   C5:data.sellerName||undefined,
   C9:p.sellerContact||undefined,
@@ -143,10 +179,27 @@ function lmnCells(data,p){
  if(p.lmn?.payment2Label)c.U40=p.lmn.payment2Label;
  return c;
 }
+
+function readZip(buffer){
+ const files=unzipSync(new Uint8Array(buffer));
+ return Object.entries(files).map(([name,data])=>({name,data:Buffer.from(data)}));
+}
+function findSheetPath(entries,sheetName){
+ const workbook=entries.find((entry)=>entry.name==="xl/workbook.xml");
+ const rels=entries.find((entry)=>entry.name==="xl/_rels/workbook.xml.rels");
+ if(!workbook||!rels) return null;
+ const wb=workbook.data.toString("utf8");
+ const rel=rels.data.toString("utf8");
+ const match=new RegExp(`<sheet[^>]*name="${escapeRegex(sheetName)}"[^>]*r:id="([^"]+)"`,'i').exec(wb);
+ if(!match) return null;
+ const relMatch=new RegExp(`<Relationship[^>]*Id="${escapeRegex(match[1])}"[^>]*Target="([^"]+)"`,'i').exec(rel);
+ if(!relMatch) return null;
+ return `xl/${relMatch[1].replace(/^\//,"").replace(/^xl\//,"")}`;
+}
 function generateProposalWorkbook(type,data={}){
  const requested=String(type||"").trim().toUpperCase(), normalized=TYPE_ALIASES[requested]; if(!normalized)throw new Error("Tipo de proposta inválido. Use LE, LSS ou LMN.");
  const templatePath=path.join(TEMPLATE_DIR,TEMPLATE_FILES[normalized]); if(!fs.existsSync(templatePath))throw new Error(`Template ${normalized} não encontrado.`);
  const p=data.proposal||{}; const cells=normalized==="LE"?leCells(data,p):normalized==="LSS"?lssCells(data,p):lmnCells(data,p);
- const buffer=patchWorkbook(fs.readFileSync(templatePath),normalized,cells,p); const client=clean(data.clientName,"Cliente"); return {buffer,filename:`${proposalCode(normalized,data)}-${client}.xlsx`,type:normalized};
+ const buffer=patchWorkbook(fs.readFileSync(templatePath),normalized,cells,p,data); const client=clean(data.clientName,"Cliente"); return {buffer,filename:`${proposalCode(normalized,data)}-${client}.xlsx`,type:normalized};
 }
-module.exports={generateProposalWorkbook,TEMPLATE_FILES,TYPE_ALIASES};
+module.exports={generateProposalWorkbook,TEMPLATE_FILES,TYPE_ALIASES,readZip,findSheetPath};

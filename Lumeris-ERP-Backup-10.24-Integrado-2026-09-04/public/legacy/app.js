@@ -1703,7 +1703,11 @@ function bindEvents() {
  document.querySelectorAll("[data-crm-tab]").forEach((button) => {
   button.addEventListener("click", () => setCrmTab(button.dataset.crmTab));
  });
- els.opportunityPerson?.addEventListener("change", () => fillOpportunityPhoneFromSelectedPerson(true));
+ els.opportunityPerson?.addEventListener("change", () => {
+  fillOpportunityPhoneFromSelectedPerson(true);
+  hydrateOpportunityProposalContext({ force: true });
+ });
+ els.opportunityProject?.addEventListener("change", () => hydrateOpportunityProposalContext({ force: true }));
  bindClickOnce("#newOpportunityBtn", "Opportunity", () => openOpportunityDialog(null));
  document.querySelector("#manageSellersBtn").addEventListener("click", openSellerDialog);
  document.querySelector("#newTaskBtn").addEventListener("click", openTaskDialog);
@@ -6741,6 +6745,22 @@ function fillOpportunityPhoneFromSelectedPerson(overwrite = false) {
  els.opportunityPhone.value = personPhoneForOpportunity(person);
 }
 
+function hydrateOpportunityProposalContext({ force = false } = {}) {
+ const person = state.people.find((item) => item.id === els.opportunityPerson?.value);
+ const project = state.projects.find((item) => item.id === els.opportunityProject?.value);
+ const personCity = person?.city || person?.address?.city || "";
+ const projectCity = project?.city || project?.location?.city || project?.address?.city || "";
+ const city = String(projectCity || personCity || "").trim();
+ const projectAddress = project?.location?.address || project?.address?.street || project?.address || project?.location || "";
+ const opportunityAddress = String(els.opportunityAddress?.value || "").trim();
+ const bestAddress = !/^https?:\/\//i.test(opportunityAddress) && opportunityAddress ? opportunityAddress : String(projectAddress || person?.address || "").trim();
+ if (els.proposalClientDocument && (force || !els.proposalClientDocument.value.trim())) els.proposalClientDocument.value = person?.document || "";
+ if (els.proposalCityState && (force || !els.proposalCityState.value.trim()) && city) els.proposalCityState.value = city;
+ if (els.proposalCity && (force || !els.proposalCity.value.trim()) && city) els.proposalCity.value = city;
+ if (els.proposalInstallationAddress && (force || !els.proposalInstallationAddress.value.trim()) && bestAddress) els.proposalInstallationAddress.value = bestAddress;
+ if (els.proposalLocationAddress && (force || !els.proposalLocationAddress.value.trim()) && bestAddress) els.proposalLocationAddress.value = bestAddress;
+}
+
 function renderCrm() {
  renderCrmProposalStats();
  const opportunities = filteredOpportunities();
@@ -7540,6 +7560,7 @@ function setOpportunityProposalForm(proposal = {}) {
  const proposalSuppliers=Array.isArray(proposal.suppliers)?proposal.suppliers:[]; [1,2,3,4,5,6].forEach((n)=>{const item=proposalSuppliers[n-1]||{};const name=document.querySelector(`#proposalLeSupplier${n}Name`),value=document.querySelector(`#proposalLeSupplier${n}Value`),selected=document.querySelector(`#proposalLeSupplier${n}Selected`);if(name)name.value=item.name||"";if(value)value.value=item.value??"";if(selected)selected.checked=Boolean(item.selected);});
  const lmn=proposal.lmn||{}; const lmnServices=Array.isArray(lmn.services)?lmn.services:[]; [1,2,3,4,5,6].forEach((n)=>{const item=lmnServices[n-1]||{};const description=document.querySelector(`#proposalLmnService${n}Description`),quantity=document.querySelector(`#proposalLmnService${n}Quantity`),value=document.querySelector(`#proposalLmnService${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
  const lmnMaterials=Array.isArray(lmn.materials)?lmn.materials:[]; [1,2,3,4,5,6,7].forEach((n)=>{const item=lmnMaterials[n-1]||{};const description=document.querySelector(`#proposalLmnMaterial${n}Description`),quantity=document.querySelector(`#proposalLmnMaterial${n}Quantity`),value=document.querySelector(`#proposalLmnMaterial${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
+ syncOpportunityProposalUi();
  const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
 
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
@@ -7779,14 +7800,49 @@ function currentOpportunityDraftFromForm() {
  };
 }
 
-function selectProposalTemplate(type, button) {
- selectedProposalTemplate = String(type || "").toUpperCase();
+function syncOpportunityProposalUi({ notify = false } = {}) {
+ const type = normalizedProposalType(selectedProposalTemplate) || "LE";
+ selectedProposalTemplate = type;
  document.querySelectorAll("[data-proposal-template]").forEach((item) => {
-  item.setAttribute("aria-pressed", item === button ? "true" : "false");
+  const active = String(item.dataset.proposalTemplate || "").toUpperCase() === type;
+  item.setAttribute("aria-pressed", active ? "true" : "false");
+  item.classList.toggle("is-selected", active);
  });
- document.querySelectorAll("[data-proposal-model]").forEach((panel)=>{ panel.style.display = panel.dataset.proposalModel === selectedProposalTemplate ? "block" : "none"; });
- if (els.proposalLssFields) els.proposalLssFields.style.display = selectedProposalTemplate === "LSS" ? "block" : "none";
- toast(`Template ${selectedProposalTemplate} selecionado. Preencha os campos e clique em Imprimir / PDF.`);
+ document.querySelectorAll("[data-proposal-model]").forEach((panel) => {
+  panel.style.display = String(panel.dataset.proposalModel || "").toUpperCase() === type ? "block" : "none";
+ });
+ document.querySelectorAll("[data-proposal-solar-fields]").forEach((panel) => {
+  panel.style.display = type === "LE" ? "block" : "none";
+ });
+ document.querySelectorAll("[data-proposal-pricing-model]").forEach((panel) => {
+  panel.style.display = type === "LE" ? "block" : "none";
+ });
+ if (els.proposalLssFields) els.proposalLssFields.style.display = type === "LSS" ? "block" : "none";
+ const status = document.querySelector("#proposalSelectionStatus");
+ const mapping = document.querySelector("#proposalTemplateMappingStatus");
+ if (status) {
+  const messages = {
+   LE: "LE selecionado · preencha consumo, dimensionamento e preço.",
+   LSS: "LSS selecionado · preencha os preços de 1, 2 e 3 anos. O template oficial LSS possui somente esses três campos editáveis.",
+   LMN: "LMN selecionado · preencha serviços, materiais, deslocamento e pagamentos."
+  };
+  status.textContent = messages[type] || messages.LE;
+ }
+ if (mapping) {
+  const details = {
+   LE: "LE → cliente, documento, endereço, cidade, telefone, vendedor, contato comercial, consumo mensal, módulos, inversor, telhado, autotransformador, distância, impostos/comissão e investimento, além de data, validade, latitude, pagamento, prazo, escopo e não incluído nas áreas visíveis da proposta.",
+   LSS: "LSS → o template oficial mantém o layout original e recebe os três preços oficiais de 1, 2 e 3 anos. Os demais dados preenchidos continuam salvos na oportunidade/CRM e não são impressos em áreas inexistentes no template.",
+   LMN: "LMN → código, validade, data, cliente, documento, endereço, cidade, telefone, vendedor, contato, serviços, materiais, deslocamento, pedágios, pagamentos e observações."
+  };
+  mapping.querySelector("span")?.replaceChildren(document.createTextNode(details[type] || details.LE));
+ }
+ if (notify) toast(`Template ${type} selecionado. Confira os campos liberados e salve a oportunidade.`);
+}
+
+function selectProposalTemplate(type, button) {
+ selectedProposalTemplate = normalizedProposalType(type) || "LE";
+ syncOpportunityProposalUi({ notify: true });
+ if (button) button.focus();
 }
 
 
@@ -18945,13 +19001,17 @@ async function openOpportunityDialog(item = null) {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- selectedProposalTemplate = opportunity.proposal?.templateType || "";
- document.querySelectorAll("[data-proposal-template]").forEach((button) => {
-  button.setAttribute("aria-pressed", button.dataset.proposalTemplate === selectedProposalTemplate ? "true" : "false");
- });
+ selectedProposalTemplate = opportunity.proposal?.templateType || "LE";
+ if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
+ if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";
+ if (els.proposalCity && !els.proposalCity.value && opportunity.cityState) els.proposalCity.value = opportunity.cityState;
+ if (els.proposalInstallationAddress && !els.proposalInstallationAddress.value && opportunity.location?.address && !/^https?:\/\//i.test(opportunity.location.address)) els.proposalInstallationAddress.value = opportunity.location.address;
+ if (els.proposalLocationAddress && !els.proposalLocationAddress.value && opportunity.location?.address) els.proposalLocationAddress.value = opportunity.location.address;
+ syncOpportunityProposalUi();
  const opportunityPersonRecord = state.people.find((person) => person.id === opportunity.personId);
  if (els.proposalClientDocument && !els.proposalClientDocument.value) els.proposalClientDocument.value = opportunityPersonRecord?.document || "";
  if (els.proposalInstallationAddress && !els.proposalInstallationAddress.value && opportunity.location?.address && !/^https?:\/\//i.test(opportunity.location.address)) els.proposalInstallationAddress.value = opportunity.location.address;
+ hydrateOpportunityProposalContext({ force: false });
  refreshSearchableSelects(
   els.opportunityPerson,
   els.opportunityUnit,
