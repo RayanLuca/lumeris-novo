@@ -63,3 +63,10 @@ A devolução física continua protegida pelo acesso ao Estoque. Usuários sem e
 Foi executado `npm run check` com sucesso, incluindo a verificação sintática do `public/legacy/app.js` e do backend.
 
 O build Vite não foi concluído neste ambiente porque as dependências locais não estavam disponíveis após a instalação incompleta; o código entregue não inclui `node_modules`.
+
+
+## Ajustes posteriores — 2026-10-07
+
+- Na Visualização Geral do Projeto, o checklist de materiais é somente leitura: não exibe controles para alterar uso, devolução, observações ou registrar entrada no estoque. As alterações continuam nas telas de controle apropriadas.
+- O formulário da tela Projetos agora aguarda confirmação de gravação no servidor antes de informar sucesso e limpar o formulário. Em caso de falha, restaura o estado anterior e informa que o projeto não foi confirmado.
+- A gravação usa o escopo de Projetos e inclui escopos relacionados apenas quando o projeto possui vínculos e o usuário tem acesso às áreas correspondentes, evitando afirmar que houve sincronização antes da confirmação.

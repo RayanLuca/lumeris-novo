@@ -6656,7 +6656,7 @@ function projectOverviewFullDetailHtml(snapshot) {
  const requestBody = requests.length
   ? requests.map((request, index) => projectOverviewSafeBlock(projectId, `materiais-${index}`, () => materialRequestOverviewHtml(request), "Esta solicitação de materiais possui um registro antigo incompatível.")).join("")
   : emptyMessage("Nenhuma solicitação de materiais.");
- const materialChecklistBody = projectMaterialChecklistHtml(project, { compact: true });
+ const materialChecklistBody = projectMaterialChecklistHtml(project, { compact: true, readonly: true });
  const protocolSubtitle = projectOverviewSafeBlock(projectId, "resumo-protocolo", () => protocols.length ? `${protocols.length} protocolo(s) · ${protocolStatusInfo(protocols[0]?.status).label}` : "Sem registros", "Protocolos");
  const costSummary = projectSummary(project);
  const costStatus = projectCostSnapshot(project);
@@ -11442,13 +11442,14 @@ function renderProjects() {
  renderProjectDashboard();
 }
 
-function saveProject() {
+async function saveProject() {
  const projectNameValue = els.projectName.value.trim();
  if (!projectNameValue) {
   toast("Informe o nome do projeto.");
   els.projectName.focus();
   return null;
  }
+ const previousState = normalizeState(cloneStateValue(state));
  const id = els.projectId.value || crypto.randomUUID();
  const existing = state.projects.find((project) => project.id === id);
  const costCenterId = existing?.costCenterId || crypto.randomUUID();
@@ -11478,15 +11479,35 @@ function saveProject() {
  upsertCostCenter(project);
  const linkedOpportunity = linkPendingOpportunityToProject(project);
  synchronizeProjectBusinessFlow(project);
- els.projectForm.reset();
- els.projectId.value = "";
- refreshSearchableSelect(els.projectCustomer);
- persist(["projetos", "crm", "vendas", "protocolo", "financeiro", "estoque"]);
  renderAll();
- els.projectReportSelect.value = project.id;
- renderProjectReports();
- toast("Projeto e centro de custo salvos.");
- return project;
+ try {
+  // Projetos e centros de custo são persistidos pelo escopo oficial de Projetos.
+  // Se a criação também vinculou uma oportunidade, confirma a atualização do CRM
+  // somente quando o usuário tem acesso a essa área.
+  const scopes = ["projetos"];
+  if ((linkedOpportunity || project.opportunityId) && canAccessView("crm")) scopes.push("crm");
+  if ((project.opportunityId || project.protocolId) && canAccessView("protocolos")) scopes.push("protocolo");
+  if ((project.saleId || project.contractValue > 0) && canAccessView("financeirogeral")) scopes.push("financeiro");
+  if (project.saleId && canAccessView("vendas")) scopes.push("vendas");
+  if (project.stockEnabled && canAccessView("estoque")) scopes.push("estoque");
+  await persistAndConfirm(scopes);
+  els.projectForm.reset();
+  els.projectId.value = "";
+  refreshSearchableSelect(els.projectCustomer);
+  renderAll();
+  els.projectReportSelect.value = project.id;
+  renderProjectReports();
+  toast("Projeto e centro de custo salvos e confirmados no servidor. O projeto ficará disponível nas telas integradas que usam a lista de projetos.");
+  return project;
+ } catch (error) {
+  console.error("Falha ao salvar projeto", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast(error?.code === "scope_forbidden"
+   ? "Seu usuário não tem permissão para confirmar o salvamento deste projeto. Nenhuma alteração parcial foi mantida."
+   : "O servidor não confirmou o projeto. As alterações foram revertidas; tente salvar novamente.");
+  return null;
+ }
 }
 
 function upsertCostCenter(project) {

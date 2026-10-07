@@ -68,4 +68,7 @@ test("frontend contem os cinco fluxos solicitados", () => {
   assert.match(protocolStatus, /id="protocolKanbanBoard"/);
   assert.match(overview, /Visualização Geral do Projeto/);
   assert.match(app, /projectSectorStatuses/);
+  assert.match(app, /projectMaterialChecklistHtml\(project, \{ compact: true, readonly: true \}\)/);
+  assert.match(app, /async function saveProject\(\)/);
+  assert.match(app, /await persistAndConfirm\(scopes\)/);
 });
