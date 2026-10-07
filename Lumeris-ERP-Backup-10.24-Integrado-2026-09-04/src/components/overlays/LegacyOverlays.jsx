@@ -459,6 +459,7 @@ export default function LegacyOverlays() {
                 <label>{"Tipo de inversor "}<select id={"proposalInverterType"}><option value={"microinversor"}>{"Micro inversor"}</option><option value={"convencional"}>{"Inversor convencional"}</option><option value={"hibrido"}>{"Inversor híbrido"}</option></select></label>
                 <label>{"Marca/modelo do inversor "}<input id={"proposalInverterBrand"} maxLength={"100"} /></label>
                 <label>{"Quantidade de inversores "}<input id={"proposalInverterQuantity"} type={"number"} min={"0"} step={"1"} /></label>
+                <label>{"Potência de cada inversor (kW) "}<input id={"proposalInverterPowerKw"} type={"number"} min={"0"} step={"0.01"} /></label>
                 <label>{"Tipo de instalação "}<select id={"proposalRoofType"}><option value={"telha_colonial"}>{"Telha colonial"}</option><option value={"metalico"}>{"Metálico"}</option><option value={"fibrocimento"}>{"Fibrocimento"}</option><option value={"madeira"}>{"Madeira"}</option><option value={"laje"}>{"Laje"}</option><option value={"solo"}>{"Solo"}</option></select></label>
                 <label>{"Baterias / ciclos "}<input id={"proposalBattery"} maxLength={"100"} placeholder={"Ex.: 6000 ciclos"} /></label>
                 <label>{"Valor médio do kWh "}<input id={"proposalTariff"} type={"number"} min={"0"} step={"0.01"} placeholder={"Ex.: 0,95"} /></label>
@@ -473,7 +474,6 @@ export default function LegacyOverlays() {
                 <label className={"full"}>{"Endereço da instalação "}<input id={"proposalInstallationAddress"} maxLength={"220"} placeholder={"Rua, número, bairro"} /></label>
                 <label>{"Cidade / UF "}<input id={"proposalCityState"} maxLength={"120"} placeholder={"Ex.: Sorocaba-SP"} /></label>
                 <label>{"Padrão necessário "}<input id={"proposalElectricalStandard"} maxLength={"80"} placeholder={"Ex.: 2X63A / 3X63A"} /></label>
-                <label>{"Potência de cada inversor (kW) "}<input id={"proposalInverterPowerKw"} type={"number"} min={"0"} step={"0.01"} /></label>
                 <label>{"Descrição do serviço (MN) "}<input id={"proposalServiceDescription"} maxLength={"220"} placeholder={"Usado pelo LMN legado/compatibilidade"} /></label>
                 <label>{"Material (MN) "}<input id={"proposalMaterialDescription"} maxLength={"180"} placeholder={"Ex.: Módulo fotovoltaico 550W"} /></label>
                 <label>{"Quantidade do material (MN) "}<input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} /></label>

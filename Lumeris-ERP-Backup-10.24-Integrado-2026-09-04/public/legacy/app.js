@@ -209,10 +209,10 @@ const SECTOR_ALLOWED_VIEWS = {
 const SAVE_SCOPE_FIELDS = {
  crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "interactions", "tasks", "salesRankingEntries"],
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
- financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
+ financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
- projetos: ["projects", "costCenters", "installations", "installationWorkers"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "projectMaterialChecklists"],
+ projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
@@ -11084,7 +11084,7 @@ function projectMaterialChecklistHtml(project, { readonly = false, compact = fal
       <div class="project-material-checklist-meta"><span>Retirado: <b>${formatQuantity(row.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[row.unit] || row.unit || "")}</b></span><span>Saída: ${escapeHtml(formatDate(row.exitDate))}</span><span>Responsável: ${escapeHtml(row.responsibleName || "Usuário")}</span>${row.recipientName ? `<span>Recebido por: ${escapeHtml(row.recipientName)}</span>` : ""}</div>
       <div class="project-material-checklist-meta"><span>Custo: ${money(Number(row.quantity || 0) * Number(row.unitCost || 0))}</span><span>Devolvido: <b>${formatQuantity(row.returnedQuantity)} ${escapeHtml(STOCK_UNIT_LABELS[row.unit] || row.unit || "")}</b></span><span>Saldo fora do estoque: <b>${formatQuantity(remaining)}</b></span></div>
      </div>
-     ${!editMode ? `<div class="project-material-checklist-readonly"><div><span>Uso</span><strong>${row.usedStatus === "utilizada" ? "Utilizada" : row.usedStatus === "nao_utilizada" ? "Não utilizada" : "Pendente"}</strong></div><div><span>Devolução</span><strong>${status.label}</strong></div>${row.observation ? `<p>${escapeHtml(row.observation)}</p>` : ""}</div>` : `
+     ${!editMode ? `<div class="project-material-checklist-readonly"><div><span>Uso</span><strong>${row.usedStatus === "utilizada" ? "Utilizada" : row.usedStatus === "nao_utilizada" ? "Não utilizada" : "Pendente"}</strong></div><div><span>Devolução</span><strong>${status.label}</strong></div>${row.usedStatus === "nao_utilizada" && row.returnStatus === "nao_devolvida" ? `<div><span>Situação</span><strong>Peça não utilizada e não devolvida ao estoque</strong></div>` : ""}${row.description ? `<p><b>Descrição:</b> ${escapeHtml(row.description)}</p>` : ""}${row.observation ? `<p><b>Observação:</b> ${escapeHtml(row.observation)}</p>` : ""}</div>` : `
      <div class="project-material-checklist-edit">
       <label>Foi utilizada?
        <select data-material-used="${escapeHtml(row.id)}">
