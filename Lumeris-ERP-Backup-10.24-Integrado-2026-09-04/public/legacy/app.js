@@ -1637,8 +1637,14 @@ function bindEvents() {
  els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
- document.querySelectorAll("[data-stock-tab]").forEach((button) => {
-  button.addEventListener("click", () => setStockTab(button.dataset.stockTab));
+ document.addEventListener("click", (event) => {
+  const stockTabButton = event.target.closest("[data-stock-tab]");
+  if (stockTabButton) {
+   event.preventDefault();
+   setStockTab(stockTabButton.dataset.stockTab);
+   return;
+  }
+  if (event.target.closest("[data-fulfill-material-request]")) handleStockMaterialRequestAction(event);
  });
  els.stockItemForm.addEventListener("submit", saveStockItem);
  els.cancelStockItemEditBtn.addEventListener("click", resetStockItemForm);
@@ -1680,7 +1686,6 @@ function bindEvents() {
  els.stockEntryUnitCost.addEventListener("input", updateStockEntryTotalCost);
  els.stockExitForm.addEventListener("submit", saveStockExit);
  els.stockExitType.addEventListener("change", updateStockExitTypeUi);
- els.stockMaterialRequestList?.addEventListener("click", handleStockMaterialRequestAction);
  els.newStockExitProjectBtn.addEventListener("click", createProjectFromStockExitDialog);
  enhanceSearchableSelect(els.stockEntryItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockExitItem, { placeholder: "Buscar item" });
@@ -19341,19 +19346,27 @@ function materialRequestAvailability(request) {
  return { ok: missing.length === 0, missing };
 }
 
+function getCurrentStockMaterialRequestElements() {
+ return {
+  summary: document.querySelector("#stockMaterialRequestSummary"),
+  list: document.querySelector("#stockMaterialRequestList"),
+ };
+}
+
 function renderStockMaterialRequests() {
- if (!els.stockMaterialRequestList) return;
+ const requestEls = getCurrentStockMaterialRequestElements();
+ if (!requestEls.list) return;
  const rows = state.materialRequests.slice().sort((a, b) => {
   const statusOrder = (value) => value === "pendente" ? 0 : 1;
   return statusOrder(a.status) - statusOrder(b.status) || String(b.requestedAt || "").localeCompare(String(a.requestedAt || ""));
  });
  const pending = rows.filter((item) => item.status !== "atendida");
  const fulfilled = rows.filter((item) => item.status === "atendida");
- if (els.stockMaterialRequestSummary) {
+ if (requestEls.summary) {
   const pendingProjects = new Set(pending.map((item) => item.projectId).filter(Boolean)).size;
-  els.stockMaterialRequestSummary.innerHTML = `<article class="kpi"><span>Solicitações pendentes</span><strong>${pending.length}</strong></article><article class="kpi"><span>Projetos aguardando</span><strong>${pendingProjects}</strong></article><article class="kpi"><span>Solicitações atendidas</span><strong>${fulfilled.length}</strong></article>`;
+  requestEls.summary.innerHTML = `<article class="kpi"><span>Solicitações pendentes</span><strong>${pending.length}</strong></article><article class="kpi"><span>Projetos aguardando</span><strong>${pendingProjects}</strong></article><article class="kpi"><span>Solicitações atendidas</span><strong>${fulfilled.length}</strong></article>`;
  }
- els.stockMaterialRequestList.innerHTML = rows.length ? rows.map((request) => {
+ requestEls.list.innerHTML = rows.length ? rows.map((request) => {
   const project = state.projects.find((item) => item.id === request.projectId);
   const installation = state.installations.find((item) => item.id === request.installationId);
   const availability = materialRequestAvailability(request);
