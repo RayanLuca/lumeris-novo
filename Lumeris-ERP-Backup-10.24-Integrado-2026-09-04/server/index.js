@@ -150,6 +150,13 @@ app.post("/api/project-status/:sector/:projectId",async(req,res,next)=>{try{
  const result=await businessMediator.send("project-status.update",{...body,sector:req.params.sector,projectId:req.params.projectId},{auth:req.auth});
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
+app.get("/api/material-requests",async(req,res,next)=>{try{
+ if(!requireAnyScope(req,res,["estoque","projetos"])) return;
+ const fields=["materialRequests","projects","installations","stockItems"];
+ const data=await store.getStateForActor(fields,String(req.auth?.sub||""),false,db(),String(req.auth?.role||""));
+ res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0");
+ res.json({ok:true,data,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});
+}catch(e){next(e);}});
 app.post("/api/material-requests",async(req,res,next)=>{try{
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
  const result=await businessMediator.send("materials.request",body,{auth:req.auth});

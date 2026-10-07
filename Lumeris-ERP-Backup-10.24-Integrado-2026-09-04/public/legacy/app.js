@@ -18592,6 +18592,26 @@ function stockUnitFromName(name) {
  return "unidade";
 }
 
+async function refreshStockMaterialRequestsAuthoritative() {
+ try {
+  const response = await fetch("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store" });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok || !result.data) throw new Error(result.error || `Falha HTTP ${response.status}`);
+  const incoming = normalizeState({ ...cloneStateValue(state), ...cloneStateValue(result.data) });
+  if (Array.isArray(result.data.materialRequests)) state.materialRequests = incoming.materialRequests;
+  if (Array.isArray(result.data.projects)) state.projects = incoming.projects;
+  if (Array.isArray(result.data.installations)) state.installations = incoming.installations;
+  if (Array.isArray(result.data.stockItems)) state.stockItems = incoming.stockItems;
+  applyRemoteSyncMetadata(result);
+  saveLocalState();
+  renderStockMaterialRequests();
+  return true;
+ } catch (error) {
+  console.warn("Falha ao atualizar solicitações de materiais diretamente do servidor", error);
+  return false;
+ }
+}
+
 function setStockTab(tab) {
  currentStockTab = tab;
  document.querySelectorAll("[data-stock-tab]").forEach((button) => {
@@ -18603,7 +18623,10 @@ function setStockTab(tab) {
  const itemsOverview = document.querySelector("#stockItemsOverview");
  if (itemsOverview) itemsOverview.classList.toggle("hidden", tab !== "itens");
  if (tab === "compras") renderStockPurchaseCategoryCards();
- if (tab === "solicitacoes") renderStockMaterialRequests();
+ if (tab === "solicitacoes") {
+  renderStockMaterialRequests();
+  refreshStockMaterialRequestsAuthoritative();
+ }
 }
 
 function hydrateStockCatalogOptions() {
