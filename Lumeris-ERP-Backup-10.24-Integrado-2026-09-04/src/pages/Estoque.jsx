@@ -555,7 +555,6 @@ export default function EstoquePage() {
           <div id={"stockMaterialRequestList"} className={"report-list"}></div>
         </section>
       </div>
-      </div>
     </section>
   );
 }
