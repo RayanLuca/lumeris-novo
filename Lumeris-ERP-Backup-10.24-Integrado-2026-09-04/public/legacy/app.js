@@ -1860,8 +1860,13 @@ function bindEvents() {
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
  });
- els.proposalPower.addEventListener("input", recalculateProposalGenerationFromPower);
- els.proposalPower.addEventListener("change", recalculateProposalGenerationFromPower);
+ [els.proposalModuleQuantity, els.proposalModulePower].filter(Boolean).forEach((field) => {
+  field.addEventListener("input", () => {
+   syncProposalSystemPowerFromModules();
+   refreshManagedMaterialCost();
+  });
+  field.addEventListener("change", syncProposalSystemPowerFromModules);
+ });
  [
   els.proposalKitValue,
   els.proposalDistanceKm,
@@ -1880,9 +1885,8 @@ function bindEvents() {
   }
   updateProposalPricingUi(true);
  };
- if (els.proposalModuleQuantity) els.proposalModuleQuantity.addEventListener("input", refreshManagedMaterialCost);
- if (els.proposalModulePower) els.proposalModulePower.addEventListener("input", refreshManagedMaterialCost);
- if (els.proposalPower) els.proposalPower.addEventListener("input", refreshManagedMaterialCost);
+ // Os campos de quantidade/potência da placa já atualizam o custo e a potência calculada no listener acima.
+
  els.proposalInvestment.addEventListener("input", () => updateProposalPricingUi(false));
  els.openOpportunityMapBtn.addEventListener("click", openCurrentOpportunityMap);
  els.crmMapBtn.addEventListener("click", openCrmMapDialog);
@@ -7318,6 +7322,23 @@ function renderOpportunityAttachmentRows() {
   : emptyMessage("Nenhum anexo registrado. Crie a pasta da oportunidade no Drive e adicione os arquivos ou links aqui.");
 }
 
+function calculateProposalSystemPowerKwp(moduleQuantityInput, modulePowerWpInput) {
+ const quantity = Math.max(0, Number(moduleQuantityInput ?? els.proposalModuleQuantity?.value ?? 0) || 0);
+ const modulePowerWp = Math.max(0, Number(modulePowerWpInput ?? els.proposalModulePower?.value ?? 0) || 0);
+ const result = (quantity * modulePowerWp) / 1000;
+ return Number.isFinite(result) ? Math.round(result * 1000) / 1000 : 0;
+}
+
+function syncProposalSystemPowerFromModules() {
+ const powerKwp = calculateProposalSystemPowerKwp();
+ if (els.proposalPower) {
+  els.proposalPower.value = powerKwp > 0 ? String(powerKwp) : "";
+  els.proposalPower.setAttribute("aria-readonly", "true");
+ }
+ recalculateProposalGenerationFromPower();
+ return powerKwp;
+}
+
 function effectiveProposalModuleQuantity(moduleQuantityInput) {
  const explicitQty = Number(moduleQuantityInput || els.proposalModuleQuantity?.value || 0);
  if (explicitQty > 0) return Math.ceil(explicitQty);
@@ -7445,7 +7466,7 @@ function readOpportunityProposalFromForm() {
   monthlyConsumption,
   monthlyAdjustmentPercent,
   monthlyGeneration,
-  powerKwp: Number(els.proposalPower.value || 0),
+  powerKwp: calculateProposalSystemPowerKwp(),
   moduleQuantity: Number(els.proposalModuleQuantity.value || 0),
   inverterType: els.proposalInverterType.value || "microinversor",
   inverterBrand: els.proposalInverterBrand.value.trim() || "",
@@ -7552,14 +7573,14 @@ function setOpportunityProposalForm(proposal = {}) {
  if(els.proposalCode) els.proposalCode.value=proposal.code||""; if(els.proposalDate) els.proposalDate.value=proposal.date||""; if(els.proposalValidity) els.proposalValidity.value=proposal.validity||""; if(els.proposalCity) els.proposalCity.value=proposal.city||""; if(els.proposalLocationAddress) els.proposalLocationAddress.value=proposal.locationAddress||""; if(els.proposalServiceEntrance) els.proposalServiceEntrance.value=proposal.serviceEntrance||""; if(els.proposalLatitude) els.proposalLatitude.value=proposal.latitude||""; if(els.proposalServiceEntranceNotes) els.proposalServiceEntranceNotes.value=proposal.serviceEntranceNotes||""; if(els.proposalInverterPower) els.proposalInverterPower.value=proposal.inverterPower||""; if(els.proposalAvailability) els.proposalAvailability.value=proposal.availability||""; if(els.proposalInstallationScope) els.proposalInstallationScope.value=proposal.installationScope||""; if(els.proposalNotIncluded) els.proposalNotIncluded.value=proposal.notIncluded||"";
   els.proposalConsumption.value = proposal.consumptionKwh || "";
  els.proposalGeneration.value = proposal.generationKwh || "";
- renderProposalMonthlyRows(proposal);
- els.proposalPower.value = proposal.powerKwp || "";
  els.proposalModuleQuantity.value = proposal.moduleQuantity || "";
+ els.proposalModulePower.value = proposal.modulePowerWp || "";
+ syncProposalSystemPowerFromModules();
+ renderProposalMonthlyRows({ ...proposal, powerKwp: calculateProposalSystemPowerKwp() });
  els.proposalInverterType.value = proposal.inverterType || "microinversor";
  els.proposalInverterBrand.value = proposal.inverterBrand || "";
  els.proposalInverterQuantity.value = proposal.inverterQuantity || "";
  els.proposalModuleBrand.value = proposal.moduleBrand || "";
- els.proposalModulePower.value = proposal.modulePowerWp || "";
  els.proposalRoofType.value = proposal.roofType || "telha_colonial";
  els.proposalBattery.value = proposal.battery || "";
  els.proposalTariff.value = proposal.tariff || "";
@@ -7628,7 +7649,7 @@ function applyProposalPermissionUi() {
   : "Visão do vendedor: custos, impostos, comissão e margem são definidos pela administração e carregados automaticamente do servidor.";
 }
 function updateProposalRecommendedPower(){ if(!els.proposalRecommendedPower||!PROPOSAL_ENGINE)return; const value=PROPOSAL_ENGINE.calculateRecommendedPowerKwp(els.proposalConsumption?.value,els.proposalGenerationFactor?.value); els.proposalRecommendedPower.value=value>0?value.toFixed(2):""; }
-function applyProposalRecommendedPower(){ const value=Number(els.proposalRecommendedPower?.value||0); if(value<=0)return toast("Informe consumo e fator de geração válidos."); els.proposalPower.value=value.toFixed(2); recalculateProposalGenerationFromPower(); }
+function applyProposalRecommendedPower(){ const value=Number(els.proposalRecommendedPower?.value||0); if(value<=0)return toast("Informe consumo e fator de geração válidos."); toast("A potência do sistema é calculada automaticamente pela quantidade de placas × potência da placa ÷ 1000."); }
 function applyProposalConsumptionAverageToMonths(){ if(!PROPOSAL_ENGINE)return; const values=PROPOSAL_ENGINE.distributeMonthlyAverage(els.proposalConsumption?.value); if(!values.length)return toast("Informe uma média de consumo válida."); [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-consumption-month]")].forEach((input,index)=>input.value=String(values[index]||"")); }
 async function applyCurrentProposalSettingsToForm(){
  await refreshGlobalProposalPricingConfig();

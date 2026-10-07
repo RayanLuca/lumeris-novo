@@ -452,7 +452,7 @@ export default function LegacyOverlays() {
                   <div className={"panel-head tight"}><h3>{"Consumo e geração mês a mês"}</h3><small>{"Revise os 12 meses antes de gerar a proposta."}</small></div>
                   <div className={"proposal-month-table"} id={"proposalMonthlyRows"}></div>
                 </section>
-                <label>{"Potência do sistema (kWp) "}<input id={"proposalPower"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Potência do sistema (kWp) "}<input id={"proposalPower"} type={"number"} min={"0"} step={"0.001"} readOnly aria-readonly={"true"} title={"Calculada automaticamente: quantidade de placas × potência da placa (Wp) ÷ 1000."} /><small>Calculada automaticamente: placas × Wp ÷ 1000.</small></label>
                 <label>{"Quantidade de placas "}<input id={"proposalModuleQuantity"} type={"number"} min={"0"} step={"1"} /></label>
                 <label>{"Marca/modelo das placas "}<input id={"proposalModuleBrand"} maxLength={"100"} /></label>
                 <label>{"Potência da placa (Wp) "}<input id={"proposalModulePower"} type={"number"} min={"0"} step={"1"} /></label>
