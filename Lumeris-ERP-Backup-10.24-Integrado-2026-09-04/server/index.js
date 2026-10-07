@@ -152,18 +152,10 @@ app.post("/api/project-status/:sector/:projectId",async(req,res,next)=>{try{
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
 app.get("/api/material-requests",async(req,res,next)=>{try{
  if(!requireAnyScope(req,res,["estoque","projetos"])) return;
- // Esta rota e deliberadamente autoritativa para a fila do estoque.
- // Nao dependa do recorte generico de /api/sync: o setor Estoque precisa
- // enxergar a lista completa de solicitacoes para poder atende-las.
  const fields=["materialRequests","projects","installations","stockItems"];
  const data=await store.getStateForActor(fields,String(req.auth?.sub||""),false,db(),String(req.auth?.role||""));
- const materialRequests=Array.isArray(data.materialRequests)?data.materialRequests:[];
- const projects=Array.isArray(data.projects)?data.projects:[];
- const installations=Array.isArray(data.installations)?data.installations:[];
- const stockItems=Array.isArray(data.stockItems)?data.stockItems:[];
  res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0");
- res.setHeader("Pragma","no-cache");
- res.json({ok:true,data:{materialRequests,projects,installations,stockItems},materialRequests,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});
+ res.json({ok:true,data,protocolVersion:store.PROTOCOL_VERSION,...(await store.meta())});
 }catch(e){next(e);}});
 app.post("/api/material-requests",async(req,res,next)=>{try{
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
