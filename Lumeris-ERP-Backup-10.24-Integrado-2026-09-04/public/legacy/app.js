@@ -211,8 +211,8 @@ const SAVE_SCOPE_FIELDS = {
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "projectMaterialChecklists"],
- projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "materialRequests", "projectMaterialChecklists"],
+ projetos: ["projects", "costCenters", "installations", "installationWorkers", "materialRequests", "projectMaterialChecklists"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
@@ -1645,6 +1645,10 @@ function bindEvents() {
    return;
   }
   if (event.target.closest("[data-fulfill-material-request]")) handleStockMaterialRequestAction(event);
+  if (event.target.closest("[data-refresh-material-requests]")) {
+   event.preventDefault();
+   refreshStockMaterialRequestsAuthoritative();
+  }
  });
  els.stockItemForm.addEventListener("submit", saveStockItem);
  els.cancelStockItemEditBtn.addEventListener("click", resetStockItemForm);
@@ -18598,12 +18602,17 @@ function stockUnitFromName(name) {
 }
 
 async function refreshStockMaterialRequestsAuthoritative() {
+ const requestEls = getCurrentStockMaterialRequestElements();
  try {
-  const response = await fetch("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store" });
+  const response = await fetch("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store", headers:{"Cache-Control":"no-cache"} });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok || !result.data) throw new Error(result.error || `Falha HTTP ${response.status}`);
+  if (!response.ok || !result.ok || !result.data) {
+   const error = new Error(result.error || `Falha HTTP ${response.status}`);
+   error.code = result.error || `http_${response.status}`;
+   throw error;
+  }
   const incoming = normalizeState({ ...cloneStateValue(state), ...cloneStateValue(result.data) });
-  if (Array.isArray(result.data.materialRequests)) state.materialRequests = incoming.materialRequests;
+  state.materialRequests = incoming.materialRequests;
   if (Array.isArray(result.data.projects)) state.projects = incoming.projects;
   if (Array.isArray(result.data.installations)) state.installations = incoming.installations;
   if (Array.isArray(result.data.stockItems)) state.stockItems = incoming.stockItems;
@@ -18613,6 +18622,15 @@ async function refreshStockMaterialRequestsAuthoritative() {
   return true;
  } catch (error) {
   console.warn("Falha ao atualizar solicitações de materiais diretamente do servidor", error);
+  if (requestEls.list) {
+   const code = String(error?.code || "");
+   const message = code === "scope_forbidden"
+    ? "Seu usuário não possui permissão para consultar as solicitações do estoque."
+    : code === "http_401"
+     ? "Sua sessão expirou. Entre novamente para consultar as solicitações."
+     : "Não foi possível consultar as solicitações no servidor. Tente novamente.";
+   requestEls.list.innerHTML = `<div class="panel"><strong>Falha ao carregar solicitações</strong><p class="muted">${escapeHtml(message)}</p><button type="button" class="secondary-btn" data-refresh-material-requests>Atualizar solicitações</button></div>`;
+  }
   return false;
  }
 }
