@@ -13428,15 +13428,20 @@ function installationExistingStockMaterials(installationId) {
 }
 
 function hydrateInstallationMaterialOptions() {
- if (!els.installationMaterialItem) return;
- const current = els.installationMaterialItem.value;
+ const materialSelect = document.querySelector("#installationMaterialItem") || els.installationMaterialItem;
+ if (!materialSelect) return;
+ // O React pode recriar o <select> durante a navegação. Sempre usamos o elemento
+ // atualmente montado no DOM e reaplicamos o componente de busca quando necessário.
+ els.installationMaterialItem = materialSelect;
+ const current = materialSelect.value;
  const options = state.stockItems.filter(isStockItemActive).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map((item)=>{
   const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || '';
   return `<option value="${item.id}">${escapeHtml(item.name)} · saldo ${formatQuantity(item.quantity)} ${escapeHtml(unit)}</option>`;
  }).join('');
- els.installationMaterialItem.innerHTML = `<option value="">Selecione o material solicitado</option>${options}`;
- if ([...els.installationMaterialItem.options].some((o)=>o.value===current)) els.installationMaterialItem.value=current;
- refreshSearchableSelect(els.installationMaterialItem);
+ materialSelect.innerHTML = `<option value="">Selecione o material solicitado</option>${options}`;
+ if ([...materialSelect.options].some((o)=>o.value===current)) materialSelect.value=current;
+ enhanceSearchableSelect(materialSelect, { placeholder: "Digite o nome completo do material" });
+ refreshSearchableSelect(materialSelect);
 }
 
 function renderInstallationStockMaterials() {
@@ -13489,7 +13494,7 @@ function updateInstallationMaterialRequestUi() {
   els.installationMaterialRequestStatus.textContent = noMaterial
    ? 'Este serviço foi marcado como sem necessidade de materiais.'
    : request
-    ? (request.status === 'atendida' ? `Solicitação atendida pelo estoque${request.fulfilledAt ? ` em ${formatDateTime(request.fulfilledAt)}` : ''}.` : `Solicitação enviada ao estoque${request.requestedAt ? ` em ${formatDateTime(request.requestedAt)}` : ''}.`)
+    ? (request.status === 'atendida' ? `Solicitação atendida pelo estoque${request.fulfilledAt ? ` em ${projectOverviewSafeDateTime(request.fulfilledAt)}` : ''}.` : `Solicitação enviada ao estoque${request.requestedAt ? ` em ${projectOverviewSafeDateTime(request.requestedAt)}` : ''}.`)
     : 'Envie a solicitação ao estoque antes de confirmar a data da instalação.';
  }
 }
@@ -19338,11 +19343,11 @@ function renderStockMaterialRequests() {
    return `<div class="material-request-item"><span>${escapeHtml(item?.name || entry.itemId)}<small class="muted">Saldo: ${formatQuantity(available)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit] || item?.unit || "")}</small></span><strong>${formatQuantity(requested)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit] || item?.unit || "")}</strong><span class="status ${enough ? "baixado" : "vencido"}">${enough ? "Disponível" : "Estoque insuficiente"}</span></div>`;
   }).join("");
   return `<article class="material-request-card" data-material-request-card="${escapeHtml(request.id)}">
-   <div class="panel-head tight"><div><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong><small class="muted">${escapeHtml(project ? personName(project.customerId) : "")} · solicitada ${request.requestedAt ? formatDateTime(request.requestedAt) : "-"}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}</small></div><span class="status ${request.status === "atendida" ? "baixado" : "aberto"}">${request.status === "atendida" ? "Atendida" : "Pendente"}</span></div>
+   <div class="panel-head tight"><div><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong><small class="muted">${escapeHtml(project ? personName(project.customerId) : "")} · solicitada ${request.requestedAt ? projectOverviewSafeDateTime(request.requestedAt) : "-"}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}</small></div><span class="status ${request.status === "atendida" ? "baixado" : "aberto"}">${request.status === "atendida" ? "Atendida" : "Pendente"}</span></div>
    ${installation ? `<small class="muted">Serviço: ${escapeHtml(installationTypeLabel(installation.serviceType))}</small>` : ""}
    <div class="material-request-items">${items}</div>
    ${request.notes ? `<small>${escapeHtml(request.notes)}</small>` : ""}
-   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? formatDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Somente o setor Estoque pode registrar a saída desta solicitação.</small>`}
+   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Somente o setor Estoque pode registrar a saída desta solicitação.</small>`}
   </article>`;
  }).join("") : emptyMessage("Nenhuma solicitação de materiais recebida.");
 }
