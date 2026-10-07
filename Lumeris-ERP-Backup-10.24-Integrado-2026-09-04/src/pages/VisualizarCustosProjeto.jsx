@@ -18,6 +18,10 @@ export default function VisualizarCustosProjetoPage() {
 
       <div className="project-cost-view-kpis" id="projectCostViewerKpis"></div>
 
+      <section className="panel project-material-checklist-panel-wrap" id="projectCostViewerMaterialChecklistPanel">
+        <div id="projectCostViewerMaterialChecklist"></div>
+      </section>
+
       <div className="project-cost-view-grid">
         <section className="panel">
           <div className="panel-head">

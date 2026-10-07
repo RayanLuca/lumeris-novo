@@ -10,10 +10,10 @@ const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
   crm: [...CRM_PRIVATE_FIELDS,"salesRankingEntries","people"],
   vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
-  financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people"],
+  financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people","projectMaterialChecklists"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
-  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion"],
-  projetos: ["projects","costCenters","installations","installationWorkers","people"],
+  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","projectMaterialChecklists"],
+  projetos: ["projects","costCenters","installations","installationWorkers","people","projectMaterialChecklists"],
   config: ["users","maintenance","proposalPricingConfig"],
 };
 const SHARED_FIELDS = new Set(["people"]);

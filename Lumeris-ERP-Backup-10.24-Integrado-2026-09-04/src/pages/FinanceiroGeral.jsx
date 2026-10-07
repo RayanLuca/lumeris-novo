@@ -78,6 +78,7 @@ export default function FinanceiroGeralPage() {
 
           <div className="project-cost-kpis" id="projectCostFinanceKpis"></div>
           <div className="project-cost-card-grid" id="projectCostFinanceCards"></div>
+          <div id="financeControlMaterialChecklist"></div>
         </section>
 
         <aside className="financial-control-side">

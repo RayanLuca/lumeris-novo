@@ -364,16 +364,16 @@ export default function LegacyOverlays() {
           <input type={"hidden"} id={"opportunityId"} />
           <input id={"opportunityValue"} type={"hidden"} defaultValue={"0"} />
 
-          <div className={"opportunity-flow-summary"}>
-            <div><span>1</span><strong>Cliente</strong><small>Identificação</small></div>
-            <div><span>2</span><strong>Projeto</strong><small>Vínculo e local</small></div>
-            <div><span>3</span><strong>Modelo</strong><small>LE / LSS / LMN</small></div>
-            <div><span>4</span><strong>Dados</strong><small>Preenchimento</small></div>
-            <div><span>5</span><strong>Arquivos</strong><small>Anexos</small></div>
-            <div><span>6</span><strong>Salvar</strong><small>Confirmar</small></div>
+          <div className={"opportunity-flow-summary"} role={"navigation"} aria-label={"Etapas do preenchimento da oportunidade"}>
+            <button type={"button"} data-opportunity-flow-step={"1"}><span>1</span><strong>Cliente</strong><small>Identificação</small></button>
+            <button type={"button"} data-opportunity-flow-step={"2"}><span>2</span><strong>Projeto</strong><small>Vínculo e local</small></button>
+            <button type={"button"} data-opportunity-flow-step={"3"}><span>3</span><strong>Modelo</strong><small>LE / LSS / LMN</small></button>
+            <button type={"button"} data-opportunity-flow-step={"4"}><span>4</span><strong>Dados</strong><small>Preenchimento</small></button>
+            <button type={"button"} data-opportunity-flow-step={"5"}><span>5</span><strong>Arquivos</strong><small>Anexos</small></button>
+            <button type={"button"} data-opportunity-flow-step={"6"}><span>6</span><strong>Salvar</strong><small>Confirmar</small></button>
           </div>
 
-          <details className={"opportunity-section"} open>
+          <details className={"opportunity-section"} id={"opportunitySectionClient"} open>
             <summary><span className={"section-number"}>1</span><div><strong>Cliente e oportunidade</strong><small>Comece por quem é o cliente e pelo cadastro comercial.</small></div></summary>
             <div className={"form-grid"}>
               <label>
@@ -396,7 +396,7 @@ export default function LegacyOverlays() {
             </div>
           </details>
 
-          <details className={"opportunity-section"} open>
+          <details className={"opportunity-section"} id={"opportunitySectionProject"} open>
             <summary><span className={"section-number"}>2</span><div><strong>Projeto, local e acompanhamento</strong><small>Vincule o projeto primeiro; depois confira localização e próximos passos.</small></div></summary>
             <div className={"form-grid"}>
               <label className={"full opportunity-primary-field"}>{"Projeto vinculado "}<select id={"opportunityProject"}></select><small>Este é o vínculo que conecta a oportunidade ao projeto financeiro/operacional.</small></label>
@@ -424,7 +424,7 @@ export default function LegacyOverlays() {
               <span>Os dados comerciais e técnicos relevantes são gravados na oportunidade e preenchidos no template oficial correspondente. Dados internos do CRM (pipeline, etapa e observações internas) continuam no CRM e não são impressos para o cliente.</span>
             </div>
 
-            <div className={"proposal-section-block"}>
+            <div className={"proposal-section-block"} id={"proposalDataSection"}>
               <div className={"proposal-subhead"}><div><strong>Identificação da proposta</strong><small>Cliente, vendedor e localidade são preenchidos automaticamente a partir da oportunidade sempre que possível. Só altere aqui quando a proposta precisar de um dado diferente.</small></div></div>
               <div className={"form-grid"}>
                 <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-OP-0001"} /></label>
@@ -552,7 +552,7 @@ export default function LegacyOverlays() {
             </div>
           </section>
 
-          <details className={"opportunity-section"}>
+          <details className={"opportunity-section"} id={"opportunitySectionAttachments"}>
             <summary><span className={"section-number"}>4</span><div><strong>Anexos e mídia</strong><small>Centralize documentos, fotos e links da oportunidade.</small></div></summary>
             <section className={"panel embedded-panel"}>
               <div className={"panel-head"}>

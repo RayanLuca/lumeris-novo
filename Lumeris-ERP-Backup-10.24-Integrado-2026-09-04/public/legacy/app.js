@@ -1854,6 +1854,7 @@ function bindEvents() {
  els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
  els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
+ document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  [els.proposalConsumption].forEach((field) => {
@@ -2371,6 +2372,7 @@ function normalizeState(data) {
   protocolHistory: Array.isArray(data.protocolHistory) ? data.protocolHistory : [],
   projectSectorStatuses: Array.isArray(data.projectSectorStatuses) ? data.projectSectorStatuses : [],
   materialRequests: Array.isArray(data.materialRequests) ? data.materialRequests : [],
+  projectMaterialChecklists: Array.isArray(data.projectMaterialChecklists) ? data.projectMaterialChecklists : [],
   proposalPricingConfig: normalizeProposalPricingConfig(data.proposalPricingConfig),
   maintenance: data.maintenance && typeof data.maintenance === "object"
    ? {
@@ -2710,6 +2712,26 @@ normalized.salesTargets = normalized.salesTargets
   status: item.status || "pendente", notes: item.notes || "", items: Array.isArray(item.items) ? item.items : [],
   requestedAt: item.requestedAt || item.createdAt || "", requestedBy: item.requestedBy || "",
   fulfilledAt: item.fulfilledAt || "", fulfilledBy: item.fulfilledBy || "", stockMovementIds: Array.isArray(item.stockMovementIds) ? item.stockMovementIds : [],
+ }));
+ normalized.projectMaterialChecklists = normalized.projectMaterialChecklists.map((item) => ({
+  id: item.id || crypto.randomUUID(),
+  projectId: String(item.projectId || ""),
+  stockMovementId: String(item.stockMovementId || ""),
+  itemId: String(item.itemId || ""),
+  itemName: String(item.itemName || ""),
+  quantity: Number(item.quantity || 0),
+  unit: String(item.unit || ""),
+  unitCost: Number(item.unitCost || 0),
+  usedStatus: ["pendente", "utilizada", "nao_utilizada"].includes(String(item.usedStatus || "")) ? String(item.usedStatus) : "pendente",
+  returnStatus: ["pendente", "nao_devolvida", "nao_aplicavel", "devolvida"].includes(String(item.returnStatus || "")) ? String(item.returnStatus) : "pendente",
+  returnedQuantity: Number(item.returnedQuantity || 0),
+  returnedAt: String(item.returnedAt || ""),
+  returnedBy: String(item.returnedBy || ""),
+  description: String(item.description || ""),
+  observation: String(item.observation || ""),
+  createdAt: String(item.createdAt || ""),
+  updatedAt: String(item.updatedAt || item.createdAt || ""),
+  ...item,
  }));
 
  normalized.users = normalized.users.map((item) => ({
@@ -6585,6 +6607,7 @@ function renderProjectOverviewFullDetail(explicitProjectId="") {
 }
 
 function bindProjectOverviewFullInteractions() {
+ bindProjectMaterialChecklistEvents();
  document.querySelectorAll("#detalhevisualizacaoprojeto [data-overview-jump]").forEach((button)=>button.addEventListener("click",()=>{
   const target = document.querySelector(`#overview-detail-${button.dataset.overviewJump}`);
   if (!target) return;
@@ -6633,6 +6656,7 @@ function projectOverviewFullDetailHtml(snapshot) {
  const requestBody = requests.length
   ? requests.map((request, index) => projectOverviewSafeBlock(projectId, `materiais-${index}`, () => materialRequestOverviewHtml(request), "Esta solicitação de materiais possui um registro antigo incompatível.")).join("")
   : emptyMessage("Nenhuma solicitação de materiais.");
+ const materialChecklistBody = projectMaterialChecklistHtml(project, { compact: true });
  const protocolSubtitle = projectOverviewSafeBlock(projectId, "resumo-protocolo", () => protocols.length ? `${protocols.length} protocolo(s) · ${protocolStatusInfo(protocols[0]?.status).label}` : "Sem registros", "Protocolos");
  const costSummary = projectSummary(project);
  const costStatus = projectCostSnapshot(project);
@@ -6645,7 +6669,7 @@ function projectOverviewFullDetailHtml(snapshot) {
   ${projectOverviewDetailsCard({id:"financeiro",title:"Status Financeiro",subtitle:financeiro?.stage?.label || "Sem etapa",body:financeiroBody})}
   ${projectOverviewDetailsCard({id:"protocolos",title:"Protocolos",subtitle:protocolSubtitle,body:protocolBody})}
   ${projectOverviewDetailsCard({id:"instalacao",title:"Status de Instalação",subtitle:instalacao?.stage?.label || "Sem etapa",body:installationBody})}
-  ${projectOverviewDetailsCard({id:"materiais",title:"Solicitações de materiais",subtitle:requests.length?`${requests.filter((item)=>item?.status!=="atendida").length} pendente(s) · ${requests.length} total`:"Sem solicitações",body:requestBody})}
+  ${projectOverviewDetailsCard({id:"materiais",title:"Solicitações de materiais",subtitle:requests.length?`${requests.filter((item)=>item?.status!=="atendida").length} pendente(s) · ${requests.length} total`:"Sem solicitações",body:`${requestBody}<div data-material-checklist-project="${escapeHtml(projectId)}">${materialChecklistBody}</div>`})}
  </div>`;
 }
 
@@ -7974,6 +7998,34 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
   mapping.querySelector("span")?.replaceChildren(document.createTextNode(details[type] || details.LE));
  }
  if (notify) toast(`Template ${type} selecionado. Confira os campos liberados e salve a oportunidade.`);
+}
+
+function navigateOpportunityFlowStep(step) {
+ const normalized = String(step || "").trim();
+ const targets = {
+  "1": "#opportunitySectionClient",
+  "2": "#opportunitySectionProject",
+  "3": "#opportunityProposalPanel",
+  "4": "#proposalDataSection",
+  "5": "#opportunitySectionAttachments",
+  "6": ".opportunity-modal-actions",
+ };
+ const target = document.querySelector(targets[normalized] || "");
+ if (!target) return;
+ const details = target.closest("details.opportunity-section");
+ if (details) details.open = true;
+ if (normalized === "3" || normalized === "4") {
+  const proposal = document.querySelector("#opportunityProposalPanel");
+  if (proposal) proposal.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (normalized === "4") {
+   const dataSection = document.querySelector("#proposalDataSection");
+   dataSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+ } else {
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+ }
+ target.querySelector?.("input,select,textarea,button")?.focus?.({ preventScroll: true });
+ document.querySelectorAll("[data-opportunity-flow-step]").forEach((item) => item.classList.toggle("is-active", item.dataset.opportunityFlowStep === normalized));
 }
 
 function selectProposalTemplate(type, button) {
@@ -10920,6 +10972,293 @@ function hydrateProjectFlowPlanningOptions() {
 
  const materials = state.stockItems.filter(isStockItemActive).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
  materialSelect.innerHTML = `<option value="">Selecione o material</option>${materials.map((item)=>`<option value="${item.id}">${escapeHtml(item.name)} · saldo ${formatQuantity(item.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item.unit]||item.unit||"")}</option>`).join("")}`;
+}
+
+function checklistPersistScope() {
+ if (canAccessView("financeirogeral")) return "financeiro";
+ if (canAccessView("projetos")) return "projetos";
+ if (canAccessView("estoque")) return "estoque";
+ return "projetos";
+}
+
+function projectMaterialChecklistStored(projectId) {
+ const rows = Array.isArray(state.projectMaterialChecklists) ? state.projectMaterialChecklists : [];
+ return rows.filter((item) => String(item?.projectId || "") === String(projectId || ""));
+}
+
+function projectMaterialReturnMovements(movementId) {
+ return state.stockMovements
+  .filter((movement) => String(movement?.returnForStockMovementId || "") === String(movementId || "") && movement.type === "entrada")
+  .sort((a,b) => String(b?.createdAt || b?.timestamp || "").localeCompare(String(a?.createdAt || a?.timestamp || "")));
+}
+
+function projectMaterialReturnMovement(movementId) {
+ return projectMaterialReturnMovements(movementId)[0] || null;
+}
+
+function projectMaterialChecklistRows(project) {
+ if (!project) return [];
+ const stored = projectMaterialChecklistStored(project.id);
+ const movements = state.stockMovements
+  .filter((movement) => String(movement?.projectId || "") === String(project.id || "") && movement.type === "saida" && String(movement.exitType || "") === "consumo_projeto")
+  .sort((a,b) => String(b?.date || b?.createdAt || "").localeCompare(String(a?.date || a?.createdAt || "")));
+ const byMovement = new Map(stored.filter((row)=>row.stockMovementId).map((row)=>[String(row.stockMovementId), row]));
+ return movements.map((movement) => {
+  const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement?.itemId || ""));
+  const saved = byMovement.get(String(movement.id)) || {};
+  const returnMovements = projectMaterialReturnMovements(movement.id);
+  const returnMovement = returnMovements[0] || null;
+  const returnedQuantity = returnMovements.length ? roundCurrency(sum(returnMovements.map((entry)=>Number(entry.quantity || 0)))) : Number(saved.returnedQuantity || 0);
+  const returned = returnedQuantity >= Number(movement.quantity || 0) - 0.000001 || String(saved.returnStatus || "") === "devolvida";
+  return {
+   id: saved.id || `movement:${movement.id}`,
+   projectId: project.id,
+   stockMovementId: movement.id,
+   itemId: movement.itemId,
+   itemName: item?.name || movement.itemName || saved.itemName || "Material",
+   quantity: Number(movement.quantity || saved.quantity || 0),
+   unit: item?.unit || movement.unit || saved.unit || "",
+   unitCost: Number(movement.unitCost || saved.unitCost || item?.averageCost || 0),
+   usedStatus: saved.usedStatus || "pendente",
+   returnStatus: returned ? "devolvida" : (saved.returnStatus || "pendente"),
+   returnedQuantity,
+   returnedAt: returnMovement?.createdAt || saved.returnedAt || "",
+   returnedBy: returnMovement?.responsibleUserId ? stockUserName(returnMovement.responsibleUserId) : (saved.returnedBy || ""),
+   description: saved.description || movement.reason || "",
+   observation: saved.observation || movement.notes || "",
+   createdAt: saved.createdAt || movement.createdAt || movement.timestamp || "",
+   updatedAt: saved.updatedAt || movement.createdAt || movement.timestamp || "",
+   responsibleName: stockUserName(movement.responsibleUserId),
+   exitDate: movement.date || "",
+   recipientName: movement.recipientName || "",
+   returnMovementId: returnMovement?.id || "",
+  };
+ });
+}
+
+function projectMaterialChecklistStats(project) {
+ const rows = projectMaterialChecklistRows(project);
+ return {
+  total: rows.length,
+  pending: rows.filter((row)=>row.usedStatus === "pendente" || row.returnStatus === "pendente").length,
+  used: rows.filter((row)=>row.usedStatus === "utilizada").length,
+  notUsed: rows.filter((row)=>row.usedStatus === "nao_utilizada").length,
+  returned: rows.filter((row)=>row.returnStatus === "devolvida").length,
+  notReturned: rows.filter((row)=>row.returnStatus === "nao_devolvida").length,
+ };
+}
+
+function projectMaterialChecklistStatus(row) {
+ if (row.returnStatus === "devolvida") return { label: "Devolvido ao estoque", tone: "ok" };
+ if (row.usedStatus === "utilizada") return { label: "Utilizado", tone: "used" };
+ if (row.usedStatus === "nao_utilizada" && row.returnStatus === "nao_devolvida") return { label: "Não utilizado · sem devolução", tone: "danger" };
+ if (row.usedStatus === "nao_utilizada") return { label: "Não utilizado", tone: "warning" };
+ if (row.returnStatus === "nao_devolvida") return { label: "Não devolvido", tone: "danger" };
+ return { label: "Pendente de conferência", tone: "pending" };
+}
+
+function projectMaterialChecklistHtml(project, { readonly = false, compact = false } = {}) {
+ const rows = projectMaterialChecklistRows(project);
+ const stats = projectMaterialChecklistStats(project);
+ const canReturn = canAccessView("estoque");
+ const canEdit = !readonly && (canAccessView("financeirogeral") || canAccessView("projetos") || canAccessView("estoque") || canAccessView("instalacoes"));
+ const editMode = canEdit;
+ if (!rows.length) {
+  return `<section class="project-material-checklist ${compact ? "compact" : ""}">
+   <div class="project-material-checklist-head"><div><strong>Checklist de materiais retirados do estoque</strong><small>Nenhuma saída de estoque para este projeto foi registrada.</small></div></div>
+   <div class="project-material-checklist-empty">Quando um material sair do estoque com destino a este projeto, ele aparecerá aqui para conferência de uso e devolução.</div>
+  </section>`;
+ }
+ return `<section class="project-material-checklist ${compact ? "compact" : ""}">
+  <div class="project-material-checklist-head">
+   <div><strong>Checklist de materiais retirados do estoque</strong><small>Controle peça por peça: uso, devolução ao estoque, responsável e observações.</small></div>
+   <div class="project-material-checklist-kpis"><span>${stats.total} item(ns)</span><span class="${stats.pending ? "pending" : "ok"}">${stats.pending} pendente(s)</span><span>${stats.returned} devolvido(s)</span><span class="${stats.notReturned ? "danger" : ""}">${stats.notReturned} sem devolução</span></div>
+  </div>
+  <div class="project-material-checklist-list">
+   ${rows.map((row)=>{
+    const status = projectMaterialChecklistStatus(row);
+    const remaining = Math.max(0, Number(row.quantity || 0) - Number(row.returnedQuantity || 0));
+    return `<article class="project-material-checklist-row ${status.tone}" data-material-checklist-row="${escapeHtml(row.id)}">
+     <div class="project-material-checklist-main">
+      <div class="project-material-checklist-title"><strong>${escapeHtml(row.itemName)}</strong><span class="project-material-checklist-status ${status.tone}">${escapeHtml(status.label)}</span></div>
+      <div class="project-material-checklist-meta"><span>Retirado: <b>${formatQuantity(row.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[row.unit] || row.unit || "")}</b></span><span>Saída: ${escapeHtml(formatDate(row.exitDate))}</span><span>Responsável: ${escapeHtml(row.responsibleName || "Usuário")}</span>${row.recipientName ? `<span>Recebido por: ${escapeHtml(row.recipientName)}</span>` : ""}</div>
+      <div class="project-material-checklist-meta"><span>Custo: ${money(Number(row.quantity || 0) * Number(row.unitCost || 0))}</span><span>Devolvido: <b>${formatQuantity(row.returnedQuantity)} ${escapeHtml(STOCK_UNIT_LABELS[row.unit] || row.unit || "")}</b></span><span>Saldo fora do estoque: <b>${formatQuantity(remaining)}</b></span></div>
+     </div>
+     ${!editMode ? `<div class="project-material-checklist-readonly"><div><span>Uso</span><strong>${row.usedStatus === "utilizada" ? "Utilizada" : row.usedStatus === "nao_utilizada" ? "Não utilizada" : "Pendente"}</strong></div><div><span>Devolução</span><strong>${status.label}</strong></div>${row.observation ? `<p>${escapeHtml(row.observation)}</p>` : ""}</div>` : `
+     <div class="project-material-checklist-edit">
+      <label>Foi utilizada?
+       <select data-material-used="${escapeHtml(row.id)}">
+        <option value="pendente" ${row.usedStatus === "pendente" ? "selected" : ""}>Ainda não conferido</option>
+        <option value="utilizada" ${row.usedStatus === "utilizada" ? "selected" : ""}>Sim, utilizada</option>
+        <option value="nao_utilizada" ${row.usedStatus === "nao_utilizada" ? "selected" : ""}>Não utilizada</option>
+       </select>
+      </label>
+      <label>Devolução ao estoque
+       <select data-material-return-status="${escapeHtml(row.id)}" ${row.returnStatus === "devolvida" ? "disabled" : ""}>
+        <option value="pendente" ${row.returnStatus === "pendente" ? "selected" : ""}>Ainda não conferido</option>
+        <option value="nao_devolvida" ${row.returnStatus === "nao_devolvida" ? "selected" : ""}>Não devolvida</option>
+        <option value="nao_aplicavel" ${row.returnStatus === "nao_aplicavel" ? "selected" : ""}>Não se aplica</option>
+        ${row.returnStatus === "devolvida" ? `<option value="devolvida" selected>Devolvida</option>` : ""}
+       </select>
+      </label>
+      <label>Descrição / observação<textarea data-material-observation="${escapeHtml(row.id)}" rows="2" maxlength="600" placeholder="Ex.: usada na string 2; peça danificada; devolvida sem uso...">${escapeHtml(row.observation || "")}</textarea></label>
+      <div class="project-material-checklist-actions">
+       ${canReturn && row.returnStatus !== "devolvida" && remaining > 0 ? `<button type="button" class="primary-btn compact-btn" data-material-return="${escapeHtml(row.id)}">Registrar devolução ao estoque</button>` : row.returnStatus === "devolvida" ? `<span class="status baixado">Devolução registrada${row.returnedAt ? ` em ${escapeHtml(formatDate(row.returnedAt.slice(0,10)))}` : ""}</span>` : ""}
+       <button type="button" class="secondary-btn compact-btn" data-material-checklist-save="${escapeHtml(row.id)}">Salvar conferência</button>
+      </div>
+     </div>`}
+    </article>`;
+   }).join("")}
+  </div>
+ </section>`;
+}
+
+async function saveProjectMaterialChecklistEntry(rowId, projectId) {
+ const project = state.projects.find((item)=>String(item.id)===String(projectId));
+ if (!project) return toast("Projeto não encontrado.");
+ const rows = Array.isArray(state.projectMaterialChecklists) ? state.projectMaterialChecklists : (state.projectMaterialChecklists = []);
+ const materialRows = projectMaterialChecklistRows(project);
+ const source = materialRows.find((row)=>String(row.id)===String(rowId));
+ if (!source) return toast("Material do checklist não encontrado.");
+ const used = document.querySelector(`[data-material-used="${CSS.escape(rowId)}"]`)?.value || source.usedStatus || "pendente";
+ const returnStatus = document.querySelector(`[data-material-return-status="${CSS.escape(rowId)}"]`)?.value || source.returnStatus || "pendente";
+ const observation = document.querySelector(`[data-material-observation="${CSS.escape(rowId)}"]`)?.value.trim() || "";
+ const now = new Date().toISOString();
+ const realId = source.id.startsWith("movement:") ? crypto.randomUUID() : source.id;
+ const existingIndex = rows.findIndex((item)=>String(item.id)===String(realId) || String(item.stockMovementId)===String(source.stockMovementId));
+ const next = {
+  id: existingIndex >= 0 ? rows[existingIndex].id : realId,
+  projectId: project.id,
+  stockMovementId: source.stockMovementId,
+  itemId: source.itemId,
+  itemName: source.itemName,
+  quantity: source.quantity,
+  unit: source.unit,
+  unitCost: source.unitCost,
+  usedStatus: used,
+  returnStatus: source.returnStatus === "devolvida" ? "devolvida" : returnStatus,
+  returnedQuantity: source.returnedQuantity,
+  returnedAt: source.returnedAt,
+  returnedBy: source.returnedBy,
+  description: source.description,
+  observation,
+  createdAt: existingIndex >= 0 ? rows[existingIndex].createdAt || now : now,
+  updatedAt: now,
+ };
+ if (existingIndex >= 0) rows[existingIndex] = next; else rows.push(next);
+ const button = document.querySelector(`[data-material-checklist-save="${CSS.escape(rowId)}"]`);
+ if (button) { button.disabled = true; button.textContent = "Salvando..."; }
+ try {
+  await persistAndConfirm(checklistPersistScope());
+  renderAll();
+  toast("Conferência do material salva e sincronizada.");
+ } catch (error) {
+  console.error("Falha ao salvar checklist de materiais", error);
+  toast(error?.code === "scope_forbidden" ? "Seu usuário não possui permissão para atualizar este checklist." : "Não foi possível confirmar a conferência no servidor.");
+ } finally {
+  if (button) { button.disabled = false; button.textContent = "Salvar conferência"; }
+ }
+}
+
+async function registerProjectMaterialReturn(rowId, projectId) {
+ if (!canAccessView("estoque")) return toast("Somente usuários com acesso ao Estoque podem registrar a devolução física.");
+ const project = state.projects.find((item)=>String(item.id)===String(projectId));
+ if (!project) return toast("Projeto não encontrado.");
+ const row = projectMaterialChecklistRows(project).find((item)=>String(item.id)===String(rowId));
+ if (!row) return toast("Material do checklist não encontrado.");
+ const movement = state.stockMovements.find((item)=>String(item.id)===String(row.stockMovementId));
+ const item = state.stockItems.find((entry)=>String(entry.id)===String(row.itemId));
+ if (!movement || !item) return toast("A movimentação de estoque original não foi encontrada.");
+ const returnedMovements = projectMaterialReturnMovements(movement.id);
+ const returnedSoFar = roundCurrency(sum(returnedMovements.map((entry)=>Number(entry.quantity || 0))));
+ const maxReturn = Math.max(0, roundCurrency(Number(movement.quantity || 0) - returnedSoFar));
+ if (maxReturn <= 0) return toast("Toda a quantidade retirada já foi devolvida ao estoque.");
+ const rawQuantity = window.prompt(`Quantidade devolvida ao estoque para ${row.itemName} (saldo para devolver: ${formatQuantity(maxReturn)}):`, String(maxReturn));
+ if (rawQuantity === null) return;
+ const quantity = Number(String(rawQuantity).replace(",", "."));
+ if (!(quantity > 0) || quantity > maxReturn + 0.000001) return toast(`Informe uma quantidade entre 0 e ${formatQuantity(maxReturn)}.`);
+ const note = window.prompt("Observação da devolução (opcional):", "Material devolvido ao estoque após conferência do projeto.") ?? "";
+ const previousState = normalizeState(cloneStateValue(state));
+ const before = Number(item.quantity || 0);
+ const returnedUnitCost = Number(movement.unitCost || item.averageCost || 0);
+ const currentAverageCost = Number(item.averageCost || 0);
+ const after = roundCurrency(before + quantity);
+ const now = new Date().toISOString();
+ item.quantity = after;
+ item.averageCost = after > 0 ? roundCurrency(((before * currentAverageCost) + (quantity * returnedUnitCost)) / after) : returnedUnitCost;
+ item.updatedAt = now;
+ appendStockMovement({
+  itemId: item.id,
+  type: "entrada",
+  date: todayIso,
+  quantity,
+  unitCost: Number(movement.unitCost || item.averageCost || 0),
+  totalCost: roundCurrency(quantity * Number(movement.unitCost || item.averageCost || 0)),
+  balanceBefore: before,
+  balanceAfter: after,
+  projectId: project.id,
+  processId: project.processId || "",
+  opportunityId: project.opportunityId || "",
+  contractId: project.contractId || "",
+  installationId: project.installationId || "",
+  returnForStockMovementId: movement.id,
+  exitType: "devolucao_projeto",
+  reason: `Devolução de material do projeto ${projectLabel(project)}`,
+  recipientName: row.recipientName || "",
+  notes: String(note).slice(0, 600),
+ });
+ const transactions = state.transactions.filter((tx)=>String(tx?.id||"")===String(movement.transactionId||"") || (tx?.stockItemId===movement.itemId && tx?.projectId===project.id && tx?.source==="stock_exit" && Number(tx?.stockQuantity||0)===Number(movement.quantity||0)));
+ const transaction = transactions[0];
+ if (transaction) {
+  const reduction = roundCurrency(quantity * returnedUnitCost);
+  transaction.amount = Math.max(0, roundCurrency(Number(transaction.amount || 0) - reduction));
+  transaction.notes = `${String(transaction.notes || "")} Devolução de ${formatQuantity(quantity)} ${item.unit || "unidade"} registrada no estoque.`.trim().slice(0, 600);
+  transaction.updatedAt = now;
+  if (Array.isArray(transaction.allocations)) transaction.allocations = transaction.allocations.map((allocation)=>String(allocation?.projectId||"")===String(project.id) ? {...allocation,amount:Math.max(0,roundCurrency(Number(allocation.amount||0)-reduction))} : allocation);
+ }
+ const checklistRows = Array.isArray(state.projectMaterialChecklists) ? state.projectMaterialChecklists : (state.projectMaterialChecklists=[]);
+ const existingIndex = checklistRows.findIndex((entry)=>String(entry.stockMovementId||"")===String(movement.id));
+ const source = existingIndex>=0 ? checklistRows[existingIndex] : {
+  id: crypto.randomUUID(), projectId: project.id, stockMovementId: movement.id, itemId:item.id, itemName:item.name||"Material", quantity:Number(movement.quantity||0), unit:item.unit||"", unitCost:Number(movement.unitCost||0), usedStatus:"pendente", description:movement.reason||"", observation:"", createdAt:movement.createdAt||now,
+ };
+ const cumulativeReturned = roundCurrency(returnedSoFar + quantity);
+ source.returnStatus = cumulativeReturned >= Number(movement.quantity || 0) - 0.000001 ? "devolvida" : "nao_devolvida";
+ source.returnedQuantity = cumulativeReturned;
+ source.returnedAt = now;
+ source.returnedBy = currentSessionUser()?.name || currentSessionUser()?.username || "Usuário";
+ source.observation = `${String(source.observation||"")} ${String(note||"")}`.trim().slice(0,600);
+ source.updatedAt = now;
+ if (existingIndex>=0) checklistRows[existingIndex]=source; else checklistRows.push(source);
+ renderAll();
+ try {
+  await persistAndConfirm(["estoque","projetos"]);
+  renderAll();
+  toast(`Devolução de ${formatQuantity(quantity)} ${item.unit || "unidade"} registrada no estoque.`);
+ } catch (error) {
+  console.error("Falha ao confirmar devolução de material", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast(error?.code === "scope_forbidden" ? "Seu usuário não possui permissão para registrar a devolução no Estoque." : "A devolução não foi confirmada no servidor e foi revertida.");
+ }
+}
+
+function bindProjectMaterialChecklistEvents() {
+ document.querySelectorAll("[data-material-checklist-save]").forEach((button)=>button.addEventListener("click",()=>{
+  const row=button.dataset.materialChecklistSave;
+  const container=button.closest("[data-material-checklist-project]");
+  saveProjectMaterialChecklistEntry(row, container?.dataset.materialChecklistProject || "");
+ }));
+ document.querySelectorAll("[data-material-return]").forEach((button)=>button.addEventListener("click",()=>{
+  const row=button.dataset.materialReturn;
+  const container=button.closest("[data-material-checklist-project]");
+  registerProjectMaterialReturn(row, container?.dataset.materialChecklistProject || "");
+ }));
+}
+
+function renderProjectMaterialChecklistPanel(project, container, options={}) {
+ if (!container) return;
+ container.innerHTML = `<div data-material-checklist-project="${escapeHtml(project?.id || "")}">${projectMaterialChecklistHtml(project, options)}</div>`;
+ bindProjectMaterialChecklistEvents();
 }
 
 function renderProjectFlowPlanning() {
@@ -14796,8 +15135,9 @@ function renderProjectCostViewer(){
  bindProjectCostsUi();hydrateProjectCostCommonOptions();
  const select=document.querySelector("#projectCostViewerProject"),project=state.projects.find((item)=>item.id===select?.value),kpis=document.querySelector("#projectCostViewerKpis"),summaryEl=document.querySelector("#projectCostViewerSummary"),categoriesEl=document.querySelector("#projectCostViewerCategories"),entriesEl=document.querySelector("#projectCostViewerEntries"),invoicesEl=document.querySelector("#projectCostViewerInvoices"),subtitle=document.querySelector("#projectCostViewerSubtitle");
  if(!kpis||!summaryEl||!categoriesEl||!entriesEl||!invoicesEl)return;
- if(!project){kpis.innerHTML="";summaryEl.innerHTML=emptyMessage("Selecione um projeto.");categoriesEl.innerHTML=entriesEl.innerHTML=invoicesEl.innerHTML=emptyMessage("Nenhum projeto selecionado.");if(subtitle)subtitle.textContent="Selecione um projeto.";return;}
+ if(!project){kpis.innerHTML="";summaryEl.innerHTML=emptyMessage("Selecione um projeto.");categoriesEl.innerHTML=entriesEl.innerHTML=invoicesEl.innerHTML=emptyMessage("Nenhum projeto selecionado.");if(subtitle)subtitle.textContent="Selecione um projeto.";const checklist=document.querySelector("#projectCostViewerMaterialChecklist");if(checklist)checklist.innerHTML="";return;}
  const row=projectCostSnapshot(project);if(subtitle)subtitle.textContent=`${personName(project.customerId)} · ${projectStatusLabel(project.status)}`;
+ renderProjectMaterialChecklistPanel(project, document.querySelector("#projectCostViewerMaterialChecklist"));
  kpis.innerHTML=[["Contratado",money(Number(project.contractValue||0))],["Valor do projeto",money(row.budget)],["Custo realizado",money(row.realizedCost)],["Materiais do estoque",money(row.stockCost)],["A pagar",money(row.summary.payable)],["Resultado",money(Number(project.contractValue||0)-row.realizedCost)],["Custos / valor do projeto",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem valor"]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
  summaryEl.innerHTML=[["Projeto",projectLabel(project)],["Cliente",personName(project.customerId)],["Status",projectStatusLabel(project.status)],["Início",formatDate(project.startDate)],["Venda vinculada",project.saleId?"Sim":"Não"],["Notas fiscais de despesa",String(row.invoices.length)],["Situação dos custos",projectCostStatusLabel(row.status)]].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value||"-"))}</strong></article>`).join("");
  const categories=new Map();row.transactions.forEach((entry)=>{const key=entry.transaction.category||"Sem categoria";categories.set(key,(categories.get(key)||0)+Number(entry.amount||0));});if(row.standaloneInvoiceCost>0)categories.set("NF sem lançamento financeiro",(categories.get("NF sem lançamento financeiro")||0)+row.standaloneInvoiceCost);
@@ -14876,6 +15216,14 @@ function renderFinancialControl() {
  const totalBudget = sum(rows.map((row)=>row.budget));
  const totalCosts = sum(rows.map((row)=>Number(row.summary.costs||0)));
  const projectedCash = bankBalance + receivable - payable;
+ const materialChecklistPendingProjects = state.projects.filter((project)=>{
+  if (isOperationalTestProject(project)) return false;
+  const stats = projectMaterialChecklistStats(project);
+  return stats.pending > 0 || stats.notReturned > 0;
+ });
+ const checklistProjectId = els.financeControlProject?.value || "";
+ const checklistProject = checklistProjectId && checklistProjectId !== "todos" ? state.projects.find((project)=>String(project.id)===String(checklistProjectId)) : null;
+ renderProjectMaterialChecklistPanel(checklistProject, document.querySelector("#financeControlMaterialChecklist"), { compact: true });
 
  els.financeControlKpis.innerHTML = `
   <article class="financial-kpi positive"><span>Saldo bancário atual</span><strong>${money(bankBalance)}</strong><small>${bankAccounts.length} conta(s) consolidada(s)</small></article>
@@ -14911,6 +15259,7 @@ function renderFinancialControl() {
  allOpenRows.filter((row)=>projectCostReferenceValue(row.project)<=0).slice(0,3).forEach((row)=>alerts.push({tone:"warning",title:`Projeto sem valor contratado: ${projectLabel(row.project)}`,text:"Cadastre o valor do projeto para acompanhar os custos em percentual."}));
  if(overdueReceivable>0) alerts.push({tone:"warning",title:"Contas a receber vencidas",text:`Existem ${money(overdueReceivable)} em recebimentos vencidos.`});
  if(payable>bankBalance) alerts.push({tone:"danger",title:"Contas a pagar acima do saldo bancário",text:`Compromissos de ${money(payable)} para saldo atual de ${money(bankBalance)}.`});
+ if(materialChecklistPendingProjects.length) alerts.push({tone:"warning",title:"Materiais retirados aguardando conferência",text:`${materialChecklistPendingProjects.length} projeto(s) possuem materiais fora do estoque sem conferência completa de uso/devolução.`});
  if(!alerts.length) alerts.push({tone:"ok",title:"Financeiro sem alertas críticos",text:"Nenhum estouro de orçamento ou desequilíbrio crítico identificado agora."});
  els.financeControlAlerts.innerHTML=alerts.map((alert)=>`<article class="financial-alert ${alert.tone}"><strong>${escapeHtml(alert.title)}</strong><span>${escapeHtml(alert.text)}</span></article>`).join("");
 
@@ -18638,7 +18987,9 @@ async function saveStockExit(event) {
   }
  }
 
+ const stockMovementId = crypto.randomUUID();
  appendStockMovement({
+  id: stockMovementId,
   itemId: item.id,
   type: "saida",
   date: exitDate,
