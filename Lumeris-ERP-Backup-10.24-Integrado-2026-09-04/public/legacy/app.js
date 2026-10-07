@@ -11211,10 +11211,28 @@ async function registerProjectMaterialReturn(rowId, projectId) {
  const transaction = transactions[0];
  if (transaction) {
   const reduction = roundCurrency(quantity * returnedUnitCost);
-  transaction.amount = Math.max(0, roundCurrency(Number(transaction.amount || 0) - reduction));
-  transaction.notes = `${String(transaction.notes || "")} Devolução de ${formatQuantity(quantity)} ${item.unit || "unidade"} registrada no estoque.`.trim().slice(0, 600);
-  transaction.updatedAt = now;
-  if (Array.isArray(transaction.allocations)) transaction.allocations = transaction.allocations.map((allocation)=>String(allocation?.projectId||"")===String(project.id) ? {...allocation,amount:Math.max(0,roundCurrency(Number(allocation.amount||0)-reduction))} : allocation);
+  const currentAmount = roundCurrency(Number(transaction.amount || 0));
+  const nextAmount = roundCurrency(currentAmount - reduction);
+  const noteSuffix = `Devolução de ${formatQuantity(quantity)} ${item.unit || "unidade"} registrada no estoque.`;
+
+  // O backend não aceita contas a pagar/receber com valor zero. Quando a
+  // devolução quita integralmente o custo da saída de estoque, a transação
+  // deixa de existir como custo do projeto e deve ser removida, em vez de
+  // ser enviada com amount=0. Isso evita o erro invalid_transaction_amount.
+  if (nextAmount <= 0.009) {
+   state.transactions = state.transactions.filter((entry)=>String(entry?.id||"") !== String(transaction.id||""));
+  } else {
+   transaction.amount = nextAmount;
+   transaction.notes = `${String(transaction.notes || "")} ${noteSuffix}`.trim().slice(0, 600);
+   transaction.updatedAt = now;
+   if (Array.isArray(transaction.allocations)) {
+    transaction.allocations = transaction.allocations
+     .map((allocation)=>String(allocation?.projectId||"")===String(project.id)
+      ? {...allocation,amount:roundCurrency(Number(allocation.amount||0)-reduction)}
+      : allocation)
+     .filter((allocation)=>Number(allocation?.amount||0) > 0.009);
+   }
+  }
  }
  const checklistRows = Array.isArray(state.projectMaterialChecklists) ? state.projectMaterialChecklists : (state.projectMaterialChecklists=[]);
  const existingIndex = checklistRows.findIndex((entry)=>String(entry.stockMovementId||"")===String(movement.id));
@@ -11325,6 +11343,12 @@ function syncProjectPlannedPurchaseFinancial(project, row) {
  const stock=state.stockItems.find((item)=>item.id===row.itemId);
  const amount=roundCurrency(Number(row.quantity||0)*Number(stock?.averageCost||0));
  const now=new Date().toISOString();
+ // Nunca crie uma obrigação financeira de valor zero: além de não representar
+ // uma compra real, o backend rejeita transactions com amount <= 0.
+ if (amount <= 0.009) {
+  if (existing) state.transactions = state.transactions.filter((item)=>String(item.id)!==String(existing.id));
+  return;
+ }
  if (existing) {
   existing.amount=amount;
   existing.description=`Compra prevista · ${stock?.name || row.itemName || "Material"}`;
