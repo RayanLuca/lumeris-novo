@@ -2162,8 +2162,23 @@ function bindEvents() {
  els.installationLaborRows.addEventListener("change", updateInstallationFormCalculations);
  els.installationLaborRows.addEventListener("change", handleInstallationLaborWorkerSelect);
  els.addInstallationWorkerBtn.addEventListener("click", addInstallationWorker);
- if (els.addInstallationMaterialBtn) els.addInstallationMaterialBtn.addEventListener("click", addInstallationStockMaterial);
- els.sendInstallationMaterialRequestBtn?.addEventListener("click", sendInstallationMaterialRequest);
+ // Os blocos de Instalações são renderizados pelo React e podem ser substituídos
+ // durante a navegação. Por isso, os botões da solicitação usam delegação de evento
+ // em vez de depender da referência do elemento existente no primeiro carregamento.
+ document.addEventListener("click", (event) => {
+  const addMaterialButton = event.target.closest?.("#addInstallationMaterialBtn");
+  if (addMaterialButton) {
+   event.preventDefault();
+   addInstallationStockMaterial();
+   return;
+  }
+  const requestButton = event.target.closest?.("#sendInstallationMaterialRequestBtn");
+  if (requestButton) {
+   event.preventDefault();
+   if (requestButton.disabled) return;
+   sendInstallationMaterialRequest();
+  }
+ });
  els.installationNoMaterialRequired?.addEventListener("change", updateInstallationMaterialRequestUi);
  els.installationScheduledDate?.addEventListener("focus", updateInstallationMaterialRequestUi);
  els.toggleInstallationFormBtn.addEventListener("click", () => {
@@ -13499,7 +13514,17 @@ async function sendInstallationMaterialRequest() {
   toast('Solicitação enviada ao estoque. A data da instalação já pode ser confirmada.');
  } catch(error) {
   console.error('Falha ao enviar solicitação de materiais',error);
-  toast(error.code==='scope_forbidden'?'Seu usuário não possui permissão para solicitar materiais.':'Não foi possível confirmar a solicitação no servidor.');
+  const messages = {
+   scope_forbidden: 'Seu usuário não possui permissão para solicitar materiais ao estoque.',
+   project_required: 'Selecione um projeto antes de solicitar os materiais.',
+   project_not_found: 'O projeto ainda não foi sincronizado com o servidor. Salve o projeto e tente novamente.',
+   installation_required: 'A instalação precisa estar vinculada ao projeto antes da solicitação.',
+   material_request_items_required: 'Adicione pelo menos um material e uma quantidade válida.',
+   material_not_found: 'Um dos materiais selecionados não está mais cadastrado no estoque. Atualize a lista e tente novamente.',
+   material_request_already_fulfilled: 'Esta solicitação já foi atendida pelo estoque.',
+  };
+  toast(messages[error.code] || `Não foi possível enviar a solicitação ao estoque: ${error.message || 'erro no servidor'}.`);
+  updateInstallationMaterialRequestUi();
  }
 }
 
