@@ -10,7 +10,7 @@ export default function Sidebar() {
       return nextValue;
     });
   }
-
+//teste.
   return (
     <aside className={"sidebar"} aria-label={"Navegação principal"}>
       <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
