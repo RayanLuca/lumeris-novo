@@ -16,7 +16,7 @@ export default function Sidebar() {
       <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
         {collapsed ? ">" : "<"}
       </button>
-      <div className={"brand sidebar-brand"}>
+      <div className={"brand"}>
         <img className={"brand-logo"} src={"assets/logo-lumeris-wide.jpeg"} alt={"Lumeris Engenharia"} />
         <div>
           <strong>
@@ -30,7 +30,7 @@ export default function Sidebar() {
           </small>
         </div>
       </div>
-      <nav className={"nav-list sidebar-menu"}>
+      <nav className={"nav-list"}>
         <div className={"nav-group"}>
           <span className={"nav-group-title"}>
             {"Principal"}
