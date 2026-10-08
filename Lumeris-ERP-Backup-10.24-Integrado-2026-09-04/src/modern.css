@@ -613,6 +613,50 @@ dialog::backdrop { background: rgba(0,0,0,.58); backdrop-filter: blur(3px); }
 
 /* Ajustes finais de layout: login, navegação e controles resilientes */
 .app-shell.hidden, .login-screen.hidden, .maintenance-screen.hidden { display: none !important; }
+.sidebar {
+  width: 100%;
+  padding: 14px 12px 16px !important;
+  gap: 16px;
+  background: #050505 !important;
+  border-right: 3px solid var(--primary) !important;
+}
+.sidebar-brand {
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 2px 4px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+}
+.sidebar-brand .brand-logo {
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 8px !important;
+  background: #000 !important;
+}
+.sidebar-brand strong { font-size: 13px; line-height: 1.2; }
+.sidebar-brand small { font-size: 10px; line-height: 1.35; }
+.sidebar-brand .brand-version { margin-top: 5px; font-size: 10px; }
+.sidebar-menu { gap: 12px; }
+.sidebar-menu .nav-group { gap: 3px; }
+.sidebar-menu .nav-group + .nav-group { margin-top: 2px; padding-top: 11px; border-top-color: rgba(255,255,255,.11) !important; }
+.sidebar-menu .nav-group-title { color: #8e8e8e !important; font-size: 10px; }
+.sidebar-menu .nav-item {
+  position: relative;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 7px !important;
+  color: #d7d7d7 !important;
+  font-size: 12px;
+}
+.sidebar-menu .nav-item:hover { background: #171717 !important; color: #fff !important; transform: none; }
+.sidebar-menu .nav-item.active {
+  background: #202020 !important;
+  color: var(--primary) !important;
+  border-color: rgba(245,196,0,.45);
+  box-shadow: inset 3px 0 0 var(--primary), 0 6px 18px rgba(0,0,0,.18);
+}
+.sidebar-toggle { border-radius: 7px !important; }
 .login-screen {
   min-height: 100svh;
   padding: clamp(18px, 4vw, 56px);
