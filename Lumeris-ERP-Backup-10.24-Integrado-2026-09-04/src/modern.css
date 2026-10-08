@@ -620,6 +620,7 @@ dialog::backdrop { background: rgba(0,0,0,.58); backdrop-filter: blur(3px); }
    ============================================================================ */
 
 
+:root {
   --font-ui: "Montserrat", Arial, sans-serif;
   --black-950: #070707;
   --black-900: #0c0c0c;
