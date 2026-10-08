@@ -12,30 +12,22 @@ export default function Sidebar() {
   }
 //teste.
   return (
-    <aside className="sidebar" aria-label="Navegação principal">
-      <div className="sidebar-rail" aria-hidden="true" />
-      <button
-        className="sidebar-toggle ghost-btn"
-        type="button"
-        onClick={toggleSidebar}
-        aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
-        aria-expanded={!collapsed}
-        title={collapsed ? "Expandir menu" : "Recolher menu"}
-      >
-        <span aria-hidden="true">☰</span>
+    <aside className={"sidebar"} aria-label={"Navegação principal"}>
+      <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
+        {collapsed ? ">" : "<"}
       </button>
-      <div className="brand sidebar-brand">
-        <div className="sidebar-logo-wrap">
-          <img className="brand-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
-        </div>
-        <div className="sidebar-brand-copy">
+      <div className={"brand"}>
+        <img className={"brand-logo"} src={"assets/logo-lumeris-wide.jpeg"} alt={"Lumeris Engenharia"} />
+        <div>
           <strong>
             {"Lumeris Engenharia"}
           </strong>
           <small>
             {"Gestão operacional"}
           </small>
-          <small className="brand-version">v24.03</small>
+          <small className={"brand-version"}>
+            {"v24.03"}
+          </small>
         </div>
       </div>
       <nav className={"nav-list"}>
