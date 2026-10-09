@@ -213,7 +213,15 @@ app.post("/api/crm/drive",async(req,res,next)=>{try{
  const payload={...body}; delete payload.action; delete payload.authToken;
  const result=action==="crm.capabilities"?await driveScript.capabilities():await driveScript.post(action,payload);
  res.json(result);
-}catch(e){next(e);}});
+}catch(e){
+ const code=String(e?.message||e?.code||"");
+ // Retorne apenas códigos seguros de configuração para que o frontend possa
+ // orientar a correção; nunca exponha URLs ou segredos do Apps Script.
+ if(code==="apps_script_url_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_URL nas variáveis de ambiente do backend."});
+ if(code==="apps_script_secret_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend."});
+ if(code==="unauthorized" || code==="unsupported_action" || code==="method_not_allowed") return res.status(502).json({ok:false,error:code,message:"A integração do Apps Script precisa ser conferida e, se necessário, publicada novamente."});
+ next(e);
+}});
 
 for(const [route,{field,scopes}] of Object.entries({people:{field:"people",scopes:["crm","financeiro","protocolo","projetos"]},stockItems:{field:"stockItems",scopes:["estoque"]},stock:{field:"stockItems",scopes:["estoque"]},transactions:{field:"transactions",scopes:["financeiro"]},sales:{field:"sales",scopes:["vendas"]},opportunities:{field:"opportunities",scopes:["crm"]},users:{field:"users",scopes:["config"]},projects:{field:"projects",scopes:["projetos"]},invoices:{field:"invoices",scopes:["financeiro"]},protocols:{field:"protocols",scopes:["protocolo"]},pipelines:{field:"crmPipelines",scopes:["crm"]}})) app.get(`/api/data/${route}`,async(req,res,next)=>{try{if(!requireAnyScope(req,res,scopes))return;const d=await actorState(req,[field]);res.json({ok:true,data:d[field]||[],[field]:d[field]||[]});}catch(e){next(e);}});
 

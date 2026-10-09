@@ -1937,3 +1937,163 @@ th {
 :root[data-theme="dark"] .main .financial-budget-meter div {
   background: #292929 !important;
 }
+
+
+/* ========================================================================
+   Correcoes finais do tema escuro — superfícies do CRM e formulários
+   Adicionado no final para prevalecer sobre as regras antigas do tema claro.
+   ======================================================================== */
+:root[data-theme="dark"] .main .project-overview-status-pill:not(.stale) {
+  color: #d8ecff !important;
+  background: #123553 !important;
+  border: 1px solid #28618b !important;
+}
+
+:root[data-theme="dark"] .main .project-overview-status-pill.stale {
+  color: #ffd2d2 !important;
+  background: #431c1c !important;
+  border: 1px solid #783c3c !important;
+}
+
+/* Dialogs ficam fora do contêiner .main; por isso precisam de regras próprias. */
+:root[data-theme="dark"] dialog,
+:root[data-theme="dark"] dialog > .modal,
+:root[data-theme="dark"] dialog .modal,
+:root[data-theme="dark"] dialog .opportunity-modal {
+  color: #f2f2f2 !important;
+  background: #090909 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] dialog :is(
+  .modal-head,
+  .modal-actions,
+  .opportunity-modal-head,
+  .opportunity-modal-actions,
+  .opportunity-section,
+  .opportunity-proposal-panel,
+  .proposal-pricing-grid,
+  .proposal-selection-status,
+  .proposal-template-map,
+  .proposal-section-block,
+  .proposal-model-data > .panel,
+  .pricing-result article,
+  .opportunity-flow-summary > button,
+  .opportunity-flow-summary > div
+) {
+  color: #f2f2f2 !important;
+  background: #111111 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] dialog .opportunity-section > summary {
+  color: #f2f2f2 !important;
+  background: #171717 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] dialog .opportunity-section > summary .section-number,
+:root[data-theme="dark"] dialog .opportunity-section-title .section-number {
+  color: #9ce7da !important;
+  background: #123a35 !important;
+}
+
+:root[data-theme="dark"] dialog :is(
+  .proposal-model-card,
+  .proposal-model-card.is-selected,
+  .proposal-model-card[aria-pressed="true"],
+  .opportunity-flow-summary > button.is-active,
+  .opportunity-flow-summary > button:hover
+) {
+  color: #f2f2f2 !important;
+  background: #17232b !important;
+  border-color: #28618b !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="dark"] dialog .proposal-model-card strong {
+  color: #8dd9ff !important;
+}
+
+:root[data-theme="dark"] dialog :is(
+  h1, h2, h3, h4, h5, h6, p, span, small, strong, label, li,
+  summary, legend, td, th, .muted, .opportunity-modal-head p,
+  .opportunity-modal-kicker, .proposal-step-kicker,
+  .opportunity-section-title small, .proposal-template-map span,
+  .proposal-subhead small, .opportunity-flow-summary small
+) {
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] dialog :is(input, select, textarea) {
+  color: #f2f2f2 !important;
+  background: #242424 !important;
+  border-color: #4a4a4a !important;
+}
+
+:root[data-theme="dark"] dialog :is(input, textarea)::placeholder {
+  color: #a0a0a0 !important;
+}
+
+:root[data-theme="dark"] dialog .opportunity-modal-actions {
+  background: rgba(9, 9, 9, .97) !important;
+  border-top-color: #383838 !important;
+  box-shadow: 0 -8px 18px rgba(0, 0, 0, .32) !important;
+}
+
+/* Subpainéis e componentes que ainda tinham fundos claros explícitos. */
+:root[data-theme="dark"] .main :is(
+  .opportunity-section,
+  .opportunity-section > summary,
+  .opportunity-proposal-panel,
+  .proposal-model-card,
+  .proposal-selection-status,
+  .proposal-pricing-grid,
+  .proposal-template-map,
+  .proposal-section-block,
+  .opportunity-flow-summary > button,
+  .opportunity-flow-summary > div,
+  .attachment-dropzone,
+  .attachment-list,
+  .form-section,
+  .form-card,
+  .filter-panel,
+  .empty-state,
+  .pricing-result article,
+  .protocol-link-row,
+  .technical-photo-thumb,
+  .installation-worker-chip,
+  .sale-installment-edit-row,
+  .project-material-checklist-row,
+  .management-seller-row,
+  .sales-crm-opportunity
+) {
+  color: #f2f2f2 !important;
+  background-color: #111111 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .opportunity-section > summary,
+  .opportunity-flow-summary > button.is-active,
+  .opportunity-flow-summary > button:hover,
+  .proposal-model-card.is-selected,
+  .proposal-model-card[aria-pressed="true"]
+) {
+  background-color: #17232b !important;
+  border-color: #28618b !important;
+}
+
+:root[data-theme="dark"] .main .opportunity-section > summary .section-number,
+:root[data-theme="dark"] .main .opportunity-section-title .section-number {
+  background: #123a35 !important;
+  color: #9ce7da !important;
+}
+
+:root[data-theme="dark"] .main :is(.proposal-model-card, .opportunity-flow-summary > button) :is(strong, span, small) {
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main .proposal-model-card strong {
+  color: #8dd9ff !important;
+}

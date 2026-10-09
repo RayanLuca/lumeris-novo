@@ -349,6 +349,7 @@ let selectedProposalTemplate = "";
 let technicalReportDraftPhotos = [];
 let opportunityAttachmentsDraft = [];
 let driveAutomationCapability = null;
+let driveAutomationError = "";
 let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
 let rankingTvClockTimer = null;
@@ -5205,6 +5206,9 @@ async function handleUserAvatarFileChange(event) {
   });
   if (compressed.length > 220000) { toast("A foto ficou muito grande. Escolha uma imagem menor."); return; }
   setUserAvatarPreview(compressed);
+  if (!SHEETS_ENDPOINT) {
+   toast("Foto preparada, mas o modo local não sincroniza usuários com outros dispositivos. Abra a versão conectada ao servidor para salvar na nuvem.");
+  }
  } catch (error) {
   console.error("Falha ao preparar foto do usuário:", error);
   toast("Não foi possível preparar a foto. Tente outra imagem.");
@@ -7053,39 +7057,64 @@ function inferAttachmentType(fileOrUrl) {
  return "outro";
 }
 
+function driveAutomationErrorMessage(code = "", message = "", status = 0) {
+ const detail = `${String(code || "")} ${String(message || "")}`.toLowerCase();
+ if (detail.includes("apps_script_url_not_configured")) return "Integração do Google Drive não configurada no servidor: defina APPS_SCRIPT_URL nas variáveis de ambiente.";
+ if (detail.includes("apps_script_secret_not_configured")) return "Integração do Google Drive sem segredo no servidor: defina APPS_SCRIPT_SHARED_SECRET.";
+ if (detail.includes("unauthorized")) return "O Apps Script recusou a integração. Confira se LUMERIS_API_SHARED_SECRET é igual a APPS_SCRIPT_SHARED_SECRET e publique uma nova versão do script.";
+ if (detail.includes("unsupported_action") || detail.includes("method_not_allowed")) return "O Apps Script publicado está desatualizado. Atualize o conteúdo de AppsScript_Code.gs e publique uma nova versão.";
+ if (status === 404) return "O backend desta instalação não disponibiliza /api/crm/drive. Publique a versão completa do backend.";
+ if (status === 401) return "Sua sessão expirou. Entre novamente antes de enviar arquivos.";
+ if (status === 403) return "Seu usuário não tem permissão para anexar arquivos no CRM.";
+ if (status === 413 || detail.includes("file_too_large")) return "O arquivo excede o limite de upload. Reduza o tamanho e tente novamente.";
+ return "Não foi possível conectar ao Google Drive. Confira as configurações do backend e do Apps Script e tente novamente.";
+}
+
 async function checkDriveAutomationAvailable() {
  if (driveAutomationCapability === true) return true;
- if (!ATTACHMENTS_ENDPOINT) return false;
+ if (!ATTACHMENTS_ENDPOINT) {
+  driveAutomationError = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
+   ? "O modo local de teste está ativo (?localtest=1 ou ?desktoptest=1); ele desativa o envio automático ao Google Drive. Abra a aplicação sem esses parâmetros para usar a nuvem."
+   : "A integração do Google Drive não está disponível nesta instalação.";
+  return false;
+ }
  try {
   const response = await fetchWithTimeout(ATTACHMENTS_ENDPOINT, {
    method: "POST",
    headers: { "Content-Type": "application/json" },
    body: JSON.stringify({ action: "crm.capabilities" }),
-  }, 8000);
-  const result = await response.json();
-  driveAutomationCapability = Boolean(result?.ok && result?.capabilities?.driveUploads);
+  }, 12000);
+  const result = await response.json().catch(() => ({}));
+  driveAutomationCapability = Boolean(response.ok && result?.ok && result?.capabilities?.driveUploads);
+  if (!driveAutomationCapability) {
+   driveAutomationError = driveAutomationErrorMessage(result?.error, result?.message, response.status);
+  } else {
+   driveAutomationError = "";
+  }
  } catch (error) {
-  console.error(error);
+  console.error("Falha ao verificar integração do Google Drive:", error);
   driveAutomationCapability = false;
+  driveAutomationError = driveAutomationErrorMessage("connection_error", error?.message || "");
  }
  return driveAutomationCapability;
 }
 
 async function postDriveAutomation(action, payload, timeoutMs = 60000) {
  const available = await checkDriveAutomationAvailable();
- if (!available) {
-  throw new Error("Atualize e publique o Apps Script para ativar criação de pastas e upload automático no Drive.");
- }
+ if (!available) throw new Error(driveAutomationError || driveAutomationErrorMessage());
  const response = await fetchWithTimeout(
   ATTACHMENTS_ENDPOINT,
   {
    method: "POST",
+   headers: { "Content-Type": "application/json" },
    body: JSON.stringify({ action, ...payload }),
   },
   timeoutMs
  );
- const result = await response.json();
- if (!result.ok) throw new Error(result.error || "Falha no Google Drive");
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result.ok) {
+  throw new Error(driveAutomationErrorMessage(result?.error, result?.message, response.status));
+ }
  return result;
 }
 

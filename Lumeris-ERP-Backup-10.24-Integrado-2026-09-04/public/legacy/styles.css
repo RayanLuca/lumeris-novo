@@ -8534,39 +8534,3 @@ label:has(.proposal-field-error){color:#991b1b;}
   #salesRankingTvScreen .podium-card.first { min-height: 220px; height: 220px; }
   #salesRankingTvScreen .ranking-tv-decade { min-height: 240px; }
 }
-
-/* CORREÇÃO PONTUAL — legibilidade no modo escuro (outubro/2026) */
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .management-seller-head,
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .management-seller-table .management-seller-head {
-  background: #20252b !important;
-  color: #e8edf2 !important;
-  border-color: #414851 !important;
-}
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .management-seller-head span {
-  color: #e8edf2 !important;
-  border-color: #414851 !important;
-}
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .management-seller-row {
-  background: #101214 !important;
-  color: #f4f6f8 !important;
-  border-color: #414851 !important;
-}
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .management-seller-row > div {
-  border-color: #414851 !important;
-}
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .project-overview-status-pill {
-  color: #f1f5f9 !important;
-  background: #343a40 !important;
-  border-color: #626b75 !important;
-}
-/* Status dentro do prazo: azul; status vencido continua com o alerta existente. */
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .project-overview-status-pill:not(.stale) {
-  color: #dbeafe !important;
-  background: #173b63 !important;
-  border-color: #3678b8 !important;
-}
-:is(html.dark, body.dark, html[data-theme="dark"], body[data-theme="dark"], .dark-mode, [data-bs-theme="dark"]) .project-overview-status-pill.stale {
-  color: #fff1f2 !important;
-  background: #5b2025 !important;
-  border-color: #b94a52 !important;
-}
