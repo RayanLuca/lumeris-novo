@@ -8175,7 +8175,12 @@ label:has(.proposal-field-error){color:#991b1b;}
   }
   .ranking-tv-screen .ranking-tv-logo { height: 34px; max-width: 180px; }
   .ranking-tv-screen .ranking-tv-hero h1 { font-size: clamp(30px, 2.5vw, 46px); }
-  .ranking-tv-screen .ranking-tv-month-goal { min-height: 64px; padding: 10px 14px; }
+  .ranking-tv-screen .ranking-tv-month-goal {
+    height: auto;
+    min-height: 96px;
+    padding: 10px 14px;
+    overflow: visible;
+  }
   .ranking-tv-screen .ranking-tv-month-goal > div:first-child span,
   .ranking-tv-screen .ranking-tv-month-values span { font-size: clamp(13px, 1vw, 17px); }
   .ranking-tv-screen .ranking-tv-month-goal > div:first-child strong { font-size: clamp(26px, 2vw, 36px); }
@@ -8185,29 +8190,65 @@ label:has(.proposal-field-error){color:#991b1b;}
   .ranking-tv-screen .ranking-tv-date-compact,
   .ranking-tv-screen .ranking-tv-date-compact span,
   .ranking-tv-screen .ranking-tv-date-compact b,
-  .ranking-tv-screen .ranking-tv-controls .ranking-tv-updated { font-size: clamp(10px, .75vw, 13px); }
+  .ranking-tv-screen .ranking-tv-controls .ranking-tv-updated {
+    font-size: clamp(10px, .75vw, 13px);
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .ranking-tv-screen .ranking-tv-controls { width: 210px; min-width: 210px; }
 
   .ranking-tv-screen .ranking-tv-sellers-board {
     flex: 0 0 auto;
     height: auto;
-    min-height: 164px;
+    min-height: 210px;
     padding: 12px 14px;
   }
   .ranking-tv-screen .ranking-tv-sellers-board-head span { font-size: clamp(10px, .8vw, 14px); }
   .ranking-tv-screen .ranking-tv-sellers-board-head h2 { font-size: clamp(17px, 1.4vw, 24px); }
   .ranking-tv-screen .ranking-tv-sellers-board-head > strong { padding: 5px 10px; font-size: clamp(10px, .8vw, 14px); }
   .ranking-tv-screen .ranking-tv-seller-grid { grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 12px; }
-  .ranking-tv-screen .ranking-tv-seller-card { height: 132px; min-height: 132px; padding: 10px 12px; }
+  .ranking-tv-screen .ranking-tv-seller-card {
+    height: auto;
+    min-height: 168px;
+    padding: 12px 14px;
+    overflow: visible;
+  }
   .ranking-tv-screen .ranking-tv-seller-card-top { grid-template-columns: auto 38px minmax(0, 1fr); gap: 8px; }
   .ranking-tv-screen .ranking-tv-seller-place { font-size: clamp(15px, 1.1vw, 19px); }
   .ranking-tv-screen .ranking-tv-seller-avatar { width: 38px; height: 38px; flex-basis: 38px; font-size: 13px; }
-  .ranking-tv-screen .ranking-tv-seller-name strong { font-size: clamp(14px, 1.1vw, 18px); line-height: 1.15; }
-  .ranking-tv-screen .ranking-tv-seller-name small { font-size: clamp(10px, .75vw, 12px); }
-  .ranking-tv-screen .ranking-tv-seller-revenue { font-size: clamp(22px, 1.7vw, 30px); line-height: 1.1; }
+  .ranking-tv-screen .ranking-tv-seller-name strong {
+    font-size: clamp(14px, 1.1vw, 18px);
+    line-height: 1.15;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .ranking-tv-screen .ranking-tv-seller-name small {
+    font-size: clamp(10px, .75vw, 12px);
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .ranking-tv-screen .ranking-tv-seller-revenue {
+    font-size: clamp(22px, 1.7vw, 30px);
+    line-height: 1.1;
+    overflow: visible;
+    text-overflow: clip;
+  }
   .ranking-tv-screen .ranking-tv-seller-subline { font-size: clamp(10px, .75vw, 13px); }
   .ranking-tv-screen .ranking-tv-seller-stats { padding-top: 6px; gap: 6px; }
-  .ranking-tv-screen .ranking-tv-seller-stats span { font-size: clamp(10px, .75vw, 13px); }
-  .ranking-tv-screen .ranking-tv-seller-stats b { font-size: clamp(14px, 1vw, 18px); }
+  .ranking-tv-screen .ranking-tv-seller-stats > div { overflow: visible; }
+  .ranking-tv-screen .ranking-tv-seller-stats span {
+    font-size: clamp(10px, .75vw, 13px);
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .ranking-tv-screen .ranking-tv-seller-stats b {
+    font-size: clamp(14px, 1vw, 18px);
+    overflow: visible;
+    text-overflow: clip;
+  }
 
   .ranking-tv-screen .ranking-podium-stage {
     flex: 0 0 310px;
