@@ -8195,6 +8195,8 @@ label:has(.proposal-field-error){color:#991b1b;}
   gap: clamp(10px, 1.5vw, 26px);
   min-width: 0;
   min-height: 0;
+  height: 100%;
+  align-self: stretch;
   margin: 0;
   padding: clamp(6px, 1vh, 14px) clamp(10px, 1.2vw, 22px);
   border: 1px solid rgba(245, 196, 0, .35);
@@ -8204,11 +8206,11 @@ label:has(.proposal-field-error){color:#991b1b;}
 }
 
 #salesRankingTvScreen .ranking-tv-hero > div:first-child { min-width: 0; }
-#salesRankingTvScreen .ranking-tv-logo { width: auto; height: clamp(22px, 3vh, 42px); max-width: min(180px, 20vw); }
+#salesRankingTvScreen .ranking-tv-logo { width: auto; height: clamp(22px, 3vh, 60px); max-width: min(240px, 20vw); }
 #salesRankingTvScreen .ranking-tv-hero h1 {
   margin: clamp(2px, .4vh, 6px) 0 0;
   color: #fff;
-  font-size: clamp(24px, 2.15vw, 52px);
+  font-size: clamp(24px, 2.15vw, 58px);
   line-height: .98;
   letter-spacing: -.035em;
 }
@@ -8277,6 +8279,8 @@ label:has(.proposal-field-error){color:#991b1b;}
   align-items: stretch;
   min-width: 0;
   min-height: 0;
+  height: 100%;
+  align-self: stretch;
   width: 100%;
   margin: 0;
   padding: 0;
@@ -8342,12 +8346,12 @@ label:has(.proposal-field-error){color:#991b1b;}
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: clamp(16px, 1.3vw, 28px);
+  font-size: clamp(16px, 1.3vw, 36px);
   line-height: 1.08;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#salesRankingTvScreen .podium-card.first h2 { font-size: clamp(19px, 1.65vw, 34px); }
+#salesRankingTvScreen .podium-card.first h2 { font-size: clamp(19px, 1.65vw, 44px); }
 #salesRankingTvScreen .podium-card .podium-value,
 #salesRankingTvScreen .podium-card.first .podium-value,
 #salesRankingTvScreen .podium-card.first .winner-value {
@@ -8356,13 +8360,13 @@ label:has(.proposal-field-error){color:#991b1b;}
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: clamp(22px, 1.85vw, 40px);
+  font-size: clamp(22px, 1.85vw, 54px);
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 #salesRankingTvScreen .podium-card.first .podium-value,
-#salesRankingTvScreen .podium-card.first .winner-value { font-size: clamp(27px, 2.35vw, 50px); }
+#salesRankingTvScreen .podium-card.first .winner-value { font-size: clamp(27px, 2.35vw, 64px); }
 #salesRankingTvScreen .podium-card > span {
   overflow: hidden;
   width: 100%;
@@ -8423,7 +8427,7 @@ label:has(.proposal-field-error){color:#991b1b;}
 #salesRankingTvScreen .ranking-tv-kpi strong {
   overflow: hidden;
   color: #fff;
-  font-size: clamp(15px, 1.22vw, 28px);
+  font-size: clamp(15px, 1.22vw, 38px);
   line-height: 1.05;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -8469,11 +8473,11 @@ label:has(.proposal-field-error){color:#991b1b;}
   flex-basis: auto;
 }
 #salesRankingTvScreen .ranking-tv-decade-ring::before { inset: clamp(6px, .8vh, 12px); }
-#salesRankingTvScreen .ranking-tv-decade-ring strong { font-size: clamp(17px, 1.55vw, 35px); }
-#salesRankingTvScreen .ranking-tv-decade-ring span { font-size: clamp(8px, .66vw, 14px); }
-#salesRankingTvScreen .ranking-tv-decade h3 { margin: 0; color: #fff; font-size: clamp(13px, 1.05vw, 23px); line-height: 1.12; }
-#salesRankingTvScreen .ranking-tv-decade p { margin: 0; color: #dfe8e3; font-size: clamp(10px, .82vw, 18px); line-height: 1.2; }
-#salesRankingTvScreen .ranking-tv-decade small { min-height: 0; color: #aebcb5; font-size: clamp(9px, .7vw, 15px); line-height: 1.15; }
+#salesRankingTvScreen .ranking-tv-decade-ring strong { font-size: clamp(17px, 1.55vw, 46px); }
+#salesRankingTvScreen .ranking-tv-decade-ring span { font-size: clamp(8px, .66vw, 18px); }
+#salesRankingTvScreen .ranking-tv-decade h3 { margin: 0; color: #fff; font-size: clamp(13px, 1.05vw, 30px); line-height: 1.12; }
+#salesRankingTvScreen .ranking-tv-decade p { margin: 0; color: #dfe8e3; font-size: clamp(10px, .82vw, 24px); line-height: 1.2; }
+#salesRankingTvScreen .ranking-tv-decade small { min-height: 0; color: #aebcb5; font-size: clamp(9px, .7vw, 18px); line-height: 1.15; }
 #salesRankingTvScreen .ranking-tv-decade-progress {
   width: min(100%, 260px);
   height: clamp(4px, .55vh, 8px);
@@ -8508,9 +8512,9 @@ label:has(.proposal-field-error){color:#991b1b;}
   height: auto;
   padding: clamp(2px, .35vh, 5px) clamp(5px, .55vw, 9px);
 }
-#salesRankingTvScreen .ranking-tv-decade-seller-head span { font-size: clamp(8px, .64vw, 13px); }
-#salesRankingTvScreen .ranking-tv-decade-seller-row > span { font-size: clamp(10px, .8vw, 17px); }
-#salesRankingTvScreen .ranking-tv-decade-seller-row > b { font-size: clamp(11px, .88vw, 18px); }
+#salesRankingTvScreen .ranking-tv-decade-seller-head span { font-size: clamp(8px, .64vw, 17px); }
+#salesRankingTvScreen .ranking-tv-decade-seller-row > span { font-size: clamp(10px, .8vw, 24px); }
+#salesRankingTvScreen .ranking-tv-decade-seller-row > b { font-size: clamp(11px, .88vw, 26px); }
 
 @media (max-width: 999px) {
   #salesRankingTvScreen.ranking-tv-screen {
