@@ -384,7 +384,7 @@ export default function LegacyOverlays() {
                 </div>
               </label>
               <label>{"Empresa "}<input id={"opportunityCompany"} maxLength={"120"} placeholder={"Opcional"} /></label>
-              <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-0001"} /></label>
+              <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
               <label>{"Unidade "}<select id={"opportunityUnit"}></select></label>
               <label>{"Pipeline "}<select id={"opportunityPipeline"}></select></label>
               <label>{"Etapa "}<select id={"opportunityStage"}></select></label>
@@ -427,7 +427,7 @@ export default function LegacyOverlays() {
             <div className={"proposal-section-block"} id={"proposalDataSection"}>
               <div className={"proposal-subhead"}><div><strong>Identificação da proposta</strong><small>Cliente, vendedor e localidade são preenchidos automaticamente a partir da oportunidade sempre que possível. Só altere aqui quando a proposta precisar de um dado diferente.</small></div></div>
               <div className={"form-grid"}>
-                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-OP-0001"} /></label>
+                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
                 <label>{"Data da proposta "}<input id={"proposalDate"} type={"date"} /></label>
                 <label>{"Validade "}<input id={"proposalValidity"} maxLength={"80"} placeholder={"Ex.: 3 dias"} /></label>
                 <label>{"Cidade "}<input id={"proposalCity"} maxLength={"120"} placeholder={"Ex.: Sorocaba"} /></label>

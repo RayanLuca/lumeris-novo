@@ -8570,7 +8570,14 @@ function normalizeTags(value) {
 }
 
 function nextOpportunityNumber() {
- return `OP-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+ return `OP-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+}
+
+async function allocateNextProposalNumber() {
+ const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 12000);
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result?.ok || !result.number || !result.proposalCode) throw new Error(result?.error || "proposal_number_unavailable");
+ return { number: String(result.number), proposalCode: String(result.proposalCode) };
 }
 
 function stageName(stageId) {
@@ -19616,7 +19623,12 @@ async function openOpportunityDialog(item = null) {
  els.opportunityId.value = opportunity.id || "";
  els.opportunityPerson.value = opportunity.personId || els.opportunityPerson.value;
  els.opportunityCompany.value = opportunity.company || "";
- els.opportunityNumber.value = opportunity.number || opportunity.title || nextOpportunityNumber();
+ let generatedProposalNumber = null;
+ if (!item) {
+  try { generatedProposalNumber = await allocateNextProposalNumber(); }
+  catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
+ }
+ els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber();
  els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
  els.opportunityPipeline.value = opportunity.pipelineId || (els.crmPipelineFilter.value !== "todos" ? els.crmPipelineFilter.value : "") || state.crmPipelines[0]?.id || "";
@@ -19637,6 +19649,8 @@ async function openOpportunityDialog(item = null) {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
+ if (!item && els.proposalCode) els.proposalCode.value = generatedProposalNumber?.proposalCode || `LE-${els.opportunityNumber.value}`;
+ if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = `LE-${els.opportunityNumber.value}`;
  selectedProposalTemplate = opportunity.proposal?.templateType || "LE";
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
  if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";

@@ -1212,6 +1212,33 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
   });
 }
 
+function proposalSequenceFromOpportunity(value) {
+  const raw = String(value?.number || value?.title || value?.proposal?.code || "");
+  const match = raw.match(/(?:^|-)OP-(?:1-)?(\d{4})(?:-|$)/i);
+  return match ? Number(match[1]) : 0;
+}
+
+async function allocateProposalNumber() {
+  return transaction(async(client)=>{
+    await acquireWriteLock(client);
+    const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence' for update`);
+    let next = Number(sequenceRow.rows[0]?.data?.next || 0);
+    if (!(next > 0)) {
+      const rows = await client.query(`select data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities'`);
+      for (const row of rows.rows) for (const opportunity of (Array.isArray(row.data) ? row.data : [])) next = Math.max(next, proposalSequenceFromOpportunity(opportunity));
+      next += 1;
+    }
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", month: "2-digit", year: "2-digit" }).formatToParts(new Date());
+    const month = parts.find((part)=>part.type === "month")?.value || "01";
+    const year = parts.find((part)=>part.type === "year")?.value || "00";
+    const number = `OP-1-${String(next).padStart(4, "0")}-${month}-${year}`;
+    const proposalCode = `LE-${number}`;
+    const revision = (await meta(client)).revision;
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequence',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify({next: next + 1}), revision]);
+    return {ok:true,number,proposalCode};
+  });
+}
+
 async function proposalGenerationStats(actor={}) {
   const role=String(actor.actorRole||"");
   const actorId=String(actor.actorId||"");
@@ -1534,4 +1561,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
