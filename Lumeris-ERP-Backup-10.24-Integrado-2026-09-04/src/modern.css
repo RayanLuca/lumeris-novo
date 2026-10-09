@@ -1223,6 +1223,105 @@ th {
   background: #292929 !important;
 }
 
+/* Fallback para telas legadas: muitos módulos usam nomes diferentes para
+   superfícies equivalentes e ainda trazem fundo branco do tema claro. */
+:root[data-theme="dark"] .main :is(
+  [class*="-card"],
+  [class*="-panel"],
+  [class*="-row"],
+  [class*="-kpi"],
+  [class*="-summary"],
+  [class*="-entry"],
+  [class*="-category"],
+  [class*="-box"],
+  [class*="-section"],
+  [class*="-detail"],
+  [class*="-hero"],
+  [class*="-toolbar"],
+  [class*="-filters"]
+):not(
+  .stock-category-card-photo,
+  .stock-category-card-overlay,
+  .project-cost-progress,
+  .financial-budget-progress,
+  .financial-budget-meter,
+  .stock-level-track,
+  .ranking-tv-firework
+) {
+  background-color: #0b0b0b !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .project-cost-kpi,
+  .project-cost-detail-kpis article,
+  .project-cost-entry,
+  .project-cost-category-row,
+  .project-cost-view-row,
+  .project-cost-full-row,
+  .project-cost-full-category,
+  .project-financial-row,
+  .project-bank-reconciled-row,
+  .project-bank-reconciled-summary article,
+  .crm-proposal-stat,
+  .crm-proposal-seller-row,
+  .financial-accounts-kpis article,
+  .financial-account-panel,
+  .bank-movement-summary,
+  .allocation-row,
+  .dre-row,
+  .mini-item,
+  .person-item,
+  .report-item
+) {
+  color: #ededed !important;
+  background: #0b0b0b !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .project-cost-kpi span,
+  .project-cost-kpi small,
+  .project-cost-detail-kpis span,
+  .project-cost-detail-kpis small,
+  .project-cost-entry span,
+  .project-cost-entry small,
+  .project-cost-view-row span,
+  .project-cost-view-row small,
+  .project-cost-full-date small,
+  .project-cost-full-main span,
+  .project-cost-full-main small,
+  .project-financial-row span,
+  .project-financial-row small,
+  .project-bank-reconciled-row span,
+  .project-bank-reconciled-row small,
+  .crm-proposal-stat span,
+  .crm-proposal-stat small,
+  .financial-accounts-kpis span,
+  .financial-accounts-kpis small,
+  .bank-movement-summary span,
+  .report-item .muted,
+  .person-item .muted
+) {
+  color: #a9a9a9 !important;
+}
+
+/* Botões sem classe que são criados pelas tabelas e listas legadas. */
+:root[data-theme="dark"] .main button:not(.primary-btn):not(.danger-btn):not(.chip-tab):not(.project-overview-status-card) {
+  background-color: #242424 !important;
+  border-color: #555 !important;
+  color: #f2f2f2 !important;
+}
+
+/* As exceções visuais precisam ficar depois do fallback genérico. */
+:root[data-theme="dark"] .main .stock-category-card-photo {
+  background-color: transparent !important;
+}
+
+:root[data-theme="dark"] .main :is(.status, .project-badge, .stock-health-pill, .financial-budget-badge) {
+  background-clip: padding-box !important;
+}
+
 :root[data-theme="dark"] .main :is(
   .financial-project-card.over,
   .financial-alert.danger,
