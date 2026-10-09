@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const [darkTheme, setDarkTheme] = useState(() => localStorage.getItem('lumeris-theme') === 'dark');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkTheme ? 'dark' : 'light';
+    localStorage.setItem('lumeris-theme', darkTheme ? 'dark' : 'light');
+  }, [darkTheme]);
 
   function toggleSidebar() {
     setCollapsed((value) => {
@@ -13,21 +19,28 @@ export default function Sidebar() {
 //teste.
   return (
     <aside className={"sidebar"} aria-label={"Navegação principal"}>
-      <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
-        {collapsed ? ">" : "<"}
-      </button>
+      <div className={"sidebar-controls"}>
+        <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
+          {collapsed ? ">" : "<"}
+        </button>
+        <button className={"theme-toggle ghost-btn"} type={"button"} onClick={() => setDarkTheme((value) => !value)} aria-label={darkTheme ? "Ativar tema claro" : "Ativar tema escuro"} title={darkTheme ? "Tema claro" : "Tema escuro"}>
+          {darkTheme ? "☀" : "☾"}
+        </button>
+      </div>
       <div className={"brand"}>
-        <img className={"brand-logo"} src={"assets/logo-lumeris-wide.jpeg"} alt={"Lumeris Engenharia"} />
+        <img className={"brand-logo"} src={"/assets/ENGENHARIA.png"} alt={"Lumeris Engenharia"} />
         <div>
           <strong>
-            {"Lumeris Engenharia"}
+            {"CRM LUMERIS ENGENHARIA"}
+
+            
           </strong>
-          <small>
-            {"Gestão operacional"}
-          </small>
           <small className={"brand-version"}>
-            {"v24.04"}
+            {"24.4"}
           </small>
+          
+            
+         
         </div>
       </div>
       <nav className={"nav-list"}>

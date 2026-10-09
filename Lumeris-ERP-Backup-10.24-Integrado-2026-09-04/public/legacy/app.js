@@ -353,6 +353,8 @@ let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
 let rankingTvClockTimer = null;
 let rankingTvAutoRefreshTimer = null;
+let rankingTvOtherSellersTimer = null;
+let rankingTvDecadeSellerPagerTimer = null;
 let rankingTvLastDataRefreshAt = null;
 
 // Ordem do funil é usada tanto para renderizar as colunas quanto para calcular
@@ -1219,6 +1221,7 @@ let quickPersonTarget = "transaction";
 let quickProjectTarget = "transaction";
 let stockAutoImportRunning = false;
 let bankBulkImportData = null;
+const navigationRenderCache = new Map();
 
 boot().catch((error) => {
  console.error("Falha ao iniciar o sistema:", error);
@@ -5910,7 +5913,6 @@ function setDefaultReportPeriod() {
  els.reportEnd.value = currentMonthEnd;
 }
 
-const navigationRenderCache = new Map();
 let pendingNavigationFrame = 0;
 function navigationDataSignature(){return `${Number(localStateRevision||0)}:${Number(remoteRevision||0)}:${String(remoteVersion||"")}`;}
 function setView(view) {
@@ -21558,6 +21560,7 @@ function rankingTvMonthlyGoalHtml(goal) {
 }
 
 function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade) {
+ const pageSize = 4;
  const results = rows.map((row) => {
   const target = salesRankSellerTargetForPeriod(month, row.name);
   const sold = sum(entries.filter((item) => {
@@ -21567,14 +21570,16 @@ function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade) {
   }).map((item) => Number(item.amount || 0)));
   return { name: row.name, percentage: target > 0 ? (sold / target) * 100 : 0 };
  }).sort((a, b) => b.percentage - a.percentage || a.name.localeCompare(b.name, "pt-BR"));
+ const pages = Math.max(1, Math.ceil(results.length / pageSize));
  return `
-  <div class="ranking-tv-decade-sellers">
+  <div class="ranking-tv-decade-sellers" data-ranking-tv-decade-pager data-pages="${pages}">
    <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>% atingida</span></div>
-   ${results.map((result) => `
-    <div class="ranking-tv-decade-seller-row${result.percentage >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}">
+   ${results.map((result, index) => `
+    <div class="ranking-tv-decade-seller-row${result.percentage >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}" data-ranking-tv-decade-page="${Math.floor(index / pageSize)}">
      <span>${escapeHtml(result.name)}</span>
      <b>${result.percentage.toFixed(2).replace(".", ",")}%</b>
     </div>`).join("")}
+   ${pages > 1 ? `<small class="ranking-tv-decade-page-note" data-ranking-tv-decade-page-note></small>` : ""}
   </div>`;
 }
 
@@ -21592,11 +21597,74 @@ function rankingTvDecadesHtml(goal, rows = [], entries = [], month = "") {
       </div>
       <h3>Dias ${decade.start} a ${decade.end}</h3>
       <p><b>${money(decade.effectiveSold)}</b> de ${money(decade.target)}</p>
+      <div class="ranking-tv-decade-progress" aria-label="${decade.percentage.toFixed(1).replace(".", ",")}% da meta da ${escapeHtml(decade.label)}"><i style="--period-progress:${visualPercentage}%"></i></div>
       <small>${escapeHtml(carryText)}</small>
       ${rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade)}
      </article>`;
    }).join("")}
+ </section>`;
+}
+
+function rankingTvKpisHtml({ goal, rows, metrics, entries }) {
+ const totalSold = goal ? Number(goal.monthlySold || 0) : sum(rows.map((row) => Number(row.total || 0)));
+ const salesCount = rows.reduce((total, row) => total + Number(row.count || 0), 0) || entries.length;
+ const proposalCount = metrics.reduce((total, metric) => total + Number(metric.proposalCount || 0), 0);
+ const closedSales = metrics.reduce((total, metric) => total + Number(metric.salesCount || 0), 0);
+ const conversion = proposalCount > 0 ? salesRankingTvMetricConversionRate(proposalCount, closedSales) : null;
+ const items = [
+  { label: "Total vendido", value: money(totalSold), featured: true },
+  { label: "Vendas", value: String(salesCount) },
+  { label: "Ticket médio", value: salesCount > 0 ? money(totalSold / salesCount) : "—" },
+  goal ? { label: "Meta atingida", value: `${goal.monthlyPercentage.toFixed(1).replace(".", ",")}%`, featured: true } : null,
+  proposalCount > 0 ? { label: "Propostas", value: String(proposalCount) } : null,
+  conversion !== null ? { label: "Conversão", value: `${conversion.toFixed(1).replace(".", ",")}%` } : null,
+ ].filter(Boolean);
+ const extraSellers = rows.slice(3).map((row) => row.name).filter(Boolean);
+ return `
+  <section class="ranking-tv-kpis" aria-label="Indicadores comerciais do período">
+   <div class="ranking-tv-kpis-list">
+    ${items.map((item) => `<article class="ranking-tv-kpi${item.featured ? " featured" : ""}"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></article>`).join("")}
+   </div>
+   ${extraSellers.length ? `<div class="ranking-tv-other-sellers"><span>Demais no ranking</span><strong data-ranking-tv-other-sellers></strong></div>` : ""}
   </section>`;
+}
+
+function startRankingTvOtherSellersTicker(names = []) {
+ window.clearInterval(rankingTvOtherSellersTimer);
+ const target = document.querySelector("[data-ranking-tv-other-sellers]");
+ const cleanNames = names.map((name) => String(name || "").trim()).filter(Boolean);
+ if (!target || !cleanNames.length) return;
+ const pages = [];
+ for (let index = 0; index < cleanNames.length; index += 3) pages.push(cleanNames.slice(index, index + 3));
+ let pageIndex = 0;
+ const renderPage = () => {
+  target.textContent = pages[pageIndex].join(" • ");
+  pageIndex = (pageIndex + 1) % pages.length;
+ };
+ renderPage();
+ if (pages.length > 1) rankingTvOtherSellersTimer = window.setInterval(renderPage, 6000);
+}
+
+function startRankingTvDecadeSellerPager() {
+ window.clearInterval(rankingTvDecadeSellerPagerTimer);
+ const panels = Array.from(document.querySelectorAll("[data-ranking-tv-decade-pager]"));
+ const totalPages = Math.max(0, ...panels.map((panel) => Number(panel.dataset.pages || 1)));
+ if (!panels.length) return;
+ let pageIndex = 0;
+ const renderPage = () => {
+  panels.forEach((panel) => {
+   const pages = Number(panel.dataset.pages || 1);
+   const visiblePage = pageIndex % pages;
+   panel.querySelectorAll("[data-ranking-tv-decade-page]").forEach((row) => {
+    row.hidden = Number(row.dataset.rankingTvDecadePage) !== visiblePage;
+   });
+   const note = panel.querySelector("[data-ranking-tv-decade-page-note]");
+   if (note) note.textContent = `Exibindo ${visiblePage + 1} de ${pages}`;
+  });
+  pageIndex = (pageIndex + 1) % totalPages;
+ };
+ renderPage();
+ if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 6000);
 }
 
 function renderSalesRankingTvMode() {
@@ -21628,61 +21696,7 @@ function renderSalesRankingTvMode() {
 
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
  const podium = [rows[1], rows[0], rows[2]];
- const metricBySeller = new Map(tvMetrics.map((metric) => [normalizeText(metric.seller), metric]));
- const rowBySeller = new Map(rows.map((row, index) => [normalizeText(row.name), { ...row, rank: index + 1 }]));
- const mergedSellerNames = [...new Set([
-  ...rows.map((row) => row.name),
-  ...tvMetrics.map((metric) => metric.seller),
- ])].filter(Boolean);
- const mergedSellers = mergedSellerNames
-  .map((seller) => ({
-   seller,
-   row: rowBySeller.get(normalizeText(seller)) || null,
-   metric: metricBySeller.get(normalizeText(seller)) || null,
-  }))
-  .sort((a, b) => {
-   if (a.row && b.row) return a.row.rank - b.row.rank;
-   if (a.row) return -1;
-   if (b.row) return 1;
-   return Number(b.metric?.revenue || 0) - Number(a.metric?.revenue || 0) || String(a.seller).localeCompare(String(b.seller), "pt-BR");
-  });
- const manualTvCards = mergedSellers
-  .map(({ seller, row, metric }) => {
-   const proposalConversionRate = metric ? salesRankingTvMetricConversionRate(metric) : 0;
-   const rankingRevenue = Number(row?.total || 0);
-   const manualRevenue = Number(metric?.revenue || 0);
-   const initials = seller.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") || "?";
-   const avatarUrl = avatarForSellerName(seller);
-   const rank = row?.rank || "—";
-   return `
-    <article class="ranking-tv-seller-card${rank === 1 ? " is-first" : ""}">
-     <div class="ranking-tv-seller-card-top">
-      <span class="ranking-tv-seller-place">${rank}${rank === "—" ? "" : "º"}</span>
-      <div class="ranking-tv-seller-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(seller)}" />` : escapeHtml(initials)}</div>
-      <div class="ranking-tv-seller-name">
-       <strong>${escapeHtml(seller)}</strong>
-       <small>${row ? `${row.count} venda${row.count === 1 ? "" : "s"} no ranking` : "Indicadores manuais"}</small>
-      </div>
-     </div>
-     <div class="ranking-tv-seller-revenue">${metric ? money(manualRevenue) : money(rankingRevenue)}</div>
-     <div class="ranking-tv-seller-subline">Faturamento ranking</div>
-     <div class="ranking-tv-seller-stats">
-      <div><span>Propostas</span><b>${metric ? Number(metric.proposalCount || 0) : "—"}</b></div>
-      <div><span>Fechadas</span><b>${metric ? Number(metric.salesCount || 0) : row ? Number(row.count || 0) : "—"}</b></div>
-      <div><span>Conversão</span><b>${metric ? proposalConversionRate.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>
-     </div>
-    </article>`;
-  }).join("");
- const manualTvContent = `
-  <section class="ranking-tv-sellers-board" aria-label="Ranking e indicadores por vendedor">
-   <div class="ranking-tv-sellers-board-head">
-    <div><span>RANKING + INDICADORES</span><h2>${mode === "year" ? "Ranking anual com desempenho por vendedor" : "Ranking mensal com desempenho por vendedor"}</h2></div>
-    <strong>${mergedSellers.length} vendedor${mergedSellers.length === 1 ? "" : "es"}</strong>
-   </div>
-   <div class="ranking-tv-seller-grid">
-    ${manualTvCards || `<article class="ranking-tv-seller-empty">Nenhum vendedor cadastrado para este período.</article>`}
-   </div>
-  </section>`;
+ const kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won });
  const lastQueryText = rankingTvLastDataRefreshAt
   ? `Dados consultados às ${rankingTvLastDataRefreshAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
   : "Clique para buscar vendas novas";
@@ -21704,10 +21718,9 @@ function renderSalesRankingTvMode() {
    <div class="ranking-tv-controls">
     <div class="ranking-tv-date-compact"><span>${escapeHtml(tvWeekday)}</span><b data-ranking-tv-date>${escapeHtml(tvFullDate)}</b></div>
     <div class="ranking-tv-clock">${tvNow.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
-    <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
+   <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
    </div>
   </section>
-  ${source === "manual" ? manualTvContent : ""}
   <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
    <div class="ranking-podium">
     ${podium.map((row, index) => {
@@ -21735,9 +21748,12 @@ function renderSalesRankingTvMode() {
     }).join("")}
    </div>
   </section>
+  ${kpis}
  ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
  `;
  bindSalesRankingTvControls();
+ startRankingTvOtherSellersTicker(rows.slice(3).map((row) => row.name));
+ startRankingTvDecadeSellerPager();
  updateSalesRankingTvClock();
 }
 
