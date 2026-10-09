@@ -1151,6 +1151,78 @@ th {
   background: #292929 !important;
 }
 
+/* Custos do projeto: os quatro indicadores internos também precisam de uma
+   superfície escura; antes só o cartão externo era tratado. */
+:root[data-theme="dark"] .main .project-cost-card {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-card-metrics div {
+  background: #1b1b1b !important;
+  border: 1px solid #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-card-metrics span,
+:root[data-theme="dark"] .main .project-cost-card small {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-card-metrics strong,
+:root[data-theme="dark"] .main .project-cost-card > strong {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-progress {
+  background: #292929 !important;
+}
+
+/* O seletor global de cards usa background shorthand e remove as imagens do
+   catálogo. Restauramos as imagens originais do modo claro explicitamente. */
+:root[data-theme="dark"] .main .stock-category-card-photo {
+  background-color: transparent !important;
+  background-position: center !important;
+  background-size: cover !important;
+}
+
+:root[data-theme="dark"] .main .stock-photo-eletrica { background-image: url('/assets/stock-categories/eletrica.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-estrutura { background-image: url('/assets/stock-categories/estrutura.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-modulos { background-image: url('/assets/stock-categories/modulos.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-epi { background-image: url('/assets/stock-categories/epi.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-limpeza { background-image: url('/assets/stock-categories/limpeza.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-uniforme { background-image: url('/assets/stock-categories/uniforme.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-escritorio { background-image: url('/assets/stock-categories/escritorio.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-carro { background-image: url('/assets/stock-categories/carro.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-copa { background-image: url('/assets/stock-categories/copa.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-diversos { background-image: url('/assets/stock-categories/diversos.jpg') !important; }
+
+:root[data-theme="dark"] .main .stock-category-card-content {
+  background: transparent !important;
+  color: #fff !important;
+}
+
+:root[data-theme="dark"] .main .stock-category-detail,
+:root[data-theme="dark"] .main .stock-category-filter-panel,
+:root[data-theme="dark"] .main .stock-material-card,
+:root[data-theme="dark"] .main .stock-material-card p,
+:root[data-theme="dark"] .main .stock-material-footer {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main .stock-material-code,
+:root[data-theme="dark"] .main .stock-material-quantity span,
+:root[data-theme="dark"] .main .stock-material-card p {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main .stock-level-track {
+  background: #292929 !important;
+}
+
 :root[data-theme="dark"] .main :is(
   .financial-project-card.over,
   .financial-alert.danger,
