@@ -5,8 +5,14 @@ export default function LoginScreen() {
   return (
     <section className="login-screen" id="loginScreen" aria-label="Acesso ao Lumeris ERP">
       <div className="login-card" role="presentation">
+        <img
+          className="login-card-logo"
+          src="/assets/logo-login-canto.png"
+          alt=""
+          aria-hidden="true"
+        />
         <div className="login-brand-panel" aria-label="Lumeris Engenharia">
-          <img className="login-brand-art" src="/assets/logo-login.png" alt="Lumeris Engenharia" />
+          <img className="login-brand-art" src="/assets/login.png" alt="Lumeris Engenharia" />
           <div className="login-brand-caption">
             <span>GESTÃO OPERACIONAL</span>
             <i />

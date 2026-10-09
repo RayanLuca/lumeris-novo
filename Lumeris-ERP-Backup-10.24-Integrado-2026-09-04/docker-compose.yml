@@ -26,6 +26,9 @@ services:
       AUTH_SECRET: altere-esta-chave-antes-de-usar-em-producao-123456
       WEB_ORIGIN: http://localhost:8787
       PG_SSL: "false"
+      INITIAL_ADMIN_USERNAME: adm
+      INITIAL_ADMIN_PASSWORD: Lumeris-local-2026!
+      ADMIN_RECOVERY_ENABLED: "true"
     ports:
       - "8787:8787"
 volumes:

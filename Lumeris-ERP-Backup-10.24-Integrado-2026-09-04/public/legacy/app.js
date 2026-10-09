@@ -1221,6 +1221,7 @@ let quickPersonTarget = "transaction";
 let quickProjectTarget = "transaction";
 let stockAutoImportRunning = false;
 let bankBulkImportData = null;
+const navigationRenderCache = new Map();
 
 boot().catch((error) => {
  console.error("Falha ao iniciar o sistema:", error);
@@ -5912,7 +5913,6 @@ function setDefaultReportPeriod() {
  els.reportEnd.value = currentMonthEnd;
 }
 
-const navigationRenderCache = new Map();
 let pendingNavigationFrame = 0;
 function navigationDataSignature(){return `${Number(localStateRevision||0)}:${Number(remoteRevision||0)}:${String(remoteVersion||"")}`;}
 function setView(view) {
@@ -21602,7 +21602,7 @@ function rankingTvDecadesHtml(goal, rows = [], entries = [], month = "") {
       ${rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade)}
      </article>`;
    }).join("")}
-  </section>`;
+ </section>`;
 }
 
 function rankingTvKpisHtml({ goal, rows, metrics, entries }) {
