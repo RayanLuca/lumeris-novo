@@ -612,6 +612,55 @@ dialog::backdrop { background: rgba(0,0,0,.58); backdrop-filter: blur(3px); }
   .panel, .table-card { box-shadow: none !important; border-color: #bbb !important; }
 }
 
+/* ==========================================================================
+   Ajustes de contraste e zoom para listas e tabelas
+   ========================================================================== */
+
+/* A coluna de ações precisa preservar o texto dos botões; o contêiner da
+   tabela continua responsável pelo scroll quando o zoom reduz a viewport. */
+.table-wrap td:last-child .row-actions,
+.table-wrap td.row-actions {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  min-width: max-content;
+}
+
+.table-wrap td:last-child .row-actions > button,
+.table-wrap td.row-actions > button,
+.table-wrap td:last-child > button {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.table-wrap table {
+  min-width: 760px;
+}
+
+#receber .table-wrap table,
+#pagar .table-wrap table {
+  min-width: 980px;
+}
+
+.receivable-sale-group-content > button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.project-overview-card-actions .project-overview-delete-btn {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /* Correção de regressão: a visibilidade da sessão é controlada pelo fluxo de autenticação legado. */
 .hidden { display: none !important; }
 #appShell.hidden, #loginScreen.hidden, #maintenanceScreen.hidden { display: none !important; }
@@ -906,6 +955,55 @@ th {
     width: 100%;
     justify-content: flex-start;
   }
+}
+
+/* Contraste final dos estados no tema escuro. Mantido no fim do arquivo para
+   vencer as regras genéricas que estilizam todos os elementos internos dos cards. */
+:root[data-theme="dark"] .main .muted,
+:root[data-theme="dark"] .main .project-overview-open-hint {
+  color: #a8a8a8 !important;
+}
+
+:root[data-theme="dark"] .main .status.aberto,
+:root[data-theme="dark"] .main .project-overview-status-pill.stale {
+  color: #5b4300 !important;
+  background: #ffe7a8 !important;
+  border-color: #e3b83f !important;
+}
+
+:root[data-theme="dark"] .main .status.baixado {
+  color: #0d5c3b !important;
+  background: #bdebd4 !important;
+}
+
+:root[data-theme="dark"] .main .status.vencido {
+  color: #8f1d1d !important;
+  background: #ffcaca !important;
+}
+
+:root[data-theme="dark"] .main .status.neutro,
+:root[data-theme="dark"] .main .project-overview-status-pill {
+  color: #242424 !important;
+  background: #e4e4e0 !important;
+  border-color: #a7a7a0 !important;
+}
+
+:root[data-theme="dark"] .main .receivable-sale-group td {
+  background: #162722 !important;
+  color: #f2f2f2 !important;
+  border-top-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .row-actions > button,
+:root[data-theme="dark"] .main .table-wrap td > button {
+  background: #242424 !important;
+  border-color: #555 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-overview-status-card strong,
+:root[data-theme="dark"] .main .project-overview-status-card.stale strong {
+  color: #f2f2f2 !important;
 }
 
 /* Tema escuro opcional */
@@ -1227,4 +1325,52 @@ th {
   td {
     padding: 9px 10px;
   }
+}
+
+/* Contraste final dos estados no tema escuro, após todas as regras globais. */
+:root[data-theme="dark"] .main .muted,
+:root[data-theme="dark"] .main .project-overview-open-hint {
+  color: #a8a8a8 !important;
+}
+
+:root[data-theme="dark"] .main .status.aberto,
+:root[data-theme="dark"] .main .project-overview-status-pill.stale {
+  color: #5b4300 !important;
+  background: #ffe7a8 !important;
+  border-color: #e3b83f !important;
+}
+
+:root[data-theme="dark"] .main .status.baixado {
+  color: #0d5c3b !important;
+  background: #bdebd4 !important;
+}
+
+:root[data-theme="dark"] .main .status.vencido {
+  color: #8f1d1d !important;
+  background: #ffcaca !important;
+}
+
+:root[data-theme="dark"] .main .status.neutro,
+:root[data-theme="dark"] .main .project-overview-status-pill {
+  color: #242424 !important;
+  background: #e4e4e0 !important;
+  border-color: #a7a7a0 !important;
+}
+
+:root[data-theme="dark"] .main .receivable-sale-group td {
+  background: #162722 !important;
+  color: #f2f2f2 !important;
+  border-top-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .row-actions > button,
+:root[data-theme="dark"] .main .table-wrap td > button {
+  background: #242424 !important;
+  border-color: #555 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-overview-status-card strong,
+:root[data-theme="dark"] .main .project-overview-status-card.stale strong {
+  color: #f2f2f2 !important;
 }
