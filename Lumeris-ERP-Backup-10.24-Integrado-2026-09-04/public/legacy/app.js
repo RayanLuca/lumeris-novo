@@ -8593,7 +8593,12 @@ function isActivityDue(item) {
 }
 
 function isOpportunityStale(item) {
- const ref = item.lastMovedAt.slice(0, 10) || item.updatedAt.slice(0, 10) || item.createdAt.slice(0, 10);
+ const activityDates = [item.lastContactAt, item.lastMovedAt, item.updatedAt, item.createdAt]
+  .map((value) => String(value || ""))
+  .filter(Boolean)
+  .sort()
+  .reverse();
+ const ref = activityDates[0]?.slice(0, 10) || "";
  return ref ? daysBetween(todayIso, ref) > 15 : false;
 }
 
@@ -21012,16 +21017,26 @@ function saveInteraction() {
  const opportunity = state.opportunities.find((item) => item.id === opportunityId);
  if (!opportunity) return;
 
+ const now = new Date().toISOString();
+ const nextFollowUpDate = els.interactionNextFollowUpDate.value;
  state.interactions.push({
   id: crypto.randomUUID(),
   opportunityId,
   type: els.interactionType.value,
   notes: els.interactionNotes.value.trim(),
   date: els.interactionDate.value || todayIso,
-  nextFollowUpDate: els.interactionNextFollowUpDate.value,
+  nextFollowUpDate,
   sellerId: opportunity.sellerId,
-  createdAt: new Date().toISOString(),
+  createdAt: now,
  });
+
+ // Registrar um contato também movimenta o acompanhamento da oportunidade.
+ // Sem esses campos, o card continuava usando a data antiga do CRM para
+ // exibir "Hoje/atrasada" e "Sem movimento".
+ opportunity.lastContactAt = now;
+ opportunity.lastMovedAt = now;
+ opportunity.updatedAt = now;
+ opportunity.nextActivityDate = nextFollowUpDate || "";
 
  persist("crm");
  renderAll();
