@@ -1006,6 +1006,202 @@ th {
   color: #f2f2f2 !important;
 }
 
+/* Tema escuro: superfícies internas que ainda vinham do tema claro. */
+:root[data-theme="dark"] .main :is(
+  .financial-project-values div,
+  .financial-cash-summary article,
+  .financial-alert,
+  .financial-budget-meter div,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .kanban-head,
+  .kanban-column,
+  .kanban-cards,
+  .technical-report-card,
+  .installation-labor-card,
+  .installation-efficiency-preview,
+  .follow-up-contact-summary,
+  .interaction-history-panel,
+  .interaction-history-item,
+  .project-mini-kpi,
+  .project-badge
+) {
+  background: #171717 !important;
+  border-color: #383838 !important;
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card,
+  .financial-kpi,
+  .financial-control-hero,
+  .financial-cash-summary article.balance,
+  .financial-alert.danger,
+  .financial-alert.warning,
+  .financial-alert.ok,
+  .pipeline-card,
+  .follow-up-card,
+  .opportunity-card,
+  .project-mini-kpi.ok,
+  .project-mini-kpi.warn,
+  .project-mini-kpi.danger,
+  .installation-kpi,
+  .installation-table,
+  .report-item
+) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card-head small,
+  .financial-project-values span,
+  .financial-project-footer small,
+  .financial-cash-summary span,
+  .financial-cash-labels,
+  .financial-alert span,
+  .financial-kpi span,
+  .financial-kpi small,
+  .pipeline-card-title small,
+  .pipeline-card-value,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .attention-row span,
+  .installation-kpi span,
+  .installation-kpi small,
+  .installation-table small,
+  .follow-up-card .muted,
+  .follow-up-contact-summary span,
+  .interaction-history-item
+) {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-values strong,
+  .financial-project-card h3,
+  .financial-kpi strong,
+  .financial-cash-summary strong,
+  .financial-alert strong,
+  .pipeline-card strong,
+  .pipeline-card-value span,
+  .follow-up-card strong,
+  .opportunity-card strong,
+  .project-mini-kpi strong,
+  .installation-kpi strong,
+  .report-item strong
+) {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.ok,
+:root[data-theme="dark"] .main .status.baixado {
+  color: #bcebd2 !important;
+  background: #123c2c !important;
+  border-color: #276b50 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.warn,
+:root[data-theme="dark"] .main .pipeline-card-tags .warn {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.danger,
+:root[data-theme="dark"] .main .pipeline-card-tags .danger,
+:root[data-theme="dark"] .main .attention-row span {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.neutral,
+:root[data-theme="dark"] .main .status.neutro {
+  color: #d5d5d5 !important;
+  background: #292929 !important;
+  border-color: #555 !important;
+}
+
+:root[data-theme="dark"] .main .financial-budget-badge {
+  color: #d4eadf !important;
+  background: #153426 !important;
+  border: 1px solid #2a694f !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.attention .financial-budget-badge {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.over .financial-budget-badge {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-open {
+  color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .financial-budget-progress,
+:root[data-theme="dark"] .main .financial-budget-meter div {
+  background: #292929 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card.over,
+  .financial-alert.danger,
+  .danger-row,
+  .follow-up-overdue
+) {
+  background: #170d0d !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main :is(.project-filters, .crm-panel, .table-wrap) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr,
+:root[data-theme="dark"] .main .installation-table tbody tr td,
+:root[data-theme="dark"] .main .protocol-row,
+:root[data-theme="dark"] .main .protocol-row td {
+  background: #090909 !important;
+  color: #ededed !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr:hover,
+:root[data-theme="dark"] .main .protocol-row:hover {
+  background: #1d1d1d !important;
+}
+
+/* Tabelas com muitas colunas mantêm leitura e rolagem no zoom alto. */
+#protocolos .compact-table table,
+#statusprotocolos .compact-table table {
+  min-width: 1320px;
+  table-layout: auto;
+}
+
+#protocolos .compact-table th,
+#protocolos .compact-table td,
+#statusprotocolos .compact-table th,
+#statusprotocolos .compact-table td {
+  min-width: 110px;
+  vertical-align: top;
+}
+
+#protocolos .compact-table th:nth-child(1),
+#protocolos .compact-table td:nth-child(1),
+#protocolos .compact-table th:nth-child(2),
+#protocolos .compact-table td:nth-child(2) {
+  min-width: 150px;
+}
+
 /* Tema escuro opcional */
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -1373,4 +1569,200 @@ th {
 :root[data-theme="dark"] .main .project-overview-status-card strong,
 :root[data-theme="dark"] .main .project-overview-status-card.stale strong {
   color: #f2f2f2 !important;
+}
+
+/* Tema escuro: superfícies internas que ainda vinham do tema claro. */
+:root[data-theme="dark"] .main :is(
+  .financial-project-values div,
+  .financial-cash-summary article,
+  .financial-alert,
+  .financial-budget-meter div,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .kanban-head,
+  .kanban-column,
+  .kanban-cards,
+  .technical-report-card,
+  .installation-labor-card,
+  .installation-efficiency-preview,
+  .follow-up-contact-summary,
+  .interaction-history-panel,
+  .interaction-history-item,
+  .project-mini-kpi,
+  .project-badge
+) {
+  background: #171717 !important;
+  border-color: #383838 !important;
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card,
+  .financial-kpi,
+  .financial-control-hero,
+  .financial-cash-summary article.balance,
+  .financial-alert.danger,
+  .financial-alert.warning,
+  .financial-alert.ok,
+  .pipeline-card,
+  .follow-up-card,
+  .opportunity-card,
+  .project-mini-kpi.ok,
+  .project-mini-kpi.warn,
+  .project-mini-kpi.danger,
+  .installation-kpi,
+  .installation-table,
+  .report-item
+) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card-head small,
+  .financial-project-values span,
+  .financial-project-footer small,
+  .financial-cash-summary span,
+  .financial-cash-labels,
+  .financial-alert span,
+  .financial-kpi span,
+  .financial-kpi small,
+  .pipeline-card-title small,
+  .pipeline-card-value,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .attention-row span,
+  .installation-kpi span,
+  .installation-kpi small,
+  .installation-table small,
+  .follow-up-card .muted,
+  .follow-up-contact-summary span,
+  .interaction-history-item
+) {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-values strong,
+  .financial-project-card h3,
+  .financial-kpi strong,
+  .financial-cash-summary strong,
+  .financial-alert strong,
+  .pipeline-card strong,
+  .pipeline-card-value span,
+  .follow-up-card strong,
+  .opportunity-card strong,
+  .project-mini-kpi strong,
+  .installation-kpi strong,
+  .report-item strong
+) {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.ok,
+:root[data-theme="dark"] .main .status.baixado {
+  color: #bcebd2 !important;
+  background: #123c2c !important;
+  border-color: #276b50 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.warn,
+:root[data-theme="dark"] .main .pipeline-card-tags .warn {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.danger,
+:root[data-theme="dark"] .main .pipeline-card-tags .danger,
+:root[data-theme="dark"] .main .attention-row span {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.neutral,
+:root[data-theme="dark"] .main .status.neutro {
+  color: #d5d5d5 !important;
+  background: #292929 !important;
+  border-color: #555 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card.over,
+  .financial-alert.danger,
+  .danger-row,
+  .follow-up-overdue
+) {
+  background: #170d0d !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main :is(.project-filters, .crm-panel, .table-wrap) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr,
+:root[data-theme="dark"] .main .installation-table tbody tr td,
+:root[data-theme="dark"] .main .protocol-row,
+:root[data-theme="dark"] .main .protocol-row td {
+  background: #090909 !important;
+  color: #ededed !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr:hover,
+:root[data-theme="dark"] .main .protocol-row:hover {
+  background: #1d1d1d !important;
+}
+
+/* Tabelas com muitas colunas mantêm leitura e rolagem no zoom alto. */
+#protocolos .compact-table table,
+#statusprotocolos .compact-table table {
+  min-width: 1320px;
+  table-layout: auto;
+}
+
+#protocolos .compact-table th,
+#protocolos .compact-table td,
+#statusprotocolos .compact-table th,
+#statusprotocolos .compact-table td {
+  min-width: 110px;
+  vertical-align: top;
+}
+
+#protocolos .compact-table th:nth-child(1),
+#protocolos .compact-table td:nth-child(1),
+#protocolos .compact-table th:nth-child(2),
+#protocolos .compact-table td:nth-child(2) {
+  min-width: 150px;
+}
+
+:root[data-theme="dark"] .main .financial-budget-badge {
+  color: #d4eadf !important;
+  background: #153426 !important;
+  border: 1px solid #2a694f !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.attention .financial-budget-badge {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.over .financial-budget-badge {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-open {
+  color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .financial-budget-progress,
+:root[data-theme="dark"] .main .financial-budget-meter div {
+  background: #292929 !important;
 }
