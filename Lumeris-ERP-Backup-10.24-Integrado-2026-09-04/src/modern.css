@@ -2104,7 +2104,7 @@ th {
    Corrige módulos legados (estoque/reposição, tabelas e formulários de proposta)
    sem alterar a aparência quando o tema claro estiver ativo.
    ======================================================================== */
-:root[data-theme="dark"] body :is(
+:root[data-theme="dark"] .main :is(
   h1, h2, h3, h4, h5, h6, p, span, strong, b, em, i, small, label, legend,
   li, a, th, td, caption, summary, dt, dd, output, button, .muted, .hint,
   .help-text, .field-label, .stock-section-label, .stock-eyebrow
@@ -2112,7 +2112,7 @@ th {
   color: #ffffff !important;
 }
 
-:root[data-theme="dark"] body :is(input, select, textarea) {
+:root[data-theme="dark"] .main :is(input, select, textarea) {
   color: #ffffff !important;
   background-color: #242424 !important;
   border-color: #4a4a4a !important;
@@ -2120,7 +2120,7 @@ th {
   color-scheme: dark;
 }
 
-:root[data-theme="dark"] body :is(input, select, textarea)::placeholder {
+:root[data-theme="dark"] .main :is(input, select, textarea)::placeholder {
   color: #d0d0d0 !important;
   opacity: 1 !important;
 }
@@ -2150,14 +2150,14 @@ th {
 }
 
 /* Tabela de metas/vendedores e tabelas legadas. */
-:root[data-theme="dark"] body :is(table, thead, tbody, tr, th, td) {
+:root[data-theme="dark"] .main :is(table, thead, tbody, tr, th, td) {
   color: #ffffff !important;
   border-color: #383838 !important;
 }
-:root[data-theme="dark"] body :is(thead, th) {
+:root[data-theme="dark"] .main :is(thead, th) {
   background-color: #171717 !important;
 }
-:root[data-theme="dark"] body :is(tbody, tr, td) {
+:root[data-theme="dark"] .main :is(tbody, tr, td) {
   background-color: #0c0c0c !important;
 }
 
@@ -2209,7 +2209,7 @@ th {
 
 
 /* Ajustes diretos para as duas telas legadas que não usam os painéis modernos. */
-:root[data-theme="dark"] body :is(
+:root[data-theme="dark"] .main :is(
   .stock-purchase-category-card, .stock-purchase-category-head,
   .stock-purchase-critical-list, .stock-purchase-critical-item,
   .stock-purchase-critical-qty, .proposal-month-grid, .proposal-month-table,
@@ -2220,30 +2220,30 @@ th {
   background-color: #101010 !important;
   border-color: #383838 !important;
 }
-:root[data-theme="dark"] body .stock-purchase-category-card {
+:root[data-theme="dark"] .main .stock-purchase-category-card {
   background: #0b0b0b !important;
   box-shadow: 0 8px 22px rgba(0,0,0,.28) !important;
 }
-:root[data-theme="dark"] body .stock-purchase-critical-item {
+:root[data-theme="dark"] .main .stock-purchase-critical-item {
   background: #171717 !important;
   border: 1px solid #383838 !important;
   border-left: 4px solid #ef4444 !important;
   border-radius: 10px !important;
 }
-:root[data-theme="dark"] body .stock-purchase-critical-item :is(strong, span, b, small) {
+:root[data-theme="dark"] .main .stock-purchase-critical-item :is(strong, span, b, small) {
   color: #ffffff !important;
 }
-:root[data-theme="dark"] body .proposal-month-grid {
+:root[data-theme="dark"] .main .proposal-month-grid {
   background: #101010 !important;
   border-color: #383838 !important;
 }
-:root[data-theme="dark"] body .proposal-month-grid .panel-head,
-:root[data-theme="dark"] body .proposal-month-grid .panel-head :is(h3, small),
-:root[data-theme="dark"] body .proposal-month-table :is(label, span, strong, small) {
+:root[data-theme="dark"] .main .proposal-month-grid .panel-head,
+:root[data-theme="dark"] .main .proposal-month-grid .panel-head :is(h3, small),
+:root[data-theme="dark"] .main .proposal-month-table :is(label, span, strong, small) {
   color: #ffffff !important;
   background-color: transparent !important;
 }
-:root[data-theme="dark"] body .proposal-month-table input,
+:root[data-theme="dark"] .main .proposal-month-table input,
 :root[data-theme="dark"] body #proposalMonthlyRows input {
   color: #ffffff !important;
   background: #242424 !important;
@@ -2252,39 +2252,39 @@ th {
 
 
 /* Última salvaguarda de contraste: especificidade alta para vencer estilos antigos. */
-:root[data-theme="dark"] #root *:not(svg):not(path) {
+:root[data-theme="dark"] .main *:not(svg):not(path) {
   color: #ffffff !important;
 }
-:root[data-theme="dark"] #root :is(
+:root[data-theme="dark"] .main :is(
   div, section, article, form, fieldset, details, header, footer,
   table, thead, tbody, tr, th, td, aside
 ) {
   background-color: #0b0b0b !important;
   border-color: #383838 !important;
 }
-:root[data-theme="dark"] #root :is(input, select, textarea) {
+:root[data-theme="dark"] .main :is(input, select, textarea) {
   color: #ffffff !important;
   background: #242424 !important;
   border-color: #4a4a4a !important;
 }
-:root[data-theme="dark"] #root :is(input, textarea)::placeholder {
+:root[data-theme="dark"] .main :is(input, textarea)::placeholder {
   color: #ffffff !important;
   opacity: .78 !important;
 }
 /* Mantém as cores semânticas do alerta de estoque, mas com fundo escuro. */
-:root[data-theme="dark"] #root .stock-purchase-critical-item {
+:root[data-theme="dark"] .main .stock-purchase-critical-item {
   background: #171717 !important;
   border-left-color: #ef4444 !important;
 }
-:root[data-theme="dark"] #root .proposal-month-grid,
-:root[data-theme="dark"] #root .proposal-month-table,
+:root[data-theme="dark"] .main .proposal-month-grid,
+:root[data-theme="dark"] .main .proposal-month-table,
 :root[data-theme="dark"] #root #proposalMonthlyRows {
   background: #101010 !important;
   color: #ffffff !important;
   border-color: #383838 !important;
 }
-:root[data-theme="dark"] #root .proposal-month-grid .panel-head,
-:root[data-theme="dark"] #root .proposal-month-grid .panel-head * {
+:root[data-theme="dark"] .main .proposal-month-grid .panel-head,
+:root[data-theme="dark"] .main .proposal-month-grid .panel-head * {
   background-color: transparent !important;
   color: #ffffff !important;
 }
