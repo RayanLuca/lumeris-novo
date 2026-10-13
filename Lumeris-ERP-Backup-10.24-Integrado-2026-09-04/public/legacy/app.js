@@ -350,6 +350,7 @@ let technicalReportDraftPhotos = [];
 let opportunityAttachmentsDraft = [];
 let driveAutomationCapability = null;
 let driveAutomationError = "";
+let driveAutomationMaxUploadBytes = 3 * 1024 * 1024;
 let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
 let rankingTvClockTimer = null;
@@ -7080,7 +7081,8 @@ function inferAttachmentType(fileOrUrl) {
 function driveAutomationErrorMessage(code = "", message = "", status = 0) {
  const detail = `${String(code || "")} ${String(message || "")}`.toLowerCase();
  if (detail.includes("apps_script_url_not_configured")) return "Integração de armazenamento não configurada neste ambiente: defina APPS_SCRIPT_URL nas variáveis de ambiente do backend.";
- if (detail.includes("apps_script_secret_not_configured")) return "Integração de armazenamento sem segredo neste ambiente: defina APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend.";
+ if (detail.includes("apps_script_secret_not_configured")) return "Integração de armazenamento sem segredo neste ambiente: defina APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend. Para usar intencionalmente o Apps Script antigo da aplicação Financeiro, configure APPS_SCRIPT_LEGACY_DRIVE=true no backend.";
+ if (detail.includes("client_update_required")) return "O Apps Script conectado é da versão antiga. Ative a compatibilidade com o Apps Script Financeiro no backend ou publique o AppsScript_Code.gs atual.";
  if (detail.includes("unauthorized")) return "O Apps Script recusou a integração. Confira se LUMERIS_API_SHARED_SECRET é igual a APPS_SCRIPT_SHARED_SECRET e publique uma nova versão do script.";
  if (detail.includes("unsupported_action") || detail.includes("method_not_allowed")) return "O Apps Script publicado está desatualizado. Atualize o conteúdo de AppsScript_Code.gs e publique uma nova versão.";
  if (status === 404) return "O backend desta instalação não disponibiliza /api/crm/drive. Publique a versão completa do backend.";
@@ -7106,6 +7108,8 @@ async function checkDriveAutomationAvailable() {
   }, 12000);
   const result = await response.json().catch(() => ({}));
   driveAutomationCapability = Boolean(response.ok && result?.ok && result?.capabilities?.driveUploads);
+  const advertisedMax = Number(result?.capabilities?.maxUploadBytes);
+  if (Number.isFinite(advertisedMax) && advertisedMax > 0) driveAutomationMaxUploadBytes = advertisedMax;
   if (!driveAutomationCapability) {
    driveAutomationError = driveAutomationErrorMessage(result?.error, result?.message, response.status);
   } else {
@@ -7197,18 +7201,21 @@ async function uploadOpportunityFile(file) {
 async function handleOpportunityFiles(fileList) {
  const files = [...(fileList || [])];
  if (!files.length) return;
- // Limite compatível com o corpo JSON do backend (35 MB): o arquivo é
- // convertido para Base64, que aumenta o tamanho em aproximadamente 33%.
- // Este limite não depende do provedor de hospedagem; pode ser reduzido
- // conforme os limites do backend/Apps Script configurado no ambiente.
- const maxUploadBytes = 20 * 1024 * 1024;
- const oversizedFile = files.find((file) => file.size > maxUploadBytes);
- if (oversizedFile) {
-  toast("O limite de envio automático é 20 MB por arquivo. Para arquivos maiores, use um link compartilhado.");
-  setOpportunityAttachmentStatus(`O arquivo "${oversizedFile.name}" ultrapassa o limite de 20 MB do envio automático. Envie-o ao armazenamento configurado e cole o link compartilhado no CRM.`, "error");
-  return;
- }
  try {
+  const available = await checkDriveAutomationAvailable();
+  if (!available) throw new Error(driveAutomationError || driveAutomationErrorMessage());
+  // A capacidade vem do backend. Na Vercel usamos 3 MiB para não ultrapassar
+  // o limite prático da função serverless; em Node tradicional, 9 MiB como no
+  // método da aplicação Financeiro antiga. O limite considera o Base64 criado.
+  const maxUploadBytes = Number(driveAutomationMaxUploadBytes) || 3 * 1024 * 1024;
+  const oversizedFile = files.find((file) => file.size > maxUploadBytes);
+  if (oversizedFile) {
+   const maxMb = Math.floor(maxUploadBytes / (1024 * 1024));
+   const message = `O limite de envio automático neste servidor é ${maxMb} MB por arquivo. Para arquivos maiores, envie ao Google Drive e adicione o link compartilhado.`;
+   toast(message);
+   setOpportunityAttachmentStatus(`O arquivo "${oversizedFile.name}" ultrapassa o limite de ${maxMb} MB deste servidor. Envie-o ao Google Drive e cole o link compartilhado no CRM.`, "error");
+   return;
+  }
   setOpportunityAttachmentStatus(`Enviando ${files.length} arquivo(s) para o Google Drive...`, "syncing");
   for (const file of files) {
    const attachment = await uploadOpportunityFile(file);

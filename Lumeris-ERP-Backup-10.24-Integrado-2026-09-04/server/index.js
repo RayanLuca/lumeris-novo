@@ -218,7 +218,8 @@ app.post("/api/crm/drive",async(req,res,next)=>{try{
  // Retorne apenas códigos seguros de configuração para que o frontend possa
  // orientar a correção; nunca exponha URLs ou segredos do Apps Script.
  if(code==="apps_script_url_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_URL nas variáveis de ambiente do backend."});
- if(code==="apps_script_secret_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend."});
+ if(code==="apps_script_secret_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend. Para usar intencionalmente o Apps Script antigo da aplicação Financeiro, configure APPS_SCRIPT_LEGACY_DRIVE=true."});
+ if(code==="client_update_required") return res.status(502).json({ok:false,error:code,message:"O Apps Script conectado é da aplicação Financeiro antiga. Configure APPS_SCRIPT_LEGACY_DRIVE=true no backend ou publique o AppsScript_Code.gs atual."});
  if(code==="unauthorized" || code==="unsupported_action" || code==="method_not_allowed") return res.status(502).json({ok:false,error:code,message:"A integração do Apps Script precisa ser conferida e, se necessário, publicada novamente."});
  next(e);
 }});
