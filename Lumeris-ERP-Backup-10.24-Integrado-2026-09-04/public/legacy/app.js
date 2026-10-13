@@ -7079,8 +7079,8 @@ function inferAttachmentType(fileOrUrl) {
 
 function driveAutomationErrorMessage(code = "", message = "", status = 0) {
  const detail = `${String(code || "")} ${String(message || "")}`.toLowerCase();
- if (detail.includes("apps_script_url_not_configured")) return "Integração do Google Drive não configurada no servidor: defina APPS_SCRIPT_URL nas variáveis de ambiente.";
- if (detail.includes("apps_script_secret_not_configured")) return "Integração do Google Drive sem segredo no servidor: defina APPS_SCRIPT_SHARED_SECRET.";
+ if (detail.includes("apps_script_url_not_configured")) return "Integração de armazenamento não configurada neste ambiente: defina APPS_SCRIPT_URL nas variáveis de ambiente do backend.";
+ if (detail.includes("apps_script_secret_not_configured")) return "Integração de armazenamento sem segredo neste ambiente: defina APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend.";
  if (detail.includes("unauthorized")) return "O Apps Script recusou a integração. Confira se LUMERIS_API_SHARED_SECRET é igual a APPS_SCRIPT_SHARED_SECRET e publique uma nova versão do script.";
  if (detail.includes("unsupported_action") || detail.includes("method_not_allowed")) return "O Apps Script publicado está desatualizado. Atualize o conteúdo de AppsScript_Code.gs e publique uma nova versão.";
  if (status === 404) return "O backend desta instalação não disponibiliza /api/crm/drive. Publique a versão completa do backend.";
@@ -7197,9 +7197,15 @@ async function uploadOpportunityFile(file) {
 async function handleOpportunityFiles(fileList) {
  const files = [...(fileList || [])];
  if (!files.length) return;
- if (files.some((file) => file.size > 9 * 1024 * 1024)) {
-  toast("Arquivo acima de 9 MB: envie direto no Drive e arraste o link.");
-  setOpportunityAttachmentStatus("Arquivos acima de 9 MB devem ser enviados manualmente ao Drive.", "error");
+ // Limite compatível com o corpo JSON do backend (35 MB): o arquivo é
+ // convertido para Base64, que aumenta o tamanho em aproximadamente 33%.
+ // Este limite não depende do provedor de hospedagem; pode ser reduzido
+ // conforme os limites do backend/Apps Script configurado no ambiente.
+ const maxUploadBytes = 20 * 1024 * 1024;
+ const oversizedFile = files.find((file) => file.size > maxUploadBytes);
+ if (oversizedFile) {
+  toast("O limite de envio automático é 20 MB por arquivo. Para arquivos maiores, use um link compartilhado.");
+  setOpportunityAttachmentStatus(`O arquivo "${oversizedFile.name}" ultrapassa o limite de 20 MB do envio automático. Envie-o ao armazenamento configurado e cole o link compartilhado no CRM.`, "error");
   return;
  }
  try {
@@ -7214,7 +7220,7 @@ async function handleOpportunityFiles(fileList) {
  } catch (error) {
   console.error(error);
   setOpportunityAttachmentStatus(error.message, "error");
-  toast("Upload automático indisponível. Adicione o arquivo por link.");
+  toast(error?.message || "Upload automático indisponível. Verifique a integração do Google Drive e tente adicionar o arquivo por link.");
  } finally {
   if (els.opportunityFileInput) els.opportunityFileInput.value = "";
  }

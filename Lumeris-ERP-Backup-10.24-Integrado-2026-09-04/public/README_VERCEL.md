@@ -75,3 +75,15 @@ Script, em qualquer host (Vercel ou GitHub Pages). Só a sincronização geral
 dos dados (`SHEETS_ENDPOINT`) mudou para o backend novo. Isso mantém o limite
 de ~9 MB por arquivo que já existia (limite de corpo de requisição do Apps
 Script) e a necessidade do Apps Script continuar publicado.
+
+
+## Upload de anexos do CRM para Google Drive
+
+O envio automático do CRM depende destas variáveis no projeto Vercel (Settings → Environment Variables), configuradas para o ambiente Production e para Preview se aplicável:
+
+- `APPS_SCRIPT_URL`: URL de implantação do Google Apps Script (Web App) que atende as ações `crm.capabilities`, `crm.createLeadFolder` e `crm.uploadLeadFile`.
+- `APPS_SCRIPT_SHARED_SECRET`: segredo compartilhado configurado no mesmo Apps Script. Deve corresponder ao segredo esperado pelo script.
+
+Depois de salvar as variáveis, faça um novo Deploy (Redeploy) para que as funções serverless recebam as configurações. No Apps Script, confirme que a implantação está ativa e que a versão publicada inclui as ações acima. Não coloque esses segredos no frontend nem no Git.
+
+Por limite de tamanho de requisição da Vercel, o upload direto pelo CRM está limitado a 3 MB por arquivo. Arquivos maiores devem ser enviados diretamente ao Google Drive e o link deve ser anexado ao lead.
