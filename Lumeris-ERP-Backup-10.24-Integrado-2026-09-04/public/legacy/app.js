@@ -1862,6 +1862,26 @@ function bindEvents() {
  els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
  els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
  els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
+ // Mantém o consumo médio sincronizado com os consumos mensais informados na proposta.
+ // Campos vazios são ignorados; valores iguais a zero digitados explicitamente entram na média.
+ els.proposalMonthlyRows?.addEventListener("input", (event) => {
+  const target = event.target;
+  if (!target?.matches?.("[data-proposal-consumption-month]")) return;
+  const monthlyInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-consumption-month]")];
+  const filledValues = monthlyInputs
+   .filter((input) => String(input.value ?? "").trim() !== "")
+   .map((input) => Number(input.value))
+   .filter((value) => Number.isFinite(value) && value >= 0);
+  if (els.proposalConsumption) {
+   if (filledValues.length) {
+    const average = filledValues.reduce((sum, value) => sum + value, 0) / filledValues.length;
+    els.proposalConsumption.value = String(Number(average.toFixed(2)));
+   } else {
+    els.proposalConsumption.value = "";
+   }
+   updateProposalRecommendedPower();
+  }
+ });
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
