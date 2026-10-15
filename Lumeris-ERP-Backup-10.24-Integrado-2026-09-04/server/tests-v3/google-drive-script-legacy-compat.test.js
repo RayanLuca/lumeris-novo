@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const http = require("node:http");
 const drive = require("../integrations/google-drive-script");
 
 function response(payload, status = 200) {
@@ -59,4 +60,29 @@ test("does not silently enable legacy mode without the explicit flag", async () 
   await withEnv({ APPS_SCRIPT_URL: "https://script.example/exec" }, async () => {
     await assert.rejects(() => drive.capabilities(), /apps_script_secret_not_configured/);
   });
+});
+
+test("Node 16 fallback follows the Apps Script redirect without global fetch", async () => {
+  const originalFetch = global.fetch;
+  const server = http.createServer((req, res) => {
+    if (req.url === "/exec") {
+      res.writeHead(302, { Location: "/content" });
+      return res.end();
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ ok: true, capabilities: { driveUploads: true } }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  global.fetch = undefined;
+  try {
+    await withEnv({ APPS_SCRIPT_URL: `http://127.0.0.1:${port}/exec`, APPS_SCRIPT_SHARED_SECRET: "test-secret" }, async () => {
+      const result = await drive.capabilities();
+      assert.equal(result.ok, true);
+      assert.equal(result.capabilities.driveProtocol, "post-compatible");
+    });
+  } finally {
+    global.fetch = originalFetch;
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

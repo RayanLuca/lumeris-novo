@@ -6,8 +6,9 @@ const https = require("https");
 // O cPanel de produção ainda executa Node.js 16, que não disponibiliza fetch
 // global. Mantemos o fetch nativo onde existe e usamos o cliente HTTP interno
 // como fallback, sem acrescentar uma dependência externa ao ERP.
-function request(url, options = {}) {
+function request(url, options = {}, redirects = 0) {
   if (typeof fetch === "function") return fetch(url, options);
+  if (redirects > 5) return Promise.reject(new Error("apps_script_too_many_redirects"));
 
   return new Promise((resolve, reject) => {
     const target = new URL(url);
@@ -17,6 +18,19 @@ function request(url, options = {}) {
       headers: options.headers,
       signal: options.signal,
     }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        // Apps Script redireciona a resposta do Web App para
+        // script.googleusercontent.com. O fetch nativo segue isso sozinho;
+        // no fallback do Node 16 repetimos a mesma semântica.
+        res.resume();
+        const preserveMethod = [307, 308].includes(res.statusCode);
+        resolve(request(new URL(res.headers.location, target).toString(), {
+          ...options,
+          method: preserveMethod ? options.method : "GET",
+          body: preserveMethod ? options.body : undefined,
+        }, redirects + 1));
+        return;
+      }
       let raw = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => { raw += chunk; });
