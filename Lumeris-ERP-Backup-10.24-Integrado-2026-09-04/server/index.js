@@ -246,6 +246,8 @@ function mount(route,handler){app.all(route,async(req,res,next)=>{try{await hand
 const proposalHandler=require("./api/proposal-generate");
 for(const route of ["/api/proposals/generate","/api/proposal-generate","/api/proposal/generate"]) mount(route,async(req,res)=>{if(!requireScope(req,res,"crm"))return;await proposalHandler(req,res);});
 app.get("/api/proposals",(req,res)=>{if(!requireScope(req,res,"crm"))return;res.json({ok:true,generate:"/api/proposals/generate",types:["LE","LSS","LMN"]});});
+const reconcileAttachments=require("./api/admin/reconcile-attachments");
+mount("/api/admin/reconcile-attachments",async(req,res)=>{if(String(req.auth?.role||"")!=="administrador")return forbidden(res);await reconcileAttachments(req,res);});
 for(const name of ["health","inter","receita","santander"]){try{const handler=require(`./api/bank/${name}`);mount(`/api/bank/${name}`,async(req,res)=>{if(!requireScope(req,res,"financeiro"))return;await handler(req,res);});}catch{}}
 
 app.post("/api/admin/backups",async(req,res,next)=>{try{if(req.auth.role!=="administrador")return res.status(403).json({ok:false,error:"forbidden"}); const b=await store.backup();res.json({ok:true,backup:b});}catch(e){next(e);}});

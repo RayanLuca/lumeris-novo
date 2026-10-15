@@ -37,6 +37,10 @@ function opportunityClientName(opportunity, peopleById) {
   return name.trim() || "Oportunidade sem cliente";
 }
 
+function normalizedName(value) {
+  return String(value || "").trim().toLocaleLowerCase("pt-BR");
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "GET" && req.method !== "POST") {
     return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
@@ -68,29 +72,51 @@ module.exports = async function handler(req, res) {
         if (!folder) folder = listResult.folders.find((item) => item.folderName.endsWith(` - ${number}`));
         if (!folder) return;
 
-        const existingUrls = new Set((Array.isArray(opportunity.attachments) ? opportunity.attachments : []).map((att) => att.url));
-        const newAttachments = folder.files
-          .filter((file) => !existingUrls.has(file.url))
-          .map((file) => ({
+        const attachments = Array.isArray(opportunity.attachments) ? opportunity.attachments : [];
+        const existingUrls = new Set(attachments.map((att) => att.url));
+        const legacyByName = new Map(
+          attachments
+            .filter((att) => !att.driveFileId && normalizedName(att.name))
+            .map((att) => [normalizedName(att.name), att])
+        );
+        const linkedAttachments = [];
+        const newAttachments = [];
+        for (const file of folder.files) {
+          if (existingUrls.has(file.url)) continue;
+          const legacy = legacyByName.get(normalizedName(file.name));
+          if (legacy) {
+            linkedAttachments.push({ attachment: legacy, file });
+            legacyByName.delete(normalizedName(file.name));
+            continue;
+          }
+          newAttachments.push({
             id: randomUUID(),
             type: inferAttachmentType(file.name, file.mimeType),
             name: file.name,
             url: file.url,
+            driveFileId: file.id,
             notes: "Recuperado automaticamente do Google Drive",
             createdAt: file.createdTime || new Date().toISOString(),
-          }));
-        if (!newAttachments.length) return;
+          });
+        }
+        if (!newAttachments.length && !linkedAttachments.length) return;
 
-        details.push({ opportunityId: opportunity.id, number, folderName, added: newAttachments.length });
+        details.push({ opportunityId: opportunity.id, number, folderName, added: newAttachments.length, linked: linkedAttachments.length });
         if (apply) {
-          opportunity.attachments = [...(opportunity.attachments || []), ...newAttachments];
-          if (!opportunity.driveFolderUrl) opportunity.driveFolderUrl = folder.folderUrl;
+          linkedAttachments.forEach(({ attachment, file }) => {
+            attachment.url = file.url;
+            attachment.driveFileId = file.id;
+            attachment.notes = attachment.notes || "Migrado para o Google Drive oficial";
+          });
+          opportunity.attachments = [...attachments, ...newAttachments];
+          opportunity.driveFolderUrl = folder.folderUrl;
         }
       });
 
       const totalAdded = details.reduce((sum, item) => sum + item.added, 0);
-      if (!apply || !totalAdded) {
-        return { applied: false, totalAdded, details };
+      const totalLinked = details.reduce((sum, item) => sum + item.linked, 0);
+      if (!apply || (!totalAdded && !totalLinked)) {
+        return { applied: false, totalAdded, totalLinked, details };
       }
 
       const revision = Number(stored.revision || 0) + 1;
@@ -100,7 +126,7 @@ module.exports = async function handler(req, res) {
         "update sync_state set revision = $1, version = $2, updated_at = $3, data = $4 where id = 1",
         [revision, version, updatedAt, JSON.stringify(data)]
       );
-      return { applied: true, revision, totalAdded, details };
+      return { applied: true, revision, totalAdded, totalLinked, details };
     });
 
     return sendJson(res, 200, { ok: true, ...summary });
