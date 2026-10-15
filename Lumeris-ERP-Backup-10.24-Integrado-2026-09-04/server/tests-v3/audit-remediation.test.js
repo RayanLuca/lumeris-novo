@@ -44,6 +44,19 @@ test("anexos do CRM passam pelo gateway autenticado do backend",()=>{
  assert.match(script,/MAX_UPLOAD_BYTES/);
 });
 
+test("anexos do CRM usam exclusivamente a pasta Oportunidades configurada",()=>{
+ const client=read("public/legacy/app.js");
+ const server=read("server/index.js");
+ const script=read("AppsScript_Code.gs");
+ assert.match(script,/LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID/);
+ assert.match(script,/crm_attachments_root_not_configured/);
+ assert.match(script,/isFolderInsideRoot_/);
+ assert.doesNotMatch(script,/function getTargetFolder\(/);
+ assert.doesNotMatch(script,/CRM_ATTACHMENTS_ROOT_NAME/);
+ assert.match(client,/result\.folderUrl\) els\.opportunityDriveFolder\.value/);
+ assert.match(server,/crm_attachments_root_not_accessible/);
+});
+
 test("sessao web nao grava JWT no navegador",()=>{
  const client=read("public/legacy/app.js");
  const app=read("src/App.jsx");

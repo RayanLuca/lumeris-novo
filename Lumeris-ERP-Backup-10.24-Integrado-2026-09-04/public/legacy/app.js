@@ -7084,6 +7084,8 @@ function driveAutomationErrorMessage(code = "", message = "", status = 0) {
  if (detail.includes("apps_script_secret_not_configured")) return "Integração de armazenamento sem segredo neste ambiente: defina APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend. Para usar intencionalmente o Apps Script antigo da aplicação Financeiro, configure APPS_SCRIPT_LEGACY_DRIVE=true no backend.";
  if (detail.includes("client_update_required")) return "O Apps Script conectado é da versão antiga. Ative a compatibilidade com o Apps Script Financeiro no backend ou publique o AppsScript_Code.gs atual.";
  if (detail.includes("unauthorized")) return "O Apps Script recusou a integração. Confira se LUMERIS_API_SHARED_SECRET é igual a APPS_SCRIPT_SHARED_SECRET e publique uma nova versão do script.";
+ if (detail.includes("crm_attachments_root_not_configured")) return "Defina a propriedade LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID no Apps Script com o ID da pasta Oportunidades em 06- Sistema ERP.";
+ if (detail.includes("crm_attachments_root_not_accessible")) return "A pasta Oportunidades configurada não está acessível para a conta que executa o Apps Script. Use lumeris.engenharia@gmail.com ou compartilhe a pasta como editora.";
  if (detail.includes("unsupported_action") || detail.includes("method_not_allowed")) return "O Apps Script publicado está desatualizado. Atualize o conteúdo de AppsScript_Code.gs e publique uma nova versão.";
  if (status === 404) return "O backend desta instalação não disponibiliza /api/crm/drive. Publique a versão completa do backend.";
  if (status === 401) return "Sua sessão expirou. Entre novamente antes de enviar arquivos.";
@@ -7144,7 +7146,7 @@ async function postDriveAutomation(action, payload, timeoutMs = 60000) {
 
 async function createOpportunityDriveFolderForCurrentLead() {
  try {
-  setOpportunityAttachmentStatus("Criando pasta da oportunidade em Financeiro/Dados Oportunidades...", "syncing");
+  setOpportunityAttachmentStatus("Criando pasta da oportunidade no Google Drive oficial...", "syncing");
   const result = await postDriveAutomation("crm.createLeadFolder", {
    folderName: currentOpportunityFolderName(),
    clientName: currentOpportunityClientName(),
@@ -7188,6 +7190,7 @@ async function uploadOpportunityFile(file) {
   mimeType: file.type || "application/octet-stream",
   base64,
  }, 90000);
+ if (result.folderUrl) els.opportunityDriveFolder.value = result.folderUrl;
  return {
   id: crypto.randomUUID(),
   type: inferAttachmentType(file),

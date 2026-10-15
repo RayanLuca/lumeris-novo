@@ -204,6 +204,17 @@ app.post("/api/people/upsert",async(req,res,next)=>{try{
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
 
+const driveConfigurationMessages={
+ apps_script_url_not_configured:"Configure APPS_SCRIPT_URL nas variáveis de ambiente do backend.",
+ apps_script_secret_not_configured:"Configure APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend. Para usar intencionalmente o Apps Script antigo da aplicação Financeiro, configure APPS_SCRIPT_LEGACY_DRIVE=true.",
+ crm_attachments_root_not_configured:"Configure a pasta Oportunidades do Google Drive no Apps Script antes de enviar arquivos.",
+ crm_attachments_root_not_accessible:"A pasta Oportunidades configurada não está acessível para a conta que executa o Apps Script.",
+ unauthorized:"A chave do servidor não corresponde à propriedade LUMERIS_API_SHARED_SECRET do Apps Script.",
+ client_update_required:"O Apps Script conectado é da aplicação Financeiro antiga. Configure APPS_SCRIPT_LEGACY_DRIVE=true no backend ou publique o AppsScript_Code.gs atual.",
+ unsupported_action:"A integração do Apps Script precisa ser conferida e, se necessário, publicada novamente.",
+ method_not_allowed:"A integração do Apps Script precisa ser conferida e, se necessário, publicada novamente."
+};
+
 app.post("/api/crm/drive",async(req,res,next)=>{try{
  if(!requireScope(req,res,"crm"))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
@@ -213,16 +224,7 @@ app.post("/api/crm/drive",async(req,res,next)=>{try{
  const payload={...body}; delete payload.action; delete payload.authToken;
  const result=action==="crm.capabilities"?await driveScript.capabilities():await driveScript.post(action,payload);
  res.json(result);
-}catch(e){
- const code=String(e?.message||e?.code||"");
- // Retorne apenas códigos seguros de configuração para que o frontend possa
- // orientar a correção; nunca exponha URLs ou segredos do Apps Script.
- if(code==="apps_script_url_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_URL nas variáveis de ambiente do backend."});
- if(code==="apps_script_secret_not_configured") return res.status(503).json({ok:false,error:code,message:"Configure APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend. Para usar intencionalmente o Apps Script antigo da aplicação Financeiro, configure APPS_SCRIPT_LEGACY_DRIVE=true."});
- if(code==="client_update_required") return res.status(502).json({ok:false,error:code,message:"O Apps Script conectado é da aplicação Financeiro antiga. Configure APPS_SCRIPT_LEGACY_DRIVE=true no backend ou publique o AppsScript_Code.gs atual."});
- if(code==="unauthorized" || code==="unsupported_action" || code==="method_not_allowed") return res.status(502).json({ok:false,error:code,message:"A integração do Apps Script precisa ser conferida e, se necessário, publicada novamente."});
- next(e);
-}});
+}catch(e){const code=String(e?.code||e?.message||"");if(driveConfigurationMessages[code])return res.status(503).json({ok:false,error:code,message:driveConfigurationMessages[code]});next(e);}});
 
 for(const [route,{field,scopes}] of Object.entries({people:{field:"people",scopes:["crm","financeiro","protocolo","projetos"]},stockItems:{field:"stockItems",scopes:["estoque"]},stock:{field:"stockItems",scopes:["estoque"]},transactions:{field:"transactions",scopes:["financeiro"]},sales:{field:"sales",scopes:["vendas"]},opportunities:{field:"opportunities",scopes:["crm"]},users:{field:"users",scopes:["config"]},projects:{field:"projects",scopes:["projetos"]},invoices:{field:"invoices",scopes:["financeiro"]},protocols:{field:"protocols",scopes:["protocolo"]},pipelines:{field:"crmPipelines",scopes:["crm"]}})) app.get(`/api/data/${route}`,async(req,res,next)=>{try{if(!requireAnyScope(req,res,scopes))return;const d=await actorState(req,[field]);res.json({ok:true,data:d[field]||[],[field]:d[field]||[]});}catch(e){next(e);}});
 

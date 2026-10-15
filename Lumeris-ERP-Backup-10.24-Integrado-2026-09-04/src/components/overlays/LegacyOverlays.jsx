@@ -556,7 +556,7 @@ export default function LegacyOverlays() {
             <summary><span className={"section-number"}>4</span><div><strong>Anexos e mídia</strong><small>Centralize documentos, fotos e links da oportunidade.</small></div></summary>
             <section className={"panel embedded-panel"}>
               <div className={"panel-head"}>
-                <div><h2>{"Arquivos e links"}</h2><small>{"Os arquivos serão enviados para Financeiro/Dados Oportunidades, em uma pasta com o cliente e o número da oportunidade."}</small></div>
+                <div><h2>{"Arquivos e links"}</h2><small>{"Os arquivos serão enviados para a pasta oficial Oportunidades do Google Drive, em uma subpasta com o cliente e o número da oportunidade."}</small></div>
                 <div className={"row-actions"}>
                   <button className={"secondary-btn"} id={"createOpportunityDriveFolderBtn"} type={"button"}>{"Criar pasta"}</button>
                   <button className={"secondary-btn"} id={"pickOpportunityFilesBtn"} type={"button"}>{"Selecionar arquivos"}</button>

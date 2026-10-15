@@ -20,11 +20,13 @@ function legacyProtocolEnabled() {
 function assertConfigured() {
   if (!configuredUrl()) {
     const error = new Error("apps_script_url_not_configured");
+    error.code = "apps_script_url_not_configured";
     error.statusCode = 503;
     throw error;
   }
   if (!sharedSecret() && !legacyProtocolEnabled()) {
     const error = new Error("apps_script_secret_not_configured");
+    error.code = "apps_script_secret_not_configured";
     error.statusCode = 503;
     throw error;
   }
@@ -70,7 +72,9 @@ async function post(action, payload = {}, timeoutMs = 90000) {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result?.ok) {
-      const error = new Error(result?.error || `apps_script_http_${response.status}`);
+      const errorCode = String(result?.error || `apps_script_http_${response.status}`);
+      const error = new Error(result?.message || errorCode);
+      error.code = errorCode;
       error.statusCode = response.status >= 400 && response.status < 500 ? response.status : 502;
       throw error;
     }

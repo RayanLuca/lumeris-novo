@@ -1,7 +1,7 @@
 "use strict";
 
 // Reconciliacao unica: recupera anexos que existem fisicamente nas pastas do
-// Google Drive (Financeiro/Dados Oportunidades) mas que nao estao registrados
+// Google Drive (Oportunidades) mas que nao estao registrados
 // no campo `attachments` das oportunidades no Postgres - caso de arquivos
 // colocados manualmente na pasta, ou anexados antes do fluxo automatico
 // existir. Idempotente: rodar de novo nao duplica (compara por URL).
@@ -14,9 +14,7 @@
 const { randomUUID } = require("crypto");
 const { withTransaction } = require("../_lib/db");
 const { sendJson } = require("../_lib/http");
-
-const APPS_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycbwvq0ov-i-Zdk3T5G-jm5WGPYLPnvZTvxxM53lTy4yAqd9XWQL4I2UKVeGAOdWCzQ83/exec";
+const driveScript = require("../../integrations/google-drive-script");
 
 function sanitizeDriveName(name) {
   return String(name || "Sem nome").replace(/[:*?"<>|#%{}~&]/g, " ").replace(/\s+/g, " ").trim().substring(0, 140);
@@ -46,17 +44,7 @@ module.exports = async function handler(req, res) {
   const apply = req.method === "POST" && String((req.query || {}).apply || "") === "1";
 
   try {
-    const listResponse = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      body: JSON.stringify({ action: "crm.listAttachmentFolders" }),
-    });
-    const listResult = await listResponse.json();
-    if (!listResult.ok) {
-      return sendJson(res, 502, {
-        ok: false,
-        error: listResult.error || "Falha ao listar pastas no Drive. Publique a nova versao do Apps Script (acao crm.listAttachmentFolders).",
-      });
-    }
+    const listResult = await driveScript.post("crm.listAttachmentFolders", {}, 30000);
     const foldersByName = new Map(listResult.folders.map((folder) => [folder.folderName, folder]));
 
     const summary = await withTransaction(async (client) => {
