@@ -49,7 +49,10 @@ function getPool() {
     if (!Pool) ({ Pool } = require("pg"));
     pool = new Pool({
       connectionString: CONNECTION_STRING,
-      ssl: { rejectUnauthorized: false },
+      // Alguns servidores cPanel usam PostgreSQL sem TLS interno. Seguir a
+      // mesma configuração do backend principal evita que rotinas administrativas
+      // de reconciliação falhem enquanto a aplicação segue operante.
+      ssl: String(process.env.PG_SSL || "true").toLowerCase() === "false" ? false : { rejectUnauthorized: false },
       max: Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 2 : 10)),
       connectionTimeoutMillis: Number(process.env.PG_CONNECT_TIMEOUT_MS || 8000),
       statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS || 15000),
