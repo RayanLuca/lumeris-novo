@@ -1,5 +1,37 @@
 "use strict";
 
+const http = require("http");
+const https = require("https");
+
+// O cPanel de produção ainda executa Node.js 16, que não disponibiliza fetch
+// global. Mantemos o fetch nativo onde existe e usamos o cliente HTTP interno
+// como fallback, sem acrescentar uma dependência externa ao ERP.
+function request(url, options = {}) {
+  if (typeof fetch === "function") return fetch(url, options);
+
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const client = target.protocol === "https:" ? https : http;
+    const req = client.request(target, {
+      method: options.method || "GET",
+      headers: options.headers,
+      signal: options.signal,
+    }, (res) => {
+      let raw = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { raw += chunk; });
+      res.on("end", () => resolve({
+        ok: Boolean(res.statusCode && res.statusCode >= 200 && res.statusCode < 300),
+        status: res.statusCode || 0,
+        json: async () => raw ? JSON.parse(raw) : {},
+      }));
+    });
+    req.on("error", reject);
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
+
 function configuredUrl() {
   return String(process.env.APPS_SCRIPT_URL || "").trim();
 }
@@ -64,7 +96,7 @@ async function post(action, payload = {}, timeoutMs = 90000) {
     // navegador; no modo legado ele é omitido porque o Apps Script antigo não
     // valida esse campo.
     if (sharedSecret()) body.authToken = sharedSecret();
-    const response = await fetch(configuredUrl(), {
+    const response = await request(configuredUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -96,7 +128,7 @@ async function legacyGetCapabilities(timeoutMs = 12000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url.toString(), { method: "GET", signal: controller.signal });
+    const response = await request(url.toString(), { method: "GET", signal: controller.signal });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result?.ok || !result?.capabilities?.driveUploads) {
       const error = new Error(result?.error || `apps_script_http_${response.status}`);
