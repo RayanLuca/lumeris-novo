@@ -12,9 +12,9 @@
 // Depende da acao crm.listAttachmentFolders no Apps Script (AppsScript_Code.gs).
 
 const { randomUUID } = require("crypto");
-const { withTransaction } = require("../_lib/db");
 const { sendJson } = require("../_lib/http");
 const driveScript = require("../../integrations/google-drive-script");
+const stateStore = require("../../core/state-store");
 
 function sanitizeDriveName(name) {
   return String(name || "Sem nome").replace(/[:*?"<>|#%{}~&]/g, " ").replace(/\s+/g, " ").trim().substring(0, 140);
@@ -53,85 +53,88 @@ module.exports = async function handler(req, res) {
     const listResult = await driveScript.post("crm.listAttachmentFolders", {}, 120000);
     const foldersByName = new Map(listResult.folders.map((folder) => [folder.folderName, folder]));
 
-    const summary = await withTransaction(async (client) => {
-      const selectSql = apply
-        ? "select revision, data from sync_state where id = 1 for update"
-        : "select revision, data from sync_state where id = 1";
-      const { rows } = await client.query(selectSql);
-      const stored = rows[0];
-      if (!stored || !stored.data) throw new Error("sync_state vazio.");
-      const data = stored.data;
-      const opportunities = Array.isArray(data.opportunities) ? data.opportunities : [];
-      const peopleById = new Map((Array.isArray(data.people) ? data.people : []).map((person) => [person.id, person]));
+    // O ERP atual armazena CRM por campos normalizados, inclusive campos
+    // privados por usuário. A agregação administrativa é a visão canônica para
+    // localizar oportunidades sem depender da estrutura legada `sync_state`.
+    const data = await stateStore.getStateForActor(["people", "opportunities"], "drive-reconciliation", false, undefined, "administrador");
+    const opportunities = Array.isArray(data.opportunities) ? data.opportunities : [];
+    const peopleById = new Map((Array.isArray(data.people) ? data.people : []).map((person) => [person.id, person]));
+    const details = [];
+    const operations = [];
 
-      const details = [];
-      opportunities.forEach((opportunity) => {
-        const number = String(opportunity.number || "").trim();
-        if (!number) return;
-        const clientName = opportunityClientName(opportunity, peopleById);
-        const folderName = sanitizeDriveName(`${clientName} - ${number}`);
-        let folder = foldersByName.get(folderName);
-        if (!folder) folder = listResult.folders.find((item) => item.folderName.endsWith(` - ${number}`));
-        if (!folder) return;
+    opportunities.forEach((opportunity) => {
+      const number = String(opportunity.number || "").trim();
+      if (!number || !opportunity.id) return;
+      const clientName = opportunityClientName(opportunity, peopleById);
+      const folderName = sanitizeDriveName(`${clientName} - ${number}`);
+      let folder = foldersByName.get(folderName);
+      if (!folder) folder = listResult.folders.find((item) => item.folderName.endsWith(` - ${number}`));
+      if (!folder) return;
 
-        const attachments = Array.isArray(opportunity.attachments) ? opportunity.attachments : [];
-        const existingUrls = new Set(attachments.map((att) => att.url));
-        const legacyByName = new Map(
-          attachments
-            .filter((att) => !att.driveFileId && normalizedName(att.name))
-            .map((att) => [normalizedName(att.name), att])
-        );
-        const linkedAttachments = [];
-        const newAttachments = [];
-        for (const file of folder.files) {
-          if (existingUrls.has(file.url)) continue;
-          const legacy = legacyByName.get(normalizedName(file.name));
-          if (legacy) {
-            linkedAttachments.push({ attachment: legacy, file });
-            legacyByName.delete(normalizedName(file.name));
-            continue;
-          }
-          newAttachments.push({
-            id: randomUUID(),
-            type: inferAttachmentType(file.name, file.mimeType),
-            name: file.name,
-            url: file.url,
-            driveFileId: file.id,
-            notes: "Recuperado automaticamente do Google Drive",
-            createdAt: file.createdTime || new Date().toISOString(),
-          });
-        }
-        if (!newAttachments.length && !linkedAttachments.length) return;
-
-        details.push({ opportunityId: opportunity.id, number, folderName, added: newAttachments.length, linked: linkedAttachments.length });
-        if (apply) {
-          linkedAttachments.forEach(({ attachment, file }) => {
-            attachment.url = file.url;
-            attachment.driveFileId = file.id;
-            attachment.notes = attachment.notes || "Migrado para o Google Drive oficial";
-          });
-          opportunity.attachments = [...attachments, ...newAttachments];
-          opportunity.driveFolderUrl = folder.folderUrl;
-        }
-      });
-
-      const totalAdded = details.reduce((sum, item) => sum + item.added, 0);
-      const totalLinked = details.reduce((sum, item) => sum + item.linked, 0);
-      if (!apply || (!totalAdded && !totalLinked)) {
-        return { applied: false, totalAdded, totalLinked, details };
-      }
-
-      const revision = Number(stored.revision || 0) + 1;
-      const updatedAt = new Date().toISOString();
-      const version = `${revision}:${updatedAt}`;
-      await client.query(
-        "update sync_state set revision = $1, version = $2, updated_at = $3, data = $4 where id = 1",
-        [revision, version, updatedAt, JSON.stringify(data)]
+      const attachments = Array.isArray(opportunity.attachments) ? opportunity.attachments : [];
+      const nextAttachments = attachments.map((attachment) => ({ ...attachment }));
+      const existingUrls = new Set(nextAttachments.map((attachment) => attachment.url));
+      const legacyByName = new Map(
+        nextAttachments
+          .filter((attachment) => !attachment.driveFileId && normalizedName(attachment.name))
+          .map((attachment) => [normalizedName(attachment.name), attachment])
       );
-      return { applied: true, revision, totalAdded, totalLinked, details };
+      let added = 0;
+      let linked = 0;
+      for (const file of folder.files) {
+        if (existingUrls.has(file.url)) continue;
+        const legacy = legacyByName.get(normalizedName(file.name));
+        if (legacy) {
+          legacy.url = file.url;
+          legacy.driveFileId = file.id;
+          legacy.notes = legacy.notes || "Migrado para o Google Drive oficial";
+          legacyByName.delete(normalizedName(file.name));
+          linked += 1;
+          continue;
+        }
+        nextAttachments.push({
+          id: randomUUID(),
+          type: inferAttachmentType(file.name, file.mimeType),
+          name: file.name,
+          url: file.url,
+          driveFileId: file.id,
+          notes: "Recuperado automaticamente do Google Drive",
+          createdAt: file.createdTime || new Date().toISOString(),
+        });
+        added += 1;
+      }
+      if (!added && !linked) return;
+
+      details.push({ opportunityId: opportunity.id, number, folderName, added, linked });
+      operations.push({
+        field: "opportunities",
+        type: "upsert",
+        id: String(opportunity.id),
+        value: { ...opportunity, attachments: nextAttachments, driveFolderUrl: folder.folderUrl },
+        baseValue: opportunity,
+        baseExists: true,
+        baseChecksum: stateStore.recordChecksum("opportunities", opportunity),
+      });
     });
 
-    return sendJson(res, 200, { ok: true, ...summary });
+    const totalAdded = details.reduce((sum, item) => sum + item.added, 0);
+    const totalLinked = details.reduce((sum, item) => sum + item.linked, 0);
+    if (!apply || !operations.length) {
+      return sendJson(res, 200, { ok: true, applied: false, totalAdded, totalLinked, details });
+    }
+
+    const mutationId = `drive-reconciliation-${randomUUID()}`;
+    const result = await stateStore.applyPatch({
+      mutationId,
+      scopes: ["crm"],
+      operations,
+      actorId: String(req.auth?.sub || "drive-reconciliation"),
+      actorName: String(req.auth?.name || "Sistema"),
+      actorUsername: String(req.auth?.username || "drive-reconciliation"),
+      actorRole: "administrador",
+      view: "drive-reconciliation",
+    });
+    return sendJson(res, 200, { ok: true, applied: !result.noChanges, revision: result.revision, totalAdded, totalLinked, details });
   } catch (error) {
     console.error(error);
     return sendJson(res, 500, { ok: false, error: error.message || "internal_error" });
