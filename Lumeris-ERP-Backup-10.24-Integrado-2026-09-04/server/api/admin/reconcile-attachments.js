@@ -48,7 +48,9 @@ module.exports = async function handler(req, res) {
   const apply = req.method === "POST" && String((req.query || {}).apply || "") === "1";
 
   try {
-    const listResult = await driveScript.post("crm.listAttachmentFolders", {}, 30000);
+    // A listagem percorre arquivos de todas as pastas já migradas. Em bases
+    // históricas, 30 segundos não é suficiente para o Apps Script responder.
+    const listResult = await driveScript.post("crm.listAttachmentFolders", {}, 120000);
     const foldersByName = new Map(listResult.folders.map((folder) => [folder.folderName, folder]));
 
     const summary = await withTransaction(async (client) => {
