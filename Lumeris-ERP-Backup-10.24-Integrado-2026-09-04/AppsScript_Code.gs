@@ -78,6 +78,7 @@ function doPost(e) {
     }
     if (body.action === "crm.createLeadFolder") return jsonResponse(createLeadFolder(body));
     if (body.action === "crm.uploadLeadFile") return jsonResponse(uploadLeadFile(body));
+    if (body.action === "crm.readLeadFile") return jsonResponse(readLeadFile(body));
     if (body.action === "crm.listAttachmentFolders") return jsonResponse(listAttachmentFolders());
 
     return jsonResponse({
@@ -147,6 +148,33 @@ function uploadLeadFile(body) {
   };
 }
 
+// O arquivo é devolvido somente ao backend autenticado. Assim, o ERP pode
+// exibi-lo aos seus usuários sem tornar a pasta ou os links do Drive públicos.
+function readLeadFile(body) {
+  var fileId = String(body.fileId || "").trim();
+  if (!/^[a-zA-Z0-9_-]{10,}$/.test(fileId)) return { ok: false, error: "invalid_file_id" };
+
+  var root = getCrmAttachmentsRootFolder();
+  var file;
+  try {
+    file = DriveApp.getFileById(fileId);
+  } catch (_) {
+    return { ok: false, error: "file_not_found" };
+  }
+  if (!isFileInsideRoot_(file, root.getId())) return { ok: false, error: "file_outside_crm_root" };
+
+  var blob = file.getBlob();
+  var bytes = blob.getBytes();
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: "file_too_large" };
+  return {
+    ok: true,
+    fileId: file.getId(),
+    fileName: file.getName(),
+    mimeType: blob.getContentType() || file.getMimeType() || "application/octet-stream",
+    base64: Utilities.base64Encode(bytes)
+  };
+}
+
 function listAttachmentFolders() {
   var root = getCrmAttachmentsRootFolder();
   var result = [];
@@ -204,6 +232,14 @@ function isFolderInsideRoot_(folder, rootId) {
     var parents = current.getParents();
     if (!parents.hasNext()) return false;
     current = parents.next();
+  }
+  return false;
+}
+
+function isFileInsideRoot_(file, rootId) {
+  var parents = file.getParents();
+  while (parents.hasNext()) {
+    if (isFolderInsideRoot_(parents.next(), rootId)) return true;
   }
   return false;
 }

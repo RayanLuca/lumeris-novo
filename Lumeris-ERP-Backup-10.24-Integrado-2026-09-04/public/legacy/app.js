@@ -6998,6 +6998,7 @@ function normalizeOpportunityAttachments(value) {
   type: item.type || "outro",
   name: item.name || "",
   url: item.url || "",
+  driveFileId: item.driveFileId || "",
   notes: item?.notes || "",
   createdAt: item.createdAt || new Date().toISOString(),
  })) : [];
@@ -7037,8 +7038,16 @@ function safeAttachmentUrl(value) {
  }
 }
 
-function opportunityAttachmentDownloadUrl(value) {
- const url = safeAttachmentUrl(value);
+function opportunityAttachmentViewUrl(item) {
+ const driveFileId = String(item?.driveFileId || "");
+ if (/^[a-zA-Z0-9_-]{10,}$/.test(driveFileId)) return `/api/crm/drive/file/${encodeURIComponent(driveFileId)}`;
+ return safeAttachmentUrl(item?.url);
+}
+
+function opportunityAttachmentDownloadUrl(item) {
+ const driveFileId = String(item?.driveFileId || "");
+ if (/^[a-zA-Z0-9_-]{10,}$/.test(driveFileId)) return `/api/crm/drive/file/${encodeURIComponent(driveFileId)}?download=1`;
+ const url = safeAttachmentUrl(item?.url);
  if (!url) return "";
  const driveId = url.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)?.[1]
   || url.match(/[?&]id=([^&#]+)/i)?.[1];
@@ -7196,6 +7205,7 @@ async function uploadOpportunityFile(file) {
   type: inferAttachmentType(file),
   name: file.name,
   url: result.fileUrl || "",
+  driveFileId: result.fileId || "",
   notes: "Enviado automaticamente ao Google Drive",
   createdAt: new Date().toISOString(),
  };
@@ -7340,6 +7350,7 @@ function readOpportunityAttachmentsFromForm() {
     type: row.querySelector("[data-attachment-type]").value || "outro",
     name: row.querySelector("[data-attachment-name]").value.trim(),
     url: row.querySelector("[data-attachment-url]").value.trim(),
+    driveFileId: item.driveFileId || "",
     notes: row.querySelector("[data-attachment-notes]").value.trim(),
     createdAt: item.createdAt || new Date().toISOString(),
    };
@@ -7349,6 +7360,7 @@ function readOpportunityAttachmentsFromForm() {
    type: item.type || "outro",
    name: item.name || "",
    url: item.url || "",
+   driveFileId: item.driveFileId || "",
    notes: item?.notes || "",
    createdAt: item.createdAt || new Date().toISOString(),
   };
@@ -7360,8 +7372,8 @@ function renderOpportunityAttachmentRows() {
  els.opportunityAttachmentRows.innerHTML = opportunityAttachmentsDraft.length ?
    opportunityAttachmentsDraft.map((item) => {
     if (!item._editing) {
-     const openUrl = safeAttachmentUrl(item.url);
-     const downloadUrl = opportunityAttachmentDownloadUrl(item.url);
+     const openUrl = opportunityAttachmentViewUrl(item);
+     const downloadUrl = opportunityAttachmentDownloadUrl(item);
      return `
       <article class="attachment-file-row" data-attachment-row="${item.id}">
        <div class="attachment-file-icon" aria-hidden="true">↗</div>

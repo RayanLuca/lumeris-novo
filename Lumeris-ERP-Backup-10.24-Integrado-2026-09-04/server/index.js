@@ -215,6 +215,20 @@ const driveConfigurationMessages={
  method_not_allowed:"A integração do Apps Script precisa ser conferida e, se necessário, publicada novamente."
 };
 
+app.get("/api/crm/drive/file/:fileId",async(req,res,next)=>{try{
+ const fileId=String(req.params.fileId||"");
+ if(!/^[a-zA-Z0-9_-]{10,}$/.test(fileId))return res.status(400).json({ok:false,error:"invalid_file_id"});
+ const result=await driveScript.post("crm.readLeadFile",{fileId},30000);
+ const bytes=Buffer.from(String(result.base64||""),"base64");
+ if(!bytes.length)return res.status(502).json({ok:false,error:"empty_drive_file"});
+ const fileName=String(result.fileName||"anexo").replace(/[\\r\\n\\\"]/g,"_");
+ const disposition=String(req.query.download||"")==="1"?"attachment":"inline";
+ res.setHeader("Content-Type",String(result.mimeType||"application/octet-stream"));
+ res.setHeader("Content-Disposition",`${disposition}; filename="${fileName}"`);
+ res.setHeader("Cache-Control","private, no-store");
+ res.send(bytes);
+}catch(e){const code=String(e?.code||e?.message||"");if(driveConfigurationMessages[code])return res.status(503).json({ok:false,error:code,message:driveConfigurationMessages[code]});next(e);}});
+
 app.post("/api/crm/drive",async(req,res,next)=>{try{
  if(!requireScope(req,res,"crm"))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
