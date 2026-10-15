@@ -97,6 +97,9 @@ export default function CrmSupportPage() {
               {"Ordenado pelo próximo contato agendado — atrasados aparecem em destaque"}
             </small>
           </div>
+          <div className={"toolbar follow-up-toolbar"}>
+            <input id={"followUpSearch"} type={"search"} placeholder={"Pesquisar por nome, empresa ou oportunidade..."} aria-label={"Pesquisar follow-up por nome"} />
+          </div>
           <div className={"report-list"} id={"followUpList"}></div>
         </section>
       </div>

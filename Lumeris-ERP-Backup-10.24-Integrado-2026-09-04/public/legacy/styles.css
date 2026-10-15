@@ -8534,3 +8534,5 @@ label:has(.proposal-field-error){color:#991b1b;}
   #salesRankingTvScreen .podium-card.first { min-height: 220px; height: 220px; }
   #salesRankingTvScreen .ranking-tv-decade { min-height: 240px; }
 }
+/* Auditoria de propostas: permite ler registros longos sem quebrar o layout. */
+.opportunity-history-item .muted { overflow-wrap: anywhere; white-space: normal; }

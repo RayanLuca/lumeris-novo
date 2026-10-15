@@ -1643,6 +1643,12 @@ function bindEvents() {
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
  document.addEventListener("click", (event) => {
+  const stockActionButton = event.target.closest("[data-stock-item-action]");
+  if (stockActionButton) {
+   event.preventDefault();
+   handleStockItemAction(stockActionButton.dataset.stockItemAction, stockActionButton.dataset.id);
+   return;
+  }
   const stockTabButton = event.target.closest("[data-stock-tab]");
   if (stockTabButton) {
    event.preventDefault();
@@ -1948,6 +1954,7 @@ function bindEvents() {
   "#crmCloseEnd",
   "#crmPendingOnly",
   "#crmStaleOnly",
+  "#followUpSearch",
   "#receberStatus",
   "#receberPeriodMode",
   "#receberYear",
@@ -9321,6 +9328,7 @@ function transactionRow(item, type) {
     <div class="row-actions">
      <button type="button" data-action="toggle" data-id="${item.id}">${item.status === "aberto" ? "Baixar" : "Reabrir"}</button>
      ${item.bankMovementId ? `<button type="button" data-action="reconcile-bank" data-id="${item.id}" title="Abrir o extrato bancário vinculado">Extrato vinculado</button>` : `<button type="button" data-action="reconcile-bank" data-id="${item.id}">Vincular extrato</button>`}
+     <button type="button" data-action="duplicate" data-id="${item.id}" title="Criar uma nova conta com os dados desta conta">Duplicar</button>
      <button type="button" data-action="edit" data-id="${item.id}">Editar</button>
      <button type="button" data-action="delete" data-id="${item.id}">Excluir</button>
     </div>
@@ -9362,6 +9370,18 @@ async function handleTransactionAction(action, id) {
 
  if (action === "edit") {
   openTransactionDialog(item);
+  return;
+ }
+
+ if (action === "duplicate") {
+  const duplicate = {
+   ...item, id: "", status: "aberto", paidDate: "", bankMovementId: "",
+   saleId: "", installmentNumber: "", installmentTotal: "", invoiceId: "",
+   importSource: "", importSourceKey: "", sourceData: null, source: "manual_duplicate",
+   sourceKey: "", createdAt: "", updatedAt: ""
+  };
+  openTransactionDialog(duplicate, { duplicate: true });
+  toast("Revise a nova conta e salve para concluir a duplicação. A conta original não será alterada.");
   return;
  }
 
@@ -17605,7 +17625,6 @@ function renderStockCategoryDetail() {
    <div class="stock-material-footer"><span>${money(Number(item.averageCost||0))}/un</span><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></div>
   </article>`;
  }).join("") || emptyMessage("Nenhum material nesta categoria.");
- list.querySelectorAll('[data-stock-item-action="edit"]').forEach((button)=>button.addEventListener('click',()=>handleStockItemAction('edit',button.dataset.id)));
  const close=document.querySelector('#closeStockCategoryDetail');
  if(close) close.onclick=()=>{
   selectedStockCategoryCard='';
@@ -18812,7 +18831,7 @@ async function saveStockItem(event) {
  event.preventDefault();
  const previousState = normalizeState(cloneStateValue(state));
  const id = els.stockItemId.value || crypto.randomUUID();
- const existing = state.stockItems.find((item) => item.id === id);
+ const existing = state.stockItems.find((item) => String(item.id) === String(id));
  const category = els.stockCategory.value === "__new__" ? els.stockNewCategory.value.trim() : els.stockCategory.value.trim();
  const unitCost = Number(els.stockAverageCost.value || 0);
 
@@ -18840,7 +18859,7 @@ async function saveStockItem(event) {
   updatedAt: new Date().toISOString(),
  };
 
- const index = state.stockItems.findIndex((entry) => entry.id === id);
+ const index = state.stockItems.findIndex((entry) => String(entry.id) === String(id));
  if (index >= 0) state.stockItems[index] = item;
  else state.stockItems.push(item);
  renderAll();
@@ -18887,9 +18906,7 @@ function renderStockItems() {
    items.map(stockItemRow).join("")
   : `<tr><td colspan="11">${emptyMessage("Nenhum item cadastrado.")}</td></tr>`;
 
- document.querySelectorAll("[data-stock-item-action]").forEach((button) => {
-  button.addEventListener("click", () => handleStockItemAction(button.dataset.stockItemAction, button.dataset.id));
- });
+
 }
 
 function stockItemRow(item) {
@@ -18923,8 +18940,8 @@ function stockItemRow(item) {
 }
 
 async function handleStockItemAction(action, id) {
- const item = state.stockItems.find((entry) => entry.id === id);
- if (!item) return;
+ const item = state.stockItems.find((entry) => String(entry.id) === String(id));
+ if (!item) { toast("Não foi possível localizar o item selecionado. Atualize a tela e tente novamente."); return; }
 
  if (action === "edit") {
   els.stockItemId.value = item.id;
@@ -19840,12 +19857,30 @@ async function saveOpportunity(submitButton = null) {
   return;
  }
 
- const index = state.opportunities.findIndex((item) => item.id === id);
+ const index = state.opportunities.findIndex((item) => String(item.id) === String(id));
  if (index >= 0) {
+  const trackedFields = [
+   ["personId", "Cliente/contato"], ["company", "Empresa"], ["number", "Número da proposta"],
+   ["value", "Valor"], ["unitId", "Unidade"], ["pipelineId", "Funil"], ["stage", "Etapa"],
+   ["owner", "Responsável"], ["phone", "Telefone"], ["email", "E-mail"], ["projectId", "Projeto"],
+   ["tags", "Tags"], ["pendingActivity", "Atividade pendente"], ["nextActivityDate", "Próxima atividade"],
+   ["notes", "Observações"], ["location", "Localização"], ["driveFolderUrl", "Pasta de documentos"],
+   ["attachments", "Anexos"], ["proposal", "Dados da proposta"]
+  ];
+  const displayValue = (value) => {
+   if (value === null || value === undefined || value === "") return "(vazio)";
+   if (typeof value === "object") { try { return JSON.stringify(value); } catch { return "(dados atualizados)"; } }
+   return String(value);
+  };
+  const changes = trackedFields.filter(([key]) => JSON.stringify(previous[key] ?? null) !== JSON.stringify(data[key] ?? null))
+   .map(([key, label]) => `${label}: ${displayValue(previous[key])} → ${displayValue(data[key])}`);
   state.opportunities[index] = data;
+  if (changes.length) {
+   addOpportunityHistory(id, "Edição da proposta", "", "", `Campos alterados: ${changes.join("; ")}`);
+  }
  } else {
   state.opportunities.push(data);
-  addOpportunityHistory(id, "criacao", "", data.stageId);
+  addOpportunityHistory(id, "Criação da proposta", "", data.stageId, `Proposta criada por ${currentCrmUser()}.`);
  }
  els.opportunityId.value = id;
 
@@ -21027,7 +21062,17 @@ function interactionDateTimeText(item) {
 }
 
 function renderFollowUpList() {
- const activeOpportunities = opportunitiesVisibleToCurrentUser().filter((item) => !["ganho", "perdido"].includes(item.stage));
+ const search = String(document.querySelector("#followUpSearch")?.value || "").trim().toLocaleLowerCase("pt-BR");
+ const activeOpportunities = opportunitiesVisibleToCurrentUser()
+  .filter((item) => !["ganho", "perdido"].includes(item.stage))
+  .filter((item) => {
+   if (!search) return true;
+   const person = state.people.find((entry) => String(entry.id) === String(item.personId));
+   const haystack = [person?.name, item.company, item.title, item.number, item.phone, item.email, item.owner]
+    .filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+   const normalizedSearch = search.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+   return haystack.includes(normalizedSearch);
+  });
  const rows = activeOpportunities
   .map((opportunity) => ({ opportunity, lastInteraction: latestInteractionFor(opportunity.id) }))
   .map((row) => ({ ...row, nextFollowUp: row.lastInteraction?.nextFollowUpDate || "" }))
@@ -22473,7 +22518,7 @@ function openTransactionDialog(item = null, options = {}) {
  renderAllocationRows(allocations);
  updateTransactionInstallmentUi();
  els.transactionNotes.value = item?.notes || "";
- els.transactionTitle.textContent = item ? "Editar lançamento" : "Novo lançamento";
+ els.transactionTitle.textContent = options.duplicate ? "Duplicar lançamento" : item ? "Editar lançamento" : "Novo lançamento";
  els.transactionDialog.showModal();
 }
 

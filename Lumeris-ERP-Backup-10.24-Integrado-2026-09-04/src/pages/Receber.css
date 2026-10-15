@@ -78,13 +78,18 @@
 .row-actions {
   display: flex;
   gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .row-actions button {
   min-height: 34px;
   border-radius: 7px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface, #fff);
+  color: var(--text, inherit);
+  white-space: normal;
+  max-width: 100%;
 }
 
 .table-wrap {
@@ -94,3 +99,5 @@
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
+
+@media (max-width: 900px) { .row-actions { gap: 5px; } .row-actions button { min-height: 32px; padding: 5px 8px; } }

@@ -55,3 +55,23 @@
 .crm-lead-list-table td small {
   color: var(--muted);
 }
+
+
+.follow-up-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.follow-up-toolbar input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 560px) {
+  .follow-up-toolbar { grid-template-columns: minmax(0, 1fr); }
+}
