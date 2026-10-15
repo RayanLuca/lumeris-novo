@@ -14,7 +14,7 @@
 const { randomUUID } = require("crypto");
 const { sendJson } = require("../_lib/http");
 const driveScript = require("../../integrations/google-drive-script");
-const stateStore = require("../../core/state-store");
+const { db, migrate, transaction, T } = require("../../core/database");
 
 function sanitizeDriveName(name) {
   return String(name || "Sem nome").replace(/[:*?"<>|#%{}~&]/g, " ").replace(/\s+/g, " ").trim().substring(0, 140);
@@ -41,34 +41,26 @@ function normalizedName(value) {
   return String(value || "").trim().toLocaleLowerCase("pt-BR");
 }
 
-module.exports = async function handler(req, res) {
-  if (req.method !== "GET" && req.method !== "POST") {
-    return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
-  }
-  const apply = req.method === "POST" && String((req.query || {}).apply || "") === "1";
+function clone(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value));
+}
 
-  try {
-    // A listagem percorre arquivos de todas as pastas já migradas. Em bases
-    // históricas, 30 segundos não é suficiente para o Apps Script responder.
-    const listResult = await driveScript.post("crm.listAttachmentFolders", {}, 120000);
-    const foldersByName = new Map(listResult.folders.map((folder) => [folder.folderName, folder]));
+function buildPlan({ opportunityRows, people, foldersByName, folders }) {
+  const peopleById = new Map((Array.isArray(people) ? people : []).map((person) => [person.id, person]));
+  const detailsByOpportunity = new Map();
+  const changedRows = [];
 
-    // O ERP atual armazena CRM por campos normalizados, inclusive campos
-    // privados por usuário. A agregação administrativa é a visão canônica para
-    // localizar oportunidades sem depender da estrutura legada `sync_state`.
-    const data = await stateStore.getStateForActor(["people", "opportunities"], "drive-reconciliation", false, undefined, "administrador");
-    const opportunities = Array.isArray(data.opportunities) ? data.opportunities : [];
-    const peopleById = new Map((Array.isArray(data.people) ? data.people : []).map((person) => [person.id, person]));
-    const details = [];
-    const operations = [];
+  for (const row of opportunityRows) {
+    const nextOpportunities = clone(Array.isArray(row.data) ? row.data : []);
+    let rowChanged = false;
 
-    opportunities.forEach((opportunity) => {
-      const number = String(opportunity.number || "").trim();
-      if (!number || !opportunity.id) return;
+    nextOpportunities.forEach((opportunity, index) => {
+      const number = String(opportunity?.number || "").trim();
+      if (!number || !opportunity?.id) return;
       const clientName = opportunityClientName(opportunity, peopleById);
       const folderName = sanitizeDriveName(`${clientName} - ${number}`);
       let folder = foldersByName.get(folderName);
-      if (!folder) folder = listResult.folders.find((item) => item.folderName.endsWith(` - ${number}`));
+      if (!folder) folder = folders.find((item) => item.folderName.endsWith(` - ${number}`));
       if (!folder) return;
 
       const attachments = Array.isArray(opportunity.attachments) ? opportunity.attachments : [];
@@ -81,6 +73,7 @@ module.exports = async function handler(req, res) {
       );
       let added = 0;
       let linked = 0;
+
       for (const file of folder.files) {
         if (existingUrls.has(file.url)) continue;
         const legacy = legacyByName.get(normalizedName(file.name));
@@ -103,38 +96,118 @@ module.exports = async function handler(req, res) {
         });
         added += 1;
       }
-      if (!added && !linked) return;
 
-      details.push({ opportunityId: opportunity.id, number, folderName, added, linked });
-      operations.push({
-        field: "opportunities",
-        type: "upsert",
-        id: String(opportunity.id),
-        value: { ...opportunity, attachments: nextAttachments, driveFolderUrl: folder.folderUrl },
-        baseValue: opportunity,
-        baseExists: true,
-        baseChecksum: stateStore.recordChecksum("opportunities", opportunity),
-      });
+      const folderChanged = String(opportunity.driveFolderUrl || "") !== String(folder.folderUrl || "");
+      if (!added && !linked && !folderChanged) return;
+
+      nextOpportunities[index] = { ...opportunity, attachments: nextAttachments, driveFolderUrl: folder.folderUrl };
+      rowChanged = true;
+      const detail = detailsByOpportunity.get(String(opportunity.id)) || {
+        opportunityId: opportunity.id,
+        number,
+        folderName,
+        added: 0,
+        linked: 0,
+        copies: 0,
+        folderUpdated: false,
+      };
+      detail.added += added;
+      detail.linked += linked;
+      detail.copies += 1;
+      detail.folderUpdated = detail.folderUpdated || folderChanged;
+      detailsByOpportunity.set(String(opportunity.id), detail);
     });
 
-    const totalAdded = details.reduce((sum, item) => sum + item.added, 0);
-    const totalLinked = details.reduce((sum, item) => sum + item.linked, 0);
-    if (!apply || !operations.length) {
-      return sendJson(res, 200, { ok: true, applied: false, totalAdded, totalLinked, details });
+    if (rowChanged) changedRows.push({ field: row.field, data: nextOpportunities });
+  }
+
+  const details = [...detailsByOpportunity.values()];
+  return {
+    changedRows,
+    details,
+    totalAdded: details.reduce((sum, item) => sum + item.added, 0),
+    totalLinked: details.reduce((sum, item) => sum + item.linked, 0),
+  };
+}
+
+function planSummary(plan) {
+  return {
+    totalAdded: plan.totalAdded,
+    totalLinked: plan.totalLinked,
+    physicalCopies: plan.changedRows.length,
+    details: plan.details,
+  };
+}
+
+async function loadCrmData(client = db()) {
+  const [peopleResult, opportunitiesResult] = await Promise.all([
+    client.query(`select data from ${T.fields} where field='people'`),
+    client.query(`select field,data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities' order by field`),
+  ]);
+  return {
+    people: Array.isArray(peopleResult.rows[0]?.data) ? peopleResult.rows[0].data : [],
+    opportunityRows: opportunitiesResult.rows,
+  };
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== "GET" && req.method !== "POST") {
+    return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
+  }
+  const apply = req.method === "POST" && String((req.query || {}).apply || "") === "1";
+
+  try {
+    // A listagem percorre arquivos de todas as pastas já migradas. Em bases
+    // históricas, 30 segundos não é suficiente para o Apps Script responder.
+    const listResult = await driveScript.post("crm.listAttachmentFolders", {}, 120000);
+    const foldersByName = new Map(listResult.folders.map((folder) => [folder.folderName, folder]));
+
+    await migrate();
+    if (!apply) {
+      const plan = buildPlan({ ...(await loadCrmData()), foldersByName, folders: listResult.folders });
+      return sendJson(res, 200, { ok: true, applied: false, ...planSummary(plan) });
     }
 
-    const mutationId = `drive-reconciliation-${randomUUID()}`;
-    const result = await stateStore.applyPatch({
-      mutationId,
-      scopes: ["crm"],
-      operations,
-      actorId: String(req.auth?.sub || "drive-reconciliation"),
-      actorName: String(req.auth?.name || "Sistema"),
-      actorUsername: String(req.auth?.username || "drive-reconciliation"),
-      actorRole: "administrador",
-      view: "drive-reconciliation",
+    // Uma oportunidade pode ter cópias físicas por usuário. Atualizamos todas
+    // no mesmo commit para que o anexo apareça a todos que já podem acessar a
+    // oportunidade pelo ERP, sem expor a pasta inteira do Drive.
+    const result = await transaction(async (client) => {
+      await client.query("set local lock_timeout = '8000ms'");
+      await client.query("set local statement_timeout = '30000ms'");
+      const metaResult = await client.query(`select revision from ${T.meta} where id=1 for update`);
+      const plan = buildPlan({ ...(await loadCrmData(client)), foldersByName, folders: listResult.folders });
+      if (!plan.changedRows.length) return { applied: false, ...planSummary(plan) };
+
+      const revision = Number(metaResult.rows[0]?.revision || 0) + 1;
+      for (const row of plan.changedRows) {
+        await client.query(
+          `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,
+          [row.field, JSON.stringify(row.data), revision]
+        );
+        await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, row.field]);
+      }
+      await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+      const mutationId = `drive-reconciliation-${randomUUID()}`;
+      await client.query(
+        `insert into ${T.mutations}(mutation_id,revision,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)`,
+        [mutationId, revision, String(req.auth?.sub || "drive-reconciliation"), String(req.auth?.name || "Sistema"), String(req.auth?.username || "drive-reconciliation"), JSON.stringify(["crm"]), JSON.stringify(["opportunities"])]
+      );
+      await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
+        type: "state:changed",
+        mutationId,
+        scopes: ["crm"],
+        changedFields: ["opportunities"],
+        actorId: String(req.auth?.sub || "drive-reconciliation"),
+        actorName: String(req.auth?.name || "Sistema"),
+        actorUsername: String(req.auth?.username || "drive-reconciliation"),
+        view: "drive-reconciliation",
+        operationCount: plan.changedRows.length,
+        adminVisible: true,
+        revision,
+      })]);
+      return { applied: true, revision, ...planSummary(plan) };
     });
-    return sendJson(res, 200, { ok: true, applied: !result.noChanges, revision: result.revision, totalAdded, totalLinked, details });
+    return sendJson(res, 200, { ok: true, ...result });
   } catch (error) {
     console.error(error);
     return sendJson(res, 500, { ok: false, error: error.message || "internal_error" });
