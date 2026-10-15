@@ -352,6 +352,10 @@ export default function EstoquePage() {
               <select id={"stockLocation"}></select>
             </label>
             <label>
+              {"Quantidade atual "}
+              <input id={"stockQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} required />
+            </label>
+            <label>
               {"Estoque mínimo "}
               <input id={"stockMinQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>

@@ -589,6 +589,7 @@ const els = {
  stockUnit: document.querySelector("#stockUnit"),
  stockSupplier: document.querySelector("#stockSupplier"),
  stockLocation: document.querySelector("#stockLocation"),
+ stockQuantity: document.querySelector("#stockQuantity"),
  stockMinQuantity: document.querySelector("#stockMinQuantity"),
  stockMaxQuantity: document.querySelector("#stockMaxQuantity"),
  stockAverageCost: document.querySelector("#stockAverageCost"),
@@ -18824,16 +18825,29 @@ function resetStockItemForm() {
  els.stockCategory.value = "";
  els.stockNewCategory.value = "";
  els.stockAverageCost.value = "0";
+ if (els.stockQuantity) els.stockQuantity.value = "0";
  toggleNewStockCategoryField();
 }
 
 async function saveStockItem(event) {
  event.preventDefault();
  const previousState = normalizeState(cloneStateValue(state));
+ const isEditingExistingItem = Boolean(els.stockItemId.value);
  const id = els.stockItemId.value || crypto.randomUUID();
  const existing = state.stockItems.find((item) => String(item.id) === String(id));
  const category = els.stockCategory.value === "__new__" ? els.stockNewCategory.value.trim() : els.stockCategory.value.trim();
  const unitCost = Number(els.stockAverageCost.value || 0);
+ const quantity = Number(els.stockQuantity?.value ?? existing?.quantity ?? 0);
+ if (!Number.isFinite(quantity) || quantity < 0) {
+  toast("Informe uma quantidade atual válida (zero ou maior). ");
+  els.stockQuantity?.focus();
+  return;
+ }
+ if (!Number.isFinite(unitCost) || unitCost < 0) {
+  toast("Informe um valor unitário válido (zero ou maior).");
+  els.stockAverageCost.focus();
+  return;
+ }
 
  const item = {
   id,
@@ -18848,7 +18862,7 @@ async function saveStockItem(event) {
   unit: els.stockUnit.value,
   primarySupplierId: els.stockSupplier.value,
   locationId: els.stockLocation.value,
-  quantity: existing?.quantity || 0,
+  quantity,
   minQuantity: Number(els.stockMinQuantity.value || 0),
   maxQuantity: Number(els.stockMaxQuantity.value || 0),
   averageCost: unitCost,
@@ -18862,11 +18876,29 @@ async function saveStockItem(event) {
  const index = state.stockItems.findIndex((entry) => String(entry.id) === String(id));
  if (index >= 0) state.stockItems[index] = item;
  else state.stockItems.push(item);
+
+ // Registra ajustes manuais de saldo para manter uma trilha de auditoria sem
+ // classificá-los como entrada de compra ou saída para projeto.
+ if (existing && Number(existing.quantity || 0) !== quantity) {
+  appendStockMovement({
+   itemId: item.id,
+   itemName: item.name,
+   type: "ajuste",
+   date: todayIso,
+   quantity: Math.abs(quantity - Number(existing.quantity || 0)),
+   unitCost: unitCost,
+   totalCost: roundCurrency(Math.abs(quantity - Number(existing.quantity || 0)) * unitCost),
+   balanceBefore: Number(existing.quantity || 0),
+   balanceAfter: quantity,
+   reason: "ajuste_manual_cadastro",
+   notes: `Ajuste manual da quantidade pelo cadastro do item: ${formatQuantity(Number(existing.quantity || 0))} → ${formatQuantity(quantity)}.`,
+  });
+ }
  renderAll();
  try {
   await persistAndConfirm("estoque");
   resetStockItemForm();
-  toast("Item de estoque salvo no servidor e sincronizado.");
+  toast(isEditingExistingItem ? "Alterações do item salvas e sincronizadas." : "Item de estoque salvo no servidor e sincronizado.");
  } catch (error) {
   console.error("Falha ao salvar item de estoque", error);
   Object.assign(state, previousState);
@@ -18963,6 +18995,7 @@ async function handleStockItemAction(action, id) {
   els.stockUnit.value = item.unit;
   els.stockSupplier.value = item.primarySupplierId;
   els.stockLocation.value = item.locationId;
+  if (els.stockQuantity) els.stockQuantity.value = Number(item.quantity || 0);
   els.stockMinQuantity.value = item.minQuantity;
   els.stockMaxQuantity.value = item.maxQuantity;
   els.stockAverageCost.value = Number(item.averageCost || 0);
@@ -19288,7 +19321,7 @@ function openStockMovementDialog(id) {
  els.stockMovementDetails.innerHTML = [
   detailItem("Item", item ? stockItemLabel(item) : movement.itemName || "Item removido"),
   detailItem("Data", formatDate(movement.date)),
-  detailItem("Tipo", STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída"),
+  detailItem("Tipo", movement.type === "ajuste" ? "Ajuste manual de estoque" : (STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída")),
   detailItem("Quantidade", `${formatQuantity(movement.quantity)} ${unitLabel}`.trim()),
   detailItem("Custo unit?rio", money(movement.unitCost)),
   detailItem("Valor total", money(movement.totalCost)),
@@ -19297,7 +19330,7 @@ function openStockMovementDialog(id) {
   detailItem("Projeto", movement.projectId ? projectName(movement.projectId) : "Sem projeto"),
   detailItem("Funcion?rio/equipe", movement.recipientName || "Não informado"),
  detailItem("Usuário responsável", stockUserName(movement.responsibleUserId)),
-  detailItem("Motivo", movement.reason || "Não informado"),
+  detailItem("Motivo", movement.reason === "ajuste_manual_cadastro" ? "Ajuste manual pelo cadastro do item" : (movement.reason || "Não informado")),
   detailItem("Conta vinculada", transaction ? `${transaction.description} - ${money(transaction.amount)} - ${statusLabel(transaction.status)}` : "Sem conta vinculada"),
   detailItem("Observações", movement.notes || "Sem observações", true),
  ].join("");
