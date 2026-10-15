@@ -1647,7 +1647,16 @@ function bindEvents() {
   const stockActionButton = event.target.closest("[data-stock-item-action]");
   if (stockActionButton) {
    event.preventDefault();
-   handleStockItemAction(stockActionButton.dataset.stockItemAction, stockActionButton.dataset.id);
+   event.stopPropagation();
+   const action = stockActionButton.dataset.stockItemAction;
+   const itemId = stockActionButton.dataset.id;
+   // Sempre abre a aba Itens antes de iniciar a edição, mesmo quando o clique
+   // veio de um card ou de uma seção que estava visualmente oculta.
+   if (action === "edit") setStockTab("itens");
+   Promise.resolve(handleStockItemAction(action, itemId)).catch((error) => {
+    console.error("Falha ao executar ação do item de estoque", error);
+    toast("Não foi possível abrir ou concluir a ação do item. Verifique os dados e tente novamente.");
+   });
    return;
   }
   const stockTabButton = event.target.closest("[data-stock-tab]");
@@ -18814,12 +18823,19 @@ function hydrateStockCatalogOptions() {
 }
 
 function resetStockItemForm() {
+ // O formulário de cadastro fica dentro de um contêiner legado oculto na visão nova do estoque.
+ // Ao cancelar/salvar, voltamos a ocultá-lo; ao editar, handleStockItemAction o torna visível.
+ const stockItemsLayout = document.querySelector(".stock-items-layout");
+ stockItemsLayout?.classList.add("stock-legacy-hidden");
  els.stockItemForm.reset();
  els.stockItemId.value = "";
  els.stockItemFormTitle.textContent = "Novo item";
  els.saveStockItemBtn.textContent = "Salvar item";
  els.cancelStockItemEditBtn.classList.add("hidden");
  els.stockItemForm.classList.remove("editing");
+ els.stockItemForm.style.removeProperty("display");
+ els.stockItemForm.style.removeProperty("visibility");
+ els.stockItemForm.style.removeProperty("opacity");
  els.stockActive.checked = true;
  els.stockInternalCode.value = nextStockInternalCode();
  els.stockCategory.value = "";
@@ -18976,6 +18992,14 @@ async function handleStockItemAction(action, id) {
  if (!item) { toast("Não foi possível localizar o item selecionado. Atualize a tela e tente novamente."); return; }
 
  if (action === "edit") {
+  // Garantir que a seção, o painel e o formulário estejam visíveis antes de preencher.
+  setStockTab("itens");
+  const stockItemsLayout = document.querySelector(".stock-items-layout");
+  stockItemsLayout?.classList.remove("stock-legacy-hidden");
+  const stockItemsPanel = document.querySelector('[data-stock-panel="itens"]');
+  stockItemsPanel?.classList.remove("hidden");
+  els.stockItemForm.hidden = false;
+  els.stockItemForm.classList.remove("hidden");
   els.stockItemId.value = item.id;
   els.stockInternalCode.value = item.internalCode;
   els.stockBarcode.value = item.barcode;
@@ -19005,6 +19029,10 @@ async function handleStockItemAction(action, id) {
   els.saveStockItemBtn.textContent = "Salvar alterações";
   els.cancelStockItemEditBtn.classList.remove("hidden");
   els.stockItemForm.classList.add("editing");
+  // Inline styles also protect against legacy CSS rules hiding the form.
+  els.stockItemForm.style.display = "grid";
+  els.stockItemForm.style.visibility = "visible";
+  els.stockItemForm.style.opacity = "1";
   els.stockItemForm.scrollIntoView({ behavior: "smooth", block: "start" });
   setTimeout(() => els.stockName.focus(), 250);
   return;

@@ -690,3 +690,22 @@
   .stock-header-actions { width: 100%; }
   .stock-header-actions .stock-import-btn { flex: 1 1 100%; }
 }
+
+/* Edição de item: o formulário precisa permanecer visível mesmo com estilos legados. */
+.estoque-page .stock-item-form-panel.editing {
+  display: grid !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  margin-block: 16px;
+  scroll-margin-top: 90px;
+}
+
+.estoque-page .stock-item-form-panel.editing input,
+.estoque-page .stock-item-form-panel.editing select,
+.estoque-page .stock-item-form-panel.editing textarea {
+  min-width: 0;
+  max-width: 100%;
+}
