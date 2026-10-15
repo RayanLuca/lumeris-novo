@@ -75,7 +75,12 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Categoria "}
-              <input id={"transactionCategory"} required maxLength={"60"} list={"categorySuggestions"} />
+              <div className={"inline-control transaction-category-control"}>
+                <select id={"transactionCategory"} required><option value={""}>Selecione uma categoria</option></select>
+                <button className={"secondary-btn"} id={"newTransactionCategoryBtn"} type={"button"}>
+                  {"Nova categoria"}
+                </button>
+              </div>
             </label>
             <label>
               {"Grupo DRE "}

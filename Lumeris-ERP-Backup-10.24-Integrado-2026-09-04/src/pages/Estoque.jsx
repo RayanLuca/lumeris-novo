@@ -465,14 +465,24 @@ export default function EstoquePage() {
               {"Data da saída "}
               <input id={"stockExitDate"} type={"date"} required />
             </label>
-            <label className={"full"}>
+            <label className={"full stock-exit-item-field"}>
               {"Item "}
               <select id={"stockExitItem"} required></select>
             </label>
-            <label>
-              {"Quantidade "}
-              <input id={"stockExitQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
-            </label>
+            <div className={"stock-exit-cost-grid full"}>
+              <label>
+                {"Quantidade "}
+                <input id={"stockExitQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+              </label>
+              <label>
+                {"Custo unitário (R$) "}
+                <input id={"stockExitUnitCost"} type={"text"} readOnly value={"R$ 0,00"} aria-live={"polite"} />
+              </label>
+              <label className={"stock-exit-total-field"}>
+                {"Valor total (R$) "}
+                <input id={"stockExitTotalCost"} type={"text"} readOnly value={"R$ 0,00"} aria-live={"polite"} />
+              </label>
+            </div>
             <label>
               {"Tipo de saída "}
               <select id={"stockExitType"}>

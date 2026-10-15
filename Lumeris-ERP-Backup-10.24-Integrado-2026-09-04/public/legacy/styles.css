@@ -8536,3 +8536,27 @@ label:has(.proposal-field-error){color:#991b1b;}
 }
 /* Auditoria de propostas: permite ler registros longos sem quebrar o layout. */
 .opportunity-history-item .muted { overflow-wrap: anywhere; white-space: normal; }
+
+/* Legibilidade do campo pesquisável de item na saída de estoque */
+#stockExitItem + .searchable-select,
+.stock-exit-item-field .searchable-select {
+  width: 100%;
+  min-width: 0;
+}
+.stock-exit-item-field .searchable-select-input-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.stock-exit-item-field .searchable-select-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-left: 40px !important;
+  padding-right: 12px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}

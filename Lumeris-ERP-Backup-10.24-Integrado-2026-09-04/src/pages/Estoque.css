@@ -709,3 +709,34 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* Melhorias de custos na saída de material e legibilidade do seletor de item */
+.stock-exit-cost-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+.stock-exit-cost-grid label,
+.stock-exit-item-field {
+  min-width: 0;
+}
+.stock-exit-cost-grid input,
+.stock-exit-item-field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.stock-exit-cost-grid input[readonly] {
+  background: var(--input-bg, #f5f6f8);
+  font-weight: 700;
+  color: var(--text-primary, #20242a);
+}
+.stock-exit-item-field select {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .stock-exit-cost-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,8 @@
+
+.transaction-category-control { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.transaction-category-control input, .transaction-category-control select { flex: 1 1 auto; min-width: 0; width: 100%; }
+.transaction-category-control button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 560px) {
+  .transaction-category-control { flex-wrap: wrap; }
+  .transaction-category-control button { width: 100%; }
+}
