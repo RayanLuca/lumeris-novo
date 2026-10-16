@@ -15,6 +15,11 @@ export default function ReceberPage() {
       </section>
       <div className={"toolbar"}>
         <input id={"receberSearch"} type={"search"} placeholder={"Buscar cliente, descrição, categoria"} />
+        <select id={"receberCompanyFilter"} aria-label={"Empresa das contas a receber"} defaultValue={"todos"}>
+          <option value={"todos"}>Todas as empresas</option>
+          <option value={"lumeris"}>Somente Lumeris</option>
+          <option value={"iluminar"}>Somente Iluminar</option>
+        </select>
         <select id={"receberStatus"}>
           <option value={"todos"}>
             {"Todos os status"}

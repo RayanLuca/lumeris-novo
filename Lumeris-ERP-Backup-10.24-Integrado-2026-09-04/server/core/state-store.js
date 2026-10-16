@@ -769,6 +769,10 @@ async function replaceStockCatalog(payload = {}, actor = {}) {
     const currentMeta = await meta(client);
     const duplicate = await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`, [mutationId]);
     const fieldsToRead = ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion"];
+    // A resposta da importação precisa conter apenas os campos necessários para
+    // confirmar o catálogo. Devolver a base inteira do ERP aqui aumenta muito a
+    // resposta e pode fazer o navegador abortar antes de receber a confirmação.
+    const responseFields = fieldsToRead.filter((field) => field !== "stockMovements");
     const rows = await client.query(`select field,data from ${T.fields} where field=any($1::text[])`, [fieldsToRead]);
     const current = Object.fromEntries(rows.rows.map((row) => [row.field, row.data]));
     const previousItems = Array.isArray(current.stockItems) ? clone(current.stockItems) : [];
@@ -780,7 +784,7 @@ async function replaceStockCatalog(payload = {}, actor = {}) {
         importedCount: cleanItems.length, updatedCount: 0,
         removedCount: 0, total: previousItems.length,
         preservedMovements: Array.isArray(current.stockMovements) ? current.stockMovements.length : 0,
-        data: await getStateForActor(null, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
+        data: await getStateForActor(responseFields, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
         ...currentMeta,
       };
     }
@@ -876,7 +880,7 @@ async function replaceStockCatalog(payload = {}, actor = {}) {
       previousTotal: previousItems.length,
       preservedMovements: Array.isArray(current.stockMovements) ? current.stockMovements.length : 0,
       createdLocation,
-      data: await getStateForActor(null, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
+      data: await getStateForActor(responseFields, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
       ...finalMeta,
     };
   });

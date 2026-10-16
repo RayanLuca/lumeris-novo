@@ -12,7 +12,9 @@ const IS_DESKTOP_SANDBOX = APP_QUERY_PARAMS.get("desktoptest") === "1";
 const SHEETS_ENDPOINT = IS_LOCAL_TEST ? "" : "/api/sync";
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX ? "" : "/api/crm/drive";
 const SYNC_DEBOUNCE_MS = 450;
-const SYNC_TIMEOUT_MS = 25000;
+const SYNC_TIMEOUT_MS = 45000;
+const SYNC_WRITE_TIMEOUT_MS = 90000;
+const STOCK_IMPORT_TIMEOUT_MS = 120000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const PROJECT_OVERVIEW_LIVE_REFRESH_MS = 3000;
@@ -3542,7 +3544,7 @@ function hasPendingSyncForScopes(scopes) {
  ));
 }
 
-async function waitForSyncIdle(timeoutMs = SYNC_TIMEOUT_MS + 5000) {
+async function waitForSyncIdle(timeoutMs = SYNC_WRITE_TIMEOUT_MS + 15000) {
  const startedAt = Date.now();
  while (syncInFlight) {
   if (Date.now() - startedAt > timeoutMs) {
@@ -3835,7 +3837,8 @@ function scheduleRemoteInitializationRetry() {
 
 function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  const controller = new AbortController();
- const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+ let timedOut = false;
+ const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
  const requestUrl = new URL(url, window.location.origin);
  const headers = new Headers(options.headers || {});
  // A sessão é enviada pelo navegador em cookie HttpOnly/SameSite. Nenhum JWT
@@ -3851,6 +3854,16 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
     window.setTimeout(showLogin, 0);
    }
    return response;
+  })
+  .catch((error) => {
+   if (timedOut || controller.signal.aborted) {
+    const timeoutError = new Error(`O servidor demorou mais de ${Math.ceil(timeoutMs / 1000)} segundos para responder. A operação pode ainda estar sendo processada; aguarde a sincronização automática antes de tentar novamente.`);
+    timeoutError.name = "TimeoutError";
+    timeoutError.code = "request_timeout";
+    timeoutError.cause = error;
+    throw timeoutError;
+   }
+   throw error;
   })
   .finally(() => window.clearTimeout(timeout));
 }
@@ -4220,7 +4233,7 @@ async function bootstrapRemoteState(localState) {
    clientId: syncClientId(),
    data: normalizeState(cloneStateValue(localState || state)),
   }),
- }, SYNC_TIMEOUT_MS);
+ }, SYNC_WRITE_TIMEOUT_MS);
  const result = await response.json();
  if (!result.ok) {
   const error = new Error(result.error || "Falha ao inicializar base compartilhada");
@@ -4522,7 +4535,7 @@ async function pushToSheets(options = {}) {
     baseRevision:Number(remoteRevision||0),
     confirmation:"operations-v1",
    })
-  }, Math.min(SYNC_TIMEOUT_MS, 20000));
+  }, SYNC_WRITE_TIMEOUT_MS);
   const result = await response.json().catch(()=>({}));
   if (!response.ok || !result.ok) {
    const error=new Error(result.message||result.error||`Falha HTTP ${response.status}`);
@@ -18097,7 +18110,13 @@ async function saveStockCatalogOnServer(payload) {
  await waitForSyncIdle();
  window.clearTimeout(syncTimer);
  const mutationId = `stock-import-${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
- const response = await fetch("/api/stock/import", {
+ if (!remoteSyncBaseState) {
+  const latest = await fetchRemoteState();
+  applyRemoteSyncMetadata(latest);
+  remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+  remoteSyncBaseState = normalizeState(cloneStateValue(latest.data || {}));
+ }
+ const response = await fetchWithTimeout("/api/stock/import", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   credentials: "same-origin",
@@ -18109,7 +18128,7 @@ async function saveStockCatalogOnServer(payload) {
    migrationVersion: payload.migrationVersion || "",
    items: Array.isArray(payload.items) ? payload.items : [],
   }),
- });
+ }, STOCK_IMPORT_TIMEOUT_MS);
  const result = await response.json().catch(() => ({}));
  if (!response.ok || result.ok !== true || result.committed !== true) {
   const readable = {
@@ -18122,20 +18141,24 @@ async function saveStockCatalogOnServer(payload) {
   error.code = result.error || `http_${response.status}`;
   throw error;
  }
- const authoritative = result.data && typeof result.data === "object" ? normalizeState(cloneStateValue(result.data)) : null;
- if (!authoritative || !Array.isArray(authoritative.stockItems)) {
+ const authoritativeStock = result.data && typeof result.data === "object" ? cloneStateValue(result.data) : null;
+ if (!authoritativeStock || !Array.isArray(authoritativeStock.stockItems)) {
   const error = new Error("O servidor confirmou a requisição, mas não retornou o catálogo de estoque atualizado.");
   error.code = "stock_import_missing_authoritative_catalog";
   throw error;
  }
- // Atualize apenas as partes do estoque na tela atual, mas avance a base remota
- // completa para a revisão confirmada. Alterações locais de outros setores seguem pendentes.
+ // A API retorna somente os campos do estoque para evitar que um catálogo grande
+ // faça o navegador baixar e normalizar toda a base do ERP em uma única resposta.
  STOCK_IMPORT_SYNC_FIELDS.forEach((field) => {
-  if (Object.prototype.hasOwnProperty.call(authoritative, field)) state[field] = cloneStateValue(authoritative[field]);
+  if (Object.prototype.hasOwnProperty.call(authoritativeStock, field)) state[field] = cloneStateValue(authoritativeStock[field]);
  });
  applyRemoteSyncMetadata(result);
  remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
- remoteSyncBaseState = authoritative;
+ const confirmedBase = cloneStateValue(remoteSyncBaseState || {});
+ STOCK_IMPORT_SYNC_FIELDS.forEach((field) => {
+  if (Object.prototype.hasOwnProperty.call(authoritativeStock, field)) confirmedBase[field] = cloneStateValue(authoritativeStock[field]);
+ });
+ remoteSyncBaseState = normalizeState(confirmedBase);
  pendingSyncScopes.delete("estoque");
  clearSyncBatch();
  storeSyncBase(remoteSyncBaseState);

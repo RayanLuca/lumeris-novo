@@ -101,3 +101,13 @@
 }
 
 @media (max-width: 900px) { .row-actions { gap: 5px; } .row-actions button { min-height: 32px; padding: 5px 8px; } }
+
+/* Filtro de empresa nas contas a receber */
+#receberCompanyFilter {
+  min-width: 155px;
+  max-width: 190px;
+}
+
+@media (max-width: 560px) {
+  #receberCompanyFilter { width: 100%; max-width: none; }
+}
