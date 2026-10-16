@@ -23,13 +23,15 @@ test("merge escopado preserva venda criada por outro navegador", () => {
   assert.equal(result.nextData.sales.find(x=>x.id==="s2").value,20);
 });
 
-test("frontend usa protocolo 20 e nao carrega o segundo loader de dados", () => {
+test("frontend e endpoint de compatibilidade usam o protocolo autoritativo atual", () => {
   const root = path.resolve(__dirname,"../..");
   const app = fs.readFileSync(path.join(root,"public/legacy/app.js"),"utf8");
   const react = fs.readFileSync(path.join(root,"src/App.jsx"),"utf8");
   const sync = fs.readFileSync(path.join(root,"server/api/sync.js"),"utf8");
-  assert.match(app,/SYNC_PROTOCOL_VERSION = 20/);
-  assert.match(sync,/SYNC_PROTOCOL_VERSION = 20/);
+  const store = fs.readFileSync(path.join(root,"server/core/state-store.js"),"utf8");
+  assert.match(app,/SYNC_PROTOCOL_VERSION = 24/);
+  assert.match(store,/const PROTOCOL_VERSION = 24/);
+  assert.match(sync,/require\("\.\.\/index"\)/);
   assert.match(app,/credentials: "same-origin"/);
   assert.doesNotMatch(app,/Authorization[^\n]*Bearer/);
   assert.doesNotMatch(react,/load-backend-data\.js/);

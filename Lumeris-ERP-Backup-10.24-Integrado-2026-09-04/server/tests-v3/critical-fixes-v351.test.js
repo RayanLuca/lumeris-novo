@@ -24,11 +24,11 @@ test("exclusão de projeto é protegida no servidor e não usa snapshot all", ()
   assert.match(client, /fetchWithTimeout\(`\/api\/projects\/\$\{encodeURIComponent\(id\)\}`/);
 });
 
-test("contas a pagar/receber possuem ação direta para vincular ou abrir extrato", () => {
+test("contas a pagar/receber abrem o extrato conciliado do projeto vinculado", () => {
   assert.match(client, /data-action="reconcile-bank"/);
   assert.match(client, /function openBankReconciliationForTransaction\(transactionId\)/);
-  assert.match(client, /const expectedType = transaction\.type === "receber" \? "entrada" : "saida"/);
-  assert.match(client, /openBankDialog\(movement\)/);
+  assert.match(client, /renderProjectBankReconciledDialog\(projectId, transaction\.type === "receber" \? "entrada" : "saida"\)/);
+  assert.match(client, /button\.dataset\.action === "reconcile-bank"/);
 });
 
 test("seletores de projeto usam busca por nome completo, inclusive rateio bancário", () => {

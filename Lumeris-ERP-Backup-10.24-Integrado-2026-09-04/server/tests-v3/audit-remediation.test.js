@@ -68,13 +68,16 @@ test("sessao web nao grava JWT no navegador",()=>{
  assert.match(auth,/setSessionCookie/);
 });
 
-test("restauracao de backup exige administrador e rollback se o COMMIT falhar",()=>{
+test("restauracao de backup exige administrador e so aplica o estado depois do COMMIT autoritativo",()=>{
  const client=read("public/legacy/app.js");
  const block=client.slice(client.indexOf("function importBackup(event)"),client.indexOf("function exportCsv(type)"));
  assert.match(block,/if \(!isAdmin\(\)\)/);
  assert.match(block,/pre-restauracao/);
- assert.match(block,/await persistAndConfirm\("all"\)/);
- assert.match(block,/Object\.assign\(state, previousState\)/);
+ assert.match(block,/fetchWithTimeout\("\/api\/admin\/import-backup"/);
+ assert.match(block,/result\.committed !== true/);
+ assert.match(block,/const authoritative = normalizeState\(result\.data \|\| normalizedData\)/);
+ assert.match(block,/A restauração é atômica no Neon/);
+ assert.doesNotMatch(block,/Object\.assign\(state, previousState\)/);
 });
 
 test("rotas de fluxo usam o Mediator",()=>{

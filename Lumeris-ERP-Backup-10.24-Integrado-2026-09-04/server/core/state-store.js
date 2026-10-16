@@ -1608,7 +1608,7 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const id=String(opportunityId||"").trim();
   const stage=String(newStage||"").trim();
   if(!id) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
-  if(!["prospeccao","triagem","contato","diagnostico","qualificacao","proposta","negociacao","ganho","perdido"].includes(stage)) {
+  if(!["prospeccao","triagem","contato","diagnostico","qualificacao","proposta","negociacao","negociacao_futura","ganho","perdido"].includes(stage)) {
     throw Object.assign(new Error("invalid_opportunity_stage"),{statusCode:400});
   }
   const actorId=String(actor.actorId||"");

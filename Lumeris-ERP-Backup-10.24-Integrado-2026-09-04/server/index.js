@@ -40,8 +40,19 @@ function loginRateLimit(req,res,next){
 setInterval(()=>{const now=Date.now();for(const [k,v] of loginAttempts)if(now>=v.resetAt)loginAttempts.delete(k);},15*60*1000).unref();
 const apiRequests=new Map();
 function apiRateLimit(req,res,next){
- const now=Date.now(),windowMs=15*60*1000,max=Math.max(60,Number(process.env.API_RATE_LIMIT||600));
- const key=String(req.auth?.sub||req.ip||req.socket?.remoteAddress||"unknown");
+ const now=Date.now(),windowMs=15*60*1000;
+ const actor=String(req.auth?.sub||req.ip||req.socket?.remoteAddress||"unknown");
+ // O cliente consulta /api/sync a cada 3 segundos e o detalhe do projeto usa
+ // /api/project-overview/:id no mesmo intervalo. Separar essas leituras de polling
+ // do balde de escrita evita 429 quando existem várias abas/dispositivos ativos.
+ const normalizedPath=String(req.originalUrl||req.url||"").split("?")[0];
+ const syncHeartbeat=req.method==="GET"&&(normalizedPath==="/api/sync"||normalizedPath.startsWith("/api/project-overview/"));
+ const configuredApiLimit=Number(process.env.API_RATE_LIMIT||600);
+ const configuredSyncReadLimit=Number(process.env.SYNC_READ_RATE_LIMIT||3600);
+ const max=syncHeartbeat
+  ? Math.max(1800,Number.isFinite(configuredSyncReadLimit)?configuredSyncReadLimit:3600)
+  : Math.max(60,Number.isFinite(configuredApiLimit)?configuredApiLimit:600);
+ const key=`${actor}:${syncHeartbeat?"sync-read":"api"}`;
  const item=apiRequests.get(key)||{count:0,resetAt:now+windowMs};
  if(now>=item.resetAt){item.count=0;item.resetAt=now+windowMs;}
  item.count++;apiRequests.set(key,item);

@@ -13,8 +13,10 @@ const SHEETS_ENDPOINT = IS_LOCAL_TEST ? "" : "/api/sync";
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX ? "" : "/api/crm/drive";
 const SYNC_DEBOUNCE_MS = 450;
 const SYNC_TIMEOUT_MS = 45000;
-const SYNC_WRITE_TIMEOUT_MS = 90000;
-const STOCK_IMPORT_TIMEOUT_MS = 120000;
+// A implantação Vercel limita a execução da função a 60 s. Termine a requisição
+// no cliente antes desse limite para permitir retries idempotentes sem resposta 504.
+const SYNC_WRITE_TIMEOUT_MS = 55000;
+const STOCK_IMPORT_TIMEOUT_MS = 55000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const PROJECT_OVERVIEW_LIVE_REFRESH_MS = 3000;
@@ -213,8 +215,8 @@ const SAVE_SCOPE_FIELDS = {
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists"],
- projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests"],
+ projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
@@ -374,6 +376,12 @@ const OPPORTUNITY_STAGES = [
  { key: "ganho", label: "Ganho" },
  { key: "perdido", label: "Perdido" },
 ];
+// Chaves validas usadas no funil atual. Os aliases antigos sao mantidos
+// apenas para que propostas legadas nao sejam descartadas ao editar registros.
+const OPPORTUNITY_STAGE_KEYS = new Set([
+ ...OPPORTUNITY_STAGES.map((stage) => stage.key),
+ "prospeccao", "qualificacao",
+]);
 
 
 const PROJECT_SECTOR_STAGES = {
@@ -18116,30 +18124,56 @@ async function saveStockCatalogOnServer(payload) {
   remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
   remoteSyncBaseState = normalizeState(cloneStateValue(latest.data || {}));
  }
- const response = await fetchWithTimeout("/api/stock/import", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  credentials: "same-origin",
-  body: JSON.stringify({
-   mutationId,
-   clientId: syncClientId(),
-   sourceFile: payload.sourceFile || "planilha de estoque",
-   baselineVersion: payload.baselineVersion || `manual-${payload.sourceFile || "estoque"}-${payload.items?.length || 0}-${Date.now()}`,
-   migrationVersion: payload.migrationVersion || "",
-   items: Array.isArray(payload.items) ? payload.items : [],
-  }),
- }, STOCK_IMPORT_TIMEOUT_MS);
- const result = await response.json().catch(() => ({}));
- if (!response.ok || result.ok !== true || result.committed !== true) {
-  const readable = {
-   stock_import_empty: "A planilha não contém itens válidos.",
-   stock_import_too_many_items: "A planilha ultrapassa o limite de 10.000 itens.",
-   scope_forbidden: "Seu perfil não tem permissão para substituir o estoque.",
-   sync_busy: "O servidor está ocupado. Aguarde alguns segundos e tente novamente.",
-  };
-  const error = new Error(result.message || readable[result.error] || result.error || `O servidor recusou a gravação (HTTP ${response.status}).`);
-  error.code = result.error || `http_${response.status}`;
-  throw error;
+ const requestBody = JSON.stringify({
+  mutationId,
+  clientId: syncClientId(),
+  sourceFile: payload.sourceFile || "planilha de estoque",
+  baselineVersion: payload.baselineVersion || `manual-${payload.sourceFile || "estoque"}-${payload.items?.length || 0}-${Date.now()}`,
+  migrationVersion: payload.migrationVersion || "",
+  items: Array.isArray(payload.items) ? payload.items : [],
+ });
+ let response = null;
+ let result = null;
+ let lastError = null;
+ // Sempre repetir a mesma mutationId: se o servidor gravou mas a resposta se
+ // perdeu, o endpoint idempotente devolve a confirmação do COMMIT anterior.
+ for (let attempt = 1; attempt <= 3; attempt += 1) {
+  try {
+   response = await fetchWithTimeout("/api/stock/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: requestBody,
+   }, STOCK_IMPORT_TIMEOUT_MS);
+   result = await response.json().catch(() => ({}));
+   if (response.ok && result.ok === true && result.committed === true) break;
+   const error = new Error(result.message || result.error || `O servidor recusou a gravação (HTTP ${response.status}).`);
+   error.code = result.error || `http_${response.status}`;
+   error.status = response.status;
+   error.retryable = error.code === "sync_busy" || [429, 502, 503, 504].includes(response.status);
+   throw error;
+  } catch (error) {
+   lastError = error;
+   const retryable = error?.code === "request_timeout" || error instanceof TypeError || error?.retryable === true;
+   if (!retryable || attempt >= 3) {
+    const readable = {
+     stock_import_empty: "A planilha não contém itens válidos.",
+     stock_import_too_many_items: "A planilha ultrapassa o limite de 10.000 itens.",
+     scope_forbidden: "Seu perfil não tem permissão para substituir o estoque.",
+     sync_busy: "O servidor está ocupado. Aguarde alguns segundos e tente novamente.",
+    };
+    if (!error.message || error.message.startsWith("Falha HTTP")) {
+     error.message = readable[error.code] || error.message || "Falha ao gravar a planilha no servidor.";
+    }
+    throw error;
+   }
+   setSyncStatus(`Importação aguardando confirmação do servidor. Tentativa ${attempt + 1}/3...`, "syncing");
+   await new Promise((resolve) => window.setTimeout(resolve, attempt * 600));
+  }
+ }
+ if (!response || !response.ok || result?.ok !== true || result?.committed !== true) {
+  throw lastError || new Error("O servidor não confirmou a importação do estoque.");
  }
  const authoritativeStock = result.data && typeof result.data === "object" ? cloneStateValue(result.data) : null;
  if (!authoritativeStock || !Array.isArray(authoritativeStock.stockItems)) {
@@ -18189,7 +18223,9 @@ async function importStockSpreadsheetFile(file) {
   if (els.stockQuickSearch) els.stockQuickSearch.value = "";
   if (els.stockItemSearch) els.stockItemSearch.value = "";
   renderAll();
-  toast(`Estoque gravado no servidor: ${result.total} item(ns) no catálogo; ${result.removedCount} antigo(s) removido(s); histórico preservado.`);
+  toast(result.duplicate
+   ? `Confirmação recuperada do servidor: ${result.total} item(ns) no catálogo; histórico preservado.`
+   : `Estoque gravado no servidor: ${result.total} item(ns) no catálogo; ${result.removedCount} antigo(s) removido(s); histórico preservado.`);
   return result;
  } catch (error) {
   console.error("Falha ao importar/substituir planilha de estoque no servidor", error);
@@ -19090,9 +19126,22 @@ function stockUnitFromName(name) {
  return "unidade";
 }
 
+function showStockMaterialRequestSyncNotice(message) {
+ const { list } = getCurrentStockMaterialRequestElements();
+ if (!list) return;
+ list.querySelector("[data-refresh-material-requests]")?.remove();
+ if (!message) return;
+ const notice = document.createElement("div");
+ notice.dataset.refreshMaterialRequests = "true";
+ notice.className = "stock-material-request-sync-warning";
+ notice.setAttribute("role", "status");
+ notice.textContent = message;
+ list.prepend(notice);
+}
+
 async function refreshStockMaterialRequestsAuthoritative() {
  try {
-  const response = await fetch("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store" });
+  const response = await fetchWithTimeout("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store" }, 15000);
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok || !result.data) throw new Error(result.error || `Falha HTTP ${response.status}`);
   const incoming = normalizeState({ ...cloneStateValue(state), ...cloneStateValue(result.data) });
@@ -19103,9 +19152,14 @@ async function refreshStockMaterialRequestsAuthoritative() {
   applyRemoteSyncMetadata(result);
   saveLocalState();
   renderStockMaterialRequests();
+  showStockMaterialRequestSyncNotice("");
   return true;
  } catch (error) {
   console.warn("Falha ao atualizar solicitações de materiais diretamente do servidor", error);
+  // Não descarte a cópia local: mostre-a com um aviso explícito de que pode estar
+  // desatualizada para que a equipe não confunda falha de rede com lista vazia.
+  renderStockMaterialRequests();
+  showStockMaterialRequestSyncNotice("Não foi possível atualizar as solicitações no servidor. Os dados exibidos são locais e podem estar desatualizados; tente abrir esta aba novamente após verificar a conexão.");
   return false;
  }
 }
@@ -20313,8 +20367,8 @@ async function saveOpportunity(submitButton = null) {
   ownerData = { owner: sessionUser.name || sessionUser.username || "", ownerUserId: sessionUser.id || "" };
  }
  const stageId = els.opportunityStage.value;
- const pipelineStage = ["triagem","contato","diagnostico","proposta","negociacao","ganho","perdido"].includes(stageId)
-  ? stageId
+ const pipelineStage = OPPORTUNITY_STAGE_KEYS.has(String(stageId || ""))
+  ? String(stageId)
   : "triagem";
  const closedDate = els.opportunityClosedDate.value || previous.closedDate || "";
  const effectiveClosedDate = pipelineStage === "ganho" ? (closedDate || todayIso) : "";
@@ -20612,7 +20666,12 @@ function crmPipelineRows() {
 }
 
 function crmStageLabel(stageKey) {
- return OPPORTUNITY_STAGES.find((stage) => stage.key === stageKey).label || stageKey || "-";
+ const key = String(stageKey || "");
+ const stage = OPPORTUNITY_STAGES.find((item) => item.key === key);
+ if (stage) return stage.label;
+ // Registros antigos podem conter etapas anteriores à padronização do funil.
+ const legacyLabels = { prospeccao: "Triagem", qualificacao: "Diagnóstico" };
+ return legacyLabels[key] || key || "-";
 }
 
 function renderCrmLeadList() {
