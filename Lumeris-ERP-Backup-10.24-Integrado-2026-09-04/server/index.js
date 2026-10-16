@@ -115,6 +115,12 @@ app.post("/api/sync",async(req,res,next)=>{try{
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){next(e);}});
 
+app.post("/api/stock/import",async(req,res,next)=>{try{
+ if(!requireScope(req,res,"estoque")) return;
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ const result=await store.replaceStockCatalog(body,{mutationId:String(body.mutationId||""),clientId:String(body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||"")});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){next(e);}});
 app.get("/api/data",async(req,res,next)=>{try{res.json({ok:true,data:await actorState(req),...(await store.meta())});}catch(e){next(e);}});
 app.get("/api/project-overview/:projectId",async(req,res,next)=>{try{
  const projectId=String(req.params.projectId||"");

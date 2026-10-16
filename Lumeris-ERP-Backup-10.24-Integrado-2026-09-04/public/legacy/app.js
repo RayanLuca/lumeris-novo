@@ -1137,6 +1137,7 @@ const els = {
  quickPersonDocument: document.querySelector("#quickPersonDocument"),
  quickPersonContact: document.querySelector("#quickPersonContact"),
  financeControlPeriod: document.querySelector("#financeControlPeriod"),
+ financeControlCompany: document.querySelector("#financeControlCompany"),
  financeControlProject: document.querySelector("#financeControlProject"),
  financeControlBudgetStatus: document.querySelector("#financeControlBudgetStatus"),
  financeControlKpis: document.querySelector("#financeControlKpis"),
@@ -1869,9 +1870,15 @@ function bindEvents() {
  });
  updateCrmReportPeriodUi();
 
+ document.querySelector("#receberCompanyFilter")?.addEventListener("change", renderAll);
+ document.querySelector("#pagarCompanyFilter")?.addEventListener("change", renderAll);
  els.navItems.forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
- [els.financeControlPeriod, els.financeControlProject, els.financeControlBudgetStatus].filter(Boolean).forEach((field) => {
+ [els.financeControlPeriod, els.financeControlCompany, els.financeControlProject, els.financeControlBudgetStatus].filter(Boolean).forEach((field) => {
   field.addEventListener("change", () => {
+   if (field === els.financeControlCompany) {
+    const financeProject = document.querySelector("#projectCostFinanceProject");
+    if (financeProject) financeProject.value = "todos";
+   }
    if (field === els.financeControlProject) {
     const costProject = document.querySelector("#projectCostFinanceProject");
     if (costProject && [...costProject.options].some((option)=>option.value===field.value)) costProject.value = field.value;
@@ -1992,12 +1999,14 @@ function bindEvents() {
   "#crmStaleOnly",
   "#followUpSearch",
   "#receberStatus",
+  "#receberCompanyFilter",
   "#receberPeriodMode",
   "#receberYear",
   "#receberPeriodStart",
   "#receberPeriodEnd",
   "#pagarSearch",
   "#pagarStatus",
+  "#pagarCompanyFilter",
   "#pagarPeriodMode",
   "#pagarYear",
   "#pagarPeriodStart",
@@ -8772,6 +8781,65 @@ function isOperationalTestStockMovement(movement) {
  return Boolean(movement && (isOperationalTestRecord(movement) || isOperationalTestProject(movement.projectId)));
 }
 
+function projectBusinessUnit(project) {
+ return normalizeBusinessUnit(project?.businessUnit || project?.companyBrand || "lumeris");
+}
+function financeCompanySelection(type) {
+ const el = document.querySelector(`#${type}CompanyFilter`);
+ return String(el?.value || "todos").toLowerCase();
+}
+function financialRecordProjectIds(record) {
+ const ids = new Set();
+ const push = (value) => { const id = String(value || "").trim(); if (id) ids.add(id); };
+ push(record?.projectId);
+ push(record?.linkedProjectId);
+ (Array.isArray(record?.projectIds) ? record.projectIds : []).forEach(push);
+ (Array.isArray(record?.allocations) ? record.allocations : []).forEach((allocation) => push(allocation?.projectId));
+ try { normalizeAllocations(record || {}).forEach((allocation) => push(allocation?.projectId)); } catch (_) {}
+ if (record?.saleId) {
+  const sale = state.sales.find((item) => String(item?.id || "") === String(record.saleId));
+  push(sale?.projectId);
+ }
+ if (record?.opportunityId) {
+  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(record.opportunityId));
+  push(opportunity?.projectId);
+  if (!record?.businessUnit && !record?.companyBrand && (opportunity?.businessUnit || opportunity?.postWinSettings?.businessUnit)) {
+   // A unidade explícita da oportunidade será considerada abaixo quando o registro não tiver unidade própria.
+  }
+ }
+ return [...ids];
+}
+function financialRecordMatchesCompany(record, selectedCompany = "todos") {
+ const selected = String(selectedCompany || "todos").toLowerCase();
+ if (!selected || selected === "todos") return true;
+ if (selected !== "lumeris" && selected !== "iluminar") return true;
+ if (!record || typeof record !== "object") return selected === "lumeris";
+ // A classificação do projeto é a fonte prioritária: contas antigas podem ter recebido
+ // uma etiqueta padrão Lumeris mesmo quando foram rateadas/vinculadas a um projeto Iluminar.
+ const projectIds = financialRecordProjectIds(record);
+ if (projectIds.length) {
+  const linkedProjects = projectIds.map((id) => state.projects.find((project) => String(project?.id || "") === id)).filter(Boolean);
+  if (linkedProjects.length) return linkedProjects.map(projectBusinessUnit).includes(selected);
+ }
+ const explicit = record.businessUnit || record.companyBrand;
+ if (String(explicit || "").trim()) return normalizeBusinessUnit(explicit) === selected;
+ if (record.transactionId) {
+  const related = state.transactions.find((item) => String(item?.id || "") === String(record.transactionId));
+  if (related && related !== record) return financialRecordMatchesCompany(related, selected);
+ }
+ if (record.invoiceId) {
+  const related = state.invoices.find((item) => String(item?.id || "") === String(record.invoiceId));
+  if (related && related !== record) return financialRecordMatchesCompany(related, selected);
+ }
+ if (record.opportunityId) {
+  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(record.opportunityId));
+  const unit = opportunity?.businessUnit || opportunity?.postWinSettings?.businessUnit;
+  if (unit) return normalizeBusinessUnit(unit) === selected;
+ }
+ // Registros antigos sem projeto nem etiqueta empresarial seguem a empresa padrão do ERP.
+ return selected === "lumeris";
+}
+
 function businessTransactions() {
  return state.transactions.filter((item) => !isOperationalTestTransaction(item));
 }
@@ -9236,8 +9304,9 @@ function renderFinancialAccountsSummary() {
  const container=document.querySelector("#financialAccountsKpis");
  if(!container) return;
  const rows=businessTransactions();
- const openReceivable=rows.filter((item)=>item.type==="receber"&&item.status==="aberto");
- const openPayable=rows.filter((item)=>item.type==="pagar"&&item.status==="aberto");
+ const receivingCompany=financeCompanySelection("receber"), payingCompany=financeCompanySelection("pagar");
+ const openReceivable=rows.filter((item)=>item.type==="receber"&&item.status==="aberto"&&financialRecordMatchesCompany(item,receivingCompany));
+ const openPayable=rows.filter((item)=>item.type==="pagar"&&item.status==="aberto"&&financialRecordMatchesCompany(item,payingCompany));
  const overdueReceivable=openReceivable.filter(isOverdue);
  const overduePayable=openPayable.filter(isOverdue);
  const cards=[
@@ -9267,7 +9336,7 @@ function hydrateTransactionPeriodControl(type) {
  const years = [...new Set([
   currentYear,
   ...businessTransactions()
-   .filter((item) => item.type === type && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate || ""))
+   .filter((item) => item.type === type && financialRecordMatchesCompany(item, financeCompanySelection(type)) && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate || ""))
    .map((item) => item.dueDate.slice(0, 4)),
  ])].sort((a, b) => b.localeCompare(a));
  const options = years.map((value) => `<option value="${value}">${value}</option>`).join("");
@@ -9318,12 +9387,14 @@ function transactionPeriodSelection(type) {
 function renderTransactionTable(type) {
  const search = document.querySelector(`#${type}Search`).value.toLowerCase().trim();
  const statusFilter = document.querySelector(`#${type}Status`).value;
+ const companyFilter = financeCompanySelection(type);
  const period = transactionPeriodSelection(type);
  const tbody = document.querySelector(`#${type}Table`);
  const colspan = type === "receber" ? 8 : 7;
 
  const rows = businessTransactions()
   .filter((item) => item.type === type)
+  .filter((item) => financialRecordMatchesCompany(item, companyFilter))
   .filter((item) => matchesTransaction(item, search, statusFilter))
   .filter((item) => !period.invalid && (!period.start || item.dueDate >= period.start) && (!period.end || item.dueDate <= period.end));
 
@@ -14978,8 +15049,10 @@ function financialControlInPeriod(date, range) {
 function financialControlRows() {
  const selectedProject = els.financeControlProject?.value || "todos";
  const selectedBudgetStatus = els.financeControlBudgetStatus?.value || "todos";
+ const selectedCompany = String(els.financeControlCompany?.value || "todos");
  return state.projects
   .filter(isOpenProjectForStockExit)
+  .filter((project) => selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany)
   .map((project) => {
    const summary = projectSummary(project);
    const budget = projectCostReferenceValue(project);
@@ -15001,7 +15074,8 @@ function financialControlRows() {
 function hydrateFinancialControlProjectOptions() {
  if (!els.financeControlProject) return;
  const current = els.financeControlProject.value || "todos";
- const projects = state.projects.filter(isOpenProjectForStockExit).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
+ const selectedCompany = String(els.financeControlCompany?.value || "todos");
+ const projects = state.projects.filter(isOpenProjectForStockExit).filter((project)=>selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
  els.financeControlProject.innerHTML = `<option value="todos">Todos os projetos em aberto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
  els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
  refreshSearchableSelect(els.financeControlProject);
@@ -15124,9 +15198,19 @@ function bindProjectCostsUi(){
 }
 function renderProjectCostsFinance(){
  bindProjectCostsUi();hydrateProjectCostCommonOptions();
- const filterProject=document.querySelector("#projectCostFinanceProject")?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos",projectSearch=normalizeText(document.querySelector("#projectCostFinanceSearch")?.value||"");
- const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||normalizeText(projectLabel(row.project)).includes(projectSearch)).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
- const all=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
+ const selectedCompany=String(els.financeControlCompany?.value||"todos");
+ const companyProjects=state.projects.filter((project)=>!isOperationalTestProject(project)&&(selectedCompany==="todos"||projectBusinessUnit(project)===selectedCompany));
+ const projectSelect=document.querySelector("#projectCostFinanceProject");
+ if(projectSelect){
+  const selectedBefore=projectSelect.value||"todos";
+  const options=`<option value="todos">Todos os projetos</option>${companyProjects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+  if(projectSelect.innerHTML!==options) projectSelect.innerHTML=options;
+  projectSelect.value=companyProjects.some((project)=>String(project.id)===String(selectedBefore))?selectedBefore:"todos";
+  refreshSearchableSelect(projectSelect);
+ }
+ const filterProject=projectSelect?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos",projectSearch=normalizeText(document.querySelector("#projectCostFinanceSearch")?.value||"");
+ const rows=companyProjects.map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||normalizeText(projectLabel(row.project)).includes(projectSearch)).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
+ const all=companyProjects.map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Valor total dos projetos",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do valor dos projetos`:"Sem valor contratado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
@@ -15424,7 +15508,7 @@ function renderProjectCostViewer(){
  invoicesEl.innerHTML=viewerInvoiceBankRows.length?viewerInvoiceBankRows.join(""):emptyMessage("Nenhuma NF ou saída bancária vinculada.");
 }
 
-function financialControlCashEvents(range) {
+function financialControlCashEvents(range, selectedCompany = "todos") {
  const events = [];
  const linkedTransactionIds = new Set();
  const linkedInvoiceIds = new Set();
@@ -15432,6 +15516,7 @@ function financialControlCashEvents(range) {
  // 1) Extrato bancário é a evidência mais forte de caixa realizado.
  state.bankMovements
   .filter((movement)=>!isSimulatedBankMovement(movement) && financialControlInPeriod(movement.date, range))
+  .filter((movement)=>financialRecordMatchesCompany(movement, selectedCompany))
   .forEach((movement)=>{
    if (movement.transactionId) linkedTransactionIds.add(movement.transactionId);
    if (movement.invoiceId) linkedInvoiceIds.add(movement.invoiceId);
@@ -15445,6 +15530,7 @@ function financialControlCashEvents(range) {
  // 2) Baixas feitas diretamente em A Receber/A Pagar também são caixa,
  // desde que não estejam representadas por um extrato bancário acima.
  businessTransactions()
+  .filter((item)=>financialRecordMatchesCompany(item, selectedCompany))
   .filter((item)=>["recebido","pago"].includes(item.status) && item.paidDate && financialControlInPeriod(item.paidDate, range))
   .filter((item)=>!linkedTransactionIds.has(item.id) && !item.bankMovementId)
   .forEach((item)=>events.push({
@@ -15457,6 +15543,7 @@ function financialControlCashEvents(range) {
  // existe lançamento financeiro/bancário vinculado, evitando dupla contagem.
  state.invoices
   .filter((invoice)=>invoice.status!=="cancelada")
+  .filter((invoice)=>financialRecordMatchesCompany(invoice, selectedCompany))
   .filter((invoice)=>!linkedInvoiceIds.has(invoice.id) && !invoice.transactionId)
   .forEach((invoice)=>{
    const isIn = invoice.kind!=="despesa" && invoice.status==="recebida_total";
@@ -15477,15 +15564,16 @@ function renderFinancialControl() {
  if (!els.financeControlKpis) return;
  hydrateFinancialControlProjectOptions();
  const rows = financialControlRows();
- const allOpenRows = state.projects.filter(isOpenProjectForStockExit).map((project)=>({ project, summary:projectSummary(project) }));
+ const selectedCompany = String(els.financeControlCompany?.value || "todos");
+ const allOpenRows = state.projects.filter(isOpenProjectForStockExit).filter((project)=>selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany).map((project)=>({ project, summary:projectSummary(project) }));
  const periodMode = els.financeControlPeriod?.value || "mes_atual";
  const range = financialControlPeriodRange(periodMode);
- const bankAccounts = latestBankAccounts();
+ const bankAccounts = latestBankAccounts().filter((account)=>financialRecordMatchesCompany(account, selectedCompany));
  const bankBalance = bankAccounts.reduce((total, account)=>total+accountTotalBalance(account),0);
- const cashEvents = financialControlCashEvents(range);
+ const cashEvents = financialControlCashEvents(range, selectedCompany);
  const cashIn = sum(cashEvents.filter((event)=>event.type==="entrada").map((event)=>Number(event.amount||0)));
  const cashOut = sum(cashEvents.filter((event)=>event.type==="saida").map((event)=>Number(event.amount||0)));
- const openTransactions = businessTransactions();
+ const openTransactions = businessTransactions().filter((item)=>financialRecordMatchesCompany(item, selectedCompany));
  const receivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const payable = sum(openTransactions.filter((item)=>item.type==="pagar" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const overdueReceivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto" && item.dueDate && item.dueDate < todayIso).map((item)=>Number(item.amount||0)));
@@ -15495,6 +15583,7 @@ function renderFinancialControl() {
  const projectedCash = bankBalance + receivable - payable;
  const materialChecklistPendingProjects = state.projects.filter((project)=>{
   if (isOperationalTestProject(project)) return false;
+  if (selectedCompany !== "todos" && projectBusinessUnit(project) !== selectedCompany) return false;
   const stats = projectMaterialChecklistStats(project);
   return stats.pending > 0 || stats.notReturned > 0;
  });
@@ -18002,46 +18091,91 @@ function replaceStockSpreadsheetPayload(payload) {
  };
 }
 
+
+const STOCK_IMPORT_SYNC_FIELDS = ["stockItems", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion"];
+async function saveStockCatalogOnServer(payload) {
+ await waitForSyncIdle();
+ window.clearTimeout(syncTimer);
+ const mutationId = `stock-import-${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
+ const response = await fetch("/api/stock/import", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  credentials: "same-origin",
+  body: JSON.stringify({
+   mutationId,
+   clientId: syncClientId(),
+   sourceFile: payload.sourceFile || "planilha de estoque",
+   baselineVersion: payload.baselineVersion || `manual-${payload.sourceFile || "estoque"}-${payload.items?.length || 0}-${Date.now()}`,
+   migrationVersion: payload.migrationVersion || "",
+   items: Array.isArray(payload.items) ? payload.items : [],
+  }),
+ });
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || result.ok !== true || result.committed !== true) {
+  const readable = {
+   stock_import_empty: "A planilha não contém itens válidos.",
+   stock_import_too_many_items: "A planilha ultrapassa o limite de 10.000 itens.",
+   scope_forbidden: "Seu perfil não tem permissão para substituir o estoque.",
+   sync_busy: "O servidor está ocupado. Aguarde alguns segundos e tente novamente.",
+  };
+  const error = new Error(result.message || readable[result.error] || result.error || `O servidor recusou a gravação (HTTP ${response.status}).`);
+  error.code = result.error || `http_${response.status}`;
+  throw error;
+ }
+ const authoritative = result.data && typeof result.data === "object" ? normalizeState(cloneStateValue(result.data)) : null;
+ if (!authoritative || !Array.isArray(authoritative.stockItems)) {
+  const error = new Error("O servidor confirmou a requisição, mas não retornou o catálogo de estoque atualizado.");
+  error.code = "stock_import_missing_authoritative_catalog";
+  throw error;
+ }
+ // Atualize apenas as partes do estoque na tela atual, mas avance a base remota
+ // completa para a revisão confirmada. Alterações locais de outros setores seguem pendentes.
+ STOCK_IMPORT_SYNC_FIELDS.forEach((field) => {
+  if (Object.prototype.hasOwnProperty.call(authoritative, field)) state[field] = cloneStateValue(authoritative[field]);
+ });
+ applyRemoteSyncMetadata(result);
+ remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
+ remoteSyncBaseState = authoritative;
+ pendingSyncScopes.delete("estoque");
+ clearSyncBatch();
+ storeSyncBase(remoteSyncBaseState);
+ saveSyncOutbox();
+ saveLocalState();
+ // A importação interrompeu apenas o timer corrente; reaplique as demais áreas
+ // que ainda estiverem na fila, sem reenviar o catálogo de estoque em lote.
+ if (pendingSyncScopes.size) scheduleRemoteSync([...pendingSyncScopes]);
+ return result;
+}
+
 async function importStockSpreadsheetFile(file) {
  const button = els.addStockSpreadsheetBtn;
  if (button) button.disabled = true;
- const previousState = normalizeState(cloneStateValue(state));
- let replacementApplied = false;
  try {
-  // A leitura e a validação acontecem ANTES de tocar no cadastro atual.
+  // Leitura e validação completas ocorrem no navegador, antes de pedir a substituição ao servidor.
   const payload = await parseStockSpreadsheetFile(file);
   const previousCount = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
   const confirmed = window.confirm(
-   `A planilha \"${file.name}\" foi lida e contém ${payload.items.length} item(ns).\n\n` +
-   `O estoque atual possui ${previousCount} item(ns). Ao continuar, o catálogo atual será substituído pelos ${payload.items.length} item(ns) da nova planilha.\n` +
-   `O histórico de movimentações será mantido.\n\nDeseja continuar?`
+   `A planilha "${file.name}" foi lida e contém ${payload.items.length} item(ns).\n\n` +
+   `O estoque atual possui ${previousCount} item(ns). Ao continuar, o servidor substituirá o catálogo antigo pelos dados da planilha.\n` +
+   `O histórico de movimentações e as solicitações serão mantidos.\n\nDeseja continuar?`
   );
   if (!confirmed) return { cancelled: true };
-  const result = replaceStockSpreadsheetPayload(payload);
-  replacementApplied = true;
+  const result = await saveStockCatalogOnServer(payload);
   window.LUMERIS_STOCK_IMPORT = payload;
-  renderAll();
-  await persistAndConfirm(["estoque"]);
   setStockTab("itens");
   if (els.stockQuickSearch) els.stockQuickSearch.value = "";
   if (els.stockItemSearch) els.stockItemSearch.value = "";
   renderAll();
-  toast(`Estoque atualizado: ${result.total} item(ns) importado(s), ${result.removedItems} antigo(s) removido(s), histórico preservado.`);
+  toast(`Estoque gravado no servidor: ${result.total} item(ns) no catálogo; ${result.removedCount} antigo(s) removido(s); histórico preservado.`);
   return result;
  } catch (error) {
-  if (replacementApplied) {
-   Object.assign(state, previousState);
-   renderAll();
-   // Se a resposta da nuvem tiver falhado depois do envio, enfileira a restauração do estado anterior.
-   try { persist(["estoque"]); } catch (rollbackError) { console.error("Falha ao enfileirar restauração do estoque", rollbackError); }
-  }
-  console.error("Falha ao importar/substituir planilha de estoque", error);
+  console.error("Falha ao importar/substituir planilha de estoque no servidor", error);
+  toast(error?.message || "Não foi possível gravar o estoque no servidor. O catálogo anterior foi mantido.");
   throw error;
  } finally {
   if (button) button.disabled = false;
  }
 }
-
 
 
 async function loadBundledStockSpreadsheet() {
@@ -18119,13 +18253,10 @@ async function refreshBundledStockSpreadsheet() {
 
 O cadastro atual tem ${previousCount} itens. Continuar substituirá todos os itens do catálogo pelos dados da planilha oficial. O histórico de movimentações será mantido.`);
   if (!confirmed) return { cancelled: true };
-  const result = replaceStockSpreadsheetPayload(payload);
-  if (payload.migrationVersion) state.stockCatalogMigrationVersion = String(payload.migrationVersion);
-  replacementApplied = true;
-  await persistAndConfirm(["estoque"]);
+  const result = await saveStockCatalogOnServer(payload);
   renderAll();
   setStockTab("itens");
-  toast(`Estoque substituído: ${result.total} item(ns) atualizados, ${result.removedItems} antigo(s) removido(s); histórico preservado.`);
+  toast(`Estoque gravado no servidor: ${result.total} item(ns); ${result.removedCount} antigo(s) removido(s); histórico preservado.`);
   return result;
  } catch (error) {
   if (replacementApplied) {
@@ -19900,14 +20031,18 @@ function ensureIluminarStockLoaded() {
   const canApplyCatalogMigration = isAdmin() || currentUserSectors().some((sector) => ["estoque", "diretoria"].includes(sector));
   if (!canApplyCatalogMigration) return;
   stockAutoImportRunning = true;
-  try {
-   replaceStockSpreadsheetPayload(payload);
-   state.stockCatalogMigrationVersion = migrationVersion;
-   saveLocalState();
-   scheduleRemoteSync("estoque");
-  } finally {
-   stockAutoImportRunning = false;
-  }
+  // A migração inicial também usa a gravação transacional do servidor. Não montar
+  // centenas de operações de sync nem marcar a versão local antes da confirmação.
+  saveStockCatalogOnServer({ ...payload, migrationVersion })
+   .then((result) => {
+    renderAll();
+    toast(`Base oficial de estoque gravada no servidor: ${result.total} item(ns).`);
+   })
+   .catch((error) => {
+    console.error("Falha ao aplicar a migração oficial do estoque", error);
+    toast(error?.message || "Não foi possível gravar a base oficial de estoque no servidor. O catálogo anterior foi mantido.");
+   })
+   .finally(() => { stockAutoImportRunning = false; });
   return;
  }
  // Depois da migração, uma nova planilha enviada manualmente é a fonte oficial.

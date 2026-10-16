@@ -716,6 +716,172 @@ async function applyPatch(payload){
   });
 }
 
+
+function normalizeStockImportToken(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+function stockImportIdentity(item) {
+  return `${normalizeStockImportToken(item?.internalCode)}::${normalizeStockImportToken(item?.name || item?.description)}`;
+}
+
+/**
+ * Substitui o catálogo de estoque em uma única transação do banco.
+ * O navegador envia as linhas validadas da planilha, mas o servidor escolhe IDs
+ * definitivos e faz a correspondência com o catálogo que está efetivamente no banco.
+ */
+async function replaceStockCatalog(payload = {}, actor = {}) {
+  const sourceItems = Array.isArray(payload.items) ? payload.items : [];
+  const sourceFile = String(payload.sourceFile || "planilha de estoque").trim().slice(0, 180) || "planilha de estoque";
+  const baselineVersion = String(payload.baselineVersion || `manual-${sourceFile}-${Date.now()}`).slice(0, 240);
+  if (!sourceItems.length) throw businessValidationError("stock_import_empty");
+  if (sourceItems.length > 10000) throw businessValidationError("stock_import_too_many_items");
+
+  const cleanItems = [];
+  const seenKeys = new Set();
+  for (let index = 0; index < sourceItems.length; index += 1) {
+    const source = sourceItems[index] || {};
+    const internalCode = String(source.internalCode || source.code || "").trim();
+    const name = String(source.name || source.description || "").trim();
+    if (!internalCode || !name) throw businessValidationError(`stock_import_invalid_item_row_${source.sourceRow || index + 2}`);
+    const key = stockImportIdentity({ internalCode, name });
+    if (seenKeys.has(key)) throw businessValidationError(`stock_import_duplicate_item_${source.sourceRow || index + 2}`);
+    seenKeys.add(key);
+    const quantity = Number(source.quantity);
+    const minQuantity = Number(source.minQuantity ?? 0);
+    const maxQuantity = Number(source.maxQuantity ?? 0);
+    const averageCost = Number(source.averageCost ?? source.lastPurchaseCost ?? 0);
+    if (!Number.isFinite(quantity)) throw businessValidationError(`stock_import_invalid_quantity_row_${source.sourceRow || index + 2}`);
+    if (![minQuantity, maxQuantity, averageCost].every((value) => Number.isFinite(value) && value >= 0)) {
+      throw businessValidationError(`stock_import_invalid_numeric_row_${source.sourceRow || index + 2}`);
+    }
+    cleanItems.push({
+      internalCode, name, description: String(source.description || name).trim(),
+      category: String(source.category || "SEM CATEGORIA").trim() || "SEM CATEGORIA",
+      unit: String(source.unit || "unidade"), quantity, minQuantity, maxQuantity,
+      averageCost, lastPurchaseCost: Number(source.lastPurchaseCost ?? averageCost),
+      sourceRow: source.sourceRow || index + 2,
+    });
+  }
+
+  const mutationId = String(payload.mutationId || `stock-import-${crypto.randomUUID()}`);
+  return transaction(async (client) => {
+    await acquireWriteLock(client);
+    const currentMeta = await meta(client);
+    const duplicate = await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`, [mutationId]);
+    const fieldsToRead = ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion"];
+    const rows = await client.query(`select field,data from ${T.fields} where field=any($1::text[])`, [fieldsToRead]);
+    const current = Object.fromEntries(rows.rows.map((row) => [row.field, row.data]));
+    const previousItems = Array.isArray(current.stockItems) ? clone(current.stockItems) : [];
+    const previousLocations = Array.isArray(current.stockLocations) ? clone(current.stockLocations) : [];
+
+    if (duplicate.rowCount) {
+      return {
+        ok: true, committed: true, duplicate: true, mutationId,
+        importedCount: cleanItems.length, updatedCount: 0,
+        removedCount: 0, total: previousItems.length,
+        preservedMovements: Array.isArray(current.stockMovements) ? current.stockMovements.length : 0,
+        data: await getStateForActor(null, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
+        ...currentMeta,
+      };
+    }
+
+    const now = new Date().toISOString();
+    let locations = previousLocations;
+    let mainLocation = locations.find((location) => normalizeStockImportToken(location?.name) === "ESTOQUE PRINCIPAL");
+    let createdLocation = false;
+    if (!mainLocation) {
+      mainLocation = { id: crypto.randomUUID(), name: "Estoque principal", description: "Local criado pela importação da planilha de estoque.", active: true, createdAt: now };
+      locations = [...locations, mainLocation];
+      createdLocation = true;
+    }
+
+    const existingByKey = new Map();
+    previousItems.forEach((item) => {
+      const key = stockImportIdentity(item);
+      if (!existingByKey.has(key)) existingByKey.set(key, []);
+      existingByKey.get(key).push(item);
+    });
+    const usedIds = new Set();
+    let updatedCount = 0;
+    const replacementItems = cleanItems.map((source) => {
+      const candidates = existingByKey.get(stockImportIdentity(source)) || [];
+      const existing = candidates.find((item) => item?.id && !usedIds.has(String(item.id))) || null;
+      const id = String(existing?.id || crypto.randomUUID());
+      if (existing) { usedIds.add(id); updatedCount += 1; }
+      const record = {
+        ...(existing || {}),
+        id,
+        internalCode: source.internalCode,
+        barcode: existing?.barcode || "",
+        name: source.name,
+        description: source.description,
+        category: source.category,
+        subcategory: existing?.subcategory || "",
+        brand: existing?.brand || "",
+        model: existing?.model || "",
+        unit: source.unit || existing?.unit || "unidade",
+        primarySupplierId: existing?.primarySupplierId || "",
+        locationId: existing?.locationId || mainLocation.id,
+        quantity: source.quantity,
+        minQuantity: source.minQuantity,
+        maxQuantity: source.maxQuantity,
+        averageCost: source.averageCost,
+        lastPurchaseCost: source.lastPurchaseCost,
+        active: true,
+        notes: `Importado da planilha ${sourceFile}.`,
+        source: sourceFile,
+        sourceRow: source.sourceRow,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+        inventorySnapshotAt: now,
+      };
+      validateStockItem(record, { allowNegativeQuantity: true });
+      return record;
+    });
+
+    const nextValues = new Map([
+      ["stockItems", replacementItems],
+      ["stockLocations", locations],
+      ["stockBaselineVersion", baselineVersion],
+      ["stockManualImportAt", now],
+      ["stockManualImportSource", sourceFile],
+    ]);
+    if (payload.migrationVersion) nextValues.set("stockCatalogMigrationVersion", String(payload.migrationVersion).slice(0, 240));
+    const changedFields = [];
+    for (const [field, value] of nextValues) {
+      if (canon(current[field]) !== canon(value)) changedFields.push(field);
+    }
+    if (!changedFields.length) changedFields.push("stockManualImportAt");
+    const revision = currentMeta.revision + 1;
+    for (const field of changedFields) {
+      const value = nextValues.get(field);
+      await client.query(
+        `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,
+        [field, JSON.stringify(value), revision]
+      );
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, field]);
+    }
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+    await client.query(
+      `insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,
+      [mutationId, revision, String(actor.clientId || ""), String(actor.actorId || ""), String(actor.actorName || ""), String(actor.actorUsername || ""), JSON.stringify(["estoque"]), JSON.stringify(changedFields)]
+    );
+    const finalMeta = await meta(client);
+    const event = { type: "state:changed", mutationId, scopes: ["estoque"], changedFields, actorId: String(actor.actorId || ""), actorName: String(actor.actorName || ""), actorUsername: String(actor.actorUsername || ""), view: "stock.import", operationCount: replacementItems.length };
+    await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify(event)]);
+    return {
+      ok: true, committed: true, mutationId,
+      importedCount: Math.max(0, replacementItems.length - updatedCount), updatedCount,
+      removedCount: Math.max(0, previousItems.length - updatedCount), total: replacementItems.length,
+      previousTotal: previousItems.length,
+      preservedMovements: Array.isArray(current.stockMovements) ? current.stockMovements.length : 0,
+      createdLocation,
+      data: await getStateForActor(null, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
+      ...finalMeta,
+    };
+  });
+}
+
 async function commitWorkflowMutation({ mutationId, actor = {}, scopes = [], fields = [], mutate }) {
   const id = String(mutationId || crypto.randomUUID());
   const logicalFields = [...new Set(fields.map((field)=>String(field||"")).filter(Boolean))];
@@ -1561,4 +1727,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
