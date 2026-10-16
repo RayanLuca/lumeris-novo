@@ -740,3 +740,35 @@
 @media (max-width: 760px) {
   .stock-exit-cost-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Corrige a sobreposição da lupa no campo Projeto de destino */
+#stockExitProjectWrap .inline-control {
+  position: relative;
+}
+
+#stockExitProjectWrap .inline-control input[type="search"],
+#stockExitProjectWrap .inline-control input[type="text"],
+#stockExitProjectWrap .inline-control input:not([type]) {
+  box-sizing: border-box;
+  padding-left: 38px !important;
+  text-indent: 0 !important;
+  text-align: left;
+  min-width: 0;
+}
+
+/* Mantém o botão Novo projeto alinhado */
+#stockExitProjectWrap .inline-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#stockExitProjectWrap .inline-control > input,
+#stockExitProjectWrap .inline-control > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#stockExitProjectWrap .inline-control > button {
+  flex: 0 0 auto;
+}
