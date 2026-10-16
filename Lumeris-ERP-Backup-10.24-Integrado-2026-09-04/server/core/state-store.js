@@ -12,7 +12,7 @@ const SCOPE_FIELDS = {
   vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people","projectMaterialChecklists"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
-  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","stockManualImportAt","stockManualImportSource","projectMaterialChecklists","materialRequests"],
+  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","stockManualImportAt","stockManualImportSource","stockCatalogMigrationVersion","projectMaterialChecklists","materialRequests"],
   projetos: ["projects","costCenters","installations","installationWorkers","people","projectMaterialChecklists","materialRequests"],
   config: ["users","maintenance","proposalPricingConfig"],
 };

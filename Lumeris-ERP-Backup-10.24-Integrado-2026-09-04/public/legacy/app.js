@@ -211,7 +211,7 @@ const SAVE_SCOPE_FIELDS = {
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "projectMaterialChecklists"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists"],
  projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
@@ -1678,19 +1678,13 @@ function bindEvents() {
  els.stockItemSearch?.addEventListener("input", () => {
   if (els.stockQuickSearch && els.stockQuickSearch.value !== els.stockItemSearch.value) els.stockQuickSearch.value = els.stockItemSearch.value;
   renderStockItems();
+  renderStockQuickSearchResults();
   renderStockCategoryDetail();
  });
- els.stockQuickSearch?.addEventListener("input", () => {
-  const query = els.stockQuickSearch.value || "";
-  if (els.stockItemSearch) els.stockItemSearch.value = query;
-  if (query.trim()) {
-   selectedStockCategoryCard = "";
-   if (els.stockFilterCategory) { els.stockFilterCategory.value = ""; refreshSearchableSelect(els.stockFilterCategory); }
-   if (els.stockFilterItem) { els.stockFilterItem.value = ""; refreshSearchableSelect(els.stockFilterItem); }
-  }
-  renderStockCategoryCards();
-  renderStockItems();
-  renderStockCategoryDetail();
+ // Delegação no document garante a pesquisa mesmo após a seção de estoque ser remontada pelo React.
+ document.addEventListener("input", (event) => {
+  if (event.target?.id !== "stockQuickSearch") return;
+  handleStockQuickSearchInput();
  });
  if (els.addStockSpreadsheetBtn && els.stockSpreadsheetFileInput) {
   els.addStockSpreadsheetBtn.addEventListener("click", () => els.stockSpreadsheetFileInput.click());
@@ -2462,6 +2456,7 @@ function normalizeState(data) {
   stockBaselineVersion: data.stockBaselineVersion || "",
   stockManualImportAt: data.stockManualImportAt || "",
   stockManualImportSource: data.stockManualImportSource || "",
+  stockCatalogMigrationVersion: data.stockCatalogMigrationVersion || "",
   installationWorkers: Array.isArray(data.installationWorkers) ? data.installationWorkers : [],
   installations: Array.isArray(data.installations) ? data.installations : [],
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
@@ -17839,24 +17834,26 @@ async function parseStockSpreadsheetFile(file) {
  if (!/\.xlsx$/i.test(String(file.name || ""))) {
   throw new Error("Para substituir o estoque, selecione a planilha Excel .xlsx no formato Controle de Estoque Iluminar/Lumeris.");
  }
- const reader = window.LumerisReadXlsxFile;
- if (typeof reader !== "function") throw new Error("O leitor de Excel não foi carregado. Atualize a página com Ctrl+F5 e tente novamente.");
  let rows = null;
- let exactSheetError = null;
- try {
-  // O arquivo de referência usa exatamente a aba Base_Estoque.
-  rows = await reader(file, { sheet: "Base_Estoque" });
- } catch (error) {
-  exactSheetError = error;
+ let parserError = null;
+ // Leitura direta do XLSX primeiro: não depende da interpretação de nomes de abas
+ // nem de versões do leitor externo para este modelo de planilha.
+ if (typeof window.LumerisParseStockXlsxFile === "function") {
+  try { rows = await window.LumerisParseStockXlsxFile(file); }
+  catch (error) { parserError = error; console.warn("Leitor XLSX direto não conseguiu ler o arquivo; tentando leitor alternativo.", error); }
  }
- // Algumas versões/arquivos de Excel diferem no nome interno da planilha.
- // Nesse caso, lê a primeira aba e localiza o cabeçalho esperado sem alterar os dados antigos.
- if (!Array.isArray(rows) || !rows.length) {
-  try { rows = await reader(file); }
-  catch (error) {
-   console.error("Falha ao ler arquivo Excel", exactSheetError || error);
-   throw new Error("Não foi possível abrir o arquivo Excel. Salve-o novamente como Pasta de Trabalho do Excel (.xlsx) e tente de novo.");
+ const reader = window.LumerisReadXlsxFile;
+ if ((!Array.isArray(rows) || !rows.length) && typeof reader === "function") {
+  try { rows = await reader(file, { sheet: "Base_Estoque" }); }
+  catch (error) { parserError = parserError || error; }
+  if (!Array.isArray(rows) || !rows.length) {
+   try { rows = await reader(file); }
+   catch (error) { parserError = parserError || error; }
   }
+ }
+ if (!Array.isArray(rows) || !rows.length) {
+  console.error("Falha ao ler arquivo Excel", parserError);
+  throw new Error(`Não foi possível ler a planilha. Verifique se o arquivo .xlsx está íntegro e contém a aba Base_Estoque. ${parserError?.message || ""}`.trim());
  }
  if (!Array.isArray(rows) || !rows.length) throw new Error("A planilha não contém linhas para importar.");
  let headerRowIndex = -1;
@@ -17954,7 +17951,9 @@ function replaceStockSpreadsheetPayload(payload) {
  const replacementItems = sourceItems.map((sourceItem) => {
   const key = stockCatalogKey(sourceItem);
   const existing = (existingByKey.get(key) || []).find((item) => item.id && !usedExistingIds.has(String(item.id))) || null;
-  const id = existing?.id || crypto.randomUUID();
+  // A base oficial usa IDs determinísticos; assim, dois navegadores que inicializem
+  // simultaneamente não criam IDs diferentes para os mesmos itens novos.
+  const id = existing?.id || sourceItem.id || crypto.randomUUID();
   if (existing) {
    usedExistingIds.add(String(existing.id));
    updatedItems += 1;
@@ -18110,15 +18109,31 @@ function mergeStockSpreadsheetPayload(payload) {
 async function refreshBundledStockSpreadsheet() {
  const button = els.importIluminarStockBtn;
  if (button) button.disabled = true;
+ const previousState = normalizeState(cloneStateValue(state));
+ let replacementApplied = false;
  try {
   const payload = await loadBundledStockSpreadsheet();
-  if (!payload.items?.length) throw new Error("A planilha Lumeris integrada não foi encontrada.");
-  const result = mergeStockSpreadsheetPayload(payload);
-  persist("estoque");
+  if (!payload.items?.length) throw new Error("A planilha Lumeris integrada não foi encontrada ou não contém itens.");
+  const previousCount = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
+  const confirmed = window.confirm(`A base oficial contém ${payload.items.length} itens.
+
+O cadastro atual tem ${previousCount} itens. Continuar substituirá todos os itens do catálogo pelos dados da planilha oficial. O histórico de movimentações será mantido.`);
+  if (!confirmed) return { cancelled: true };
+  const result = replaceStockSpreadsheetPayload(payload);
+  if (payload.migrationVersion) state.stockCatalogMigrationVersion = String(payload.migrationVersion);
+  replacementApplied = true;
+  await persistAndConfirm(["estoque"]);
   renderAll();
   setStockTab("itens");
-  toast(`Planilha Lumeris atualizada: ${result.importedItems} item(ns) novo(s) e ${result.updatedItems} atualizado(s).`);
+  toast(`Estoque substituído: ${result.total} item(ns) atualizados, ${result.removedItems} antigo(s) removido(s); histórico preservado.`);
   return result;
+ } catch (error) {
+  if (replacementApplied) {
+   Object.assign(state, previousState);
+   renderAll();
+   try { persist(["estoque"]); } catch (rollbackError) { console.error("Falha ao preparar restauração do estoque", rollbackError); }
+  }
+  throw error;
  } finally {
   if (button) button.disabled = false;
  }
@@ -19131,6 +19146,58 @@ async function saveStockItem(event) {
  }
 }
 
+function handleStockQuickSearchInput() {
+ const query = els.stockQuickSearch?.value || "";
+ if (els.stockItemSearch) els.stockItemSearch.value = query;
+ if (query.trim()) {
+  selectedStockCategoryCard = "";
+  if (els.stockFilterCategory) { els.stockFilterCategory.value = ""; refreshSearchableSelect(els.stockFilterCategory); }
+  if (els.stockFilterItem) { els.stockFilterItem.value = ""; refreshSearchableSelect(els.stockFilterItem); }
+ }
+ renderStockCategoryCards();
+ renderStockItems();
+ renderStockQuickSearchResults();
+ renderStockCategoryDetail();
+}
+
+function renderStockQuickSearchResults() {
+ const container = document.querySelector("#stockQuickSearchResults");
+ if (!container) return;
+ const query = normalizeStockCatalogText(els.stockQuickSearch?.value || "");
+ if (!query) {
+  container.classList.add("hidden");
+  container.innerHTML = "";
+  return;
+ }
+ const terms = query.split(/\s+/).filter(Boolean);
+ const items = (state.stockItems || []).filter((item) => {
+  const searchable = normalizeStockCatalogText([
+   item.internalCode, item.barcode, item.name, item.description, item.category,
+   item.subcategory, item.brand, item.model,
+  ].join(" "));
+  return terms.every((term) => searchable.includes(term));
+ }).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
+ container.classList.remove("hidden");
+ container.innerHTML = `
+  <div class="stock-search-results-heading">
+   <strong>Peças encontradas</strong>
+   <span>${items.length} resultado(s) para “${escapeHtml(els.stockQuickSearch?.value || "") }”</span>
+  </div>
+  ${items.length ? `<div class="table-wrap stock-search-results-table-wrap"><table class="stock-search-results-table">
+   <thead><tr><th>Código</th><th>Peça</th><th>Categoria</th><th class="money">Saldo atual</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Status</th></tr></thead>
+   <tbody>${items.map((item) => `<tr>
+    <td>${escapeHtml(item.internalCode || "—")}</td>
+    <td><strong>${escapeHtml(item.name || item.description || "Sem nome")}</strong>${item.description && item.description !== item.name ? `<small class="muted block">${escapeHtml(item.description)}</small>` : ""}</td>
+    <td>${escapeHtml(item.category || "Sem categoria")}</td>
+    <td class="money">${formatQuantity(item.quantity)}</td>
+    <td class="money">${money(item.averageCost)}</td>
+    <td class="money">${money(Number(item.quantity || 0) * Number(item.averageCost || 0))}</td>
+    <td>${isStockItemActive(item) ? `<span class="status baixado">Ativo</span>` : `<span class="status vencido">Inativo</span>`}</td>
+   </tr>`).join("")}</tbody>
+  </table></div>` : `<p class="stock-search-empty">Nenhuma peça corresponde à pesquisa. Tente parte do nome ou do código.</p>`}
+ `;
+}
+
 function renderStockItems() {
  const search = normalizeStockCatalogText(els.stockQuickSearch?.value || els.stockItemSearch?.value || "");
  const selectedItemId = els.stockFilterItem.value;
@@ -19810,6 +19877,7 @@ function renderStock() {
  }
  renderStockItems();
  renderStockCategoryCards();
+ renderStockQuickSearchResults();
  renderStockEntryList();
  renderStockExitList();
  renderStockAlerts();
@@ -19819,12 +19887,31 @@ function renderStock() {
 }
 
 function ensureIluminarStockLoaded() {
- // Uma planilha enviada manualmente passa a ser a fonte oficial do catálogo.
- // Não reintroduzir automaticamente itens antigos do arquivo de referência.
- if (state.stockManualImportAt) return;
- if (stockAutoImportRunning) return;
  const payload = stockImportPayload();
- if (!payload.items.length) return;
+ if (!payload.items.length || stockAutoImportRunning) return;
+ const migrationVersion = String(payload.migrationVersion || "");
+ // Migração única solicitada: substitui integralmente o catálogo legado pelo
+ // conteúdo exato da planilha fornecida, mesmo se um teste de importação anterior
+ // tiver gravado a marca stockManualImportAt. A versão fica sincronizada no servidor
+ // para que a substituição não volte a ocorrer em inicializações futuras.
+ if (payload.forceReplaceCatalog === true && migrationVersion && state.stockCatalogMigrationVersion !== migrationVersion) {
+  // A troca do catálogo é global; só usuários com permissão de estoque/diretoria
+  // executam a migração. Os demais aguardam o estado sincronizado do servidor.
+  const canApplyCatalogMigration = isAdmin() || currentUserSectors().some((sector) => ["estoque", "diretoria"].includes(sector));
+  if (!canApplyCatalogMigration) return;
+  stockAutoImportRunning = true;
+  try {
+   replaceStockSpreadsheetPayload(payload);
+   state.stockCatalogMigrationVersion = migrationVersion;
+   saveLocalState();
+   scheduleRemoteSync("estoque");
+  } finally {
+   stockAutoImportRunning = false;
+  }
+  return;
+ }
+ // Depois da migração, uma nova planilha enviada manualmente é a fonte oficial.
+ if (state.stockManualImportAt) return;
  if (applyIluminarStockBaseline()) {
   saveLocalState();
   scheduleRemoteSync("estoque");

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import readXlsxFile from 'read-excel-file/browser';
+import { readStockXlsxFile } from './utils/stockXlsxReader';
 import LoginScreen from './components/auth/LoginScreen';
 import MaintenanceScreen from './components/auth/MaintenanceScreen';
 import AppLayout from './components/layout/AppLayout';
@@ -10,7 +11,7 @@ const LEGACY_SCRIPTS = ['/assets/vendor/pdf-lib.min.js','/legacy/proposal-engine
 function loadScript(src) { return new Promise((resolve,reject)=>{ if(document.querySelector(`script[data-lumeris-src="${src}"]`)) return resolve(); const script=document.createElement('script'); script.src=src; script.async=false; script.dataset.lumerisSrc=src; script.onload=resolve; script.onerror=()=>reject(new Error(`Falha ao carregar ${src}`)); document.body.appendChild(script); }); }
 export default function App() {
   const loaded=useRef(false); const [error,setError]=useState('');
-  useEffect(()=>{ if(loaded.current) return; loaded.current=true; window.LumerisReadXlsxFile=readXlsxFile;
+  useEffect(()=>{ if(loaded.current) return; loaded.current=true; window.LumerisReadXlsxFile=readXlsxFile; window.LumerisParseStockXlsxFile=readStockXlsxFile;
     (async()=>{ try {
       for(const src of LEGACY_SCRIPTS) await loadScript(src);
     } catch(e){ console.error(e); setError(e.message||'Falha ao iniciar a aplicação.'); }})();

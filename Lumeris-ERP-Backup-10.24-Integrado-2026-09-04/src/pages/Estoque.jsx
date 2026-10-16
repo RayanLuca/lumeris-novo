@@ -126,6 +126,7 @@ export default function EstoquePage() {
         />
         <small id={"stockQuickSearchHelp"}>A pesquisa localiza peças em todas as categorias, sem precisar abrir cada categoria.</small>
       </div>
+      <section id={"stockQuickSearchResults"} className={"stock-quick-search-results hidden"} aria-live={"polite"} aria-label={"Resultados da pesquisa de peças"}></section>
       <section className={"stock-category-section"} aria-labelledby={"stockCategoryHeading"}>
         <div className={"stock-category-section-head"}>
           <div>

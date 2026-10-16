@@ -812,3 +812,74 @@
 @media (max-width: 680px) {
   .estoque-page .stock-quick-search { max-width: none; padding: 12px; }
 }
+
+/* Resultados visíveis da busca direta por peça; independentes da tabela legada oculta. */
+.estoque-page .stock-quick-search-results {
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--stock-border);
+  border-radius: 14px;
+  background: var(--stock-surface);
+  box-shadow: var(--stock-shadow);
+}
+.estoque-page .stock-search-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+}
+.estoque-page .stock-search-results-heading strong {
+  color: var(--stock-text);
+  font-size: .98rem;
+}
+.estoque-page .stock-search-results-heading span {
+  color: var(--stock-muted);
+  font-size: .82rem;
+}
+.estoque-page .stock-search-results-table-wrap {
+  max-height: min(52vh, 560px);
+  overflow: auto;
+  border: 1px solid var(--stock-border);
+  border-radius: 10px;
+}
+.estoque-page .stock-search-results-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+.estoque-page .stock-search-results-table th,
+.estoque-page .stock-search-results-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--stock-border);
+  color: var(--stock-text);
+  text-align: left;
+  vertical-align: middle;
+  font-size: .82rem;
+}
+.estoque-page .stock-search-results-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--stock-surface-soft);
+  font-weight: 800;
+}
+.estoque-page .stock-search-results-table tbody tr:last-child td { border-bottom: 0; }
+.estoque-page .stock-search-results-table tbody tr:hover { background: var(--stock-surface-soft); }
+.estoque-page .stock-search-results-table td.money,
+.estoque-page .stock-search-results-table th.money { text-align: right; white-space: nowrap; }
+.estoque-page .stock-search-empty {
+  margin: 0;
+  padding: 20px 8px;
+  color: var(--stock-muted);
+  text-align: center;
+}
+:root[data-theme="dark"] .estoque-page .stock-quick-search-results { background: #171717; border-color: #404040; }
+:root[data-theme="dark"] .estoque-page .stock-search-results-table th { background: #262626; }
+@media (max-width: 700px) {
+  .estoque-page .stock-quick-search-results { padding: 10px; }
+  .estoque-page .stock-search-results-heading { align-items: flex-start; flex-direction: column; }
+}
+
