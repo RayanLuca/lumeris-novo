@@ -17879,18 +17879,85 @@ function mergeStockSpreadsheetPayload(payload) {
  return { importedItems, updatedItems, total: sourceItems.length };
 }
 
+
+function replaceStockSpreadsheetPayload(payload) {
+ const sourceItems = stockCatalogSourceItems(payload);
+ if (!Array.isArray(sourceItems) || sourceItems.length === 0) {
+  throw new Error("A planilha não contém itens válidos. O estoque atual foi mantido.");
+ }
+ const mainLocationId = ensureStockLocation("Estoque principal");
+ const now = new Date().toISOString();
+ const previousItems = Array.isArray(state.stockItems) ? state.stockItems : [];
+ const previousCount = previousItems.length;
+ const existingByKey = new Map();
+
+ previousItems.forEach((item) => {
+  const key = stockCatalogKey(item);
+  if (!existingByKey.has(key)) existingByKey.set(key, []);
+  existingByKey.get(key).push(item);
+ });
+
+ // A nova planilha substitui o catálogo atual. IDs de itens correspondentes são preservados
+ // para manter vínculos existentes com solicitações e movimentações; itens ausentes são removidos.
+ const usedIds = new Set();
+ const replacementItems = sourceItems.map((sourceItem) => {
+  const key = stockCatalogKey(sourceItem);
+  const candidates = existingByKey.get(key) || [];
+  const existing = candidates.find((item) => !usedIds.has(item.id));
+  const id = existing?.id || sourceItem.id || crypto.randomUUID();
+  usedIds.add(id);
+
+  return {
+   ...buildStockItemFromImport(
+    { ...sourceItem, id, active: sourceItem.active !== false },
+    mainLocationId,
+    existing || {},
+    payload.sourceFile
+   ),
+   id,
+   locationId: existing?.locationId || mainLocationId,
+   quantity: spreadsheetNumber(sourceItem.quantity),
+   minQuantity: spreadsheetNumber(sourceItem.minQuantity),
+   maxQuantity: spreadsheetNumber(sourceItem.maxQuantity),
+   averageCost: spreadsheetNumber(sourceItem.averageCost),
+   lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost ?? sourceItem.averageCost),
+   active: sourceItem.active !== false,
+   source: payload.sourceFile,
+   sourceRow: sourceItem.sourceRow || "",
+   inventorySnapshotAt: now,
+   updatedAt: now,
+  };
+ });
+
+ state.stockItems = replacementItems;
+ return {
+  importedItems: replacementItems.length,
+  updatedItems: replacementItems.filter((item) => existingByKey.has(stockCatalogKey(item))).length,
+  removedItems: Math.max(0, previousCount - replacementItems.length),
+  total: replacementItems.length,
+ };
+}
+
 async function importStockSpreadsheetFile(file) {
  const button = els.addStockSpreadsheetBtn;
  if (button) button.disabled = true;
  try {
+  // Primeiro valida e lê completamente a nova planilha. Nenhum dado antigo é alterado antes disso.
   const payload = await parseStockSpreadsheetFile(file);
-  const result = mergeStockSpreadsheetPayload(payload);
+  const count = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
+  const confirmed = window.confirm(
+   `A planilha "${file.name}" contém ${payload.items.length} item(ns).\\n\\n` +
+   `Ao continuar, os ${count} item(ns) atualmente cadastrados serão substituídos pelos dados desta planilha. ` +
+   `O histórico de movimentações será mantido.\\n\\nDeseja atualizar o estoque?`
+  );
+  if (!confirmed) return { cancelled: true };
+
+  const result = replaceStockSpreadsheetPayload(payload);
   window.LUMERIS_STOCK_IMPORT = payload;
-  if (!result.importedItems && !result.updatedItems) throw new Error("Nenhum item foi alterado.");
   persist("estoque");
   renderAll();
   setStockTab("itens");
-  toast(`Planilha importada: ${result.importedItems} item(ns) novo(s) e ${result.updatedItems} atualizado(s).`);
+  toast(`Estoque substituído com sucesso: ${result.importedItems} item(ns) carregado(s) da planilha.`);
   return result;
  } finally {
   if (button) button.disabled = false;
