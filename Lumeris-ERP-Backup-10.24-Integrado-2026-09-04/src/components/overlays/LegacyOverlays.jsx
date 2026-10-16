@@ -1514,6 +1514,13 @@ export default function LegacyOverlays() {
               <input id={"opportunityWonClosedDate"} type={"date"} required />
             </label>
             <label>
+              {"Empresa responsável pela proposta / projeto "}
+              <select id={"opportunityWonBusinessUnit"} defaultValue={"lumeris"}>
+                <option value={"lumeris"}>Lumeris (padrão)</option>
+                <option value={"iluminar"}>Iluminar</option>
+              </select>
+            </label>
+            <label>
               {"Tipo de serviço para instalações "}
               <select id={"opportunityWonServiceType"}>
                 <option value={"instalacao_projeto"}>

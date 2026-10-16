@@ -772,3 +772,43 @@
 #stockExitProjectWrap .inline-control > button {
   flex: 0 0 auto;
 }
+
+
+/* Busca global de peças: fica visível acima das categorias no Estoque. */
+.estoque-page .stock-quick-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-width: 760px;
+  margin: 16px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--stock-border);
+  border-radius: var(--stock-radius);
+  background: var(--stock-surface);
+  box-shadow: var(--stock-shadow);
+}
+.estoque-page .stock-quick-search label {
+  color: var(--stock-text);
+  font-weight: 800;
+  font-size: .78rem;
+}
+.estoque-page .stock-quick-search input {
+  min-height: 44px;
+  font-size: .9rem;
+}
+.estoque-page .stock-quick-search small,
+.estoque-page #stockQuantityEditHint {
+  color: var(--stock-muted);
+  font-size: .72rem;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.estoque-page #stockQuantity[readonly] {
+  background: var(--stock-surface-soft);
+  color: var(--stock-text);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+@media (max-width: 680px) {
+  .estoque-page .stock-quick-search { max-width: none; padding: 12px; }
+}

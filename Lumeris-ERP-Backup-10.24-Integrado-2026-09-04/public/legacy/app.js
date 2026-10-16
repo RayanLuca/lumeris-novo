@@ -211,7 +211,7 @@ const SAVE_SCOPE_FIELDS = {
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "projectMaterialChecklists"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "projectMaterialChecklists"],
  projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
@@ -590,12 +590,14 @@ const els = {
  stockSupplier: document.querySelector("#stockSupplier"),
  stockLocation: document.querySelector("#stockLocation"),
  stockQuantity: document.querySelector("#stockQuantity"),
+ stockQuantityEditHint: document.querySelector("#stockQuantityEditHint"),
  stockMinQuantity: document.querySelector("#stockMinQuantity"),
  stockMaxQuantity: document.querySelector("#stockMaxQuantity"),
  stockAverageCost: document.querySelector("#stockAverageCost"),
  stockActive: document.querySelector("#stockActive"),
  stockNotes: document.querySelector("#stockNotes"),
  stockItemSearch: document.querySelector("#stockItemSearch"),
+ stockQuickSearch: document.querySelector("#stockQuickSearch"),
  stockItemCount: document.querySelector("#stockItemCount"),
  stockItemTable: document.querySelector("#stockItemTable"),
  addStockSpreadsheetBtn: document.querySelector("#addStockSpreadsheetBtn"),
@@ -687,6 +689,7 @@ const els = {
  opportunityWonSummary: document.querySelector("#opportunityWonSummary"),
  opportunityWonClosedDate: document.querySelector("#opportunityWonClosedDate"),
  opportunityWonServiceType: document.querySelector("#opportunityWonServiceType"),
+ opportunityWonBusinessUnit: document.querySelector("#opportunityWonBusinessUnit"),
  opportunityWonCreateProject: document.querySelector("#opportunityWonCreateProject"),
  opportunityWonProtocolApplies: document.querySelector("#opportunityWonProtocolApplies"),
  opportunityWonEntryAmount: document.querySelector("#opportunityWonEntryAmount"),
@@ -1672,7 +1675,23 @@ function bindEvents() {
  els.stockItemForm.addEventListener("submit", saveStockItem);
  els.cancelStockItemEditBtn.addEventListener("click", resetStockItemForm);
  els.stockCategory.addEventListener("change", toggleNewStockCategoryField);
- els.stockItemSearch.addEventListener("input", renderStockItems);
+ els.stockItemSearch?.addEventListener("input", () => {
+  if (els.stockQuickSearch && els.stockQuickSearch.value !== els.stockItemSearch.value) els.stockQuickSearch.value = els.stockItemSearch.value;
+  renderStockItems();
+  renderStockCategoryDetail();
+ });
+ els.stockQuickSearch?.addEventListener("input", () => {
+  const query = els.stockQuickSearch.value || "";
+  if (els.stockItemSearch) els.stockItemSearch.value = query;
+  if (query.trim()) {
+   selectedStockCategoryCard = "";
+   if (els.stockFilterCategory) { els.stockFilterCategory.value = ""; refreshSearchableSelect(els.stockFilterCategory); }
+   if (els.stockFilterItem) { els.stockFilterItem.value = ""; refreshSearchableSelect(els.stockFilterItem); }
+  }
+  renderStockCategoryCards();
+  renderStockItems();
+  renderStockCategoryDetail();
+ });
  if (els.addStockSpreadsheetBtn && els.stockSpreadsheetFileInput) {
   els.addStockSpreadsheetBtn.addEventListener("click", () => els.stockSpreadsheetFileInput.click());
   els.stockSpreadsheetFileInput.addEventListener("change", (event) => {
@@ -1796,6 +1815,14 @@ function bindEvents() {
   event.preventDefault();
   const opportunity = pendingWonOpportunity;
   if (!opportunity || event.submitter?.value === "cancel") {
+   if (opportunity) {
+    const businessUnit = normalizeBusinessUnit(els.opportunityWonBusinessUnit?.value || opportunity.businessUnit || "lumeris");
+    opportunity.businessUnit = businessUnit;
+    opportunity.businessUnitLabel = businessUnitLabel(businessUnit);
+    opportunity.postWinSettings = { ...(opportunity.postWinSettings || {}), businessUnit, businessUnitLabel: businessUnitLabel(businessUnit) };
+    opportunity.updatedAt = new Date().toISOString();
+    persist("crm");
+   }
    pendingWonOpportunity = null;
    els.opportunityWonDialog.close();
    return;
@@ -2371,6 +2398,8 @@ function loadState() {
   stockMovements: [],
   stockLocations: [],
   stockBaselineVersion: "",
+  stockManualImportAt: "",
+  stockManualImportSource: "",
   installationWorkers: [],
   installations: [],
   opportunities: [],
@@ -2431,6 +2460,8 @@ function normalizeState(data) {
   stockMovements: Array.isArray(data.stockMovements) ? data.stockMovements : [],
   stockLocations: Array.isArray(data.stockLocations) ? data.stockLocations : [],
   stockBaselineVersion: data.stockBaselineVersion || "",
+  stockManualImportAt: data.stockManualImportAt || "",
+  stockManualImportSource: data.stockManualImportSource || "",
   installationWorkers: Array.isArray(data.installationWorkers) ? data.installationWorkers : [],
   installations: Array.isArray(data.installations) ? data.installations : [],
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
@@ -10631,23 +10662,37 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
  let project = sale.projectId ? state.projects.find((item)=>item.id===sale.projectId) : null;
  if (!project && opportunity?.projectId) project = state.projects.find((item)=>item.id===opportunity.projectId);
  if (project) {
-  sale.projectId = project.id;
+  const businessUnit = normalizeBusinessUnit(sale.businessUnit || opportunity?.businessUnit || project.businessUnit || "lumeris");
+  sale.businessUnit = businessUnit;
+  sale.businessUnitLabel = businessUnitLabel(businessUnit);
+  sale.companyBrand = businessUnit;
+  project.businessUnit = businessUnit;
+  project.businessUnitLabel = businessUnitLabel(businessUnit);
+  project.companyBrand = businessUnit;
   project.saleId = sale.id;
   project.opportunityId = opportunity?.id || project.opportunityId || "";
   project.processId = sale.processId || project.processId || "";
   project.stockEnabled = true;
+  project.updatedAt = new Date().toISOString();
   if (opportunity) opportunity.projectId = project.id;
   upsertCostCenter(project);
   return project;
  }
  const now = new Date().toISOString();
  const projectId = crypto.randomUUID();
+ const businessUnit = normalizeBusinessUnit(sale.businessUnit || opportunity?.businessUnit || "lumeris");
+ sale.businessUnit = businessUnit;
+ sale.businessUnitLabel = businessUnitLabel(businessUnit);
+ sale.companyBrand = businessUnit;
  project = {
   id: projectId,
   processId: sale.processId,
   code: "",
   name: sale.description || opportunity?.title || `Projeto ${personName(sale.personId)}`,
   customerId: sale.personId,
+  businessUnit,
+  businessUnitLabel: businessUnitLabel(businessUnit),
+  companyBrand: businessUnit,
   status: "ativo",
   startDate: sale.saleDate || todayIso,
   endDate: "",
@@ -10705,6 +10750,9 @@ function ensureSaleExpectedPayables(sale, opportunity, project) {
    processId: sale.processId,
    type: "pagar",
    personId: transaction.personId || "",
+   businessUnit: normalizeBusinessUnit(project.businessUnit || opportunity?.businessUnit || "lumeris"),
+   businessUnitLabel: businessUnitLabel(project.businessUnit || opportunity?.businessUnit || "lumeris"),
+   companyBrand: normalizeBusinessUnit(project.businessUnit || opportunity?.businessUnit || "lumeris"),
    description: `${project.name} · ${row.description}`,
    category: row.category,
    dreGroup: "custos_operacionais",
@@ -10727,12 +10775,16 @@ function ensureSaleExpectedPayables(sale, opportunity, project) {
 }
 
 function relinkSaleReceivablesToProject(sale, project, opportunity) {
+ const businessUnit = normalizeBusinessUnit(sale.businessUnit || opportunity?.businessUnit || project.businessUnit || "lumeris");
  state.transactions.filter((item)=>item.saleId===sale.id && item.type==="receber").forEach((item)=>{
   item.processId = sale.processId;
   item.projectId = project.id;
   item.allocations = [{projectId:project.id, amount:Number(item.amount||0)}];
   item.opportunityId = opportunity?.id || item.opportunityId || "";
   item.contractId = opportunity?.contractId || item.contractId || "";
+  item.businessUnit = businessUnit;
+  item.businessUnitLabel = businessUnitLabel(businessUnit);
+  item.companyBrand = businessUnit;
   item.updatedAt = new Date().toISOString();
  });
 }
@@ -11619,7 +11671,7 @@ function renderProjects() {
    projects.map((project) => `
    <article class="person-item">
     <strong><span>${escapeHtml(projectLabel(project))}</span><span>${projectStatusLabel(project.status)}</span></strong>
-    <span class="muted">${escapeHtml(personName(project.customerId))} - Centro: ${escapeHtml(costCenterName(project.costCenterId))}</span>
+    <span class="muted">${escapeHtml(personName(project.customerId))} - Centro: ${escapeHtml(costCenterName(project.costCenterId))}${project.businessUnit ? ` · Empresa: ${escapeHtml(project.businessUnitLabel || businessUnitLabel(project.businessUnit))}` : ""}</span>
     <div class="row-actions">
      <button type="button" data-project-action="edit" data-id="${project.id}">Editar</button>
      <button type="button" data-project-action="view" data-id="${project.id}">Ver resultado</button>
@@ -17591,6 +17643,8 @@ function renderStockCategoryCards() {
  }).join("") || emptyMessage("Nenhuma categoria cadastrada.");
  container.querySelectorAll("[data-stock-category-card]").forEach((button)=>button.addEventListener("click",()=>{
   selectedStockCategoryCard = button.dataset.stockCategoryCard || "";
+  if (els.stockQuickSearch) els.stockQuickSearch.value = "";
+  if (els.stockItemSearch) els.stockItemSearch.value = "";
   if (els.stockFilterCategory) {
    els.stockFilterCategory.value = stockVisualFilterValue(selectedStockCategoryCard);
    refreshSearchableSelect(els.stockFilterCategory);
@@ -17613,44 +17667,44 @@ function renderStockCategoryDetail() {
  const title = document.querySelector("#stockCategoryDetailTitle");
  const list = document.querySelector("#stockCategoryItemCards");
  if (!detail || !title || !list) return;
- if (!selectedStockCategoryCard) {
+ const searchRaw = els.stockQuickSearch?.value || els.stockItemSearch?.value || "";
+ const search = normalizeStockCatalogText(searchRaw);
+ if (!selectedStockCategoryCard && !search) {
   detail.classList.add("hidden");
   return;
  }
  const selectedItemId = els.stockFilterItem?.value || "";
  const selectedStatus = els.stockFilterStatus?.value || "";
- const selectedCategoryFilter = els.stockFilterCategory?.value || stockVisualFilterValue(selectedStockCategoryCard);
- const search = (els.stockItemSearch?.value || "").toLowerCase().trim();
+ const selectedCategoryFilter = els.stockFilterCategory?.value || (selectedStockCategoryCard ? stockVisualFilterValue(selectedStockCategoryCard) : "");
  const items = state.stockItems
-  .filter(isStockItemActive)
-  .filter((item)=>stockVisualGroup(item)===selectedStockCategoryCard)
-  .filter((item)=>!selectedItemId || item.id===selectedItemId)
-  .filter((item)=>stockItemMatchesStatus(item, selectedStatus))
-  .filter((item)=>stockItemMatchesCategoryFilter(item, selectedCategoryFilter))
-  .filter((item)=>[item.internalCode,item.name,item.description,item.category,item.subcategory,item.brand,item.model].join(" ").toLowerCase().includes(search))
-  .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
- title.textContent = selectedStockCategoryCard;
+  .filter((item) => !selectedStockCategoryCard || isStockItemActive(item))
+  .filter((item) => !selectedStockCategoryCard || stockVisualGroup(item) === selectedStockCategoryCard)
+  .filter((item) => !selectedItemId || item.id === selectedItemId)
+  .filter((item) => stockItemMatchesStatus(item, selectedStatus))
+  .filter((item) => stockItemMatchesCategoryFilter(item, selectedCategoryFilter))
+  .filter((item) => !search || normalizeStockCatalogText([item.internalCode,item.barcode,item.name,item.description,item.category,item.subcategory,item.brand,item.model].join(" ")).includes(search))
+  .sort((a,b) => a.name.localeCompare(b.name, "pt-BR"));
+ title.textContent = selectedStockCategoryCard ? selectedStockCategoryCard : `Resultados da busca (${items.length})`;
  detail.classList.remove("hidden");
- list.innerHTML = items.map((item)=>{
-  const level=stockInventoryHealth(item);
-  const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || "";
-  const pct=item.maxQuantity>0 ? Math.min(100, Math.max(0, Number(item.quantity||0)/Number(item.maxQuantity)*100)) : (level==='good'?100:level==='warning'?45:12);
+ list.innerHTML = items.map((item) => {
+  const level = stockInventoryHealth(item);
+  const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+  const pct = item.maxQuantity > 0 ? Math.min(100, Math.max(0, Number(item.quantity || 0) / Number(item.maxQuantity) * 100)) : (level === "good" ? 100 : level === "warning" ? 45 : 12);
   return `<article class="stock-material-card health-${level}">
-   <div class="stock-material-card-head"><div><span class="stock-material-code">${escapeHtml(item.internalCode || 'Sem código')}</span><h4>${escapeHtml(item.name)}</h4></div><span class="stock-health-pill health-${level}">${stockHealthLabel(level)}</span></div>
-   <p>${escapeHtml([item.brand,item.model,item.subcategory].filter(Boolean).join(' · ') || item.description || 'Material cadastrado')}</p>
+   <div class="stock-material-card-head"><div><span class="stock-material-code">${escapeHtml(item.internalCode || "Sem código")}</span><h4>${escapeHtml(item.name)}</h4></div><span class="stock-health-pill health-${level}">${stockHealthLabel(level)}</span></div>
+   <p>${escapeHtml([item.brand,item.model,item.subcategory].filter(Boolean).join(" · ") || item.description || "Material cadastrado")}</p>
    <div class="stock-material-quantity"><strong>${formatQuantity(item.quantity)} ${escapeHtml(unit)}</strong><span>Mín. ${formatQuantity(item.minQuantity)} · Máx. ${formatQuantity(item.maxQuantity)}</span></div>
    <div class="stock-level-track"><span style="width:${pct}%"></span></div>
-   <div class="stock-material-footer"><span>${money(Number(item.averageCost||0))}/un</span><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></div>
+   <div class="stock-material-footer"><span>${money(Number(item.averageCost || 0))}/un</span><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></div>
   </article>`;
- }).join("") || emptyMessage("Nenhum material nesta categoria.");
- const close=document.querySelector('#closeStockCategoryDetail');
- if(close) close.onclick=()=>{
-  selectedStockCategoryCard='';
-  if (els.stockFilterCategory) {
-   els.stockFilterCategory.value='';
-   refreshSearchableSelect(els.stockFilterCategory);
-  }
-  detail.classList.add('hidden');
+ }).join("") || emptyMessage(search ? "Nenhuma peça encontrada para essa pesquisa." : "Nenhum material nesta categoria.");
+ const close = document.querySelector("#closeStockCategoryDetail");
+ if (close) close.onclick = () => {
+  selectedStockCategoryCard = "";
+  if (els.stockFilterCategory) { els.stockFilterCategory.value = ""; refreshSearchableSelect(els.stockFilterCategory); }
+  if (els.stockQuickSearch) els.stockQuickSearch.value = "";
+  if (els.stockItemSearch) els.stockItemSearch.value = "";
+  detail.classList.add("hidden");
   renderStockCategoryCards();
   renderStockItems();
  };
@@ -17766,75 +17820,248 @@ function spreadsheetNumber(value, fallback = 0) {
 function stockSpreadsheetColumnIndexes(headerRow) {
  const headers = (headerRow || []).map(normalizeSpreadsheetHeader);
  const find = (...names) => {
-  for (const name of names) {
-   const target = normalizeSpreadsheetHeader(name);
-   const index = headers.findIndex((header) => header === target);
-   if (index >= 0) return index;
-  }
-  return -1;
+  const targets = new Set(names.map(normalizeSpreadsheetHeader));
+  return headers.findIndex((header) => targets.has(header));
  };
  return {
-  code: find("CÓDIGO", "CODIGO", "CÓDIGO ITEM", "CODIGO ITEM"),
-  name: find("ITEM", "DESCRIÇÃO", "DESCRICAO", "PRODUTO"),
-  category: find("CATEGORIA", "CATEGORIA DO ITEM"),
-  min: find("MÍN", "MIN", "MÍNIMO", "MINIMO", "ESTOQUE MINIMO"),
-  max: find("MÁX", "MAX", "MÁXIMO", "MAXIMO", "ESTOQUE MAXIMO"),
-  quantity: find("SALDO ATUAL", "SALDO", "QUANTIDADE", "ESTOQUE ATUAL"),
-  averageCost: find("CUSTO MÉDIO (R$)", "CUSTO MEDIO (R$)", "CUSTO MÉDIO", "CUSTO MEDIO"),
+  code: find("CÓDIGO", "CODIGO", "CÓDIGO ITEM", "CODIGO ITEM", "COD ITEM", "SKU", "REFERÊNCIA", "REFERENCIA"),
+  name: find("ITEM", "DESCRIÇÃO", "DESCRICAO", "PRODUTO", "NOME DO ITEM", "NOME"),
+  category: find("CATEGORIA", "CATEGORIA DO ITEM", "GRUPO"),
+  min: find("MÍN", "MIN", "MÍNIMO", "MINIMO", "ESTOQUE MINIMO", "QUANTIDADE MINIMA"),
+  max: find("MÁX", "MAX", "MÁXIMO", "MAXIMO", "ESTOQUE MAXIMO", "QUANTIDADE MAXIMA"),
+  quantity: find("SALDO ATUAL", "SALDO", "QUANTIDADE", "ESTOQUE ATUAL", "QTD ATUAL", "QUANTIDADE ATUAL"),
+  averageCost: find("CUSTO MÉDIO (R$)", "CUSTO MEDIO (R$)", "CUSTO MÉDIO", "CUSTO MEDIO", "CUSTO UNITARIO", "VALOR UNITARIO", "PREÇO UNITÁRIO", "PRECO UNITARIO"),
  };
 }
 
 async function parseStockSpreadsheetFile(file) {
  if (!file) throw new Error("Selecione uma planilha de estoque.");
- if (!/\.xlsx$/i.test(file.name)) {
-  throw new Error("A planilha de estoque deve estar no formato .xlsx. Use a planilha Controle Estoque Iluminar Atualizada.xlsx.");
+ if (!/\.xlsx$/i.test(String(file.name || ""))) {
+  throw new Error("Para substituir o estoque, selecione a planilha Excel .xlsx no formato Controle de Estoque Iluminar/Lumeris.");
  }
- if (!window.LumerisReadXlsxFile) throw new Error("Leitor de Excel não carregado. Recarregue a aplicação e tente novamente.");
- let rows;
+ const reader = window.LumerisReadXlsxFile;
+ if (typeof reader !== "function") throw new Error("O leitor de Excel não foi carregado. Atualize a página com Ctrl+F5 e tente novamente.");
+ let rows = null;
+ let exactSheetError = null;
  try {
-  rows = await window.LumerisReadXlsxFile(file, { sheet: "Base_Estoque" });
+  // O arquivo de referência usa exatamente a aba Base_Estoque.
+  rows = await reader(file, { sheet: "Base_Estoque" });
  } catch (error) {
-  throw new Error("Não foi possível ler a aba Base_Estoque da planilha.");
+  exactSheetError = error;
  }
- if (!Array.isArray(rows) || rows.length < 2) throw new Error("A aba Base_Estoque não possui itens para importar.");
- const columns = stockSpreadsheetColumnIndexes(rows[0]);
- if (columns.code < 0 || columns.name < 0 || columns.quantity < 0) {
-  throw new Error("A planilha precisa conter as colunas CÓDIGO, ITEM e SALDO ATUAL.");
+ // Algumas versões/arquivos de Excel diferem no nome interno da planilha.
+ // Nesse caso, lê a primeira aba e localiza o cabeçalho esperado sem alterar os dados antigos.
+ if (!Array.isArray(rows) || !rows.length) {
+  try { rows = await reader(file); }
+  catch (error) {
+   console.error("Falha ao ler arquivo Excel", exactSheetError || error);
+   throw new Error("Não foi possível abrir o arquivo Excel. Salve-o novamente como Pasta de Trabalho do Excel (.xlsx) e tente de novo.");
+  }
+ }
+ if (!Array.isArray(rows) || !rows.length) throw new Error("A planilha não contém linhas para importar.");
+ let headerRowIndex = -1;
+ let columns = null;
+ for (let i = 0; i < Math.min(rows.length, 20); i += 1) {
+  const candidate = stockSpreadsheetColumnIndexes(rows[i]);
+  if (candidate.code >= 0 && candidate.name >= 0 && candidate.quantity >= 0) {
+   headerRowIndex = i;
+   columns = candidate;
+   break;
+  }
+ }
+ if (headerRowIndex < 0 || !columns) {
+  throw new Error("Formato de planilha não reconhecido. A aba Base_Estoque precisa ter as colunas CÓDIGO, ITEM e SALDO ATUAL.");
  }
  const items = [];
- const seen = new Set();
- rows.slice(1).forEach((row, offset) => {
+ const seen = new Map();
+ const invalidRows = [];
+ const dataRows = rows.slice(headerRowIndex + 1);
+ dataRows.forEach((row, offset) => {
+  if (!Array.isArray(row) || !row.some((value) => String(value ?? "").trim() !== "")) return;
+  const sourceRow = headerRowIndex + offset + 2;
   const internalCode = String(row[columns.code] ?? "").trim();
   const name = String(row[columns.name] ?? "").trim();
-  if (!internalCode || !name) return;
+  if (!internalCode || !name) {
+   invalidRows.push(sourceRow);
+   return;
+  }
   const key = `${normalizeSpreadsheetHeader(internalCode)}::${normalizeSpreadsheetHeader(name)}`;
-  if (seen.has(key)) return;
-  seen.add(key);
-  const averageCost = spreadsheetNumber(columns.averageCost >= 0 ? row[columns.averageCost] : 0);
+  if (seen.has(key)) {
+   throw new Error(`Item duplicado nas linhas ${seen.get(key)} e ${sourceRow}: ${internalCode} — ${name}. O estoque atual foi mantido.`);
+  }
+  seen.set(key, sourceRow);
+  const parseCell = (columnIndex, label, defaultValue = 0) => {
+   if (columnIndex < 0) return defaultValue;
+   const raw = row[columnIndex];
+   if (raw === null || raw === undefined || String(raw).trim() === "") return defaultValue;
+   const value = spreadsheetNumber(raw, Number.NaN);
+   if (!Number.isFinite(value)) throw new Error(`Valor inválido na linha ${sourceRow}, coluna ${label}. Corrija a planilha antes de importar.`);
+   return value;
+  };
+  const quantity = parseCell(columns.quantity, "SALDO ATUAL", Number.NaN);
+  if (!Number.isFinite(quantity)) throw new Error(`Saldo atual inválido na linha ${sourceRow}. O estoque atual foi mantido.`);
+  const averageCost = parseCell(columns.averageCost, "CUSTO MÉDIO", 0);
   items.push({
-   id: `stock-sheet-${crypto.randomUUID()}`,
+   id: "",
    internalCode,
    name,
    description: name,
    category: String(columns.category >= 0 ? row[columns.category] ?? "" : "").trim() || "SEM CATEGORIA",
-   unit: /METROS?|M\b/i.test(name) ? "metro" : "unidade",
-   quantity: spreadsheetNumber(row[columns.quantity]),
-   minQuantity: spreadsheetNumber(columns.min >= 0 ? row[columns.min] : 0),
-   maxQuantity: spreadsheetNumber(columns.max >= 0 ? row[columns.max] : 0),
+   unit: /\bMETROS?\b|\bM\b/i.test(name) ? "metro" : "unidade",
+   quantity,
+   minQuantity: parseCell(columns.min, "MÍN", 0),
+   maxQuantity: parseCell(columns.max, "MÁX", 0),
    averageCost,
    lastPurchaseCost: averageCost,
    active: true,
    notes: `Importado da planilha ${file.name}.`,
    source: file.name,
-   sourceRow: offset + 2,
+   sourceRow,
   });
  });
+ if (invalidRows.length) {
+  throw new Error(`Há linha(s) com CÓDIGO ou ITEM vazio(s): ${invalidRows.slice(0, 10).join(", ")}${invalidRows.length > 10 ? "…" : ""}. O estoque atual foi mantido.`);
+ }
  if (!items.length) throw new Error("Nenhum item válido foi encontrado na aba Base_Estoque.");
- return { sourceFile: file.name, baselineVersion: `${file.name}-${file.lastModified || Date.now()}`, generatedAt: new Date().toISOString(), items, uncatalogedItems: [], movements: [] };
+ return {
+  sourceFile: file.name,
+  baselineVersion: `manual-${file.name}-${file.size || 0}-${file.lastModified || Date.now()}`,
+  generatedAt: new Date().toISOString(),
+  sheetName: headerRowIndex === 0 ? "Base_Estoque" : "Base_Estoque (cabeçalho localizado)",
+  items,
+  uncatalogedItems: [],
+  movements: [],
+ };
+}
+
+function replaceStockSpreadsheetPayload(payload) {
+ const sourceItems = stockCatalogSourceItems(payload);
+ if (!Array.isArray(sourceItems) || sourceItems.length === 0) {
+  throw new Error("A planilha não contém itens válidos. O estoque atual foi mantido.");
+ }
+ const now = new Date().toISOString();
+ const mainLocationId = ensureStockLocation("Estoque principal");
+ const previousItems = Array.isArray(state.stockItems) ? state.stockItems : [];
+ const existingByKey = new Map();
+ previousItems.forEach((item) => {
+  const key = stockCatalogKey(item);
+  if (!existingByKey.has(key)) existingByKey.set(key, []);
+  existingByKey.get(key).push(item);
+ });
+ const usedExistingIds = new Set();
+ let updatedItems = 0;
+ let importedItems = 0;
+ const replacementItems = sourceItems.map((sourceItem) => {
+  const key = stockCatalogKey(sourceItem);
+  const existing = (existingByKey.get(key) || []).find((item) => item.id && !usedExistingIds.has(String(item.id))) || null;
+  const id = existing?.id || crypto.randomUUID();
+  if (existing) {
+   usedExistingIds.add(String(existing.id));
+   updatedItems += 1;
+  } else importedItems += 1;
+  return {
+   ...(existing || {}),
+   id,
+   internalCode: String(sourceItem.internalCode || "").trim(),
+   barcode: existing?.barcode || "",
+   name: String(sourceItem.name || sourceItem.description || "").trim(),
+   description: String(sourceItem.description || sourceItem.name || "").trim(),
+   category: String(sourceItem.category || "SEM CATEGORIA").trim() || "SEM CATEGORIA",
+   subcategory: existing?.subcategory || "",
+   brand: existing?.brand || "",
+   model: existing?.model || "",
+   unit: sourceItem.unit || existing?.unit || "unidade",
+   primarySupplierId: existing?.primarySupplierId || "",
+   locationId: existing?.locationId || mainLocationId,
+   quantity: spreadsheetNumber(sourceItem.quantity, 0),
+   minQuantity: spreadsheetNumber(sourceItem.minQuantity, 0),
+   maxQuantity: spreadsheetNumber(sourceItem.maxQuantity, 0),
+   averageCost: spreadsheetNumber(sourceItem.averageCost, 0),
+   lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost ?? sourceItem.averageCost, 0),
+   active: true,
+   notes: `Importado da planilha ${payload.sourceFile || "de estoque"}.`,
+   source: payload.sourceFile || "planilha de estoque",
+   sourceRow: sourceItem.sourceRow || "",
+   createdAt: existing?.createdAt || now,
+   updatedAt: now,
+   inventorySnapshotAt: now,
+  };
+ });
+ const matchedExistingCount = replacementItems.filter((item) => previousItems.some((previous) => String(previous.id) === String(item.id))).length;
+ // Substitui o catálogo integralmente. Movimentações, solicitações e demais áreas do ERP são preservadas.
+ state.stockItems = replacementItems;
+ state.stockManualImportAt = now;
+ state.stockManualImportSource = String(payload.sourceFile || "");
+ state.stockBaselineVersion = payload.baselineVersion || now;
+ return {
+  importedItems,
+  updatedItems,
+  removedItems: Math.max(0, previousItems.length - matchedExistingCount),
+  total: replacementItems.length,
+  previousTotal: previousItems.length,
+  preservedMovements: Array.isArray(state.stockMovements) ? state.stockMovements.length : 0,
+ };
+}
+
+async function importStockSpreadsheetFile(file) {
+ const button = els.addStockSpreadsheetBtn;
+ if (button) button.disabled = true;
+ const previousState = normalizeState(cloneStateValue(state));
+ let replacementApplied = false;
+ try {
+  // A leitura e a validação acontecem ANTES de tocar no cadastro atual.
+  const payload = await parseStockSpreadsheetFile(file);
+  const previousCount = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
+  const confirmed = window.confirm(
+   `A planilha \"${file.name}\" foi lida e contém ${payload.items.length} item(ns).\n\n` +
+   `O estoque atual possui ${previousCount} item(ns). Ao continuar, o catálogo atual será substituído pelos ${payload.items.length} item(ns) da nova planilha.\n` +
+   `O histórico de movimentações será mantido.\n\nDeseja continuar?`
+  );
+  if (!confirmed) return { cancelled: true };
+  const result = replaceStockSpreadsheetPayload(payload);
+  replacementApplied = true;
+  window.LUMERIS_STOCK_IMPORT = payload;
+  renderAll();
+  await persistAndConfirm(["estoque"]);
+  setStockTab("itens");
+  if (els.stockQuickSearch) els.stockQuickSearch.value = "";
+  if (els.stockItemSearch) els.stockItemSearch.value = "";
+  renderAll();
+  toast(`Estoque atualizado: ${result.total} item(ns) importado(s), ${result.removedItems} antigo(s) removido(s), histórico preservado.`);
+  return result;
+ } catch (error) {
+  if (replacementApplied) {
+   Object.assign(state, previousState);
+   renderAll();
+   // Se a resposta da nuvem tiver falhado depois do envio, enfileira a restauração do estado anterior.
+   try { persist(["estoque"]); } catch (rollbackError) { console.error("Falha ao enfileirar restauração do estoque", rollbackError); }
+  }
+  console.error("Falha ao importar/substituir planilha de estoque", error);
+  throw error;
+ } finally {
+  if (button) button.disabled = false;
+ }
+}
+
+
+
+async function loadBundledStockSpreadsheet() {
+ if (window.LUMERIS_BUNDLED_STOCK_IMPORT?.items?.length) return window.LUMERIS_BUNDLED_STOCK_IMPORT;
+ try {
+  const response = await fetch("/assets/stock/lumeris-stock-baseline.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const payload = await response.json();
+  window.LUMERIS_BUNDLED_STOCK_IMPORT = payload;
+  return payload;
+ } catch (error) {
+  console.warn("Base de estoque integrada não pôde ser carregada", error);
+  return { items: [], uncatalogedItems: [], movements: [] };
+ }
 }
 
 function mergeStockSpreadsheetPayload(payload) {
  const sourceItems = stockCatalogSourceItems(payload);
+ if (!sourceItems.length) throw new Error("A planilha de referência não contém itens para atualizar.");
  const mainLocationId = ensureStockLocation("Estoque principal");
  let importedItems = 0;
  let updatedItems = 0;
@@ -17845,8 +18072,9 @@ function mergeStockSpreadsheetPayload(payload) {
   existingByExact.get(key).push({ item, index });
  });
  sourceItems.forEach((sourceItem) => {
-  const exactCandidates = existingByExact.get(stockCatalogKey(sourceItem)) || [];
-  const match = exactCandidates.find((entry) => isStockItemActive(entry.item)) || exactCandidates[0];
+  const candidates = existingByExact.get(stockCatalogKey(sourceItem)) || [];
+  const match = candidates.find((entry) => isStockItemActive(entry.item)) || candidates[0];
+  const now = new Date().toISOString();
   if (match) {
    const current = state.stockItems[match.index];
    state.stockItems[match.index] = {
@@ -17861,121 +18089,22 @@ function mergeStockSpreadsheetPayload(payload) {
     minQuantity: spreadsheetNumber(sourceItem.minQuantity),
     maxQuantity: spreadsheetNumber(sourceItem.maxQuantity),
     averageCost: spreadsheetNumber(sourceItem.averageCost),
-    lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost || sourceItem.averageCost),
+    lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost ?? sourceItem.averageCost),
     active: true,
-    notes: sourceItem.notes || current.notes || `Importado da planilha ${payload.sourceFile}.`,
-    source: payload.sourceFile,
+    notes: sourceItem.notes || current.notes || `Importado da planilha ${payload.sourceFile || "de referência"}.`,
+    source: payload.sourceFile || current.source || "planilha de referência",
     sourceRow: sourceItem.sourceRow || current.sourceRow || "",
-    inventorySnapshotAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    inventorySnapshotAt: now,
+    updatedAt: now,
    };
    updatedItems += 1;
   } else {
    const item = buildStockItemFromImport({ ...sourceItem, id: crypto.randomUUID() }, mainLocationId, {}, payload.sourceFile);
-   state.stockItems.push({ ...item, inventorySnapshotAt: new Date().toISOString() });
+   state.stockItems.push({ ...item, inventorySnapshotAt: now });
    importedItems += 1;
   }
  });
  return { importedItems, updatedItems, total: sourceItems.length };
-}
-
-
-function replaceStockSpreadsheetPayload(payload) {
- const sourceItems = stockCatalogSourceItems(payload);
- if (!Array.isArray(sourceItems) || sourceItems.length === 0) {
-  throw new Error("A planilha não contém itens válidos. O estoque atual foi mantido.");
- }
- const mainLocationId = ensureStockLocation("Estoque principal");
- const now = new Date().toISOString();
- const previousItems = Array.isArray(state.stockItems) ? state.stockItems : [];
- const previousCount = previousItems.length;
- const existingByKey = new Map();
-
- previousItems.forEach((item) => {
-  const key = stockCatalogKey(item);
-  if (!existingByKey.has(key)) existingByKey.set(key, []);
-  existingByKey.get(key).push(item);
- });
-
- // A nova planilha substitui o catálogo atual. IDs de itens correspondentes são preservados
- // para manter vínculos existentes com solicitações e movimentações; itens ausentes são removidos.
- const usedIds = new Set();
- const replacementItems = sourceItems.map((sourceItem) => {
-  const key = stockCatalogKey(sourceItem);
-  const candidates = existingByKey.get(key) || [];
-  const existing = candidates.find((item) => !usedIds.has(item.id));
-  const id = existing?.id || sourceItem.id || crypto.randomUUID();
-  usedIds.add(id);
-
-  return {
-   ...buildStockItemFromImport(
-    { ...sourceItem, id, active: sourceItem.active !== false },
-    mainLocationId,
-    existing || {},
-    payload.sourceFile
-   ),
-   id,
-   locationId: existing?.locationId || mainLocationId,
-   quantity: spreadsheetNumber(sourceItem.quantity),
-   minQuantity: spreadsheetNumber(sourceItem.minQuantity),
-   maxQuantity: spreadsheetNumber(sourceItem.maxQuantity),
-   averageCost: spreadsheetNumber(sourceItem.averageCost),
-   lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost ?? sourceItem.averageCost),
-   active: sourceItem.active !== false,
-   source: payload.sourceFile,
-   sourceRow: sourceItem.sourceRow || "",
-   inventorySnapshotAt: now,
-   updatedAt: now,
-  };
- });
-
- state.stockItems = replacementItems;
- return {
-  importedItems: replacementItems.length,
-  updatedItems: replacementItems.filter((item) => existingByKey.has(stockCatalogKey(item))).length,
-  removedItems: Math.max(0, previousCount - replacementItems.length),
-  total: replacementItems.length,
- };
-}
-
-async function importStockSpreadsheetFile(file) {
- const button = els.addStockSpreadsheetBtn;
- if (button) button.disabled = true;
- try {
-  // Primeiro valida e lê completamente a nova planilha. Nenhum dado antigo é alterado antes disso.
-  const payload = await parseStockSpreadsheetFile(file);
-  const count = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
-  const confirmed = window.confirm(
-   `A planilha "${file.name}" contém ${payload.items.length} item(ns).\\n\\n` +
-   `Ao continuar, os ${count} item(ns) atualmente cadastrados serão substituídos pelos dados desta planilha. ` +
-   `O histórico de movimentações será mantido.\\n\\nDeseja atualizar o estoque?`
-  );
-  if (!confirmed) return { cancelled: true };
-
-  const result = replaceStockSpreadsheetPayload(payload);
-  window.LUMERIS_STOCK_IMPORT = payload;
-  persist("estoque");
-  renderAll();
-  setStockTab("itens");
-  toast(`Estoque substituído com sucesso: ${result.importedItems} item(ns) carregado(s) da planilha.`);
-  return result;
- } finally {
-  if (button) button.disabled = false;
- }
-}
-
-async function loadBundledStockSpreadsheet() {
- if (window.LUMERIS_STOCK_IMPORT?.items?.length) return window.LUMERIS_STOCK_IMPORT;
- try {
-  const response = await fetch("/assets/stock/lumeris-stock-baseline.json", { cache: "no-store" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const payload = await response.json();
-  window.LUMERIS_STOCK_IMPORT = payload;
-  return payload;
- } catch (error) {
-  console.warn("Base de estoque integrada não pôde ser carregada", error);
-  return { items: [], uncatalogedItems: [], movements: [] };
- }
 }
 
 async function refreshBundledStockSpreadsheet() {
@@ -18091,7 +18220,7 @@ function importIluminarStock(options = {}) {
 }
 
 function stockImportPayload() {
- const payload = window.ILUMINAR_STOCK_IMPORT || {};
+ const payload = window.LUMERIS_BUNDLED_STOCK_IMPORT || window.ILUMINAR_STOCK_IMPORT || {};
  return {
   ...payload,
   sourceFile: payload.sourceFile || "Controle Estoque Iluminar Atualizada.xlsx",
@@ -18913,6 +19042,8 @@ function resetStockItemForm() {
  els.stockItemForm.style.removeProperty("visibility");
  els.stockItemForm.style.removeProperty("opacity");
  els.stockActive.checked = true;
+ if (els.stockQuantity) { els.stockQuantity.readOnly = false; els.stockQuantity.removeAttribute("aria-readonly"); els.stockQuantity.title = ""; }
+ els.stockQuantityEditHint?.classList.add("hidden");
  els.stockInternalCode.value = nextStockInternalCode();
  els.stockCategory.value = "";
  els.stockNewCategory.value = "";
@@ -18929,7 +19060,8 @@ async function saveStockItem(event) {
  const existing = state.stockItems.find((item) => String(item.id) === String(id));
  const category = els.stockCategory.value === "__new__" ? els.stockNewCategory.value.trim() : els.stockCategory.value.trim();
  const unitCost = Number(els.stockAverageCost.value || 0);
- const quantity = Number(els.stockQuantity?.value ?? existing?.quantity ?? 0);
+ // O saldo de um item existente só pode ser alterado por uma movimentação de estoque.
+ const quantity = existing ? Number(existing.quantity || 0) : Number(els.stockQuantity?.value ?? 0);
  if (!Number.isFinite(quantity) || quantity < 0) {
   toast("Informe uma quantidade atual válida (zero ou maior). ");
   els.stockQuantity?.focus();
@@ -19000,7 +19132,7 @@ async function saveStockItem(event) {
 }
 
 function renderStockItems() {
- const search = els.stockItemSearch.value.toLowerCase().trim();
+ const search = normalizeStockCatalogText(els.stockQuickSearch?.value || els.stockItemSearch?.value || "");
  const selectedItemId = els.stockFilterItem.value;
  const selectedStatus = els.stockFilterStatus.value;
  const selectedCategory = els.stockFilterCategory.value;
@@ -19008,21 +19140,10 @@ function renderStockItems() {
   .filter((item) => !selectedItemId || item.id === selectedItemId)
   .filter((item) => stockItemMatchesStatus(item, selectedStatus))
   .filter((item) => stockItemMatchesCategoryFilter(item, selectedCategory))
-  .filter((item) =>
-   [
-    item.internalCode,
-    item.barcode,
-    item.name,
-    item.description,
-    item.category,
-    item.subcategory,
-    item.brand,
-    item.model,
-   ]
-    .join(" ")
-    .toLowerCase()
-    .includes(search)
-  )
+  .filter((item) => !search || normalizeStockCatalogText([
+    item.internalCode, item.barcode, item.name, item.description, item.category,
+    item.subcategory, item.brand, item.model,
+   ].join(" ")).includes(search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
  els.stockItemCount.textContent = `${items.length} de ${state.stockItems.length} item(ns) em estoque`;
@@ -19095,7 +19216,13 @@ async function handleStockItemAction(action, id) {
   els.stockUnit.value = item.unit;
   els.stockSupplier.value = item.primarySupplierId;
   els.stockLocation.value = item.locationId;
-  if (els.stockQuantity) els.stockQuantity.value = Number(item.quantity || 0);
+  if (els.stockQuantity) {
+   els.stockQuantity.value = Number(item.quantity || 0);
+   els.stockQuantity.readOnly = true;
+   els.stockQuantity.setAttribute("aria-readonly", "true");
+   els.stockQuantity.title = "Para alterar o saldo, registre uma entrada ou saída de material.";
+  }
+  els.stockQuantityEditHint?.classList.remove("hidden");
   els.stockMinQuantity.value = item.minQuantity;
   els.stockMaxQuantity.value = item.maxQuantity;
   els.stockAverageCost.value = Number(item.averageCost || 0);
@@ -19502,6 +19629,7 @@ function clearStockFilters() {
  els.stockFilterStatus.value = "";
  els.stockFilterCategory.value = selectedStockCategoryCard ? stockVisualFilterValue(selectedStockCategoryCard) : "";
  els.stockItemSearch.value = "";
+ if (els.stockQuickSearch) els.stockQuickSearch.value = "";
  refreshSearchableSelect(els.stockFilterProject);
  refreshSearchableSelect(els.stockFilterItem);
  refreshSearchableSelect(els.stockFilterCategory);
@@ -19691,6 +19819,9 @@ function renderStock() {
 }
 
 function ensureIluminarStockLoaded() {
+ // Uma planilha enviada manualmente passa a ser a fonte oficial do catálogo.
+ // Não reintroduzir automaticamente itens antigos do arquivo de referência.
+ if (state.stockManualImportAt) return;
  if (stockAutoImportRunning) return;
  const payload = stockImportPayload();
  if (!payload.items.length) return;
@@ -20342,8 +20473,16 @@ async function handleStageSelect(opportunityId, newStage) {
  }
 
  try {
-  await changeOpportunityStage(opportunity, newStage);
-  if (newStage === "ganho") { opportunity.readyForSale = true; toast("Oportunidade enviada para Vendas."); }
+  const confirmedOpportunity = await changeOpportunityStage(opportunity, newStage);
+  if (newStage === "ganho") {
+   // A confirmação atômica pode substituir o objeto na coleção local; use sempre o registro atual.
+   const activeOpportunity = state.opportunities.find((item) => String(item.id) === String(opportunityId)) || confirmedOpportunity || opportunity;
+   activeOpportunity.readyForSale = true;
+   activeOpportunity.businessUnit = normalizeBusinessUnit(activeOpportunity.businessUnit || activeOpportunity.postWinSettings?.businessUnit || "lumeris");
+   activeOpportunity.businessUnitLabel = businessUnitLabel(activeOpportunity.businessUnit);
+   toast("Oportunidade marcada como ganha. Confira a empresa responsável e conclua o fluxo de pós-venda.");
+   openOpportunityWonDialog(activeOpportunity);
+  }
  } catch (error) {
   if (error?.code === "crm_won_ranking_validation") {
    renderAll();
@@ -20637,6 +20776,7 @@ function opportunityWonSettingsFromDialog() {
  return {
   closedDate: els.opportunityWonClosedDate.value || todayIso,
   serviceType,
+  businessUnit: normalizeBusinessUnit(els.opportunityWonBusinessUnit?.value || "lumeris"),
   createProject: Boolean(els.opportunityWonCreateProject.checked),
   protocolApplies: Boolean(els.opportunityWonProtocolApplies.checked),
   entryAmount: roundCurrency(Number(els.opportunityWonEntryAmount.value || 0)),
@@ -20666,13 +20806,27 @@ function validateOpportunityWonPaymentPlan(opportunity, settings = {}) {
  return true;
 }
 
+function normalizeBusinessUnit(value) {
+ const normalized = normalizeText(String(value || "")).toLowerCase();
+ return normalized.includes("iluminar") ? "iluminar" : "lumeris";
+}
+
+function businessUnitLabel(value) {
+ return normalizeBusinessUnit(value) === "iluminar" ? "Iluminar" : "Lumeris";
+}
+
 function applyOpportunityWonSettings(opportunity, settings = {}) {
  const closedDate = settings.closedDate || todayIso;
+ const businessUnit = normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris");
+ opportunity.businessUnit = businessUnit;
+ opportunity.businessUnitLabel = businessUnitLabel(businessUnit);
  opportunity.closedDate = closedDate;
  opportunity.serviceType = settings.serviceType || opportunity.serviceType || "instalacao_projeto";
  opportunity.postSaleDueDate = addBusinessDaysIso(closedDate, 2);
  opportunity.wonAt = new Date(`${closedDate}T12:00:00`).toISOString();
  opportunity.postWinSettings = {
+  businessUnit,
+  businessUnitLabel: businessUnitLabel(businessUnit),
   createProject: Boolean(settings.createProject),
   protocolApplies: Boolean(settings.protocolApplies),
   entryAmount: roundCurrency(Number(settings.entryAmount || 0)),
@@ -20688,8 +20842,18 @@ function applyOpportunityWonSettings(opportunity, settings = {}) {
 }
 
 function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
- if (opportunity.projectId && state.projects.some((project) => project.id === opportunity.projectId)) return opportunity.projectId;
+ const businessUnit = normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris");
  const now = new Date().toISOString();
+ if (opportunity.projectId) {
+  const existingProject = state.projects.find((project) => String(project.id) === String(opportunity.projectId));
+  if (existingProject) {
+   existingProject.businessUnit = businessUnit;
+   existingProject.businessUnitLabel = businessUnitLabel(businessUnit);
+   existingProject.companyBrand = businessUnit;
+   existingProject.updatedAt = now;
+   return existingProject.id;
+  }
+ }
  const closedDate = settings.closedDate || opportunity.closedDate || todayIso;
  const projectId = crypto.randomUUID();
  const project = {
@@ -20698,6 +20862,9 @@ function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
   code: "",
   name: opportunity.title || `Projeto ${personName(opportunity.personId)}`,
   customerId: opportunity.personId,
+  businessUnit,
+  businessUnitLabel: businessUnitLabel(businessUnit),
+  companyBrand: businessUnit,
   status: "homologacao",
   startDate: closedDate,
   endDate: "",
@@ -20730,6 +20897,9 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
   processId: opportunity.processId || `flow:${opportunity.id}`,
   projectId,
   customerId: opportunity.personId,
+  businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   serviceType,
   status: !existing || ["aguardando_projeto", "pendente"].includes(existing.status) ? "sem_programacao" : existing.status,
   closedDate,
@@ -20775,6 +20945,9 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
 function openOpportunityWonDialog(opportunity) {
  pendingWonOpportunity = opportunity;
  els.opportunityWonSummary.textContent = `${opportunity.title} - ${personName(opportunity.personId)} - ${money(opportunity.value)}`;
+ const linkedProject = state.projects.find((project) => String(project.id) === String(opportunity.projectId));
+ const savedBusinessUnit = opportunity.postWinSettings?.businessUnit || opportunity.businessUnit || linkedProject?.businessUnit || "lumeris";
+ if (els.opportunityWonBusinessUnit) els.opportunityWonBusinessUnit.value = normalizeBusinessUnit(savedBusinessUnit);
  if (els.opportunityWonClosedDate) els.opportunityWonClosedDate.value = opportunity.closedDate || (opportunity.wonAt || "").slice(0, 10) || todayIso;
  if (els.opportunityWonServiceType) els.opportunityWonServiceType.value = opportunity.serviceType || "instalacao_projeto";
  const existingSale = state.sales.find((item) => item.opportunityId === opportunity.id);
@@ -20970,6 +21143,9 @@ function ensureProtocolFromWonOpportunity(opportunity, settings = {}) {
   activityTypeId,
   utilityCompanyId: existing?.utilityCompanyId || "",
   customerId: opportunity.personId,
+  businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   city: existing?.city || "",
   consumerUnit: existing?.consumerUnit || "",
   projectId: opportunity.projectId || existing?.projectId || "",
@@ -21054,6 +21230,9 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
  Object.assign(sale, {
   processId: opportunity.processId || `flow:${opportunity.id}`,
   personId: opportunity.personId,
+  businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+  businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+  companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
   saleDate: settings.closedDate || todayIso,
   description: opportunity.title || `Venda ${personName(opportunity.personId)}`,
   category: "Contrato CRM",
@@ -21076,6 +21255,9 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
    processId: opportunity.processId || `flow:${opportunity.id}`,
    type: "receber",
    personId: opportunity.personId,
+   businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+   businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+   companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
    description,
    category: sale.category,
    dreGroup: sale.dreGroup,
@@ -21125,18 +21307,31 @@ async function completeOpportunityWonFlow(opportunity, settings = {}) {
  applyOpportunityWonSettings(opportunity, settings);
  try {
   let project = null;
-  if (settings.createProject || installationRequiresProject(settings.serviceType)) {
+  if (settings.createProject || installationRequiresProject(settings.serviceType) || opportunity.projectId) {
    ensureProjectFromWonOpportunity(opportunity, settings);
-   project = state.projects.find((item) => item.id === opportunity.projectId) || null;
+   project = state.projects.find((item) => String(item.id) === String(opportunity.projectId)) || null;
   }
   const sale = ensureReceivablesFromWonOpportunity(opportunity, settings);
   sale.processId = opportunity.processId;
+  sale.businessUnit = normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris");
+  sale.businessUnitLabel = businessUnitLabel(sale.businessUnit);
+  sale.companyBrand = sale.businessUnit;
   sale.projectId = project?.id || sale.projectId || "";
   sale.contractId = opportunity.contractId || sale.contractId || "";
   sale.updatedAt = new Date().toISOString();
+  // Assegura a etiqueta empresarial em recebíveis pré-existentes/reutilizados, mesmo quando o plano de parcelas não foi recriado.
+  state.transactions.filter((item) => item.saleId === sale.id || item.opportunityId === opportunity.id).forEach((item) => {
+   item.businessUnit = sale.businessUnit;
+   item.businessUnitLabel = sale.businessUnitLabel;
+   item.companyBrand = sale.businessUnit;
+   item.updatedAt = new Date().toISOString();
+  });
   if (project) {
    project.saleId = sale.id;
    project.opportunityId = opportunity.id;
+   project.businessUnit = sale.businessUnit;
+   project.businessUnitLabel = sale.businessUnitLabel;
+   project.companyBrand = sale.businessUnit;
    project.processId = opportunity.processId;
    project.contractId = opportunity.contractId || project.contractId || "";
    project.contractValue = Number(sale.total || opportunity.value || 0);
@@ -21150,6 +21345,9 @@ async function completeOpportunityWonFlow(opportunity, settings = {}) {
   const installation = createInstallationFromWonOpportunity(opportunity, settings);
   if (installation) {
    installation.saleId = sale.id;
+   installation.businessUnit = sale.businessUnit;
+   installation.businessUnitLabel = sale.businessUnitLabel;
+   installation.companyBrand = sale.businessUnit;
    installation.projectId = project?.id || installation.projectId || "";
    installation.processId = opportunity.processId;
    installation.updatedAt = new Date().toISOString();
@@ -21157,11 +21355,16 @@ async function completeOpportunityWonFlow(opportunity, settings = {}) {
   const protocol = ensureProtocolFromWonOpportunity(opportunity, settings);
   if (protocol) {
    protocol.saleId = sale.id;
+   protocol.businessUnit = sale.businessUnit;
+   protocol.businessUnitLabel = sale.businessUnitLabel;
+   protocol.companyBrand = sale.businessUnit;
    protocol.projectId = project?.id || protocol.projectId || "";
    protocol.processId = opportunity.processId;
    protocol.updatedAt = new Date().toISOString();
   }
   opportunity.saleId = sale.id;
+  opportunity.businessUnit = sale.businessUnit;
+  opportunity.businessUnitLabel = sale.businessUnitLabel;
   opportunity.projectId = project?.id || opportunity.projectId || "";
   opportunity.readyForSale = false;
   opportunity.postSaleCompletedAt = new Date().toISOString();

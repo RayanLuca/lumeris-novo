@@ -19,7 +19,7 @@ export default function EstoquePage() {
             <span aria-hidden={"true"}>↻</span>
             {"Atualizar planilha Lumeris"}
           </button>
-          <input id={"stockSpreadsheetFileInput"} className={"hidden"} type={"file"} accept={".xlsx,.xls,.csv,text/csv"} />
+          <input id={"stockSpreadsheetFileInput"} className={"hidden"} type={"file"} accept={".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"} />
         </div>
       </header>
       <nav className={"stock-tabs-shell"} aria-label={"Seções do estoque"}>
@@ -114,6 +114,17 @@ export default function EstoquePage() {
             {"R$ 0,00"}
           </strong>
         </article>
+      </div>
+      <div className={"stock-quick-search"} role={"search"} aria-label={"Pesquisar peças no estoque"}>
+        <label htmlFor={"stockQuickSearch"}>Buscar peça por nome ou código</label>
+        <input
+          id={"stockQuickSearch"}
+          type={"search"}
+          placeholder={"Digite o nome, código ou descrição da peça..."}
+          autoComplete={"off"}
+          aria-describedby={"stockQuickSearchHelp"}
+        />
+        <small id={"stockQuickSearchHelp"}>A pesquisa localiza peças em todas as categorias, sem precisar abrir cada categoria.</small>
       </div>
       <section className={"stock-category-section"} aria-labelledby={"stockCategoryHeading"}>
         <div className={"stock-category-section-head"}>
@@ -354,6 +365,7 @@ export default function EstoquePage() {
             <label>
               {"Quantidade atual "}
               <input id={"stockQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} required />
+              <small id={"stockQuantityEditHint"} className={"muted hidden"}>O saldo não pode ser alterado na edição do item. Registre uma entrada ou saída de material.</small>
             </label>
             <label>
               {"Estoque mínimo "}

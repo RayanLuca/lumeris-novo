@@ -15,7 +15,7 @@ const SYNC_SCOPE_FIELDS = {
   crm: ["crmUnits", "crmPipelines", "opportunityStages", "opportunities", "opportunityHistory", "sales", "salesRankingEntries", "salesTargets", "sellers", "interactions", "tasks"],
   financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices"],
   protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
-  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion"],
+  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource"],
   projetos: ["projects", "costCenters", "installations", "installationWorkers"],
   config: ["users", "maintenance", "proposalPricingConfig"],
 };
