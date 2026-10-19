@@ -1652,10 +1652,11 @@ function bindEvents() {
  els.saveSalesRankGoalBtn.addEventListener("click", saveSalesRankMonthlyGoal);
  els.salesRankTvMetricsForm?.addEventListener("submit", saveSalesRankingTvMetric);
  els.salesRankTvMetricsList?.addEventListener("click", handleSalesRankingTvMetricAction);
- els.salesRankTvMetricMode?.addEventListener("change", () => { syncSalesRankingTvMetricPeriod(); renderSalesRankingTvMetricsAdmin(); });
- els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); renderSalesRankingTvMetricsAdmin(); });
  els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricConversion);
- els.salesRankTvMetricSales?.addEventListener("input", syncSalesRankingTvMetricConversion);
+ els.salesRankTvMetricSales?.addEventListener("input", () => { syncSalesRankingTvMetricConversion(); calculateSalesRankingTvMetricRevenue(); });
+ els.salesRankTvMetricSeller?.addEventListener("change", calculateSalesRankingTvMetricRevenue);
+ els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); calculateSalesRankingTvMetricRevenue(); });
+ els.salesRankTvMetricMode?.addEventListener("change", () => { syncSalesRankingTvMetricPeriod(); renderSalesRankingTvMetricsAdmin(); calculateSalesRankingTvMetricRevenue(); });
  els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
@@ -5090,9 +5091,9 @@ function opportunitiesVisibleToCurrentUser() {
 
 function opportunityOwnerSelectOptions(currentOpportunity = null) {
  const sessionUser = currentSessionUser();
- const availableUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [sessionUser].filter(Boolean);
- const commercialUsers = availableUsers
-  .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username));
+ const availableUsers = (state.users || []).filter((user) => user && user.active !== false);
+ const commercialUsers = [...availableUsers]
+  .sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || ""), "pt-BR", { sensitivity: "base" }));
  const currentOwner = currentOpportunity?.owner || "";
  const hasLegacyOwner = currentOwner && !commercialUsers.some((user) => user.id === currentOpportunity.ownerUserId || (user.name || user.username) === currentOwner);
  return [
@@ -10203,6 +10204,27 @@ function resetSalesRankingTvMetricForm() {
  syncSalesRankingTvMetricPeriod();
 }
 
+function calculateSalesRankingTvMetricRevenue() {
+ if (!els.salesRankTvMetricRevenue || !els.salesRankTvMetricSeller || !els.salesRankTvMetricSales) return;
+ const seller = normalizeText(els.salesRankTvMetricSeller.value || "");
+ const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
+ const mode = els.salesRankTvMetricMode?.value === "year" ? "year" : "month";
+ const rawPeriod = String(els.salesRankTvMetricPeriod?.value || todayIso.slice(0, 7));
+ const periodKey = salesRankingTvMetricPeriodKey(mode, rawPeriod);
+ const rows = (state.salesRankingEntries || []).filter((item) =>
+  isActiveSalesRankEntry(item) && normalizeText(item.seller) === seller && Number(item.amount || 0) > 0
+ );
+ const periodRows = rows.filter((item) => mode === "year"
+  ? String(salesRankEntryDate(item)).slice(0, 4) === periodKey
+  : String(salesRankEntryDate(item)).slice(0, 7) === periodKey
+ );
+ const referenceRows = periodRows.length ? periodRows : rows;
+ const averageTicket = referenceRows.length
+  ? referenceRows.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0) / referenceRows.length
+  : 0;
+ els.salesRankTvMetricRevenue.value = (sales * averageTicket).toFixed(2);
+}
+
 async function saveSalesRankingTvMetric(event) {
  event.preventDefault();
  const mode = els.salesRankTvMetricMode.value === "year" ? "year" : "month";
@@ -10212,6 +10234,7 @@ async function saveSalesRankingTvMetric(event) {
  const proposals = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposals.value || 0)));
  const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
  const conversionRate = salesRankingTvMetricConversionRate(proposals, sales);
+ calculateSalesRankingTvMetricRevenue();
  const revenue = Math.max(0, Number(els.salesRankTvMetricRevenue.value || 0));
  if (!seller || !period || !Number.isFinite(conversionRate) || !Number.isFinite(revenue)) {
   toast("Preencha vendedor, período e os indicadores da TV.");
@@ -10254,6 +10277,7 @@ function editSalesRankingTvMetric(metric) {
  els.salesRankTvMetricSales.value = Number(metric.salesCount || 0);
  syncSalesRankingTvMetricConversion();
  els.salesRankTvMetricRevenue.value = Number(metric.revenue ?? metric.amount ?? 0).toFixed(2);
+ calculateSalesRankingTvMetricRevenue();
  const submit = els.salesRankTvMetricsForm?.querySelector("button[type='submit']");
  if (submit) submit.textContent = "Salvar dados da TV";
  syncSalesRankingTvMetricPeriod();
@@ -12666,7 +12690,7 @@ function hydrateProtocolOptions() {
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("");
  const responsibleOptions = state.users
-  .filter((user) => user.active)
+  .filter((user) => user && user.active !== false)
   .sort((a, b) => (a.name || a.username || "").localeCompare(b.name || b.username || "", "pt-BR", { sensitivity: "base" }))
   .map((user) => `<option value="${user.id}">${escapeHtml(user.name || user.username)}</option>`)
   .join("");
@@ -20190,8 +20214,8 @@ function hydrateSellerOptions() {
   const key = normalizeText(cleanName);
   if (!sellersByName.has(key)) sellersByName.set(key, { id, name: cleanName });
  };
- const commercialUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [currentSessionUser()].filter(Boolean);
- commercialUsers.forEach((user) => addSeller(user.id, user.name || user.username));
+ const availableUsers = (state.users || []).filter((user) => user && user.active !== false);
+ availableUsers.forEach((user) => addSeller(user.id, user.name || user.username));
  state.sellers.filter((seller) => seller.active).forEach((seller) => addSeller(seller.id, seller.name));
  opportunitiesVisibleToCurrentUser().forEach((opportunity) => {
   const ownerName = opportunityOwnerDisplay(opportunity);
