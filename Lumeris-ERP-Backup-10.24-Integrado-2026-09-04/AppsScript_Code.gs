@@ -78,6 +78,8 @@ function doPost(e) {
     }
     if (body.action === "crm.createLeadFolder") return jsonResponse(createLeadFolder(body));
     if (body.action === "crm.uploadLeadFile") return jsonResponse(uploadLeadFile(body));
+    if (body.action === "technical.createInspectionFolder") return jsonResponse(createTechnicalInspectionFolder(body));
+    if (body.action === "technical.uploadInspectionFile") return jsonResponse(uploadTechnicalInspectionFile(body));
     if (body.action === "crm.readLeadFile") return jsonResponse(readLeadFile(body));
     if (body.action === "crm.listAttachmentFolders") return jsonResponse(listAttachmentFolders());
 
@@ -173,6 +175,71 @@ function readLeadFile(body) {
     mimeType: blob.getContentType() || file.getMimeType() || "application/octet-stream",
     base64: Utilities.base64Encode(bytes)
   };
+}
+
+
+// Entregas técnicas usam a mesma raiz oficial do CRM, mas ficam em uma pasta
+// separada. Nenhum arquivo ou pasta é tornado público pelo Apps Script.
+function getTechnicalInspectionsRootFolder_() {
+  var crmRoot = getCrmAttachmentsRootFolder();
+  var folders = crmRoot.getFoldersByName("Entregas Técnicas");
+  return folders.hasNext() ? folders.next() : crmRoot.createFolder("Entregas Técnicas");
+}
+
+function createTechnicalInspectionFolder(body) {
+  var projectId = String(body.projectId || "").trim();
+  var inspectionId = String(body.inspectionId || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(projectId) || !/^[A-Za-z0-9_-]{8,100}$/.test(inspectionId)) {
+    throw new Error("Identificadores inválidos para a pasta de entrega técnica.");
+  }
+  var root = getTechnicalInspectionsRootFolder_();
+  var projectName = sanitizeDriveName((body.projectCode ? String(body.projectCode) + " - " : "") + (body.projectName || "Projeto") + " - " + projectId);
+  var projectFolder = findOrCreateChildFolder_(root, projectName);
+  var inspectionLabel = body.template === "before-after" ? "Antes e Depois" : "Inspeção Completa";
+  var inspectionFolder = projectFolder.createFolder(sanitizeDriveName(inspectionLabel + " - " + inspectionId));
+  return {
+    ok: true,
+    folderId: inspectionFolder.getId(),
+    folderUrl: inspectionFolder.getUrl(),
+    folderName: inspectionFolder.getName(),
+    projectFolderUrl: projectFolder.getUrl()
+  };
+}
+
+function uploadTechnicalInspectionFile(body) {
+  if (!body.base64) return { ok: false, error: "empty_file" };
+  var bytes;
+  try { bytes = Utilities.base64Decode(body.base64); }
+  catch (_) { return { ok: false, error: "invalid_base64" }; }
+  if (!bytes || !bytes.length) return { ok: false, error: "empty_file" };
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: "file_too_large" };
+
+  var root = getTechnicalInspectionsRootFolder_();
+  var folderId = String(body.folderId || "").trim();
+  var folder;
+  try { folder = DriveApp.getFolderById(folderId); }
+  catch (_) { return { ok: false, error: "inspection_folder_not_found" }; }
+  if (!isFolderInsideRoot_(folder, root.getId())) return { ok: false, error: "inspection_folder_outside_root" };
+
+  var mimeType = sanitizeMimeType(body.mimeType || "application/octet-stream");
+  if (!/^(image\/(jpeg|png|webp|heic|heif|gif)|video\/(mp4|quicktime|webm|3gpp|x-m4v)|application\/pdf)$/i.test(mimeType)) {
+    return { ok: false, error: "unsupported_file_type" };
+  }
+  var file = folder.createFile(Utilities.newBlob(bytes, mimeType, sanitizeDriveName(body.fileName || "evidencia")));
+  return {
+    ok: true,
+    fileId: file.getId(),
+    fileUrl: file.getUrl(),
+    fileName: file.getName(),
+    mimeType: file.getMimeType(),
+    folderId: folder.getId(),
+    folderUrl: folder.getUrl()
+  };
+}
+
+function findOrCreateChildFolder_(parent, name) {
+  var folders = parent.getFoldersByName(name);
+  return folders.hasNext() ? folders.next() : parent.createFolder(name);
 }
 
 function listAttachmentFolders() {

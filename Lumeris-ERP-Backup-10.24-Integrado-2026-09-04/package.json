@@ -9,7 +9,7 @@
     "dev:api": "node server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check server/core/mediator.js && node --check server/services/business-mediator.js && node --check server/integrations/google-drive-script.js && node --check public/legacy/app.js && node --check vite.config.js",
+    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check server/core/mediator.js && node --check server/services/business-mediator.js && node --check server/integrations/google-drive-script.js && node --check server/api/technical-inspections.js && node --check public/entrega-tecnica.js && node --check public/legacy/app.js && node --check vite.config.js",
     "test:stability": "node --test server/tests-v3/*.test.js",
     "local": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0 --port 5173\" \"node server/index.js\"",
     "local:web": "vite --host 0.0.0.0 --port 5173",

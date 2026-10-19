@@ -7,6 +7,7 @@ const store=require("./core/state-store");
 const auth=require("./core/auth");
 const {createBusinessMediator}=require("./services/business-mediator");
 const driveScript=require("./integrations/google-drive-script");
+const technicalInspections=require("./api/technical-inspections").createRouters({store,driveScript});
 const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
 const businessMediator=createBusinessMediator({store,auth});
 const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
@@ -66,11 +67,14 @@ app.get("/api/health",async(req,res)=>{try{await db().query("select 1");res.json
 app.get("/ready",async(_req,res)=>{try{const started=Date.now();await db().query("select 1");const meta=await store.meta();res.json({ok:true,ready:true,database:"ok",realtime:"ok",latencyMs:Date.now()-started,...meta});}catch(e){res.status(503).json({ok:false,ready:false,error:"dependency_unavailable"});}});
 
 app.use("/api",(_req,res,next)=>{res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0");next();});
+// Formulário público da entrega técnica é autorizado exclusivamente pelo token aleatório de uso limitado.
+app.use("/api/public/technical-inspections",technicalInspections.publicRouter);
 app.post("/api/auth/login",loginRateLimit,auth.login);
 app.post("/api/auth/logout",auth.logout);
 app.use("/api",auth.middleware);
 app.get("/api/auth/session",auth.session);
 app.use("/api",apiRateLimit);
+app.use("/api/technical-inspections",technicalInspections.privateRouter);
 
 function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forbidden"}); }
 function requireScope(req,res,scope){ return auth.canScope(req.auth,scope) ? true : (forbidden(res),false); }
@@ -250,7 +254,7 @@ app.post("/api/crm/drive",async(req,res,next)=>{try{
  if(!requireScope(req,res,"crm"))return;
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
  const action=String(body.action||"");
- const allowed=new Set(["crm.capabilities","crm.createLeadFolder","crm.uploadLeadFile","crm.listAttachmentFolders"]);
+ const allowed=new Set(["crm.capabilities","crm.createLeadFolder","crm.uploadLeadFile","crm.listAttachmentFolders","technical.createInspectionFolder","technical.uploadInspectionFile"]);
  if(!allowed.has(action))return res.status(400).json({ok:false,error:"unsupported_drive_action"});
  const payload={...body}; delete payload.action; delete payload.authToken;
  const result=action==="crm.capabilities"?await driveScript.capabilities():await driveScript.post(action,payload);

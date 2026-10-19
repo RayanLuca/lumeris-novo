@@ -1652,11 +1652,10 @@ function bindEvents() {
  els.saveSalesRankGoalBtn.addEventListener("click", saveSalesRankMonthlyGoal);
  els.salesRankTvMetricsForm?.addEventListener("submit", saveSalesRankingTvMetric);
  els.salesRankTvMetricsList?.addEventListener("click", handleSalesRankingTvMetricAction);
+ els.salesRankTvMetricMode?.addEventListener("change", () => { syncSalesRankingTvMetricPeriod(); renderSalesRankingTvMetricsAdmin(); });
+ els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); renderSalesRankingTvMetricsAdmin(); });
  els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricConversion);
- els.salesRankTvMetricSales?.addEventListener("input", () => { syncSalesRankingTvMetricConversion(); calculateSalesRankingTvMetricRevenue(); });
- els.salesRankTvMetricSeller?.addEventListener("change", calculateSalesRankingTvMetricRevenue);
- els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); calculateSalesRankingTvMetricRevenue(); });
- els.salesRankTvMetricMode?.addEventListener("change", () => { syncSalesRankingTvMetricPeriod(); renderSalesRankingTvMetricsAdmin(); calculateSalesRankingTvMetricRevenue(); });
+ els.salesRankTvMetricSales?.addEventListener("input", syncSalesRankingTvMetricConversion);
  els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
@@ -5091,9 +5090,9 @@ function opportunitiesVisibleToCurrentUser() {
 
 function opportunityOwnerSelectOptions(currentOpportunity = null) {
  const sessionUser = currentSessionUser();
- const availableUsers = (state.users || []).filter((user) => user && user.active !== false);
- const commercialUsers = [...availableUsers]
-  .sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || ""), "pt-BR", { sensitivity: "base" }));
+ const availableUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [sessionUser].filter(Boolean);
+ const commercialUsers = availableUsers
+  .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username));
  const currentOwner = currentOpportunity?.owner || "";
  const hasLegacyOwner = currentOwner && !commercialUsers.some((user) => user.id === currentOpportunity.ownerUserId || (user.name || user.username) === currentOwner);
  return [
@@ -6738,6 +6737,7 @@ function renderProjectOverviewFullDetail(explicitProjectId="") {
 
 function bindProjectOverviewFullInteractions() {
  bindProjectMaterialChecklistEvents();
+ bindTechnicalInspectionAdmin();
  document.querySelectorAll("#detalhevisualizacaoprojeto [data-overview-jump]").forEach((button)=>button.addEventListener("click",()=>{
   const target = document.querySelector(`#overview-detail-${button.dataset.overviewJump}`);
   if (!target) return;
@@ -6745,6 +6745,115 @@ function bindProjectOverviewFullInteractions() {
   target.scrollIntoView({ behavior:"smooth", block:"start" });
   target.querySelector("summary")?.focus({ preventScroll:true });
  }));
+}
+
+const technicalInspectionListCache = new Map();
+
+async function technicalInspectionApi(url, options = {}) {
+ const response = await fetch(url, {
+  ...options, credentials:"same-origin", cache:"no-store",
+  headers:{"Content-Type":"application/json", ...(options.headers || {})},
+ });
+ const result = await response.json().catch(()=>({}));
+ if (!response.ok || !result?.ok) throw new Error(result?.message || result?.error || `Falha HTTP ${response.status}`);
+ return result;
+}
+
+function technicalInspectionStatusLabel(status) {
+ return status === "submitted" ? "Enviado para revisão" : status === "revoked" ? "Revogado" : "Rascunho / aguardando preenchimento";
+}
+
+function technicalInspectionAttachmentsHtml(attachments, projectId) {
+ const rows = Array.isArray(attachments) ? attachments : [];
+ if (!rows.length) return '<p class="muted">Nenhuma evidência enviada ainda.</p>';
+ return `<div class="technical-inspection-files">${rows.map((file)=>{
+  const name = escapeHtml(file.fileName || "Evidência");
+  const field = escapeHtml(file.fieldKey || "Etapa");
+  const isVideo = String(file.mimeType || "").startsWith("video/");
+  return `<a class="technical-inspection-file" href="/api/technical-inspections/file/${encodeURIComponent(String(file.fileId || ""))}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">${isVideo ? "▶" : "▧"}</span><span><strong>${name}</strong><small>${field} · ${isVideo ? "Vídeo" : "Arquivo"}</small></span><span aria-hidden="true">↗</span></a>`;
+ }).join("")}</div>`;
+}
+
+function renderTechnicalInspectionList(container, inspections, projectId) {
+ if (!container?.isConnected) return;
+ if (!Array.isArray(inspections) || !inspections.length) {
+  container.innerHTML = '<div class="technical-inspection-empty">Nenhuma entrega técnica criada para este projeto.</div>';
+  return;
+ }
+ container.innerHTML = `<div class="technical-inspection-list">${inspections.map((item)=>{
+  const created = item.createdAt ? escapeHtml(projectOverviewSafeDateTime(item.createdAt)) : "";
+  const submitted = item.submittedAt ? `<div><strong>Enviada em</strong><span>${escapeHtml(projectOverviewSafeDateTime(item.submittedAt))}</span></div>` : "";
+  const data = item.data && typeof item.data === "object" ? item.data : {};
+  const observations = data.observations && typeof data.observations === "object" ? Object.entries(data.observations).filter(([,v])=>String(v||"").trim()) : [];
+  const notes = String(data.notes || "").trim();
+  const answerSummary = item.status === "submitted" ? `<details class="technical-inspection-result-details"><summary>Ver respostas e evidências (${(item.attachments||[]).length} arquivos)</summary><div class="technical-inspection-result-data"><div><strong>Responsável</strong><span>${escapeHtml(data.responsible || "—")}</span></div><div><strong>Data da inspeção</strong><span>${escapeHtml(data.inspectionDate || "—")}</span></div>${notes ? `<div><strong>Observações gerais</strong><span>${escapeHtml(notes)}</span></div>` : ""}${observations.map(([key,value])=>`<div><strong>${escapeHtml(key)}</strong><span>${escapeHtml(value)}</span></div>`).join("")}${technicalInspectionAttachmentsHtml(item.attachments, projectId)}</div></details>` : `<div class="technical-inspection-list-actions"><button type="button" class="secondary-btn" data-tech-regenerate="${escapeHtml(item.id)}">Gerar novo link e copiar</button></div>`;
+  return `<article class="technical-inspection-list-item"><div class="technical-inspection-list-head"><div><strong>${escapeHtml(item.templateLabel || (item.template === "before-after" ? "Antes e depois" : "Inspeção completa"))}</strong><small>${created ? `Criada em ${created}` : ""}</small></div><span class="technical-inspection-status ${item.status === "submitted" ? "is-submitted" : "is-draft"}">${escapeHtml(technicalInspectionStatusLabel(item.status))}</span></div><div class="technical-inspection-result-data"><div><strong>Responsável</strong><span>${escapeHtml(data.responsible || "Ainda não preenchido")}</span></div>${submitted}</div>${answerSummary}${item.driveFolderUrl ? `<a class="technical-inspection-drive-link" href="${escapeHtml(item.driveFolderUrl)}" target="_blank" rel="noopener noreferrer">Abrir pasta de evidências no Google Drive ↗</a>` : ""}</article>`;
+ }).join("")}</div>`;
+}
+
+async function loadTechnicalInspectionList(panel, force = false) {
+ if (!panel?.isConnected) return;
+ const projectId = String(panel.dataset.technicalInspectionAdmin || "");
+ const list = panel.querySelector("[data-tech-inspections-list]");
+ if (!projectId || !list) return;
+ const cached = technicalInspectionListCache.get(projectId);
+ if (!force && cached && Date.now() - cached.at < 12000) {
+  renderTechnicalInspectionList(list, cached.inspections, projectId);
+  return;
+ }
+ list.innerHTML = '<p class="muted">Carregando entregas técnicas…</p>';
+ try {
+  const result = await technicalInspectionApi(`/api/technical-inspections?projectId=${encodeURIComponent(projectId)}`);
+  technicalInspectionListCache.set(projectId, {at:Date.now(), inspections:result.inspections || []});
+  renderTechnicalInspectionList(list, result.inspections || [], projectId);
+ } catch (error) {
+  if (list.isConnected) list.innerHTML = `<div class="technical-inspection-empty is-error">${escapeHtml(error.message || "Não foi possível carregar as entregas.")}</div>`;
+ }
+}
+
+async function copyTechnicalInspectionLink(url, feedback) {
+ try {
+  await navigator.clipboard.writeText(url);
+  if (feedback) { feedback.textContent = "Link copiado! Envie-o ao responsável pelo WhatsApp."; feedback.className = "technical-inspection-feedback is-success"; }
+ } catch (_) {
+  if (feedback) { feedback.innerHTML = `Copie este link e envie ao responsável: <input type="text" readonly value="${escapeHtml(url)}" aria-label="Link de entrega técnica" />`; feedback.className = "technical-inspection-feedback is-success"; }
+ }
+}
+
+function bindTechnicalInspectionAdmin() {
+ document.querySelectorAll("#detalhevisualizacaoprojeto [data-technical-inspection-admin]").forEach((panel)=>{
+  loadTechnicalInspectionList(panel).catch(()=>{});
+  const feedback = panel.querySelector("[data-tech-feedback]");
+  const generated = panel.querySelector("[data-tech-generated-link]");
+  const create = panel.querySelector("[data-tech-create]");
+  create?.addEventListener("click", async ()=>{
+   const select = panel.querySelector("[data-tech-template]");
+   const template = String(select?.value || "complete");
+   create.disabled = true; if (feedback) { feedback.textContent = "Criando pasta segura no Google Drive e gerando o link…"; feedback.className = "technical-inspection-feedback is-loading"; }
+   try {
+    const result = await technicalInspectionApi("/api/technical-inspections", {method:"POST",body:JSON.stringify({projectId:String(panel.dataset.technicalInspectionAdmin),template})});
+    generated.innerHTML = `<div class="technical-inspection-new-link"><strong>Link criado para ${escapeHtml(result.inspection?.templateLabel || "entrega técnica")}</strong><a href="${escapeHtml(result.publicUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.publicUrl)}</a><button type="button" class="secondary-btn" data-tech-copy-new>Copiar link</button><a href="${escapeHtml(result.driveFolderUrl || "#")}" target="_blank" rel="noopener noreferrer">Abrir pasta no Drive ↗</a></div>`;
+    generated.querySelector("[data-tech-copy-new]")?.addEventListener("click",()=>copyTechnicalInspectionLink(result.publicUrl,feedback));
+    await copyTechnicalInspectionLink(result.publicUrl, feedback);
+    technicalInspectionListCache.delete(String(panel.dataset.technicalInspectionAdmin));
+    await loadTechnicalInspectionList(panel, true);
+   } catch (error) {
+    if (feedback) { feedback.textContent = error.message || "Não foi possível criar o link. Confira a integração do Google Drive."; feedback.className = "technical-inspection-feedback is-error"; }
+   } finally { create.disabled = false; }
+  });
+  panel.querySelector("[data-tech-refresh]")?.addEventListener("click",()=>loadTechnicalInspectionList(panel,true));
+  panel.querySelectorAll("[data-tech-regenerate]").forEach((button)=>button.addEventListener("click",async ()=>{
+   if (!window.confirm("Gerar um novo link de entrega técnica? O link anterior deixará de funcionar.")) return;
+   const oldText = button.textContent; button.disabled = true; button.textContent = "Gerando…";
+   try {
+    const result = await technicalInspectionApi(`/api/technical-inspections/${encodeURIComponent(button.dataset.techRegenerate)}/regenerate-link`,{method:"POST",body:"{}"});
+    generated.innerHTML = `<div class="technical-inspection-new-link"><strong>Novo link gerado</strong><a href="${escapeHtml(result.publicUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.publicUrl)}</a><button type="button" class="secondary-btn" data-tech-copy-new>Copiar link</button></div>`;
+    generated.querySelector("[data-tech-copy-new]")?.addEventListener("click",()=>copyTechnicalInspectionLink(result.publicUrl,feedback));
+    await copyTechnicalInspectionLink(result.publicUrl,feedback);
+   } catch (error) { if (feedback) { feedback.textContent = error.message || "Não foi possível gerar outro link."; feedback.className = "technical-inspection-feedback is-error"; } }
+   finally { button.disabled = false; button.textContent = oldText; }
+  }));
+ });
 }
 
 function projectOverviewDetailsCard({ id, title, subtitle="", body="", open=false, full=false }) {
@@ -6800,6 +6909,11 @@ function projectOverviewFullDetailHtml(snapshot) {
   ${projectOverviewDetailsCard({id:"protocolos",title:"Protocolos",subtitle:protocolSubtitle,body:protocolBody})}
   ${projectOverviewDetailsCard({id:"instalacao",title:"Status de Instalação",subtitle:instalacao?.stage?.label || "Sem etapa",body:installationBody})}
   ${projectOverviewDetailsCard({id:"materiais",title:"Solicitações de materiais",subtitle:requests.length?`${requests.filter((item)=>item?.status!=="atendida").length} pendente(s) · ${requests.length} total`:"Sem solicitações",body:`${requestBody}<div data-material-checklist-project="${escapeHtml(projectId)}">${materialChecklistBody}</div>`})}
+  ${projectOverviewDetailsCard({id:"entrega-tecnica",title:"Entrega técnica",subtitle:"Checklists com fotos e vídeos",full:true,body:`<div class="technical-inspection-admin" data-technical-inspection-admin="${escapeHtml(projectId)}">
+   <p class="muted">Gere um link exclusivo para o responsável preencher pelo celular. As evidências são armazenadas no Google Drive e ficam vinculadas a este projeto.</p>
+   <div class="technical-inspection-create-row"><label for="technicalInspectionTemplate-${escapeHtml(projectId)}">Modelo do checklist<select id="technicalInspectionTemplate-${escapeHtml(projectId)}" data-tech-template><option value="complete">Template 1 — Inspeção completa</option><option value="before-after">Template 2 — Antes e depois</option></select></label><button type="button" class="primary-btn" data-tech-create>Gerar link e copiar</button><button type="button" class="secondary-btn" data-tech-refresh>Atualizar entregas</button></div>
+   <div class="technical-inspection-feedback" data-tech-feedback role="status" aria-live="polite"></div><div data-tech-generated-link></div><div data-tech-inspections-list><p class="muted">Carregando entregas técnicas…</p></div>
+  </div>`})}
  </div>`;
 }
 
@@ -10204,27 +10318,6 @@ function resetSalesRankingTvMetricForm() {
  syncSalesRankingTvMetricPeriod();
 }
 
-function calculateSalesRankingTvMetricRevenue() {
- if (!els.salesRankTvMetricRevenue || !els.salesRankTvMetricSeller || !els.salesRankTvMetricSales) return;
- const seller = normalizeText(els.salesRankTvMetricSeller.value || "");
- const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
- const mode = els.salesRankTvMetricMode?.value === "year" ? "year" : "month";
- const rawPeriod = String(els.salesRankTvMetricPeriod?.value || todayIso.slice(0, 7));
- const periodKey = salesRankingTvMetricPeriodKey(mode, rawPeriod);
- const rows = (state.salesRankingEntries || []).filter((item) =>
-  isActiveSalesRankEntry(item) && normalizeText(item.seller) === seller && Number(item.amount || 0) > 0
- );
- const periodRows = rows.filter((item) => mode === "year"
-  ? String(salesRankEntryDate(item)).slice(0, 4) === periodKey
-  : String(salesRankEntryDate(item)).slice(0, 7) === periodKey
- );
- const referenceRows = periodRows.length ? periodRows : rows;
- const averageTicket = referenceRows.length
-  ? referenceRows.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0) / referenceRows.length
-  : 0;
- els.salesRankTvMetricRevenue.value = (sales * averageTicket).toFixed(2);
-}
-
 async function saveSalesRankingTvMetric(event) {
  event.preventDefault();
  const mode = els.salesRankTvMetricMode.value === "year" ? "year" : "month";
@@ -10234,7 +10327,6 @@ async function saveSalesRankingTvMetric(event) {
  const proposals = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposals.value || 0)));
  const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
  const conversionRate = salesRankingTvMetricConversionRate(proposals, sales);
- calculateSalesRankingTvMetricRevenue();
  const revenue = Math.max(0, Number(els.salesRankTvMetricRevenue.value || 0));
  if (!seller || !period || !Number.isFinite(conversionRate) || !Number.isFinite(revenue)) {
   toast("Preencha vendedor, período e os indicadores da TV.");
@@ -10277,7 +10369,6 @@ function editSalesRankingTvMetric(metric) {
  els.salesRankTvMetricSales.value = Number(metric.salesCount || 0);
  syncSalesRankingTvMetricConversion();
  els.salesRankTvMetricRevenue.value = Number(metric.revenue ?? metric.amount ?? 0).toFixed(2);
- calculateSalesRankingTvMetricRevenue();
  const submit = els.salesRankTvMetricsForm?.querySelector("button[type='submit']");
  if (submit) submit.textContent = "Salvar dados da TV";
  syncSalesRankingTvMetricPeriod();
@@ -12690,7 +12781,7 @@ function hydrateProtocolOptions() {
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("");
  const responsibleOptions = state.users
-  .filter((user) => user && user.active !== false)
+  .filter((user) => user.active)
   .sort((a, b) => (a.name || a.username || "").localeCompare(b.name || b.username || "", "pt-BR", { sensitivity: "base" }))
   .map((user) => `<option value="${user.id}">${escapeHtml(user.name || user.username)}</option>`)
   .join("");
@@ -20214,8 +20305,8 @@ function hydrateSellerOptions() {
   const key = normalizeText(cleanName);
   if (!sellersByName.has(key)) sellersByName.set(key, { id, name: cleanName });
  };
- const availableUsers = (state.users || []).filter((user) => user && user.active !== false);
- availableUsers.forEach((user) => addSeller(user.id, user.name || user.username));
+ const commercialUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [currentSessionUser()].filter(Boolean);
+ commercialUsers.forEach((user) => addSeller(user.id, user.name || user.username));
  state.sellers.filter((seller) => seller.active).forEach((seller) => addSeller(seller.id, seller.name));
  opportunitiesVisibleToCurrentUser().forEach((opportunity) => {
   const ownerName = opportunityOwnerDisplay(opportunity);
