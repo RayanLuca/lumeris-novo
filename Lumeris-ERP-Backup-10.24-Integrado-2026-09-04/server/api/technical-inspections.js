@@ -79,6 +79,83 @@ function safeInspection(row, includeData = true) {
   if (includeData) result.data = row.form_data && typeof row.form_data === "object" ? row.form_data : {};
   return result;
 }
+// O servidor principal do Lumeris pode estar hospedado fora do Vercel.
+// A integração CRM já implantada no Apps Script é a compatibilidade de base:
+// tentamos primeiro as ações específicas e, quando o script publicado ainda não
+// as conhece, reutilizamos crm.createLeadFolder / crm.uploadLeadFile. Isso evita
+// exigir uma nova implantação do Apps Script apenas para gerar links técnicos.
+function isUnsupportedDriveAction(error) {
+  const code = String(error?.code || error?.message || "").toLowerCase();
+  return ["unsupported_action", "client_update_required", "method_not_allowed"].includes(code)
+    || /a[cç][aã]o n[aã]o permitida neste gateway|n[aã]o reconhece as a[cç][oõ]es de entrega t[eé]cnica/i.test(code);
+}
+
+function legacyInspectionFolderName(payload) {
+  const label = TEMPLATE_LABELS[payload.template] || "Inspeção completa";
+  return cleanText([
+    "ENTREGA TÉCNICA",
+    payload.projectCode,
+    payload.projectName,
+    label,
+    payload.inspectionId,
+  ].filter(Boolean).join(" - "), 140);
+}
+
+async function createInspectionDriveFolder(driveScript, payload) {
+  try {
+    return await driveScript.post("technical.createInspectionFolder", payload, 30000);
+  } catch (error) {
+    if (!isUnsupportedDriveAction(error)) throw error;
+    // A ação CRM existente cria pastas dentro da mesma raiz oficial do Drive.
+    // O ID único da inspeção evita misturar arquivos de entregas diferentes.
+    const folder = await driveScript.post("crm.createLeadFolder", {
+      folderName: legacyInspectionFolderName(payload),
+    }, 30000);
+    if (!folder?.folderId || !folder?.folderUrl) {
+      const folderError = new Error("drive_folder_creation_failed");
+      folderError.code = "drive_folder_creation_failed";
+      folderError.statusCode = 502;
+      throw folderError;
+    }
+    return { ...folder, compatibilityProtocol: "crm-drive" };
+  }
+}
+
+async function uploadInspectionEvidence(driveScript, row, file) {
+  const payload = {
+    folderId: row.drive_folder_id,
+    folderUrl: row.drive_folder_url,
+    projectId: row.project_id,
+    inspectionId: row.id,
+    clientName: row.project_name,
+    opportunityNumber: `ENTREGA-${row.id}`,
+    folderName: legacyInspectionFolderName({
+      projectName: row.project_name,
+      inspectionId: row.id,
+      template: row.template,
+    }),
+    ...file,
+  };
+  try {
+    return await driveScript.post("technical.uploadInspectionFile", payload, 90000);
+  } catch (error) {
+    // Instalações antigas podem ainda não ter as ações `technical.*`, ou podem
+    // criar a pasta por meio de `crm.createLeadFolder` na raiz oficial de anexos.
+    // A ação de upload do CRM aceita a pasta já existente e valida que ela está
+    // dentro da raiz autorizada antes de criar o arquivo.
+    if (!isUnsupportedDriveAction(error) && String(error?.code || "") !== "inspection_folder_outside_root") throw error;
+    return driveScript.post("crm.uploadLeadFile", {
+      folderUrl: row.drive_folder_url,
+      clientName: row.project_name,
+      opportunityNumber: `ENTREGA-${row.id}`,
+      folderName: payload.folderName,
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      base64: file.base64,
+    }, 90000);
+  }
+}
+
 function getToken(req) { return cleanText(req.body?.token || req.query?.token, 256); }
 async function getByToken(token) {
   if (!token || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
@@ -93,7 +170,8 @@ function sendError(res, error) {
     crm_attachments_root_not_configured: "Configure a pasta oficial de anexos do CRM no Apps Script.",
     crm_attachments_root_not_accessible: "A pasta oficial de anexos não está acessível à conta do Apps Script.",
     unauthorized: "A autenticação do gateway Google Drive falhou. Confira as chaves compartilhadas.",
-    unsupported_action: "O Apps Script publicado ainda não reconhece as ações de entrega técnica. Publique a versão atualizada do AppsScript_Code.gs.",
+    unsupported_action: "O Apps Script não reconhece uma ação necessária. Confira se as ações de anexos do CRM continuam funcionando e se a implantação do Apps Script está atualizada.",
+    drive_folder_creation_failed: "O Google Drive não retornou a pasta da entrega técnica. Confira a pasta oficial de anexos do CRM.",
   };
   const status = error?.statusCode && error.statusCode < 500 ? error.statusCode : (driveMessages[code] ? 503 : 500);
   res.status(status).json({ ok: false, error: code, message: driveMessages[code] || (status >= 500 ? "Não foi possível concluir a operação. Tente novamente ou contate o administrador." : code) });
@@ -187,10 +265,7 @@ function createRouters({ store, driveScript = defaultDrive }) {
       if (!base64 || !/^[A-Za-z0-9+/=\r\n]+$/.test(base64) || bytes <= 0) return res.status(400).json({ ok: false, error: "invalid_file" });
       if (bytes > maxBytes) return res.status(413).json({ ok: false, error: "file_too_large", maxUploadBytes: maxBytes, message: `Este servidor aceita até ${Math.floor(maxBytes / (1024 * 1024))} MB por arquivo. Comprima o vídeo ou escolha um arquivo menor.` });
       if (currentAttachments.length >= 80 || totalStoredBytes + bytes > 250 * 1024 * 1024) return res.status(413).json({ ok: false, error: "inspection_upload_quota_exceeded", message: "Esta entrega atingiu o limite total de arquivos ou de armazenamento. Envie os arquivos já registrados e fale com a equipe Lumeris se precisar complementar." });
-      const uploaded = await driveScript.post("technical.uploadInspectionFile", {
-        folderId: row.drive_folder_id, projectId: row.project_id, inspectionId: row.id,
-        fileName, mimeType, base64,
-      }, 90000);
+      const uploaded = await uploadInspectionEvidence(driveScript, row, { fileName, mimeType, base64 });
       const attachment = {
         id: crypto.randomUUID(), fieldKey, fileId: String(uploaded.fileId || ""),
         fileUrl: String(uploaded.fileUrl || ""), fileName: String(uploaded.fileName || fileName),
@@ -256,10 +331,11 @@ function createRouters({ store, driveScript = defaultDrive }) {
       const customer = (Array.isArray(state.people) ? state.people : []).find((item) => String(item?.id || "") === String(project.customerId || ""));
       const id = crypto.randomUUID();
       const token = newToken();
-      const folder = await driveScript.post("technical.createInspectionFolder", {
+      const folderPayload = {
         inspectionId: id, projectId, projectName: cleanText(project.name || project.code || `Projeto ${projectId}`, 180),
         projectCode: cleanText(project.code, 80), customerName: cleanText(customer?.name || "", 180), template,
-      }, 30000);
+      };
+      const folder = await createInspectionDriveFolder(driveScript, folderPayload);
       if (!folder.folderId || !folder.folderUrl) return res.status(502).json({ ok: false, error: "drive_folder_creation_failed" });
       const result = await db().query(`insert into ${T}(id,project_id,project_name,customer_name,template,token_hash,drive_folder_id,drive_folder_url,created_by,created_by_name,expires_at)
         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '90 days') returning *`, [
@@ -313,4 +389,7 @@ function createRouters({ store, driveScript = defaultDrive }) {
   return { publicRouter, privateRouter, ensureSchema };
 }
 
-module.exports = { createRouters, ensureSchema, REQUIRED_PHOTO_FIELDS, CHECKLIST_ITEMS, TEMPLATE_LABELS };
+module.exports = {
+  createRouters, ensureSchema, REQUIRED_PHOTO_FIELDS, CHECKLIST_ITEMS, TEMPLATE_LABELS,
+  isUnsupportedDriveAction, legacyInspectionFolderName, createInspectionDriveFolder, uploadInspectionEvidence,
+};

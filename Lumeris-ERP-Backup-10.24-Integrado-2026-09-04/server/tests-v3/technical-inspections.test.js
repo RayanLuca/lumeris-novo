@@ -55,6 +55,18 @@ test("upload de evidências reutiliza o gateway Drive e mantém os arquivos priv
   assert.match(backend, /safePublicInspection/);
 });
 
+test("entrega técnica mantém compatibilidade com o gateway Drive já usado pelo CRM", () => {
+  const backend = read("server/api/technical-inspections.js");
+  assert.match(backend, /async function createInspectionDriveFolder\(driveScript, payload\)/);
+  assert.match(backend, /driveScript\.post\("technical\.createInspectionFolder"/);
+  assert.match(backend, /driveScript\.post\("crm\.createLeadFolder"/);
+  assert.match(backend, /async function uploadInspectionEvidence\(driveScript, row, file\)/);
+  assert.match(backend, /driveScript\.post\("technical\.uploadInspectionFile"/);
+  assert.match(backend, /driveScript\.post\("crm\.uploadLeadFile"/);
+  assert.match(backend, /legacyInspectionFolderName/);
+  assert.match(backend, /unsupported_action/);
+});
+
 test("visualização do projeto oferece criação de link, status e acesso às evidências", () => {
   const frontend = read("public/legacy/app.js");
   const styles = read("src/pages/DetalheVisualizacaoProjeto.css");
