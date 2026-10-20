@@ -8572,3 +8572,309 @@ label:has(.proposal-field-error){color:#991b1b;}
   line-height: 1.45;
 }
 
+
+
+/* =========================================================
+   LUMERIS TV MÊS / TV ANO — layout compacto conforme referência
+   ========================================================= */
+@import url('https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Kdam+Thmor+Pro&display=swap');
+
+.ranking-tv-screen {
+  box-sizing: border-box;
+  height: 100vh;
+  min-height: 0;
+  padding: 10px 12px;
+  background: #000 !important;
+  color: #f4f4f4;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "Julius Sans One", sans-serif;
+}
+.ranking-tv-screen *,
+.ranking-tv-screen *::before,
+.ranking-tv-screen *::after { box-sizing: border-box; }
+.ranking-tv-screen .ranking-tv-hero {
+  flex: 0 0 48px;
+  min-height: 0;
+  grid-template-columns: minmax(130px, 1fr) minmax(180px, 1fr) minmax(90px, .55fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 5px;
+  border-bottom: 2px solid #e5b900;
+}
+.ranking-tv-screen .ranking-tv-logo {
+  height: 20px;
+  max-width: 120px;
+  animation: none;
+}
+.ranking-tv-screen .ranking-tv-hero h1 {
+  margin: 1px 0 0;
+  font-size: clamp(13px, 1.55vw, 24px);
+  line-height: 1.1;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+.ranking-tv-screen .ranking-tv-month-goal {
+  padding: 4px 10px;
+  gap: 2px;
+  border: 0;
+  border-radius: 22px;
+  background: #bcbcbc;
+  color: #111;
+  box-shadow: none;
+  animation: none;
+}
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child span,
+.ranking-tv-screen .ranking-tv-month-values span,
+.ranking-tv-screen .ranking-tv-month-goal.missing span {
+  font-size: 7px;
+  color: #333;
+}
+.ranking-tv-screen .ranking-tv-month-goal > div:first-child strong {
+  font-family: "Kdam Thmor Pro", sans-serif;
+  color: #e8b800;
+  font-size: clamp(20px, 2.3vw, 34px);
+}
+.ranking-tv-screen .ranking-tv-month-values { gap: 4px; }
+.ranking-tv-screen .ranking-tv-month-values b {
+  font-family: "Kdam Thmor Pro", sans-serif;
+  color: #e8b800;
+  font-size: 8px;
+}
+.ranking-tv-screen .ranking-tv-month-bar { display: none; }
+.ranking-tv-screen .ranking-tv-controls {
+  min-width: 0;
+  gap: 1px;
+  text-align: right;
+}
+.ranking-tv-screen .ranking-tv-date-compact span,
+.ranking-tv-screen .ranking-tv-date-compact b,
+.ranking-tv-screen .ranking-tv-updated {
+  font-size: 5px !important;
+  line-height: 1.1 !important;
+  color: #aaa !important;
+  text-transform: uppercase;
+}
+.ranking-tv-screen .ranking-tv-clock {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e8b800;
+  font-family: "Kdam Thmor Pro", sans-serif;
+  font-size: 10px;
+  text-align: right;
+}
+.ranking-tv-screen .ranking-podium-stage {
+  flex: 0 0 37%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.ranking-tv-screen .ranking-podium {
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  gap: 8px;
+  align-items: end;
+}
+.ranking-tv-screen .podium-card {
+  min-height: 0 !important;
+  height: 82%;
+  padding: 8px 5px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 20px 20px 16px 16px;
+  background: #292929;
+  box-shadow: none;
+  text-align: center;
+  animation: none !important;
+}
+.ranking-tv-screen .podium-card.first {
+  height: 100%;
+  background: #3c2e00;
+  border: 1px solid #e5b900;
+}
+.ranking-tv-screen .podium-card h2 {
+  margin: 2px 0 0;
+  color: #ccc;
+  font-family: "Julius Sans One", sans-serif;
+  font-size: clamp(8px, .8vw, 13px);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+.ranking-tv-screen .podium-card strong {
+  color: #ffc900;
+  font-family: "Kdam Thmor Pro", sans-serif;
+  font-size: clamp(13px, 1.6vw, 25px);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.ranking-tv-screen .podium-card > span {
+  color: #aaa;
+  font-size: 6px;
+}
+.ranking-tv-screen .podium-place-label {
+  color: #ddd;
+  font-size: 6px;
+  letter-spacing: .4px;
+}
+.ranking-tv-screen .podium-avatar {
+  width: clamp(30px, 4vw, 48px);
+  height: clamp(30px, 4vw, 48px);
+  min-height: 0;
+  border: 1px solid #e5b900;
+  background: #050505;
+  color: #fff;
+  font-size: 10px;
+}
+.ranking-tv-screen .podium-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.ranking-tv-screen .podium-platform {
+  position: absolute;
+  inset: auto 0 0;
+  height: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  background: #ad8710;
+  color: #fff;
+  border-radius: 0;
+}
+.ranking-tv-screen .podium-platform b {
+  font-family: "Kdam Thmor Pro", sans-serif;
+  font-size: 22px;
+  line-height: 1;
+  color: #f4c400;
+}
+.ranking-tv-screen .podium-platform span { display: none; }
+.ranking-tv-screen .podium-card.second .podium-platform { background: #ad8710; }
+.ranking-tv-screen .podium-card.third .podium-platform { background: #ad8710; }
+.ranking-tv-screen .ranking-tv-kpis,
+.ranking-tv-screen .ranking-tv-decades,
+.ranking-tv-screen .ranking-tv-list { min-height: 0; }
+.ranking-tv-screen .ranking-tv-list { display: none; }
+.ranking-tv-screen .ranking-tv-kpis {
+  flex: 1 1 auto;
+  margin-top: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ranking-tv-screen .ranking-tv-kpis > *,
+.ranking-tv-screen .ranking-tv-decades > * {
+  min-width: 0;
+}
+.ranking-tv-screen .ranking-tv-kpi,
+.ranking-tv-screen .ranking-tv-kpis article {
+  border: 0;
+  border-radius: 18px;
+  background: #292929;
+  padding: 8px;
+  box-shadow: none;
+}
+.ranking-tv-screen .ranking-tv-decades {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.ranking-tv-screen .ranking-tv-decade,
+.ranking-tv-screen [class*="decade-card"] {
+  min-width: 0;
+  padding: 7px;
+  border-radius: 18px;
+  background: #292929;
+  border: 0;
+}
+.ranking-tv-screen .ranking-tv-kpis h2,
+.ranking-tv-screen .ranking-tv-decades h2,
+.ranking-tv-screen .ranking-tv-kpis h3,
+.ranking-tv-screen .ranking-tv-decades h3 {
+  font-family: "Julius Sans One", sans-serif;
+  font-size: clamp(7px, .7vw, 11px);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+.ranking-tv-screen .ranking-tv-kpis strong,
+.ranking-tv-screen .ranking-tv-decades strong,
+.ranking-tv-screen .ranking-tv-kpis b,
+.ranking-tv-screen .ranking-tv-decades b {
+  font-family: "Kdam Thmor Pro", sans-serif;
+  color: #ffc900;
+}
+@media (max-width: 900px) {
+  .ranking-tv-screen { overflow: auto; height: auto; min-height: 100vh; }
+  .ranking-tv-screen .ranking-tv-hero { grid-template-columns: 1fr 1fr; flex-basis: auto; }
+  .ranking-tv-screen .ranking-tv-controls { display: none; }
+  .ranking-tv-screen .ranking-podium-stage { flex-basis: auto; }
+  .ranking-tv-screen .ranking-podium { min-height: 220px; }
+  .ranking-tv-screen .ranking-tv-kpis,
+  .ranking-tv-screen .ranking-tv-decades { grid-template-columns: 1fr; }
+}
+
+.ranking-tv-screen .ranking-tv-kpis-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ranking-tv-screen .ranking-tv-kpi {
+  min-width: 0;
+  min-height: 0;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 18px;
+  background: #292929;
+  border: 0;
+}
+.ranking-tv-screen .ranking-tv-kpi > span {
+  font-family: "Julius Sans One", sans-serif;
+  color: #c9c9c9;
+  font-size: clamp(6px, .65vw, 10px);
+  text-transform: uppercase;
+}
+.ranking-tv-screen .ranking-tv-kpi > strong {
+  font-family: "Kdam Thmor Pro", sans-serif;
+  color: #ffc900;
+  font-size: clamp(13px, 1.5vw, 22px);
+}
+.ranking-tv-screen .ranking-tv-other-sellers { display: none; }
+.ranking-tv-screen .ranking-tv-decade {
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px;
+  border-radius: 18px;
+  background: #292929;
+  border: 0;
+  text-align: center;
+}
+.ranking-tv-screen .ranking-tv-decade-ring { display: none; }
+.ranking-tv-screen .ranking-tv-decade h3 {
+  margin: 0 0 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #b18b13;
+  color: #ddd;
+  font-size: clamp(7px, .7vw, 11px);
+}
+.ranking-tv-screen .ranking-tv-decade p,
+.ranking-tv-screen .ranking-tv-decade small {
+  margin: 3px 0;
+  color: #aaa;
+  font-size: clamp(5px, .5vw, 8px);
+}
+.ranking-tv-screen .ranking-tv-decade p b { color: #eee; font-family: "Kdam Thmor Pro", sans-serif; }
+.ranking-tv-screen .ranking-tv-decade-progress { height: 2px; margin: 4px 0; }
+.ranking-tv-screen .ranking-tv-decade table { width: 100%; font-size: clamp(5px, .5vw, 8px); }
+.ranking-tv-screen .ranking-tv-decade th,
+.ranking-tv-screen .ranking-tv-decade td { padding: 2px 1px; }

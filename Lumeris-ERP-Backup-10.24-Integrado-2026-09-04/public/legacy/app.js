@@ -5290,7 +5290,7 @@ async function handleUserAvatarFileChange(event) {
   const compressed = await new Promise((resolve, reject) => {
    const image = new Image();
    image.onload = () => {
-    const maxSide = 320;
+    const maxSide = 180;
     const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -5298,12 +5298,12 @@ async function handleUserAvatarFileChange(event) {
     const context = canvas.getContext("2d");
     if (!context) { reject(new Error("Não foi possível processar a imagem.")); return; }
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    resolve(canvas.toDataURL("image/jpeg", 0.78));
+    resolve(canvas.toDataURL("image/jpeg", 0.62));
    };
    image.onerror = () => reject(new Error("Formato de imagem não suportado."));
    image.src = sourceUrl;
   });
-  if (compressed.length > 220000) { toast("A foto ficou muito grande. Escolha uma imagem menor."); return; }
+  if (compressed.length > 100000) { toast("A foto ficou muito grande para sincronizar. Escolha uma imagem menor."); return; }
   setUserAvatarPreview(compressed);
   if (!SHEETS_ENDPOINT) {
    toast("Foto preparada, mas o modo local não sincroniza usuários com outros dispositivos. Abra a versão conectada ao servidor para salvar na nuvem.");
