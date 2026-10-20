@@ -18,3 +18,9 @@
 - Removida a altura fixa relativa de 100% na tabela interna; ela agora usa somente o espaço restante do cartão.
 - Ajustada a distância entre pódio e painéis e reservado espaço inferior para que os cartões não fiquem cortados na borda da tela.
 - Ajustada a distribuição vertical da TV Ano para manter cabeçalho, pódio e indicadores no mesmo viewport.
+
+### Complemento — barras de progresso (2026-10-20)
+- Reativada a barra de progresso dentro da cápsula da meta mensal, usando o percentual dinâmico `--goal-width`.
+- Reativada a barra horizontal sob o percentual de cada dezena, usando `--period-progress` para preencher proporcionalmente a meta.
+- Neutralizada a borda inferior antiga do percentual para que ela não pareça uma segunda barra.
+- Alteração somente visual em `public/legacy/styles.css`; os cálculos e os dados de vendas foram preservados.

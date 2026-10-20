@@ -9652,3 +9652,66 @@ label:has(.proposal-field-error){color:#991b1b;}
     minmax(132px, clamp(140px, 35.5vh, 400px))
     minmax(145px, 1fr);
 }
+
+/* Restaura as barras de progresso da referência para TV Mês e para qualquer meta renderizada.
+   O markup e os percentuais dinâmicos já existem em app.js; apenas eram ocultados por regras antigas. */
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-month-goal {
+  position: relative;
+}
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-month-bar {
+  display: block !important;
+  position: absolute;
+  right: 10px;
+  bottom: 1px;
+  left: 10px;
+  width: auto;
+  height: 2px;
+  min-height: 2px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(70, 70, 70, .42);
+  box-shadow: none;
+}
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-month-bar i {
+  display: block;
+  width: var(--goal-width);
+  height: 100%;
+  min-height: 100%;
+  border-radius: inherit;
+  background: #f0b900;
+  box-shadow: none;
+  animation: none;
+}
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-decade-ring {
+  padding-bottom: 5px;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-decade-progress {
+  display: block !important;
+  flex: 0 0 2px;
+  align-self: stretch;
+  width: 100%;
+  height: 2px;
+  min-height: 2px;
+  margin: 0 0 3px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #bcbcbc;
+  box-shadow: none;
+}
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-decade-progress i {
+  display: block;
+  width: var(--period-progress);
+  height: 100%;
+  min-height: 100%;
+  border-radius: 0;
+  background: #f0b900;
+  box-shadow: none;
+  transition: width .35s ease;
+}
+#salesRankingTvScreen.ranking-tv-screen .ranking-tv-decade.achieved .ranking-tv-decade-progress i {
+  background: #f0b900;
+}
