@@ -83,7 +83,9 @@ const GLOBAL_PROJECT_OVERVIEW_FIELDS = ["projects","people","projectSectorStatus
 function visibleFields(authRecord){
  if(String(authRecord?.role||"")==="administrador") return null;
  const scopes=Object.keys(store.SCOPE_FIELDS).filter((scope)=>auth.canScope(authRecord,scope));
- const readOnlyExtras=[...GLOBAL_PROJECT_OVERVIEW_FIELDS];
+ // Usuários são necessários como referências de responsável/vendedor em vários módulos.
+ // A lista é somente leitura fora do módulo Configurações; as gravações continuam protegidas por escopo.
+ const readOnlyExtras=[...GLOBAL_PROJECT_OVERVIEW_FIELDS,"users"];
  // Instalação precisa consultar o catálogo para solicitar materiais, mas a escrita continua protegida pelo escopo Estoque.
  if(auth.canScope(authRecord,"projetos")) readOnlyExtras.push("stockItems");
  return [...new Set([...(store.fieldsForScopes(scopes)||[]),...readOnlyExtras])];
