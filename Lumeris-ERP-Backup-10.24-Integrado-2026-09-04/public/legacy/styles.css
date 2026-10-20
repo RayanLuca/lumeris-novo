@@ -10306,3 +10306,18 @@ label:has(.proposal-field-error){color:#991b1b;}
   #salesRankingTvScreen .ranking-tv-decade { padding-right: 2px; padding-left: 2px; }
 }
 
+
+
+/* TV Mês — restaura a quinta coluna dinâmica de atingimento da meta individual. */
+#salesRankingTvScreen .ranking-tv-decade-seller-head,
+#salesRankingTvScreen .ranking-tv-decade-seller-row {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, .52fr) minmax(0, .42fr) minmax(0, .9fr) minmax(0, .86fr);
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-head span:last-child {
+  color: #e0b600;
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-row > b:last-child {
+  color: #e0b600;
+  font-family: "Kdam Thmor Pro", sans-serif;
+  font-size: clamp(5px, .72vw, 9px);
+}

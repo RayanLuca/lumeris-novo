@@ -32,3 +32,11 @@
 - Rebalanceados os três cartões das dezenas, com o percentual perto do cabeçalho, barra de progresso fina e tabela compacta dentro do cartão.
 - TV Ano e TV Mês via CRM continuam sem reservar espaço para uma meta mensal que não aparece nesses modos.
 - Nenhum valor comercial foi fixado no CSS; os números continuam vindo dos cálculos e registros já existentes.
+
+
+### Coluna de % atingida nos cards inferiores — 20/10/2026
+- Restaurada a quinta coluna `% atingida` na tabela de cada dezena: vendedor, propostas, vendas, taxa de conversão e atingimento da meta.
+- O percentual é dinâmico: soma o valor de vendas daquele vendedor na dezena e compara com um terço da meta individual mensal cadastrada em Rank de Vendas (`salesRankSellerTargetForPeriod`).
+- A contagem de propostas continua vindo das oportunidades reais do CRM e a contagem/valor de vendas vem dos lançamentos reais do ranking no estado sincronizado da aplicação. Nenhum percentual ou registro de venda foi fixado no layout.
+- Ajustada a grade CSS para acomodar as cinco colunas dentro dos cards compactos da TV.
+- Validação desta correção: `node --check public/legacy/app.js`; checagem de sintaxe estrutural do CSS.

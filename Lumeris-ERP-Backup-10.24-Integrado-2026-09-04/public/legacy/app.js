@@ -22455,7 +22455,7 @@ function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade) {
  const ensureSeller = (rawName) => {
   const name = cleanText(rawName || "Sem vendedor");
   const key = normalizeText(name);
-  if (!sellers.has(key)) sellers.set(key, { name, proposals: 0, sales: 0 });
+  if (!sellers.has(key)) sellers.set(key, { name, proposals: 0, sales: 0, soldAmount: 0 });
   return sellers.get(key);
  };
  const isDateInDecade = (rawDate) => {
@@ -22473,23 +22473,34 @@ function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade) {
   ensureSeller(name).proposals += 1;
  });
  entries.filter((entry) => isDateInDecade(salesRankEntryDate(entry))).forEach((entry) => {
-  ensureSeller(entry.seller).sales += 1;
+  const seller = ensureSeller(entry.seller);
+  seller.sales += 1;
+  seller.soldAmount += Number(entry.amount || 0);
  });
 
- const results = [...sellers.values()].map((result) => ({
-  ...result,
-  conversion: result.proposals > 0 ? Math.min(100, (result.sales / result.proposals) * 100) : 0,
- }));
+ const results = [...sellers.values()].map((result) => {
+  // A meta individual é cadastrada na tela Rank de Vendas. Para cada dezena,
+  // comparamos o valor realmente vendido com 1/3 dessa meta mensal configurada.
+  const individualMonthlyTarget = salesRankSellerTargetForPeriod(month, result.name);
+  const individualDecadeTarget = individualMonthlyTarget / 3;
+  return {
+   ...result,
+   conversion: result.proposals > 0 ? Math.min(100, (result.sales / result.proposals) * 100) : 0,
+   attainment: individualDecadeTarget > 0 ? (result.soldAmount / individualDecadeTarget) * 100 : 0,
+   individualDecadeTarget,
+  };
+ });
  const pages = Math.max(1, Math.ceil(results.length / pageSize));
  return `
   <div class="ranking-tv-decade-sellers" data-ranking-tv-decade-pager data-pages="${pages}">
-   <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>Propostas</span><span>Vendas</span><span>Taxa de conversão</span></div>
+   <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>Propostas</span><span>Vendas</span><span>Taxa de conversão</span><span>% atingida</span></div>
    ${results.map((result, index) => `
     <div class="ranking-tv-decade-seller-row${result.conversion >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}" data-ranking-tv-decade-page="${Math.floor(index / pageSize)}">
      <span title="${escapeHtml(result.name)}">${escapeHtml(result.name)}</span>
      <span>${result.proposals}</span>
      <span>${result.sales}</span>
-     <b>${result.conversion.toFixed(0)}%</b>
+     <b title="Taxa de conversão: ${result.conversion.toFixed(0)}%">${result.conversion.toFixed(0)}%</b>
+     <b title="${money(result.soldAmount)} vendidos de ${money(result.individualDecadeTarget)} da meta individual proporcional desta dezena">${result.attainment.toFixed(2).replace(".", ",")}%</b>
     </div>`).join("")}
    ${pages > 1 ? `<small class="ranking-tv-decade-page-note" data-ranking-tv-decade-page-note></small>` : ""}
   </div>`;
