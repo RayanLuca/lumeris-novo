@@ -5089,25 +5089,31 @@ function opportunitiesVisibleToCurrentUser() {
 }
 
 function opportunityOwnerSelectOptions(currentOpportunity = null) {
- const sessionUser = currentSessionUser();
- const availableUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [sessionUser].filter(Boolean);
- const commercialUsers = availableUsers
-  .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username));
+ // Responsáveis devem vir da lista central de usuários cadastrados, não apenas
+ // dos usuários marcados nos setores Comercial/Vendas. O filtro anterior
+ // escondia usuários válidos e fazia parecer que não estavam cadastrados.
+ const availableUsers = (Array.isArray(state.users) ? state.users : [])
+  .filter((user) => user && user.active !== false && (user.id || user.username))
+  .sort((a, b) => String(a.name || a.username || "").localeCompare(
+   String(b.name || b.username || ""), "pt-BR", { sensitivity: "base" }
+  ));
  const currentOwner = currentOpportunity?.owner || "";
- const hasLegacyOwner = currentOwner && !commercialUsers.some((user) => user.id === currentOpportunity.ownerUserId || (user.name || user.username) === currentOwner);
+ const hasLegacyOwner = currentOwner && !availableUsers.some((user) =>
+  String(user.id) === String(currentOpportunity?.ownerUserId || "") ||
+  (user.name || user.username) === currentOwner
+ );
  return [
-  `<option value="">Sem respons\u00e1vel</option>`,
-  ...commercialUsers.map((user) => `<option value="${user.id}">${escapeHtml(user.name || user.username)}</option>`),
+  `<option value="">Sem responsável</option>`,
+  ...availableUsers.map((user) => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name || user.username)}</option>`),
   hasLegacyOwner ? `<option value="legacy:${escapeHtml(currentOwner)}">${escapeHtml(currentOwner)} (texto antigo)</option>` : "",
  ].join("");
 }
-
 function setOpportunityOwnerValue(opportunity = null) {
  if (!els.opportunityOwner) return;
  els.opportunityOwner.innerHTML = opportunityOwnerSelectOptions(opportunity);
  const matchingUser = opportunity?.ownerUserId ?
    state.users.find((user) => user.id === opportunity.ownerUserId)
-  : state.users.find((user) => isCommercialUser(user) && (user.name || user.username) === opportunity?.owner);
+  : state.users.find((user) => user.active !== false && (user.name || user.username) === opportunity?.owner);
  if (matchingUser) {
   els.opportunityOwner.value = matchingUser.id;
  } else if (opportunity.owner) {
@@ -12780,8 +12786,8 @@ function hydrateProtocolOptions() {
   .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR", { sensitivity: "base" }))
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("");
- const responsibleOptions = state.users
-  .filter((user) => user.active)
+ const responsibleOptions = (Array.isArray(state.users) ? state.users : [])
+  .filter((user) => user && user.active !== false)
   .sort((a, b) => (a.name || a.username || "").localeCompare(b.name || b.username || "", "pt-BR", { sensitivity: "base" }))
   .map((user) => `<option value="${user.id}">${escapeHtml(user.name || user.username)}</option>`)
   .join("");
