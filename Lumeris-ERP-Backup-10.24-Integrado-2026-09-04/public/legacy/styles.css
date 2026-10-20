@@ -9502,3 +9502,153 @@ label:has(.proposal-field-error){color:#991b1b;}
 #salesRankingTvScreen.ranking-tv-screen-month.ranking-tv-screen-source-manual .ranking-tv-decades {
   margin-top: clamp(12px, 4vh, 18px);
 }
+
+/* Correção de proporção e conteúdo dos painéis inferiores da TV Mês/Ano.
+   O ring herdava aspect-ratio:1, tornando-se tão alto quanto o cartão é largo;
+   a tabela também herdava height:100%, ficando deslocada para fora do cartão. */
+#salesRankingTvScreen.ranking-tv-screen {
+  row-gap: clamp(4px, 1vh, 8px);
+  column-gap: 4px;
+  padding-bottom: clamp(9px, 2.5vh, 20px);
+}
+#salesRankingTvScreen.ranking-tv-screen-month.ranking-tv-screen-source-manual .ranking-podium-stage {
+  transform: none;
+}
+#salesRankingTvScreen.ranking-tv-screen-month.ranking-tv-screen-source-manual .ranking-tv-decades {
+  align-self: stretch;
+  width: 100%;
+  height: auto !important;
+  min-height: 0;
+  margin: clamp(16px, 3.4vh, 28px) 0 0;
+  overflow: hidden;
+}
+#salesRankingTvScreen .ranking-tv-decade {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+#salesRankingTvScreen .ranking-tv-decade-ring {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto !important;
+  min-height: 0;
+  aspect-ratio: auto !important;
+  margin: 0;
+  padding: 0 0 4px;
+  border: 0;
+  border-bottom: 1px solid #b9b9b9;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+#salesRankingTvScreen .ranking-tv-decade-ring > div {
+  position: static !important;
+  display: block;
+  min-width: 0;
+  transform: none !important;
+  z-index: auto;
+}
+#salesRankingTvScreen .ranking-tv-decade-ring strong {
+  display: block;
+  color: #ffc900 !important;
+  font-family: "Kdam Thmor Pro", sans-serif;
+  font-size: clamp(14px, 1.6vw, 22px);
+  font-weight: 400;
+  line-height: 1;
+}
+#salesRankingTvScreen .ranking-tv-decade-ring span,
+#salesRankingTvScreen .ranking-tv-decade p,
+#salesRankingTvScreen .ranking-tv-decade-progress,
+#salesRankingTvScreen .ranking-tv-decade > small {
+  display: none !important;
+}
+#salesRankingTvScreen .ranking-tv-decade-sellers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 15px repeat(4, minmax(0, 1fr));
+  align-content: stretch;
+  align-self: stretch;
+  flex: 1 1 0%;
+  width: 100%;
+  height: auto !important;
+  min-width: 0;
+  min-height: 0;
+  margin: 3px 0 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-head,
+#salesRankingTvScreen .ranking-tv-decade-seller-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, .55fr) minmax(0, .42fr) minmax(0, .9fr);
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 2px 1px;
+  gap: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-head {
+  border-bottom: 1px solid rgba(255,255,255,.14);
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-head span {
+  min-width: 0;
+  overflow: hidden;
+  color: #aaa;
+  font-family: "Julius Sans One", sans-serif;
+  font-size: clamp(4px, .62vw, 7px);
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
+  text-overflow: clip;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-head span:first-child,
+#salesRankingTvScreen .ranking-tv-decade-seller-row > span:first-child {
+  text-align: left;
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-row > span,
+#salesRankingTvScreen .ranking-tv-decade-seller-row > b {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #d0d0d0;
+  font-family: "Julius Sans One", sans-serif;
+  font-size: clamp(5px, .7vw, 8px);
+  font-weight: 400;
+  line-height: 1.1;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-row > span:first-child { text-transform: uppercase; }
+#salesRankingTvScreen .ranking-tv-decade-seller-row > b {
+  color: #e0b600;
+  font-family: "Kdam Thmor Pro", sans-serif;
+  font-size: clamp(5px, .72vw, 9px);
+}
+#salesRankingTvScreen .ranking-tv-decade-seller-row[hidden] { display: none !important; }
+#salesRankingTvScreen .ranking-tv-decade-page-note { display: none !important; }
+
+/* TV Ano: cabeçalho, pódio e indicadores ocupam a tela sem criar uma faixa extra vazia. */
+#salesRankingTvScreen.ranking-tv-screen-year {
+  grid-template-rows:
+    clamp(28px, 7vh, 80px)
+    minmax(132px, clamp(140px, 35.5vh, 400px))
+    minmax(145px, 1fr);
+}

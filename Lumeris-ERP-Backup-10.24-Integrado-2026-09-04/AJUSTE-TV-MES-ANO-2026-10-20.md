@@ -12,3 +12,9 @@
 - `npm run check`: aprovado.
 - `npm run build`: não executado com sucesso neste ambiente porque a dependência local `vite` não está instalada.
 - `npm run test:stability`: 80 testes passaram e 3 falharam por questões preexistentes no ambiente/código de base: dois testes não conseguem carregar `pg`, e um teste de estoque espera timeout de 90000 ms enquanto o código atual usa 55000 ms. Esses pontos não estão relacionados à tela de TV.
+
+## Correção complementar — 20/10/2026
+- Corrigida a regra antiga `aspect-ratio: 1` nos indicadores da dezena, que fazia o percentual ficar no centro vertical do painel e empurrava a tabela para fora.
+- Removida a altura fixa relativa de 100% na tabela interna; ela agora usa somente o espaço restante do cartão.
+- Ajustada a distância entre pódio e painéis e reservado espaço inferior para que os cartões não fiquem cortados na borda da tela.
+- Ajustada a distribuição vertical da TV Ano para manter cabeçalho, pódio e indicadores no mesmo viewport.
