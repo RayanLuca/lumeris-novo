@@ -24,3 +24,11 @@
 - Reativada a barra horizontal sob o percentual de cada dezena, usando `--period-progress` para preencher proporcionalmente a meta.
 - Neutralizada a borda inferior antiga do percentual para que ela não pareça uma segunda barra.
 - Alteração somente visual em `public/legacy/styles.css`; os cálculos e os dados de vendas foram preservados.
+
+### Ajuste visual complementar — faixa da meta e proporções (20/10/2026)
+- Atualizado o cabeçalho para a linha compacta da referência, com logo à esquerda, título central e data/hora discretas à direita.
+- Substituída a cápsula cinza da meta mensal por uma faixa horizontal transparente: percentual centralizado, realizado à esquerda, meta à direita e barra de progresso logo abaixo.
+- Ajustadas as proporções do pódio, mantendo o primeiro colocado um pouco mais alto e as laterais niveladas na base.
+- Rebalanceados os três cartões das dezenas, com o percentual perto do cabeçalho, barra de progresso fina e tabela compacta dentro do cartão.
+- TV Ano e TV Mês via CRM continuam sem reservar espaço para uma meta mensal que não aparece nesses modos.
+- Nenhum valor comercial foi fixado no CSS; os números continuam vindo dos cálculos e registros já existentes.
