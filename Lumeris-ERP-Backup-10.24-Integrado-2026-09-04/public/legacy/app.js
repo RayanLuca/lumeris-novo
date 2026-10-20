@@ -22451,23 +22451,45 @@ function rankingTvMonthlyGoalHtml(goal) {
 
 function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade) {
  const pageSize = 4;
- const results = rows.map((row) => {
-  const target = salesRankSellerTargetForPeriod(month, row.name);
-  const sold = sum(entries.filter((item) => {
-   if (normalizeText(item.seller) !== normalizeText(row.name)) return false;
-   const day = Number(salesRankEntryDate(item).slice(8, 10));
-   return day >= decade.start && day <= decade.end;
-  }).map((item) => Number(item.amount || 0)));
-  return { name: row.name, percentage: target > 0 ? (sold / target) * 100 : 0 };
- }).sort((a, b) => b.percentage - a.percentage || a.name.localeCompare(b.name, "pt-BR"));
+ const sellers = new Map();
+ const ensureSeller = (rawName) => {
+  const name = cleanText(rawName || "Sem vendedor");
+  const key = normalizeText(name);
+  if (!sellers.has(key)) sellers.set(key, { name, proposals: 0, sales: 0 });
+  return sellers.get(key);
+ };
+ const isDateInDecade = (rawDate) => {
+  const date = String(rawDate || "").slice(0, 10);
+  if (!date.startsWith(`${month}-`)) return false;
+  const day = Number(date.slice(8, 10));
+  return day >= decade.start && day <= decade.end;
+ };
+
+ // Preserva a ordem comercial do ranking e acrescenta vendedores que só tiveram propostas.
+ rows.forEach((row) => ensureSeller(row.name));
+ (Array.isArray(state.opportunities) ? state.opportunities : []).forEach((opportunity) => {
+  if (!isDateInDecade(opportunity.createdAt || opportunity.createdDate || opportunity.date)) return;
+  const name = opportunity.seller || opportunity.sellerName || sellerName(opportunity.sellerId) || opportunity.responsibleName || "Sem vendedor";
+  ensureSeller(name).proposals += 1;
+ });
+ entries.filter((entry) => isDateInDecade(salesRankEntryDate(entry))).forEach((entry) => {
+  ensureSeller(entry.seller).sales += 1;
+ });
+
+ const results = [...sellers.values()].map((result) => ({
+  ...result,
+  conversion: result.proposals > 0 ? Math.min(100, (result.sales / result.proposals) * 100) : 0,
+ }));
  const pages = Math.max(1, Math.ceil(results.length / pageSize));
  return `
   <div class="ranking-tv-decade-sellers" data-ranking-tv-decade-pager data-pages="${pages}">
-   <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>% atingida</span></div>
+   <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>Propostas</span><span>Vendas</span><span>Taxa de conversão</span></div>
    ${results.map((result, index) => `
-    <div class="ranking-tv-decade-seller-row${result.percentage >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}" data-ranking-tv-decade-page="${Math.floor(index / pageSize)}">
-     <span>${escapeHtml(result.name)}</span>
-     <b>${result.percentage.toFixed(2).replace(".", ",")}%</b>
+    <div class="ranking-tv-decade-seller-row${result.conversion >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}" data-ranking-tv-decade-page="${Math.floor(index / pageSize)}">
+     <span title="${escapeHtml(result.name)}">${escapeHtml(result.name)}</span>
+     <span>${result.proposals}</span>
+     <span>${result.sales}</span>
+     <b>${result.conversion.toFixed(0)}%</b>
     </div>`).join("")}
    ${pages > 1 ? `<small class="ranking-tv-decade-page-note" data-ranking-tv-decade-page-note></small>` : ""}
   </div>`;
@@ -22482,10 +22504,10 @@ function rankingTvDecadesHtml(goal, rows = [], entries = [], month = "") {
     const carryText = decade.incomingCarry > 0 ? `Inclui ${money(decade.incomingCarry)} excedentes da dezena anterior` : "Sem excedente anterior";
     return `
      <article class="ranking-tv-decade ${decade.status}" data-status="${decade.status}">
+      <h3>Dias ${decade.start} a ${decade.end}</h3>
       <div class="ranking-tv-decade-ring" style="--ring-progress:${visualPercentage}%">
        <div><strong>${decade.percentage.toFixed(1).replace(".", ",")}%</strong><span>${escapeHtml(decade.label)}</span></div>
       </div>
-      <h3>Dias ${decade.start} a ${decade.end}</h3>
       <p><b>${money(decade.effectiveSold)}</b> de ${money(decade.target)}</p>
       <div class="ranking-tv-decade-progress" aria-label="${decade.percentage.toFixed(1).replace(".", ",")}% da meta da ${escapeHtml(decade.label)}"><i style="--period-progress:${visualPercentage}%"></i></div>
       <small>${escapeHtml(carryText)}</small>
@@ -22580,11 +22602,11 @@ function renderSalesRankingTvMode() {
  if (!screen) {
   screen = document.createElement("main");
   screen.id = "salesRankingTvScreen";
-  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
+  screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
   document.body.appendChild(screen);
  }
 
- screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
+ screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
  const podium = [rows[1], rows[0], rows[2]];
  const kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won });
  const lastQueryText = rankingTvLastDataRefreshAt
@@ -22599,18 +22621,16 @@ function renderSalesRankingTvMode() {
     <span class="ranking-tv-firework burst-d"></span>
    </div>
   ` : ""}
-  <section class="ranking-tv-hero">
-   <div>
-    <img class="ranking-tv-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
-    <h1>Ranking de vendas</h1>
-   </div>
-   ${showMonthlyGoal ? rankingTvMonthlyGoalHtml(tvGoal) : ""}
+  <section class="ranking-tv-hero" aria-label="Cabeçalho do ranking de vendas">
+   <img class="ranking-tv-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
+   <h1>Ranking de vendas</h1>
    <div class="ranking-tv-controls">
     <div class="ranking-tv-date-compact"><span>${escapeHtml(tvWeekday)}</span><b data-ranking-tv-date>${escapeHtml(tvFullDate)}</b></div>
     <div class="ranking-tv-clock">${tvNow.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
-   <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
+    <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
    </div>
   </section>
+  ${showMonthlyGoal ? `<section class="ranking-tv-goal-wrap" aria-label="Meta mensal">${rankingTvMonthlyGoalHtml(tvGoal)}</section>` : ""}
   <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
    <div class="ranking-podium">
     ${podium.map((row, index) => {
