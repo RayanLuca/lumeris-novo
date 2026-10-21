@@ -10321,3 +10321,18 @@ label:has(.proposal-field-error){color:#991b1b;}
   font-family: "Kdam Thmor Pro", sans-serif;
   font-size: clamp(5px, .72vw, 9px);
 }
+
+
+/* Os indicadores manuais do pódio precisam mostrar propostas, vendas e conversão sem truncar os números. */
+#salesRankingTvScreen .podium-card > span.podium-tv-manual-stats {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-height: 2.2em;
+  font-size: clamp(6px, .62vw, 10px);
+  line-height: 1.1;
+  text-align: center;
+}

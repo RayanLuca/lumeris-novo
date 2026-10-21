@@ -40,3 +40,12 @@
 - A contagem de propostas continua vindo das oportunidades reais do CRM e a contagem/valor de vendas vem dos lançamentos reais do ranking no estado sincronizado da aplicação. Nenhum percentual ou registro de venda foi fixado no layout.
 - Ajustada a grade CSS para acomodar as cinco colunas dentro dos cards compactos da TV.
 - Validação desta correção: `node --check public/legacy/app.js`; checagem de sintaxe estrutural do CSS.
+
+### Integração dos indicadores manuais de TV — 21/10/2026
+- Conectados os campos de propostas geradas, vendas fechadas, taxa de conversão e faturamento cadastrados em **Dados manuais para TV mês / TV ano** à exibição da TV.
+- TV Mês agora permite escolher a faixa de dias (1–10, 11–20 ou 21–31). Os valores de propostas e vendas da faixa selecionada alimentam a tabela do card correspondente; a taxa de conversão é calculada a partir dessas quantidades.
+- TV Ano agrega os indicadores manuais do ano selecionado e passa a exibir propostas, vendas e conversão nos indicadores gerais e no texto de resumo do pódio por vendedor.
+- Para totais mensais, as faixas detalhadas têm prioridade sobre um registro antigo de mês completo, evitando somar os mesmos valores duas vezes. Os registros antigos continuam preservados como totais gerais.
+- O cadastro agora atualiza um registro existente para o mesmo vendedor, visualização, período e faixa, em vez de criar duplicatas. Após salvar, mantém o modo e período selecionados para facilitar o lançamento de vários vendedores.
+- A coluna `% atingida` permanece calculada pela meta individual e pelos valores registrados no ranking de vendas; quando não há indicador manual cadastrado para uma faixa, a tela preserva os dados calculados da aplicação.
+- Validação: `node --check public/legacy/app.js`, `npm run check`, transpilation de JSX em `src/pages/Vendas.jsx` e teste isolado de agregação/uso das métricas manuais aprovados. `npm run build` não pôde ser executado porque `vite` não está instalado no ambiente de trabalho.
