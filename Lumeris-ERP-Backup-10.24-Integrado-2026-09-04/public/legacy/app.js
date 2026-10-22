@@ -285,6 +285,18 @@ const PROTOCOL_CHECKLIST_TEMPLATES = {
  homologacao: ["ART", "Projeto elétrico", "Procuração", "Documento do cliente", "Conta de energia", "Memorial descritivo", "Formulários da concessionária"],
 };
 
+const DEPRECATED_PROTOCOL_ACTIVITY_IDS = new Set([
+ "revisao_projeto", "migracao_tarifa", "migracao_tarifaria", "vistoria", "pendencia_documental", "analise_tecnica",
+]);
+const DEPRECATED_PROTOCOL_ACTIVITY_NAMES = new Set([
+ "revisao de projeto", "migracao de tarifa", "migracao tarifaria", "vistoria", "pendencia documental", "analise tecnica",
+]);
+function isDeprecatedProtocolActivityType(item) {
+ const id = String(item?.id || "").trim().toLowerCase();
+ const name = normalizeText(String(item?.name || ""));
+ return DEPRECATED_PROTOCOL_ACTIVITY_IDS.has(id) || DEPRECATED_PROTOCOL_ACTIVITY_NAMES.has(name);
+}
+
 const PROTOCOL_STATUSES = [
  { id: "nao_se_aplica", label: "Não se aplica", tone: "neutral" },
  { id: "novo", label: "Novo", tone: "neutral" },
@@ -300,11 +312,19 @@ const PROTOCOL_STATUSES = [
  { id: "instalacao_liberada", label: "Instalação liberada", tone: "ok" },
  { id: "concluido", label: "Concluído", tone: "ok" },
  { id: "cancelado", label: "Cancelado", tone: "danger" },
+ { id: "medidor_substituido", label: "Medidor substituído", tone: "ok" },
+ { id: "indeferido", label: "Indeferido", tone: "danger" },
+ { id: "inversao_fluxo", label: "Inversão de fluxo", tone: "warn" },
+ { id: "projeto_cancelado", label: "Projeto cancelado", tone: "danger" },
+ { id: "ligacao_concluida", label: "Ligação concluída", tone: "ok" },
+ { id: "cadastro_atualizado", label: "Cadastro atualizado", tone: "ok" },
 ];
 
-// Status que encerram o acompanhamento de prazo (não faz sentido mostrar "vencido"
-// para um ticket já concluído, cancelado, reprovado ou liberado).
-const PROTOCOL_CLOSED_STATUSES = ["nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido", "cancelado"];
+// Status que encerram o acompanhamento de prazo.
+const PROTOCOL_CLOSED_STATUSES = [
+ "nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido", "cancelado",
+ "medidor_substituido", "indeferido", "projeto_cancelado", "ligacao_concluida", "cadastro_atualizado",
+];
 const PROTOCOL_RELEASE_STATUS = "instalacao_liberada";
 const PROJECT_STATUS_RELEASED_FOR_INSTALLATION = "liberado_instalacao";
 
@@ -1089,6 +1109,7 @@ const els = {
  installationProject: document.querySelector("#installationProject"),
  installationCustomer: document.querySelector("#installationCustomer"),
  installationServiceType: document.querySelector("#installationServiceType"),
+ installationTeamType: document.querySelector("#installationTeamType"),
  installationStatus: document.querySelector("#installationStatus"),
  installationClosedDate: document.querySelector("#installationClosedDate"),
  installationPostSaleDueDate: document.querySelector("#installationPostSaleDueDate"),
@@ -2244,6 +2265,7 @@ function bindEvents() {
   els.installationClosedDate,
   els.installationPanels,
   els.installationOutsourcingCost,
+  els.installationTeamType,
  ].forEach((field) => {
   field.addEventListener("input", updateInstallationFormCalculations);
   field.addEventListener("change", updateInstallationFormCalculations);
@@ -2280,6 +2302,7 @@ function bindEvents() {
   if (isHidden) resetInstallationForm();
   setInstallationFormVisible(isHidden);
  });
+ document.querySelector("#backToInstallationListBtn")?.addEventListener("click", () => setInstallationFormVisible(false));
  els.resetInstallationFilters.addEventListener("click", clearInstallationFilters);
  els.technicalPhotoGrid.addEventListener("change", handleTechnicalPhotoUpload);
  els.technicalPhotoGrid.addEventListener("click", handleTechnicalPhotoRemove);
@@ -12103,6 +12126,7 @@ function handleProjectAction(action, id) {
 
 function hydrateProjectOptions() {
  const currentStockFilterProject = els.stockFilterProject.value || "";
+ const currentInstallationProject = els.installationProject?.value || "";
  const sortedProjects = [...state.projects].sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "pt-BR", { sensitivity: "base" }));
  const sortedCustomers = state.people
   .filter((person) => person.type === "cliente" || person.type === "ambos")
@@ -12140,6 +12164,11 @@ function hydrateProjectOptions() {
  refreshSearchableSelect(els.stockExitProject);
  refreshSearchableSelect(els.stockFilterProject);
  els.installationProject.innerHTML = optionalProjectOptions;
+ // renderAll/hydrateProjectOptions pode rodar após qualquer atualização remota.
+ // Preserve a seleção ativa para que o projeto não volte para "Sem projeto".
+ if (currentInstallationProject && [...els.installationProject.options].some((option) => option.value === currentInstallationProject)) {
+  els.installationProject.value = currentInstallationProject;
+ }
  refreshSearchableSelect(els.installationProject);
  refreshSearchableSelect(document.querySelector("#crmProjectFilter"));
  refreshSearchableSelect(document.querySelector("#protocolFilterProject"));
@@ -12859,7 +12888,7 @@ function hydrateProtocolOptions() {
   .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
   .join("");
  const activityTypeOptions = state.protocolActivityTypes
-  .filter((item) => item.active !== false)
+  .filter((item) => item.active !== false && !isDeprecatedProtocolActivityType(item))
   .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
   .join("");
  const projectOptions = [...state.projects]
@@ -13699,8 +13728,9 @@ function toggleUtilityCompanyActive(id) {
 }
 
 function renderActivityTypeList() {
- els.activityTypeList.innerHTML = state.protocolActivityTypes.length ?
-   state.protocolActivityTypes.map((item) => `
+ const visibleTypes = state.protocolActivityTypes.filter((item) => !isDeprecatedProtocolActivityType(item));
+ els.activityTypeList.innerHTML = visibleTypes.length ?
+   visibleTypes.map((item) => `
    <article class="person-item">
     <strong><span>${escapeHtml(item.name)}</span><span>${item.active ? "Ativo" : "Inativo"}</span></strong>
     <div class="row-actions">
@@ -13726,7 +13756,7 @@ function addActivityType() {
 
 function toggleActivityTypeActive(id) {
  const item = state.protocolActivityTypes.find((entry) => entry.id === id);
- if (!item) return;
+ if (!item || isDeprecatedProtocolActivityType(item)) return;
  item.active = !item.active;
  persist("protocolo");
  renderActivityTypeList();
@@ -13866,6 +13896,7 @@ function openInstallationForProject(project) {
  refreshSearchableSelect(els.installationCustomer);
  fillInstallationFromSelectedProject();
  els.installationServiceType.value = "instalacao_projeto";
+ if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
  els.installationPostSaleContactedAt.value = "";
@@ -13878,10 +13909,22 @@ function openInstallationForProject(project) {
 
 function setInstallationFormVisible(visible) {
  if (!els.installationForm) return;
+ const page = document.querySelector("#instalacoes");
+ const layout = els.installationForm.closest(".installation-layout");
+ const kpis = page?.querySelector("#installationKpis");
+ const filters = page?.querySelector(".installation-filters");
+ const list = page?.querySelector(".installation-list-panel");
  els.installationForm.classList.toggle("hidden", !visible);
+ kpis?.classList.toggle("hidden", visible);
+ filters?.classList.toggle("hidden", visible);
+ list?.classList.toggle("hidden", visible);
+ layout?.classList.toggle("form-open", visible);
+ const title = document.querySelector("#installationFormTitle");
+ if (title) title.textContent = els.installationId?.value ? "Editar serviço / instalação" : "Novo serviço / instalação";
  if (els.toggleInstallationFormBtn) {
   els.toggleInstallationFormBtn.textContent = visible ? "Ocultar cadastro" : "Novo serviço / instalação";
  }
+ if (visible) scrollToInstallationForm();
 }
 
 function scrollToInstallationForm() {
@@ -14016,6 +14059,7 @@ function resetInstallationForm() {
  els.deleteInstallationBtn.classList.add("hidden");
  els.installationStatus.value = "sem_programacao";
  els.installationServiceType.value = "instalacao_projeto";
+ if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
  els.installationPostSaleContactedAt.value = "";
@@ -14296,6 +14340,7 @@ function currentInstallationFromForm() {
   projectId: els.installationProject.value,
   customerId: els.installationCustomer.value || project.customerId || "",
   serviceType: els.installationServiceType.value,
+  teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
   postSaleDueDate: els.installationPostSaleDueDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 2),
@@ -14524,7 +14569,9 @@ function installationEfficiency(item) {
  const outsourced = installationOutsourceCost(item);
  const saving = outsourced - own;
  const percent = outsourced > 0 ? (saving / outsourced) * 100 : 0;
- return { own, outsourced, saving, percent };
+ const teamType = item?.teamType === "terceirizada" ? "terceirizada" : "interna";
+ const selectedCost = teamType === "terceirizada" ? outsourced : own;
+ return { own, outsourced, saving, percent, teamType, selectedCost };
 }
 
 function renderInstallationLaborRows(entries = []) {
@@ -14567,19 +14614,21 @@ function updateInstallationFormCalculations() {
  }
  const panels = Number(els.installationPanels.value || 0);
  const outsourcingCost = Number(els.installationOutsourcingCost.value || 0);
+ const teamType = els.installationTeamType?.value || "interna";
  updateInstallationLaborTotals();
  const labor = installationLaborEntriesFromForm();
- const own = sum(labor.map((entry) => entry.cost));
+ const own = roundCurrency(sum(labor.map((entry) => entry.cost)));
  const estimatedOutsourced = panels * 120;
- const outsourced = outsourcingCost || estimatedOutsourced;
- const saving = outsourced - own;
+ const outsourced = roundCurrency(outsourcingCost || estimatedOutsourced);
+ // Positivo significa que a equipe interna custa menos que a terceirizada.
+ const saving = roundCurrency(outsourced - own);
  const percent = outsourced > 0 ? (saving / outsourced) * 100 : 0;
  if (!els.installationEfficiencyPreview) return;
  els.installationEfficiencyPreview.innerHTML = `
-  <span>Refer?ncia R$ 120/placa: <strong>${money(estimatedOutsourced)}</strong></span>
-  <span>Terceiro contratado/pago: <strong>${outsourcingCost ? money(outsourcingCost) : "Não informado"}</strong></span>
-  <span>Custo da equipe: <strong>${money(own)}</strong></span>
-  <span class="${saving >= 0 ? "ok-text" : "danger-text"}">${saving >= 0 ? "Economia" : "Acima da terceirização"}: <strong>${money(Math.abs(saving))}</strong>${outsourced > 0 ? ` (${percent.toFixed(1)}%)` : ""}</span>
+  <span>Equipe selecionada: <strong>${teamType === "terceirizada" ? "Terceirizada" : "Interna"}</strong></span>
+  <span>Custo terceirizado (informado ou referência de R$ 120/placa): <strong>${money(outsourced)}</strong></span>
+  <span>Custo da mão de obra interna: <strong>${money(own)}</strong></span>
+  <span class="${saving >= 0 ? "ok-text" : "danger-text"}">Diferença (terceirizada - interna): <strong>${money(saving)}</strong>${outsourced > 0 ? ` (${percent.toFixed(1)}%)` : ""}</span>
  `;
 }
 
@@ -14620,41 +14669,40 @@ function installationMatchesFilters(item) {
 function renderInstallationKpis() {
  if (!els.installationKpis) return;
  const installations = businessInstallations();
- const monthStart = todayIso.slice(0, 8) + "01";
- const monthEnd = toIso(endOfMonth(today));
- const completedMonth = installations.filter((item) => {
-  const completed = item.completedDate || (item.status === "concluida" ? (item.updatedAt || "").slice(0, 10) : "");
-  return completed && completed >= monthStart && completed <= monthEnd;
+ const start = String(els.installationDateStart?.value || "").slice(0, 10);
+ const end = String(els.installationDateEnd?.value || "").slice(0, 10);
+ const inRange = (value) => {
+  const date = String(value || "").slice(0, 10);
+  return Boolean(date) && (!start || date >= start) && (!end || date <= end);
+ };
+ const periodRows = installations.filter((item) => {
+  const refDate = installationMonthRef(item);
+  return (!start && !end) || inRange(refDate);
  });
- const late = installations.filter(isInstallationLate);
- const inProgress = installations.filter((item) => normalizeInstallationStatus(item.status) === "em_andamento");
- const waitingRelease = installations.filter((item) => normalizeInstallationStatus(item.status).startsWith("aguardando_"));
- const unscheduled = installations.filter(isInstallationWaitingScheduling);
- const weekStart = startOfWeekIso();
- const weekEnd = endOfWeekIso();
- const postSalePending = installations.filter(isPostSaleContactPending);
- const postSaleLate = installations.filter(isPostSaleContactLate);
- const enteredWeek = installations.filter((item) => {
-  const ref = item.closedDate || (item.createdAt || "").slice(0, 10);
-  return ref && ref >= weekStart && ref <= weekEnd;
- });
- const completedWeek = installations.filter((item) => {
-  const completed = item.completedDate || (item.status === "concluida" ? (item.updatedAt || "").slice(0, 10) : "");
-  return completed && completed >= weekStart && completed <= weekEnd;
- });
- const efficiencyRows = installations.filter((item) => item.status === "concluida" || Number(item.panels || 0) || (item.labor || []).length);
+ const completedDateFor = (item) => item.completedDate || (normalizeInstallationStatus(item.status) === "concluida" ? String(item.updatedAt || "").slice(0, 10) : "");
+ const enteredPeriod = installations.filter((item) => inRange(item.closedDate || String(item.createdAt || "").slice(0, 10)));
+ const completedPeriod = installations.filter((item) => inRange(completedDateFor(item)));
+ const late = periodRows.filter(isInstallationLate);
+ const inProgress = periodRows.filter((item) => normalizeInstallationStatus(item.status) === "em_andamento");
+ const waitingRelease = periodRows.filter((item) => normalizeInstallationStatus(item.status).startsWith("aguardando_"));
+ const unscheduled = periodRows.filter(isInstallationWaitingScheduling);
+ const postSalePending = periodRows.filter(isPostSaleContactPending);
+ const postSaleLate = periodRows.filter(isPostSaleContactLate);
+ const efficiencyRows = periodRows.filter((item) => normalizeInstallationStatus(item.status) === "concluida" || Number(item.panels || 0) || (item.labor || []).length || Number(item.outsourcingCost || 0));
  const ownCost = sum(efficiencyRows.map(installationOwnLaborCost));
  const outsourceCost = sum(efficiencyRows.map(installationOutsourceCost));
- const saving = outsourceCost - ownCost;
+ const saving = roundCurrency(outsourceCost - ownCost);
+ const periodHint = start || end
+  ? `${start ? formatDate(start) : "sem início"} até ${end ? formatDate(end) : "sem limite final"}`
+  : "Todo o histórico cadastrado";
  els.installationKpis.innerHTML = [
-  { label: "Atividades pendentes", value: postSalePending.length, hint: `${postSaleLate.length} atividade(s) fora do prazo de 2 dias \u00fateis`, tone: postSaleLate.length ? "danger" : postSalePending.length ? "warn" : "ok" },
-  { label: "Entraram na semana", value: enteredWeek.length, hint: `${formatDate(weekStart)} at\u00e9 ${formatDate(weekEnd)}`, tone: "neutral" },
-  { label: "Realizados na semana", value: completedWeek.length, hint: `${formatDate(weekStart)} at\u00e9 ${formatDate(weekEnd)}`, tone: "ok" },
-  { label: "Realizados no mês", value: completedMonth.length, hint: `${formatDate(monthStart)} até ${formatDate(monthEnd)}`, tone: "neutral" },
+  { label: "Entradas no período", value: enteredPeriod.length, hint: periodHint, tone: "neutral" },
+  { label: "Realizados no período", value: completedPeriod.length, hint: periodHint, tone: "ok" },
+  { label: "Atividades pendentes", value: postSalePending.length, hint: `${postSaleLate.length} atividade(s) fora do prazo de 2 dias úteis`, tone: postSaleLate.length ? "danger" : postSalePending.length ? "warn" : "ok" },
   { label: "Em atraso", value: late.length, hint: "Prazo de 15 dias úteis vencido", tone: late.length ? "danger" : "ok" },
   { label: "Em andamento", value: inProgress.length, hint: "Execução aberta", tone: "warn" },
   { label: "Falta programação", value: waitingRelease.length, hint: "Aguardando alguma liberação para programar", tone: waitingRelease.length ? "warn" : "ok" },
-  { label: "Eficiência da equipe", value: money(saving), hint: `Terceiro ${money(outsourceCost)} - Equipe ${money(ownCost)}`, tone: saving >= 0 ? "ok" : "danger" },
+  { label: "Eficiência da mão de obra", value: money(saving), hint: `Terceirizada ${money(outsourceCost)} - Interna ${money(ownCost)}`, tone: saving >= 0 ? "ok" : "danger" },
   { label: "Sem programação", value: unscheduled.length, hint: "Sem data e equipe definidas", tone: unscheduled.length ? "warn" : "ok" },
  ].map((card) => `
   <article class="installation-kpi ${card.tone}">
@@ -14697,7 +14745,7 @@ function renderInstallations() {
      <td><strong>${escapeHtml(personName(item.customerId))}</strong><small>${escapeHtml(projectName(item.projectId))}</small></td>
      <td><span class="status ${item.status === "concluida" ? "baixado" : late || isPostSaleContactLate(item) ? "vencido" : "aberto"}">${escapeHtml(installationStatusLabel(item.status))}</span><small>${escapeHtml(postSaleText)}</small></td>
      <td>${escapeHtml(item.team || "Sem equipe")}<small>${(item.labor || []).length} pessoa(s) com custo</small></td>
-     <td><strong class="${efficiency.saving >= 0 ? "ok-text" : "danger-text"}">${money(efficiency.saving)}</strong><small>${item.panels || 0} placa(s) - equipe ${money(efficiency.own)}</small></td>
+     <td><strong class="${efficiency.saving >= 0 ? "ok-text" : "danger-text"}">${money(efficiency.saving)}</strong><small>${item.panels || 0} placa(s) · ${efficiency.teamType === "terceirizada" ? "Terceirizada" : "Interna"} selecionada: ${money(efficiency.selectedCost)}</small><small>Terceirizada ${money(efficiency.outsourced)} − interna ${money(efficiency.own)}</small></td>
      <td>${summary ? `<strong>${money(summary.grossResult)}</strong><small>Receita ${money(summary.contracted)} - custos ${money(summary.costs)}</small>` : "<strong>-</strong><small>Sem projeto</small>"}</td>
      <td class="row-actions">
       <button type="button" data-installation-action="edit" data-id="${item.id}">Editar</button>
@@ -14762,6 +14810,7 @@ async function saveInstallation(event) {
   projectId: els.installationProject.value,
   customerId: els.installationCustomer.value || project?.customerId || "",
   serviceType: els.installationServiceType.value,
+  teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
   postSaleDueDate: els.installationPostSaleDueDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 2),
@@ -14885,14 +14934,15 @@ function handleInstallationAction(action, id) {
  const installation = state.installations.find((item) => item.id === id);
  if (!installation) return;
  if (action === "edit") {
-  setInstallationFormVisible(true);
   els.installationId.value = installation.id;
+  setInstallationFormVisible(true);
   els.deleteInstallationBtn.classList.remove("hidden");
   els.installationProject.value = installation.projectId;
   els.installationCustomer.value = installation.customerId;
   refreshSearchableSelect(els.installationProject);
   refreshSearchableSelect(els.installationCustomer);
   els.installationServiceType.value = installation.serviceType || "instalacao_projeto";
+  if (els.installationTeamType) els.installationTeamType.value = installation.teamType || "interna";
   els.installationStatus.value = normalizeInstallationStatus(installation.status);
   els.installationClosedDate.value = installation.closedDate || (installation.createdAt || "").slice(0, 10) || todayIso;
   els.installationPostSaleDueDate.value = installation.postSaleDueDate || addBusinessDaysIso(els.installationClosedDate.value, 2);
@@ -20263,14 +20313,21 @@ async function handleStockMaterialRequestAction(event) {
  if (!window.confirm(`Registrar a saída dos materiais solicitados para ${project ? projectLabel(project) : "este projeto"}?`)) return;
  button.disabled = true;
  try {
-  await commitWorkflowApi(`/api/material-requests/${encodeURIComponent(request.id)}/fulfill`, {
+  const result = await commitWorkflowApi(`/api/material-requests/${encodeURIComponent(request.id)}/fulfill`, {
    mutationId:`material-fulfill-${request.id}-${Date.now()}`,
    date:todayIso,
    recipientName:project ? projectLabel(project) : "Projeto",
    notes:"Saída registrada a partir da solicitação da equipe de instalação.",
   });
+  const createdTransactions = Array.isArray(result.createdTransactions) ? result.createdTransactions : [];
+  if (createdTransactions.length) {
+   const knownIds = new Set(state.transactions.map((item) => String(item?.id || "")));
+   state.transactions.push(...createdTransactions.filter((item) => !knownIds.has(String(item?.id || ""))));
+   saveLocalState();
+   renderAll();
+  }
   renderStockMaterialRequests();
-  toast("Saída registrada. A solicitação foi marcada como atendida.");
+  toast("Saída registrada. O custo foi vinculado ao projeto no Controle Financeiro.");
  } catch (error) {
   console.error("Falha ao atender solicitação de materiais", error);
   if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para atender a solicitação.");

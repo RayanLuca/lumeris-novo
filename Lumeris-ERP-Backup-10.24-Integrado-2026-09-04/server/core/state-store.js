@@ -1045,14 +1045,22 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
   if(!requestId) throw businessValidationError("material_request_required");
   const movementDate=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
   if(!isIsoDate(movementDate)) throw businessValidationError("invalid_stock_movement_date");
-  return commitWorkflowMutation({mutationId:String(payload.mutationId||`material-fulfill-${crypto.randomUUID()}`),actor,scopes:["estoque","material-request"],fields:["materialRequests","stockItems","stockMovements"],mutate:async(current)=>{
+  const createdTransactions=[];
+  const result=await commitWorkflowMutation({mutationId:String(payload.mutationId||`material-fulfill-${crypto.randomUUID()}`),actor,scopes:["estoque","material-request","financeiro","projetos"],fields:["materialRequests","stockItems","stockMovements","transactions","projects"],mutate:async(current)=>{
     const requests=Array.isArray(current.materialRequests)?current.materialRequests:[];
     const index=requests.findIndex((item)=>String(item?.id||"")===requestId);
     if(index<0) throw Object.assign(new Error("material_request_not_found"),{code:"material_request_not_found",statusCode:404});
     const request=requests[index];
     if(String(request.status||"")==="atendida") return current;
+    const projectId=String(request.projectId||"");
+    const projects=Array.isArray(current.projects)?current.projects:[];
+    const project=projects.find((row)=>String(row?.id||"")===projectId);
+    if(!projectId || !project) throw businessValidationError("project_not_found");
+    const opportunities=Array.isArray(current.opportunities)?current.opportunities:[];
+    const opportunity=opportunities.find((row)=>String(row?.id||"")===String(project.opportunityId||"")||String(row?.projectId||"")===projectId);
     const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
     const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const transactions=Array.isArray(current.transactions)?current.transactions:[];
     const movementIds=[];
     for(const requested of Array.isArray(request.items)?request.items:[]){
       const item=stockItems.find((row)=>String(row?.id||"")===String(requested?.itemId||""));
@@ -1062,14 +1070,47 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
       const before=Number(item.quantity||0);
       if(qty>before+0.000001) throw Object.assign(new Error(`insufficient_stock:${item.name||item.id}`),{code:"insufficient_stock",statusCode:409,details:{itemId:item.id,available:before,requested:qty}});
       const after=Math.round((before-qty)*1000000)/1000000;
+      const unitCost=Math.max(0,Number(item.averageCost||0));
+      const totalCost=Math.round(qty*unitCost*100)/100;
       item.quantity=after; item.updatedAt=new Date().toISOString();
       const movementId=crypto.randomUUID(); movementIds.push(movementId);
-      movements.push({id:movementId,itemId:item.id,type:"saida",date:movementDate,quantity:qty,unitCost:Number(item.averageCost||0),totalCost:Math.round(qty*Number(item.averageCost||0)*100)/100,balanceBefore:before,balanceAfter:after,projectId:String(request.projectId||""),installationId:String(request.installationId||""),materialRequestId:requestId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
+      let transactionId="";
+      // O custo entra no Controle Financeiro do projeto como no fluxo manual de saída.
+      // Itens sem custo médio geram movimento de estoque, mas não uma conta financeira de valor zero.
+      if(totalCost>0){
+        transactionId=crypto.randomUUID();
+        const now=new Date().toISOString();
+        const transaction={
+          id:transactionId,type:"pagar",personId:"",
+          description:`Consumo de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||"unidade")})`,
+          category:String(item.category||"Material de estoque"),dreGroup:"despesas_operacionais",
+          dueDate:movementDate,amount:totalCost,status:"pago",paidDate:"",
+          notes:"Gerado automaticamente pela saída de estoque para projeto via solicitação de materiais.",
+          source:"stock_exit",directProjectCost:true,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,
+          projectId,allocations:[{projectId,amount:totalCost}],
+          processId:String(project.processId||opportunity?.processId||""),opportunityId:String(opportunity?.id||project.opportunityId||""),
+          contractId:String(project.contractId||opportunity?.contractId||""),protocolId:String(project.protocolId||""),
+          installationId:String(request.installationId||project.installationId||""),saleId:String(project.saleId||opportunity?.saleId||""),
+          installmentNumber:"",installmentTotal:"",bankMovementId:"",invoiceId:"",createdAt:now,updatedAt:now,
+        };
+        transactions.push(transaction);
+        createdTransactions.push(transaction);
+      }
+      movements.push({id:movementId,itemId:item.id,type:"saida",date:movementDate,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,installationId:String(request.installationId||""),materialRequestId:requestId,transactionId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
     }
-    requests[index]={...request,status:"atendida",fulfilledAt:new Date().toISOString(),fulfilledBy:String(actor.actorName||actor.actorUsername||""),fulfilledById:String(actor.actorId||""),stockMovementIds:movementIds,updatedAt:new Date().toISOString()};
-    current.materialRequests=requests; current.stockItems=stockItems; current.stockMovements=movements;
+    const fulfilledAt=new Date().toISOString();
+    requests[index]={...request,status:"atendida",fulfilledAt,fulfilledBy:String(actor.actorName||actor.actorUsername||""),fulfilledById:String(actor.actorId||""),stockMovementIds:movementIds,updatedAt:fulfilledAt};
+    project.stockEnabled=true;
+    project.stockCostRealized=Math.round(transactions.filter((entry)=>entry.type==="pagar"&&entry.directProjectCost&&String(entry.projectId||"")===projectId).reduce((total,entry)=>total+Number(entry.amount||0),0)*100)/100;
+    project.updatedAt=fulfilledAt;
+    current.materialRequests=requests; current.stockItems=stockItems; current.stockMovements=movements; current.transactions=transactions; current.projects=projects;
     return current;
   }});
+  // Não retornar a carteira financeira inteira para o usuário do Estoque. A resposta
+  // traz somente as novas transações desta baixa; o servidor já grava a carteira completa.
+  if(result?.data && typeof result.data==="object") delete result.data.transactions;
+  result.createdTransactions=createdTransactions;
+  return result;
 }
 
 async function merge(payload){

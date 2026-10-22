@@ -7,9 +7,12 @@ export default function InstalacoesPage() {
       <div className={"installation-kpis"} id={"installationKpis"}></div>
       <section className={"panel installation-filters"}>
         <div className={"panel-head"}>
-          <h2>
-            {"Agenda e desempenho"}
-          </h2>
+          <div>
+            <h2>
+              {"Agenda e desempenho"}
+            </h2>
+            <small className={"muted"}>Selecione um período para atualizar os indicadores e a lista de serviços.</small>
+          </div>
           <div className={"row-actions"}>
             <button className={"primary-btn"} id={"toggleInstallationFormBtn"} type={"button"}>
               {"Novo serviço / instalação"}
@@ -112,9 +115,17 @@ export default function InstalacoesPage() {
       </section>
       <div className={"project-layout installation-layout"}>
         <form className={"panel form-panel installation-form-panel hidden"} id={"installationForm"}>
-          <h2>
-            {"Serviço / instalação"}
-          </h2>
+          <div className={"installation-form-page-header full"}>
+            <div>
+              <h2 id={"installationFormTitle"}>
+                {"Novo serviço / instalação"}
+              </h2>
+              <small className={"muted"}>Preencha os dados do serviço e salve para registrar as alterações.</small>
+            </div>
+            <button className={"secondary-btn"} id={"backToInstallationListBtn"} type={"button"}>
+              {"← Voltar para instalações"}
+            </button>
+          </div>
           <input type={"hidden"} id={"installationId"} />
           <label className={"full"}>
             {"Projeto "}
@@ -145,6 +156,13 @@ export default function InstalacoesPage() {
               <option value={"pos_venda"}>
                 {"Pós venda"}
               </option>
+            </select>
+          </label>
+          <label>
+            {"Tipo de equipe "}
+            <select id={"installationTeamType"}>
+              <option value={"interna"}>Equipe interna</option>
+              <option value={"terceirizada"}>Equipe terceirizada</option>
             </select>
           </label>
           <label>
@@ -220,8 +238,8 @@ export default function InstalacoesPage() {
             <input id={"installationPanels"} type={"number"} min={"0"} step={"1"} placeholder={"0"} />
           </label>
           <label>
-            {"Terceiro contratado / pago "}
-            <input id={"installationOutsourcingCost"} type={"number"} min={"0"} step={"0.01"} placeholder={"0,00"} />
+            {"Custo da mão de obra terceirizada / referência "}
+            <input id={"installationOutsourcingCost"} type={"number"} min={"0"} step={"0.01"} placeholder={"Informe o valor em R$"} />
           </label>
           <label>
             {"Responsável pelo serviço "}
@@ -233,7 +251,7 @@ export default function InstalacoesPage() {
                 {"Custo dos funcionários no serviço"}
               </h3>
               <small>
-                {"Compare com terceirização a R$ 120,00 por placa instalada."}
+                {"A eficiência compara o custo da mão de obra terceirizada com o custo da equipe interna."}
               </small>
             </div>
             <div className={"installation-worker-register"}>
