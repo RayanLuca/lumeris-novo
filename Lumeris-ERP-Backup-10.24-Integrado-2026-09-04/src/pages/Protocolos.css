@@ -1,6 +1,33 @@
-/* Dashboard da Central de Protocolos: nove indicadores em uma grade equilibrada. */
-#protocolKpis.kpi-grid {
+/* Dashboard da Central de Protocolos: indicadores separados por condição e status. */
+.protocol-kpi-section {
+  margin-top: 14px;
+}
+
+.protocol-kpi-heading {
+  margin: 0 0 8px;
+}
+
+.protocol-kpi-heading h3 {
+  margin: 0;
+}
+
+#protocolConditionKpis.kpi-grid,
+#protocolStatusKpis.kpi-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  #protocolConditionKpis.kpi-grid,
+  #protocolStatusKpis.kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  #protocolConditionKpis.kpi-grid,
+  #protocolStatusKpis.kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Protocolos Page Styles */

@@ -23,7 +23,18 @@ export default function ProtocolosPage() {
             </button>
           </div>
         </div>
-        <div className={"kpi-grid"} id={"protocolKpis"}></div>
+        <section className={"protocol-kpi-section"} aria-labelledby={"protocolConditionHeading"}>
+          <div className={"panel-head protocol-kpi-heading"}>
+            <h3 id={"protocolConditionHeading"}>{"Condição"}</h3>
+          </div>
+          <div className={"kpi-grid protocol-kpi-grid"} id={"protocolConditionKpis"}></div>
+        </section>
+        <section className={"protocol-kpi-section"} aria-labelledby={"protocolStatusHeading"}>
+          <div className={"panel-head protocol-kpi-heading"}>
+            <h3 id={"protocolStatusHeading"}>{"Status"}</h3>
+          </div>
+          <div className={"kpi-grid protocol-kpi-grid"} id={"protocolStatusKpis"}></div>
+        </section>
         <div className={"panel-head"}>
           <h3>
             {"Alertas"}
@@ -59,6 +70,16 @@ export default function ProtocolosPage() {
               <option value={"todos"}>
                 {"Todos"}
               </option>
+            </select>
+          </label>
+          <label>
+            {"Condição "}
+            <select id={"protocolFilterCondition"}>
+              <option value={"todos"}>{"Todas"}</option>
+              <option value={"aberto"}>{"Aberto"}</option>
+              <option value={"atrasado"}>{"Em atraso"}</option>
+              <option value={"cancelado"}>{"Cancelado"}</option>
+              <option value={"fechado"}>{"Fechado"}</option>
             </select>
           </label>
           <label>
@@ -127,7 +148,15 @@ export default function ProtocolosPage() {
             </select>
           </label>
           <label>
-            {"Período de abertura "}
+            {"Data inicial "}
+            <input id={"protocolFilterStartDate"} type={"date"} />
+          </label>
+          <label>
+            {"Data final "}
+            <input id={"protocolFilterEndDate"} type={"date"} />
+          </label>
+          <label>
+            {"Período rápido de abertura "}
             <select id={"protocolFilterPeriod"}>
               <option value={"todos"}>
                 {"Todos"}
@@ -167,9 +196,8 @@ export default function ProtocolosPage() {
             <table>
               <thead>
                 <tr>
-                  <th>
-                    {"Status"}
-                  </th>
+                  <th>{"Condição"}</th>
+                  <th>{"Status"}</th>
                   <th>
                     {"Prazo"}
                   </th>
@@ -189,7 +217,7 @@ export default function ProtocolosPage() {
                     {"Responsável"}
                   </th>
                   <th>
-                    {"Projeto"}
+                    {"Tipo de atividade"}
                   </th>
                   <th>
                     {"Última movimentação"}

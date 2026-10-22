@@ -325,6 +325,17 @@ const PROTOCOL_CLOSED_STATUSES = [
  "nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido", "cancelado",
  "medidor_substituido", "indeferido", "projeto_cancelado", "ligacao_concluida", "cadastro_atualizado",
 ];
+const PROTOCOL_CONDITIONS = [
+ { id: "aberto", label: "Aberto", tone: "warn" },
+ { id: "atrasado", label: "Em atraso", tone: "danger" },
+ { id: "cancelado", label: "Cancelado", tone: "danger" },
+ { id: "fechado", label: "Fechado", tone: "ok" },
+];
+const PROTOCOL_CANCELLED_STATUSES = ["cancelado", "projeto_cancelado"];
+const PROTOCOL_FINISHED_CONDITION_STATUSES = [
+ "nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido",
+ "medidor_substituido", "indeferido", "ligacao_concluida", "cadastro_atualizado",
+];
 const PROTOCOL_RELEASE_STATUS = "instalacao_liberada";
 const PROJECT_STATUS_RELEASED_FOR_INSTALLATION = "liberado_instalacao";
 
@@ -1071,6 +1082,9 @@ const els = {
  protocolFilterUtility: document.querySelector("#protocolFilterUtility"),
  protocolFilterActivityType: document.querySelector("#protocolFilterActivityType"),
  protocolFilterStatus: document.querySelector("#protocolFilterStatus"),
+ protocolFilterCondition: document.querySelector("#protocolFilterCondition"),
+ protocolFilterStartDate: document.querySelector("#protocolFilterStartDate"),
+ protocolFilterEndDate: document.querySelector("#protocolFilterEndDate"),
  protocolFilterResponsible: document.querySelector("#protocolFilterResponsible"),
  protocolFilterCity: document.querySelector("#protocolFilterCity"),
  protocolFilterProject: document.querySelector("#protocolFilterProject"),
@@ -1091,6 +1105,7 @@ const els = {
  protocolConsumerUnit: document.querySelector("#protocolConsumerUnit"),
  protocolProject: document.querySelector("#protocolProject"),
  protocolStatus: document.querySelector("#protocolStatus"),
+ protocolCondition: document.querySelector("#protocolCondition"),
  protocolResponsible: document.querySelector("#protocolResponsible"),
  protocolOpenedAt: document.querySelector("#protocolOpenedAt"),
  protocolDeadline: document.querySelector("#protocolDeadline"),
@@ -2356,6 +2371,9 @@ function bindEvents() {
   els.protocolFilterUtility,
   els.protocolFilterActivityType,
   els.protocolFilterStatus,
+  els.protocolFilterCondition,
+  els.protocolFilterStartDate,
+  els.protocolFilterEndDate,
   els.protocolFilterResponsible,
   els.protocolFilterCity,
  els.protocolFilterProject,
@@ -3063,6 +3081,7 @@ normalized.salesTargets = normalized.salesTargets
   consumerUnit: "",
   projectId: "",
   status: "novo",
+  condition: "",
   responsibleUserId: "",
   openedAt: "",
   utilityDeadline: "",
@@ -12986,6 +13005,49 @@ function protocolIsOpen(protocol) {
  return !PROTOCOL_CLOSED_STATUSES.includes(protocol.status);
 }
 
+function protocolConditionInfo(conditionId) {
+ return PROTOCOL_CONDITIONS.find((condition) => condition.id === conditionId) || PROTOCOL_CONDITIONS[0];
+}
+
+function protocolConditionValue(protocol) {
+ const stored = String(protocol?.condition || "").trim().toLowerCase();
+ if (PROTOCOL_CONDITIONS.some((condition) => condition.id === stored)) return stored;
+ const status = String(protocol?.status || "");
+ if (PROTOCOL_CANCELLED_STATUSES.includes(status)) return "cancelado";
+ if (PROTOCOL_FINISHED_CONDITION_STATUSES.includes(status)) return "fechado";
+ const deadlineDays = protocol?.utilityDeadline && protocolIsOpen(protocol)
+  ? daysBetween(protocol.utilityDeadline, todayIso)
+  : null;
+ if (deadlineDays !== null && deadlineDays < 0) return "atrasado";
+ return "aberto";
+}
+
+function protocolPeriodDate(protocol) {
+ return String(protocol?.openedAt || protocol?.createdAt || protocol?.lastMovementAt || "").slice(0, 10);
+}
+
+function hasCustomProtocolDateRange() {
+ return Boolean(els.protocolFilterStartDate?.value || els.protocolFilterEndDate?.value);
+}
+
+function matchesProtocolSelectedPeriod(protocol) {
+ const date = protocolPeriodDate(protocol);
+ if (hasCustomProtocolDateRange()) {
+  if (!date) return false;
+  const start = els.protocolFilterStartDate?.value || "";
+  const end = els.protocolFilterEndDate?.value || "";
+  if (start && date < start) return false;
+  if (end && date > end) return false;
+  return true;
+ }
+ const period = els.protocolFilterPeriod?.value || "todos";
+ return period === "todos" || matchesProtocolPeriod(protocol, period);
+}
+
+function protocolsInSelectedPeriod() {
+ return (Array.isArray(state.protocols) ? state.protocols : []).filter(matchesProtocolSelectedPeriod);
+}
+
 function protocolDaysRemaining(protocol) {
  if (!protocol.utilityDeadline || !protocolIsOpen(protocol)) return null;
  return daysBetween(protocol.utilityDeadline, todayIso);
@@ -13001,21 +13063,22 @@ function protocolDeadlineInfo(protocol) {
 }
 
 function matchesProtocolFilters(protocol) {
- const search = normalizeText(els.protocolSearch.value || "");
- const utility = els.protocolFilterUtility.value || "todos";
- const activityType = els.protocolFilterActivityType.value || "todos";
- const status = els.protocolFilterStatus.value || "todos";
- const responsible = els.protocolFilterResponsible.value || "todos";
- const city = normalizeText(els.protocolFilterCity.value || "");
- const projectFilter = els.protocolFilterProject.value || "todos";
- const deadlineFilter = els.protocolFilterDeadline.value || "todos";
- const priorityFilter = els.protocolFilterPriority.value || "todos";
- const period = els.protocolFilterPeriod.value || "todos";
+ const search = normalizeText(els.protocolSearch?.value || "");
+ const utility = els.protocolFilterUtility?.value || "todos";
+ const activityType = els.protocolFilterActivityType?.value || "todos";
+ const status = els.protocolFilterStatus?.value || "todos";
+ const condition = els.protocolFilterCondition?.value || "todos";
+ const responsible = els.protocolFilterResponsible?.value || "todos";
+ const city = normalizeText(els.protocolFilterCity?.value || "");
+ const projectFilter = els.protocolFilterProject?.value || "todos";
+ const deadlineFilter = els.protocolFilterDeadline?.value || "todos";
+ const priorityFilter = els.protocolFilterPriority?.value || "todos";
 
- if (period !== "todos" && !matchesProtocolPeriod(protocol, period)) return false;
+ if (!matchesProtocolSelectedPeriod(protocol)) return false;
  if (utility !== "todos" && protocol.utilityCompanyId !== utility) return false;
  if (activityType !== "todos" && protocol.activityTypeId !== activityType) return false;
  if (status !== "todos" && protocol.status !== status) return false;
+ if (condition !== "todos" && protocolConditionValue(protocol) !== condition) return false;
  if (responsible !== "todos" && protocol.responsibleUserId !== responsible) return false;
  if (city && !normalizeText(protocol.city).includes(city)) return false;
  if (priorityFilter !== "todos" && protocol.priority !== priorityFilter) return false;
@@ -13030,6 +13093,7 @@ function matchesProtocolFilters(protocol) {
   if (deadlineFilter === "dentro" && !(daysRemaining !== null && daysRemaining > 7)) return false;
  }
  if (search) {
+  const conditionLabel = protocolConditionInfo(protocolConditionValue(protocol)).label;
   const haystack = normalizeText([
    personName(protocol.customerId),
    projectName(protocol.projectId),
@@ -13037,6 +13101,7 @@ function matchesProtocolFilters(protocol) {
    utilityCompanyName(protocol.utilityCompanyId),
    userName(protocol.responsibleUserId),
    protocolStatusLabel(protocol.status),
+   conditionLabel,
    protocol.protocolNumber,
    protocol.internalNumber,
    protocol.consumerUnit,
@@ -13049,9 +13114,10 @@ function matchesProtocolFilters(protocol) {
 }
 
 function matchesProtocolPeriod(protocol, period) {
- if (!protocol.openedAt) return false;
+ const date = protocolPeriodDate(protocol);
+ if (!date) return false;
  const range = projectPeriodRange(period);
- return protocol.openedAt >= range.start && protocol.openedAt <= range.end;
+ return date >= range.start && date <= range.end;
 }
 
 function filteredProtocols() {
@@ -13112,7 +13178,7 @@ function renderProtocols() {
  const rows = filteredProtocols();
  els.protocolsTable.innerHTML = rows.length ?
    rows.map(protocolRow).join("")
-  : `<tr><td colspan="10">${emptyMessage("Nenhum protocolo encontrado com os filtros atuais.")}</td></tr>`;
+  : `<tr><td colspan="11">${emptyMessage("Nenhum protocolo encontrado com os filtros atuais.")}</td></tr>`;
  document.querySelectorAll("[data-protocol-open]").forEach((row) => {
   row.addEventListener("click", () => openProtocolDrawer(row.dataset.protocolOpen));
  });
@@ -13135,62 +13201,63 @@ function setProtocolTab(tab) {
 }
 
 function computeProtocolKpis() {
- const all = state.protocols;
- const period = els.protocolFilterPeriod.value || "todos";
- const totalInPeriod = period === "todos" ? all.length : all.filter((p) => matchesProtocolPeriod(p, period)).length;
- const open = all.filter(protocolIsOpen);
- const overdue = open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d < 0; });
- const homologacoes = open.filter((p) => p.activityTypeId === "homologacao");
- const aguardandoConcessionaria = all.filter((p) => p.status === "aguardando_concessionaria");
- const medidoresSubstituidos = all.filter((p) => p.status === "medidor_substituido");
- const indeferidos = all.filter((p) => p.status === "indeferido");
- const projetosConcluidos = all.filter((p) => p.status === "concluido" && p.projectId);
+ const inPeriod = protocolsInSelectedPeriod();
+ const countCondition = (condition) => inPeriod.filter((protocol) => protocolConditionValue(protocol) === condition).length;
+ const aguardandoConcessionaria = inPeriod.filter((protocol) => protocol.status === "aguardando_concessionaria").length;
+ const medidoresSubstituidos = inPeriod.filter((protocol) => protocol.status === "medidor_substituido").length;
+ const indeferidos = inPeriod.filter((protocol) => protocol.status === "indeferido").length;
+ const projetosConcluidos = inPeriod.filter((protocol) => protocol.status === "concluido" && protocol.projectId).length;
 
  const approvalStatuses = ["projeto_aprovado", "instalacao_liberada", "concluido"];
  const approvalDurations = [];
- all.forEach((protocol) => {
+ inPeriod.forEach((protocol) => {
   if (!protocol.openedAt) return;
   const milestone = state.protocolHistory
    .filter((item) => item.protocolId === protocol.id && approvalStatuses.includes(item.toStatus))
    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-  if (milestone) approvalDurations.push(daysBetween(milestone.createdAt.slice(0, 10), protocol.openedAt));
+  if (milestone) approvalDurations.push(Math.abs(daysBetween(milestone.createdAt.slice(0, 10), protocol.openedAt.slice(0, 10))));
  });
- const avgApprovalDays = approvalDurations.length ?
-   Math.round(approvalDurations.reduce((sum, value) => sum + value, 0) / approvalDurations.length)
+ const avgApprovalDays = approvalDurations.length
+  ? Math.round(approvalDurations.reduce((sum, value) => sum + value, 0) / approvalDurations.length)
   : null;
 
  return {
-  totalInPeriod,
-  open: open.length,
-  overdue: overdue.length,
-  homologacoes: homologacoes.length,
-  aguardandoConcessionaria: aguardandoConcessionaria.length,
-  medidoresSubstituidos: medidoresSubstituidos.length,
-  indeferidos: indeferidos.length,
-  projetosConcluidos: projetosConcluidos.length,
+  totalInPeriod: inPeriod.length,
+  open: countCondition("aberto"),
+  overdue: countCondition("atrasado"),
+  cancelled: countCondition("cancelado"),
+  closed: countCondition("fechado"),
+  aguardandoConcessionaria,
+  medidoresSubstituidos,
+  indeferidos,
+  projetosConcluidos,
   avgApprovalDays,
  };
 }
 
 function renderProtocolKpis() {
- const container = document.querySelector("#protocolKpis");
- if (!container) return;
+ const conditionContainer = document.querySelector("#protocolConditionKpis");
+ const statusContainer = document.querySelector("#protocolStatusKpis");
+ if (!conditionContainer || !statusContainer) return;
  const kpis = computeProtocolKpis();
- container.innerHTML = [
-  projectKpiCard("Protocolos no período", kpis.totalInPeriod, "Todos os status, inclusive concluídos"),
-  projectKpiCard("Tickets abertos", kpis.open, "Em andamento agora"),
-  projectKpiCard("Tickets em atraso", kpis.overdue, "Prazo da concessionária vencido", kpis.overdue ? "danger" : "ok"),
-  projectKpiCard("Homologações em andamento", kpis.homologacoes, "Tipo: Homologação"),
-  projectKpiCard("Aguardando concessionária", kpis.aguardandoConcessionaria, "Ticket parado na concessionária", kpis.aguardandoConcessionaria ? "warn" : "ok"),
-  projectKpiCard("Medidores substituídos", kpis.medidoresSubstituidos, "Protocolos com status Medidor substituído"),
+ conditionContainer.innerHTML = [
+  projectKpiCard("Protocolos no período", kpis.totalInPeriod, "Protocolos abertos no intervalo selecionado"),
+  projectKpiCard("Tickets abertos", kpis.open, "Condição: Aberto"),
+  projectKpiCard("Tickets em atraso", kpis.overdue, "Condição: Em atraso", kpis.overdue ? "danger" : "ok"),
+  projectKpiCard("Tickets cancelados", kpis.cancelled, "Condição: Cancelado", kpis.cancelled ? "danger" : "ok"),
+  projectKpiCard("Tickets fechados", kpis.closed, "Condição: Fechado", "ok"),
+ ].join("");
+ statusContainer.innerHTML = [
+  projectKpiCard("Aguardando concessionária", kpis.aguardandoConcessionaria, "Status atual do protocolo", kpis.aguardandoConcessionaria ? "warn" : "ok"),
+  projectKpiCard("Medidores substituídos", kpis.medidoresSubstituidos, "Status: Medidor substituído"),
   projectKpiCard("Projetos concluídos", kpis.projetosConcluidos, "Protocolos concluídos com projeto vinculado"),
+  projectKpiCard("Indeferidos", kpis.indeferidos, "Status: Indeferido", kpis.indeferidos ? "danger" : "ok"),
   projectKpiCard("Tempo médio de aprovação", kpis.avgApprovalDays === null ? "-" : `${kpis.avgApprovalDays} dia(s)`, "Da abertura até aprovação/liberação"),
-  projectKpiCard("Indeferidos", kpis.indeferidos, "Protocolos com status Indeferido", kpis.indeferidos ? "danger" : "ok"),
  ].join("");
 }
 
 function computeProtocolAlerts() {
- const open = state.protocols.filter(protocolIsOpen);
+ const open = protocolsInSelectedPeriod().filter(protocolIsOpen);
  return {
   vencidos: open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d < 0; }),
   venceHoje: open.filter((p) => protocolDaysRemaining(p) === 0),
@@ -13285,7 +13352,9 @@ function bindProtocolKanbanEvents() {
 function protocolRow(protocol) {
  const deadline = protocolDeadlineInfo(protocol);
  const statusInfo = protocolStatusInfo(protocol.status);
+ const conditionInfo = protocolConditionInfo(protocolConditionValue(protocol));
  return `<tr class="protocol-row" data-protocol-open="${protocol.id}">
+  <td>${projectBadge(conditionInfo.label, conditionInfo.tone)}</td>
   <td>${projectBadge(statusInfo.label, statusInfo.tone)}</td>
   <td>${projectBadge(deadline.label, deadline.tone)}</td>
   <td>${escapeHtml(utilityCompanyName(protocol.utilityCompanyId))}</td>
@@ -13294,7 +13363,7 @@ function protocolRow(protocol) {
   <td>${escapeHtml(protocol.protocolNumber || "-")}</td>
   <td>${escapeHtml(userName(protocol.responsibleUserId))}</td>
   <td>${escapeHtml(activityTypeName(protocol.activityTypeId))}</td>
-  <td>${formatDate((protocol.lastMovementAt || protocol.updatedAt || protocol.createdAt || "").slice(0, 10))}</td>
+  <td>${formatDate(String(protocol.lastMovementAt || protocol.updatedAt || protocol.createdAt || "").slice(0, 10))}</td>
   <td>${projectBadge(priorityLabel(protocol.priority), priorityTone(protocol.priority))}</td>
  </tr>`;
 }
@@ -13302,10 +13371,13 @@ function protocolRow(protocol) {
 function clearProtocolFilters() {
  if (els.protocolSearch) els.protocolSearch.value = "";
  if (els.protocolFilterCity) els.protocolFilterCity.value = "";
+ if (els.protocolFilterStartDate) els.protocolFilterStartDate.value = "";
+ if (els.protocolFilterEndDate) els.protocolFilterEndDate.value = "";
  [
   [els.protocolFilterUtility, "todos"],
   [els.protocolFilterActivityType, "todos"],
   [els.protocolFilterStatus, "todos"],
+  [els.protocolFilterCondition, "todos"],
   [els.protocolFilterResponsible, "todos"],
   [els.protocolFilterProject, "todos"],
   [els.protocolFilterDeadline, "todos"],
@@ -13328,6 +13400,7 @@ function openProtocolDialog(protocol = null) {
  els.protocolConsumerUnit.value = protocol?.consumerUnit || "";
  els.protocolProject.value = protocol?.projectId || "";
  els.protocolStatus.value = protocol?.status || "novo";
+ els.protocolCondition.value = protocolConditionValue(protocol);
  els.protocolResponsible.value = protocol?.responsibleUserId || "";
  els.protocolOpenedAt.value = protocol?.openedAt || todayIso;
  els.protocolDeadline.value = protocol?.utilityDeadline || "";
@@ -13360,6 +13433,7 @@ function saveProtocol() {
   consumerUnit: els.protocolConsumerUnit.value.trim(),
   projectId: els.protocolProject.value,
   status: newStatus,
+  condition: els.protocolCondition.value || "aberto",
   responsibleUserId: els.protocolResponsible.value,
   openedAt: els.protocolOpenedAt.value,
   utilityDeadline: els.protocolDeadline.value,
@@ -13393,7 +13467,6 @@ function saveProtocol() {
 
  persist(["protocolo", "projetos", "crm", "vendas", "financeiro"]);
  els.protocolDialog.close();
- clearProtocolFilters();
  setProtocolTab("tabela");
  renderAll();
  toast("Protocolo salvo.");
@@ -13456,11 +13529,18 @@ function openProtocolDrawer(protocolId) {
    ${projectBadge(deadline.label, deadline.tone)}
   </div>
   <div class="drawer-grid">
+   ${drawerMetric("Condição", protocolConditionInfo(protocolConditionValue(protocol)).label)}
    ${drawerMetric("Status", statusInfo.label)}
    ${drawerMetric("Prioridade", priorityLabel(protocol.priority))}
    ${drawerMetric("Protocolo", protocol.protocolNumber || "-")}
    ${drawerMetric("UC", protocol.consumerUnit || "-")}
   </div>
+  <section class="drawer-section">
+   <h4>Alterar condição</h4>
+   <select id="protocolDrawerCondition" data-protocol-id="${protocol.id}">
+    ${PROTOCOL_CONDITIONS.map((condition) => `<option value="${condition.id}" ${protocolConditionValue(protocol) === condition.id ? "selected" : ""}>${escapeHtml(condition.label)}</option>`).join("")}
+   </select>
+  </section>
   <section class="drawer-section">
    <h4>Alterar status</h4>
    <select id="protocolDrawerStatus" data-protocol-id="${protocol.id}">
@@ -13519,6 +13599,9 @@ function closeProtocolDrawer() {
 }
 
 function bindProtocolDrawerEvents() {
+ document.querySelector("#protocolDrawerCondition").addEventListener("change", (event) => {
+  changeProtocolCondition(event.target.dataset.protocolId, event.target.value);
+ });
  document.querySelector("#protocolDrawerStatus").addEventListener("change", (event) => {
   changeProtocolStatus(event.target.dataset.protocolId, event.target.value);
  });
@@ -13637,6 +13720,23 @@ function protocolResponsibleOptions(selectedId = "") {
  return `<option value="" ${selectedId ? "" : "selected"}>Sem responsável</option>${users.map((user) =>
   `<option value="${user.id}" ${user.id === selectedId ? "selected" : ""}>${escapeHtml(user.name || user.username)}</option>`
  ).join("")}`;
+}
+
+function changeProtocolCondition(protocolId, conditionId) {
+ const protocol = state.protocols.find((item) => item.id === protocolId);
+ if (!protocol || !PROTOCOL_CONDITIONS.some((condition) => condition.id === conditionId)) return;
+ if (protocolConditionValue(protocol) === conditionId && protocol.condition === conditionId) return;
+ const previousCondition = protocolConditionInfo(protocolConditionValue(protocol)).label;
+ const nextCondition = protocolConditionInfo(conditionId).label;
+ const now = new Date().toISOString();
+ protocol.condition = conditionId;
+ protocol.lastMovementAt = now;
+ protocol.updatedAt = now;
+ addProtocolHistory(protocolId, "Condição atualizada", "", "", `${previousCondition} -> ${nextCondition}`);
+ persist("protocolo");
+ renderProtocols();
+ openProtocolDrawer(protocolId);
+ toast("Condição do protocolo atualizada.");
 }
 
 function changeProtocolResponsible(protocolId, responsibleUserId) {

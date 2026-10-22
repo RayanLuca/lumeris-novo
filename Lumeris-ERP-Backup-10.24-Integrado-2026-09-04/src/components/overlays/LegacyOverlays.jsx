@@ -1346,6 +1346,15 @@ export default function LegacyOverlays() {
               <select id={"protocolProject"}></select>
             </label>
             <label>
+              {"Condição "}
+              <select id={"protocolCondition"}>
+                <option value={"aberto"}>{"Aberto"}</option>
+                <option value={"atrasado"}>{"Em atraso"}</option>
+                <option value={"cancelado"}>{"Cancelado"}</option>
+                <option value={"fechado"}>{"Fechado"}</option>
+              </select>
+            </label>
+            <label>
               {"Status "}
               <select id={"protocolStatus"}></select>
             </label>
