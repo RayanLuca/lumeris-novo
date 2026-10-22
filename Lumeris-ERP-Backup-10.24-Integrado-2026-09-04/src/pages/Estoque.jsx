@@ -90,21 +90,23 @@ export default function EstoquePage() {
             {"0"}
           </strong>
         </article>
-        <article className={"kpi"}>
+        <article className={"kpi stock-month-detail-kpi"} role={"button"} tabIndex={0} data-stock-month-details={"entrada"} aria-label={"Abrir lista de entradas do mês"}>
           <span>
             {"Entradas no mês"}
           </span>
           <strong id={"stockMonthEntryTotal"}>
             {"R$ 0,00"}
           </strong>
+          <small> Clique para ver as movimentações</small>
         </article>
-        <article className={"kpi"}>
+        <article className={"kpi stock-month-detail-kpi"} role={"button"} tabIndex={0} data-stock-month-details={"saida"} aria-label={"Abrir lista de saídas do mês"}>
           <span>
             {"Saídas no mês"}
           </span>
           <strong id={"stockMonthExitTotal"}>
             {"R$ 0,00"}
           </strong>
+          <small> Clique para ver as movimentações</small>
         </article>
         <article className={"kpi"}>
           <span>
@@ -582,6 +584,16 @@ export default function EstoquePage() {
           <div id={"stockMaterialRequestList"} className={"report-list"}></div>
         </section>
       </div>
+      <dialog id={"stockMonthlyMovementsDialog"} className={"stock-monthly-movements-dialog"}>
+        <div className={"stock-monthly-movements-modal"}>
+          <div className={"stock-monthly-movements-head"}>
+            <div><span className={"stock-section-label"}>Resumo mensal</span><h2 id={"stockMonthlyMovementsTitle"}>Movimentações do mês</h2><p id={"stockMonthlyMovementsSubtitle"}>Todas as movimentações do mês atual.</p></div>
+            <button id={"closeStockMonthlyMovementsDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
+          </div>
+          <div id={"stockMonthlyMovementsSummary"} className={"stock-monthly-movements-summary"}></div>
+          <div id={"stockMonthlyMovementsList"} className={"stock-monthly-movements-list"}></div>
+        </div>
+      </dialog>
     </section>
   );
 }

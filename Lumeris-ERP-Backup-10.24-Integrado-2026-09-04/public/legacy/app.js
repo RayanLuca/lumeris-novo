@@ -916,6 +916,7 @@ const els = {
  transactionTitle: document.querySelector("#transactionTitle"),
  transactionId: document.querySelector("#transactionId"),
  transactionType: document.querySelector("#transactionType"),
+ transactionBusinessUnit: document.querySelector("#transactionBusinessUnit"),
  transactionPerson: document.querySelector("#transactionPerson"),
  newTransactionPersonBtn: document.querySelector("#newTransactionPersonBtn"),
  transactionDescription: document.querySelector("#transactionDescription"),
@@ -1683,6 +1684,16 @@ function bindEvents() {
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
  document.addEventListener("click", (event) => {
+  const stockMonthDetailButton = event.target.closest("[data-stock-month-details]");
+  if (stockMonthDetailButton) {
+   event.preventDefault();
+   openStockMonthlyMovementsDialog(stockMonthDetailButton.dataset.stockMonthDetails);
+   return;
+  }
+  if (event.target.closest("#closeStockMonthlyMovementsDialog")) {
+   document.querySelector("#stockMonthlyMovementsDialog")?.close();
+   return;
+  }
   const stockActionButton = event.target.closest("[data-stock-item-action]");
   if (stockActionButton) {
    event.preventDefault();
@@ -1705,6 +1716,12 @@ function bindEvents() {
    return;
   }
   if (event.target.closest("[data-fulfill-material-request]")) handleStockMaterialRequestAction(event);
+ });
+ document.addEventListener("keydown", (event) => {
+  const target = event.target?.closest?.("[data-stock-month-details]");
+  if (!target || !["Enter", " "].includes(event.key)) return;
+  event.preventDefault();
+  openStockMonthlyMovementsDialog(target.dataset.stockMonthDetails);
  });
  els.stockItemForm.addEventListener("submit", saveStockItem);
  els.cancelStockItemEditBtn.addEventListener("click", resetStockItemForm);
@@ -2095,6 +2112,11 @@ function bindEvents() {
  });
 
  els.transactionProjectMode.addEventListener("change", renderAllocationControls);
+ els.transactionProject?.addEventListener("change", () => {
+  if (!els.transactionBusinessUnit || els.transactionProjectMode.value !== "single") return;
+  const project = state.projects.find((row) => String(row?.id || "") === String(els.transactionProject.value || ""));
+  if (project) els.transactionBusinessUnit.value = projectBusinessUnit(project);
+ });
  els.transactionAmount.addEventListener("input", renderAllocationTotal);
  els.transactionAmount.addEventListener("input", renderTransactionInstallmentPreview);
  els.transactionDueDate.addEventListener("input", renderTransactionInstallmentPreview);
@@ -8975,6 +8997,11 @@ function financialRecordMatchesCompany(record, selectedCompany = "todos") {
  if (!selected || selected === "todos") return true;
  if (selected !== "lumeris" && selected !== "iluminar") return true;
  if (!record || typeof record !== "object") return selected === "lumeris";
+ // Quando o usuário define a empresa no próprio lançamento (edição de contas a pagar/receber),
+ // essa escolha explícita tem prioridade; contas antigas continuam classificadas pelo projeto.
+ if (record.businessUnitOverride === true && (record.businessUnit || record.companyBrand)) {
+  return normalizeBusinessUnit(record.businessUnit || record.companyBrand) === selected;
+ }
  // A classificação do projeto é a fonte prioritária: contas antigas podem ter recebido
  // uma etiqueta padrão Lumeris mesmo quando foram rateadas/vinculadas a um projeto Iluminar.
  const projectIds = financialRecordProjectIds(record);
@@ -14002,12 +14029,10 @@ function updateInstallationMaterialRequestUi() {
  if (!els.installationScheduledDate) return;
  const installationId=els.installationId?.value || '';
  const request=installationId ? latestMaterialRequestForInstallation(installationId) : null;
- const projectId=els.installationProject?.value || "";
  const noMaterial=Boolean(els.installationNoMaterialRequired?.checked);
- const hasRequest=Boolean(request && request.projectId===projectId && ["pendente","atendida"].includes(String(request.status||"")));
- const existingInstallation=state.installations.find((item)=>item.id===installationId);
- const hasLegacyScheduledDate=Boolean(existingInstallation?.scheduledDate);
- els.installationScheduledDate.disabled = Boolean(!hasLegacyScheduledDate && !noMaterial && !hasRequest);
+ // A data prevista é editável em qualquer etapa do serviço. A solicitação ao estoque
+ // informa a disponibilidade dos materiais, mas não deve bloquear o planejamento.
+ els.installationScheduledDate.disabled = false;
  if (els.sendInstallationMaterialRequestBtn) els.sendInstallationMaterialRequestBtn.disabled = noMaterial || !installationStockMaterialDraft.length;
  if (els.installationMaterialRequestStatus) {
   els.installationMaterialRequestStatus.textContent = noMaterial
@@ -14797,12 +14822,8 @@ async function saveInstallation(event) {
  const materialRequest = latestMaterialRequestForInstallation(id);
  const requestMatchesProject = Boolean(materialRequest && materialRequest.projectId === (project?.id || "") && ["pendente", "atendida"].includes(String(materialRequest.status || "")));
  const scheduledDate = els.installationScheduledDate.value;
- const schedulingChanged = Boolean(scheduledDate) && (!existing || String(existing.scheduledDate || "") !== String(scheduledDate));
- if (project && schedulingChanged && !noMaterialRequired && !requestMatchesProject) {
-  toast("Envie a solicitação de materiais ao estoque antes de confirmar a data da instalação.");
-  updateInstallationMaterialRequestUi();
-  return;
- }
+ // A data prevista é um campo de planejamento, por isso pode ser preenchida e salva
+ // mesmo antes de a solicitação de materiais ser enviada ao estoque.
  const previousState = normalizeState(cloneStateValue(state));
  const data = {
   ...(existing || {}),
@@ -19904,9 +19925,19 @@ function updateStockExitTypeUi() {
  els.stockExitProjectWrap.classList.toggle("hidden", els.stockExitType.value !== "consumo_projeto");
 }
 
+function stockItemUnitCost(item) {
+ if (!item || typeof item !== "object") return 0;
+ const candidates = [item.averageCost, item.lastPurchaseCost, item.unitCost, item.cost, item.unitValue, item.value];
+ for (const value of candidates) {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric;
+ }
+ return 0;
+}
+
 function updateStockExitCostPreview() {
  const item = state.stockItems.find((entry) => entry.id === els.stockExitItem?.value);
- const unitCost = Number(item?.averageCost || item?.unitCost || item?.cost || 0);
+ const unitCost = stockItemUnitCost(item);
  const quantity = Number(els.stockExitQuantity?.value || 0);
  if (els.stockExitUnitCost) els.stockExitUnitCost.value = money(unitCost);
  if (els.stockExitTotalCost) els.stockExitTotalCost.value = money(roundCurrency(unitCost * quantity));
@@ -19922,7 +19953,7 @@ function resetStockExitForm() {
 function createProjectFromStockExitDialog() {
  const item = state.stockItems.find((entry) => entry.id === els.stockExitItem.value);
  const quantity = Number(els.stockExitQuantity.value || 0);
- const expectedCost = item ? roundCurrency(quantity * Number(item.averageCost || 0)) : 0;
+ const expectedCost = item ? roundCurrency(quantity * stockItemUnitCost(item)) : 0;
  quickProjectTarget = "stockExit";
  hydrateProjectOptions();
  els.quickProjectForm.reset();
@@ -19966,7 +19997,7 @@ async function saveStockExit(event) {
  }
  const previousState = normalizeState(cloneStateValue(state));
  const balanceBefore = item.quantity;
- const unitCost = item.averageCost;
+ const unitCost = stockItemUnitCost(item);
  const totalCost = roundCurrency(quantity * unitCost);
  const exitDate = els.stockExitDate.value || todayIso;
 
@@ -20114,6 +20145,45 @@ function detailItem(label, value, full = false) {
    <span>${escapeHtml(label)}</span>
    <strong>${escapeHtml(String(value || "-"))}</strong>
   </article>`;
+}
+
+function openStockMonthlyMovementsDialog(type) {
+ const movementType = type === "entrada" ? "entrada" : "saida";
+ const dialog = document.querySelector("#stockMonthlyMovementsDialog");
+ const title = document.querySelector("#stockMonthlyMovementsTitle");
+ const subtitle = document.querySelector("#stockMonthlyMovementsSubtitle");
+ const summary = document.querySelector("#stockMonthlyMovementsSummary");
+ const list = document.querySelector("#stockMonthlyMovementsList");
+ if (!dialog || !title || !summary || !list) return;
+ const label = movementType === "entrada" ? "Entradas" : "Saídas";
+ const monthLabelText = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(`${currentMonthStart}T12:00:00`));
+ const rows = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .filter((movement) => movement.type === movementType)
+  .filter((movement) => isInPeriod(movement.date, currentMonthStart, currentMonthEnd))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const total = roundCurrency(sum(rows.map((movement) => Number(movement.totalCost || 0))));
+ const totalQuantity = sum(rows.map((movement) => Number(movement.quantity || 0)));
+ title.textContent = `${label} do mês`;
+ subtitle.textContent = `Movimentações de ${monthLabelText} · ${formatDate(currentMonthStart)} a ${formatDate(currentMonthEnd)}.`;
+ summary.innerHTML = `<article><span>Movimentações</span><strong>${rows.length}</strong></article><article><span>Valor total</span><strong>${money(total)}</strong></article><article><span>Quantidade movimentada</span><strong>${formatQuantity(totalQuantity)}</strong></article>`;
+ list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Data</th><th>Material / referência</th><th>Quantidade</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Projeto / origem</th></tr></thead><tbody>${rows.map((movement) => {
+  const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+  const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+  const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+  const reference = movementType === "entrada"
+   ? [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ")
+   : [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
+  const context = movement.projectId ? projectName(movement.projectId) : (movementType === "entrada" ? "Entrada sem projeto" : (movement.reason || "Sem projeto"));
+  return `<tr><td>${formatDate(movement.date)}</td><td><button type="button" class="stock-month-movement-open" data-stock-month-movement-id="${escapeHtml(movement.id)}"><span class="stock-monthly-movement-item">${escapeHtml(itemName)}</span><span class="stock-monthly-movement-meta">${escapeHtml(reference || "Sem referência")}</span></button></td><td>${formatQuantity(movement.quantity)} ${escapeHtml(unit)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td>${escapeHtml(context)}</td></tr>`;
+ }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} registrada neste mês.</div>`;
+ list.querySelectorAll("[data-stock-month-movement-id]").forEach((button) => button.addEventListener("click", () => {
+  const movementId = button.dataset.stockMonthMovementId;
+  if (dialog.open) dialog.close();
+  openStockMovementDialog(movementId);
+ }));
+ if (!dialog.open) dialog.showModal();
 }
 
 function renderStockAlerts() {
@@ -20322,8 +20392,15 @@ async function handleStockMaterialRequestAction(event) {
   const createdTransactions = Array.isArray(result.createdTransactions) ? result.createdTransactions : [];
   if (createdTransactions.length) {
    const knownIds = new Set(state.transactions.map((item) => String(item?.id || "")));
-   state.transactions.push(...createdTransactions.filter((item) => !knownIds.has(String(item?.id || ""))));
-   saveLocalState();
+   const unseenTransactions = createdTransactions.filter((item) => !knownIds.has(String(item?.id || "")));
+   if (unseenTransactions.length) {
+    state.transactions.push(...unseenTransactions);
+    saveLocalState();
+   }
+   // O estado do servidor já avançou a revisão antes de as transações retornadas
+   // serem anexadas ao navegador. Invalide o índice financeiro explicitamente para
+   // que o projeto passe a considerar o novo custo no mesmo instante.
+   invalidateProjectAllocationIndex();
    renderAll();
   }
   renderStockMaterialRequests();
@@ -20331,6 +20408,7 @@ async function handleStockMaterialRequestAction(event) {
  } catch (error) {
   console.error("Falha ao atender solicitação de materiais", error);
   if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para atender a solicitação.");
+  else if (error.code === "stock_item_cost_missing") toast("A saída não foi registrada: cadastre o custo unitário do material (ou registre uma entrada com valor) para que o custo possa ser enviado ao projeto.");
   else if (error.code === "scope_forbidden") toast("Seu usuário não possui permissão para dar saída nesta solicitação.");
   else toast("Não foi possível registrar a saída dos materiais no servidor.");
  } finally {
@@ -23483,6 +23561,29 @@ function createTransactionCategory() {
  toast("Categoria selecionada. Ela ficará disponível nos lançamentos após salvar a conta.");
 }
 
+function transactionFormBusinessUnit(item = null, allocations = []) {
+ if (item?.businessUnitOverride === true && (item.businessUnit || item.companyBrand)) {
+  return normalizeBusinessUnit(item.businessUnit || item.companyBrand);
+ }
+ const projectIds = [...new Set([
+  ...financialRecordProjectIds(item || {}),
+  ...(Array.isArray(allocations) ? allocations.map((allocation) => String(allocation?.projectId || "")) : []),
+ ].filter(Boolean))];
+ const projects = projectIds.map((id) => state.projects.find((project) => String(project?.id || "") === id)).filter(Boolean);
+ if (projects.length) {
+  const firstAllocatedId = String(allocations?.[0]?.projectId || "");
+  const firstAllocatedProject = projects.find((project) => String(project.id) === firstAllocatedId);
+  return projectBusinessUnit(firstAllocatedProject || projects[0]);
+ }
+ if (item?.businessUnit || item?.companyBrand) return normalizeBusinessUnit(item.businessUnit || item.companyBrand);
+ if (item?.opportunityId) {
+  const opportunity = state.opportunities.find((row) => String(row?.id || "") === String(item.opportunityId));
+  const unit = opportunity?.businessUnit || opportunity?.postWinSettings?.businessUnit;
+  if (unit) return normalizeBusinessUnit(unit);
+ }
+ return "lumeris";
+}
+
 function openTransactionDialog(item = null, options = {}) {
  els.transactionDialog.dataset.contextProjectId = String(options.projectId || "");
  els.transactionForm.reset();
@@ -23504,6 +23605,7 @@ function openTransactionDialog(item = null, options = {}) {
  const allocations = item ? inferredTransactionAllocations(item) : (options.projectId ? [{ projectId: String(options.projectId), amount: roundCurrency(Number(els.transactionAmount.value || 0)) }] : []);
  els.transactionProjectMode.value = allocations.length > 1 ? "split" : allocations.length === 1 ? "single" : "none";
  els.transactionProject.value = allocations[0]?.projectId || "";
+ if (els.transactionBusinessUnit) els.transactionBusinessUnit.value = transactionFormBusinessUnit(item, allocations);
  els.transactionUseInstallments.checked = false;
  els.transactionEntryAmount.value = 0;
  els.transactionInstallments.value = 1;
@@ -23553,6 +23655,8 @@ async function saveTransaction() {
  const data = {
   id: els.transactionId.value || crypto.randomUUID(),
   type,
+  businessUnit: normalizeBusinessUnit(els.transactionBusinessUnit?.value || "lumeris"),
+  businessUnitOverride: true,
   personId: els.transactionPerson.value,
   description: els.transactionDescription.value.trim(),
   category: els.transactionCategory.value.trim(),
@@ -23616,6 +23720,8 @@ async function saveTransactionInstallments(type, status, allocations) {
   state.transactions.push({
    id: crypto.randomUUID(),
    type,
+   businessUnit: normalizeBusinessUnit(els.transactionBusinessUnit?.value || "lumeris"),
+   businessUnitOverride: true,
    personId: els.transactionPerson.value,
    description: `${els.transactionDescription.value.trim()} - ${installment.label === "Entrada" ? "Entrada" : `Parcela ${installment.label}`}`,
    category: els.transactionCategory.value.trim(),

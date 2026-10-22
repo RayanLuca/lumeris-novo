@@ -61,6 +61,13 @@ export default function LegacyOverlays() {
               </select>
             </label>
             <label>
+              {"Empresa do lançamento "}
+              <select id={"transactionBusinessUnit"} required>
+                <option value={"lumeris"}>Lumeris</option>
+                <option value={"iluminar"}>Iluminar</option>
+              </select>
+            </label>
+            <label>
               {"Cliente/Fornecedor "}
               <div className={"inline-control"}>
                 <select id={"transactionPerson"} required></select>

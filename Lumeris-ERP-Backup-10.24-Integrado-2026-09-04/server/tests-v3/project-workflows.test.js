@@ -62,7 +62,8 @@ test("frontend contem os cinco fluxos solicitados", () => {
 
   assert.match(app, /negociacao_futura/);
   assert.match(installations, /Enviar solicitação ao estoque/);
-  assert.match(app, /Envie a solicitação de materiais ao estoque antes de confirmar a data da instalação/);
+  assert.match(app, /els\.installationScheduledDate\.disabled = false/);
+  assert.doesNotMatch(app, /schedulingChanged && !noMaterialRequired && !requestMatchesProject/);
   assert.match(stock, /Verificar solicitações de materiais/);
   assert.doesNotMatch(protocols, /id=\{"protocolKanbanBoard"\}/);
   assert.match(protocolStatus, /id="protocolKanbanBoard"/);

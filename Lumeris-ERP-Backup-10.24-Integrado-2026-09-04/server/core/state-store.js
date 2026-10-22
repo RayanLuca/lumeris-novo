@@ -1070,7 +1070,21 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
       const before=Number(item.quantity||0);
       if(qty>before+0.000001) throw Object.assign(new Error(`insufficient_stock:${item.name||item.id}`),{code:"insufficient_stock",statusCode:409,details:{itemId:item.id,available:before,requested:qty}});
       const after=Math.round((before-qty)*1000000)/1000000;
-      const unitCost=Math.max(0,Number(item.averageCost||0));
+      // O custo unitário da planilha pode estar salvo em campos diferentes conforme
+      // a versão do cadastro. Use a mesma prioridade do fluxo de saída manual e,
+      // se o cadastro não tiver custo médio, recupere a última entrada valorizada.
+      const itemCostCandidates=[item.averageCost,item.lastPurchaseCost,item.unitCost,item.cost,item.unitValue,item.value];
+      let unitCost=0;
+      for(const candidate of itemCostCandidates){
+        const numeric=Number(candidate);
+        if(Number.isFinite(numeric)&&numeric>0){unitCost=numeric;break;}
+      }
+      if(!(unitCost>0)){
+        const lastPricedMovement=movements.filter((movement)=>String(movement?.itemId||"")===String(item.id||"")&&Number(movement?.unitCost||0)>0).sort((a,b)=>String(b.date||b.createdAt||"").localeCompare(String(a.date||a.createdAt||"")))[0];
+        if(lastPricedMovement) unitCost=Number(lastPricedMovement.unitCost||0);
+      }
+      unitCost=Math.max(0,Number.isFinite(unitCost)?unitCost:0);
+      if(!(unitCost>0)) throw businessValidationError("stock_item_cost_missing");
       const totalCost=Math.round(qty*unitCost*100)/100;
       item.quantity=after; item.updatedAt=new Date().toISOString();
       const movementId=crypto.randomUUID(); movementIds.push(movementId);
@@ -1087,6 +1101,7 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
           dueDate:movementDate,amount:totalCost,status:"pago",paidDate:"",
           notes:"Gerado automaticamente pela saída de estoque para projeto via solicitação de materiais.",
           source:"stock_exit",directProjectCost:true,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,
+          businessUnit:String(project.businessUnit||project.companyBrand||opportunity?.businessUnit||opportunity?.postWinSettings?.businessUnit||"lumeris"),
           projectId,allocations:[{projectId,amount:totalCost}],
           processId:String(project.processId||opportunity?.processId||""),opportunityId:String(opportunity?.id||project.opportunityId||""),
           contractId:String(project.contractId||opportunity?.contractId||""),protocolId:String(project.protocolId||""),
@@ -1096,7 +1111,7 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
         transactions.push(transaction);
         createdTransactions.push(transaction);
       }
-      movements.push({id:movementId,itemId:item.id,type:"saida",date:movementDate,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,installationId:String(request.installationId||""),materialRequestId:requestId,transactionId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
+      movements.push({id:movementId,itemId:item.id,itemName:String(item.name||item.description||item.id),type:"saida",date:movementDate,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,installationId:String(request.installationId||""),materialRequestId:requestId,transactionId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
     }
     const fulfilledAt=new Date().toISOString();
     requests[index]={...request,status:"atendida",fulfilledAt,fulfilledBy:String(actor.actorName||actor.actorUsername||""),fulfilledById:String(actor.actorId||""),stockMovementIds:movementIds,updatedAt:fulfilledAt};
