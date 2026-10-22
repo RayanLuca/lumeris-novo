@@ -13206,7 +13206,6 @@ function computeProtocolKpis() {
  const aguardandoConcessionaria = inPeriod.filter((protocol) => protocol.status === "aguardando_concessionaria").length;
  const medidoresSubstituidos = inPeriod.filter((protocol) => protocol.status === "medidor_substituido").length;
  const indeferidos = inPeriod.filter((protocol) => protocol.status === "indeferido").length;
- const projetosConcluidos = inPeriod.filter((protocol) => protocol.status === "concluido" && protocol.projectId).length;
 
  const approvalStatuses = ["projeto_aprovado", "instalacao_liberada", "concluido"];
  const approvalDurations = [];
@@ -13230,7 +13229,6 @@ function computeProtocolKpis() {
   aguardandoConcessionaria,
   medidoresSubstituidos,
   indeferidos,
-  projetosConcluidos,
   avgApprovalDays,
  };
 }
@@ -13250,7 +13248,6 @@ function renderProtocolKpis() {
  statusContainer.innerHTML = [
   projectKpiCard("Aguardando concessionária", kpis.aguardandoConcessionaria, "Status atual do protocolo", kpis.aguardandoConcessionaria ? "warn" : "ok"),
   projectKpiCard("Medidores substituídos", kpis.medidoresSubstituidos, "Status: Medidor substituído"),
-  projectKpiCard("Projetos concluídos", kpis.projetosConcluidos, "Protocolos concluídos com projeto vinculado"),
   projectKpiCard("Indeferidos", kpis.indeferidos, "Status: Indeferido", kpis.indeferidos ? "danger" : "ok"),
   projectKpiCard("Tempo médio de aprovação", kpis.avgApprovalDays === null ? "-" : `${kpis.avgApprovalDays} dia(s)`, "Da abertura até aprovação/liberação"),
  ].join("");
