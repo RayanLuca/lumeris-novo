@@ -394,6 +394,7 @@ let rankingTvOtherSellersTimer = null;
 let rankingTvDecadeSellerPagerTimer = null; // compatibilidade com versões anteriores
 let rankingTvSellerCarouselTimer = null;
 let rankingTvSellerCarouselIndex = 0;
+let rankingTvSellerCarouselResizeBound = false;
 let rankingTvLastDataRefreshAt = null;
 
 // Ordem do funil é usada tanto para renderizar as colunas quanto para calcular
@@ -6177,7 +6178,9 @@ function renderCurrentView(requestedView = currentRequestedView()) {
  (renderers[view] || renderers.dashboard)();
 }
 
+let renderAllScrollRestoreVersion = 0;
 function renderAll() {
+ const documentScroll = { left: window.scrollX || 0, top: window.scrollY || 0 };
  els.currentPeriod.textContent = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
   month: "long",
@@ -6186,6 +6189,16 @@ function renderAll() {
  const requested=currentRequestedView();
  renderCurrentView(requested);
  navigationRenderCache.set(requested,navigationDataSignature());
+ // Uma atualização em tempo real não deve levar o usuário de volta ao topo da tela.
+ const restoreVersion = ++renderAllScrollRestoreVersion;
+ const restoreDocumentScroll = () => {
+  if (restoreVersion !== renderAllScrollRestoreVersion || currentRequestedView() !== requested) return;
+  if (Math.abs((window.scrollY || 0) - documentScroll.top) > 2 || Math.abs((window.scrollX || 0) - documentScroll.left) > 2) {
+   window.scrollTo({ left: documentScroll.left, top: documentScroll.top, behavior: "auto" });
+  }
+ };
+ restoreDocumentScroll();
+ window.requestAnimationFrame(restoreDocumentScroll);
 }
 
 
@@ -6280,6 +6293,7 @@ function bindSectorStatusSearch(sector) {
 function renderSectorStatusBoard(sector) {
  const board = document.getElementById(sectorStatusBoardId(sector));
  if (!board) return;
+ const savedScroll = captureBacklogScrollState(board);
  bindSectorStatusSearch(sector);
  const allProjects = activeProjectsForStatus();
  const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
@@ -6300,6 +6314,7 @@ function renderSectorStatusBoard(sector) {
   const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
   summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>${hasSearch ? "Projetos encontrados" : "Projetos"}</span><strong>${projects.length}</strong>${hasSearch ? `<small>de ${allProjects.length} no setor</small>` : ""}</article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
  }
+ restoreBacklogScrollState(board, savedScroll);
  bindSectorStatusBoardEvents(sector);
 }
 function sectorStatusProjectCard(project, sector) {
@@ -13295,7 +13310,9 @@ function renderProtocolAlerts() {
 function renderProtocolKanban(rows) {
  const board = document.querySelector("#protocolKanbanBoard");
  if (!board) return;
+ const savedScroll = captureBacklogScrollState(board);
  board.innerHTML = PROTOCOL_STATUSES.map((status) => protocolKanbanColumn(status, rows)).join("");
+ restoreBacklogScrollState(board, savedScroll);
  bindProtocolKanbanEvents();
 }
 
@@ -23054,6 +23071,10 @@ function positionRankingTvSellerCarousel(animate = false) {
 
 function startRankingTvSellerCarousel() {
  positionRankingTvSellerCarousel(false);
+ if (!rankingTvSellerCarouselResizeBound) {
+  rankingTvSellerCarouselResizeBound = true;
+  window.addEventListener("resize", () => positionRankingTvSellerCarousel(false), { passive: true });
+ }
  if (rankingTvSellerCarouselTimer) return;
  rankingTvSellerCarouselTimer = window.setInterval(() => {
   if (document.hidden) return;
@@ -23072,7 +23093,7 @@ function startRankingTvSellerCarousel() {
     positionRankingTvSellerCarousel(false);
    }, 900);
   }
- }, 60000);
+ }, 30000);
 }
 
 function startRankingTvOtherSellersTicker(names = []) {
@@ -23222,8 +23243,40 @@ function renderCrm() {
  renderCrmReports();
 }
 
+function backlogScrollKey(element) {
+ if (!element) return "";
+ if (element.dataset.dropStage) return `crm:${element.dataset.dropStage}`;
+ if (element.dataset.sectorStatusDrop) return `sector:${element.dataset.sector || ""}:${element.dataset.sectorStatusDrop}`;
+ if (element.dataset.protocolDropStatus) return `protocol:${element.dataset.protocolDropStatus}`;
+ return "";
+}
+
+function captureBacklogScrollState(board) {
+ if (!board) return null;
+ const columns = {};
+ board.querySelectorAll(".kanban-cards").forEach((element) => {
+  const key = backlogScrollKey(element);
+  if (key) columns[key] = { top: element.scrollTop, left: element.scrollLeft };
+ });
+ return { top: board.scrollTop, left: board.scrollLeft, columns };
+}
+
+function restoreBacklogScrollState(board, saved) {
+ if (!board || !saved) return;
+ board.scrollTop = saved.top || 0;
+ board.scrollLeft = saved.left || 0;
+ board.querySelectorAll(".kanban-cards").forEach((element) => {
+  const key = backlogScrollKey(element);
+  const previous = key ? saved.columns?.[key] : null;
+  if (!previous) return;
+  element.scrollTop = previous.top || 0;
+  element.scrollLeft = previous.left || 0;
+ });
+}
+
 function renderVisibleCrmKanban() {
  if (!els.kanbanBoard) return;
+ const savedScroll = captureBacklogScrollState(els.kanbanBoard);
  const opportunities = filteredOpportunities();
  document.querySelector("#crmVisibleCount").textContent = String(opportunities.length);
  document.querySelector("#crmVisibleValue").textContent = `${money(sum(opportunities.map((item) => item.value)))} no pipeline`;
@@ -23235,6 +23288,7 @@ function renderVisibleCrmKanban() {
   .sort((a, b) => a.order - b.order)
   .map((stage) => kanbanColumn(stage, opportunities))
   .join("");
+ restoreBacklogScrollState(els.kanbanBoard, savedScroll);
  bindKanbanEvents();
 }
 
