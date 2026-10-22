@@ -22682,16 +22682,21 @@ function startRankingTvDecadeSellerPager() {
   panels.forEach((panel) => {
    const pages = Number(panel.dataset.pages || 1);
    const visiblePage = pageIndex % pages;
+   // A troca de página funciona como um carrossel horizontal, sem alterar
+   // dimensões, cores ou a composição visual dos cartões da TV.
+   panel.classList.remove("ranking-tv-page-slide");
+   void panel.offsetWidth;
    panel.querySelectorAll("[data-ranking-tv-decade-page]").forEach((row) => {
     row.hidden = Number(row.dataset.rankingTvDecadePage) !== visiblePage;
    });
+   panel.classList.add("ranking-tv-page-slide");
    const note = panel.querySelector("[data-ranking-tv-decade-page-note]");
    if (note) note.textContent = `Exibindo ${visiblePage + 1} de ${pages}`;
   });
   pageIndex = (pageIndex + 1) % totalPages;
  };
  renderPage();
- if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 6000);
+ if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 60000);
 }
 
 function renderSalesRankingTvMode() {

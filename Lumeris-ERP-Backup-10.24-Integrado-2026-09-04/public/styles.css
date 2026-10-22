@@ -2673,6 +2673,19 @@ button.project-chip {
 }
 
 .ranking-tv-decade-seller-row.achieved > b { color: #63e0a2; }
+/* Carrossel discreto das linhas de vendedores: mantém intacto o layout dos cards. */
+.ranking-tv-decade-seller-row[hidden] { display: none !important; }
+.ranking-tv-decade-sellers.ranking-tv-page-slide .ranking-tv-decade-seller-row:not([hidden]) {
+  animation: ranking-tv-seller-slide-left .55s ease both;
+}
+@keyframes ranking-tv-seller-slide-left {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ranking-tv-decade-sellers.ranking-tv-page-slide .ranking-tv-decade-seller-row:not([hidden]) { animation: none; }
+}
+
 
 @media (max-width: 980px) {
   .ranking-tv-screen { padding: 28px; overflow: auto; }
