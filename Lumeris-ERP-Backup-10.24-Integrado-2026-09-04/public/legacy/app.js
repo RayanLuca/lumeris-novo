@@ -1786,6 +1786,22 @@ function bindEvents() {
   });
  });
  els.stockEntryForm.addEventListener("submit", saveStockEntry);
+ document.querySelector("#addStockEntryLineBtn")?.addEventListener("click", addStockEntryExtraLine);
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-stock-entry-remove-line]");
+  if (!remove) return;
+  remove.closest("[data-stock-entry-extra-line]")?.remove();
+  updateStockEntryTotalCost();
+ });
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("input", updateStockEntryTotalCost);
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("change", (event) => {
+  if (!event.target.matches(".stock-entry-extra-item")) return;
+  const row = event.target.closest("[data-stock-entry-extra-line]");
+  const item = state.stockItems.find((entry) => String(entry.id) === String(event.target.value));
+  const cost = row?.querySelector(".stock-entry-extra-unit-cost");
+  if (item && cost && (!cost.value || Number(cost.value) <= 0)) cost.value = String(stockItemUnitCost(item) || 0);
+  updateStockEntryTotalCost();
+ });
  els.newStockEntrySupplierBtn.addEventListener("click", createSupplierFromStockEntryDialog);
  els.stockEntryQuantity.addEventListener("input", updateStockEntryTotalCost);
  els.stockEntryUnitCost.addEventListener("input", updateStockEntryTotalCost);
@@ -19617,6 +19633,7 @@ function hydrateStockCatalogOptions() {
   els.stockFilterCategory.value = stockVisualFilterValue(selectedStockCategoryCard);
  }
  refreshSearchableSelect(els.stockEntryItem);
+ refreshStockEntryExtraItemOptions();
  refreshSearchableSelect(els.stockExitItem);
  updateStockExitCostPreview();
  refreshSearchableSelect(els.stockFilterItem);
@@ -19941,70 +19958,149 @@ async function handleStockItemAction(action, id) {
  }
 }
 
+function stockEntryBaseLine() {
+ return {
+  itemId: String(els.stockEntryItem?.value || ""),
+  quantity: Number(els.stockEntryQuantity?.value || 0),
+  unitCost: Number(els.stockEntryUnitCost?.value || 0),
+  row: null,
+  totalField: els.stockEntryTotalCost,
+ };
+}
+
+function stockEntryAllLines() {
+ const lines = [stockEntryBaseLine()];
+ document.querySelectorAll("#stockEntryExtraRows [data-stock-entry-extra-line]").forEach((row) => {
+  lines.push({
+   itemId: String(row.querySelector(".stock-entry-extra-item")?.value || ""),
+   quantity: Number(row.querySelector(".stock-entry-extra-quantity")?.value || 0),
+   unitCost: Number(row.querySelector(".stock-entry-extra-unit-cost")?.value || 0),
+   row,
+   totalField: row.querySelector(".stock-entry-extra-total"),
+  });
+ });
+ return lines;
+}
+
+function refreshStockEntryExtraItemOptions() {
+ const options = els.stockEntryItem?.innerHTML || "";
+ document.querySelectorAll("#stockEntryExtraRows .stock-entry-extra-item").forEach((select) => {
+  const currentValue = select.value;
+  select.innerHTML = `<option value="">Selecione um item</option>${options}`;
+  if ([...select.options].some((option) => option.value === currentValue)) select.value = currentValue;
+  else select.value = "";
+  refreshSearchableSelect(select);
+ });
+}
+
+function addStockEntryExtraLine() {
+ const container = document.querySelector("#stockEntryExtraRows");
+ if (!container || !els.stockEntryItem) return;
+ const row = document.createElement("div");
+ row.className = "stock-entry-extra-row";
+ row.dataset.stockEntryExtraLine = "1";
+ row.innerHTML = `
+  <label class="stock-entry-extra-item-field"><span>Item adicional</span><select class="stock-entry-extra-item"><option value="">Selecione um item</option>${els.stockEntryItem.innerHTML}</select></label>
+  <label><span>Quantidade</span><input class="stock-entry-extra-quantity" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
+  <label><span>Valor unitário</span><input class="stock-entry-extra-unit-cost" type="number" min="0" step="0.01" required placeholder="0,00"></label>
+  <label><span>Valor total</span><input class="stock-entry-extra-total" type="text" readonly value="R$ 0,00" aria-live="polite"></label>
+  <button class="secondary-btn stock-entry-remove-line" type="button" data-stock-entry-remove-line aria-label="Remover item adicional">Remover</button>`;
+ container.appendChild(row);
+ const select = row.querySelector(".stock-entry-extra-item");
+ enhanceSearchableSelect(select, { placeholder: "Buscar item" });
+ refreshSearchableSelect(select);
+ row.querySelector(".stock-entry-extra-quantity")?.focus();
+ updateStockEntryTotalCost();
+}
+
 function updateStockEntryTotalCost() {
- const quantity = Number(els.stockEntryQuantity.value || 0);
- const unitCost = Number(els.stockEntryUnitCost.value || 0);
- els.stockEntryTotalCost.value = roundCurrency(quantity * unitCost);
+ const lines = stockEntryAllLines();
+ let grandTotal = 0;
+ lines.forEach((line) => {
+  const total = roundCurrency(Math.max(0, line.quantity) * Math.max(0, line.unitCost));
+  grandTotal += total;
+  if (line.totalField) {
+   if (line.totalField === els.stockEntryTotalCost) line.totalField.value = String(total);
+   else line.totalField.value = money(total);
+  }
+ });
+ const batchTotal = document.querySelector("#stockEntryBatchTotal");
+ if (batchTotal) batchTotal.textContent = money(roundCurrency(grandTotal));
 }
 
 function resetStockEntryForm() {
  els.stockEntryForm.reset();
  els.stockEntryDate.value = todayIso;
  els.stockEntryTotalCost.value = "";
+ const extras = document.querySelector("#stockEntryExtraRows");
+ if (extras) extras.innerHTML = "";
  refreshSearchableSelect(els.stockEntryItem);
  refreshSearchableSelect(els.stockEntryProject);
+ updateStockEntryTotalCost();
 }
 
 async function saveStockEntry(event) {
  event.preventDefault();
- const item = state.stockItems.find((entry) => entry.id === els.stockEntryItem.value);
- if (!item) {
-  toast("Selecione um item.");
+ const lines = stockEntryAllLines();
+ const incompleteLine = lines.find((line) => !line.itemId || !Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isFinite(line.unitCost) || line.unitCost < 0);
+ if (incompleteLine) {
+  toast("Confira os itens da entrada: selecione o material e informe quantidade e valor unitário válidos em todas as linhas.");
   return;
  }
-
- const quantity = Number(els.stockEntryQuantity.value || 0);
- const unitCost = Number(els.stockEntryUnitCost.value || 0);
- if (quantity <= 0) {
-  toast("Informe uma quantidade v?lida.");
+ const resolvedLines = lines.map((line) => ({ ...line, item: state.stockItems.find((entry) => String(entry.id) === String(line.itemId)) }));
+ if (resolvedLines.some((line) => !line.item)) {
+  toast("Um dos materiais selecionados não foi localizado no estoque. Atualize a tela e tente novamente.");
   return;
  }
-
  const previousState = normalizeState(cloneStateValue(state));
- const balanceBefore = item.quantity;
- const newQuantity = roundCurrency(balanceBefore + quantity);
- const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * item.averageCost + quantity * unitCost) / newQuantity) : 0;
-
- item.quantity = newQuantity;
- item.averageCost = newAverageCost;
- item.lastPurchaseCost = unitCost;
- item.updatedAt = new Date().toISOString();
-
- appendStockMovement({
-  itemId: item.id,
-  type: "entrada",
+ const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
+ const shared = {
   date: els.stockEntryDate.value || todayIso,
-  quantity,
-  unitCost,
-  totalCost: roundCurrency(quantity * unitCost),
-  balanceBefore,
-  balanceAfter: newQuantity,
   projectId: els.stockEntryProject.value,
   supplierId: els.stockEntrySupplier.value,
   invoiceId: els.stockEntryInvoice.value,
   invoiceNumber: els.stockEntryInvoiceNumber.value.trim(),
   transactionId: els.stockEntryTransaction.value,
   notes: els.stockEntryNotes.value.trim(),
+ };
+ resolvedLines.forEach(({ item, quantity, unitCost }) => {
+  const balanceBefore = Number(item.quantity || 0);
+  const newQuantity = roundCurrency(balanceBefore + quantity);
+  const currentAverage = Number(item.averageCost || 0);
+  const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * currentAverage + quantity * unitCost) / newQuantity) : 0;
+  item.quantity = newQuantity;
+  item.averageCost = newAverageCost;
+  item.lastPurchaseCost = unitCost;
+  item.updatedAt = new Date().toISOString();
+  appendStockMovement({
+   itemId: item.id,
+   type: "entrada",
+   date: shared.date,
+   quantity,
+   unitCost,
+   totalCost: roundCurrency(quantity * unitCost),
+   balanceBefore,
+   balanceAfter: newQuantity,
+   projectId: shared.projectId,
+   supplierId: shared.supplierId,
+   invoiceId: shared.invoiceId,
+   invoiceNumber: shared.invoiceNumber,
+   transactionId: shared.transactionId,
+   notes: shared.notes,
+   batchId,
+  });
  });
-
  renderAll();
  try {
   await persistAndConfirm("estoque");
-  els.stockFilterItem.value = item.id;
-  refreshSearchableSelect(els.stockFilterItem);
+  const firstItem = resolvedLines[0]?.item;
+  if (firstItem && els.stockFilterItem) {
+   els.stockFilterItem.value = firstItem.id;
+   refreshSearchableSelect(els.stockFilterItem);
+  }
   renderStock();
   resetStockEntryForm();
-  toast("Entrada registrada no servidor e sincronizada. Custo médio recalculado.");
+  toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "item registrado" : "itens registrados"} na mesma entrada e sincronizados. Custo médio recalculado.`);
  } catch (error) {
   console.error("Falha ao registrar entrada de estoque", error);
   Object.assign(state, previousState);
@@ -20023,12 +20119,17 @@ function renderStockEntryList() {
    rows.map((movement) => {
     const item = state.stockItems.find((entry) => entry.id === movement.itemId);
     return `
-   <article class="report-item">
+   <button class="report-item report-item-button" type="button" data-stock-movement-id="${movement.id}">
     <strong><span>${escapeHtml(item ? stockItemLabel(item) : "Item removido")}</span><span>${money(movement.totalCost)}</span></strong>
     <span class="muted">${formatDate(movement.date)} - ${formatQuantity(movement.quantity)} ${item ? STOCK_UNIT_LABELS[item.unit] || item.unit : ""} - ${money(movement.unitCost)}/un - ${movement.supplierId ? personName(movement.supplierId) : "sem fornecedor"} - ${stockUserName(movement.responsibleUserId)}</span>
-   </article>`;
+    <small class="muted">Ver lançamento completo</small>
+   </button>`;
    }).join("")
   : emptyMessage("Nenhuma entrada registrada.");
+
+ els.stockEntryList.querySelectorAll("[data-stock-movement-id]").forEach((button) => {
+  button.addEventListener("click", () => openStockMovementDialog(button.dataset.stockMovementId));
+ });
 }
 
 function updateStockExitTypeUi() {
@@ -20224,29 +20325,340 @@ function renderStockExitList() {
 }
 
 function openStockMovementDialog(id) {
- const movement = state.stockMovements.find((entry) => entry.id === id);
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
  if (!movement) return;
- const item = state.stockItems.find((entry) => entry.id === movement.itemId);
- const transaction = movement.transactionId ? state.transactions.find((entry) => entry.id === movement.transactionId) : null;
+ const item = state.stockItems.find((entry) => String(entry.id) === String(movement.itemId));
+ const transaction = movement.transactionId ? state.transactions.find((entry) => String(entry.id) === String(movement.transactionId)) : null;
  const unitLabel = item ? STOCK_UNIT_LABELS[item.unit] || item.unit : "";
- els.stockMovementTitle.textContent = movement.type === "saida" ? "Detalhes da saída" : "Detalhes da movimentação";
- els.stockMovementDetails.innerHTML = [
+ els.stockMovementTitle.textContent = movement.type === "entrada" ? "Detalhes da entrada" : movement.type === "saida" ? "Detalhes da saída" : "Detalhes da movimentação";
+ const details = [
   detailItem("Item", item ? stockItemLabel(item) : movement.itemName || "Item removido"),
   detailItem("Data", formatDate(movement.date)),
-  detailItem("Tipo", movement.type === "ajuste" ? "Ajuste manual de estoque" : (STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída")),
+  detailItem("Tipo", movement.type === "ajuste" ? "Ajuste manual de estoque" : (STOCK_EXIT_TYPE_LABELS[movement.exitType] || (movement.type === "entrada" ? "Entrada" : movement.exitType) || "Saída")),
   detailItem("Quantidade", `${formatQuantity(movement.quantity)} ${unitLabel}`.trim()),
-  detailItem("Custo unit?rio", money(movement.unitCost)),
+  detailItem("Custo unitário", money(movement.unitCost)),
   detailItem("Valor total", money(movement.totalCost)),
   detailItem("Saldo antes", formatQuantity(movement.balanceBefore)),
   detailItem("Saldo depois", formatQuantity(movement.balanceAfter)),
   detailItem("Projeto", movement.projectId ? projectName(movement.projectId) : "Sem projeto"),
-  detailItem("Funcion?rio/equipe", movement.recipientName || "Não informado"),
- detailItem("Usuário responsável", stockUserName(movement.responsibleUserId)),
+  detailItem("Fornecedor", movement.supplierId ? personName(movement.supplierId) : "Não informado"),
+  detailItem("Nota fiscal", movement.invoiceNumber || (movement.invoiceId ? `NF vinculada: ${movement.invoiceId}` : "Não informada")),
+  detailItem("Funcionário/equipe", movement.recipientName || "Não informado"),
+  detailItem("Usuário responsável", stockUserName(movement.responsibleUserId)),
   detailItem("Motivo", movement.reason === "ajuste_manual_cadastro" ? "Ajuste manual pelo cadastro do item" : (movement.reason || "Não informado")),
   detailItem("Conta vinculada", transaction ? `${transaction.description} - ${money(transaction.amount)} - ${statusLabel(transaction.status)}` : "Sem conta vinculada"),
   detailItem("Observações", movement.notes || "Sem observações", true),
- ].join("");
- els.stockMovementDialog.showModal();
+ ];
+ if (isAdmin() && ["entrada", "saida"].includes(movement.type)) {
+  details.push(`<div class="stock-movement-admin-actions full"><button class="secondary-btn" type="button" data-stock-movement-edit="${escapeHtml(movement.id)}">Editar movimentação</button><button class="danger-btn" type="button" data-stock-movement-delete="${escapeHtml(movement.id)}">Excluir movimentação</button></div>`);
+ }
+ els.stockMovementDetails.innerHTML = details.join("");
+ els.stockMovementDetails.querySelector("[data-stock-movement-edit]")?.addEventListener("click", () => renderStockMovementEditForm(movement.id));
+ els.stockMovementDetails.querySelector("[data-stock-movement-delete]")?.addEventListener("click", () => deleteStockMovement(movement.id));
+ if (!els.stockMovementDialog.open) els.stockMovementDialog.showModal();
+}
+
+function renderStockMovementEditForm(id) {
+ if (!isAdmin()) return toast("Apenas administradores podem editar movimentações do estoque.");
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
+ if (!movement || !["entrada", "saida"].includes(movement.type)) return;
+ const selected = (current, candidate) => String(current || "") === String(candidate || "") ? " selected" : "";
+ const itemOptions = state.stockItems.slice().sort((a,b)=>stockItemLabel(a).localeCompare(stockItemLabel(b),"pt-BR")).map((entry)=>`<option value="${escapeHtml(entry.id)}"${selected(movement.itemId,entry.id)}>${escapeHtml(stockItemLabel(entry))}</option>`).join("");
+ const projectOptions = `<option value="">Sem projeto</option>${state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((entry)=>`<option value="${escapeHtml(entry.id)}"${selected(movement.projectId,entry.id)}>${escapeHtml(projectLabel(entry))}</option>`).join("")}`;
+ const supplierPeople = state.people.filter((person)=>person.type === "fornecedor" || person.type === "ambos");
+ const supplierOptions = `<option value="">Sem fornecedor</option>${supplierPeople.map((person)=>`<option value="${escapeHtml(person.id)}"${selected(movement.supplierId,person.id)}>${escapeHtml(person.name)}</option>`).join("")}`;
+ const invoiceOptions = `<option value="">Sem NF vinculada</option>${state.invoices.filter((invoice)=>invoice.kind === "despesa" && invoice.status !== "cancelada").map((invoice)=>`<option value="${escapeHtml(invoice.id)}"${selected(movement.invoiceId,invoice.id)}>NF ${escapeHtml(invoice.number)} - ${escapeHtml(personName(invoice.personId))}</option>`).join("")}`;
+ const payables = businessTransactions().filter((entry)=>entry.type === "pagar").sort((a,b)=>String(b.dueDate||"").localeCompare(String(a.dueDate||""))).slice(0,100);
+ const transactionOptions = `<option value="">Sem conta vinculada</option>${payables.map((entry)=>`<option value="${escapeHtml(entry.id)}"${selected(movement.transactionId,entry.id)}>${escapeHtml(formatDate(entry.dueDate))} - ${escapeHtml(entry.description)} - ${money(entry.amount)}</option>`).join("")}`;
+ const exitTypeOptions = Object.entries(STOCK_EXIT_TYPE_LABELS).map(([value,label])=>`<option value="${escapeHtml(value)}"${selected(movement.exitType,value)}>${escapeHtml(label)}</option>`).join("");
+ const fields = [
+  `<label><span>Data</span><input id="stockMovementEditDate" type="date" value="${escapeHtml(movement.date || todayIso)}" required></label>`,
+  `<label><span>Material</span><select id="stockMovementEditItem">${itemOptions || `<option value="">Nenhum material cadastrado</option>`}</select></label>`,
+  `<label><span>Quantidade</span><input id="stockMovementEditQuantity" type="number" min="0.01" step="0.01" value="${escapeHtml(movement.quantity)}" required></label>`,
+  `<label><span>Custo unitário (R$)</span><input id="stockMovementEditUnitCost" type="number" min="0" step="0.01" value="${escapeHtml(movement.unitCost)}" required></label>`,
+ ];
+ if (movement.type === "entrada") fields.push(
+  `<label><span>Fornecedor</span><select id="stockMovementEditSupplier">${supplierOptions}</select></label>`,
+  `<label><span>Número da NF</span><input id="stockMovementEditInvoiceNumber" maxlength="40" value="${escapeHtml(movement.invoiceNumber || "")}"></label>`,
+  `<label><span>NF de despesa vinculada</span><select id="stockMovementEditInvoice">${invoiceOptions}</select></label>`,
+  `<label><span>Conta a pagar vinculada</span><select id="stockMovementEditTransaction">${transactionOptions}</select></label>`,
+  `<label class="full"><span>Projeto vinculado</span><select id="stockMovementEditProject">${projectOptions}</select></label>`
+ );
+ else fields.push(
+  `<label><span>Tipo de saída</span><select id="stockMovementEditExitType">${exitTypeOptions}</select></label>`,
+  `<label><span>Projeto de destino</span><select id="stockMovementEditProject">${projectOptions}</select></label>`,
+  `<label><span>Funcionário/equipe</span><input id="stockMovementEditRecipient" maxlength="120" value="${escapeHtml(movement.recipientName || "")}"></label>`,
+  `<label class="full"><span>Motivo</span><input id="stockMovementEditReason" maxlength="200" value="${escapeHtml(movement.reason || "")}"></label>`
+ );
+ fields.push(`<label class="full"><span>Observações</span><textarea id="stockMovementEditNotes" rows="3" maxlength="300">${escapeHtml(movement.notes || "")}</textarea></label>`);
+ els.stockMovementTitle.textContent = movement.type === "entrada" ? "Editar entrada de material" : "Editar saída de material";
+ els.stockMovementDetails.innerHTML = `<div class="stock-movement-edit-grid">${fields.join("")}<div class="stock-movement-admin-actions full"><button class="secondary-btn" type="button" data-stock-movement-edit-cancel>Cancelar</button><button class="primary-btn" type="button" data-stock-movement-edit-save="${escapeHtml(movement.id)}">Salvar alterações</button></div></div>`;
+ const itemSelect = els.stockMovementDetails.querySelector("#stockMovementEditItem");
+ if (itemSelect) enhanceSearchableSelect(itemSelect, { placeholder: "Buscar material" });
+ const projectSelect = els.stockMovementDetails.querySelector("#stockMovementEditProject");
+ if (projectSelect) enhanceSearchableSelect(projectSelect, { placeholder: "Buscar projeto" });
+ els.stockMovementDetails.querySelector("[data-stock-movement-edit-cancel]")?.addEventListener("click", () => openStockMovementDialog(movement.id));
+ els.stockMovementDetails.querySelector("[data-stock-movement-edit-save]")?.addEventListener("click", () => saveStockMovementEdit(movement.id));
+}
+
+function stockMovementEffect(movement) {
+ const quantity = Number(movement?.quantity || 0);
+ return movement?.type === "entrada" ? quantity : movement?.type === "saida" ? -quantity : 0;
+}
+
+function stockMovementHistoryAfterPivot(itemId, pivotMovement, historySnapshot = state.stockMovements) {
+ const ordered = (historySnapshot || []).map((movement, index) => ({ movement, index }))
+  .sort((a, b) => stockMovementStamp(a.movement).localeCompare(stockMovementStamp(b.movement)) || a.index - b.index);
+ const pivotIndex = ordered.findIndex((row) => String(row.movement.id) === String(pivotMovement.id));
+ if (pivotIndex < 0) return [];
+ return ordered.slice(pivotIndex + 1).filter((row) => String(row.movement.itemId) === String(itemId)).map((row) => row.movement);
+}
+
+function shiftStockMovementBalances(movements, delta) {
+ const adjustment = Number(delta || 0);
+ if (!adjustment) return;
+ (movements || []).forEach((movement) => {
+  movement.balanceBefore = roundCurrency(Number(movement.balanceBefore || 0) + adjustment);
+  movement.balanceAfter = roundCurrency(Number(movement.balanceAfter || 0) + adjustment);
+ });
+}
+
+function recalculateStockCostAfterMovementEdit(item, beforeQuantity, beforeAverageCost, oldMovement, newMovement) {
+ if (!item || !Number.isFinite(Number(item.quantity))) return;
+ let estimatedValue = Math.max(0, Number(beforeQuantity || 0) * Math.max(0, Number(beforeAverageCost || 0)));
+ if (oldMovement?.type === "entrada" && String(oldMovement.itemId) === String(item.id)) estimatedValue -= Number(oldMovement.totalCost || Number(oldMovement.quantity || 0) * Number(oldMovement.unitCost || 0));
+ if (newMovement?.type === "entrada" && String(newMovement.itemId) === String(item.id)) estimatedValue += Number(newMovement.totalCost || Number(newMovement.quantity || 0) * Number(newMovement.unitCost || 0));
+ item.averageCost = Number(item.quantity) > 0 ? roundCurrency(Math.max(0, estimatedValue) / Number(item.quantity)) : 0;
+ if (newMovement?.type === "entrada" && String(newMovement.itemId) === String(item.id)) item.lastPurchaseCost = Number(newMovement.unitCost || 0);
+ else if (oldMovement?.type === "entrada" && String(oldMovement.itemId) === String(item.id)) {
+  const latest = state.stockMovements.filter((entry)=>entry.type === "entrada" && String(entry.itemId) === String(item.id) && String(entry.id) !== String(oldMovement.id)).sort((a,b)=>stockMovementStamp(a).localeCompare(stockMovementStamp(b))).at(-1);
+  if (latest) item.lastPurchaseCost = Number(latest.unitCost || 0);
+ }
+ item.updatedAt = new Date().toISOString();
+}
+
+function synchronizeAutoStockExitTransaction(movement, item, totalCost, exitType, projectId) {
+ const linkedIndex = state.transactions.findIndex((entry) => String(entry.id) === String(movement.transactionId || ""));
+ const linked = linkedIndex >= 0 ? state.transactions[linkedIndex] : null;
+ const autoLinked = linked?.source === "stock_exit";
+ const project = projectId ? state.projects.find((entry) => String(entry.id) === String(projectId)) : null;
+ const shouldCreateProjectCost = exitType === "consumo_projeto" && Boolean(project);
+ if (!shouldCreateProjectCost) {
+  if (autoLinked) state.transactions.splice(linkedIndex, 1);
+  if (autoLinked) movement.transactionId = "";
+  return;
+ }
+ // Never overwrite or delete an ordinary payable linked by the user.
+ if (linked && !autoLinked) return;
+ const opportunity = project ? state.opportunities.find((entry)=>entry.id === project.opportunityId || entry.projectId === project.id) : null;
+ const transactionId = autoLinked ? linked.id : crypto.randomUUID();
+ const transaction = {
+  ...(autoLinked ? linked : {}),
+  id: transactionId,
+  type: "pagar",
+  personId: "",
+  description: `Consumo de estoque: ${stockItemLabel(item)} (${formatQuantity(movement.quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit})`,
+  category: item.category || "Material de estoque",
+  dreGroup: defaultDreGroup("pagar"),
+  dueDate: movement.date,
+  amount: totalCost,
+  status: "pago",
+  paidDate: "",
+  notes: "Gerado automaticamente pela saída de estoque para projeto.",
+  source: "stock_exit",
+  directProjectCost: true,
+  stockItemId: item.id,
+  stockQuantity: movement.quantity,
+  stockUnitCost: movement.unitCost,
+  projectId: project.id,
+  allocations: [{ projectId: project.id, amount: totalCost }],
+  processId: project.processId || opportunity?.processId || "",
+  opportunityId: opportunity?.id || "",
+  contractId: project.contractId || opportunity?.contractId || "",
+  protocolId: project.protocolId || "",
+  installationId: project.installationId || "",
+  saleId: project.saleId || opportunity?.saleId || "",
+  installmentNumber: "",
+  installmentTotal: "",
+  bankMovementId: "",
+  invoiceId: "",
+  updatedAt: new Date().toISOString(),
+ };
+ if (autoLinked) state.transactions[linkedIndex] = transaction;
+ else state.transactions.push(transaction);
+ movement.transactionId = transactionId;
+}
+
+function recalculateProjectStockCosts(projectIds) {
+ const ids = new Set((projectIds || []).filter(Boolean).map(String));
+ ids.forEach((id) => {
+  const project = state.projects.find((entry) => String(entry.id) === id);
+  if (!project) return;
+  project.stockEnabled = true;
+  project.stockCostRealized = roundCurrency(state.transactions.filter((entry)=>entry.type === "pagar" && entry.directProjectCost && String(entry.projectId) === id).reduce((total,entry)=>total+Number(entry.amount||0),0));
+  project.updatedAt = new Date().toISOString();
+ });
+}
+
+async function saveStockMovementEdit(id) {
+ if (!isAdmin()) return toast("Apenas administradores podem editar movimentações do estoque.");
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
+ if (!movement || !["entrada", "saida"].includes(movement.type)) return;
+ const read = (selector) => els.stockMovementDetails.querySelector(selector);
+ for (const field of els.stockMovementDetails.querySelectorAll("input[required], select[required], textarea[required]")) {
+  if (!field.reportValidity()) return;
+ }
+ const nextItemId = String(read("#stockMovementEditItem")?.value || "");
+ const nextItem = state.stockItems.find((entry) => String(entry.id) === nextItemId);
+ const nextDate = String(read("#stockMovementEditDate")?.value || "");
+ const nextQuantity = Number(read("#stockMovementEditQuantity")?.value || 0);
+ const nextUnitCost = Number(read("#stockMovementEditUnitCost")?.value || 0);
+ if (!nextItem || !nextDate || !Number.isFinite(nextQuantity) || nextQuantity <= 0 || !Number.isFinite(nextUnitCost) || nextUnitCost < 0) return toast("Informe material, data, quantidade e custo unitário válidos.");
+ const nextExitType = movement.type === "saida" ? String(read("#stockMovementEditExitType")?.value || movement.exitType || "outro") : movement.exitType;
+ const nextProjectId = String(read("#stockMovementEditProject")?.value || "");
+ if (movement.type === "saida" && nextExitType === "consumo_projeto" && !nextProjectId) return toast("Selecione um projeto para a saída do tipo consumo em projeto.");
+ const oldItem = state.stockItems.find((entry) => String(entry.id) === String(movement.itemId));
+ if (!oldItem) return toast("O material original da movimentação não existe mais no cadastro.");
+ const previousState = normalizeState(cloneStateValue(state));
+ const historySnapshot = state.stockMovements.slice();
+ const oldMovement = { ...movement };
+ const oldHistoryLater = stockMovementHistoryAfterPivot(oldMovement.itemId, oldMovement, historySnapshot);
+ const newHistoryLater = String(oldMovement.itemId) === String(nextItem.id) ? oldHistoryLater : stockMovementHistoryAfterPivot(nextItem.id, oldMovement, historySnapshot);
+ const newMovement = {
+  ...movement,
+  itemId: nextItem.id,
+  date: nextDate,
+  quantity: nextQuantity,
+  unitCost: nextUnitCost,
+  totalCost: roundCurrency(nextQuantity * nextUnitCost),
+  projectId: movement.type === "saida" && nextExitType !== "consumo_projeto" ? "" : nextProjectId,
+  notes: String(read("#stockMovementEditNotes")?.value || "").trim(),
+  updatedAt: new Date().toISOString(),
+ };
+ if (movement.type === "entrada") {
+  newMovement.supplierId = String(read("#stockMovementEditSupplier")?.value || "");
+  newMovement.invoiceNumber = String(read("#stockMovementEditInvoiceNumber")?.value || "").trim();
+  newMovement.invoiceId = String(read("#stockMovementEditInvoice")?.value || "");
+  newMovement.transactionId = String(read("#stockMovementEditTransaction")?.value || "");
+ } else {
+  newMovement.exitType = nextExitType;
+  newMovement.recipientName = String(read("#stockMovementEditRecipient")?.value || "").trim();
+  newMovement.reason = String(read("#stockMovementEditReason")?.value || "").trim();
+ }
+ const itemsBefore = new Map();
+ [oldItem, nextItem].forEach((item) => {
+  if (item && !itemsBefore.has(String(item.id))) itemsBefore.set(String(item.id), { item, quantity: Number(item.quantity || 0), averageCost: Number(item.averageCost || 0) });
+ });
+ const oldEffect = stockMovementEffect(oldMovement);
+ const newEffect = stockMovementEffect(newMovement);
+ const sameItem = String(oldItem.id) === String(nextItem.id);
+ if (sameItem) shiftStockMovementBalances(oldHistoryLater, newEffect - oldEffect);
+ else {
+  shiftStockMovementBalances(oldHistoryLater, -oldEffect);
+  shiftStockMovementBalances(newHistoryLater, newEffect);
+ }
+ const oldBeforeForNewMovement = sameItem
+  ? Number(oldMovement.balanceBefore || 0)
+  : roundCurrency(Number(itemsBefore.get(String(nextItem.id))?.quantity || 0) - newHistoryLater.reduce((total, entry) => total + stockMovementEffect(entry), 0));
+ oldItem.quantity = roundCurrency(Number(oldItem.quantity || 0) - oldEffect);
+ nextItem.quantity = roundCurrency(Number(nextItem.quantity || 0) + newEffect);
+ if (oldItem.quantity < -0.0001 || nextItem.quantity < -0.0001) {
+  Object.assign(state, previousState);
+  return toast("Essa alteração deixaria o estoque negativo. Confira o saldo disponível antes de salvar.");
+ }
+ oldItem.quantity = Math.max(0, oldItem.quantity);
+ nextItem.quantity = Math.max(0, nextItem.quantity);
+ // Remove from history before applying cost recomputation so an entry is not counted twice.
+ state.stockMovements = state.stockMovements.filter((entry) => String(entry.id) !== String(oldMovement.id));
+ movement.itemId = newMovement.itemId;
+ movement.date = newMovement.date;
+ movement.quantity = newMovement.quantity;
+ movement.unitCost = newMovement.unitCost;
+ movement.totalCost = newMovement.totalCost;
+ movement.projectId = newMovement.projectId;
+ movement.notes = newMovement.notes;
+ movement.updatedAt = newMovement.updatedAt;
+ Object.assign(movement, movement.type === "entrada" ? {
+  supplierId: newMovement.supplierId,
+  invoiceNumber: newMovement.invoiceNumber,
+  invoiceId: newMovement.invoiceId,
+  transactionId: newMovement.transactionId,
+ } : {
+  exitType: newMovement.exitType,
+  recipientName: newMovement.recipientName,
+  reason: newMovement.reason,
+ });
+ const oldCostMove = oldMovement.type === "entrada" ? oldMovement : null;
+ const newCostMove = movement.type === "entrada" ? movement : null;
+ for (const { item, quantity, averageCost } of itemsBefore.values()) {
+  if (movement.type === "entrada") recalculateStockCostAfterMovementEdit(item, quantity, averageCost, oldCostMove, newCostMove);
+  else item.updatedAt = new Date().toISOString();
+ }
+ const oldProjectId = oldMovement.projectId || "";
+ if (movement.type === "saida") synchronizeAutoStockExitTransaction(movement, nextItem, movement.totalCost, movement.exitType, movement.projectId);
+ const linkedTransaction = movement.transactionId ? state.transactions.find((entry)=>String(entry.id) === String(movement.transactionId)) : null;
+ if (movement.type === "saida" && linkedTransaction?.source === "stock_exit") {
+  linkedTransaction.amount = movement.totalCost;
+  linkedTransaction.stockQuantity = movement.quantity;
+  linkedTransaction.stockUnitCost = movement.unitCost;
+  linkedTransaction.stockItemId = movement.itemId;
+ }
+ movement.balanceBefore = roundCurrency(oldBeforeForNewMovement);
+ movement.balanceAfter = roundCurrency(oldBeforeForNewMovement + newEffect);
+ state.stockMovements.push(movement);
+ if (movement.type === "saida") recalculateProjectStockCosts([oldProjectId, movement.projectId, oldMovement.projectId]);
+ renderAll();
+ try {
+  await persistAndConfirm(movement.type === "saida" ? ["estoque", "financeiro", "projetos"] : "estoque");
+  toast("Movimentação atualizada e sincronizada.");
+  openStockMovementDialog(movement.id);
+ } catch (error) {
+  console.error("Falha ao editar movimentação de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  openStockMovementDialog(id);
+  toast("A alteração não foi confirmada no servidor e foi revertida.");
+ }
+}
+
+async function deleteStockMovement(id) {
+ if (!isAdmin()) return toast("Apenas administradores podem excluir movimentações do estoque.");
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
+ if (!movement || !["entrada", "saida"].includes(movement.type)) return;
+ const item = state.stockItems.find((entry) => String(entry.id) === String(movement.itemId));
+ if (!item) return toast("O material da movimentação não foi localizado.");
+ const itemName = stockItemLabel(item);
+ if (!window.confirm(`Confirma excluir a ${movement.type === "entrada" ? "entrada" : "saída"} de ${itemName} (${formatQuantity(movement.quantity)})? O saldo será ajustado e a exclusão sincronizada.`)) return;
+ const previousState = normalizeState(cloneStateValue(state));
+ const historySnapshot = state.stockMovements.slice();
+ const laterMovements = stockMovementHistoryAfterPivot(movement.itemId, movement, historySnapshot);
+ const oldProjectId = movement.projectId || "";
+ const oldEffect = stockMovementEffect(movement);
+ const nextQuantity = roundCurrency(Number(item.quantity || 0) - oldEffect);
+ if (nextQuantity < -0.0001) return toast("Não é possível excluir esta entrada porque o saldo atual não comporta a retirada dessa quantidade. Regularize o saldo antes de excluir.");
+ const beforeQuantity = Number(item.quantity || 0);
+ const beforeAverageCost = Number(item.averageCost || 0);
+ shiftStockMovementBalances(laterMovements, -oldEffect);
+ item.quantity = Math.max(0, nextQuantity);
+ state.stockMovements = state.stockMovements.filter((entry) => String(entry.id) !== String(movement.id));
+ if (movement.type === "entrada") recalculateStockCostAfterMovementEdit(item, beforeQuantity, beforeAverageCost, movement, null);
+ if (movement.type === "saida") {
+  const linkedIndex = state.transactions.findIndex((entry)=>String(entry.id) === String(movement.transactionId || "") && entry.source === "stock_exit");
+  if (linkedIndex >= 0) state.transactions.splice(linkedIndex, 1);
+  recalculateProjectStockCosts([oldProjectId]);
+ }
+ renderAll();
+ try {
+  await persistAndConfirm(movement.type === "saida" ? ["estoque", "financeiro", "projetos"] : "estoque");
+  els.stockMovementDialog.close();
+  toast("Movimentação excluída e saldo do estoque atualizado.");
+ } catch (error) {
+  console.error("Falha ao excluir movimentação de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  openStockMovementDialog(id);
+  toast("A exclusão não foi confirmada no servidor e foi revertida.");
+ }
 }
 
 function detailItem(label, value, full = false) {

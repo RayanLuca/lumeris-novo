@@ -420,22 +420,30 @@ export default function EstoquePage() {
                 </button>
               </div>
             </label>
-            <label className={"full"}>
+            <label className={"full stock-entry-first-item-field"}>
               {"Item "}
               <select id={"stockEntryItem"} required></select>
             </label>
-            <label>
-              {"Quantidade "}
-              <input id={"stockEntryQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
-            </label>
-            <label>
-              {"Valor unitário "}
-              <input id={"stockEntryUnitCost"} type={"number"} min={"0"} step={"0.01"} required />
-            </label>
-            <label>
-              {"Valor total "}
-              <input id={"stockEntryTotalCost"} type={"number"} step={"0.01"} disabled />
-            </label>
+            <div className={"stock-entry-first-line full"}>
+              <label>
+                {"Quantidade "}
+                <input id={"stockEntryQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+              </label>
+              <label>
+                {"Valor unitário "}
+                <input id={"stockEntryUnitCost"} type={"number"} min={"0"} step={"0.01"} required />
+              </label>
+              <label>
+                {"Valor total "}
+                <input id={"stockEntryTotalCost"} type={"number"} step={"0.01"} disabled />
+              </label>
+            </div>
+            <div className={"stock-entry-batch-tools full"}>
+              <span>Adicione vários materiais no mesmo recebimento, mantendo a mesma data e os mesmos dados da nota.</span>
+              <strong className={"stock-entry-batch-total"}>Total da entrada: <span id={"stockEntryBatchTotal"}>R$ 0,00</span></strong>
+              <button className={"secondary-btn"} id={"addStockEntryLineBtn"} type={"button"}>＋ Adicionar item</button>
+            </div>
+            <div className={"stock-entry-extra-rows full"} id={"stockEntryExtraRows"}></div>
             <label>
               {"Número da NF "}
               <input id={"stockEntryInvoiceNumber"} maxLength={"40"} />
