@@ -6194,7 +6194,9 @@ function renderCurrentView(requestedView = currentRequestedView()) {
  (renderers[view] || renderers.dashboard)();
 }
 
-let renderAllScrollRestoreVersion = 0;
+// `boot()` é chamado antes desta seção durante o carregamento do bundle;
+// `var` evita a zona temporal morta e mantém o estado de restauração de scroll.
+var renderAllScrollRestoreVersion = 0;
 function renderAll() {
  const documentScroll = { left: window.scrollX || 0, top: window.scrollY || 0 };
  els.currentPeriod.textContent = new Intl.DateTimeFormat("pt-BR", {
@@ -23126,7 +23128,7 @@ function updateSalesRankingTvClock() {
 
  const fullDate = document.querySelector("[data-ranking-tv-date]");
  if (fullDate) {
-  fullDate.textContent = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+  fullDate.textContent = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
  }
 }
 
@@ -23572,9 +23574,8 @@ function renderSalesRankingTvMode() {
  const tvCarouselSellers = rankingTvSellerRowsForCarousel(rows, mode, tvCarouselPeriod, tvMetrics);
  const showMonthlyGoal = source === "manual" && mode === "month";
  const tvNow = new Date();
- const tvWeekdayText = tvNow.toLocaleDateString("pt-BR", { weekday: "long" });
- const tvWeekday = tvWeekdayText.charAt(0).toUpperCase() + tvWeekdayText.slice(1);
- const tvFullDate = tvNow.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+ const tvWeekday = "";
+ const tvFullDate = tvNow.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
  document.title = `Ranking de vendas - ${period.label}`;
  els.loginScreen.classList.add("hidden");
  els.appShell.classList.add("hidden");
