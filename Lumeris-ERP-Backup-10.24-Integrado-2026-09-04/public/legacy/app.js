@@ -13140,12 +13140,10 @@ function computeProtocolKpis() {
  const totalInPeriod = period === "todos" ? all.length : all.filter((p) => matchesProtocolPeriod(p, period)).length;
  const open = all.filter(protocolIsOpen);
  const overdue = open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d < 0; });
- const dueThisWeek = open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d >= 0 && d <= 7; });
  const homologacoes = open.filter((p) => p.activityTypeId === "homologacao");
- const viabilidade = open.filter((p) => p.activityTypeId === "consulta_viabilidade");
- const aguardandoCliente = all.filter((p) => p.status === "aguardando_cliente");
  const aguardandoConcessionaria = all.filter((p) => p.status === "aguardando_concessionaria");
- const projetosLiberados = all.filter((p) => p.status === PROTOCOL_RELEASE_STATUS && p.projectId);
+ const medidoresSubstituidos = all.filter((p) => p.status === "medidor_substituido");
+ const indeferidos = all.filter((p) => p.status === "indeferido");
  const projetosConcluidos = all.filter((p) => p.status === "concluido" && p.projectId);
 
  const approvalStatuses = ["projeto_aprovado", "instalacao_liberada", "concluido"];
@@ -13165,12 +13163,10 @@ function computeProtocolKpis() {
   totalInPeriod,
   open: open.length,
   overdue: overdue.length,
-  dueThisWeek: dueThisWeek.length,
   homologacoes: homologacoes.length,
-  viabilidade: viabilidade.length,
-  aguardandoCliente: aguardandoCliente.length,
   aguardandoConcessionaria: aguardandoConcessionaria.length,
-  projetosLiberados: projetosLiberados.length,
+  medidoresSubstituidos: medidoresSubstituidos.length,
+  indeferidos: indeferidos.length,
   projetosConcluidos: projetosConcluidos.length,
   avgApprovalDays,
  };
@@ -13184,14 +13180,12 @@ function renderProtocolKpis() {
   projectKpiCard("Protocolos no período", kpis.totalInPeriod, "Todos os status, inclusive concluídos"),
   projectKpiCard("Tickets abertos", kpis.open, "Em andamento agora"),
   projectKpiCard("Tickets em atraso", kpis.overdue, "Prazo da concessionária vencido", kpis.overdue ? "danger" : "ok"),
-  projectKpiCard("Tickets desta semana", kpis.dueThisWeek, "Vencem nos próximos 7 dias", kpis.dueThisWeek ? "warn" : "ok"),
   projectKpiCard("Homologações em andamento", kpis.homologacoes, "Tipo: Homologação"),
-  projectKpiCard("Consultas de viabilidade", kpis.viabilidade, "Tipo: Consulta de viabilidade"),
-  projectKpiCard("Aguardando cliente", kpis.aguardandoCliente, "Ticket parado por resposta do cliente", kpis.aguardandoCliente ? "warn" : "ok"),
   projectKpiCard("Aguardando concessionária", kpis.aguardandoConcessionaria, "Ticket parado na concessionária", kpis.aguardandoConcessionaria ? "warn" : "ok"),
-  projectKpiCard("Projetos liberados", kpis.projetosLiberados, "Protocolos que liberaram instalação"),
+  projectKpiCard("Medidores substituídos", kpis.medidoresSubstituidos, "Protocolos com status Medidor substituído"),
   projectKpiCard("Projetos concluídos", kpis.projetosConcluidos, "Protocolos concluídos com projeto vinculado"),
   projectKpiCard("Tempo médio de aprovação", kpis.avgApprovalDays === null ? "-" : `${kpis.avgApprovalDays} dia(s)`, "Da abertura até aprovação/liberação"),
+  projectKpiCard("Indeferidos", kpis.indeferidos, "Protocolos com status Indeferido", kpis.indeferidos ? "danger" : "ok"),
  ].join("");
 }
 

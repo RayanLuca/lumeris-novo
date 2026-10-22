@@ -1,3 +1,8 @@
+/* Dashboard da Central de Protocolos: nove indicadores em uma grade equilibrada. */
+#protocolKpis.kpi-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* Protocolos Page Styles */
 /* Estilos específicos para a tela de Protocolos */
 
