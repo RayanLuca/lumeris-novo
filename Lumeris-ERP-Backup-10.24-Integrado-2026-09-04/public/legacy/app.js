@@ -23373,8 +23373,12 @@ function rankingTvSellerRowsForCarousel(rows = [], mode = "month", periodValue =
    conversion: Number(metric.conversion || 0), hasTvMetrics: true,
   });
  });
- return [...sellers.values()].map((row) => ({ ...row, activityPercentage: rankingTvActivityPercentage(row.name, mode, periodValue) }))
+ const ranked = [...sellers.values()].map((row) => ({ ...row, activityPercentage: rankingTvActivityPercentage(row.name, mode, periodValue) }))
   .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || a.name.localeCompare(b.name, "pt-BR"));
+ // A referência posiciona o segundo colocado à esquerda, o primeiro no
+ // centro e o terceiro à direita, mantendo o mesmo padrão visual do pódio.
+ if (ranked.length >= 3) return [ranked[1], ranked[0], ranked[2], ...ranked.slice(3)];
+ return ranked;
 }
 
 function rankingTvSellerPerformanceRows(sellers = [], mode = "month", periodValue = "", metrics = []) {
