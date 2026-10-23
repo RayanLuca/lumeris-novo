@@ -23792,6 +23792,25 @@ function renderSalesRankingTvMode() {
   ${rankingTvSellerCarouselHtml(tvCarouselSellers, mode, tvCarouselPeriod, tvMetrics)}
   <footer class="ranking-tv-footer"><span>Lumeris Engenharia</span><strong>Foco <i>/</i> Planejamento <i>/</i> Resultados</strong></footer>
  `;
+ const targetSummary = screen.querySelector(".ranking-tv-summary-target");
+ if (targetSummary) {
+  const targetCopy = targetSummary.querySelector(":scope > div:not(.ranking-tv-summary-icon)");
+  if (targetCopy) targetCopy.classList.add("ranking-tv-summary-target-copy");
+  if (!targetSummary.querySelector(".ranking-tv-summary-target-rate")) {
+   const rate = document.createElement("div");
+   rate.className = "ranking-tv-summary-target-rate";
+   const parseTvMoney = (value) => Number(String(value || "").replace(/[^0-9,.-]/g, "").replace(/\./g, "").replace(",", ".")) || 0;
+   const totalValue = parseTvMoney(screen.querySelector(".ranking-tv-summary-total strong")?.textContent);
+   const targetValue = parseTvMoney(targetSummary.querySelector("strong")?.textContent);
+   const targetRate = targetValue > 0 ? Math.min(100, (totalValue / targetValue) * 100) : 0;
+   rate.innerHTML = `<strong>${targetRate.toFixed(1).replace(".", ",")}%</strong><span>atingida</span>`;
+   targetSummary.appendChild(rate);
+   const bar = document.createElement("div");
+   bar.className = "ranking-tv-summary-target-bar";
+   bar.innerHTML = `<i style="width:${targetRate}%"></i>`;
+   targetSummary.appendChild(bar);
+  }
+ }
  bindSalesRankingTvControls();
  startRankingTvOtherSellersTicker(rows.slice(3).map((row) => row.name));
  startRankingTvSellerCarousel();

@@ -11128,6 +11128,59 @@ label:has(.proposal-field-error){color:#991b1b;}
   #salesRankingTvScreen .ranking-podium-stage { padding-top: 8px !important; }
 }
 
+/* TV mês/ano — composição final 16:9 conforme a referência visual. */
+#salesRankingTvScreen.ranking-tv-screen {
+  grid-template-rows: 13.8vh 13.2vh 28.5vh minmax(0, 1fr) 4.5vh !important;
+  padding: 0 1.75vw !important;
+  background-image:
+    linear-gradient(180deg, rgba(0,0,0,.88) 0%, rgba(0,0,0,.34) 34%, rgba(0,0,0,.95) 100%),
+    url('/assets/ranking-tv-solar-bg.png'),
+    radial-gradient(ellipse at 90% 24%, rgba(255,178,20,.18), transparent 26%),
+    #030506 !important;
+  background-position: center, center 25%, center, center !important;
+  background-size: cover, 100% 100%, auto, auto !important;
+  background-repeat: no-repeat !important;
+}
+#salesRankingTvScreen .ranking-tv-hero {
+  grid-template-columns: minmax(210px, 1fr) minmax(420px, 2fr) minmax(250px, 1fr) !important;
+  padding: 0 1.2vw !important;
+  border-bottom: 1px solid rgba(255,208,0,.9) !important;
+}
+#salesRankingTvScreen .ranking-tv-logo { width: min(100%, 190px) !important; max-height: 8vh !important; }
+#salesRankingTvScreen .ranking-tv-title h1 { font-size: clamp(24px, 2.55vw, 38px) !important; letter-spacing: .04em !important; }
+#salesRankingTvScreen .ranking-tv-title h1::before { content: '♛'; margin-right: .35em; color: #ffd000; text-shadow: 0 0 12px rgba(255,208,0,.65); }
+#salesRankingTvScreen .ranking-tv-title small { font-size: clamp(8px, .72vw, 12px) !important; letter-spacing: .42em !important; }
+#salesRankingTvScreen .ranking-tv-controls { padding-right: .4vw !important; }
+#salesRankingTvScreen .ranking-tv-clock { font-size: clamp(18px, 1.7vw, 27px) !important; }
+
+#salesRankingTvScreen .ranking-tv-summary {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1.16fr) minmax(0, 1fr) !important;
+  gap: 0 !important;
+  padding: 8px 2.2vw !important;
+  border: 0 !important;
+  background: rgba(0,0,0,.58) !important;
+}
+#salesRankingTvScreen .ranking-tv-summary-total { grid-column: 1 !important; grid-row: 1 !important; justify-content: flex-start !important; padding: 0 1.4vw !important; }
+#salesRankingTvScreen .ranking-tv-summary-target { grid-column: 2 !important; grid-row: 1 !important; position: relative !important; display: grid !important; grid-template-columns: 1fr auto !important; align-content: center !important; align-items: center !important; gap: 6px 12px !important; min-height: 78px !important; padding: 10px 22px !important; border: 1px solid #d5b000 !important; border-radius: 10px !important; background: linear-gradient(100deg, rgba(20,17,4,.98), rgba(4,6,8,.98)) !important; box-shadow: 0 0 18px rgba(255,208,0,.18), inset 0 0 16px rgba(255,208,0,.05) !important; }
+#salesRankingTvScreen .ranking-tv-summary-target .ranking-tv-summary-icon { display: none !important; }
+#salesRankingTvScreen .ranking-tv-summary-target > div { min-width: 0 !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-copy { grid-column: 1 !important; grid-row: 1 !important; display: flex !important; flex-direction: column !important; gap: 3px !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-copy span { color: #c4d0d9 !important; font-size: clamp(9px, .78vw, 13px) !important; font-weight: 700 !important; text-transform: uppercase !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-copy strong { color: #ffd000 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(22px, 2.15vw, 35px) !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-rate { grid-column: 2 !important; grid-row: 1 !important; display: flex !important; flex-direction: column !important; align-items: flex-end !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-rate strong { color: #ffd000 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(25px, 2.65vw, 44px) !important; line-height: 1 !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-rate span { color: #f0f1f1 !important; font-size: clamp(8px, .72vw, 12px) !important; text-transform: uppercase !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-bar { grid-column: 1 / -1 !important; grid-row: 2 !important; width: 100% !important; height: 8px !important; overflow: hidden !important; border-radius: 99px !important; background: #263743 !important; }
+#salesRankingTvScreen .ranking-tv-summary-target-bar i { display: block !important; height: 100% !important; border-radius: inherit !important; background: linear-gradient(90deg, #e6b900, #ffe028) !important; box-shadow: 0 0 10px rgba(255,208,0,.45) !important; }
+#salesRankingTvScreen .ranking-tv-summary-conversion { grid-column: 3 !important; grid-row: 1 !important; justify-content: flex-end !important; padding: 0 1.4vw !important; }
+#salesRankingTvScreen .ranking-tv-summary-side small { color: #27e38d !important; font-size: clamp(7px, .62vw, 10px) !important; font-weight: 700 !important; }
+
+#salesRankingTvScreen .ranking-podium-stage { padding: 10px 4.6vw 0 !important; background-position: center top !important; background-size: 100% 100%, 100% 15vh !important; }
+#salesRankingTvScreen .ranking-podium { max-width: 1260px !important; gap: clamp(12px, 1.8vw, 28px) !important; }
+#salesRankingTvScreen .podium-card { padding: 20px 14px 30px !important; }
+#salesRankingTvScreen .ranking-tv-seller-carousel { padding: 0 0 8px !important; }
+#salesRankingTvScreen .ranking-tv-footer { padding: 0 2.8vw !important; }
+
 
 .proposal-lmn-total-panel .panel-head{align-items:center;justify-content:space-between;gap:16px;}
 .proposal-lmn-total-value{display:block;font-size:1.6rem;font-weight:800;white-space:nowrap;color:var(--accent,#c99f00);}
