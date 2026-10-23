@@ -34,6 +34,18 @@ function fieldError(fieldId,label,message){return {fieldId,label,message};}
 function filled(v){return String(v??"").trim()!=="";}
 function positiveNumber(v){const n=Number(v);return Number.isFinite(n)&&n>0;}
 function finiteNumber(v){const n=Number(v);return Number.isFinite(n);}
+function roundMoney(value){return Math.round((Number(value||0)+Number.EPSILON)*100)/100;}
+function moneyToCents(value){return Math.round((Number(value||0)+Number.EPSILON)*100);}
+function calculateLmnGrossTotal(lm={}){
+ const rowTotal=(rows)=> (Array.isArray(rows)?rows:[]).reduce((total,row)=>{
+  const quantity=Number(row?.quantity||0),unitValue=Number(row?.value||0);
+  return total+(Number.isFinite(quantity)&&Number.isFinite(unitValue)?Math.max(0,quantity)*Math.max(0,unitValue):0);
+ },0);
+ const distanceKm=Math.max(0,Number(lm.distanceKm||0)||0);
+ const tollQuantity=Math.max(0,Number(lm.tollQuantity||0)||0);
+ const tollValue=Math.max(0,Number(lm.tollValue||0)||0);
+ return roundMoney(rowTotal(lm.services)+rowTotal(lm.materials)+(distanceKm*0.98)+(tollQuantity*tollValue));
+}
 function validateProposalForGeneration(type,data={}){
  const normalized=normalizedProposalType(type);
  if(!normalized) return {ok:false,errors:[fieldError("proposalTemplate","Modelo da proposta","Selecione LE, LSS ou LMN.")]};
@@ -108,6 +120,21 @@ function validateProposalForGeneration(type,data={}){
   if(!filled(lm.payment1Label)) errors.push(fieldError("proposalLmnPayment1Label","Descrição do 1º pagamento","Informe a condição do 1º pagamento."));
   if(!positiveNumber(lm.payment2)) errors.push(fieldError("proposalLmnPayment2","2º pagamento","Informe o valor do 2º pagamento."));
   if(!filled(lm.payment2Label)) errors.push(fieldError("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do 2º pagamento."));
+  const grossTotal=calculateLmnGrossTotal(lm);
+  const discountValue=lm.discount===undefined||lm.discount===null||lm.discount===""?0:Number(lm.discount);
+  if(!Number.isFinite(discountValue)||discountValue<0){
+   errors.push(fieldError("proposalLmnDiscount","Desconto da LMN","Informe um desconto válido, igual ou maior que zero."));
+  }else if(discountValue>=grossTotal&&grossTotal>0){
+   errors.push(fieldError("proposalLmnDiscount","Desconto da LMN","O desconto deve ser menor que o valor total da MN."));
+  }
+  if(Number.isFinite(discountValue)&&discountValue>=0&&discountValue<grossTotal){
+   const targetCents=moneyToCents(grossTotal-discountValue);
+   const payment1=Number(lm.payment1),payment2=Number(lm.payment2);
+   if(Number.isFinite(payment1)&&Number.isFinite(payment2)&&payment1>0&&payment2>0&&moneyToCents(payment1)+moneyToCents(payment2)!==targetCents){
+    const target=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format((targetCents/100));
+    errors.push(fieldError("proposalLmnPayment1","Conferência dos pagamentos",`A soma dos dois pagamentos deve ser exatamente ${target}${discountValue>0?" (total após desconto)":" (total da MN)"}. Para cobrar menos que o total original, informe o desconto no campo próprio.`));
+   }
+  }
  }
  return {ok:errors.length===0,errors};
 }
@@ -305,6 +332,13 @@ function leCells(data,p){
 function lssCells(){return {};}
 function lmnCells(data,p){
  const id=proposalIdentity(data,p);
+ const lm={...(p.lmn||{}),distanceKm:p.lmn?.distanceKm??0};
+ const grossTotal=calculateLmnGrossTotal(lm);
+ const discountValue=roundMoney(Math.max(0,Number(lm.discount||0)));
+ const netTotal=roundMoney(Math.max(0,grossTotal-discountValue));
+ const discountNote=discountValue>0?`DESCONTO APLICADO: ${brl(discountValue)}.`:"";
+ const existingNotes=String(lm.notes||p.notes||"").trim();
+ const proposalNotes=[discountNote,existingNotes].filter(Boolean).join(" ");
  const c={
   Y3:p.code||data.opportunityNumber||"",
   U3:p.validity?`VALIDADE: ${p.validity}`:"",
@@ -328,18 +362,20 @@ function lmnCells(data,p){
   N7:"ENDEREÇO",
   N8:"CIDADE",
   N9:"TELEFONE",
-  O32:numericOrUndefined(p.lmn?.distanceKm??p.pricing?.distanceKm) ?? "",
+  O32:numericOrUndefined(lm.distanceKm) ?? "",
   O33:numericOrUndefined(p.lmn?.tollQuantity) ?? "",
-  Y33:numericOrUndefined(p.lmn?.tollValue) ?? "",
-  N41:p.lmn?.notes||p.notes||"",
+  Y33:roundMoney(Math.max(0,Number(lm.tollQuantity||0)||0)*Math.max(0,Number(lm.tollValue||0)||0)),
+  N41:proposalNotes,
+  W36:discountValue>0?"TOTAL FINAL":"TOTAL",
+  Y36:netTotal,
  };
  // Limpa completamente os slots editáveis do template, eliminando os dados de exemplo.
  for(let i=0;i<6;i++){const r=14+i;c[`O${r}`]="";c[`X${r}`]="";c[`Y${r}`]="";}
  const services=Array.isArray(p.lmn?.services)?p.lmn.services:[];
- for(let i=0;i<6;i++){const r=14+i,s=services[i];if(!s)continue;if(s.description)c[`O${r}`]=s.description;const q=numericOrUndefined(s.quantity);if(q!==undefined)c[`X${r}`]=q;const v=numericOrUndefined(s.value);if(v!==undefined)c[`Y${r}`]=v;}
+ for(let i=0;i<6;i++){const r=14+i,s=services[i];if(!s)continue;if(s.description)c[`O${r}`]=s.description;const q=numericOrUndefined(s.quantity);if(q!==undefined)c[`X${r}`]=q;const v=numericOrUndefined(s.value);if(v!==undefined)c[`Y${r}`]=roundMoney(Math.max(0,Number(q||0))*Math.max(0,Number(v||0)));}
  for(let i=0;i<7;i++){const r=23+i;c[`O${r}`]="";c[`R${r}`]="";c[`Y${r}`]="";}
  const materials=Array.isArray(p.lmn?.materials)?p.lmn.materials:[];
- for(let i=0;i<7;i++){const r=23+i,m=materials[i];if(!m)continue;const q=numericOrUndefined(m.quantity);if(q!==undefined)c[`O${r}`]=q;if(m.description)c[`R${r}`]=m.description;const v=numericOrUndefined(m.value);if(v!==undefined)c[`Y${r}`]=v;}
+ for(let i=0;i<7;i++){const r=23+i,m=materials[i];if(!m)continue;const q=numericOrUndefined(m.quantity);if(q!==undefined)c[`O${r}`]=q;if(m.description)c[`R${r}`]=m.description;const v=numericOrUndefined(m.value);if(v!==undefined)c[`Y${r}`]=roundMoney(Math.max(0,Number(q||0))*Math.max(0,Number(v||0)));}
  const p1=numericOrUndefined(p.lmn?.payment1);const p2=numericOrUndefined(p.lmn?.payment2);c.Q39=p1!==undefined?p1:"";c.Q40=p2!==undefined?p2:"";c.U39=p.lmn?.payment1Label||"";c.U40=p.lmn?.payment2Label||"";
  return c;
 }

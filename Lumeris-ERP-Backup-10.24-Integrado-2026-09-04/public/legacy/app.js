@@ -2020,12 +2020,12 @@ function bindEvents() {
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
- const lmnCostInputSelector = '[id^="proposalLmnService"][id$="Quantity"], [id^="proposalLmnService"][id$="Value"], [id^="proposalLmnMaterial"][id$="Quantity"], [id^="proposalLmnMaterial"][id$="Value"], #proposalLmnTollQuantity, #proposalLmnTollValue';
+ const lmnCostInputSelector = '[id^="proposalLmnService"][id$="Quantity"], [id^="proposalLmnService"][id$="Value"], [id^="proposalLmnMaterial"][id$="Quantity"], [id^="proposalLmnMaterial"][id$="Value"], #proposalLmnDistanceKm, #proposalLmnTollQuantity, #proposalLmnTollValue, #proposalLmnDiscount';
  els.opportunityForm?.addEventListener("input", (event) => {
-  if (event.target?.matches?.(lmnCostInputSelector)) updateLmnTotalAndPayment();
+  if (event.target?.matches?.(lmnCostInputSelector) || event.target?.matches?.("#proposalLmnPayment1, #proposalLmnPayment2")) updateLmnTotalAndPayment();
  });
  els.opportunityForm?.addEventListener("change", (event) => {
-  if (event.target?.matches?.(lmnCostInputSelector) || event.target?.id === "proposalLmnPaymentMode") updateLmnTotalAndPayment();
+  if (event.target?.matches?.(lmnCostInputSelector) || event.target?.id === "proposalLmnPaymentMode" || event.target?.matches?.("#proposalLmnPayment1, #proposalLmnPayment2")) updateLmnTotalAndPayment();
  });
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
@@ -7899,6 +7899,8 @@ function readOpportunityProposalFromForm() {
    services: [1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value),
    materials: [1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value),
    totalValue: calculateLmnTotalFromForm(),
+   discount:Number(document.querySelector("#proposalLmnDiscount")?.value||0),
+   netTotal:calculateLmnNetTotalFromForm(),
    distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0),
    tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0),
    tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0),
@@ -7993,35 +7995,96 @@ function calculateLmnTotalFromForm() {
  };
  const servicesTotal = sumRows("proposalLmnService", 6);
  const materialsTotal = sumRows("proposalLmnMaterial", 7);
+ const distanceKm = Math.max(0, Number(document.querySelector("#proposalLmnDistanceKm")?.value || 0));
  const tollQuantity = Math.max(0, Number(document.querySelector("#proposalLmnTollQuantity")?.value || 0));
  const tollUnitValue = Math.max(0, Number(document.querySelector("#proposalLmnTollValue")?.value || 0));
- return roundCurrency(servicesTotal + materialsTotal + (tollQuantity * tollUnitValue));
+ // O template oficial da LMN calcula o deslocamento em R$ 0,98 por km.
+ const distanceCost = distanceKm * 0.98;
+ return roundCurrency(servicesTotal + materialsTotal + distanceCost + (tollQuantity * tollUnitValue));
+}
+
+function calculateLmnDiscountFromForm() {
+ return roundCurrency(Number(document.querySelector("#proposalLmnDiscount")?.value || 0));
+}
+
+function calculateLmnNetTotalFromForm() {
+ return roundCurrency(Math.max(0, calculateLmnTotalFromForm() - calculateLmnDiscountFromForm()));
+}
+
+function validateLmnPaymentAmounts({ requirePayments = true } = {}) {
+ const toCents = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100);
+ const grossTotal = toCents(calculateLmnTotalFromForm());
+ const discountField = document.querySelector("#proposalLmnDiscount");
+ const discount = toCents(discountField?.value || 0);
+ const payment1Field = document.querySelector("#proposalLmnPayment1");
+ const payment2Field = document.querySelector("#proposalLmnPayment2");
+ const payment1Entered = String(payment1Field?.value ?? "").trim() !== "";
+ const payment2Entered = String(payment2Field?.value ?? "").trim() !== "";
+ const paymentsEntered = payment1Entered || payment2Entered;
+ const payment1 = toCents(payment1Field?.value || 0);
+ const payment2 = toCents(payment2Field?.value || 0);
+ const errors = [];
+ if (discount < 0) {
+  errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto não pode ser negativo." });
+ } else if (discount >= grossTotal && grossTotal > 0) {
+  errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto deve ser menor que o valor total da MN." });
+ } else if (discount > grossTotal) {
+  errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto não pode ser maior que o valor total da MN." });
+ }
+ const netTotal = Math.max(0, grossTotal - discount);
+ if (requirePayments || paymentsEntered) {
+  if (payment1 <= 0) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "Informe um valor maior que zero para o 1º pagamento." });
+  if (payment2 <= 0) errors.push({ fieldId: "proposalLmnPayment2", label: "2º pagamento", message: "Informe um valor maior que zero para o 2º pagamento." });
+  if (discount <= grossTotal && payment1 + payment2 !== netTotal) {
+   const expected = money(netTotal / 100);
+   const hasDiscount = discount > 0;
+   errors.push({
+    fieldId: "proposalLmnPayment1",
+    label: "Conferência dos pagamentos",
+    message: `A soma dos dois pagamentos deve ser exatamente ${expected}${hasDiscount ? " (total após desconto)" : " (total da MN)"}. Para cobrar menos que o total original, informe o desconto no campo próprio.`,
+   });
+  }
+ }
+ return { grossTotal: grossTotal / 100, discount: discount / 100, netTotal: netTotal / 100, payment1: payment1 / 100, payment2: payment2 / 100, errors, paymentsEntered };
 }
 
 function updateLmnTotalAndPayment() {
  const total = calculateLmnTotalFromForm();
+ const discountField = document.querySelector("#proposalLmnDiscount");
  const totalOutput = document.querySelector("#proposalLmnTotalValue");
+ const netTotalOutput = document.querySelector("#proposalLmnNetTotalValue");
  if (totalOutput) totalOutput.textContent = money(total);
+ if (discountField) discountField.max = total.toFixed(2);
+ const discount = calculateLmnDiscountFromForm();
+ const netTotal = calculateLmnNetTotalFromForm();
+ if (netTotalOutput) netTotalOutput.textContent = money(netTotal);
  const paymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
  const payment1 = document.querySelector("#proposalLmnPayment1");
  const payment2 = document.querySelector("#proposalLmnPayment2");
  const label1 = document.querySelector("#proposalLmnPayment1Label");
  const label2 = document.querySelector("#proposalLmnPayment2Label");
  const halfAndHalf = paymentMode === "half_entry_half_final";
- if (payment1) payment1.readOnly = halfAndHalf;
- if (payment2) payment2.readOnly = halfAndHalf;
+ if (payment1) { payment1.readOnly = halfAndHalf; payment1.max = netTotal.toFixed(2); }
+ if (payment2) { payment2.readOnly = halfAndHalf; payment2.max = netTotal.toFixed(2); }
  if (label1) label1.readOnly = halfAndHalf;
  if (label2) label2.readOnly = halfAndHalf;
  if (halfAndHalf) {
-  const firstPayment = total > 0 ? roundCurrency(total / 2) : 0;
-  const finalPayment = total > 0 ? roundCurrency(total - firstPayment) : 0;
-  if (payment1) payment1.value = total > 0 ? firstPayment.toFixed(2) : "";
-  if (payment2) payment2.value = total > 0 ? finalPayment.toFixed(2) : "";
+  const firstPayment = netTotal > 0 ? roundCurrency(netTotal / 2) : 0;
+  const finalPayment = netTotal > 0 ? roundCurrency(netTotal - firstPayment) : 0;
+  if (payment1) payment1.value = netTotal > 0 ? firstPayment.toFixed(2) : "";
+  if (payment2) payment2.value = netTotal > 0 ? finalPayment.toFixed(2) : "";
   if (label1) label1.value = "50% DE ENTRADA";
   if (label2) label2.value = "50% APÓS FINALIZAR";
  } else {
   if (label1 && String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA")) label1.value = "NO ACEITE DA PROPOSTA";
   if (label2 && String(label2.value || "").toUpperCase().startsWith("50% APÓS FINALIZAR")) label2.value = "APÓS FINALIZAR";
+ }
+ const validation = validateLmnPaymentAmounts({ requirePayments: false });
+ const validationOutput = document.querySelector("#proposalLmnPaymentValidation");
+ if (validationOutput) {
+  validationOutput.textContent = validation.errors[0]?.message || (validation.paymentsEntered ? "A soma dos pagamentos confere com o total da MN." : "Informe os pagamentos; a soma deve corresponder ao total da MN após o desconto, se houver.");
+  validationOutput.classList.toggle("is-error", validation.errors.length > 0);
+  validationOutput.classList.toggle("is-success", validation.errors.length === 0 && validation.paymentsEntered);
  }
  return total;
 }
@@ -8078,7 +8141,7 @@ function setOpportunityProposalForm(proposal = {}) {
  const lmn=proposal.lmn||{}; const lmnServices=Array.isArray(lmn.services)?lmn.services:[]; [1,2,3,4,5,6].forEach((n)=>{const item=lmnServices[n-1]||{};const description=document.querySelector(`#proposalLmnService${n}Description`),quantity=document.querySelector(`#proposalLmnService${n}Quantity`),value=document.querySelector(`#proposalLmnService${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
  const lmnMaterials=Array.isArray(lmn.materials)?lmn.materials:[]; [1,2,3,4,5,6,7].forEach((n)=>{const item=lmnMaterials[n-1]||{};const description=document.querySelector(`#proposalLmnMaterial${n}Description`),quantity=document.querySelector(`#proposalLmnMaterial${n}Quantity`),value=document.querySelector(`#proposalLmnMaterial${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
  syncOpportunityProposalUi();
- const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
+ const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnDiscount",lmn.discount??0],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
  const lmnPaymentMode=document.querySelector("#proposalLmnPaymentMode"); if(lmnPaymentMode) lmnPaymentMode.value=lmn.paymentMode||"manual";
 
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
@@ -8396,6 +8459,8 @@ function validateCurrentProposalForGeneration(type=selectedProposalTemplate){
   [["proposalLmnDistanceKm","Distância (km)"],["proposalLmnTollQuantity","Quantidade de pedágios"],["proposalLmnTollValue","Valor dos pedágios"]].forEach(([id,label])=>{if(proposalFieldValue(id)==="")errors.push(proposalValidationField(id,label,"Preencha o campo; use 0 quando não houver."));});
   [["proposalLmnPayment1","1º pagamento"],["proposalLmnPayment2","2º pagamento"]].forEach(([id,label])=>{if(!(proposalNumberValue(id)>0))errors.push(proposalValidationField(id,label,"Informe um valor maior que zero."));});
   [["proposalLmnPayment1Label","Descrição do 1º pagamento"],["proposalLmnPayment2Label","Descrição do 2º pagamento"]].forEach(([id,label])=>{if(!proposalFieldValue(id))errors.push(proposalValidationField(id,label,"Informe a condição do pagamento."));});
+  const paymentCheck = validateLmnPaymentAmounts({ requirePayments: true });
+  paymentCheck.errors.filter((item)=>item.fieldId === "proposalLmnDiscount" || item.label === "Conferência dos pagamentos").forEach((item)=>errors.push(proposalValidationField(item.fieldId,item.label,item.message)));
  }
  markProposalValidation(errors);
  return errors;
@@ -21360,6 +21425,21 @@ async function saveOpportunity(submitButton = null) {
   stageChangedAt: previous.stageId === stageId ? previous.stageChangedAt || now : now,
   stageHistory: Array.isArray(previous.stageHistory) && previous.stageHistory.length ? [...previous.stageHistory] : [{ stage: pipelineStage, at: now }],
  };
+ const activeProposalType = normalizedProposalType(data.proposal?.templateType || selectedProposalTemplate || "");
+ const lmnPayment1Input = document.querySelector("#proposalLmnPayment1");
+ const lmnPayment2Input = document.querySelector("#proposalLmnPayment2");
+ const hasLmnPaymentInput = String(lmnPayment1Input?.value ?? "").trim() !== "" || String(lmnPayment2Input?.value ?? "").trim() !== "";
+ if (activeProposalType === "LMN" && hasLmnPaymentInput) {
+  const paymentCheck = validateLmnPaymentAmounts({ requirePayments: true });
+  if (paymentCheck.errors.length) {
+   const firstError = paymentCheck.errors[0];
+   toast(firstError.message);
+   const field = document.getElementById(firstError.fieldId);
+   if (field) { field.focus?.(); field.scrollIntoView?.({ behavior: "smooth", block: "center" }); }
+   updateLmnTotalAndPayment();
+   return;
+  }
+ }
  const wonValidationMessage = pipelineStage === "ganho" ? opportunityWonRankingValidationMessage(data) : "";
  if (wonValidationMessage) {
   toast(wonValidationMessage);

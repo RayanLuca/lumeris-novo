@@ -11131,3 +11131,12 @@ label:has(.proposal-field-error){color:#991b1b;}
 
 .proposal-lmn-total-panel .panel-head{align-items:center;justify-content:space-between;gap:16px;}
 .proposal-lmn-total-value{display:block;font-size:1.6rem;font-weight:800;white-space:nowrap;color:var(--accent,#c99f00);}
+.proposal-lmn-discount-grid{align-items:end;margin-top:12px;}
+.proposal-lmn-net-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;min-height:48px;border:1px solid var(--border-color,#d5d5d5);border-radius:9px;}
+.proposal-lmn-net-total>span{font-weight:700;font-size:.9rem;}
+.proposal-lmn-net-total .proposal-lmn-total-value{font-size:1.25rem;}
+.proposal-lmn-payment-validation{margin:10px 0 0;padding:9px 11px;border-radius:8px;font-size:.83rem;line-height:1.45;color:var(--muted-text,#686868);}
+.proposal-lmn-payment-validation.is-error{color:#a61b1b;background:#fff2f2;border:1px solid #f0c2c2;}
+.proposal-lmn-payment-validation.is-success{color:#166534;background:#effaf2;border:1px solid #bce7c8;}
+:root[data-theme="dark"] .proposal-lmn-payment-validation.is-error{color:#fca5a5;background:#3b1515;border-color:#7f1d1d;}
+:root[data-theme="dark"] .proposal-lmn-payment-validation.is-success{color:#86efac;background:#142b1b;border-color:#166534;}

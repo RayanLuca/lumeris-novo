@@ -518,7 +518,12 @@ export default function LegacyOverlays() {
                 <h4>{"Materiais"}</h4>
                 <div className={"form-grid"}>{[1,2,3,4,5,6,7].map((n)=><React.Fragment key={`material-${n}`}><label className={"full"}>{`Material ${n} `}<input id={`proposalLmnMaterial${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnMaterial${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor unitário (R$) "}<input id={`proposalLmnMaterial${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
                 <section className={"full proposal-pricing-grid proposal-lmn-total-panel"} id={"proposalLmnTotalPanel"} aria-live={"polite"}>
-                  <div className={"panel-head tight"}><div><h3>{"Valor total da MN"}</h3><small>{"Soma automática de serviços e materiais (quantidade × valor unitário), incluindo pedágios quando informados."}</small></div><output id={"proposalLmnTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
+                  <div className={"panel-head tight"}><div><h3>{"Valor total da MN"}</h3><small>{"Soma automática de serviços e materiais (quantidade × valor unitário), deslocamento e pedágios."}</small></div><output id={"proposalLmnTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
+                  <div className={"form-grid proposal-lmn-discount-grid"}>
+                    <label>{"Desconto aplicado (R$) "}<input id={"proposalLmnDiscount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} /></label>
+                    <div className={"proposal-lmn-net-total"}><span>{"Total após desconto"}</span><output id={"proposalLmnNetTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
+                  </div>
+                  <p id={"proposalLmnPaymentValidation"} className={"proposal-lmn-payment-validation"} role={"status"} aria-live={"polite"}></p>
                 </section>
                 <div className={"form-grid"}>
                   <label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label>
