@@ -5412,7 +5412,6 @@ async function handleUserAvatarFileChange(event) {
 
 function avatarForSellerName(name) {
  const normalized = normalizeText(name || "");
- if (normalized === normalizeText("Victor Hugo")) return "/assets/ranking-tv-victor.jpg";
  const user = (state.users || []).find((item) =>
   normalizeText(item.name || "") === normalized || normalizeText(item.username || "") === normalized
  );
@@ -23691,83 +23690,103 @@ function rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics = [],
  });
 }
 
-function rankingTvSellerCardHtml(seller, performanceRows, index, mode, periodValue, metrics = [], source = "crm") {
- const initials = seller.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR");
+function rankingTvRefIcon(name, size = 24) {
+ const paths = {
+  crown: '<path d="m2 8 5 4 5-9 5 9 5-4-2 12H4L2 8Z"/><path d="M4 23h16"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  coins: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v5c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 10v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5M4 15v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m13 11 8-8M16 3h5v5"/>',
+  gauge: '<path d="M3 15a9 9 0 1 1 18 0"/><path d="m12 13 5-5M5 19h14"/>',
+  arrow: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+  handshake: '<path d="m11 17 2 2a2 2 0 0 0 3-3l-3-3"/><path d="m5 12-2-2 4-5 5 2 3-1 6 5-5 7a2 2 0 0 1-3-3"/><path d="m2 10 5 5M8 7l5 5"/>',
+  refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  usersRound: '<path d="M18 21a7 7 0 0 0-14 0"/><circle cx="11" cy="8" r="4"/><path d="M23 21a7 7 0 0 0-5-6.7M17 4.3a4 4 0 0 1 0 7.4"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m8 14 4-4 4 3 5-7"/>',
+ };
+ return `<svg class="tvref-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.chart}</svg>`;
+}
+
+function rankingTvReferenceSellerCardHtml(seller, performanceRows, mode, periodValue, metrics = [], source = "crm") {
+ const initials = String(seller.name || "").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR");
  const avatarUrl = avatarForSellerName(seller.name);
  const sortedRanks = [...performanceRows].sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0) || Number(b.sales || 0) - Number(a.sales || 0) || a.name.localeCompare(b.name, "pt-BR"));
  const rank = Math.max(1, sortedRanks.findIndex((row) => normalizeText(row.name) === normalizeText(seller.name)) + 1);
- const rankLabel = `${rank}º`;
- const rankClass = rank <= 3 ? `ranking-tv-rank-${rank}` : "ranking-tv-rank-other";
+ const rankClass = rank <= 3 ? `tvref-rank-${rank}` : "tvref-rank-other";
  const target = rankingTvPeriodTarget(mode, periodValue, seller.name);
- const attained = target > 0 ? (Number(seller.revenue || 0) / target) * 100 : 0;
+ const revenue = Number(seller.revenue ?? seller.total ?? 0);
+ const attained = target > 0 ? (revenue / target) * 100 : 0;
  const leads = rankingTvSellerLeadData(seller, mode, periodValue);
  const breakdown = rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics, source);
- const maxLeadCount = Math.max(1, ...leads.subperiods.map((item) => item.count));
- const totalAverage = mode === "year" ? leads.total / 12 : leads.total / 3;
+ const maxLeadCount = Math.max(1, ...leads.subperiods.map((item) => Number(item.count || 0)));
+ const totalAverage = leads.total / 3;
  const totalLabel = mode === "year" ? "Total de leads no ano" : "Total de leads no mês";
- const averageLabel = mode === "year" ? "Média mensal de leads" : "Média de leads por dezena";
+ const averageLabel = mode === "year" ? "Média de leads por quadrimestre" : "Média de leads por vendedor";
  const breakdownTitle = mode === "year" ? "% por período" : "% por dezena";
  const metricRows = [
-  { label: "Propostas", value: Math.max(0, Number(seller.proposals || 0)), icon: "▤" },
-  { label: "Vendas", value: Math.max(0, Number(seller.sales || 0)), icon: "✦" },
-  { label: "Conversão", value: `${Number(seller.conversion || 0).toFixed(1).replace(".", ",")}%`, icon: "◉" },
+  { label: "Propostas", value: Math.max(0, Number(seller.proposals || 0)), icon: "file" },
+  { label: "Vendas", value: Math.max(0, Number(seller.sales || 0)), icon: "handshake" },
+  { label: "Conversão", value: `${Number(seller.conversion || 0).toFixed(1).replace(".", ",")}%`, icon: "refresh" },
  ];
+ const displayedSubperiodLabel = (item) => String(item.shortLabel || item.label || "").replace(/[–—]/g, " - ");
  return `
-  <article class="ranking-tv-seller-card ranking-tv-vendor-card ${rankClass}" data-seller-key="${escapeHtml(seller.key || normalizeText(seller.name))}" data-rank="${rank}">
-   <header class="ranking-tv-vendor-head">
-    <span class="ranking-tv-vendor-place">${rankLabel}</span>
-    <div class="ranking-tv-vendor-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(seller.name)}" />` : escapeHtml(initials || "?")}</div>
-    <strong title="${escapeHtml(seller.name)}">${escapeHtml(seller.name)}</strong>
-    <div class="ranking-tv-vendor-lead-badge"><small>Leads</small><span aria-label="${leads.total} leads"><i aria-hidden="true">♟</i>${leads.total}</span></div>
+  <article class="tvref-vendor-card ${rankClass}" data-seller-key="${escapeHtml(seller.key || normalizeText(seller.name))}" data-rank="${rank}">
+   <header class="tvref-vendor-head">
+    <span class="tvref-vendor-place">${rank}º</span>
+    <div class="tvref-vendor-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(seller.name)}" />` : `<span>${escapeHtml(initials || "?")}</span>`}</div>
+    <strong title="${escapeHtml(seller.name)}">${escapeHtml(seller.name.toLocaleUpperCase("pt-BR"))}</strong>
+    <div class="tvref-lead-badge"><small>${rankingTvRefIcon("users", 12)} Leads</small><b>${leads.total}</b></div>
    </header>
-   <section class="ranking-tv-vendor-goal" aria-label="Vendas e meta de ${escapeHtml(seller.name)}">
-    <div class="ranking-tv-vendor-value"><span>Total de vendas</span><strong>${money(seller.revenue || 0)}</strong></div>
-    <div class="ranking-tv-vendor-target"><span>Meta de vendas</span><strong>${target > 0 ? money(target) : "Meta não definida"}</strong></div>
-    <div class="ranking-tv-vendor-attainment"><span>% atingida</span><strong>${attained.toFixed(1).replace(".", ",")}%</strong></div>
-    <div class="ranking-tv-vendor-goal-bar" role="img" aria-label="${attained.toFixed(1).replace(".", ",")}% da meta atingida"><i style="width:${Math.max(0, Math.min(attained, 100))}%"></i></div>
+   <section class="tvref-vendor-goal" aria-label="Vendas e meta de ${escapeHtml(seller.name)}">
+    <div class="tvref-vendor-total"><small>Total de vendas</small><strong>${money(revenue)}</strong></div>
+    <div class="tvref-vendor-target"><small>Meta de vendas</small><strong>${target > 0 ? money(target) : "Meta não definida"}</strong><div class="tvref-goal-progress-row"><i class="tvref-goal-progress"><b style="width:${Math.max(0, Math.min(attained, 100))}%"></b></i><span>${attained.toFixed(1).replace(".", ",")}%</span></div></div>
    </section>
-   <section class="ranking-tv-vendor-metrics" aria-label="Indicadores de ${escapeHtml(seller.name)}">
-    ${metricRows.map((metric) => `<div><span class="ranking-tv-vendor-metric-icon" aria-hidden="true">${metric.icon}</span><span class="ranking-tv-vendor-metric-copy"><small>${metric.label}</small><strong>${metric.value}</strong></span></div>`).join("")}
+   <section class="tvref-vendor-metrics" aria-label="Indicadores de ${escapeHtml(seller.name)}">
+    ${metricRows.map((metric) => `<div><span class="tvref-metric-icon">${rankingTvRefIcon(metric.icon, 23)}</span><span class="tvref-metric-copy"><small>${metric.label}</small><strong>${metric.value}</strong></span></div>`).join("")}
    </section>
-   <section class="ranking-tv-vendor-detail-grid">
-    <div class="ranking-tv-vendor-breakdown">
+   <section class="tvref-vendor-detail">
+    <div class="tvref-breakdown">
      <h3>${breakdownTitle}</h3>
-     <div class="ranking-tv-vendor-rings">
+     <div class="tvref-rings">
       ${breakdown.map((item, subIndex) => {
        const pct = item.percentage == null ? null : Number(item.percentage);
        const ringValue = pct == null ? 0 : Math.max(0, Math.min(pct, 100));
-       const leadCount = leads.subperiods[subIndex]?.count || 0;
-       return `<div class="ranking-tv-vendor-ring-wrap">
-        <div class="ranking-tv-vendor-ring" style="--tv-ring-fill:${ringValue}%" title="${pct == null ? "Sem dados detalhados deste período" : `${pct.toFixed(1).replace(".", ",")}% da meta proporcional do período`}"><strong>${pct == null ? "—" : `${pct.toFixed(1).replace(".", ",")}%`}</strong></div>
-        <b>${item.shortLabel}</b><small>(${leadCount} leads)</small>
-       </div>`;
+       const leadCount = Number(leads.subperiods[subIndex]?.count || 0);
+       return `<div class="tvref-ring-wrap"><div class="tvref-ring" style="--tvref-ring-fill:${ringValue}%" title="${pct == null ? "Sem dados detalhados deste período" : `${pct.toFixed(1).replace(".", ",")}% da meta proporcional do período`}"><strong>${pct == null ? "—" : `${pct.toFixed(1).replace(".", ",")}%`}</strong></div><b>${displayedSubperiodLabel(item)}</b><small>(${leadCount} leads)</small></div>`;
       }).join("")}
      </div>
     </div>
-    <div class="ranking-tv-vendor-leads">
-     <h3>Leads por período</h3>
-     <div class="ranking-tv-vendor-lead-bars">
-      ${leads.subperiods.map((item) => `<div class="ranking-tv-vendor-lead-row"><span>${item.shortLabel}</span><i><b style="width:${Math.max(0, Math.min(100, (item.count / maxLeadCount) * 100))}%"></b></i><strong>${item.count}</strong></div>`).join("")}
+    <div class="tvref-leads">
+     <h3>Leads por vendedor</h3>
+     <div class="tvref-lead-bars">
+      ${leads.subperiods.map((item) => `<div class="tvref-lead-row"><span>${displayedSubperiodLabel(item)}</span><i><b style="width:${Math.max(0, Math.min(100, (Number(item.count || 0) / maxLeadCount) * 100))}%"></b></i><strong>${Number(item.count || 0)}</strong></div>`).join("")}
      </div>
     </div>
    </section>
-   <footer class="ranking-tv-vendor-footer">
-    <div><span class="ranking-tv-vendor-footer-icon" aria-hidden="true">♟</span><span><small>${totalLabel}</small><strong>${leads.total}</strong></span></div>
-    <div><span class="ranking-tv-vendor-footer-icon" aria-hidden="true">♧</span><span><small>${averageLabel}</small><strong>${totalAverage.toFixed(1).replace(".", ",")}</strong></span></div>
+   <footer class="tvref-vendor-footer">
+    <div><span class="tvref-footer-icon">${rankingTvRefIcon("usersRound", 23)}</span><span><small>${totalLabel}</small><strong>${leads.total}</strong></span></div>
+    <div><span class="tvref-footer-icon">${rankingTvRefIcon("users", 23)}</span><span><small>${averageLabel}</small><strong>${totalAverage.toFixed(1).replace(".", ",")}</strong></span></div>
    </footer>
   </article>`;
 }
 
+function rankingTvReferenceEmptyVendorCard() {
+ return `<article class="tvref-vendor-card tvref-empty-vendor"><div class="tvref-empty-mark">—</div><strong>Aguardando vendedor</strong><span>Os dados aparecerão quando houver vendas cadastradas.</span></article>`;
+}
 function rankingTvSellerCarouselHtml(sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
  const performanceRows = rankingTvSellerPerformanceRows(sellers, mode, periodValue, metrics);
- if (!performanceRows.length) return `<section class="ranking-tv-seller-carousel empty" aria-label="Vendedores"><p>Nenhum vendedor cadastrado para exibir.</p></section>`;
- const clones = performanceRows.length > 3 ? performanceRows.slice(0, 3) : [];
- const renderCard = (seller, index) => rankingTvSellerCardHtml(seller, performanceRows, index, mode, periodValue, metrics, source);
+ const visibleRows = performanceRows.length ? performanceRows : [];
+ if (!visibleRows.length) return `<section class="tvref-details" aria-label="Indicadores individuais dos vendedores"><div class="tvref-vendor-track">${rankingTvReferenceEmptyVendorCard()}${rankingTvReferenceEmptyVendorCard()}${rankingTvReferenceEmptyVendorCard()}</div></section>`;
+ const clones = visibleRows.length > 3 ? visibleRows.slice(0, 3) : [];
+ const renderCard = (seller) => rankingTvReferenceSellerCardHtml(seller, performanceRows, mode, periodValue, metrics, source);
+ const blanks = Array.from({ length: Math.max(0, 3 - visibleRows.length) }, () => rankingTvReferenceEmptyVendorCard()).join("");
  return `
-  <section class="ranking-tv-seller-carousel" aria-label="Cards individuais de desempenho dos vendedores">
-   <div class="ranking-tv-seller-track" data-ranking-tv-seller-track data-real-count="${performanceRows.length}">
-    ${performanceRows.map(renderCard).join("")}
-    ${clones.map((seller, index) => renderCard(seller, index).replace('class="ranking-tv-seller-card ranking-tv-vendor-card ', 'class="ranking-tv-seller-card ranking-tv-vendor-card is-clone ')).join("")}
+  <section class="tvref-details" aria-label="Cards individuais de desempenho dos vendedores">
+   <div class="tvref-vendor-track" data-ranking-tv-seller-track data-real-count="${visibleRows.length}">
+    ${visibleRows.map(renderCard).join("")}${blanks}
+    ${clones.map((seller) => renderCard(seller).replace('<article class="tvref-vendor-card ', '<article class="tvref-vendor-card is-clone ')).join("")}
    </div>
   </section>`;
 }
@@ -23860,13 +23879,59 @@ function startRankingTvDecadeSellerPager() {
  if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 60000);
 }
 
+function rankingTvReferencePreviousPeriod(mode, periodValue) {
+ if (mode === "year") return String(Number(String(periodValue).slice(0, 4)) - 1);
+ const parts = String(periodValue).slice(0, 7).split("-").map(Number);
+ if (parts.length !== 2 || !parts[0] || !parts[1]) return "";
+ const date = new Date(parts[0], parts[1] - 2, 1);
+ return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function rankingTvReferencePreviousSummary(mode, periodValue, source) {
+ const previousPeriod = rankingTvReferencePreviousPeriod(mode, periodValue);
+ if (!previousPeriod) return null;
+ if (source === "manual") {
+  const entries = (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((entry) => {
+   if (!isActiveSalesRankEntry(entry)) return false;
+   const date = salesRankEntryDate(entry);
+   return rankingTvDateMatchesPeriod(date, mode, previousPeriod);
+  });
+  const revenue = entries.reduce((total, entry) => total + Math.max(0, Number(entry.amount || 0)), 0);
+  const metrics = salesRankingTvMetricsForPeriod(mode, previousPeriod);
+  const summaries = aggregateSalesRankingTvMetrics(mode, metrics);
+  const proposals = summaries.reduce((total, row) => total + Math.max(0, Number(row.proposalCount || 0)), 0);
+  const sales = summaries.reduce((total, row) => total + Math.max(0, Number(row.salesCount || 0)), 0);
+  return { revenue, conversion: proposals > 0 ? Math.min(100, (sales / proposals) * 100) : null };
+ }
+ const closed = opportunitiesVisibleToCurrentUser().filter((opportunity) => {
+  const won = isOpportunityWon(opportunity), lost = isOpportunityLost(opportunity);
+  if (!won && !lost) return false;
+  const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
+  return rankingTvDateMatchesPeriod(date, mode, previousPeriod);
+ });
+ const wonRows = closed.filter((opportunity) => isOpportunityWon(opportunity));
+ const revenue = wonRows.reduce((total, opportunity) => total + Math.max(0, Number(opportunity.value ?? opportunity.proposal?.investment ?? opportunity.proposal?.total ?? 0)), 0);
+ return { revenue, conversion: closed.length ? (wonRows.length / closed.length) * 100 : null };
+}
+
+function rankingTvReferenceTrendHtml(currentValue, previousValue, unitLabel) {
+ const previous = Number(previousValue);
+ const current = Number(currentValue);
+ if (!Number.isFinite(previous) || previous <= 0 || !Number.isFinite(current)) {
+  return `<div class="tvref-trend tvref-trend-empty"><strong>—</strong><small>sem base anterior</small></div>`;
+ }
+ const delta = ((current - previous) / previous) * 100;
+ const sign = delta > 0 ? "+" : "";
+ const tone = delta >= 0 ? "positive" : "negative";
+ const icon = delta >= 0 ? "arrow" : "arrow";
+ return `<div class="tvref-trend ${tone}"><strong>${rankingTvRefIcon(icon, 14)} ${sign}${delta.toFixed(1).replace(".", ",")}%</strong><small>${escapeHtml(unitLabel)}</small></div>`;
+}
+
 function rankingTvKpisHtml({ rows = [], metrics = [], mode = "month", periodValue = "", source = "crm" } = {}) {
  const safeRows = Array.isArray(rows) ? rows : [];
  const totalRevenue = safeRows.reduce((total, row) => total + Math.max(0, Number(row?.total || 0)), 0);
- let target = Math.max(0, Number(rankingTvPeriodTarget(mode, periodValue) || 0));
- if (mode === "year" && target <= 0) target = Math.max(0, Number(salesRankTargetForPeriod(String(periodValue).slice(0, 4)) || 0));
+ const target = Math.max(0, Number(rankingTvPeriodTarget(mode, periodValue) || 0));
  let conversion = 0;
-
  if (source === "manual") {
   const summaries = aggregateSalesRankingTvMetrics(mode, Array.isArray(metrics) ? metrics : []);
   const proposals = summaries.reduce((total, row) => total + Math.max(0, Number(row.proposalCount || 0)), 0);
@@ -23874,39 +23939,70 @@ function rankingTvKpisHtml({ rows = [], metrics = [], mode = "month", periodValu
   conversion = proposals > 0 ? Math.min(100, (sales / proposals) * 100) : 0;
  } else {
   const closedOpportunities = opportunitiesVisibleToCurrentUser().filter((opportunity) => {
-   const won = isOpportunityWon(opportunity);
-   const lost = isOpportunityLost(opportunity);
+   const won = isOpportunityWon(opportunity), lost = isOpportunityLost(opportunity);
    if (!won && !lost) return false;
    const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
    return rankingTvDateMatchesPeriod(date, mode, periodValue);
   });
-  if (closedOpportunities.length) {
-   const wonCount = closedOpportunities.filter((opportunity) => isOpportunityWon(opportunity)).length;
-   conversion = Math.min(100, (wonCount / closedOpportunities.length) * 100);
-  } else {
+  if (closedOpportunities.length) conversion = Math.min(100, (closedOpportunities.filter((opportunity) => isOpportunityWon(opportunity)).length / closedOpportunities.length) * 100);
+  else {
    const weightedConversions = safeRows.reduce((total, row) => total + (Math.max(0, Number(row?.count || 0)) * Math.max(0, Number(row?.conversion || 0))), 0);
    const countedSales = safeRows.reduce((total, row) => total + Math.max(0, Number(row?.count || 0)), 0);
    conversion = countedSales > 0 ? Math.min(100, weightedConversions / countedSales) : 0;
   }
  }
-
- const moneyLabel = target > 0 ? money(target) : "Meta não definida";
- const formattedConversion = `${conversion.toFixed(1).replace(".", ",")}%`;
+ const previous = rankingTvReferencePreviousSummary(mode, periodValue, source);
+ const periodDeltaLabel = mode === "year" ? "vs. ano anterior" : "vs. mês anterior";
+ const targetAttained = target > 0 ? (totalRevenue / target) * 100 : 0;
  return `
-  <section class="ranking-tv-summary" aria-label="Indicadores gerais do ranking">
-   <div class="ranking-tv-summary-side ranking-tv-summary-total">
-    <span class="ranking-tv-summary-icon" aria-hidden="true">▤</span>
-    <div><span>Total de vendas</span><strong>${money(totalRevenue)}</strong></div>
+  <section class="tvref-kpis" aria-label="Indicadores gerais do ranking">
+   <div class="tvref-kpi tvref-kpi-sales">
+    <span class="tvref-kpi-icon">${rankingTvRefIcon("coins", 58)}</span>
+    <div class="tvref-kpi-copy"><small>Total de vendas</small><strong>${money(totalRevenue)}</strong></div>
+    ${rankingTvReferenceTrendHtml(totalRevenue, previous?.revenue, periodDeltaLabel)}
    </div>
-   <div class="ranking-tv-summary-target">
-    <span class="ranking-tv-summary-icon" aria-hidden="true">◎</span>
-    <div><span>Meta de vendas</span><strong>${moneyLabel}</strong></div>
+   <div class="tvref-kpi tvref-kpi-target">
+    <span class="tvref-kpi-icon">${rankingTvRefIcon("target", 52)}</span>
+    <div class="tvref-target-copy"><small>Meta de vendas</small><strong>${target > 0 ? money(target) : "Meta não definida"}</strong><i class="tvref-top-progress"><b style="width:${Math.max(0, Math.min(targetAttained, 100))}%"></b></i></div>
+    <div class="tvref-target-attainment"><strong>${targetAttained.toFixed(1).replace(".", ",")}%</strong><small>Atingida</small></div>
    </div>
-   <div class="ranking-tv-summary-conversion">
-    <strong>${formattedConversion}</strong>
-    <span>Taxa de conversão</span>
+   <div class="tvref-kpi tvref-kpi-conversion">
+    <span class="tvref-kpi-icon">${rankingTvRefIcon("gauge", 56)}</span>
+    <div class="tvref-conversion-copy"><small>Taxa de conversão</small><strong>${conversion.toFixed(1).replace(".", ",")}%</strong></div>
+    ${rankingTvReferenceTrendHtml(conversion, previous?.conversion, mode === "year" ? "vs. ano anterior" : "vs. mês anterior")}
    </div>
   </section>`;
+}
+
+function rankingTvReferencePeriodLabel(mode, periodValue) {
+ if (mode === "year") return `ANO / ${String(periodValue || "").slice(0, 4)}`;
+ const [year, month] = String(periodValue || todayIso.slice(0, 7)).slice(0, 7).split("-").map(Number);
+ const monthName = new Date(year, (month || 1) - 1, 1).toLocaleDateString("pt-BR", { month: "long" }).toLocaleUpperCase("pt-BR");
+ return `${monthName} / ${year}`;
+}
+
+function rankingTvReferencePodiumCard(row, place, performanceRows, mode, periodValue) {
+ const tone = place === 1 ? "gold" : place === 2 ? "silver" : "bronze";
+ if (!row) return `<div class="tvref-podium-slot tvref-podium-${tone}"><div class="tvref-podium-card tvref-empty-podium"><span class="tvref-place-badge">${place}º</span><div class="tvref-podium-avatar">—</div><h2>Aguardando vendedor</h2><strong class="tvref-podium-value">${money(0)}</strong><small>Sem vendas no período</small></div><div class="tvref-podium-base"></div></div>`;
+ const performance = performanceRows.find((item) => normalizeText(item.name) === normalizeText(row.name)) || row;
+ const avatarUrl = avatarForSellerName(row.name);
+ const initials = String(row.name || "").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR");
+ const revenue = Number(performance.revenue ?? row.total ?? 0);
+ const stats = `${Number(performance.sales ?? row.count ?? 0)} vendas · ${Number(performance.proposals || row.proposalCount || 0)} propostas · ${Number(performance.conversion || 0).toFixed(1).replace(".", ",")}% conversão`;
+ return `<div class="tvref-podium-slot tvref-podium-${tone} ${place === 1 ? "is-first" : ""}">
+  <div class="tvref-podium-card">
+   ${place === 1 ? `<span class="tvref-podium-crown">${rankingTvRefIcon("crown", 38)}</span>` : ""}
+   <span class="tvref-place-badge">${place}º</span>
+   <div class="tvref-podium-content">
+    ${place === 1 ? `<div class="tvref-laurel" aria-hidden="true"><span>❧</span><span>❧</span></div>` : ""}
+    <div class="tvref-podium-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(row.name)}" />` : `<span>${escapeHtml(initials || "?")}</span>`}</div>
+    <h2>${escapeHtml(String(row.name).toLocaleUpperCase("pt-BR"))}</h2>
+    <strong class="tvref-podium-value">${money(revenue)}</strong>
+    <small>${place === 3 ? escapeHtml(stats.toLocaleUpperCase("pt-BR")) : "VENDA NO PERÍODO"}</small>
+   </div>
+  </div>
+  <div class="tvref-podium-base"><b>${place}</b></div>
+ </div>`;
 }
 
 function renderSalesRankingTvMode() {
@@ -23948,147 +24044,55 @@ function renderSalesRankingTvModeInternal() {
  const mode = params.get("period") === "year" ? "year" : "month";
  const source = params.get("source") === "manual" ? "manual" : "crm";
  const rankingData = source === "manual" ? manualSalesRankingRowsForPeriod(mode) : salesRankingRowsForPeriod(mode);
- const fallbackMonth = params.get("month") || todayIso.slice(0, 7);
- const period = rankingData?.period && typeof rankingData.period === "object"
-  ? { ...rankingData.period, label: cleanText(rankingData.period.label || (mode === "year" ? `Ano ${params.get("year") || fallbackMonth.slice(0, 4)}` : monthLabel(fallbackMonth))) }
-  : { label: mode === "year" ? `Ano ${params.get("year") || fallbackMonth.slice(0, 4)}` : monthLabel(fallbackMonth), start: fallbackMonth, end: fallbackMonth };
- const won = Array.isArray(rankingData?.won) ? rankingData.won : [];
- let rows = (Array.isArray(rankingData?.rows) ? rankingData.rows : [])
+ const fallbackPeriod = params.get("month") || todayIso.slice(0, 7);
+ const rows = (Array.isArray(rankingData?.rows) ? rankingData.rows : [])
   .filter((row) => row && typeof row.name === "string" && row.name.trim())
-  .map((row) => ({
-   ...row,
-   name: cleanText(row.name),
-   total: Number.isFinite(Number(row.total)) ? Number(row.total) : 0,
-   count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0,
-   conversion: Number.isFinite(Number(row.conversion)) ? Number(row.conversion) : 0,
-  }));
- const selectedMonth = params.get("month") || period.start || todayIso.slice(0, 7);
- const tvMetricPeriod = mode === "year" ? (params.get("year") || selectedMonth.slice(0, 4)) : selectedMonth.slice(0, 7);
- const tvMetrics = source === "manual" ? salesRankingTvMetricsForPeriod(mode, tvMetricPeriod) : [];
+  .map((row) => ({ ...row, name: cleanText(row.name), total: Number.isFinite(Number(row.total)) ? Number(row.total) : 0, count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0, conversion: Number.isFinite(Number(row.conversion)) ? Number(row.conversion) : 0 }))
+  .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || a.name.localeCompare(b.name, "pt-BR"));
+ const periodValue = mode === "year" ? (params.get("year") || String(rankingData?.period?.start || fallbackPeriod).slice(0, 4)) : (params.get("month") || String(rankingData?.period?.start || fallbackPeriod).slice(0, 7));
+ const tvMetrics = source === "manual" ? salesRankingTvMetricsForPeriod(mode, periodValue) : [];
  const tvSummaryMetrics = source === "manual" ? aggregateSalesRankingTvMetrics(mode, tvMetrics) : [];
- if (source === "manual" && tvSummaryMetrics.length) rows = mergeSalesRankingRowsWithTvMetrics(rows, tvSummaryMetrics);
- const tvGoal = source === "manual" && mode === "month" ? salesRankingTvGoalData(won, selectedMonth.slice(0, 7)) : null;
- const tvCarouselPeriod = mode === "year" ? (params.get("year") || selectedMonth.slice(0, 4)) : selectedMonth.slice(0, 7);
- let tvCarouselSellers = [];
+ let rankedForCards = rows;
+ if (source === "manual" && tvSummaryMetrics.length) rankedForCards = mergeSalesRankingRowsWithTvMetrics(rows, tvSummaryMetrics).sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
+ let orderedSellers = [];
  try {
-  tvCarouselSellers = rankingTvSellerRowsForCarousel(rows, mode, tvCarouselPeriod, tvMetrics);
+  orderedSellers = rankingTvSellerRowsForCarousel(rankedForCards, mode, periodValue, tvMetrics);
  } catch (error) {
-  // Preserve the main TV ranking if a partial/legacy snapshot lacks optional data.
-  console.error("Falha ao preparar os vendedores dos cards da TV; usando os dados base do ranking.", error);
-  const fallbackRanked = [...(Array.isArray(rows) ? rows : [])]
-   .filter((row) => row && typeof row.name === "string")
-   .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
-  tvCarouselSellers = fallbackRanked.length >= 3
-   ? [fallbackRanked[1], fallbackRanked[0], fallbackRanked[2], ...fallbackRanked.slice(3)]
-   : fallbackRanked;
+  console.error("Falha ao preparar os vendedores dos cards TV; usando os dados existentes do ranking.", error);
+  orderedSellers = rankedForCards.length >= 3 ? [rankedForCards[1], rankedForCards[0], rankedForCards[2], ...rankedForCards.slice(3)] : rankedForCards;
  }
- const showMonthlyGoal = source === "manual" && mode === "month";
- const tvNow = new Date();
- const tvWeekday = "";
- const tvFullDate = tvNow.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
- document.title = `Ranking de vendas - ${period.label}`;
+ const performances = rankingTvSellerPerformanceRows(orderedSellers, mode, periodValue, tvMetrics);
+ const podiumRows = [rankedForCards[1] || null, rankedForCards[0] || null, rankedForCards[2] || null];
+ const summaryPeriodLabel = rankingTvReferencePeriodLabel(mode, periodValue);
+ const now = new Date();
+ const dateLabel = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+ document.title = `Ranking de vendas - ${mode === "year" ? "TV Ano" : "TV Mês"} - ${summaryPeriodLabel}`;
  els.loginScreen?.classList?.add("hidden");
  els.appShell?.classList?.add("hidden");
  try { hideMaintenance(); } catch (error) { console.warn("O painel de manutenção não estava disponível na TV.", error); }
-
  let screen = document.querySelector("#salesRankingTvScreen");
- if (!screen) {
-  screen = document.createElement("main");
-  screen.id = "salesRankingTvScreen";
-  screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
-  document.body.appendChild(screen);
- }
-
+ if (!screen) { screen = document.createElement("main"); screen.id = "salesRankingTvScreen"; document.body.appendChild(screen); }
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
- const podium = [rows[1], rows[0], rows[2]];
- let kpis = "";
- try {
-  kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won, mode, periodValue: tvCarouselPeriod, source });
- } catch (error) {
-  console.error("Falha ao carregar os indicadores superiores do ranking da TV.", error);
-  kpis = `<section class="ranking-tv-kpis" aria-label="Indicadores do ranking"><div class="ranking-tv-kpi"><span>Total de vendas</span><strong>${money(rows.reduce((total, row) => total + Number(row?.total || 0), 0))}</strong></div></section>`;
- }
- let sellerCarouselHtml = "";
- try {
-  sellerCarouselHtml = rankingTvSellerCarouselHtml(tvCarouselSellers, mode, tvCarouselPeriod, tvMetrics, source);
- } catch (error) {
-  console.error("Falha ao montar os cards individuais da TV; a tela principal continuará visível.", error);
-  sellerCarouselHtml = `<section class="ranking-tv-seller-carousel empty" aria-label="Cards individuais dos vendedores"><p>Os indicadores detalhados não puderam ser carregados. Confira os dados de metas e vendas e atualize a tela.</p></section>`;
- }
- const lastQueryText = rankingTvLastDataRefreshAt
-  ? `Dados consultados às ${rankingTvLastDataRefreshAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-  : "Clique para buscar vendas novas";
+ const kpis = rankingTvKpisHtml({ rows, metrics: tvMetrics, mode, periodValue, source });
+ const sellerCards = rankingTvSellerCarouselHtml(orderedSellers, mode, periodValue, tvMetrics, source);
  screen.innerHTML = `
-  ${showMonthlyGoal && tvGoal?.monthlyPercentage >= 100 ? `
-   <div class="ranking-tv-fireworks" aria-hidden="true">
-    <span class="ranking-tv-firework burst-a"></span>
-    <span class="ranking-tv-firework burst-b"></span>
-    <span class="ranking-tv-firework burst-c"></span>
-    <span class="ranking-tv-firework burst-d"></span>
-   </div>
-  ` : ""}
-  <section class="ranking-tv-hero" aria-label="Cabeçalho do ranking de vendas">
-   <img class="ranking-tv-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
-   <div class="ranking-tv-title"><h1>Ranking <span>de vendas</span></h1><b class="ranking-tv-mode-label">${mode === "year" ? "TV ANO" : "TV MÊS"}</b><small>Juntos somos mais fortes</small></div>
-   <div class="ranking-tv-controls">
-    <div class="ranking-tv-period-badge"><span aria-hidden="true">▦</span><b>${escapeHtml(period.label.toLocaleUpperCase("pt-BR"))}</b></div>
-    <div class="ranking-tv-date-compact"><span>${escapeHtml(tvWeekday)}</span><b data-ranking-tv-date>${escapeHtml(tvFullDate)}</b></div>
-    <div class="ranking-tv-clock">${tvNow.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
-    <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
-   </div>
-  </section>
-  ${kpis}
-  <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
-   <div class="ranking-podium">
-    ${podium.map((row, index) => {
-     const place = index === 1 ? 1 : index === 0 ? 2 : 3;
-     const heightClass = place === 1 ? "first" : place === 2 ? "second" : "third";
-     const initials = row ? row.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") : "?";
-     const avatarUrl = row ? avatarForSellerName(row.name) : "";
-     return row ? `
-      <article class="podium-card ${heightClass}">
-       <div class="podium-place-label">${place}º</div>
-       <div class="podium-avatar podium-avatar-${place}" aria-label="Foto de ${escapeHtml(row.name)}">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(row.name)}" />` : escapeHtml(initials)}</div>
-       <h2>${escapeHtml(row.name)}</h2>
-       <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
-       <span class="${row.hasTvMetrics ? "podium-tv-manual-stats" : ""}">${row.hasTvMetrics ? `${row.count} venda${row.count === 1 ? "" : "s"} · ${row.proposalCount} propostas · ${Number(row.conversion || 0).toFixed(1).replace(".", ",")}% conversão` : `${row.count} venda${row.count === 1 ? "" : "s"} no período`}</span>
-       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b><span>${place === 1 ? "1º COLOCADO" : place === 2 ? "2º COLOCADO" : "3º COLOCADO"}</span></div>
-      </article>` : `
-      <article class="podium-card empty ${heightClass}">
-       <div class="podium-place-label">${place}º</div>
-       <div class="podium-avatar">—</div>
-       <h2>Aguardando vendedor</h2>
-       <strong>${money(0)}</strong>
-       <span>Sem vendas e sem propostas</span>
-       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b></div>
-      </article>`;
-    }).join("")}
-   </div>
-  </section>
-  ${sellerCarouselHtml}
-  <footer class="ranking-tv-footer"><span>Lumeris Engenharia</span><strong>Foco <i>/</i> Planejamento <i>/</i> Resultados</strong></footer>
- `;
- const targetSummary = screen.querySelector(".ranking-tv-summary-target");
- if (targetSummary) {
-  const targetCopy = targetSummary.querySelector(":scope > div:not(.ranking-tv-summary-icon)");
-  if (targetCopy) targetCopy.classList.add("ranking-tv-summary-target-copy");
-  if (!targetSummary.querySelector(".ranking-tv-summary-target-rate")) {
-   const rate = document.createElement("div");
-   rate.className = "ranking-tv-summary-target-rate";
-   const parseTvMoney = (value) => Number(String(value || "").replace(/[^0-9,.-]/g, "").replace(/\./g, "").replace(",", ".")) || 0;
-   const totalValue = parseTvMoney(screen.querySelector(".ranking-tv-summary-total strong")?.textContent);
-   const targetValue = parseTvMoney(targetSummary.querySelector("strong")?.textContent);
-   const targetRate = targetValue > 0 ? Math.min(100, (totalValue / targetValue) * 100) : 0;
-   rate.innerHTML = `<strong>${targetRate.toFixed(1).replace(".", ",")}%</strong><span>atingida</span>`;
-   targetSummary.appendChild(rate);
-   const bar = document.createElement("div");
-   bar.className = "ranking-tv-summary-target-bar";
-   bar.innerHTML = `<i style="width:${targetRate}%"></i>`;
-   targetSummary.appendChild(bar);
-  }
- }
- bindSalesRankingTvControls();
- startRankingTvOtherSellersTicker(rows.slice(3).map((row) => row.name));
+  <div class="tvref-shell" data-tvref-mode="${mode}">
+   <img class="tvref-background" src="/assets/ranking-tv-prototype-bg.jpg" alt="" aria-hidden="true" />
+   <div class="tvref-background-overlay" aria-hidden="true"></div>
+   <header class="tvref-header">
+    <div class="tvref-brand"><img src="/assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" /></div>
+    <div class="tvref-heading"><h1>${rankingTvRefIcon("crown", 37)} <span>RANKING <b>DE VENDAS</b></span></h1><div class="tvref-mode">${mode === "year" ? "T V &nbsp; A N O" : "T V &nbsp; M Ê S"}</div><small>JUNTOS SOMOS MAIS FORTES</small></div>
+    <div class="tvref-period-box"><div class="tvref-period-line">${rankingTvRefIcon("calendar", 26)}<span><small>${mode === "year" ? "ANO DE REFERÊNCIA" : "MÊS DE REFERÊNCIA"}</small><strong>${escapeHtml(summaryPeriodLabel)}</strong></span></div><div class="tvref-period-divider"></div><div class="tvref-time-line">${rankingTvRefIcon("clock", 32)}<span><strong class="ranking-tv-clock">${now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</strong><small class="tvref-date" data-ranking-tv-date>${dateLabel}</small></span></div></div>
+   </header>
+   ${kpis}
+   <section class="tvref-podium" aria-label="Pódio dos três primeiros vendedores">
+    ${rankingTvReferencePodiumCard(podiumRows[0], 2, performances, mode, periodValue)}
+    ${rankingTvReferencePodiumCard(podiumRows[1], 1, performances, mode, periodValue)}
+    ${rankingTvReferencePodiumCard(podiumRows[2], 3, performances, mode, periodValue)}
+   </section>
+   ${sellerCards}
+   <footer class="tvref-footer"><span>LUMERIS ENGENHARIA</span><strong>FOCO <i>/</i> PLANEJAMENTO <i>/</i> RESULTADOS</strong></footer>
+  </div>`;
  startRankingTvSellerCarousel();
  updateSalesRankingTvClock();
 }
