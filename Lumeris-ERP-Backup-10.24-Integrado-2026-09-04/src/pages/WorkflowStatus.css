@@ -140,3 +140,22 @@
   padding: 7px 12px;
   font-size: 12px;
 }
+
+
+/* v3.7.0 — filtro temporal e resumo por classe do Status Financeiro */
+.workflow-status-period-filter{display:grid;grid-template-columns:repeat(2,minmax(170px,1fr)) auto auto;align-items:end;gap:10px;margin:0 0 16px;padding:12px;border:1px solid var(--border-color,#dbe2e8);border-radius:12px;background:rgba(148,163,184,.045)}
+.workflow-status-period-filter label{display:grid;gap:6px;min-width:0;font-size:.86rem;font-weight:700}
+.workflow-status-period-filter input{min-width:0;width:100%;padding:10px 11px;border:1px solid var(--border-color,#dbe2e8);border-radius:9px;background:var(--panel-bg,#fff);color:inherit;font:inherit}
+.workflow-status-period-filter button{min-height:40px;white-space:nowrap}
+.financial-status-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:8px}
+.financial-status-kpi-grid .kpi{min-width:0;min-height:92px}
+.financial-status-kpi-grid .kpi span,.financial-status-kpi-grid .kpi small{overflow-wrap:anywhere}
+.financial-status-kpi-grid .kpi strong{font-variant-numeric:tabular-nums}
+.financial-status-filter-note{display:block;margin:2px 0 16px}
+.financial-status-project-meta{display:grid;gap:4px;padding:8px 10px;border-radius:8px;background:rgba(148,163,184,.08);font-size:.8rem}
+.financial-status-project-meta span{display:flex;justify-content:space-between;gap:10px;min-width:0}
+.financial-status-project-meta b{overflow-wrap:anywhere;text-align:right}
+.workflow-status-page #statusFinanceiroKanban .kanban-column{min-width:245px}
+@media(max-width:1100px){.financial-status-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.workflow-status-period-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-status-period-filter button{width:100%}}
+@media(max-width:650px){.financial-status-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-status-period-filter{grid-template-columns:minmax(0,1fr)}.financial-status-project-meta span{align-items:flex-start}}
+@media(max-width:420px){.financial-status-kpi-grid{grid-template-columns:minmax(0,1fr)}}

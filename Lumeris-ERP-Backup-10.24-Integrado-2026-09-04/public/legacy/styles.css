@@ -11796,3 +11796,16 @@ label:has(.proposal-field-error){color:#991b1b;}
  #salesRankingTvScreen .tvref-vendor-card { min-height:330px; }
 }
 
+
+
+/* Ajuste pontual solicitado: % por dezena com círculos mais legíveis. */
+#salesRankingTvScreen .tvref-ring{width:clamp(43px,5.25vh,61px)!important;height:clamp(43px,5.25vh,61px)!important;}
+#salesRankingTvScreen .tvref-ring::before{inset:clamp(6px,.62vh,8px)!important;}
+#salesRankingTvScreen .tvref-ring strong{font-size:clamp(9px,.9vw,14px)!important;}
+#salesRankingTvScreen .tvref-overall-ring{width:clamp(25px,2.5vw,37px)!important;height:clamp(25px,2.5vw,37px)!important;}
+#salesRankingTvScreen .tvref-overall-ring::before{inset:4px!important;}
+#salesRankingTvScreen .tvref-overall-ring>b{font-size:clamp(6px,.55vw,9px)!important;}
+#salesRankingTvScreen .tvref-heading{gap:0!important;}
+#salesRankingTvScreen .tvref-heading>small,#salesRankingTvScreen .tvref-heading .tvref-mode{display:none!important;}
+@media(max-width:1100px){#salesRankingTvScreen .tvref-ring{width:clamp(38px,4.7vh,45px)!important;height:clamp(38px,4.7vh,45px)!important;}}
+@media(max-width:900px){#salesRankingTvScreen .tvref-ring{width:clamp(52px,9vw,72px)!important;height:clamp(52px,9vw,72px)!important;}#salesRankingTvScreen .tvref-overall-ring{width:clamp(31px,6vw,42px)!important;height:clamp(31px,6vw,42px)!important;}}

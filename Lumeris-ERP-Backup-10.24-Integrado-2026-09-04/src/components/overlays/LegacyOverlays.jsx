@@ -165,6 +165,28 @@ export default function LegacyOverlays() {
                 </button>
               </div>
             </label>
+            <label id={"transactionProjectClassWrap"}>
+              {"Classe do projeto "}
+              <select id={"transactionProjectClass"}>
+                <option value={""}>Manter classificação atual</option>
+                <option value={"LE"}>LE</option>
+                <option value={"IE"}>IE</option>
+                <option value={"LMN"}>LMN / MN</option>
+                <option value={"LSS"}>LSS</option>
+                <option value={"none"}>Sem classificação</option>
+              </select>
+              <small className={"muted-text"}>A classificação fica salva no projeto e aparece nos demais módulos do ERP.</small>
+            </label>
+            <label id={"transactionProjectFinancialStatusWrap"} className={"hidden"}>
+              {"Status financeiro do projeto "}
+              <select id={"transactionProjectFinancialStatus"}>
+                <option value={""}>Manter status atual</option>
+                <option value={"aberto"}>Em aberto</option>
+                <option value={"novo"}>Novo</option>
+                <option value={"encerrado"}>Encerrado</option>
+              </select>
+              <small className={"muted-text"}>Este status é independente de marcar a conta como paga ou em aberto.</small>
+            </label>
             <label className={"checkbox-line"}>
               <input id={"transactionDirectProjectCost"} type={"checkbox"} />
               {" Custo direto do projeto "}

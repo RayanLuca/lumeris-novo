@@ -88,7 +88,7 @@ function createBusinessMediator({ store, auth }) {
   };
   const statusSectorStages = {
     vendas:new Set(["pendente_envio_documentos","documentos_enviados","aguardando_status_homologacao"]),
-    financeiro:new Set(["status_pagamento","pagamento_pendente","pagamento_recebido"]),
+    financeiro:new Set(["aberto","encerrado","novo","status_pagamento","pagamento_pendente","pagamento_recebido"]),
     instalacao:new Set(["aguardando_compra_kit","aguardando_entrega_kit","entrega_kit_realizada","aguardando_instalacao","instalacao_em_andamento","instalacao_concluida","aguardando_entrega_tecnica","entrega_tecnica_realizada"]),
   };
 

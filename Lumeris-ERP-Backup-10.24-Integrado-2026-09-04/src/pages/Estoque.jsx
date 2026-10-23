@@ -296,7 +296,7 @@ export default function EstoquePage() {
             </label>
             <label className={"full"}>
               {"Nome do item "}
-              <input id={"stockName"} required maxLength={"120"} />
+              <input id={"stockName"} required maxLength={"120"} autoComplete={"off"} />
             </label>
             <label className={"full"}>
               {"Descrição "}
