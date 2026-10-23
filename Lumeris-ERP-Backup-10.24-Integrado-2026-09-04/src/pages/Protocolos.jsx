@@ -156,7 +156,7 @@ export default function ProtocolosPage() {
             <input id={"protocolFilterEndDate"} type={"date"} />
           </label>
           <label>
-            {"Período rápido de abertura "}
+            {"Período rápido de movimentação "}
             <select id={"protocolFilterPeriod"}>
               <option value={"todos"}>
                 {"Todos"}

@@ -13514,18 +13514,50 @@ function hasCustomProtocolDateRange() {
  return Boolean(els.protocolFilterStartDate?.value || els.protocolFilterEndDate?.value);
 }
 
-function matchesProtocolSelectedPeriod(protocol) {
- const date = protocolPeriodDate(protocol);
- if (hasCustomProtocolDateRange()) {
-  if (!date) return false;
-  const start = els.protocolFilterStartDate?.value || "";
-  const end = els.protocolFilterEndDate?.value || "";
-  if (start && date < start) return false;
-  if (end && date > end) return false;
-  return true;
+// O filtro de período da Central de Protocolos deve manter visíveis os casos
+// ainda em acompanhamento, mesmo que tenham sido abertos antes do intervalo.
+// Para os demais casos, considera a data em que a condição ou o status mudou,
+// e não apenas a data de criação/abertura do protocolo.
+function selectedProtocolDateRange() {
+ const start = String(els.protocolFilterStartDate?.value || "");
+ const end = String(els.protocolFilterEndDate?.value || "");
+ if (start || end) {
+  return {
+   start: start || "0000-01-01",
+   end: end || "9999-12-31",
+  };
  }
  const period = els.protocolFilterPeriod?.value || "todos";
- return period === "todos" || matchesProtocolPeriod(protocol, period);
+ if (period === "todos") return null;
+ const range = projectPeriodRange(period);
+ return range?.start && range?.end ? range : null;
+}
+
+function protocolIsCurrentlyOpenForPeriod(protocol) {
+ const condition = protocolConditionValue(protocol);
+ return protocolIsOpen(protocol) && !["cancelado", "fechado"].includes(condition);
+}
+
+function protocolHasConditionOrStatusChangeInRange(protocol, range) {
+ if (!protocol?.id || !range) return false;
+ const history = Array.isArray(state.protocolHistory) ? state.protocolHistory : [];
+ return history.some((entry) => {
+  if (String(entry?.protocolId || "") !== String(protocol.id)) return false;
+  const action = normalizeText(String(entry?.action || ""));
+  if (!action.includes("condicao") && !action.includes("status")) return false;
+  const changedAt = String(entry?.createdAt || "").slice(0, 10);
+  if (!changedAt) return false;
+  return changedAt >= range.start && changedAt <= range.end;
+ });
+}
+
+function matchesProtocolSelectedPeriod(protocol) {
+ const range = selectedProtocolDateRange();
+ // Sem período definido, mantém o comportamento de listar todos os protocolos.
+ if (!range) return true;
+ // Com período definido: casos ainda abertos + casos cuja condição ou status
+ // sofreram alteração no intervalo selecionado.
+ return protocolIsCurrentlyOpenForPeriod(protocol) || protocolHasConditionOrStatusChangeInRange(protocol, range);
 }
 
 function protocolsInSelectedPeriod() {
@@ -13932,6 +13964,11 @@ function saveProtocol() {
  const index = state.protocols.findIndex((item) => item.id === id);
  if (index >= 0) {
   if (existing.status !== newStatus) addProtocolHistory(id, "Mudança de status", existing.status, newStatus);
+  const previousCondition = protocolConditionValue(existing);
+  const nextCondition = protocolConditionValue(data);
+  if (previousCondition !== nextCondition) {
+   addProtocolHistory(id, "Condição atualizada", "", "", `${protocolConditionInfo(previousCondition).label} -> ${protocolConditionInfo(nextCondition).label}`);
+  }
   state.protocols[index] = data;
  } else {
   if (!data.checklist.length && PROTOCOL_CHECKLIST_TEMPLATES[data.activityTypeId]) {
