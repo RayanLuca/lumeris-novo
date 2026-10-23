@@ -2020,6 +2020,13 @@ function bindEvents() {
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
+ const lmnCostInputSelector = '[id^="proposalLmnService"][id$="Quantity"], [id^="proposalLmnService"][id$="Value"], [id^="proposalLmnMaterial"][id$="Quantity"], [id^="proposalLmnMaterial"][id$="Value"], #proposalLmnTollQuantity, #proposalLmnTollValue';
+ els.opportunityForm?.addEventListener("input", (event) => {
+  if (event.target?.matches?.(lmnCostInputSelector)) updateLmnTotalAndPayment();
+ });
+ els.opportunityForm?.addEventListener("change", (event) => {
+  if (event.target?.matches?.(lmnCostInputSelector) || event.target?.id === "proposalLmnPaymentMode") updateLmnTotalAndPayment();
+ });
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
  });
@@ -7888,7 +7895,20 @@ function readOpportunityProposalFromForm() {
   lss: { price1Year: els.proposalLssPrice1Year?.value === "" ? null : Number(els.proposalLssPrice1Year?.value), price2Years: els.proposalLssPrice2Years?.value === "" ? null : Number(els.proposalLssPrice2Years?.value), price3Years: els.proposalLssPrice3Years?.value === "" ? null : Number(els.proposalLssPrice3Years?.value) },
   autotransformer: document.querySelector("#proposalLeAutotransformer")?.value.trim() || "",
   suppliers: [1,2,3,4,5,6].map((n)=>({name:document.querySelector(`#proposalLeSupplier${n}Name`)?.value.trim()||"",value:Number(document.querySelector(`#proposalLeSupplier${n}Value`)?.value||0),selected:Boolean(document.querySelector(`#proposalLeSupplier${n}Selected`)?.checked)})).filter((x)=>x.name||x.value||x.selected),
-  lmn: { services:[1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), materials:[1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0), tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0), tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0), payment1:Number(document.querySelector("#proposalLmnPayment1")?.value||0), payment1Label:document.querySelector("#proposalLmnPayment1Label")?.value.trim()||"", payment2:Number(document.querySelector("#proposalLmnPayment2")?.value||0), payment2Label:document.querySelector("#proposalLmnPayment2Label")?.value.trim()||"", notes:document.querySelector("#proposalLmnNotes")?.value.trim()||"" },
+  lmn: {
+   services: [1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value),
+   materials: [1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value),
+   totalValue: calculateLmnTotalFromForm(),
+   distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0),
+   tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0),
+   tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0),
+   paymentMode:document.querySelector("#proposalLmnPaymentMode")?.value||"manual",
+   payment1:Number(document.querySelector("#proposalLmnPayment1")?.value||0),
+   payment1Label:document.querySelector("#proposalLmnPayment1Label")?.value.trim()||"",
+   payment2:Number(document.querySelector("#proposalLmnPayment2")?.value||0),
+   payment2Label:document.querySelector("#proposalLmnPayment2Label")?.value.trim()||"",
+   notes:document.querySelector("#proposalLmnNotes")?.value.trim()||""
+  },
  };
 }
 
@@ -7961,6 +7981,51 @@ function bindProposalMonthlyEvents() {
  });
 }
 
+function calculateLmnTotalFromForm() {
+ const sumRows = (prefix, count) => {
+  let total = 0;
+  for (let n = 1; n <= count; n += 1) {
+   const quantity = Math.max(0, Number(document.querySelector(`#${prefix}${n}Quantity`)?.value || 0));
+   const unitValue = Math.max(0, Number(document.querySelector(`#${prefix}${n}Value`)?.value || 0));
+   total += quantity * unitValue;
+  }
+  return total;
+ };
+ const servicesTotal = sumRows("proposalLmnService", 6);
+ const materialsTotal = sumRows("proposalLmnMaterial", 7);
+ const tollQuantity = Math.max(0, Number(document.querySelector("#proposalLmnTollQuantity")?.value || 0));
+ const tollUnitValue = Math.max(0, Number(document.querySelector("#proposalLmnTollValue")?.value || 0));
+ return roundCurrency(servicesTotal + materialsTotal + (tollQuantity * tollUnitValue));
+}
+
+function updateLmnTotalAndPayment() {
+ const total = calculateLmnTotalFromForm();
+ const totalOutput = document.querySelector("#proposalLmnTotalValue");
+ if (totalOutput) totalOutput.textContent = money(total);
+ const paymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
+ const payment1 = document.querySelector("#proposalLmnPayment1");
+ const payment2 = document.querySelector("#proposalLmnPayment2");
+ const label1 = document.querySelector("#proposalLmnPayment1Label");
+ const label2 = document.querySelector("#proposalLmnPayment2Label");
+ const halfAndHalf = paymentMode === "half_entry_half_final";
+ if (payment1) payment1.readOnly = halfAndHalf;
+ if (payment2) payment2.readOnly = halfAndHalf;
+ if (label1) label1.readOnly = halfAndHalf;
+ if (label2) label2.readOnly = halfAndHalf;
+ if (halfAndHalf) {
+  const firstPayment = total > 0 ? roundCurrency(total / 2) : 0;
+  const finalPayment = total > 0 ? roundCurrency(total - firstPayment) : 0;
+  if (payment1) payment1.value = total > 0 ? firstPayment.toFixed(2) : "";
+  if (payment2) payment2.value = total > 0 ? finalPayment.toFixed(2) : "";
+  if (label1) label1.value = "50% DE ENTRADA";
+  if (label2) label2.value = "50% APÓS FINALIZAR";
+ } else {
+  if (label1 && String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA")) label1.value = "NO ACEITE DA PROPOSTA";
+  if (label2 && String(label2.value || "").toUpperCase().startsWith("50% APÓS FINALIZAR")) label2.value = "APÓS FINALIZAR";
+ }
+ return total;
+}
+
 function setOpportunityProposalForm(proposal = {}) {
  if (!els.proposalConsumption) return;
  if(els.proposalCode) els.proposalCode.value=proposal.code||""; if(els.proposalDate) els.proposalDate.value=proposal.date||""; if(els.proposalValidity) els.proposalValidity.value=proposal.validity||""; if(els.proposalCity) els.proposalCity.value=proposal.city||""; if(els.proposalLocationAddress) els.proposalLocationAddress.value=proposal.locationAddress||""; if(els.proposalServiceEntrance) els.proposalServiceEntrance.value=proposal.serviceEntrance||""; if(els.proposalLatitude) els.proposalLatitude.value=proposal.latitude||""; if(els.proposalServiceEntranceNotes) els.proposalServiceEntranceNotes.value=proposal.serviceEntranceNotes||""; if(els.proposalInverterPower) els.proposalInverterPower.value=proposal.inverterPower||""; if(els.proposalAvailability) els.proposalAvailability.value=proposal.availability||""; if(els.proposalInstallationScope) els.proposalInstallationScope.value=proposal.installationScope||""; if(els.proposalNotIncluded) els.proposalNotIncluded.value=proposal.notIncluded||"";
@@ -8014,9 +8079,11 @@ function setOpportunityProposalForm(proposal = {}) {
  const lmnMaterials=Array.isArray(lmn.materials)?lmn.materials:[]; [1,2,3,4,5,6,7].forEach((n)=>{const item=lmnMaterials[n-1]||{};const description=document.querySelector(`#proposalLmnMaterial${n}Description`),quantity=document.querySelector(`#proposalLmnMaterial${n}Quantity`),value=document.querySelector(`#proposalLmnMaterial${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
  syncOpportunityProposalUi();
  const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
+ const lmnPaymentMode=document.querySelector("#proposalLmnPaymentMode"); if(lmnPaymentMode) lmnPaymentMode.value=lmn.paymentMode||"manual";
 
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
  applyProposalPermissionUi();
+ updateLmnTotalAndPayment();
 }
 
 
@@ -14546,7 +14613,8 @@ function addBusinessDaysIso(startIso, businessDays) {
 }
 
 function normalizeInstallationStatus(status) {
- return status === "pendente" ? "sem_programacao" : status || "sem_programacao";
+ // "Pendente" é um status real e distinto de "Sem programação".
+ return status || "sem_programacao";
 }
 
 function isInstallationWaitingScheduling(item) {
@@ -15186,7 +15254,7 @@ function synchronizeProjectBusinessFlow(project) {
  const protocol = state.protocols.find((item) => item.id === project.protocolId || item.projectId === project.id);
  const installation = state.installations.find((item) => item.id === project.installationId || item.projectId === project.id);
  // Mudanças de fase do projeto conduzem as telas seguintes; não criam um novo cadastro.
- if (project.status === "liberado_instalacao" && installation && ["sem_programacao","aguardando_projeto","pendente"].includes(normalizeInstallationStatus(installation.status))) {
+ if (project.status === "liberado_instalacao" && installation && ["sem_programacao","aguardando_projeto"].includes(normalizeInstallationStatus(installation.status))) {
   installation.status = "aguardando_instalacao";
   installation.updatedAt = new Date().toISOString();
  }
@@ -22070,7 +22138,7 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
   businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   serviceType,
-  status: !existing || ["aguardando_projeto", "pendente"].includes(existing.status) ? "sem_programacao" : existing.status,
+  status: !existing || existing.status === "aguardando_projeto" ? "sem_programacao" : existing.status,
   closedDate,
   postSaleDueDate,
   postSaleContactedAt: existing?.postSaleContactedAt || "",

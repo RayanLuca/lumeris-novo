@@ -2288,3 +2288,7 @@ th {
   background-color: transparent !important;
   color: #ffffff !important;
 }
+
+
+.proposal-lmn-total-panel .panel-head{align-items:center;justify-content:space-between;gap:16px;}
+.proposal-lmn-total-value{display:block;font-size:1.6rem;font-weight:800;white-space:nowrap;color:var(--accent,#c99f00);}

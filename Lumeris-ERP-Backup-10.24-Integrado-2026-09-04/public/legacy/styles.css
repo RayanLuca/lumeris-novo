@@ -11127,3 +11127,7 @@ label:has(.proposal-field-error){color:#991b1b;}
   #salesRankingTvScreen.ranking-tv-screen { grid-template-rows: 10.2vh 11.7vh 36.5vh 36.4vh 5.2vh !important; }
   #salesRankingTvScreen .ranking-podium-stage { padding-top: 8px !important; }
 }
+
+
+.proposal-lmn-total-panel .panel-head{align-items:center;justify-content:space-between;gap:16px;}
+.proposal-lmn-total-value{display:block;font-size:1.6rem;font-weight:800;white-space:nowrap;color:var(--accent,#c99f00);}
