@@ -10121,17 +10121,22 @@ function transactionContextLabel(transaction) {
 }
 
 function salesRankTargetForPeriod(period) {
- return Number(state.salesTargets.find((item) => item.period === period)?.amount || 0);
+ const targets = Array.isArray(state.salesTargets) ? state.salesTargets : [];
+ return Number(targets.find((item) => item?.period === period)?.amount || 0);
 }
 
 function salesRankSellerTargetForPeriod(period, seller) {
  const key = normalizeText(seller);
- const marker = state.salesRankingEntries.find((entry) => (
+ // A tela de TV pode abrir sem o snapshot completo; dados de meta ausentes
+ // não devem interromper a renderização do ranking.
+ const entries = Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : [];
+ const targets = Array.isArray(state.salesTargets) ? state.salesTargets : [];
+ const marker = entries.find((entry) => (
   isSalesSellerTargetCompatibilityEntry(entry) && entry.period === period && normalizeText(entry.sellerKey || entry.seller) === key
  ));
  const markerAmount = Number(marker?.amount || 0);
  if (markerAmount > 0) return markerAmount;
- const target = state.salesTargets.find((item) => item.period === period);
+ const target = targets.find((item) => item?.period === period);
  const amount = Number(target?.sellerTargets?.[key] || 0);
  return amount > 0 ? amount : DEFAULT_SALES_RANK_SELLER_GOAL;
 }
@@ -23864,7 +23869,19 @@ function renderSalesRankingTvMode() {
  if (source === "manual" && tvSummaryMetrics.length) rows = mergeSalesRankingRowsWithTvMetrics(rows, tvSummaryMetrics);
  const tvGoal = source === "manual" && mode === "month" ? salesRankingTvGoalData(won, selectedMonth.slice(0, 7)) : null;
  const tvCarouselPeriod = mode === "year" ? (params.get("year") || selectedMonth.slice(0, 4)) : selectedMonth.slice(0, 7);
- const tvCarouselSellers = rankingTvSellerRowsForCarousel(rows, mode, tvCarouselPeriod, tvMetrics);
+ let tvCarouselSellers = [];
+ try {
+  tvCarouselSellers = rankingTvSellerRowsForCarousel(rows, mode, tvCarouselPeriod, tvMetrics);
+ } catch (error) {
+  // Preserve the main TV ranking if a partial/legacy snapshot lacks optional data.
+  console.error("Falha ao preparar os vendedores dos cards da TV; usando os dados base do ranking.", error);
+  const fallbackRanked = [...(Array.isArray(rows) ? rows : [])]
+   .filter((row) => row && typeof row.name === "string")
+   .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
+  tvCarouselSellers = fallbackRanked.length >= 3
+   ? [fallbackRanked[1], fallbackRanked[0], fallbackRanked[2], ...fallbackRanked.slice(3)]
+   : fallbackRanked;
+ }
  const showMonthlyGoal = source === "manual" && mode === "month";
  const tvNow = new Date();
  const tvWeekday = "";
@@ -23884,7 +23901,20 @@ function renderSalesRankingTvMode() {
 
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
  const podium = [rows[1], rows[0], rows[2]];
- const kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won, mode, periodValue: tvCarouselPeriod });
+ let kpis = "";
+ try {
+  kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won, mode, periodValue: tvCarouselPeriod });
+ } catch (error) {
+  console.error("Falha ao carregar os indicadores superiores do ranking da TV.", error);
+  kpis = `<section class="ranking-tv-kpis" aria-label="Indicadores do ranking"><div class="ranking-tv-kpi"><span>Total de vendas</span><strong>${money(rows.reduce((total, row) => total + Number(row?.total || 0), 0))}</strong></div></section>`;
+ }
+ let sellerCarouselHtml = "";
+ try {
+  sellerCarouselHtml = rankingTvSellerCarouselHtml(tvCarouselSellers, mode, tvCarouselPeriod, tvMetrics, source);
+ } catch (error) {
+  console.error("Falha ao montar os cards individuais da TV; a tela principal continuará visível.", error);
+  sellerCarouselHtml = `<section class="ranking-tv-seller-carousel empty" aria-label="Cards individuais dos vendedores"><p>Os indicadores detalhados não puderam ser carregados. Confira os dados de metas e vendas e atualize a tela.</p></section>`;
+ }
  const lastQueryText = rankingTvLastDataRefreshAt
   ? `Dados consultados às ${rankingTvLastDataRefreshAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
   : "Clique para buscar vendas novas";
@@ -23935,7 +23965,7 @@ function renderSalesRankingTvMode() {
     }).join("")}
    </div>
   </section>
-  ${rankingTvSellerCarouselHtml(tvCarouselSellers, mode, tvCarouselPeriod, tvMetrics, source)}
+  ${sellerCarouselHtml}
   <footer class="ranking-tv-footer"><span>Lumeris Engenharia</span><strong>Foco <i>/</i> Planejamento <i>/</i> Resultados</strong></footer>
  `;
  const targetSummary = screen.querySelector(".ranking-tv-summary-target");
