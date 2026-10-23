@@ -36,8 +36,12 @@ test("finance status screen offers a period filter and the requested summary met
   const app = read("public/legacy/app.js");
   assert.match(jsx, /statusFinanceiroPeriodStart/);
   assert.match(jsx, /statusFinanceiroPeriodEnd/);
-  assert.match(app, /Total em aberto/);
+  assert.match(app, /Total aberto/);
   assert.match(app, /Quantidade atual/);
+  assert.match(jsx, /statusFinanceiroProjectsBelowBacklog/);
+  assert.match(app, /renderFinancialProjectsBelowBacklog\(projects, periodStart, periodEnd\)/);
+  assert.match(app, /independente do status do backlog/);
+  assert.doesNotMatch(app.match(/function sectorStatusProjectCard\(project, sector\)[\s\S]*?function bindSectorStatusBoardEvents/)?.[0] || "", /financial-status-project-meta/);
   assert.match(app, /Total de MN \/ LMN/);
   assert.match(app, /Total de LE \/ IE/);
   assert.match(app, /current = open - closed \+ fresh/);

@@ -6329,6 +6329,80 @@ function financialProjectDateMatches(project, start, end) {
  });
  return (!start && !end) || dates.some((date) => (!start || date >= start) && (!end || date <= end));
 }
+function financialTransactionMatchesPeriod(transaction, start = "", end = "") {
+ if (!start && !end) return true;
+ const dates = [transaction?.dueDate, transaction?.paidDate, transaction?.createdAt, transaction?.createdDate, transaction?.updatedAt]
+  .map((value) => String(value || "").slice(0, 10))
+  .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+ return dates.some((date) => (!start || date >= start) && (!end || date <= end));
+}
+function financialTransactionAmountForProject(transaction, projectId) {
+ const wantedId = String(projectId || "");
+ if (!wantedId || !transaction) return 0;
+ try {
+  const allocations = normalizeAllocations(transaction);
+  const matches = allocations.filter((allocation) => String(allocation?.projectId || "") === wantedId);
+  if (matches.length) return roundCurrency(sum(matches.map((allocation) => Number(allocation?.amount || 0))));
+ } catch (_) {}
+ return financialRecordProjectIds(transaction).includes(wantedId) ? Number(transaction.amount || 0) : 0;
+}
+function financialTransactionStatusLabel(transaction) {
+ const status = String(transaction?.status || "aberto").trim().toLowerCase();
+ if (status === "pago") return "Pago";
+ if (status === "recebido") return "Recebido";
+ if (status === "cancelado" || status === "cancelada") return "Cancelado";
+ return "Em aberto";
+}
+function renderFinancialProjectsBelowBacklog(projects, start = "", end = "") {
+ const root = document.getElementById("statusFinanceiroProjectsBelowBacklog");
+ if (!root) return;
+ const rows = [];
+ (Array.isArray(projects) ? projects : []).forEach((project) => {
+  financialProjectLinkedTransactions(project)
+   .filter((transaction) => ["receber", "pagar"].includes(String(transaction?.type || "").toLowerCase()))
+   .filter((transaction) => financialTransactionMatchesPeriod(transaction, start, end))
+   .forEach((transaction) => {
+    rows.push({ project, transaction, amount: financialTransactionAmountForProject(transaction, project.id) });
+   });
+ });
+ const projectIdsWithOpenAccounts = new Set(rows.filter((row) => String(row.transaction?.status || "").toLowerCase() === "aberto").map((row) => String(row.project?.id || "")));
+ rows.sort((a, b) => {
+  const aOpen = String(a.transaction?.status || "").toLowerCase() === "aberto" ? 0 : 1;
+  const bOpen = String(b.transaction?.status || "").toLowerCase() === "aberto" ? 0 : 1;
+  return aOpen - bOpen || String(a.transaction?.dueDate || "9999-12-31").localeCompare(String(b.transaction?.dueDate || "9999-12-31")) || projectLabel(a.project).localeCompare(projectLabel(b.project), "pt-BR");
+ });
+ const periodText = (start || end) ? `${start ? formatDate(start) : "sem início"} até ${end ? formatDate(end) : "sem fim"}` : "todo o período disponível";
+ const tableRows = rows.map(({ project, transaction, amount }) => {
+  const type = String(transaction?.type || "").toLowerCase();
+  const status = String(transaction?.status || "aberto").toLowerCase();
+  const statusClass = status === "aberto" ? "open" : (status === "pago" || status === "recebido") ? "closed" : "other";
+  const projectStatus = financialProjectStatus(project, start, end);
+  const projectStatusLabel = projectStatus === "encerrado" ? "Encerrado" : projectStatus === "novo" ? "Novo" : "Aberto";
+  const description = transaction?.description || transaction?.category || (type === "receber" ? "Conta a receber" : "Conta a pagar");
+  return `<tr>
+   <td><button class="financial-project-open-link" type="button" data-financial-project-open="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</button><small>${escapeHtml(personName(project.customerId))}</small></td>
+   <td>${escapeHtml(financialProjectClass(project) || "Não classificado")}</td>
+   <td><span class="financial-backlog-status ${projectStatus}">${escapeHtml(projectStatusLabel)}</span></td>
+   <td>${type === "receber" ? "A receber" : "A pagar"}</td>
+   <td>${escapeHtml(description)}</td>
+   <td>${transaction?.dueDate ? escapeHtml(formatDate(transaction.dueDate)) : "—"}</td>
+   <td class="financial-project-amount">${money(amount)}</td>
+   <td><span class="financial-account-status ${statusClass}">${escapeHtml(financialTransactionStatusLabel(transaction))}</span></td>
+  </tr>`;
+ }).join("");
+ root.innerHTML = `<div class="financial-projects-heading">
+   <div><h3 id="statusFinanceiroProjectsTitle">Projetos e contas a pagar / receber</h3><p>Lista financeira independente da coluna do backlog. Projetos com contas em aberto aparecem aqui mesmo que estejam marcados como novos ou encerrados.</p></div>
+   <div class="financial-projects-counts"><strong>${projectIdsWithOpenAccounts.size}</strong><span>projeto(s) com contas em aberto</span><strong>${rows.length}</strong><span>lançamento(s) no período</span></div>
+  </div>
+  <div class="financial-projects-table-wrap">
+   <table class="financial-projects-table">
+    <thead><tr><th>Projeto / cliente</th><th>Classe</th><th>Status do backlog</th><th>Tipo</th><th>Conta / descrição</th><th>Vencimento</th><th>Valor</th><th>Status da conta</th></tr></thead>
+    <tbody>${tableRows || `<tr><td colspan="8" class="financial-projects-empty">Nenhuma conta a pagar ou receber encontrada para ${escapeHtml(periodText)}.</td></tr>`}</tbody>
+   </table>
+  </div>
+  <small class="muted financial-projects-period-note">Período da lista: ${escapeHtml(periodText)}. Os status do backlog e das contas são apresentados separadamente.</small>`;
+ root.querySelectorAll("[data-financial-project-open]").forEach((button) => button.addEventListener("click", () => openProjectOverviewFullDetail(button.dataset.financialProjectOpen)));
+}
 function financialProjectStatus(project, start = "", end = "") {
  const allowed = new Set(["aberto", "encerrado", "novo"]);
  const direct = String(project?.financeiroStatus || "").toLowerCase();
@@ -6429,6 +6503,8 @@ function renderSectorStatusBoard(sector) {
    board.innerHTML = `<div class="empty-state">A data inicial precisa ser anterior ou igual à data final.</div>`;
    const summary = document.getElementById(sectorStatusSummaryId(sector));
    if (summary) summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>Período inválido</span><strong>—</strong><small>Corrija as datas para visualizar os projetos.</small></article></div>`;
+   const financeProjectsBelow = document.getElementById("statusFinanceiroProjectsBelowBacklog");
+   if (financeProjectsBelow) financeProjectsBelow.innerHTML = "";
    return;
   }
   // Mostrar todos os projetos que possuem lançamentos a pagar/receber ou que foram cadastrados
@@ -6457,7 +6533,12 @@ function renderSectorStatusBoard(sector) {
  if (summary) {
   if (sector === "financeiro") {
    const statusRows = projects.map((project) => ({ project, status: statusForProject(project), className: financialProjectClass(project) }));
-   const open = statusRows.filter((row) => row.status === "aberto").length;
+   // Total aberto mede projetos com ao menos uma conta a pagar/receber ainda aberta,
+   // sem depender do rótulo do backlog (Aberto, Novo ou Encerrado).
+   const openProjectIds = new Set(statusRows.filter((row) => financialProjectLinkedTransactions(row.project)
+    .some((transaction) => ["receber", "pagar"].includes(String(transaction?.type || "").toLowerCase()) && String(transaction?.status || "").toLowerCase() === "aberto" && financialTransactionMatchesPeriod(transaction, periodStart, periodEnd)))
+    .map((row) => String(row.project?.id || "")).filter(Boolean));
+   const open = openProjectIds.size;
    const closed = statusRows.filter((row) => row.status === "encerrado").length;
    const fresh = statusRows.filter((row) => row.status === "novo").length;
    const current = open - closed + fresh;
@@ -6466,7 +6547,7 @@ function renderSectorStatusBoard(sector) {
    const leIe = statusRows.filter((row) => ["LE", "IE"].includes(row.className)).length;
    const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
    summary.innerHTML = `<div class="kpi-grid financial-status-kpi-grid">
-    <article class="kpi"><span>Total em aberto</span><strong>${open}</strong><small>Projetos em aberto no período</small></article>
+    <article class="kpi"><span>Total aberto</span><strong>${open}</strong><small>Projetos com contas abertas, independente do status do backlog</small></article>
     <article class="kpi"><span>Encerrados</span><strong>${closed}</strong><small>Projetos encerrados</small></article>
     <article class="kpi"><span>Novos</span><strong>${fresh}</strong><small>Novos no período</small></article>
     <article class="kpi"><span>Quantidade atual</span><strong>${current}</strong><small>Em aberto − encerrados + novos</small></article>
@@ -6481,28 +6562,19 @@ function renderSectorStatusBoard(sector) {
    summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>${hasSearch ? "Projetos encontrados" : "Projetos"}</span><strong>${projects.length}</strong>${hasSearch ? `<small>de ${allProjects.length} no setor</small>` : ""}</article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
   }
  }
+ if (sector === "financeiro") renderFinancialProjectsBelowBacklog(projects, periodStart, periodEnd);
  restoreBacklogScrollState(board, savedScroll);
  bindSectorStatusBoardEvents(sector);
 }
-function sectorStatusProjectCard(project, sector, period = {}) {
+function sectorStatusProjectCard(project, sector) {
+ // Os cards do backlog financeiro preservam a composição original. As informações
+ // de contas a pagar/receber ficam em uma tabela separada abaixo do backlog.
  const record = sectorStatusRecord(project.id, sector);
  const client = personName(project.customerId);
  const expected = record?.expectedDate ? `Previsto: ${formatDate(record.expectedDate)}` : "Sem data prevista";
- let financeSummary = "";
- if (sector === "financeiro") {
-  const linked = financialProjectLinkedTransactions(project).filter((item) => {
-   const due = String(item?.dueDate || "").slice(0, 10);
-   return (!period.start || !due || due >= period.start) && (!period.end || !due || due <= period.end);
-  });
-  const toReceive = sum(linked.filter((item) => item.type === "receber" && item.status === "aberto").map((item) => Number(item.amount || 0)));
-  const toPay = sum(linked.filter((item) => item.type === "pagar" && item.status === "aberto").map((item) => Number(item.amount || 0)));
-  const className = financialProjectClass(project) || "Não classificado";
-  financeSummary = `<div class="financial-status-project-meta"><span>Classe: <b>${escapeHtml(className)}</b></span><span>A receber: <b>${money(toReceive)}</b></span><span>A pagar: <b>${money(toPay)}</b></span></div>`;
- }
  return `<article class="opportunity-card workflow-status-card" draggable="true" data-sector-project-id="${escapeHtml(project.id)}" data-sector="${escapeHtml(sector)}">
   <strong>${escapeHtml(projectLabel(project))}</strong>
   <span class="muted">${escapeHtml(client)}</span>
-  ${financeSummary}
   ${record?.description ? `<span class="workflow-card-note">${escapeHtml(record.description)}</span>` : `<span class="workflow-card-note muted">Sem descrição registrada.</span>`}
   <div class="workflow-card-meta"><span class="status aberto">${escapeHtml(expected)}</span>${record?.updatedBy ? `<span class="status baixado">${escapeHtml(record.updatedBy)}</span>` : ""}</div>
  </article>`;

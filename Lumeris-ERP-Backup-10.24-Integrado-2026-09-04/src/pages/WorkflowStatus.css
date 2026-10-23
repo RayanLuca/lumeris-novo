@@ -159,3 +159,35 @@
 @media(max-width:1100px){.financial-status-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.workflow-status-period-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-status-period-filter button{width:100%}}
 @media(max-width:650px){.financial-status-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-status-period-filter{grid-template-columns:minmax(0,1fr)}.financial-status-project-meta span{align-items:flex-start}}
 @media(max-width:420px){.financial-status-kpi-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* v3.7.1 — relatório financeiro separado do backlog, preservando os cards originais */
+.financial-projects-below-backlog{margin-top:24px;padding-top:20px;border-top:1px solid var(--border-color,#dbe2e8);min-width:0}
+.financial-projects-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:14px;min-width:0}
+.financial-projects-heading h3{margin:0 0 5px;font-size:1.08rem}
+.financial-projects-heading p{margin:0;color:var(--muted,#64748b);font-size:.86rem;line-height:1.45;max-width:780px}
+.financial-projects-counts{display:grid;grid-template-columns:auto auto;align-items:center;gap:2px 8px;flex:0 0 auto;padding:9px 12px;border:1px solid var(--border-color,#dbe2e8);border-radius:10px;background:rgba(148,163,184,.06);font-size:.78rem}
+.financial-projects-counts strong{font-size:1rem;font-variant-numeric:tabular-nums;text-align:right;color:var(--text-color,#1f2937)}
+.financial-projects-counts span{color:var(--muted,#64748b)}
+.financial-projects-table-wrap{max-width:100%;overflow:auto;border:1px solid var(--border-color,#dbe2e8);border-radius:12px;background:var(--panel-bg,#fff)}
+.financial-projects-table{width:100%;min-width:1020px;border-collapse:separate;border-spacing:0;font-size:.82rem}
+.financial-projects-table th,.financial-projects-table td{padding:10px 12px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--border-color,#e5e7eb)}
+.financial-projects-table th{position:sticky;top:0;z-index:1;background:var(--panel-subtle,#f8fafc);color:var(--muted,#475569);font-size:.74rem;font-weight:750;white-space:nowrap}
+.financial-projects-table tbody tr:last-child td{border-bottom:0}
+.financial-projects-table tbody tr:hover{background:rgba(148,163,184,.06)}
+.financial-projects-table td:first-child{min-width:190px;max-width:280px}
+.financial-projects-table td:first-child small{display:block;margin-top:3px;color:var(--muted,#64748b);overflow-wrap:anywhere}
+.financial-project-open-link{padding:0;border:0;background:transparent;color:var(--text-color,#1f2937);font:inherit;font-weight:750;text-align:left;text-decoration:underline;text-decoration-color:rgba(148,163,184,.5);cursor:pointer;overflow-wrap:anywhere}
+.financial-project-open-link:hover{color:var(--accent-color,#b88700)}
+.financial-project-amount{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.financial-backlog-status,.financial-account-status{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;padding:4px 8px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.financial-backlog-status.aberto,.financial-account-status.open{background:#fff1c2;color:#805900;border:1px solid #f4d36d}
+.financial-backlog-status.novo{background:#e6f3ff;color:#155c9a;border:1px solid #b7dcff}
+.financial-backlog-status.encerrado,.financial-account-status.closed{background:#e8f7ed;color:#17643a;border:1px solid #bce5c9}
+.financial-account-status.other{background:#f1f3f5;color:#49515a;border:1px solid #d6dbe0}
+.financial-projects-empty{text-align:center!important;padding:26px!important;color:var(--muted,#64748b)}
+.financial-projects-period-note{display:block;margin-top:9px}
+@media(max-width:760px){
+ .financial-projects-heading{display:grid;grid-template-columns:1fr}
+ .financial-projects-counts{justify-self:start;max-width:100%}
+ .financial-projects-table{min-width:960px}
+}

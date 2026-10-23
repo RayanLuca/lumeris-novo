@@ -12,5 +12,8 @@ export default function StatusFinanceiroPage(){return <section className="view w
     <div className="workflow-status-search"><label htmlFor="statusFinanceiroProjectSearch">Buscar projeto</label><div className="workflow-status-search-control"><input id="statusFinanceiroProjectSearch" type="search" placeholder="Nome do projeto, cliente, código ou cidade" autoComplete="off"/><button className="secondary-btn" type="button" data-sector-search-clear="financeiro">Limpar</button></div><small className="muted">A busca filtra todas as colunas do Kanban sem alterar a classificação.</small></div>
     <div className="workflow-status-summary" id="statusFinanceiroSummary"></div>
     <div className="kanban-board" id="statusFinanceiroKanban" data-sector-status-board="financeiro"></div>
+    <section className="financial-projects-below-backlog" aria-labelledby="statusFinanceiroProjectsTitle">
+      <div id="statusFinanceiroProjectsBelowBacklog"></div>
+    </section>
   </section>
 </section>}
