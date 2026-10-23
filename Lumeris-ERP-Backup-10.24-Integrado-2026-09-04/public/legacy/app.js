@@ -5412,6 +5412,7 @@ async function handleUserAvatarFileChange(event) {
 
 function avatarForSellerName(name) {
  const normalized = normalizeText(name || "");
+ if (normalized === normalizeText("Victor Hugo")) return "/assets/ranking-tv-victor.jpg";
  const user = (state.users || []).find((item) =>
   normalizeText(item.name || "") === normalized || normalizeText(item.username || "") === normalized
  );
