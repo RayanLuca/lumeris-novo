@@ -1483,23 +1483,25 @@ window.addEventListener("lumeris:realtime-status", (event) => {
 
 async function boot() {
  try {
-  bindEvents();
-  setDefaultReportPeriod();
+  // A TV é uma página independente: inicialize-a antes de vincular os formulários
+  // do ERP. Assim, um seletor ausente em uma tela administrativa nunca impede o
+  // ranking de renderizar e deixa de resultar em uma tela contendo apenas o fundo.
   if (isSalesRankingTvMode()) {
-   // v2.4: TV Mês/Ano deve usar exatamente a mesma fonte de verdade do Rank Vendas.
-   // O cache local empresarial é propositalmente compacto e não contém mais
-   // salesRankingEntries; por isso a TV ficava vazia mesmo com o ranking principal
-   // correto. Busque o snapshot atual do PostgreSQL antes de renderizar a TV.
+   // TV Mês/Ano usa a mesma fonte de verdade do ranking, carregada do servidor.
    try {
     await loadSalesRankingTvStateFromServer();
    } catch (error) {
     console.warn("Não foi possível carregar o ranking da TV pelo servidor; usando cache disponível.", error);
-    Object.assign(state, loadState());
+    try { Object.assign(state, loadState()); } catch (cacheError) {
+     console.warn("Também não foi possível recuperar o cache local da TV.", cacheError);
+    }
    }
    renderSalesRankingTvMode();
    startSalesRankingTvClock();
    return;
   }
+  bindEvents();
+  setDefaultReportPeriod();
   // Nao tente gravar migracoes de compatibilidade antes de validar a sessao e
   // carregar a base do servidor. Fazer isso no boot anonimo criava POSTs 401 e
   // podia montar um diff sobre um snapshot local incompleto.
@@ -1538,8 +1540,10 @@ async function boot() {
     remoteRefreshOnNavigationEnabled = true;
    });
  } finally {
-  els.loginSubmit.disabled = false;
-  els.loginSubmit.textContent = "Entrar";
+  if (els.loginSubmit) {
+   els.loginSubmit.disabled = false;
+   els.loginSubmit.textContent = "Entrar";
+  }
  }
 }
 
@@ -10494,7 +10498,7 @@ function salesRankingTvMetricDecadeLabel(value) {
 
 function salesRankingTvMetricsForPeriod(mode, periodValue) {
  const key = salesRankingTvMetricPeriodKey(mode, periodValue);
- return state.salesRankingEntries
+ return (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : [])
   .filter((item) => isSalesTvMetricEntry(item) && String(item.tvMode || "month") === mode && String(item.tvPeriod || "") === key)
   .sort((a, b) => Number(a.position || 9999) - Number(b.position || 9999) || String(a.seller || "").localeCompare(String(b.seller || ""), "pt-BR"));
 }
@@ -23175,7 +23179,7 @@ function manualSalesRankingRowsForPeriod(mode) {
  const period = mode === "year" || mode === "ano"
   ? { label: `Ano ${selectedYear}`, start: `${selectedYear}-01`, end: `${selectedYear}-12` }
   : { label: monthLabel(selectedMonth), start: selectedMonth, end: selectedMonth };
- const entries = state.salesRankingEntries.filter((item) => {
+ const entries = (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((item) => {
   if (!isActiveSalesRankEntry(item)) return false;
   const entryPeriod = String(item.period || "").slice(0, 7);
   if (mode === "year" || mode === "ano") return entryPeriod.slice(0, 4) === selectedYear;
@@ -23855,13 +23859,108 @@ function startRankingTvDecadeSellerPager() {
  if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 60000);
 }
 
+function rankingTvKpisHtml({ rows = [], metrics = [], mode = "month", periodValue = "", source = "crm" } = {}) {
+ const safeRows = Array.isArray(rows) ? rows : [];
+ const totalRevenue = safeRows.reduce((total, row) => total + Math.max(0, Number(row?.total || 0)), 0);
+ let target = Math.max(0, Number(rankingTvPeriodTarget(mode, periodValue) || 0));
+ if (mode === "year" && target <= 0) target = Math.max(0, Number(salesRankTargetForPeriod(String(periodValue).slice(0, 4)) || 0));
+ let conversion = 0;
+
+ if (source === "manual") {
+  const summaries = aggregateSalesRankingTvMetrics(mode, Array.isArray(metrics) ? metrics : []);
+  const proposals = summaries.reduce((total, row) => total + Math.max(0, Number(row.proposalCount || 0)), 0);
+  const sales = summaries.reduce((total, row) => total + Math.max(0, Number(row.salesCount || 0)), 0);
+  conversion = proposals > 0 ? Math.min(100, (sales / proposals) * 100) : 0;
+ } else {
+  const closedOpportunities = opportunitiesVisibleToCurrentUser().filter((opportunity) => {
+   const won = isOpportunityWon(opportunity);
+   const lost = isOpportunityLost(opportunity);
+   if (!won && !lost) return false;
+   const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
+   return rankingTvDateMatchesPeriod(date, mode, periodValue);
+  });
+  if (closedOpportunities.length) {
+   const wonCount = closedOpportunities.filter((opportunity) => isOpportunityWon(opportunity)).length;
+   conversion = Math.min(100, (wonCount / closedOpportunities.length) * 100);
+  } else {
+   const weightedConversions = safeRows.reduce((total, row) => total + (Math.max(0, Number(row?.count || 0)) * Math.max(0, Number(row?.conversion || 0))), 0);
+   const countedSales = safeRows.reduce((total, row) => total + Math.max(0, Number(row?.count || 0)), 0);
+   conversion = countedSales > 0 ? Math.min(100, weightedConversions / countedSales) : 0;
+  }
+ }
+
+ const moneyLabel = target > 0 ? money(target) : "Meta não definida";
+ const formattedConversion = `${conversion.toFixed(1).replace(".", ",")}%`;
+ return `
+  <section class="ranking-tv-summary" aria-label="Indicadores gerais do ranking">
+   <div class="ranking-tv-summary-side ranking-tv-summary-total">
+    <span class="ranking-tv-summary-icon" aria-hidden="true">▤</span>
+    <div><span>Total de vendas</span><strong>${money(totalRevenue)}</strong></div>
+   </div>
+   <div class="ranking-tv-summary-target">
+    <span class="ranking-tv-summary-icon" aria-hidden="true">◎</span>
+    <div><span>Meta de vendas</span><strong>${moneyLabel}</strong></div>
+   </div>
+   <div class="ranking-tv-summary-conversion">
+    <strong>${formattedConversion}</strong>
+    <span>Taxa de conversão</span>
+   </div>
+  </section>`;
+}
+
 function renderSalesRankingTvMode() {
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
  const source = params.get("source") === "manual" ? "manual" : "crm";
+ let screen = document.querySelector("#salesRankingTvScreen");
+ if (!screen) {
+  screen = document.createElement("main");
+  screen.id = "salesRankingTvScreen";
+  document.body.appendChild(screen);
+ }
+ screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
+ try {
+  renderSalesRankingTvModeInternal();
+ } catch (error) {
+  console.error("Falha inesperada ao montar o ranking da TV; exibindo uma tela segura para evitar o fundo vazio.", error);
+  const fallbackPeriod = new Date().toISOString().slice(0, 7);
+  const yearOrMonth = params.get("year") || params.get("month") || fallbackPeriod;
+  const label = mode === "year" ? `TV ANO · ${yearOrMonth.slice(0, 4)}` : `TV MÊS · ${yearOrMonth}`;
+  screen.innerHTML = `
+   <header style="display:grid;grid-template-columns:minmax(140px,1fr) 2fr minmax(110px,1fr);align-items:center;gap:14px;padding:10px 2vw;border-bottom:2px solid #d9b600;background:rgba(0,0,0,.85)">
+    <img src="/assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" style="width:min(100%,180px);max-height:7vh;object-fit:contain;object-position:left center" />
+    <div style="text-align:center"><h1 style="margin:0;color:#f4f7f9;font-size:clamp(20px,2vw,34px);text-transform:uppercase">Ranking <span style="color:#ffd000">de vendas</span></h1><strong style="color:#dce6ef;font-size:clamp(9px,1vw,16px);letter-spacing:.35em">${escapeHtml(label)}</strong></div>
+    <div style="text-align:right;color:#ffd000;font-size:clamp(15px,1.45vw,23px)">${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}<div style="color:#bcc7d0;font-size:clamp(7px,.65vw,10px)">${new Date().toLocaleDateString("pt-BR")}</div></div>
+   </header>
+   <main style="display:grid;place-items:center;min-height:0;padding:24px;">
+    <section style="max-width:760px;padding:24px 30px;border:1px solid rgba(255,208,0,.52);border-radius:14px;background:rgba(4,7,9,.92);text-align:center;box-shadow:0 0 24px rgba(255,208,0,.12)">
+     <h2 style="margin:0 0 10px;color:#ffd000;font-size:clamp(16px,1.6vw,26px)">Não foi possível montar todos os indicadores</h2>
+     <p style="margin:0;color:#e2e8ec;font-size:clamp(11px,.9vw,15px);line-height:1.5">A TV continua aberta e tentará atualizar os dados automaticamente. Confira a conexão do ERP e os cadastros de vendas/metas.</p>
+    </section>
+   </main>
+   <footer style="display:flex;align-items:center;justify-content:space-between;padding:0 4vw;border-top:1px solid rgba(255,208,0,.5);color:#9fb1bf;font-size:clamp(7px,.65vw,10px);letter-spacing:.2em;text-transform:uppercase"><span>Lumeris Engenharia</span><strong>Foco <i style="color:#ffd000">/</i> Planejamento <i style="color:#ffd000">/</i> Resultados</strong></footer>`;
+ }
+}
+
+function renderSalesRankingTvModeInternal() {
+ const params = new URLSearchParams(window.location.search);
+ const mode = params.get("period") === "year" ? "year" : "month";
+ const source = params.get("source") === "manual" ? "manual" : "crm";
  const rankingData = source === "manual" ? manualSalesRankingRowsForPeriod(mode) : salesRankingRowsForPeriod(mode);
- const { period, won } = rankingData;
- let rows = rankingData.rows;
+ const fallbackMonth = params.get("month") || todayIso.slice(0, 7);
+ const period = rankingData?.period && typeof rankingData.period === "object"
+  ? { ...rankingData.period, label: cleanText(rankingData.period.label || (mode === "year" ? `Ano ${params.get("year") || fallbackMonth.slice(0, 4)}` : monthLabel(fallbackMonth))) }
+  : { label: mode === "year" ? `Ano ${params.get("year") || fallbackMonth.slice(0, 4)}` : monthLabel(fallbackMonth), start: fallbackMonth, end: fallbackMonth };
+ const won = Array.isArray(rankingData?.won) ? rankingData.won : [];
+ let rows = (Array.isArray(rankingData?.rows) ? rankingData.rows : [])
+  .filter((row) => row && typeof row.name === "string" && row.name.trim())
+  .map((row) => ({
+   ...row,
+   name: cleanText(row.name),
+   total: Number.isFinite(Number(row.total)) ? Number(row.total) : 0,
+   count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0,
+   conversion: Number.isFinite(Number(row.conversion)) ? Number(row.conversion) : 0,
+  }));
  const selectedMonth = params.get("month") || period.start || todayIso.slice(0, 7);
  const tvMetricPeriod = mode === "year" ? (params.get("year") || selectedMonth.slice(0, 4)) : selectedMonth.slice(0, 7);
  const tvMetrics = source === "manual" ? salesRankingTvMetricsForPeriod(mode, tvMetricPeriod) : [];
@@ -23887,9 +23986,9 @@ function renderSalesRankingTvMode() {
  const tvWeekday = "";
  const tvFullDate = tvNow.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
  document.title = `Ranking de vendas - ${period.label}`;
- els.loginScreen.classList.add("hidden");
- els.appShell.classList.add("hidden");
- hideMaintenance();
+ els.loginScreen?.classList?.add("hidden");
+ els.appShell?.classList?.add("hidden");
+ try { hideMaintenance(); } catch (error) { console.warn("O painel de manutenção não estava disponível na TV.", error); }
 
  let screen = document.querySelector("#salesRankingTvScreen");
  if (!screen) {
@@ -23903,7 +24002,7 @@ function renderSalesRankingTvMode() {
  const podium = [rows[1], rows[0], rows[2]];
  let kpis = "";
  try {
-  kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won, mode, periodValue: tvCarouselPeriod });
+  kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won, mode, periodValue: tvCarouselPeriod, source });
  } catch (error) {
   console.error("Falha ao carregar os indicadores superiores do ranking da TV.", error);
   kpis = `<section class="ranking-tv-kpis" aria-label="Indicadores do ranking"><div class="ranking-tv-kpi"><span>Total de vendas</span><strong>${money(rows.reduce((total, row) => total + Number(row?.total || 0), 0))}</strong></div></section>`;

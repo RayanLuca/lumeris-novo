@@ -10912,9 +10912,13 @@ label:has(.proposal-field-error){color:#991b1b;}
   background-image:
     radial-gradient(ellipse at 92% 24%, rgba(255, 184, 27, .22), transparent 20%),
     linear-gradient(155deg, transparent 0 56%, rgba(190, 147, 38, .08) 56.2% 57%, transparent 57.2%),
-    linear-gradient(180deg, rgba(0,0,0,.86) 0%, rgba(0,0,0,.34) 40%, rgba(0,0,0,.95) 100%),
-    repeating-linear-gradient(164deg, transparent 0 21px, rgba(255,255,255,.028) 22px 23px),
-    repeating-linear-gradient(74deg, #10171b 0 34px, #050709 35px 38px) !important;
+    linear-gradient(180deg, rgba(0,0,0,.80) 0%, rgba(0,0,0,.48) 42%, rgba(0,0,0,.94) 100%),
+    repeating-linear-gradient(164deg, transparent 0 21px, rgba(255,255,255,.024) 22px 23px),
+    repeating-linear-gradient(74deg, rgba(16,23,27,.12) 0 34px, rgba(5,7,9,.16) 35px 38px),
+    url('/assets/ranking-tv-bg-solar.jpg') !important;
+  background-position: center, center, center, center, center, center !important;
+  background-size: auto, auto, auto, auto, auto, cover !important;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat !important;
 }
 #salesRankingTvScreen .ranking-tv-hero {
   position: relative !important;
@@ -11456,4 +11460,20 @@ label:has(.proposal-field-error){color:#991b1b;}
   #salesRankingTvScreen .ranking-tv-vendor-avatar { width: 25px !important; height: 25px !important; }
   #salesRankingTvScreen .ranking-tv-vendor-detail-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) !important; gap: 4px !important; }
   #salesRankingTvScreen .ranking-tv-vendor-ring { width: clamp(27px, 4.2vh, 36px) !important; height: clamp(27px, 4.2vh, 36px) !important; }
+}
+
+
+/* Integração do protótipo visual TV Mês/Ano ao ERP real (dados dinâmicos). */
+#salesRankingTvScreen .ranking-tv-summary-total strong {
+  font-size: clamp(25px, 2.3vw, 40px) !important;
+}
+#salesRankingTvScreen .ranking-tv-summary-target-copy strong {
+  font-size: clamp(23px, 2.2vw, 37px) !important;
+}
+#salesRankingTvScreen .ranking-tv-summary-target-rate strong {
+  font-size: clamp(25px, 2.45vw, 41px) !important;
+}
+#salesRankingTvScreen .ranking-tv-summary-conversion strong {
+  color: #eef2f5 !important;
+  font-size: clamp(19px, 1.85vw, 30px) !important;
 }
