@@ -426,9 +426,10 @@ const PROJECT_SECTOR_STAGES = {
   { id: "concluido", label: "Concluído" },
  ],
  financeiro: [
-  { id: "aberto", label: "Em aberto" },
-  { id: "encerrado", label: "Encerrados" },
-  { id: "novo", label: "Novos" },
+  { id: "status_pagamento", label: "STATUS DO PAGAMENTO" },
+  { id: "pagamento_pendente", label: "PAGAMENTO PENDENTE" },
+  { id: "pagamento_recebido", label: "PAGAMENTO RECEBIDO" },
+  { id: "concluido", label: "CONCLUÍDO" },
  ],
  instalacao: [
   { id: "aguardando_compra_kit", label: "Aguardando compra do kit" },
@@ -2388,6 +2389,8 @@ function bindEvents() {
 
  els.workflowStatusForm?.addEventListener("submit", confirmWorkflowStatusChange);
  document.querySelectorAll("[data-close-workflow-status]").forEach((button)=>button.addEventListener("click", closeWorkflowStatusDialog));
+ document.getElementById("financialProjectMetadataForm")?.addEventListener("submit", saveFinancialProjectMetadata);
+ document.querySelectorAll("[data-close-financial-project-metadata]").forEach((button) => button.addEventListener("click", closeFinancialProjectMetadataDialog));
  els.projectOverviewSelect?.addEventListener("change", () => { const id = els.projectOverviewSelect.value; if (id) openProjectOverviewFullDetail(id); });
  els.projectOverviewSearch?.addEventListener("input", renderProjectOverview);
  els.projectOverviewFullBack?.addEventListener("click", closeProjectOverviewFullDetail);
@@ -6299,6 +6302,9 @@ function financialProjectClass(project) {
   if (raw === "IEV") return "IE";
   return accepted.has(raw) ? raw : "";
  };
+ // Quando a classificação é explicitamente editada, respeitamos inclusive a
+ // escolha "Não classificado" e não voltamos a inferir a classe pelo CRM.
+ if (project?.projectClassOverride === true) return normalize(project?.projectClass);
  const direct = normalize(project?.projectClass || project?.projectType || project?.proposalType || project?.class);
  if (direct) return direct;
  const opportunity = (Array.isArray(state.opportunities) ? state.opportunities : []).find((row) =>
@@ -6391,35 +6397,109 @@ function renderFinancialProjectsBelowBacklog(projects, start = "", end = "") {
   </tr>`;
  }).join("");
  root.innerHTML = `<div class="financial-projects-heading">
-   <div><h3 id="statusFinanceiroProjectsTitle">Projetos e contas a pagar / receber</h3><p>Lista financeira independente da coluna do backlog. Projetos com contas em aberto aparecem aqui mesmo que estejam marcados como novos ou encerrados.</p></div>
+   <div><h3 id="statusFinanceiroProjectsTitle">Projetos e contas a pagar / receber</h3><p>Lista financeira separada da etapa de pagamento do Kanban. O status operacional do projeto (Em aberto, Novo ou Encerrado) e a classe (LMN, LSS ou LE) podem ser editados ao clicar no projeto.</p></div>
    <div class="financial-projects-counts"><strong>${projectIdsWithOpenAccounts.size}</strong><span>projeto(s) com contas em aberto</span><strong>${rows.length}</strong><span>lançamento(s) no período</span></div>
   </div>
   <div class="financial-projects-table-wrap">
    <table class="financial-projects-table">
-    <thead><tr><th>Projeto / cliente</th><th>Classe</th><th>Status do backlog</th><th>Tipo</th><th>Conta / descrição</th><th>Vencimento</th><th>Valor</th><th>Status da conta</th></tr></thead>
+    <thead><tr><th>Projeto / cliente</th><th>Classe</th><th>Status do projeto</th><th>Tipo</th><th>Conta / descrição</th><th>Vencimento</th><th>Valor</th><th>Status da conta</th></tr></thead>
     <tbody>${tableRows || `<tr><td colspan="8" class="financial-projects-empty">Nenhuma conta a pagar ou receber encontrada para ${escapeHtml(periodText)}.</td></tr>`}</tbody>
    </table>
   </div>
   <small class="muted financial-projects-period-note">Período da lista: ${escapeHtml(periodText)}. Os status do backlog e das contas são apresentados separadamente.</small>`;
- root.querySelectorAll("[data-financial-project-open]").forEach((button) => button.addEventListener("click", () => openProjectOverviewFullDetail(button.dataset.financialProjectOpen)));
+ root.querySelectorAll("[data-financial-project-open]").forEach((button) => button.addEventListener("click", () => openFinancialProjectMetadataDialog(button.dataset.financialProjectOpen)));
 }
+function financialProjectRegisteredDate(project) {
+ const candidates = [project?.createdAt, project?.createdDate, project?.createdOn];
+ for (const value of candidates) {
+  const raw = String(value || "").trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+ }
+ return "";
+}
+function financialProjectRegisteredWithinPeriod(project, start = "", end = "") {
+ if (!start && !end) return true;
+ const registeredDate = financialProjectRegisteredDate(project);
+ return Boolean(registeredDate && (!start || registeredDate >= start) && (!end || registeredDate <= end));
+}
+function openFinancialProjectMetadataDialog(projectId) {
+ const project = state.projects.find((item) => String(item?.id || "") === String(projectId || ""));
+ const dialog = document.getElementById("financialProjectMetadataDialog");
+ if (!project || !dialog) return toast("Projeto não encontrado.");
+ const idInput = document.getElementById("financialProjectMetadataId");
+ const statusSelect = document.getElementById("financialProjectMetadataStatus");
+ const classSelect = document.getElementById("financialProjectMetadataClass");
+ const subtitle = document.getElementById("financialProjectMetadataSubtitle");
+ if (idInput) idInput.value = String(project.id);
+ if (statusSelect) statusSelect.value = financialProjectStatus(project, document.getElementById("statusFinanceiroPeriodStart")?.value || "", document.getElementById("statusFinanceiroPeriodEnd")?.value || "");
+ if (classSelect) classSelect.value = financialProjectClass(project) || "";
+ if (subtitle) subtitle.textContent = `${projectLabel(project)} · ${personName(project.customerId)}`;
+ dialog.showModal();
+}
+function closeFinancialProjectMetadataDialog() {
+ const dialog = document.getElementById("financialProjectMetadataDialog");
+ if (dialog?.open) dialog.close();
+}
+async function saveFinancialProjectMetadata(event) {
+ event.preventDefault();
+ const projectId = String(document.getElementById("financialProjectMetadataId")?.value || "");
+ const selectedStatus = String(document.getElementById("financialProjectMetadataStatus")?.value || "").toLowerCase();
+ const selectedClass = String(document.getElementById("financialProjectMetadataClass")?.value || "").toUpperCase();
+ const project = state.projects.find((item) => String(item?.id || "") === projectId);
+ if (!project) return toast("Projeto não encontrado.");
+ if (!["aberto", "novo", "encerrado"].includes(selectedStatus)) return toast("Selecione o status do projeto.");
+ if (!["", "LE", "IE", "LMN", "LSS"].includes(selectedClass)) return toast("Selecione uma classe válida.");
+ const previousState = normalizeState(cloneStateValue(state));
+ project.financeiroStatus = selectedStatus;
+ project.projectClass = selectedClass;
+ project.projectClassOverride = true;
+ project.updatedAt = new Date().toISOString();
+ renderAll();
+ try {
+  await persistAndConfirm(["projetos", "financeiro"]);
+  closeFinancialProjectMetadataDialog();
+  toast("Status e classe do projeto salvos e sincronizados.");
+ } catch (error) {
+  console.error("Falha ao salvar status/classe do projeto", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast(error.code === "scope_forbidden" ? "Seu usuário não tem permissão para editar a classificação financeira." : "Não foi possível confirmar a alteração no servidor. O cadastro foi restaurado.");
+ }
+}
+
 function financialProjectStatus(project, start = "", end = "") {
  const allowed = new Set(["aberto", "encerrado", "novo"]);
  const direct = String(project?.financeiroStatus || "").toLowerCase();
- // Um status explicitamente encerrado deve prevalecer sobre a data de criação.
- if (direct === "encerrado") return "encerrado";
- if (direct === "novo") return "novo";
- const record = sectorStatusRecord(project?.id, "financeiro");
- const stage = String(record?.stage || "").toLowerCase();
- if (["concluido", "pagamento_recebido", "encerrado"].includes(stage)) return "encerrado";
- if (stage === "novo") return "novo";
- // Projetos recém cadastrados no período contam como novos, mesmo que o status
- // inicial tenha sido preenchido como aberto automaticamente.
- const createdAt = String(project?.createdAt || project?.createdDate || "").slice(0, 10);
- if ((start || end) && createdAt && (!start || createdAt >= start) && (!end || createdAt <= end)) return "novo";
  if (allowed.has(direct)) return direct;
- if (["status_pagamento", "pagamento_pendente", "aberto"].includes(stage)) return "aberto";
+ // Compatibilidade com registros antigos que guardavam o status operacional
+ // diretamente no registro do Kanban.
+ const recordStage = String(sectorStatusRecord(project?.id, "financeiro")?.stage || "").toLowerCase();
+ if (allowed.has(recordStage)) return recordStage;
+ // A coluna do fluxo de pagamento é independente do status operacional.
+ // Projetos cadastrados dentro do período contam como novos por padrão, mas
+ // isso nunca altera o status explicitamente salvo pelo usuário.
+ if ((start || end) && financialProjectRegisteredWithinPeriod(project, start, end)) return "novo";
  return "aberto";
+}
+function financialProjectKanbanStage(project) {
+ const allowedPaymentStages = new Set(["status_pagamento", "pagamento_pendente", "pagamento_recebido", "concluido"]);
+ const record = sectorStatusRecord(project?.id, "financeiro");
+ const recordStage = String(record?.stage || "").toLowerCase();
+ if (allowedPaymentStages.has(recordStage)) return recordStage;
+ const direct = String(project?.financeiroStatus || "").toLowerCase();
+ if (allowedPaymentStages.has(direct)) return direct;
+ // Para migrar cartões antigos cujo campo de etapa foi gravado como Aberto/Novo/
+ // Encerrado, preservamos a coluna sugerida pelas observações antigas quando
+ // ela é identificável. Nunca inferimos a coluna operacional pelo status contábil
+ // das contas: a posição do Kanban é uma etapa gerenciada pela equipe.
+ const note = normalizeText(record?.description || "");
+ if (note.includes("pagamento recebido") || note.includes("recebimento confirmado")) return "pagamento_recebido";
+ if (note.includes("falta") || note.includes("faltam") || note.includes("pendente") || note.includes("entrada")) return "pagamento_pendente";
+ if (note.includes("concluido") || note.includes("concluida")) return "concluido";
+ return "status_pagamento";
 }
 function activeProjectsForStatus() {
  return state.projects.filter((project) => !["cancelado"].includes(String(project.status || "")));
@@ -6518,7 +6598,7 @@ function renderSectorStatusBoard(sector) {
  const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
  const stages = sectorStatusStages(sector);
  const statusForProject = (project) => sector === "financeiro"
-  ? financialProjectStatus(project, periodStart, periodEnd)
+  ? financialProjectKanbanStage(project)
   : (sectorStatusRecord(project.id, sector)?.stage || sectorStatusInitialStage(sector));
  board.innerHTML = stages.map((stage) => {
   const rows = projects.filter((project) => statusForProject(project) === stage.id);
@@ -6532,13 +6612,10 @@ function renderSectorStatusBoard(sector) {
  const summary = document.getElementById(sectorStatusSummaryId(sector));
  if (summary) {
   if (sector === "financeiro") {
-   const statusRows = projects.map((project) => ({ project, status: statusForProject(project), className: financialProjectClass(project) }));
-   // Total aberto mede projetos com ao menos uma conta a pagar/receber ainda aberta,
-   // sem depender do rótulo do backlog (Aberto, Novo ou Encerrado).
-   const openProjectIds = new Set(statusRows.filter((row) => financialProjectLinkedTransactions(row.project)
-    .some((transaction) => ["receber", "pagar"].includes(String(transaction?.type || "").toLowerCase()) && String(transaction?.status || "").toLowerCase() === "aberto" && financialTransactionMatchesPeriod(transaction, periodStart, periodEnd)))
-    .map((row) => String(row.project?.id || "")).filter(Boolean));
-   const open = openProjectIds.size;
+   const statusRows = projects.map((project) => ({ project, status: financialProjectStatus(project, periodStart, periodEnd), className: financialProjectClass(project) }));
+   // Total aberto representa todos os projetos cadastrados dentro do período,
+   // independentemente do status operacional ou das contas pagas/pendentes.
+   const open = statusRows.filter((row) => financialProjectRegisteredWithinPeriod(row.project, periodStart, periodEnd)).length;
    const closed = statusRows.filter((row) => row.status === "encerrado").length;
    const fresh = statusRows.filter((row) => row.status === "novo").length;
    const current = open - closed + fresh;
@@ -6547,7 +6624,7 @@ function renderSectorStatusBoard(sector) {
    const leIe = statusRows.filter((row) => ["LE", "IE"].includes(row.className)).length;
    const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
    summary.innerHTML = `<div class="kpi-grid financial-status-kpi-grid">
-    <article class="kpi"><span>Total aberto</span><strong>${open}</strong><small>Projetos com contas abertas, independente do status do backlog</small></article>
+    <article class="kpi"><span>Total aberto</span><strong>${open}</strong><small>Projetos cadastrados no período, independentemente do status</small></article>
     <article class="kpi"><span>Encerrados</span><strong>${closed}</strong><small>Projetos encerrados</small></article>
     <article class="kpi"><span>Novos</span><strong>${fresh}</strong><small>Novos no período</small></article>
     <article class="kpi"><span>Quantidade atual</span><strong>${current}</strong><small>Em aberto − encerrados + novos</small></article>
@@ -6585,7 +6662,10 @@ function bindSectorStatusBoardEvents(sector) {
  board.querySelectorAll("[data-sector-project-id]").forEach((card) => {
   card.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", card.dataset.sectorProjectId); card.classList.add("dragging"); });
   card.addEventListener("dragend", () => card.classList.remove("dragging"));
-  card.addEventListener("click", () => { openProjectOverviewFullDetail(card.dataset.sectorProjectId); });
+  card.addEventListener("click", () => {
+   if (sector === "financeiro") openFinancialProjectMetadataDialog(card.dataset.sectorProjectId);
+   else openProjectOverviewFullDetail(card.dataset.sectorProjectId);
+  });
  });
  board.querySelectorAll("[data-sector-status-drop]").forEach((drop) => {
   drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("drop-active"); });
@@ -6596,7 +6676,7 @@ function bindSectorStatusBoardEvents(sector) {
    if (!projectId) return;
    const project = state.projects.find((item) => String(item.id) === String(projectId));
    const current = sector === "financeiro"
-    ? financialProjectStatus(project, document.getElementById("statusFinanceiroPeriodStart")?.value || "", document.getElementById("statusFinanceiroPeriodEnd")?.value || "")
+    ? financialProjectKanbanStage(project)
     : (sectorStatusRecord(projectId, sector)?.stage || sectorStatusInitialStage(sector));
    if (current === drop.dataset.sectorStatusDrop) return;
    openWorkflowStatusDialog({ kind:"sector", sector, recordId:projectId, targetStage:drop.dataset.sectorStatusDrop });
@@ -6655,14 +6735,9 @@ async function confirmWorkflowStatusChange(event) {
     verifyError.code = "status_not_confirmed";
     throw verifyError;
    }
-   if (pending.sector === "financeiro") {
-    const financeProject = state.projects.find((item) => String(item.id) === String(pending.recordId));
-    if (financeProject) {
-     financeProject.financeiroStatus = pending.targetStage;
-     financeProject.updatedAt = new Date().toISOString();
-     await persistAndConfirm("projetos");
-    }
-   }
+   // O movimento no Kanban financeiro altera somente a etapa do fluxo de pagamento.
+   // O status operacional (Aberto/Novo/Encerrado) é editado separadamente no
+   // modal do projeto e não deve ser sobrescrito pela etapa financeira.
    renderAll();
    toast("Status do setor atualizado e confirmado no projeto.");
   }

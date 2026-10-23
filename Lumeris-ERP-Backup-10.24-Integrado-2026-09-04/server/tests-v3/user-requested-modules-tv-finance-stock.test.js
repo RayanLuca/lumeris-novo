@@ -40,13 +40,39 @@ test("finance status screen offers a period filter and the requested summary met
   assert.match(app, /Quantidade atual/);
   assert.match(jsx, /statusFinanceiroProjectsBelowBacklog/);
   assert.match(app, /renderFinancialProjectsBelowBacklog\(projects, periodStart, periodEnd\)/);
-  assert.match(app, /independente do status do backlog/);
+  assert.match(app, /separada da etapa de pagamento do Kanban/);
   assert.doesNotMatch(app.match(/function sectorStatusProjectCard\(project, sector\)[\s\S]*?function bindSectorStatusBoardEvents/)?.[0] || "", /financial-status-project-meta/);
   assert.match(app, /Total de MN \/ LMN/);
   assert.match(app, /Total de LE \/ IE/);
   assert.match(app, /current = open - closed \+ fresh/);
   const mediator = read("server/services/business-mediator.js");
   assert.match(mediator, /financeiro:new Set\(\["aberto","encerrado","novo"/);
+});
+
+test("financial kanban restores payment columns and project-card metadata editor", () => {
+  const app = read("public/legacy/app.js");
+  const overlay = read("src/components/overlays/LegacyOverlays.jsx");
+  const css = read("src/pages/WorkflowStatus.css");
+  const mediator = read("server/services/business-mediator.js");
+  const stages = app.match(/const PROJECT_SECTOR_STAGES = \{([\s\S]*?)\n\};/)?.[1] || "";
+  assert.match(stages, /STATUS DO PAGAMENTO/);
+  assert.match(stages, /PAGAMENTO PENDENTE/);
+  assert.match(stages, /PAGAMENTO RECEBIDO/);
+  assert.match(stages, /CONCLUÍDO/);
+  assert.match(app, /function openFinancialProjectMetadataDialog/);
+  assert.match(app, /financialProjectMetadataForm[\s\S]*?saveFinancialProjectMetadata/);
+  assert.match(app, /openFinancialProjectMetadataDialog\(card\.dataset\.sectorProjectId\)/);
+  assert.match(app, /const current = sector === "financeiro"\s*\? financialProjectKanbanStage\(project\)/);
+  assert.match(app, /project\.projectClassOverride = true/);
+  assert.match(app, /O status operacional \(Aberto\/Novo\/Encerrado\) é editado separadamente/);
+  assert.match(app, /const open = statusRows\.filter\(\(row\) => financialProjectRegisteredWithinPeriod\(row\.project, periodStart, periodEnd\)\)\.length/);
+  assert.doesNotMatch(app, /const openProjectIds = new Set\(statusRows\.filter/);
+  assert.match(overlay, /financialProjectMetadataStatus/);
+  assert.match(overlay, /value=\{"LMN"\}/);
+  assert.match(overlay, /value=\{"LSS"\}/);
+  assert.match(overlay, /value=\{"LE"\}/);
+  assert.match(css, /#statusFinanceiroKanban\{grid-auto-flow:initial;grid-auto-columns:auto;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(mediator, /"pagamento_recebido","concluido"/);
 });
 
 test("financial project class is editable and persisted with the project", () => {

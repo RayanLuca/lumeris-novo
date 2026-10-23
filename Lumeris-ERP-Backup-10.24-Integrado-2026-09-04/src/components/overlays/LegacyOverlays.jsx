@@ -1671,6 +1671,42 @@ export default function LegacyOverlays() {
           </menu>
         </form>
       </dialog>
+      <dialog id={"financialProjectMetadataDialog"} className={"workflow-status-dialog financial-project-metadata-dialog"}>
+        <form className={"modal"} id={"financialProjectMetadataForm"}>
+          <input type={"hidden"} id={"financialProjectMetadataId"} />
+          <div className={"modal-head"}>
+            <div>
+              <h2>{"Classificação do projeto"}</h2>
+              <small id={"financialProjectMetadataSubtitle"} className={"muted"}></small>
+            </div>
+            <button className={"icon-btn"} type={"button"} data-close-financial-project-metadata aria-label={"Fechar"}>{"×"}</button>
+          </div>
+          <div className={"workflow-dialog-grid financial-project-metadata-grid"}>
+            <label>
+              {"Status do projeto"}
+              <select id={"financialProjectMetadataStatus"} required>
+                <option value={"aberto"}>{"Em aberto"}</option>
+                <option value={"novo"}>{"Novo"}</option>
+                <option value={"encerrado"}>{"Encerrado"}</option>
+              </select>
+            </label>
+            <label>
+              {"Classe do projeto"}
+              <select id={"financialProjectMetadataClass"} required>
+                <option value={""}>{"Não classificado"}</option>
+                <option value={"LMN"}>{"LMN"}</option>
+                <option value={"LSS"}>{"LSS"}</option>
+                <option value={"LE"}>{"LE"}</option>
+                <option value={"IE"}>{"IE (cadastro legado)"}</option>
+              </select>
+            </label>
+          </div>
+          <div className={"dialog-actions"}>
+            <button className={"secondary-btn"} type={"button"} data-close-financial-project-metadata>{"Cancelar"}</button>
+            <button className={"primary-btn"} type={"submit"}>{"Salvar classificação"}</button>
+          </div>
+        </form>
+      </dialog>
       <datalist id={"categorySuggestions"}>
         <option value={"Vendas"}></option>
         <option value={"Serviços"}></option>

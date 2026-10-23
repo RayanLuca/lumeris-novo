@@ -191,3 +191,27 @@
  .financial-projects-counts{justify-self:start;max-width:100%}
  .financial-projects-table{min-width:960px}
 }
+
+/* Classificação operacional/contábil do projeto, aberta ao clicar no card do Kanban financeiro. */
+.financial-project-metadata-dialog{width:min(620px,calc(100vw - 28px));border:0;border-radius:14px;padding:0;max-height:calc(100dvh - 28px);overflow:auto;background:var(--panel-bg,#fff);color:var(--text-color,#1f2937);box-shadow:0 24px 80px rgba(0,0,0,.25)}
+.financial-project-metadata-dialog::backdrop{background:rgba(8,12,18,.52);backdrop-filter:blur(2px)}
+.financial-project-metadata-dialog>form.modal{width:100%;box-sizing:border-box;padding:22px}
+.financial-project-metadata-grid label{display:grid;gap:7px;font-size:.9rem;font-weight:700;min-width:0}
+.financial-project-metadata-grid select{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--border-color,#dbe2e8);border-radius:9px;background:var(--panel-bg,#fff);color:inherit;font:inherit}
+.financial-project-metadata-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.workflow-status-page #statusFinanceiroKanban .kanban-column{min-width:245px}
+.workflow-status-page #statusFinanceiroKanban .kanban-head strong{text-transform:uppercase}
+.workflow-status-page #statusFinanceiroKanban .workflow-status-card{cursor:pointer}
+.workflow-status-page #statusFinanceiroKanban .workflow-status-card:focus-visible{outline:2px solid var(--accent-color,#d5a900);outline-offset:2px}
+@media(max-width:600px){.financial-project-metadata-grid{grid-template-columns:1fr!important}.financial-project-metadata-dialog .dialog-actions{display:grid;grid-template-columns:1fr 1fr}.financial-project-metadata-dialog .dialog-actions button{width:100%}}
+
+/* O Kanban financeiro mantém as quatro colunas originais visíveis em desktop. */
+@media(min-width:901px){
+ .workflow-status-page #statusFinanceiroKanban{grid-auto-flow:initial;grid-auto-columns:auto;grid-template-columns:repeat(4,minmax(0,1fr));height:min(52vh,420px);min-height:350px;overflow-x:visible;overflow-y:hidden;scroll-snap-type:none;padding-inline:0}
+ .workflow-status-page #statusFinanceiroKanban .kanban-column{width:auto;min-width:0;max-width:100%}
+ .workflow-status-page #statusFinanceiroKanban .kanban-cards{min-width:0}
+}
+@media(max-width:900px){
+ .workflow-status-page #statusFinanceiroKanban{grid-auto-flow:column;grid-auto-columns:minmax(245px,245px);grid-template-columns:none;overflow-x:auto}
+ .workflow-status-page #statusFinanceiroKanban .kanban-column{width:245px;min-width:245px}
+}
