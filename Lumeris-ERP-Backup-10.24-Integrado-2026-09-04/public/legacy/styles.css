@@ -11193,3 +11193,267 @@ label:has(.proposal-field-error){color:#991b1b;}
 .proposal-lmn-payment-validation.is-success{color:#166534;background:#effaf2;border:1px solid #bce7c8;}
 :root[data-theme="dark"] .proposal-lmn-payment-validation.is-error{color:#fca5a5;background:#3b1515;border-color:#7f1d1d;}
 :root[data-theme="dark"] .proposal-lmn-payment-validation.is-success{color:#86efac;background:#142b1b;border-color:#166534;}
+
+/* --------------------------------------------------------------------------
+   TV Mês / TV Ano — cards individuais por vendedor (referência 23/10/2026).
+   Mantém o pódio e os indicadores globais; os cartões inferiores deixam de
+   repetir uma tabela geral e passam a mostrar os indicadores do próprio vendedor.
+   -------------------------------------------------------------------------- */
+#salesRankingTvScreen .ranking-tv-mode-label {
+  display: block !important;
+  color: #dce6ef !important;
+  font-family: "Julius Sans One", sans-serif !important;
+  font-size: clamp(9px, 1.35vw, 19px) !important;
+  font-weight: 700 !important;
+  letter-spacing: .45em !important;
+  line-height: 1 !important;
+  text-align: center !important;
+}
+#salesRankingTvScreen .ranking-tv-period-badge {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: clamp(4px, .45vw, 8px) !important;
+  max-width: 100% !important;
+  color: #ffd000 !important;
+  font-family: "Julius Sans One", sans-serif !important;
+  font-size: clamp(6px, .68vw, 10px) !important;
+  line-height: 1.1 !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+#salesRankingTvScreen .ranking-tv-period-badge > span { color: #ffd000 !important; font-size: 1.25em !important; }
+#salesRankingTvScreen .ranking-tv-period-badge > b { overflow: hidden !important; text-overflow: ellipsis !important; }
+#salesRankingTvScreen .ranking-tv-summary-total strong,
+#salesRankingTvScreen .ranking-tv-summary-target-copy strong { font-size: clamp(23px, 2.15vw, 37px) !important; }
+#salesRankingTvScreen .ranking-tv-summary-conversion strong {
+  color: #e6edf2 !important;
+  font-size: clamp(20px, 1.8vw, 30px) !important;
+}
+#salesRankingTvScreen .ranking-tv-summary-conversion span { color: #aebcc7 !important; font-size: clamp(7px, .67vw, 11px) !important; }
+
+#salesRankingTvScreen .ranking-tv-seller-carousel {
+  display: block !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 1.7vw 7px !important;
+  overflow: hidden !important;
+  background: linear-gradient(180deg, rgba(0,0,0,.2), rgba(0,0,0,.84)) !important;
+}
+#salesRankingTvScreen .ranking-tv-seller-track {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: clamp(10px, 1vw, 18px) !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  will-change: transform !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-card {
+  display: grid !important;
+  flex: 0 0 calc((100% - 2 * clamp(10px, 1vw, 18px)) / 3) !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: clamp(31px, 4.4vh, 43px) clamp(48px, 7.1vh, 66px) clamp(42px, 6.2vh, 56px) minmax(83px, 1fr) clamp(30px, 4.6vh, 43px) !important;
+  align-content: stretch !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  gap: clamp(3px, .55vh, 6px) !important;
+  width: calc((100% - 2 * clamp(10px, 1vw, 18px)) / 3) !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: clamp(5px, .72vw, 11px) clamp(5px, .72vw, 11px) clamp(4px, .55vw, 8px) !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(113, 136, 151, .58) !important;
+  border-radius: clamp(9px, .9vw, 15px) !important;
+  background: linear-gradient(145deg, rgba(8,14,18,.985), rgba(2,5,7,.99) 70%, rgba(9,15,18,.985)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 8px 18px rgba(0,0,0,.28) !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-card.ranking-tv-rank-1 {
+  border: 1.5px solid rgba(255,208,0,.96) !important;
+  box-shadow: inset 0 0 20px rgba(255,208,0,.035), 0 0 10px rgba(255,208,0,.12) !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-card.ranking-tv-rank-2 { border-color: rgba(183,201,213,.75) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-card.ranking-tv-rank-3 { border-color: rgba(255,132,57,.9) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-card.is-clone { pointer-events: none !important; }
+#salesRankingTvScreen .ranking-tv-vendor-head {
+  display: grid !important;
+  grid-template-columns: clamp(33px, 4.1vw, 59px) clamp(27px, 3.1vw, 43px) minmax(0, 1fr) clamp(42px, 4.6vw, 65px) !important;
+  align-items: center !important;
+  gap: clamp(3px, .48vw, 8px) !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-place {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  align-self: stretch !important;
+  min-width: 0 !important;
+  color: #101316 !important;
+  background: linear-gradient(135deg, #e6edf1, #aab7c1) !important;
+  clip-path: polygon(0 0, 100% 0, 76% 100%, 0 100%) !important;
+  font-family: "Kdam Thmor Pro", sans-serif !important;
+  font-size: clamp(13px, 1.28vw, 21px) !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+}
+#salesRankingTvScreen .ranking-tv-rank-1 .ranking-tv-vendor-place { background: linear-gradient(135deg, #ffe34a, #e7a900) !important; }
+#salesRankingTvScreen .ranking-tv-rank-3 .ranking-tv-vendor-place { background: linear-gradient(135deg, #ffc18a, #ff792d) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-avatar {
+  display: grid !important;
+  place-items: center !important;
+  width: clamp(27px, 3.1vw, 43px) !important;
+  height: clamp(27px, 3.1vw, 43px) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  border: 2px solid #e8bc00 !important;
+  border-radius: 50% !important;
+  background: #080c0e !important;
+  color: #f5f7f8 !important;
+  font-family: "Julius Sans One", sans-serif !important;
+  font-size: clamp(8px, .72vw, 12px) !important;
+  font-weight: 700 !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-avatar img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover !important; }
+#salesRankingTvScreen .ranking-tv-rank-1 .ranking-tv-vendor-avatar { box-shadow: 0 0 9px rgba(255,208,0,.32) !important; }
+#salesRankingTvScreen .ranking-tv-rank-3 .ranking-tv-vendor-avatar { border-color: #ff914f !important; }
+#salesRankingTvScreen .ranking-tv-vendor-head > strong {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: #edf2f5 !important;
+  font-family: "Julius Sans One", sans-serif !important;
+  font-size: clamp(7px, .91vw, 14px) !important;
+  font-weight: 700 !important;
+  line-height: 1.12 !important;
+  text-overflow: ellipsis !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-lead-badge {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  padding: 2px !important;
+  border: 1px solid rgba(131,155,173,.72) !important;
+  border-radius: 7px !important;
+  color: #c9d4dd !important;
+  background: rgba(4,10,14,.8) !important;
+}
+#salesRankingTvScreen .ranking-tv-rank-3 .ranking-tv-vendor-lead-badge { border-color: rgba(255,132,57,.85) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-badge small { color: #9daeba !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(5px, .47vw, 7px) !important; line-height: 1 !important; text-transform: uppercase !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-badge span { display: flex !important; align-items: center !important; gap: 3px !important; color: #e5edf2 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(10px, .98vw, 15px) !important; font-weight: 700 !important; line-height: 1 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-badge i { color: #eaf0f4 !important; font-size: .85em !important; font-style: normal !important; }
+#salesRankingTvScreen .ranking-tv-vendor-goal {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto !important;
+  grid-template-rows: 1fr clamp(4px, .65vh, 7px) !important;
+  align-items: end !important;
+  gap: 3px clamp(5px, .68vw, 10px) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: clamp(3px, .44vw, 7px) clamp(3px, .48vw, 7px) 0 !important;
+  border-bottom: 1px solid rgba(124,145,160,.28) !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-value,
+#salesRankingTvScreen .ranking-tv-vendor-target,
+#salesRankingTvScreen .ranking-tv-vendor-attainment { display: flex !important; flex-direction: column !important; justify-content: end !important; gap: 2px !important; min-width: 0 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-value span,
+#salesRankingTvScreen .ranking-tv-vendor-target span,
+#salesRankingTvScreen .ranking-tv-vendor-attainment span {
+  color: #b7c6d0 !important;
+  font-family: "Julius Sans One", sans-serif !important;
+  font-size: clamp(5px, .55vw, 8px) !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-value strong,
+#salesRankingTvScreen .ranking-tv-vendor-target strong {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: #ffd000 !important;
+  font-family: "Kdam Thmor Pro", sans-serif !important;
+  font-size: clamp(12px, 1.26vw, 20px) !important;
+  font-weight: 700 !important;
+  line-height: 1.05 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-attainment { align-items: flex-end !important; }
+#salesRankingTvScreen .ranking-tv-vendor-attainment strong { color: #e7f0f5 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(12px, 1.03vw, 16px) !important; font-weight: 700 !important; line-height: 1.05 !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-rank-1 .ranking-tv-vendor-attainment strong { color: #ffd000 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-goal-bar { grid-column: 1 / -1 !important; grid-row: 2 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; border-radius: 99px !important; background: #22303a !important; box-shadow: inset 0 1px 2px rgba(0,0,0,.7) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-goal-bar i { display: block !important; width: 0; height: 100% !important; border-radius: inherit !important; background: linear-gradient(90deg, #e1ad00, #ffe128) !important; box-shadow: 0 0 8px rgba(255,208,0,.28) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-metrics {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-items: stretch !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: 1px solid rgba(101,126,144,.44) !important;
+  border-radius: 8px !important;
+  background: linear-gradient(90deg, rgba(9,15,19,.94), rgba(2,6,8,.94)) !important;
+  overflow: hidden !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-metrics > div { display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: clamp(3px, .45vw, 7px) !important; min-width: 0 !important; padding: 3px clamp(3px, .6vw, 9px) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-metrics > div + div { border-left: 1px solid rgba(117,139,155,.32) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-metric-icon { color: #ffd000 !important; font-size: clamp(11px, 1.15vw, 19px) !important; font-weight: 700 !important; line-height: 1 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-metric-copy { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-metric-copy small { color: #b7c5ce !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(5px, .55vw, 8px) !important; font-weight: 700 !important; line-height: 1 !important; text-transform: uppercase !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-metric-copy strong { color: #f1c900 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(10px, .95vw, 15px) !important; font-weight: 700 !important; line-height: 1 !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-detail-grid { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) !important; gap: clamp(5px, .55vw, 9px) !important; min-width: 0 !important; min-height: 0 !important; padding: 0 clamp(3px, .45vw, 7px) !important; overflow: hidden !important; }
+#salesRankingTvScreen .ranking-tv-vendor-breakdown,
+#salesRankingTvScreen .ranking-tv-vendor-leads { display: flex !important; flex-direction: column !important; min-width: 0 !important; min-height: 0 !important; padding-top: clamp(3px, .45vh, 6px) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-leads { padding-left: clamp(5px, .55vw, 9px) !important; border-left: 1px solid rgba(116,139,155,.34) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-breakdown h3,
+#salesRankingTvScreen .ranking-tv-vendor-leads h3 { margin: 0 0 clamp(4px, .5vh, 7px) !important; color: #dce5eb !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(6px, .62vw, 9px) !important; font-weight: 700 !important; line-height: 1 !important; text-transform: uppercase !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-rings { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; align-items: start !important; justify-items: center !important; gap: clamp(2px, .3vw, 5px) !important; min-width: 0 !important; min-height: 0 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-ring-wrap { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: flex-start !important; gap: clamp(2px, .3vh, 4px) !important; min-width: 0 !important; text-align: center !important; }
+#salesRankingTvScreen .ranking-tv-vendor-ring {
+  position: relative !important;
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 auto !important;
+  width: clamp(34px, 4.9vh, 50px) !important;
+  height: clamp(34px, 4.9vh, 50px) !important;
+  border-radius: 50% !important;
+  background: conic-gradient(#ffc900 var(--tv-ring-fill, 0%), #283846 0) !important;
+}
+#salesRankingTvScreen .ranking-tv-vendor-ring::before { position: absolute !important; inset: clamp(5px, .55vh, 7px) !important; border-radius: 50% !important; background: #071015 !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.035) !important; content: "" !important; }
+#salesRankingTvScreen .ranking-tv-vendor-ring strong { position: relative !important; z-index: 1 !important; color: #e7edf2 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(8px, .78vw, 12px) !important; font-weight: 700 !important; line-height: 1 !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-ring-wrap > b { color: #dfe6ea !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(5px, .52vw, 8px) !important; font-weight: 700 !important; line-height: 1 !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-ring-wrap > small { color: #aebbc4 !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(4px, .45vw, 7px) !important; line-height: 1 !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-bars { display: flex !important; flex-direction: column !important; justify-content: space-around !important; flex: 1 1 auto !important; gap: clamp(5px, .7vh, 10px) !important; min-width: 0 !important; min-height: 0 !important; padding-bottom: 2px !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-row { display: grid !important; grid-template-columns: clamp(31px, 3.5vw, 51px) minmax(0, 1fr) clamp(14px, 1.7vw, 24px) !important; align-items: center !important; gap: clamp(3px, .35vw, 6px) !important; min-width: 0 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-row > span { color: #cbd6dd !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(5px, .55vw, 8px) !important; font-weight: 700 !important; line-height: 1 !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-row > i { display: block !important; height: clamp(4px, .65vh, 7px) !important; min-width: 0 !important; overflow: hidden !important; border-radius: 99px !important; background: #1e2a33 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-row > i > b { display: block !important; height: 100% !important; border-radius: inherit !important; background: linear-gradient(90deg, #f0b900, #ffe03a) !important; box-shadow: 0 0 7px rgba(255,208,0,.22) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-lead-row > strong { color: #dbe4e9 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(7px, .75vw, 11px) !important; font-weight: 700 !important; line-height: 1 !important; text-align: right !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer { display: grid !important; grid-template-columns: 1fr 1fr !important; align-items: center !important; gap: clamp(5px, .65vw, 10px) !important; min-width: 0 !important; min-height: 0 !important; padding: clamp(3px, .38vw, 6px) clamp(3px, .45vw, 7px) 0 !important; border-top: 1px solid rgba(110,133,148,.34) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer > div { display: flex !important; align-items: center !important; gap: clamp(4px, .48vw, 8px) !important; min-width: 0 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer > div + div { padding-left: clamp(5px, .58vw, 9px) !important; border-left: 1px solid rgba(110,133,148,.34) !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer-icon { color: #ffd000 !important; font-size: clamp(13px, 1.25vw, 20px) !important; font-weight: 700 !important; line-height: 1 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer > div > span:last-child { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer small { overflow: hidden !important; color: #b6c4ce !important; font-family: "Julius Sans One", sans-serif !important; font-size: clamp(4px, .48vw, 7px) !important; font-weight: 700 !important; line-height: 1 !important; text-overflow: ellipsis !important; text-transform: uppercase !important; white-space: nowrap !important; }
+#salesRankingTvScreen .ranking-tv-vendor-footer strong { color: #ffd000 !important; font-family: "Kdam Thmor Pro", sans-serif !important; font-size: clamp(9px, .95vw, 14px) !important; font-weight: 700 !important; line-height: 1 !important; }
+@media (max-width: 1000px) {
+  #salesRankingTvScreen .ranking-tv-vendor-card { grid-template-rows: 30px 48px 43px minmax(72px, 1fr) 30px !important; padding: 5px !important; }
+  #salesRankingTvScreen .ranking-tv-vendor-head { grid-template-columns: 28px 25px minmax(0,1fr) 39px !important; gap: 3px !important; }
+  #salesRankingTvScreen .ranking-tv-vendor-avatar { width: 25px !important; height: 25px !important; }
+  #salesRankingTvScreen .ranking-tv-vendor-detail-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) !important; gap: 4px !important; }
+  #salesRankingTvScreen .ranking-tv-vendor-ring { width: clamp(27px, 4.2vh, 36px) !important; height: clamp(27px, 4.2vh, 36px) !important; }
+}
