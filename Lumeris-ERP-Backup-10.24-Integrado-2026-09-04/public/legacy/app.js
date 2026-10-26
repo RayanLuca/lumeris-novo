@@ -588,6 +588,13 @@ const els = {
  invoicePerson: document.querySelector("#invoicePerson"),
  invoiceDocument: document.querySelector("#invoiceDocument"),
  invoiceIssueDate: document.querySelector("#invoiceIssueDate"),
+ invoiceBusinessUnit: document.querySelector("#invoiceBusinessUnit"),
+ invoiceCompanyFilter: document.querySelector("#invoiceCompanyFilter"),
+ invoicePeriodFilter: document.querySelector("#invoicePeriodFilter"),
+ invoicePeriodStartWrap: document.querySelector("#invoicePeriodStartWrap"),
+ invoicePeriodEndWrap: document.querySelector("#invoicePeriodEndWrap"),
+ invoicePeriodStart: document.querySelector("#invoicePeriodStart"),
+ invoicePeriodEnd: document.querySelector("#invoicePeriodEnd"),
  invoiceCompetenceWrap: document.querySelector("#invoiceCompetenceWrap"),
  invoiceCompetenceDate: document.querySelector("#invoiceCompetenceDate"),
  invoiceDueDateWrap: document.querySelector("#invoiceDueDateWrap"),
@@ -1663,6 +1670,9 @@ function bindEvents() {
   saveInvoice();
  });
  els.invoiceSearch.addEventListener("input", renderInvoices);
+ els.invoiceCompanyFilter?.addEventListener("change", renderInvoices);
+ els.invoicePeriodFilter?.addEventListener("change", () => { updateInvoicePeriodControls(); renderInvoices(); });
+ [els.invoicePeriodStart, els.invoicePeriodEnd].filter(Boolean).forEach((field) => field.addEventListener("change", renderInvoices));
  els.invoiceGrossAmount.addEventListener("input", suggestInvoiceAccountingValue);
  els.invoiceTaxAmount.addEventListener("input", suggestInvoiceAccountingValue);
  els.invoiceXmlFile.addEventListener("change", importInvoiceXml);
@@ -1677,6 +1687,7 @@ function bindEvents() {
   }
   saveInvoiceLink();
  });
+ updateInvoicePeriodControls();
  updateInvoiceFormForKind(currentInvoiceKind);
  els.invoiceIssueDate.value = todayIso;
 
@@ -2904,6 +2915,9 @@ normalized.salesTargets = normalized.salesTargets
   personId: "",
   document: "",
   projectId: "",
+  businessUnit: "lumeris",
+  businessUnitLabel: "Lumeris",
+  businessUnitOverride: false,
   category: "",
   grossAmount: 0,
   taxAmount: 0,
@@ -24782,7 +24796,8 @@ const NFE_LOOKUP_CONFIG_KEY = "financeiro-lumeris-nfe-lookup-config";
 
 function setInvoicePanel(panel) {
  document.querySelectorAll("[data-invoice-panel]").forEach((section) => {
-  section.classList.toggle("hidden", section.dataset.invoicePanel !== panel);
+  const isFilterToolbar = section.dataset.invoicePanel === "filters";
+  section.classList.toggle("hidden", isFilterToolbar ? panel !== "form" : section.dataset.invoicePanel !== panel);
  });
  els.openNfeLookupTab?.classList.toggle("active", panel === "nfe-lookup");
  if (panel === "nfe-lookup") {
@@ -24867,8 +24882,51 @@ function resetInvoiceForm() {
  els.invoiceId.value = "";
  els.invoiceXmlFile.value = "";
  els.invoiceIssueDate.value = todayIso;
+ if (els.invoiceBusinessUnit) els.invoiceBusinessUnit.value = "lumeris";
  updateInvoiceFormForKind(currentInvoiceKind);
  suggestInvoiceAccountingValue();
+}
+
+function updateInvoicePeriodControls() {
+ const specific = els.invoicePeriodFilter?.value === "especifico";
+ els.invoicePeriodStartWrap?.classList.toggle("hidden", !specific);
+ els.invoicePeriodEndWrap?.classList.toggle("hidden", !specific);
+}
+
+function invoicePeriodRange() {
+ const mode = els.invoicePeriodFilter?.value || "todos";
+ const now = new Date();
+ const toIso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+ if (mode === "todos") return { start: "0000-01-01", end: "9999-12-31" };
+ if (mode === "especifico") {
+  return {
+   start: els.invoicePeriodStart?.value || "0000-01-01",
+   end: els.invoicePeriodEnd?.value || "9999-12-31",
+  };
+ }
+ if (mode === "semana") {
+  const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = startDate.getDay();
+  startDate.setDate(startDate.getDate() - (day === 0 ? 6 : day - 1));
+  const endDate = new Date(startDate);
+  endDate.setDate(startDate.getDate() + 6);
+  return { start: toIso(startDate), end: toIso(endDate) };
+ }
+ if (mode === "ano") return { start: `${now.getFullYear()}-01-01`, end: `${now.getFullYear()}-12-31` };
+ return {
+  start: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`,
+  end: toIso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+ };
+}
+
+function invoiceBusinessUnit(invoice) {
+ if (invoice?.businessUnitOverride === true && (invoice.businessUnit || invoice.companyBrand)) {
+  return normalizeBusinessUnit(invoice.businessUnit || invoice.companyBrand);
+ }
+ const project = state.projects.find((item) => String(item?.id || "") === String(invoice?.projectId || ""));
+ if (project) return projectBusinessUnit(project);
+ if (invoice?.businessUnit || invoice?.companyBrand) return normalizeBusinessUnit(invoice.businessUnit || invoice.companyBrand);
+ return "lumeris";
 }
 
 function updateInvoiceFormForKind(kind) {
@@ -25063,6 +25121,9 @@ function saveInvoice() {
   personId,
   document: els.invoiceDocument.value.trim(),
   projectId: els.invoiceProject.value,
+  businessUnit: normalizeBusinessUnit(els.invoiceBusinessUnit?.value || "lumeris"),
+  businessUnitLabel: businessUnitLabel(els.invoiceBusinessUnit?.value || "lumeris"),
+  businessUnitOverride: true,
   category: els.invoiceCategory.value.trim(),
   grossAmount: Number(els.invoiceGrossAmount.value || 0),
   taxAmount: Number(els.invoiceTaxAmount.value || 0),
@@ -25086,9 +25147,14 @@ function saveInvoice() {
 
 function renderInvoices() {
  const search = els.invoiceSearch.value.toLowerCase().trim();
+ const selectedCompany = String(els.invoiceCompanyFilter?.value || "todos").toLowerCase();
+ const period = invoicePeriodRange();
+ const rangeIsValid = period.start <= period.end;
  const invoices = state.invoices
   .filter((item) => item.kind === currentInvoiceKind)
-  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description}`.toLowerCase().includes(search))
+  .filter((item) => selectedCompany === "todos" || invoiceBusinessUnit(item) === selectedCompany)
+  .filter((item) => rangeIsValid && isInPeriod(item.issueDate, period.start, period.end))
+  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description} ${businessUnitLabel(invoiceBusinessUnit(item))}`.toLowerCase().includes(search))
   .sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""));
 
  els.invoiceList.innerHTML = invoices.length ?
@@ -25108,7 +25174,7 @@ function invoiceRow(invoice) {
  return `
   <article class="person-item">
    <strong><span>NF ${escapeHtml(invoice.number)}${seriesText ? " / " + escapeHtml(seriesText) : ""} - ${escapeHtml(personName(invoice.personId))}</span><span>${money(invoice.accountingValue)}</span></strong>
-   <span class="muted">${formatDate(invoice.issueDate)} - ${invoiceStatusLabel(invoice)} - ${linkText} - ${escapeHtml(projectText)}</span>
+   <span class="muted">${formatDate(invoice.issueDate)} - ${escapeHtml(businessUnitLabel(invoiceBusinessUnit(invoice)))} - ${invoiceStatusLabel(invoice)} - ${linkText} - ${escapeHtml(projectText)}</span>
    <div class="row-actions">
     <button type="button" data-invoice-action="edit" data-id="${invoice.id}">Editar</button>
     <button type="button" data-invoice-action="link" data-id="${invoice.id}">Vincular</button>
@@ -25137,6 +25203,7 @@ function handleInvoiceAction(action, id) {
   els.invoicePerson.value = invoice.personId;
   els.invoiceDocument.value = invoice.document;
   els.invoiceIssueDate.value = invoice.issueDate;
+  if (els.invoiceBusinessUnit) els.invoiceBusinessUnit.value = invoiceBusinessUnit(invoice);
   els.invoiceCompetenceDate.value = invoice.competenceDate;
   els.invoiceDueDate.value = invoice.dueDate;
   els.invoiceProject.value = invoice.projectId;
