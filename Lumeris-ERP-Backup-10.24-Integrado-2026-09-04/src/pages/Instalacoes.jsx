@@ -57,56 +57,28 @@ export default function InstalacoesPage() {
               </option>
             </select>
           </label>
-          <label>
-            {"Status "}
-            <select id={"installationStatusFilter"}>
-              <option value={"todos"}>
-                {"Todos"}
-              </option>
-              <option value={"sem_programacao"}>
-                {"Sem programação"}
-              </option>
-              <option value={"aguardando_projeto"}>
-                {"Aguardando projeto"}
-              </option>
-              <option value={"aguardando_material"}>
-                {"Aguardando material"}
-              </option>
-              <option value={"aguardando_cliente"}>
-                {"Aguardando cliente"}
-              </option>
-              <option value={"aguardando_concessionaria"}>
-                {"Aguardando concessionária"}
-              </option>
-              <option value={"aguardando_fabricante"}>
-                {"Aguardando fabricante"}
-              </option>
-              <option value={"aguardando_instalacao"}>
-                {"Aguardando instalação"}
-              </option>
-              <option value={"aguardando_entrega_tecnica"}>
-                {"Aguardando entrega técnica"}
-              </option>
-              <option value={"programada"}>
-                {"Programada"}
-              </option>
-              <option value={"em_andamento"}>
-                {"Em andamento"}
-              </option>
-              <option value={"concluida"}>
-                {"Concluída"}
-              </option>
-              <option value={"pendente"}>
-                {"Pendente"}
-              </option>
-              <option value={"cancelada"}>
-                {"Cancelada"}
-              </option>
-              <option value={"atrasada"}>
-                {"Atrasadas"}
-              </option>
-            </select>
-          </label>
+          <div className={"installation-status-filter-field"}>
+            <span className={"installation-filter-label"}>Status</span>
+            <details className={"installation-status-filter"} id={"installationStatusFilter"}>
+              <summary id={"installationStatusFilterLabel"}>Todos os status</summary>
+              <div className={"installation-status-options"} role={"group"} aria-label={"Selecionar um ou mais status"}>
+                <label><input type={"checkbox"} data-installation-status-filter value={"sem_programacao"} /> Sem programação</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_projeto"} /> Aguardando projeto</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_material"} /> Aguardando material</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_cliente"} /> Aguardando cliente</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_concessionaria"} /> Aguardando concessionária</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_fabricante"} /> Aguardando fabricante</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_instalacao"} /> Aguardando instalação</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"aguardando_entrega_tecnica"} /> Aguardando entrega técnica</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"programada"} /> Programada</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"em_andamento"} /> Em andamento</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"concluida"} /> Concluída</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"pendente"} /> Pendente</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"cancelada"} /> Cancelada</label>
+                <label><input type={"checkbox"} data-installation-status-filter value={"atrasada"} /> Atrasadas</label>
+              </div>
+            </details>
+          </div>
           <label>
             {"Busca "}
             <input id={"installationSearch"} type={"search"} placeholder={"Cliente, projeto, equipe, status"} />

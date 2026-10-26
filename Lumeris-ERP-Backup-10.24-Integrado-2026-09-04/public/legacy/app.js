@@ -15374,12 +15374,52 @@ function updateInstallationFormCalculations() {
  `;
 }
 
+function selectedInstallationStatuses() {
+ return Array.from(document.querySelectorAll("[data-installation-status-filter]:checked"))
+  .map((input) => String(input.value || "").trim())
+  .filter(Boolean);
+}
+
+function updateInstallationStatusFilterLabel() {
+ const label = document.querySelector("#installationStatusFilterLabel");
+ if (!label) return;
+ const selected = selectedInstallationStatuses();
+ if (!selected.length) {
+  label.textContent = "Todos os status";
+  return;
+ }
+ const names = new Map(Array.from(document.querySelectorAll("[data-installation-status-filter]"))
+  .map((input) => [input.value, input.parentElement?.textContent?.trim() || input.value]));
+ label.textContent = selected.length <= 2
+  ? selected.map((value) => names.get(value) || value).join(", ")
+  : `${selected.length} status selecionados`;
+}
+
+function installationDateIsInRange(value, start, end) {
+ const date = String(value || "").slice(0, 10);
+ return Boolean(date) && (!start || date >= start) && (!end || date <= end);
+}
+
+function installationMatchesPeriod(item, start, end) {
+ if (!start && !end) return true;
+ // Mantém a referência de data já usada pela agenda, mas também inclui serviços
+ // criados ou modificados no intervalo. updatedAt é atualizado ao salvar ou concluir.
+ const dates = [
+  String(item.createdAt || "").slice(0, 10),
+  String(item.updatedAt || "").slice(0, 10),
+  String(item.closedDate || "").slice(0, 10),
+  String(installationMonthRef(item) || "").slice(0, 10),
+ ];
+ return dates.some((date) => installationDateIsInRange(date, start, end));
+}
+
 function clearInstallationFilters() {
  els.installationDateStart.value = "";
  els.installationDateEnd.value = "";
  els.installationTypeFilter.value = "todos";
- els.installationStatusFilter.value = "todos";
+ document.querySelectorAll("[data-installation-status-filter]").forEach((input) => { input.checked = false; });
  els.installationSearch.value = "";
+ updateInstallationStatusFilterLabel();
  renderInstallations();
 }
 
@@ -15388,8 +15428,7 @@ function installationMatchesFilters(item) {
  const start = els.installationDateStart.value;
  const end = els.installationDateEnd.value;
  const type = els.installationTypeFilter.value;
- const status = els.installationStatusFilter.value;
- const refDate = installationMonthRef(item);
+ const statuses = selectedInstallationStatuses();
  const haystack = [
   projectName(item.projectId),
   personName(item.customerId),
@@ -15400,11 +15439,11 @@ function installationMatchesFilters(item) {
   item.notes,
  ].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
  if (search && !haystack.includes(search)) return false;
- if (start && (!refDate || refDate < start)) return false;
- if (end && (!refDate || refDate > end)) return false;
+ if (!installationMatchesPeriod(item, start, end)) return false;
  if (type !== "todos" && item.serviceType !== type) return false;
- if (status === "atrasada") return isInstallationLate(item);
- if (status !== "todos" && normalizeInstallationStatus(item.status) !== status) return false;
+ if (statuses.length && !statuses.some((status) => status === "atrasada"
+   ? isInstallationLate(item)
+   : normalizeInstallationStatus(item.status) === status)) return false;
  return true;
 }
 
@@ -15417,10 +15456,7 @@ function renderInstallationKpis() {
   const date = String(value || "").slice(0, 10);
   return Boolean(date) && (!start || date >= start) && (!end || date <= end);
  };
- const periodRows = installations.filter((item) => {
-  const refDate = installationMonthRef(item);
-  return (!start && !end) || inRange(refDate);
- });
+ const periodRows = installations.filter((item) => installationMatchesPeriod(item, start, end));
  const completedDateFor = (item) => item.completedDate || (normalizeInstallationStatus(item.status) === "concluida" ? String(item.updatedAt || "").slice(0, 10) : "");
  const enteredPeriod = installations.filter((item) => inRange(item.closedDate || String(item.createdAt || "").slice(0, 10)));
  const completedPeriod = installations.filter((item) => inRange(completedDateFor(item)));
@@ -15456,6 +15492,7 @@ function renderInstallationKpis() {
 }
 
 function renderInstallations() {
+ updateInstallationStatusFilterLabel();
  hydrateInstallationMaterialOptions();
  hydrateProjectOptions();
  renderInstallationWorkerList();

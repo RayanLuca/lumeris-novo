@@ -36,7 +36,7 @@ export default function Sidebar() {
             
           </strong>
           <small className={"brand-version"}>
-            {"24.7"}
+            {"24.6"}
           </small>
           
             
