@@ -501,3 +501,91 @@
 }
 
 
+
+/* Alternância entre a visão financeira atual e o resumo do Status Financeiro. */
+.dashboard-finance-view[hidden] {
+  display: none !important;
+}
+
+.dashboard-finance-view-switch {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.dashboard-finance-view-switch .secondary-btn {
+  min-height: 40px;
+}
+
+.dashboard-finance-view-switch .secondary-btn.is-active {
+  border-color: var(--primary, #146c5f);
+  background: var(--primary, #146c5f);
+  color: #fff;
+}
+
+.dashboard-finance-status-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 4px 0 14px;
+}
+
+.dashboard-finance-status-heading h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dashboard-finance-status-heading p {
+  margin: 5px 0 0;
+  color: var(--muted, #64748b);
+  line-height: 1.45;
+}
+
+.dashboard-financial-status-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+
+.dashboard-financial-status-kpis .kpi {
+  min-width: 0;
+  min-height: 92px;
+}
+
+.dashboard-financial-status-kpis .kpi span,
+.dashboard-financial-status-kpis .kpi small {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-financial-status-kpis .kpi strong {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .dashboard-financial-status-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .dashboard-financial-status-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-finance-status-heading {
+    flex-direction: column;
+  }
+
+  .dashboard-finance-status-heading .secondary-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .dashboard-financial-status-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

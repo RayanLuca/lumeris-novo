@@ -9553,6 +9553,8 @@ function renderDashboard() {
  renderDashboardProtocolManagement();
  renderDashboardStockManagement();
  renderDashboardInstallationManagement();
+ renderDashboardFinancialStatusKpis();
+ bindDashboardFinanceView();
 
  document.querySelector("#kpiReceberAberto").textContent = money(receberAberto);
  document.querySelector("#kpiPagarAberto").textContent = money(pagarAberto);
@@ -9822,6 +9824,92 @@ function bindDashboardNavigation() {
  });
 }
 
+const DASHBOARD_FINANCE_VIEW_KEY = "lumeris-dashboard-finance-view-v1";
+function setDashboardFinanceView(mode, persist = true) {
+ const selected = mode === "status" ? "status" : "caixa";
+ const currentView = document.getElementById("dashboardFinanceCurrentView");
+ const statusView = document.getElementById("dashboardFinanceStatusView");
+ if (currentView) currentView.hidden = selected !== "caixa";
+ if (statusView) statusView.hidden = selected !== "status";
+ document.querySelectorAll("#dashboard [data-dashboard-finance-mode]").forEach((button) => {
+  const active = button.dataset.dashboardFinanceMode === selected;
+  button.classList.toggle("is-active", active);
+  button.setAttribute("aria-pressed", active ? "true" : "false");
+ });
+ if (persist) {
+  try { localStorage.setItem(DASHBOARD_FINANCE_VIEW_KEY, selected); } catch (_) {}
+ }
+ if (selected === "status") renderDashboardFinancialStatusKpis();
+}
+function bindDashboardFinanceView() {
+ document.querySelectorAll("#dashboard [data-dashboard-finance-mode]").forEach((button) => {
+  if (button.dataset.dashboardFinanceModeBound === "1") return;
+  button.dataset.dashboardFinanceModeBound = "1";
+  button.addEventListener("click", () => setDashboardFinanceView(button.dataset.dashboardFinanceMode));
+ });
+ const start = document.getElementById("statusFinanceiroPeriodStart");
+ const end = document.getElementById("statusFinanceiroPeriodEnd");
+ [start, end].filter(Boolean).forEach((input) => {
+  if (input.dataset.dashboardFinanceSummaryBound === "1") return;
+  input.dataset.dashboardFinanceSummaryBound = "1";
+  input.addEventListener("change", renderDashboardFinancialStatusKpis);
+ });
+ let selected = "caixa";
+ try { selected = localStorage.getItem(DASHBOARD_FINANCE_VIEW_KEY) || "caixa"; } catch (_) {}
+ setDashboardFinanceView(selected, false);
+}
+function renderDashboardFinancialStatusKpis() {
+ const root = document.getElementById("dashboardFinancialStatusKpis");
+ const note = document.getElementById("dashboardFinancialStatusPeriodNote");
+ if (!root) return;
+ const now = new Date();
+ const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+ const startInput = document.getElementById("statusFinanceiroPeriodStart");
+ const endInput = document.getElementById("statusFinanceiroPeriodEnd");
+ const periodStart = startInput?.value || monthStart;
+ const periodEnd = endInput?.value || todayIso;
+ if (periodStart && periodEnd && periodStart > periodEnd) {
+  root.innerHTML = `<article class="kpi"><span>Período inválido</span><strong>—</strong><small>Corrija as datas na tela Status Financeiro.</small></article>`;
+  if (note) note.textContent = "A data inicial precisa ser anterior ou igual à data final.";
+  return;
+ }
+ let allProjects = activeProjectsForStatus();
+ const canceledWithFinancialRecords = (Array.isArray(state.projects) ? state.projects : []).filter((project) =>
+  project && String(project.status || "").toLowerCase() === "cancelado" && financialProjectLinkedTransactions(project).length > 0
+ );
+ const existingIds = new Set(allProjects.map((project) => String(project.id || "")));
+ allProjects = [...allProjects, ...canceledWithFinancialRecords.filter((project) => !existingIds.has(String(project.id || "")))];
+ // Mantém a mesma regra temporal e de busca utilizada pelo resumo da tela Status Financeiro.
+ const projects = allProjects
+  .filter((project) => financialProjectDateMatches(project, periodStart, periodEnd))
+  .filter((project) => sectorStatusProjectMatchesSearch(project, "financeiro"));
+ const statusRows = projects.map((project) => ({
+  project,
+  status: financialProjectStatus(project, periodStart, periodEnd),
+  className: financialProjectClass(project)
+ }));
+ const open = statusRows.filter((row) => financialProjectRegisteredWithinPeriod(row.project, periodStart, periodEnd)).length;
+ const closed = statusRows.filter((row) => row.status === "encerrado").length;
+ const fresh = statusRows.filter((row) => row.status === "novo").length;
+ const current = open - closed + fresh;
+ const mn = statusRows.filter((row) => row.className === "LMN").length;
+ const lss = statusRows.filter((row) => row.className === "LSS").length;
+ const leIe = statusRows.filter((row) => ["LE", "IE"].includes(row.className)).length;
+ root.innerHTML = `
+  <article class="kpi"><span>Total aberto</span><strong>${open}</strong><small>Projetos cadastrados no período, independentemente do status</small></article>
+  <article class="kpi"><span>Encerrados</span><strong>${closed}</strong><small>Projetos encerrados</small></article>
+  <article class="kpi"><span>Novos</span><strong>${fresh}</strong><small>Novos no período</small></article>
+  <article class="kpi"><span>Quantidade atual</span><strong>${current}</strong><small>Em aberto − encerrados + novos</small></article>
+  <article class="kpi"><span>Total de MN / LMN</span><strong>${mn}</strong><small>Projetos classificados</small></article>
+  <article class="kpi"><span>Total de LSS</span><strong>${lss}</strong><small>Projetos classificados</small></article>
+  <article class="kpi"><span>Total de LE / IE</span><strong>${leIe}</strong><small>Projetos classificados</small></article>`;
+ if (note) {
+  const hasSearch = Boolean(normalizeText(document.getElementById("statusFinanceiroProjectSearch")?.value || ""));
+  note.textContent = hasSearch
+   ? `Resultados filtrados pela pesquisa: ${projects.length} projeto(s).`
+   : `Período considerado: ${formatDate(periodStart)} até ${formatDate(periodEnd)} · ${projects.length} projeto(s).`;
+ }
+}
 
 function bankBalanceSourceLabel(account) {
  const source = account.source || "";
