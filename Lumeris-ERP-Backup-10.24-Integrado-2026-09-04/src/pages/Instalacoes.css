@@ -404,3 +404,23 @@
     max-width: calc(100vw - 56px);
   }
 }
+
+/* Corrige o recorte do menu de seleção múltipla de status.
+   O estilo global de .panel usa overflow:hidden, o que escondia as opções. */
+.panel.installation-filters {
+  overflow: visible !important;
+  position: relative;
+  z-index: 30;
+}
+
+.installation-status-filter {
+  z-index: 1;
+}
+
+.installation-status-filter[open] {
+  z-index: 31;
+}
+
+.installation-status-options {
+  z-index: 32;
+}
