@@ -1140,6 +1140,7 @@ const els = {
  installationForm: document.querySelector("#installationForm"),
  installationId: document.querySelector("#installationId"),
  installationProject: document.querySelector("#installationProject"),
+ installationProposalReference: document.querySelector("#installationProposalReference"),
  installationCustomer: document.querySelector("#installationCustomer"),
  installationServiceType: document.querySelector("#installationServiceType"),
  installationTeamType: document.querySelector("#installationTeamType"),
@@ -14642,6 +14643,8 @@ function legacySaveInstallation(event) {
  const data = {
   id,
   projectId: els.installationProject.value,
+  proposalReference: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim(),
+  proposalType: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LMN|LE)\b/i)?.[1]?.toUpperCase() === "LMN" ? "MN" : (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LE)\b/i)?.[1]?.toUpperCase() || existing?.proposalType || ""),
   customerId: els.installationCustomer.value || project.customerId || "",
   status: els.installationStatus.value,
   scheduledDate: els.installationScheduledDate.value,
@@ -14673,6 +14676,7 @@ function legacyHandleInstallationAction(action, id) {
   setInstallationFormVisible(true);
   els.installationId.value = installation.id;
   els.installationProject.value = installation.projectId;
+  if (els.installationProposalReference) els.installationProposalReference.value = installation.proposalReference || (installation.proposalType && installation.proposalNumber ? `${installation.proposalType} ${installation.proposalNumber}` : "");
   els.installationCustomer.value = installation.customerId;
   refreshSearchableSelect(els.installationProject);
   refreshSearchableSelect(els.installationCustomer);
@@ -15843,6 +15847,9 @@ async function saveInstallation(event) {
   ...(existing || {}),
   id,
   projectId: els.installationProject.value,
+  proposalReference: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim(),
+  proposalType: (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LMN|LE)\b/i)?.[1]?.toUpperCase() === "LMN" ? "MN" : (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LE)\b/i)?.[1]?.toUpperCase() || existing?.proposalType || "")),
+  proposalNumber: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().replace(/^(MN|LMN|LE)\s*/i, ""),
   customerId: els.installationCustomer.value || project?.customerId || "",
   serviceType: els.installationServiceType.value,
   teamType: els.installationTeamType?.value || "interna",
@@ -20478,6 +20485,8 @@ function hydrateStockCatalogOptions() {
  const currentStockFilterItem = els.stockFilterItem.value || "";
  const currentStockFilterCategory = els.stockFilterCategory.value || "";
  const currentStockCategory = els.stockCategory.value || "";
+ const currentStockEntryItem = String(els.stockEntryItem?.value || "");
+ const currentStockExitItem = String(els.stockExitItem?.value || "");
  const suppliers = state.people.filter((person) => person.type === "fornecedor" || person.type === "ambos");
  const supplierOptions = suppliers.length ?
    suppliers.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")
@@ -20496,6 +20505,8 @@ function hydrateStockCatalogOptions() {
   : `<option value="">Cadastre um item primeiro</option>`;
  els.stockEntryItem.innerHTML = itemOptions;
  els.stockExitItem.innerHTML = itemOptions;
+ if (currentStockEntryItem && activeItems.some((item) => String(item.id) === currentStockEntryItem)) els.stockEntryItem.value = currentStockEntryItem;
+ if (currentStockExitItem && activeItems.some((item) => String(item.id) === currentStockExitItem)) els.stockExitItem.value = currentStockExitItem;
  els.stockFilterItem.innerHTML = `<option value="">Todos os itens</option>${activeItems.map((item) => `<option value="${item.id}">${escapeHtml(stockItemLabel(item))}</option>`).join("")}`;
  if (currentStockFilterItem) els.stockFilterItem.value = currentStockFilterItem;
  const categories = stockCategoryList();
