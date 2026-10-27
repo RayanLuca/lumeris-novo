@@ -4898,13 +4898,15 @@ function clearSensitiveBrowserCaches() {
 function currentSessionUser() {
  const session = getSession();
  if (!session) return null;
- const sessionUsername = session.username.toLowerCase();
+ const sessionUsername = normalizeLoginText(session.username || "");
+ const sessionUserId = String(session.userId || "").trim();
+ const users = Array.isArray(state.users) ? state.users : [];
  const user =
-  state.users.find((item) => item.id === session.userId && item.username === session.username) ||
-  state.users.find((item) => item.username.toLowerCase() === sessionUsername);
- if (user && user.active) return user;
+  users.find((item) => sessionUserId && String(item?.id || "").trim() === sessionUserId) ||
+  users.find((item) => normalizeLoginText(item?.username || "") === sessionUsername);
+ if (user && user.active !== false) return user;
  const tokenUser = accessTokenUser();
- if (tokenUser && (String(tokenUser.id) === String(session.userId) || String(tokenUser.username).toLowerCase() === sessionUsername)) return tokenUser;
+ if (tokenUser && (String(tokenUser.id || "").trim() === sessionUserId || normalizeLoginText(tokenUser.username || "") === sessionUsername)) return tokenUser;
  if (session.user && session.user.active !== false) return { ...session.user, active:true };
  return null;
 }
@@ -5185,24 +5187,35 @@ function isCommercialUser(user) {
  return sectors.includes("comercial") || sectors.includes("vendas");
 }
 
-function opportunityOwnerDisplay(opportunity) {
- if (opportunity.ownerUserId) {
-  const linkedUser = state.users.find((user) => user.id === opportunity.ownerUserId);
-  if (linkedUser) return linkedUser.name || linkedUser.username;
+function opportunityOwnerDisplay(opportunity = {}) {
+ const ownerUserId = String(opportunity.ownerUserId || "").trim();
+ if (ownerUserId) {
+  const linkedUser = (Array.isArray(state.users) ? state.users : []).find((user) => String(user?.id || "").trim() === ownerUserId);
+  // O nome salvo continua sendo um fallback para registros antigos ou usuários removidos.
+  if (linkedUser) return linkedUser.name || linkedUser.username || opportunity.owner || "Sem responsável";
  }
- return opportunity.owner || "Sem respons\u00e1vel";
+ return String(opportunity.owner || "").trim() || "Sem responsável";
 }
 
-function canViewOpportunity(opportunity) {
+function canViewOpportunity(opportunity = {}) {
  if (canViewCommercialTeam()) return true;
  const user = currentSessionUser();
  if (!user) return false;
- if (opportunity.ownerUserId) return opportunity.ownerUserId === user.id;
- const owner = String(opportunity.owner || "").trim().toLowerCase();
+ const ownerUserId = String(opportunity.ownerUserId || "").trim();
+ const currentUserId = String(user.id || "").trim();
+ if (ownerUserId && currentUserId && ownerUserId === currentUserId) return true;
+ // Um ID que ainda existe e aponta para outra pessoa é autoritativo: não conceder acesso
+ // apenas porque dois usuários compartilham um nome. Só usar o nome como fallback quando
+ // o ID legado não pode mais ser resolvido na lista atual de usuários.
+ if (ownerUserId) {
+  const linkedUserExists = (Array.isArray(state.users) ? state.users : []).some((entry) => String(entry?.id || "").trim() === ownerUserId);
+  if (linkedUserExists) return false;
+ }
+ const owner = normalizeLoginText(opportunity.owner || "");
  if (!owner) return false;
  return [user.name, user.username]
   .filter(Boolean)
-  .map((value) => String(value).trim().toLowerCase())
+  .map((value) => normalizeLoginText(value))
   .includes(owner);
 }
 
@@ -5211,31 +5224,38 @@ function opportunitiesVisibleToCurrentUser() {
 }
 
 function opportunityOwnerSelectOptions(currentOpportunity = null) {
- const sessionUser = currentSessionUser();
- const availableUsers = (Array.isArray(state.users) ? state.users : []).filter((user) => user && user.active !== false && (user.id || user.username));
- const commercialUsers = availableUsers
-  .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username));
- const currentOwner = currentOpportunity?.owner || "";
- const hasLegacyOwner = currentOwner && !commercialUsers.some((user) => user.id === currentOpportunity.ownerUserId || (user.name || user.username) === currentOwner);
+ const availableUsers = (Array.isArray(state.users) ? state.users : [])
+  .filter((user) => user && user.active !== false && String(user.id || user.username || "").trim())
+  .filter((user, index, all) => all.findIndex((candidate) => String(candidate.id || candidate.username) === String(user.id || user.username)) === index)
+  .sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || ""), "pt-BR", { sensitivity: "base" }));
+ const currentOwner = String(currentOpportunity?.owner || "").trim();
+ const currentOwnerId = String(currentOpportunity?.ownerUserId || "").trim();
+ const currentOwnerExists = availableUsers.some((user) =>
+  (currentOwnerId && String(user.id || "").trim() === currentOwnerId) ||
+  (currentOwner && normalizeLoginText(user.name || user.username) === normalizeLoginText(currentOwner))
+ );
+ const hasLegacyOwner = Boolean(currentOwner && !currentOwnerExists);
  return [
-  `<option value="">Sem respons\u00e1vel</option>`,
-  ...commercialUsers.map((user) => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name || user.username)}</option>`),
-  hasLegacyOwner ? `<option value="legacy:${escapeHtml(currentOwner)}">${escapeHtml(currentOwner)} (texto antigo)</option>` : "",
+  `<option value="">Sem responsável</option>`,
+  ...availableUsers.map((user) => `<option value="${escapeHtml(String(user.id || user.username))}">${escapeHtml(user.name || user.username)}</option>`),
+  hasLegacyOwner ? `<option value="legacy:${escapeHtml(currentOwner)}">${escapeHtml(currentOwner)} (registro antigo)</option>` : "",
  ].join("");
 }
 
 function setOpportunityOwnerValue(opportunity = null) {
  if (!els.opportunityOwner) return;
  els.opportunityOwner.innerHTML = opportunityOwnerSelectOptions(opportunity);
- const matchingUser = opportunity?.ownerUserId ?
-   state.users.find((user) => user.id === opportunity.ownerUserId)
-  : state.users.find((user) => user.active !== false && (user.name || user.username) === opportunity?.owner);
+ const ownerUserId = String(opportunity?.ownerUserId || "").trim();
+ const ownerName = normalizeLoginText(opportunity?.owner || "");
+ const users = Array.isArray(state.users) ? state.users : [];
+ const matchingUser = (ownerUserId ? users.find((user) => String(user?.id || "").trim() === ownerUserId) : null)
+  || users.find((user) => user.active !== false && ownerName && normalizeLoginText(user.name || user.username) === ownerName);
  if (matchingUser) {
-  els.opportunityOwner.value = matchingUser.id;
- } else if (opportunity.owner) {
+  els.opportunityOwner.value = String(matchingUser.id || matchingUser.username || "");
+ } else if (opportunity?.owner) {
   els.opportunityOwner.value = `legacy:${opportunity.owner}`;
  } else if (!isAdmin() && currentSessionUser()) {
-  els.opportunityOwner.value = currentSessionUser().id;
+  els.opportunityOwner.value = String(currentSessionUser().id || currentSessionUser().username || "");
  } else {
   els.opportunityOwner.value = "";
  }
@@ -5243,11 +5263,11 @@ function setOpportunityOwnerValue(opportunity = null) {
 }
 
 function readOpportunityOwnerFromForm() {
- const selected = els.opportunityOwner.value || "";
+ const selected = String(els.opportunityOwner?.value || "");
  if (!selected) return { owner: "", ownerUserId: "" };
- if (selected.startsWith("legacy:")) return { owner: selected.replace("legacy:", ""), ownerUserId: "" };
- const user = state.users.find((item) => item.id === selected);
- return { owner: user ? (user.name || user.username) : "", ownerUserId: user ? user.id : "" };
+ if (selected.startsWith("legacy:")) return { owner: selected.slice("legacy:".length), ownerUserId: "" };
+ const user = (Array.isArray(state.users) ? state.users : []).find((item) => String(item?.id || item?.username || "") === selected);
+ return { owner: user ? (user.name || user.username) : "", ownerUserId: user ? String(user.id || "") : "" };
 }
 function restoreSessionOrShowLogin() {
  if (getAccessToken() && currentSessionUser()) {
