@@ -24662,7 +24662,7 @@ function startRankingTvSellerCarousel() {
     positionRankingTvSellerCarousel(false);
    }, 900);
   }
- }, 30000);
+ }, 20000);
 }
 
 function startRankingTvOtherSellersTicker(names = []) {
