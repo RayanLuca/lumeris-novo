@@ -955,6 +955,7 @@
 .estoque-page .stock-entry-batch-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px dashed var(--stock-border); border-radius:10px; background:var(--stock-surface-soft); }
 .estoque-page .stock-entry-batch-tools > span { flex:1 1 280px; color:var(--stock-muted); font-size:.82rem; line-height:1.4; }
 .estoque-page .stock-entry-extra-rows { display:grid; gap:10px; }
+.estoque-page .stock-exit-add-line-btn { justify-self:start; width:max-content; max-width:100%; }
 .estoque-page .stock-entry-extra-row { display:grid; grid-template-columns:minmax(220px,2fr) repeat(3,minmax(110px,1fr)) auto; align-items:end; gap:12px; padding:14px; border:1px solid var(--stock-border); border-radius:10px; background:var(--stock-surface); }
 .estoque-page .stock-entry-extra-row label { min-width:0; }
 .estoque-page .stock-entry-extra-row .stock-entry-extra-total { background:var(--stock-surface-soft); }

@@ -21159,7 +21159,11 @@ function resetStockExitForm() {
  els.stockExitForm.reset();
  els.stockExitDate.value = todayIso;
  const extras = document.querySelector("#stockExitExtraRows");
- if (extras) extras.innerHTML = "";
+ if (extras) {
+  [...extras.querySelectorAll("[data-stock-exit-extra-line]")].forEach((row) => row.remove());
+  const addButton = extras.querySelector("#addStockExitLineBtn");
+  if (addButton) extras.appendChild(addButton);
+ }
  refreshSearchableSelect(els.stockExitItem);
  refreshSearchableSelect(els.stockExitProject);
  updateStockExitTypeUi();
