@@ -12113,3 +12113,61 @@ label:has(.proposal-field-error){color:#991b1b;}
   #installationScheduleItems { max-height: 320px; }
   #installationScheduleItems .installation-scheduler-item { grid-template-columns: 9px minmax(0, 1fr) 22px; padding: 11px 10px; }
 }
+
+/* Correção final: cards da lista de agendamento crescem conforme o conteúdo, sem cortar ou sobrepor textos. */
+#installationScheduleItems .installation-scheduler-item {
+  height: auto !important;
+  min-height: 100px !important;
+  max-height: none !important;
+  overflow: visible !important;
+  align-items: start !important;
+  grid-auto-rows: auto;
+  padding: 13px 11px !important;
+}
+#installationScheduleItems .installation-scheduler-item-copy {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start !important;
+  align-items: start !important;
+  min-width: 0;
+  height: auto !important;
+  overflow: visible !important;
+  gap: 6px !important;
+}
+#installationScheduleItems .installation-scheduler-item-copy > strong,
+#installationScheduleItems .installation-scheduler-item-copy > small,
+#installationScheduleItems .installation-scheduler-item-copy > .installation-scheduler-item-meta {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  margin: 0 !important;
+  width: auto;
+  max-height: none !important;
+  overflow: visible !important;
+}
+#installationScheduleItems .installation-scheduler-item-copy > strong {
+  line-height: 1.4 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+#installationScheduleItems .installation-scheduler-item-copy > small {
+  line-height: 1.45 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+#installationScheduleItems .installation-scheduler-item-meta {
+  display: flex !important;
+  position: static !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  gap: 5px !important;
+  margin-top: 1px !important;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  #installationScheduleItems .installation-scheduler-item {
+    min-height: 104px !important;
+    padding: 12px 10px !important;
+  }
+}
+
