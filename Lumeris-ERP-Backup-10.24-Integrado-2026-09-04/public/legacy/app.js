@@ -1854,6 +1854,17 @@ function bindEvents() {
   updateStockEntryTotalCost();
  });
  els.stockExitForm.addEventListener("submit", saveStockExit);
+ document.querySelector("#addStockExitLineBtn")?.addEventListener("click", addStockExitExtraLine);
+ document.querySelector("#stockExitExtraRows")?.addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-stock-exit-remove-line]");
+  if (!remove) return;
+  remove.closest("[data-stock-exit-extra-line]")?.remove();
+  updateStockExitCostPreview();
+ });
+ document.querySelector("#stockExitExtraRows")?.addEventListener("input", updateStockExitCostPreview);
+ document.querySelector("#stockExitExtraRows")?.addEventListener("change", (event) => {
+  if (event.target.matches(".stock-exit-extra-item")) updateStockExitCostPreview();
+ });
  els.stockExitType.addEventListener("change", updateStockExitTypeUi);
  els.stockExitItem.addEventListener("change", updateStockExitCostPreview);
  els.stockExitQuantity.addEventListener("input", updateStockExitCostPreview);
@@ -21083,17 +21094,74 @@ function stockItemUnitCost(item) {
  return 0;
 }
 
+function stockExitAllLines() {
+ const lines = [{ itemId: String(els.stockExitItem?.value || ""), quantity: Number(els.stockExitQuantity?.value || 0), row: null }];
+ document.querySelectorAll("#stockExitExtraRows [data-stock-exit-extra-line]").forEach((row) => {
+  lines.push({ itemId: String(row.querySelector(".stock-exit-extra-item")?.value || ""), quantity: Number(row.querySelector(".stock-exit-extra-quantity")?.value || 0), row });
+ });
+ return lines;
+}
+
+function refreshStockExitExtraItemOptions() {
+ const options = els.stockExitItem?.innerHTML || "";
+ document.querySelectorAll("#stockExitExtraRows .stock-exit-extra-item").forEach((select) => {
+  const currentValue = select.value;
+  select.innerHTML = `<option value="">Selecione um item</option>${options}`;
+  if ([...select.options].some((option) => option.value === currentValue)) select.value = currentValue;
+  else select.value = "";
+  refreshSearchableSelect(select);
+ });
+}
+
+function addStockExitExtraLine() {
+ const container = document.querySelector("#stockExitExtraRows");
+ if (!container || !els.stockExitItem) return;
+ const row = document.createElement("div");
+ row.className = "stock-entry-extra-row stock-exit-extra-row";
+ row.dataset.stockExitExtraLine = "1";
+ row.innerHTML = `
+  <label class="stock-entry-extra-item-field"><span>Item adicional</span><select class="stock-exit-extra-item" required><option value="">Selecione um item</option>${els.stockExitItem.innerHTML}</select></label>
+  <label><span>Quantidade</span><input class="stock-exit-extra-quantity" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
+  <label><span>Custo unitário</span><input class="stock-exit-extra-unit-cost" type="text" readonly value="R$ 0,00"></label>
+  <label><span>Valor total</span><input class="stock-exit-extra-total" type="text" readonly value="R$ 0,00"></label>
+  <button class="secondary-btn stock-entry-remove-line" type="button" data-stock-exit-remove-line aria-label="Remover saída adicional">Remover</button>`;
+ container.appendChild(row);
+ const select = row.querySelector(".stock-exit-extra-item");
+ enhanceSearchableSelect(select, { placeholder: "Buscar item" });
+ refreshSearchableSelect(select);
+ row.querySelector(".stock-exit-extra-quantity")?.focus();
+ updateStockExitCostPreview();
+}
+
 function updateStockExitCostPreview() {
- const item = state.stockItems.find((entry) => entry.id === els.stockExitItem?.value);
- const unitCost = stockItemUnitCost(item);
- const quantity = Number(els.stockExitQuantity?.value || 0);
- if (els.stockExitUnitCost) els.stockExitUnitCost.value = money(unitCost);
- if (els.stockExitTotalCost) els.stockExitTotalCost.value = money(roundCurrency(unitCost * quantity));
+ const baseItem = state.stockItems.find((entry) => String(entry.id) === String(els.stockExitItem?.value || ""));
+ const baseUnitCost = stockItemUnitCost(baseItem);
+ const baseQuantity = Number(els.stockExitQuantity?.value || 0);
+ if (els.stockExitUnitCost) els.stockExitUnitCost.value = money(baseUnitCost);
+ if (els.stockExitTotalCost) els.stockExitTotalCost.value = money(roundCurrency(baseUnitCost * baseQuantity));
+ let grandTotal = roundCurrency(baseUnitCost * Math.max(0, baseQuantity));
+ document.querySelectorAll("#stockExitExtraRows [data-stock-exit-extra-line]").forEach((row) => {
+  const item = state.stockItems.find((entry) => String(entry.id) === String(row.querySelector(".stock-exit-extra-item")?.value || ""));
+  const unitCost = stockItemUnitCost(item);
+  const quantity = Number(row.querySelector(".stock-exit-extra-quantity")?.value || 0);
+  const total = roundCurrency(unitCost * Math.max(0, quantity));
+  const costField = row.querySelector(".stock-exit-extra-unit-cost");
+  const totalField = row.querySelector(".stock-exit-extra-total");
+  if (costField) costField.value = money(unitCost);
+  if (totalField) totalField.value = money(total);
+  grandTotal += total;
+ });
+ const batchTotal = document.querySelector("#stockExitBatchTotal");
+ if (batchTotal) batchTotal.textContent = money(roundCurrency(grandTotal));
 }
 
 function resetStockExitForm() {
  els.stockExitForm.reset();
  els.stockExitDate.value = todayIso;
+ const extras = document.querySelector("#stockExitExtraRows");
+ if (extras) extras.innerHTML = "";
+ refreshSearchableSelect(els.stockExitItem);
+ refreshSearchableSelect(els.stockExitProject);
  updateStockExitTypeUi();
  updateStockExitCostPreview();
 }
@@ -21119,122 +21187,78 @@ function createProjectFromStockExitDialog() {
 
 async function saveStockExit(event) {
  event.preventDefault();
- const item = state.stockItems.find((entry) => entry.id === els.stockExitItem.value);
- if (!item) {
-  toast("Selecione um item.");
-  return;
- }
-
- const quantity = Number(els.stockExitQuantity.value || 0);
- if (quantity <= 0) {
-  toast("Informe uma quantidade v?lida.");
-  return;
- }
- if (quantity > item.quantity) {
-  toast(`Estoque insuficiente: dispon?vel ${formatQuantity(item.quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit}.`);
-  return;
- }
-
- const exitType = els.stockExitType.value;
- const projectId = exitType === "consumo_projeto" ? els.stockExitProject.value : "";
- const flowProject = projectId ? state.projects.find((project) => project.id === projectId) : null;
- const flowOpportunity = flowProject ? state.opportunities.find((opportunity) => opportunity.id === flowProject.opportunityId || opportunity.projectId === flowProject.id) : null;
- if (exitType === "consumo_projeto" && !projectId) {
-  toast("Selecione ou cadastre o projeto de destino.");
-  return;
- }
- const previousState = normalizeState(cloneStateValue(state));
- const balanceBefore = item.quantity;
- const unitCost = stockItemUnitCost(item);
- const totalCost = roundCurrency(quantity * unitCost);
- const exitDate = els.stockExitDate.value || todayIso;
-
- item.quantity = roundCurrency(balanceBefore - quantity);
- item.updatedAt = new Date().toISOString();
-
- let transactionId = "";
- if (exitType === "consumo_projeto" && projectId) {
-  // status "pago" sem paidDate de prop?sito: o caixa já saiu na compra original do material
-  // (entrada de estoque). Isso faz o custo entrar no resultado do projeto (que soma todo
-  // "pagar" alocado, pago ou não) sem duplicar o KPI de "Resultado do mês" da empresa
-  // (que s? conta transaúes com data de pagamento no mês).
-  const transaction = {
-   id: crypto.randomUUID(),
-   type: "pagar",
-   personId: "",
-   description: `Consumo de estoque: ${stockItemLabel(item)} (${formatQuantity(quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit})`,
-   category: item.category || "Material de estoque",
-   dreGroup: defaultDreGroup("pagar"),
-   dueDate: exitDate,
-   amount: totalCost,
-   status: "pago",
-   paidDate: "",
-   notes: "Gerado automaticamente pela saída de estoque para projeto.",
-   source: "stock_exit",
-   directProjectCost: true,
-   stockItemId: item.id,
-   stockQuantity: quantity,
-   stockUnitCost: unitCost,
-   projectId,
-   allocations: [{ projectId, amount: totalCost }],
-   processId: flowProject?.processId || flowOpportunity?.processId || "",
-   opportunityId: flowOpportunity?.id || "",
-   contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
-   protocolId: flowProject?.protocolId || "",
-   installationId: flowProject?.installationId || "",
-   saleId: flowProject?.saleId || flowOpportunity?.saleId || "",
-   installmentNumber: "",
-   installmentTotal: "",
-   bankMovementId: "",
-   invoiceId: "",
-   updatedAt: new Date().toISOString(),
-  };
-  state.transactions.push(transaction);
-  transactionId = transaction.id;
-  if (flowProject) {
-   flowProject.stockEnabled = true;
-   flowProject.stockCostRealized = roundCurrency(
-    state.transactions
-     .filter((entry)=>entry.type==="pagar" && entry.directProjectCost && entry.projectId===flowProject.id)
-     .reduce((total,entry)=>total+Number(entry.amount||0),0)
-   );
-   flowProject.updatedAt = new Date().toISOString();
+ const lines = stockExitAllLines();
+ const incomplete = lines.find((line) => !line.itemId || !Number.isFinite(line.quantity) || line.quantity <= 0);
+ if (incomplete) { toast("Selecione o material e informe uma quantidade válida em todas as saídas."); return; }
+ const resolvedLines = lines.map((line) => ({ ...line, item: state.stockItems.find((entry) => String(entry.id) === String(line.itemId)) }));
+ if (resolvedLines.some((line) => !line.item)) { toast("Um dos materiais não foi localizado no estoque. Atualize a tela e tente novamente."); return; }
+ const totalsByItem = new Map();
+ resolvedLines.forEach((line) => totalsByItem.set(String(line.item.id), (totalsByItem.get(String(line.item.id)) || 0) + line.quantity));
+ for (const [itemId, requested] of totalsByItem) {
+  const item = state.stockItems.find((entry) => String(entry.id) === itemId);
+  if (requested > Number(item?.quantity || 0)) {
+   toast(`Estoque insuficiente para ${stockItemLabel(item)}: solicitado ${formatQuantity(requested)}; disponível ${formatQuantity(item?.quantity || 0)} ${STOCK_UNIT_LABELS[item?.unit] || item?.unit || ""}.`);
+   return;
   }
  }
-
- const stockMovementId = crypto.randomUUID();
- appendStockMovement({
-  id: stockMovementId,
-  itemId: item.id,
-  type: "saida",
-  date: exitDate,
-  quantity,
-  unitCost,
-  totalCost,
-  balanceBefore,
-  balanceAfter: item.quantity,
-  projectId,
-  processId: flowProject?.processId || flowOpportunity?.processId || "",
-  opportunityId: flowOpportunity?.id || "",
-  contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
-  installationId: flowProject?.installationId || "",
-  exitType,
-  reason: els.stockExitReason.value.trim(),
-  recipientName: els.stockExitRecipient.value.trim(),
-  transactionId,
-  notes: els.stockExitNotes.value.trim(),
- });
-
- renderAll();
+ const exitType = els.stockExitType.value;
+ const projectId = exitType === "consumo_projeto" ? els.stockExitProject.value : "";
+ if (exitType === "consumo_projeto" && !projectId) { toast("Selecione ou cadastre o projeto de destino."); return; }
+ const flowProject = projectId ? state.projects.find((project) => project.id === projectId) : null;
+ const flowOpportunity = flowProject ? state.opportunities.find((opportunity) => opportunity.id === flowProject.opportunityId || opportunity.projectId === flowProject.id) : null;
+ const previousState = normalizeState(cloneStateValue(state));
+ const exitDate = els.stockExitDate.value || todayIso;
+ const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
+ const reason = els.stockExitReason.value.trim();
+ const recipientName = els.stockExitRecipient.value.trim();
+ const notes = els.stockExitNotes.value.trim();
  try {
+  resolvedLines.forEach(({ item, quantity }) => {
+   const balanceBefore = Number(item.quantity || 0);
+   const unitCost = stockItemUnitCost(item);
+   const totalCost = roundCurrency(quantity * unitCost);
+   item.quantity = roundCurrency(balanceBefore - quantity);
+   item.updatedAt = new Date().toISOString();
+   let transactionId = "";
+   if (exitType === "consumo_projeto" && projectId) {
+    const transaction = {
+     id: crypto.randomUUID(), type: "pagar", personId: "",
+     description: `Consumo de estoque: ${stockItemLabel(item)} (${formatQuantity(quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit})`,
+     category: item.category || "Material de estoque", dreGroup: defaultDreGroup("pagar"), dueDate: exitDate,
+     amount: totalCost, status: "pago", paidDate: "",
+     notes: "Gerado automaticamente pela saída de estoque para projeto.", source: "stock_exit", directProjectCost: true,
+     stockItemId: item.id, stockQuantity: quantity, stockUnitCost: unitCost, projectId,
+     allocations: [{ projectId, amount: totalCost }], processId: flowProject?.processId || flowOpportunity?.processId || "",
+     opportunityId: flowOpportunity?.id || "", contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
+     protocolId: flowProject?.protocolId || "", installationId: flowProject?.installationId || "",
+     saleId: flowProject?.saleId || flowOpportunity?.saleId || "", installmentNumber: "", installmentTotal: "",
+     bankMovementId: "", invoiceId: "", updatedAt: new Date().toISOString(),
+    };
+    state.transactions.push(transaction);
+    transactionId = transaction.id;
+    if (flowProject) {
+     flowProject.stockEnabled = true;
+     flowProject.stockCostRealized = roundCurrency(state.transactions.filter((entry) => entry.type === "pagar" && entry.directProjectCost && entry.projectId === flowProject.id).reduce((total, entry) => total + Number(entry.amount || 0), 0));
+     flowProject.updatedAt = new Date().toISOString();
+    }
+   }
+   appendStockMovement({
+    id: crypto.randomUUID(), itemId: item.id, type: "saida", date: exitDate, quantity, unitCost, totalCost,
+    balanceBefore, balanceAfter: item.quantity, projectId,
+    processId: flowProject?.processId || flowOpportunity?.processId || "",
+    opportunityId: flowOpportunity?.id || "", contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
+    installationId: flowProject?.installationId || "", exitType, reason, recipientName, transactionId, notes, batchId,
+   });
+  });
+  renderAll();
   await persistAndConfirm(["estoque", "financeiro", "projetos"]);
   resetStockExitForm();
-  toast("Saída registrada no servidor e sincronizada.");
+  toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "saída registrada" : "saídas registradas"} e sincronizadas com o estoque${exitType === "consumo_projeto" ? " e os custos do projeto" : ""}.`);
  } catch (error) {
   console.error("Falha ao registrar saída de estoque", error);
   Object.assign(state, previousState);
   renderAll();
-  toast("A saída não foi confirmada no servidor e foi revertida.");
+  toast("As saídas não foram confirmadas no servidor e foram revertidas.");
  }
 }
 

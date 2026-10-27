@@ -507,6 +507,12 @@ export default function EstoquePage() {
                 <input id={"stockExitTotalCost"} type={"text"} readOnly value={"R$ 0,00"} aria-live={"polite"} />
               </label>
             </div>
+            <div className={"stock-entry-batch-tools full stock-exit-batch-tools"}>
+              <span>Adicione várias saídas no mesmo lançamento. Data, tipo, projeto e observações serão aplicados a todos os itens.</span>
+              <strong className={"stock-entry-batch-total"}>Total das saídas: <span id={"stockExitBatchTotal"}>R$ 0,00</span></strong>
+              <button className={"secondary-btn"} id={"addStockExitLineBtn"} type={"button"}>＋ Adicionar item</button>
+            </div>
+            <div className={"stock-entry-extra-rows full"} id={"stockExitExtraRows"}></div>
             <label>
               {"Tipo de saída "}
               <select id={"stockExitType"}>
