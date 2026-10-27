@@ -432,6 +432,7 @@ export default function EstoquePage() {
               <label>
                 {"Valor unitário "}
                 <input id={"stockEntryUnitCost"} type={"number"} min={"0"} step={"0.01"} required />
+                <button className={"secondary-btn stock-average-cost-btn"} id={"replicateStockAverageCostBtn"} type={"button"}>Replicar valor médio do estoque</button>
               </label>
               <label>
                 {"Valor total "}

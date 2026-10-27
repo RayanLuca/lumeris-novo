@@ -1818,17 +1818,40 @@ function bindEvents() {
   updateStockEntryTotalCost();
  });
  document.querySelector("#stockEntryExtraRows")?.addEventListener("input", updateStockEntryTotalCost);
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("click", (event) => {
+  const button = event.target.closest(".stock-entry-replicate-average");
+  if (!button) return;
+  const row = button.closest("[data-stock-entry-extra-line]");
+  const select = row?.querySelector(".stock-entry-extra-item");
+  const item = state.stockItems.find((entry) => String(entry.id) === String(select?.value || ""));
+  const cost = row?.querySelector(".stock-entry-extra-unit-cost");
+  const average = Number(item?.averageCost || 0);
+  if (!item) { toast("Selecione primeiro o material desta linha."); return; }
+  if (!Number.isFinite(average) || average <= 0) { toast("Este material ainda não possui custo médio válido cadastrado."); return; }
+  cost.value = average.toFixed(2); updateStockEntryTotalCost();
+  toast(`Valor médio de ${stockItemLabel(item)} replicado: ${money(average)}.`);
+ });
  document.querySelector("#stockEntryExtraRows")?.addEventListener("change", (event) => {
   if (!event.target.matches(".stock-entry-extra-item")) return;
-  const row = event.target.closest("[data-stock-entry-extra-line]");
-  const item = state.stockItems.find((entry) => String(entry.id) === String(event.target.value));
-  const cost = row?.querySelector(".stock-entry-extra-unit-cost");
-  if (item && cost && (!cost.value || Number(cost.value) <= 0)) cost.value = String(stockItemUnitCost(item) || 0);
   updateStockEntryTotalCost();
  });
  els.newStockEntrySupplierBtn.addEventListener("click", createSupplierFromStockEntryDialog);
  els.stockEntryQuantity.addEventListener("input", updateStockEntryTotalCost);
  els.stockEntryUnitCost.addEventListener("input", updateStockEntryTotalCost);
+ document.querySelector("#replicateStockAverageCostBtn")?.addEventListener("click", () => {
+  const selectedId = String(els.stockEntryItem?.value || "");
+  const item = state.stockItems.find((entry) => String(entry.id) === selectedId);
+  if (!item) { toast("Selecione primeiro o material do estoque."); return; }
+  const average = Number(item.averageCost || 0);
+  if (!Number.isFinite(average) || average <= 0) { toast("Este material ainda não possui custo médio válido cadastrado."); return; }
+  els.stockEntryUnitCost.value = average.toFixed(2);
+  updateStockEntryTotalCost();
+  toast(`Valor médio de ${stockItemLabel(item)} replicado: ${money(average)}.`);
+ });
+ els.stockEntryItem?.addEventListener("change", () => {
+  // Mantém a seleção explícita do usuário; não troca o item ao interagir com outros campos.
+  updateStockEntryTotalCost();
+ });
  els.stockExitForm.addEventListener("submit", saveStockExit);
  els.stockExitType.addEventListener("change", updateStockExitTypeUi);
  els.stockExitItem.addEventListener("change", updateStockExitCostPreview);
@@ -15756,7 +15779,7 @@ function renderInstallations() {
     <tr class="${late ? "danger-row" : ""}">
      <td><strong>${formatDate(deadline)}</strong>${late ? `<small class="danger-text">Atrasado</small>` : `<small>${daysBetween(deadline, todayIso)} dia(s)</small>`}</td>
      <td>${formatDate(item.scheduledDate)}<small>${item.completedDate ? `Concluído em ${formatDate(item.completedDate)}` : "Agenda"}</small></td>
-     <td><strong>${escapeHtml(projectCode || "-")}</strong><small>${projectCode ? "" : escapeHtml(installationTypeLabel(item.serviceType))}</small></td>
+     <td><strong>${escapeHtml(item.proposalReference || projectCode || "-")}</strong><small>${escapeHtml(item.proposalType || installationTypeLabel(item.serviceType))}${item.proposalNumber ? ` · Proposta ${escapeHtml(item.proposalNumber)}` : ""}</small></td>
      <td><strong>${escapeHtml(personName(item.customerId))}</strong><small>${escapeHtml(projectName(item.projectId))}</small></td>
      <td><span class="status ${item.status === "concluida" ? "baixado" : late || isPostSaleContactLate(item) ? "vencido" : "aberto"}">${escapeHtml(installationStatusLabel(item.status))}</span><small>${escapeHtml(postSaleText)}</small></td>
      <td>${escapeHtml(item.team || "Sem equipe")}<small>${(item.labor || []).length} pessoa(s) com custo</small></td>
@@ -20905,7 +20928,7 @@ function addStockEntryExtraLine() {
  row.innerHTML = `
   <label class="stock-entry-extra-item-field"><span>Item adicional</span><select class="stock-entry-extra-item"><option value="">Selecione um item</option>${els.stockEntryItem.innerHTML}</select></label>
   <label><span>Quantidade</span><input class="stock-entry-extra-quantity" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
-  <label><span>Valor unitário</span><input class="stock-entry-extra-unit-cost" type="number" min="0" step="0.01" required placeholder="0,00"></label>
+  <label><span>Valor unitário</span><input class="stock-entry-extra-unit-cost" type="number" min="0" step="0.01" required placeholder="0,00"><button class="secondary-btn stock-entry-replicate-average" type="button">Replicar valor médio</button></label>
   <label><span>Valor total</span><input class="stock-entry-extra-total" type="text" readonly value="R$ 0,00" aria-live="polite"></label>
   <button class="secondary-btn stock-entry-remove-line" type="button" data-stock-entry-remove-line aria-label="Remover item adicional">Remover</button>`;
  container.appendChild(row);
@@ -22986,6 +23009,9 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
   businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   serviceType,
+  proposalType: (normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || (isLmnOpportunity(opportunity) ? "LMN" : "LE")) === "LMN" ? "MN" : (normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || "LE"),
+  proposalNumber: String(opportunity?.proposal?.code || opportunity?.number || opportunity?.opportunityNumber || opportunity?.title || "").replace(/^(LE|LMN|MN)\s*/i, "").trim(),
+  proposalReference: `${((normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || (isLmnOpportunity(opportunity) ? "LMN" : "LE")) === "LMN") ? "MN" : (normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || "LE")} ${String(opportunity?.proposal?.code || opportunity?.number || opportunity?.opportunityNumber || opportunity?.title || "").replace(/^(LE|LMN|MN)\s*/i, "").trim()}`.trim(),
   status: !existing || existing.status === "aguardando_projeto" ? "sem_programacao" : existing.status,
   closedDate,
   postSaleDueDate,
