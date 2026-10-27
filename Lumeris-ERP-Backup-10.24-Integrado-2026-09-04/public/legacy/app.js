@@ -1726,6 +1726,12 @@ function bindEvents() {
  els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
 
  document.addEventListener("click", (event) => {
+  const stockPurchaseDetailsButton = event.target.closest("[data-stock-purchase-details]");
+  if (stockPurchaseDetailsButton) {
+   event.preventDefault();
+   openStockPurchaseItemsDialog();
+   return;
+  }
   const stockMonthDetailButton = event.target.closest("[data-stock-month-details]");
   if (stockMonthDetailButton) {
    event.preventDefault();
@@ -1760,6 +1766,12 @@ function bindEvents() {
   if (event.target.closest("[data-fulfill-material-request]")) handleStockMaterialRequestAction(event);
  });
  document.addEventListener("keydown", (event) => {
+  const purchaseTarget = event.target?.closest?.("[data-stock-purchase-details]");
+  if (purchaseTarget && ["Enter", " "].includes(event.key)) {
+   event.preventDefault();
+   openStockPurchaseItemsDialog();
+   return;
+  }
   const target = event.target?.closest?.("[data-stock-month-details]");
   if (!target || !["Enter", " "].includes(event.key)) return;
   event.preventDefault();
@@ -21632,6 +21644,33 @@ function detailItem(label, value, full = false) {
    <span>${escapeHtml(label)}</span>
    <strong>${escapeHtml(String(value || "-"))}</strong>
   </article>`;
+}
+
+
+function openStockPurchaseItemsDialog() {
+ const dialog = document.querySelector("#stockMonthlyMovementsDialog");
+ const title = document.querySelector("#stockMonthlyMovementsTitle");
+ const subtitle = document.querySelector("#stockMonthlyMovementsSubtitle");
+ const summary = document.querySelector("#stockMonthlyMovementsSummary");
+ const list = document.querySelector("#stockMonthlyMovementsList");
+ if (!dialog || !title || !summary || !list) return;
+ const rows = state.stockItems
+  .filter(isStockItemActive)
+  .filter((item) => Number(item.quantity || 0) < Number(item.minQuantity || 0))
+  .slice()
+  .sort((a, b) => (Number(a.quantity || 0) - Number(a.minQuantity || 0)) - (Number(b.quantity || 0) - Number(b.minQuantity || 0)) || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"));
+ const totalMissing = sum(rows.map((item) => Math.max(0, Number(item.minQuantity || 0) - Number(item.quantity || 0))));
+ title.textContent = "Itens a comprar";
+ subtitle.textContent = "Materiais com saldo abaixo do estoque mínimo, incluindo itens zerados.";
+ summary.innerHTML = `<article><span>Materiais para comprar</span><strong>${rows.length}</strong></article><article><span>Quantidade para atingir o mínimo</span><strong>${formatQuantity(totalMissing)}</strong></article>`;
+ list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Material</th><th>Código</th><th>Categoria</th><th>Saldo atual</th><th>Estoque mínimo</th><th>Comprar para atingir o mínimo</th></tr></thead><tbody>${rows.map((item) => {
+  const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+  const quantity = Number(item.quantity || 0);
+  const minimum = Number(item.minQuantity || 0);
+  const missing = Math.max(0, minimum - quantity);
+  return `<tr><td><strong>${escapeHtml(stockItemLabel(item))}</strong></td><td>${escapeHtml(item.internalCode || "—")}</td><td>${escapeHtml(stockVisualGroup(item) || "Sem categoria")}</td><td>${formatQuantity(quantity)} ${escapeHtml(unit)}</td><td>${formatQuantity(minimum)} ${escapeHtml(unit)}</td><td><strong>${formatQuantity(missing)} ${escapeHtml(unit)}</strong></td></tr>`;
+ }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">Não há itens abaixo do estoque mínimo no momento.</div>`;
+ if (!dialog.open) dialog.showModal();
 }
 
 function openStockMonthlyMovementsDialog(type) {

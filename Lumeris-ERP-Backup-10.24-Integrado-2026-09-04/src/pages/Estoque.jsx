@@ -58,13 +58,14 @@ export default function EstoquePage() {
             {"R$ 0,00"}
           </strong>
         </article>
-        <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"comprar"} role={"button"} tabIndex={"0"}>
+        <article className={"kpi stock-filter-kpi stock-month-detail-kpi"} data-stock-purchase-details="true" role={"button"} tabIndex={0} aria-label={"Abrir lista de itens a comprar"}>
           <span>
             {"Itens a comprar"}
           </span>
           <strong id={"stockPurchaseCount"}>
             {"0"}
           </strong>
+          <small> Clique para ver os materiais</small>
         </article>
         <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"abaixo_minimo"} role={"button"} tabIndex={"0"}>
           <span>
