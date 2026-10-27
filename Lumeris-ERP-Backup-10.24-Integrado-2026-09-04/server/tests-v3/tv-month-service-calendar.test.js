@@ -27,6 +27,11 @@ test('calendário apresenta serviços do mês e cores conforme confirmação de 
   assert.match(styles, /\.tvcal-sidebar-list::-webkit-scrollbar\s*\{\s*display:none/);
   assert.match(app, /rankingTvCalendarScrollOffset/);
   assert.match(app, /function startSalesTvCalendarSidebarScroll\(\)/);
+  assert.match(app, /list\.addEventListener\("scroll", \(\) =>/);
+  assert.match(app, /rankingTvCalendarScrollOffset = Math\.max\(0, Math\.min\(currentMax, list\.scrollTop\)\)/);
+  assert.match(styles, /#installationScheduleItems \.installation-scheduler-item-copy strong[\s\S]*?overflow-wrap:\s*anywhere/);
+  assert.match(styles, /#installationScheduleItems \.installation-scheduler-item-meta/);
+  assert.match(styles, /\.tvcal-sidebar-list::-webkit-scrollbar \{\s*display:\s*none\s*!important/);
   assert.match(app, /function openSalesTvCalendarDayDetails\(dateIso\)/);
   assert.match(app, /data-tvcal-date=\"\$\{iso\}\"/);
 });

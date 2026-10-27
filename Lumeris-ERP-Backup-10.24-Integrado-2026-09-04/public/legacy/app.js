@@ -14816,7 +14816,7 @@ function renderInstallationSchedulerItems() {
   const dateLabel = row.date ? formatDate(row.date) : "Sem data definida";
   return `<button type="button" aria-pressed="${selected ? "true" : "false"}" class="installation-scheduler-item installation-scheduler-item-${tone}${selected ? " is-selected" : ""}" data-schedule-target-kind="${row.kind}" data-schedule-target-id="${escapeHtml(row.id)}">
    <span class="installation-scheduler-item-dot" aria-hidden="true"></span>
-   <span class="installation-scheduler-item-copy"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.detail)}</small><span class="installation-scheduler-item-date">${escapeHtml(dateLabel)} · ${escapeHtml(row.status)}</span></span>
+   <span class="installation-scheduler-item-copy"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.detail)}</small><span class="installation-scheduler-item-meta"><span class="installation-scheduler-item-date">${escapeHtml(dateLabel)}</span><span class="installation-scheduler-item-status">${escapeHtml(row.status)}</span></span></span>
    <span class="installation-scheduler-item-arrow" aria-hidden="true">${selected ? "✓" : "›"}</span>
   </button>`;
  }).join("");
@@ -25067,6 +25067,13 @@ function startSalesTvCalendarSidebarScroll() {
  stopSalesTvCalendarSidebarScroll();
  const list = document.querySelector(".tvcal-sidebar-list");
  if (!list) return;
+ // Mantém a posição compartilhada também quando alguém usa a roda do mouse,
+ // trackpad ou gesto de toque. O scroll automático continua suavemente a partir dali.
+ list.addEventListener("scroll", () => {
+  const currentMax = Math.max(0, list.scrollHeight - list.clientHeight);
+  rankingTvCalendarScrollOffset = Math.max(0, Math.min(currentMax, list.scrollTop));
+  rankingTvCalendarBottomPauseUntil = 0;
+ }, { passive: true });
  const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
  if (maxScroll <= 0) {
   rankingTvCalendarScrollOffset = 0;

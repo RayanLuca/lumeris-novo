@@ -11969,3 +11969,147 @@ label:has(.proposal-field-error){color:#991b1b;}
 @media (max-width: 900px) { .installation-scheduler-layout { grid-template-columns:1fr; }.installation-scheduler-items { max-height:320px; }.installation-scheduler-header { align-items:flex-start; flex-direction:column; }.tvcal-detail-fields { grid-template-columns:1fr; }.tvcal-detail-fields .tvcal-detail-notes { grid-column:auto; } }
 @media (max-height: 790px) and (min-width: 900px) { .tvcal-shell { min-height:0; gap:8px; }.tvcal-header { padding-bottom:8px; }.tvcal-main { min-height:0; }.tvcal-calendar-panel { padding:8px; }.tvcal-calendar-heading { padding-bottom:6px; }.tvcal-weekday { padding:4px 2px; }.tvcal-day { padding:3px; }.tvcal-sidebar-header { padding:9px; }.tvcal-sidebar-list { gap:5px; padding:6px; }.tvcal-project { padding:6px; } }
 @media (max-width: 1000px) { .ranking-tv-screen-calendar { overflow:auto; }.tvcal-shell { height:auto; min-height:100vh; }.tvcal-header { grid-template-columns:1fr auto; }.tvcal-brand { display:none; }.tvcal-title { text-align:left; }.tvcal-main { grid-template-columns:1fr; }.tvcal-calendar-panel { min-height:620px; }.tvcal-sidebar { max-height:440px; }.tvcal-days { grid-template-rows:auto; }.tvcal-day { min-height:85px; }.tvcal-event b { font-size:9px; } }
+
+/* Acabamento dos cards de agendamento: textos longos ficam contidos, claros e sem sobreposição. */
+#installationScheduleItems {
+  gap: 10px;
+  padding: 4px 2px 7px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#installationScheduleItems .installation-scheduler-item {
+  box-sizing: border-box;
+  min-width: 0;
+  grid-template-columns: 9px minmax(0, 1fr) 22px;
+  align-items: start;
+  gap: 9px;
+  padding: 12px 11px;
+  border-radius: 11px;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, .035);
+}
+#installationScheduleItems .installation-scheduler-item-copy {
+  min-width: 0;
+  width: 100%;
+  gap: 5px;
+}
+#installationScheduleItems .installation-scheduler-item-copy strong {
+  display: block;
+  max-width: 100%;
+  color: var(--ink, #202020);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+}
+#installationScheduleItems .installation-scheduler-item-copy small {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted, #6e6e6e);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#installationScheduleItems .installation-scheduler-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 2px;
+}
+#installationScheduleItems .installation-scheduler-item-date,
+#installationScheduleItems .installation-scheduler-item-status {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#installationScheduleItems .installation-scheduler-item-date {
+  color: var(--muted, #6e6e6e);
+  background: var(--surface-soft, rgba(120, 120, 120, .08));
+}
+#installationScheduleItems .installation-scheduler-item-status {
+  color: var(--muted, #6e6e6e);
+  background: rgba(120, 120, 120, .09);
+}
+#installationScheduleItems .installation-scheduler-item-scheduled .installation-scheduler-item-status {
+  color: #167743;
+  background: rgba(37, 155, 89, .12);
+}
+#installationScheduleItems .installation-scheduler-item-uncertain .installation-scheduler-item-status {
+  color: #987400;
+  background: rgba(213, 166, 0, .15);
+}
+#installationScheduleItems .installation-scheduler-item-pending .installation-scheduler-item-status {
+  color: #b52e2e;
+  background: rgba(215, 84, 84, .12);
+}
+#installationScheduleItems .installation-scheduler-item-arrow {
+  align-self: start;
+  margin-top: 1px;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border, #dedede);
+  background: var(--panel, #fff);
+}
+#installationScheduleItems .installation-scheduler-item:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 13px rgba(0, 0, 0, .075);
+}
+#installationScheduleItems .installation-scheduler-item.is-selected {
+  box-shadow: 0 0 0 1px rgba(210, 173, 0, .18), 0 5px 13px rgba(0, 0, 0, .05);
+}
+
+/* A sidebar da TV aceita roda do mouse/trackpad, sem desenhar a barra de rolagem. */
+.tvcal-sidebar-list {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  cursor: default;
+}
+.tvcal-sidebar-list::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+.tvcal-project {
+  box-sizing: border-box;
+  min-width: 0;
+  gap: 9px;
+  padding: 10px;
+  border-radius: 10px;
+}
+.tvcal-project-copy { min-width: 0; width: 100%; }
+.tvcal-project-copy strong {
+  display: block;
+  max-width: 100%;
+  line-height: 1.32;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.tvcal-project-copy small {
+  display: block;
+  max-width: 100%;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tvcal-status-label { line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  #installationScheduleItems { max-height: 320px; }
+  #installationScheduleItems .installation-scheduler-item { grid-template-columns: 9px minmax(0, 1fr) 22px; padding: 11px 10px; }
+}
