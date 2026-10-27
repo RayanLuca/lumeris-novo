@@ -11809,3 +11809,72 @@ label:has(.proposal-field-error){color:#991b1b;}
 #salesRankingTvScreen .tvref-heading>small,#salesRankingTvScreen .tvref-heading .tvref-mode{display:none!important;}
 @media(max-width:1100px){#salesRankingTvScreen .tvref-ring{width:clamp(38px,4.7vh,45px)!important;height:clamp(38px,4.7vh,45px)!important;}}
 @media(max-width:900px){#salesRankingTvScreen .tvref-ring{width:clamp(52px,9vw,72px)!important;height:clamp(52px,9vw,72px)!important;}#salesRankingTvScreen .tvref-overall-ring{width:clamp(31px,6vw,42px)!important;height:clamp(31px,6vw,42px)!important;}}
+
+
+/* TV Mês — calendário operacional que alterna com o ranking mensal */
+.ranking-tv-screen-calendar {
+  padding: clamp(14px, 2vh, 26px) clamp(16px, 2vw, 34px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, #24200b 0%, #101010 40%, #050505 100%);
+}
+.tvcal-shell { height: calc(100vh - clamp(28px, 4vh, 52px)); min-height: 620px; display: flex; flex-direction: column; gap: clamp(10px, 1.4vh, 18px); }
+.tvcal-header { display: grid; grid-template-columns: minmax(170px, .8fr) minmax(300px, 1.5fr) minmax(150px, .7fr); align-items: center; gap: 18px; padding: 0 0 13px; border-bottom: 2px solid rgba(245,196,0,.55); }
+.tvcal-brand img { display:block; width: min(100%, 250px); max-height: 66px; object-fit: contain; object-position: left center; }
+.tvcal-title { text-align: center; }
+.tvcal-title > span, .tvcal-sidebar-header > div > span { color: #f5c400; font-size: clamp(9px, .7vw, 12px); font-weight: 900; letter-spacing: .22em; }
+.tvcal-title h1 { margin: 4px 0 3px; color: #f7f7f7; font-size: clamp(20px, 2.15vw, 34px); letter-spacing: .045em; line-height: 1.05; }
+.tvcal-title h1 b { color: #f5c400; }
+.tvcal-title strong { color: #cfd0d0; font-size: clamp(12px, 1vw, 16px); text-transform: capitalize; }
+.tvcal-clock { display: grid; justify-items: end; gap: 2px; }
+.tvcal-clock-time { color: #f5c400; font-size: clamp(25px, 2.1vw, 36px); font-weight: 900; line-height: 1; }
+.tvcal-clock small { color: #d2d2d2; font-size: clamp(10px, .8vw, 13px); }
+.tvcal-clock i { margin-top: 4px; color: #9f9f9f; font-size: clamp(7px, .55vw, 10px); font-style: normal; letter-spacing: .13em; }
+.tvcal-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 28%); gap: clamp(12px, 1.4vw, 22px); flex: 1; min-height: 0; }
+.tvcal-calendar-panel, .tvcal-sidebar { min-width: 0; min-height: 0; border: 1px solid rgba(245,196,0,.26); border-radius: 13px; background: rgba(12,12,12,.88); box-shadow: 0 12px 36px rgba(0,0,0,.26); }
+.tvcal-calendar-panel { display:flex; flex-direction:column; padding: clamp(10px, 1vw, 16px); }
+.tvcal-calendar-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; padding: 0 2px 10px; }
+.tvcal-calendar-heading h2, .tvcal-sidebar-header h2 { margin:0; color:#fff; font-size:clamp(16px,1.25vw,21px); }
+.tvcal-calendar-heading p { margin:4px 0 0; color:#aaa; font-size:clamp(9px,.68vw,12px); }
+.tvcal-summary { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+.tvcal-summary span { padding:5px 8px; border:1px solid rgba(255,255,255,.1); border-radius:7px; color:#e6e6e6; background:#1a1a1a; font-size:clamp(8px,.62vw,11px); white-space:nowrap; }
+.tvcal-summary b { color:#fff; margin-right:3px; }
+.tvcal-summary-green b { color:#69e39c; }.tvcal-summary-yellow b { color:#ffd55a; }.tvcal-summary-red b { color:#ff7474; }
+.tvcal-grid { display:flex; flex-direction:column; flex:1; min-height:0; }
+.tvcal-weekdays, .tvcal-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
+.tvcal-weekdays { gap:5px; margin-bottom:5px; }
+.tvcal-weekday { padding:7px 3px; border-radius:5px; background:#242424; color:#f5c400; text-align:center; font-size:clamp(8px,.65vw,11px); font-weight:900; letter-spacing:.08em; }
+.tvcal-days { flex:1; min-height:0; grid-template-rows:repeat( var(--tvcal-weeks, 6), minmax(0,1fr)); grid-auto-rows:minmax(0,1fr); gap:5px; }
+.tvcal-day { min-width:0; min-height:0; overflow:hidden; padding:5px; border:1px solid #303030; border-radius:6px; background:linear-gradient(145deg,#1a1a1a,#121212); }
+.tvcal-day-empty { opacity:.27; background:#080808; }
+.tvcal-today { border-color:#f5c400; box-shadow: inset 0 0 0 1px rgba(245,196,0,.35); }
+.tvcal-day-number { display:flex; align-items:center; justify-content:space-between; gap:4px; margin:0 0 4px; color:#f5f5f5; font-size:clamp(10px,.75vw,13px); font-weight:900; }
+.tvcal-day-number span { padding:2px 4px; border-radius:3px; color:#111; background:#f5c400; font-size:clamp(6px,.45vw,8px); }
+.tvcal-events { display:grid; gap:3px; }
+.tvcal-event { overflow:hidden; padding:3px 4px; border-left:3px solid #68d995; border-radius:3px; background:rgba(46,155,89,.14); }
+.tvcal-event b { display:block; overflow:hidden; color:#e9ffef; font-size:clamp(7px,.61vw,10px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
+.tvcal-event small { display:block; overflow:hidden; color:#bbd7c4; font-size:clamp(6px,.48vw,8px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
+.tvcal-uncertain { border-left-color:#ffd34f; background:rgba(197,144,20,.17); }.tvcal-uncertain b { color:#fff3c7; }.tvcal-uncertain small { color:#e4cf8e; }
+.tvcal-more { display:block; padding:2px 4px; color:#cfcfcf; font-size:clamp(6px,.5vw,8px); }
+.tvcal-legend { display:flex; flex-wrap:wrap; gap:12px; padding-top:9px; color:#bbb; font-size:clamp(8px,.62vw,11px); }
+.tvcal-legend span { display:flex; align-items:center; gap:5px; }.tvcal-legend i { width:8px; height:8px; display:inline-block; border-radius:2px; }.tvcal-legend i.green { background:#49c77b; }.tvcal-legend i.yellow { background:#f4c63e; }.tvcal-legend i.red { background:#df5656; }
+.tvcal-sidebar { display:flex; flex-direction:column; overflow:hidden; }
+.tvcal-sidebar-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 14px 11px; border-bottom:1px solid rgba(245,196,0,.23); }
+.tvcal-sidebar-header h2 { margin-top:4px; font-size:clamp(15px,1.1vw,19px); }
+.tvcal-sidebar-header > strong { display:grid; place-items:center; width:37px; height:37px; border:1px solid rgba(245,196,0,.45); border-radius:9px; color:#f5c400; background:rgba(245,196,0,.09); font-size:18px; }
+.tvcal-sidebar-list { display:flex; flex-direction:column; gap:7px; padding:9px; overflow:auto; min-height:0; }
+.tvcal-project { display:grid; grid-template-columns:9px minmax(0,1fr); align-items:start; gap:8px; padding:9px; border:1px solid #353535; border-left:3px solid #df5656; border-radius:8px; background:rgba(120,25,25,.14); }
+.tvcal-status-dot { width:8px; height:8px; margin-top:4px; border-radius:50%; background:#df5656; box-shadow:0 0 10px rgba(223,86,86,.28); }
+.tvcal-project-copy { min-width:0; display:grid; gap:3px; }
+.tvcal-project-copy strong { color:#fff; font-size:clamp(10px,.75vw,13px); line-height:1.22; overflow-wrap:anywhere; }
+.tvcal-project-copy small { color:#bdbdbd; font-size:clamp(8px,.57vw,10px); line-height:1.3; overflow-wrap:anywhere; }
+.tvcal-project-copy .tvcal-project-date { color:#f1a3a3; }
+.tvcal-status-label { grid-column:2; color:#ff8888; font-size:clamp(7px,.51vw,9px); font-weight:900; letter-spacing:.025em; text-transform:uppercase; }
+.tvcal-project-scheduled { border-left-color:#49c77b; background:rgba(28,119,68,.14); }.tvcal-project-scheduled .tvcal-status-dot { background:#49c77b; box-shadow:0 0 10px rgba(73,199,123,.25); }.tvcal-project-scheduled .tvcal-project-date,.tvcal-project-scheduled .tvcal-status-label { color:#75e4a1; }
+.tvcal-project-uncertain { border-left-color:#f4c63e; background:rgba(158,119,15,.16); }.tvcal-project-uncertain .tvcal-status-dot { background:#f4c63e; box-shadow:0 0 10px rgba(244,198,62,.25); }.tvcal-project-uncertain .tvcal-project-date,.tvcal-project-uncertain .tvcal-status-label { color:#ffdc6d; }
+.tvcal-empty { padding:20px 12px; color:#aaa; font-size:12px; text-align:center; }
+.tvcal-footer { display:flex; align-items:center; justify-content:space-between; gap:15px; padding-top:9px; border-top:1px solid rgba(245,196,0,.28); color:#999; font-size:clamp(7px,.55vw,10px); letter-spacing:.15em; }
+.tvcal-footer strong { color:#d7d7d7; }.tvcal-footer i { color:#f5c400; font-style:normal; }
+.installation-schedule-btn { border-color:rgba(245,196,0,.55) !important; color:var(--ink) !important; background:var(--primary-soft) !important; }
+.installation-filters .row-actions .installation-schedule-btn { min-width:155px; }
+@media (max-height: 790px) and (min-width: 900px) { .tvcal-shell { min-height:0; gap:8px; }.tvcal-header { padding-bottom:8px; }.tvcal-main { min-height:0; }.tvcal-calendar-panel { padding:8px; }.tvcal-calendar-heading { padding-bottom:6px; }.tvcal-weekday { padding:4px 2px; }.tvcal-day { padding:3px; }.tvcal-sidebar-header { padding:9px; }.tvcal-sidebar-list { gap:5px; padding:6px; }.tvcal-project { padding:6px; } }
+@media (max-width: 1000px) { .ranking-tv-screen-calendar { overflow:auto; }.tvcal-shell { height:auto; min-height:100vh; }.tvcal-header { grid-template-columns:1fr auto; }.tvcal-brand { display:none; }.tvcal-title { text-align:left; }.tvcal-main { grid-template-columns:1fr; }.tvcal-calendar-panel { min-height:620px; }.tvcal-sidebar { max-height:440px; }.tvcal-days { grid-template-rows:auto; }.tvcal-day { min-height:85px; }.tvcal-event b { font-size:9px; } }

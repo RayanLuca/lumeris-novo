@@ -388,6 +388,8 @@ let driveAutomationError = "";
 let driveAutomationMaxUploadBytes = 3 * 1024 * 1024;
 let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
+let rankingTvRotationTimer = null;
+let rankingTvShowingCalendar = false;
 let rankingTvClockTimer = null;
 let rankingTvAutoRefreshTimer = null;
 let rankingTvOtherSellersTimer = null;
@@ -1505,6 +1507,7 @@ async function boot() {
    }
    renderSalesRankingTvMode();
    startSalesRankingTvClock();
+   startSalesRankingTvAlternation();
    return;
   }
   bindEvents();
@@ -2389,6 +2392,16 @@ function bindEvents() {
   const isHidden = els.installationForm.classList.contains("hidden");
   if (isHidden) resetInstallationForm();
   setInstallationFormVisible(isHidden);
+ });
+ document.querySelector("#scheduleInstallationBtn")?.addEventListener("click", () => {
+  resetInstallationForm();
+  els.installationForm.dataset.purpose = "schedule";
+  if (els.installationStatus) els.installationStatus.value = "programada";
+  if (document.querySelector("#installationScheduleCertainty")) document.querySelector("#installationScheduleCertainty").value = "confirmada";
+  setInstallationFormVisible(true);
+  const title = document.querySelector("#installationFormTitle");
+  if (title) title.textContent = "Agendar serviço";
+  els.installationScheduledDate?.focus();
  });
  document.querySelector("#backToInstallationListBtn")?.addEventListener("click", () => setInstallationFormVisible(false));
  els.resetInstallationFilters.addEventListener("click", clearInstallationFilters);
@@ -14593,6 +14606,7 @@ function legacySaveInstallation(event) {
   customerId: els.installationCustomer.value || project.customerId || "",
   status: els.installationStatus.value,
   scheduledDate: els.installationScheduledDate.value,
+  scheduleCertainty: els.installationScheduledDate.value && document.querySelector("#installationScheduleCertainty")?.value === "incerta" ? "incerta" : "confirmada",
   team: els.installationTeam.value.trim(),
   materials: els.installationMaterials.value.trim(),
   notes: els.installationNotes.value.trim(),
@@ -14683,7 +14697,7 @@ function setInstallationFormVisible(visible) {
  list?.classList.toggle("hidden", visible);
  layout?.classList.toggle("form-open", visible);
  const title = document.querySelector("#installationFormTitle");
- if (title) title.textContent = els.installationId?.value ? "Editar serviço / instalação" : "Novo serviço / instalação";
+ if (title) title.textContent = els.installationId?.value ? "Editar serviço / instalação" : els.installationForm?.dataset?.purpose === "schedule" ? "Agendar serviço" : "Novo serviço / instalação";
  if (els.toggleInstallationFormBtn) {
   els.toggleInstallationFormBtn.textContent = visible ? "Ocultar cadastro" : "Novo serviço / instalação";
  }
@@ -14814,7 +14828,9 @@ async function sendInstallationMaterialRequest() {
 }
 
 function resetInstallationForm() {
+ els.installationForm.dataset.purpose = "service";
  els.installationForm.reset();
+ if (document.querySelector("#installationScheduleCertainty")) document.querySelector("#installationScheduleCertainty").value = "confirmada";
  installationStockMaterialDraft = [];
  els.installationId.value = "";
  els.deleteInstallationBtn.classList.add("hidden");
@@ -15596,6 +15612,7 @@ async function saveInstallation(event) {
  const materialRequest = latestMaterialRequestForInstallation(id);
  const requestMatchesProject = Boolean(materialRequest && materialRequest.projectId === (project?.id || "") && ["pendente", "atendida"].includes(String(materialRequest.status || "")));
  const scheduledDate = els.installationScheduledDate.value;
+ const scheduleCertainty = document.querySelector("#installationScheduleCertainty")?.value || existing?.scheduleCertainty || "confirmada";
  // A data prevista é um campo de planejamento, por isso pode ser preenchida e salva
  // mesmo antes de a solicitação de materiais ser enviada ao estoque.
  const previousState = normalizeState(cloneStateValue(state));
@@ -15612,6 +15629,7 @@ async function saveInstallation(event) {
   postSaleContactedAt: els.installationPostSaleContactedAt.value,
   deadlineDate: els.installationDeadlineDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 15),
   scheduledDate,
+  scheduleCertainty: scheduledDate ? scheduleCertainty : "confirmada",
   completedDate: els.installationCompletedDate.value || (els.installationStatus.value === "concluida" ? todayIso : ""),
   panels: Number(els.installationPanels.value || 0),
   outsourcingCost: Number(els.installationOutsourcingCost.value || 0),
@@ -15743,7 +15761,8 @@ function handleInstallationAction(action, id) {
   els.installationPostSaleDueDate.value = installation.postSaleDueDate || addBusinessDaysIso(els.installationClosedDate.value, 2);
   els.installationPostSaleContactedAt.value = installation.postSaleContactedAt || "";
   els.installationDeadlineDate.value = installation.deadlineDate || addBusinessDaysIso(els.installationClosedDate.value, 15);
-  els.installationScheduledDate.value = installation.scheduledDate;
+  els.installationScheduledDate.value = installation.scheduledDate || "";
+  if (document.querySelector("#installationScheduleCertainty")) document.querySelector("#installationScheduleCertainty").value = installation.scheduleCertainty === "incerta" ? "incerta" : "confirmada";
   els.installationCompletedDate.value = installation.completedDate || "";
   els.installationPanels.value = installation.panels || "";
   if (els.installationOutsourcingCost) els.installationOutsourcingCost.value = installation.outsourcingCost || "";
@@ -23854,6 +23873,10 @@ function updateSalesRankingTvClock() {
  const now = new Date();
  const clock = document.querySelector(".ranking-tv-clock");
  if (clock) clock.textContent = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+ const calendarClock = document.querySelector(".tvcal-clock-time");
+ if (calendarClock) calendarClock.textContent = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+ const calendarDate = document.querySelector(".tvcal-clock small");
+ if (calendarDate) calendarDate.textContent = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
  const weekday = document.querySelector(".ranking-tv-weekday");
  if (weekday) {
@@ -24675,6 +24698,143 @@ function rankingTvReferencePodiumCard(row, place, performanceRows, mode, periodV
  </div>`;
 }
 
+function salesTvCalendarPeriod() {
+ const params = new URLSearchParams(window.location.search);
+ const raw = String(params.get("month") || todayIso.slice(0, 7));
+ return /^\d{4}-\d{2}$/.test(raw) ? raw : todayIso.slice(0, 7);
+}
+
+function salesTvCalendarDateIso(year, month, day) {
+ return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function salesTvCalendarRowStatus(item) {
+ if (!item?.scheduledDate) return "pending";
+ return item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled";
+}
+
+function salesTvCalendarProjectRows() {
+ const installations = Array.isArray(state.installations) ? state.installations : [];
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const rows = installations.map((item) => ({
+  id: `service-${item.id}`,
+  item,
+  projectId: item.projectId || "",
+  name: projectName(item.projectId) || personName(item.customerId) || "Serviço sem projeto vinculado",
+  description: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${personName(item.customerId) || "Cliente não informado"}`,
+  date: item.scheduledDate || "",
+  certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
+  statusLabel: item.status ? installationStatusLabel(item.status) : "Sem status",
+  rowStatus: salesTvCalendarRowStatus(item),
+  virtual: false,
+ })).sort((a, b) => (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") || a.name.localeCompare(b.name, "pt-BR"));
+ const projectIdsWithService = new Set(installations.map((item) => item.projectId).filter(Boolean));
+ projects.forEach((project) => {
+  if (!project?.id || projectIdsWithService.has(project.id)) return;
+  rows.push({
+   id: `project-${project.id}`,
+   item: null,
+   projectId: project.id,
+   name: projectName(project.id) || project.name || project.customerName || "Projeto sem nome",
+   description: `${personName(project.customerId) || project.customerName || "Cliente não informado"} · Nenhum serviço cadastrado`,
+   date: "",
+   certainty: "confirmada",
+   statusLabel: "Sem serviço cadastrado",
+   rowStatus: "pending",
+   virtual: true,
+  });
+ });
+ return rows;
+}
+
+function salesTvCalendarStatusLabel(status) {
+ return status === "scheduled" ? "Data confirmada" : status === "uncertain" ? "Data incerta" : "Sem data";
+}
+
+function renderSalesCalendarTvMode() {
+ const params = new URLSearchParams(window.location.search);
+ const mode = params.get("period") === "year" ? "year" : "month";
+ const source = params.get("source") === "manual" ? "manual" : "crm";
+ if (mode !== "month") return renderSalesRankingTvModeInternal();
+ let screen = document.querySelector("#salesRankingTvScreen");
+ if (!screen) {
+  screen = document.createElement("main");
+  screen.id = "salesRankingTvScreen";
+  document.body.appendChild(screen);
+ }
+ screen.className = `ranking-tv-screen ranking-tv-screen-month ranking-tv-screen-calendar ranking-tv-screen-source-${source}`;
+ const period = salesTvCalendarPeriod();
+ const [year, month] = period.split("-").map(Number);
+ const monthName = new Date(year, month - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+ const firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+ const daysInMonth = new Date(year, month, 0).getDate();
+ const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+ const rows = salesTvCalendarProjectRows();
+ const services = (Array.isArray(state.installations) ? state.installations : []).filter((item) => item?.scheduledDate && item.scheduledDate.slice(0, 7) === period && item.status !== "cancelada");
+ const eventsByDate = new Map();
+ services.forEach((item) => {
+  const key = item.scheduledDate;
+  if (!eventsByDate.has(key)) eventsByDate.set(key, []);
+  eventsByDate.get(key).push(item);
+ });
+ const dayNames = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
+ const dayHead = dayNames.map((name) => `<div class="tvcal-weekday">${name}</div>`).join("");
+ const dayCells = Array.from({ length: cellCount }, (_, index) => {
+  const day = index - firstWeekday + 1;
+  if (day < 1 || day > daysInMonth) return `<div class="tvcal-day tvcal-day-empty" aria-hidden="true"></div>`;
+  const iso = salesTvCalendarDateIso(year, month, day);
+  const events = (eventsByDate.get(iso) || []).slice().sort((a, b) => String(a.scheduleCertainty || "").localeCompare(String(b.scheduleCertainty || "")) || String(projectName(a.projectId)).localeCompare(String(projectName(b.projectId)), "pt-BR"));
+  const eventMarkup = events.slice(0, 3).map((item) => {
+   const status = salesTvCalendarRowStatus(item);
+   const name = projectName(item.projectId) || personName(item.customerId) || "Serviço";
+   return `<div class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small></div>`;
+  }).join("");
+  const extra = events.length > 3 ? `<small class="tvcal-more">+${events.length - 3} serviço(s)</small>` : "";
+  const isToday = iso === todayIso;
+  return `<div class="tvcal-day${isToday ? " tvcal-today" : ""}"><div class="tvcal-day-number">${day}${isToday ? `<span>HOJE</span>` : ""}</div><div class="tvcal-events">${eventMarkup}${extra}</div></div>`;
+ }).join("");
+ const scheduledCount = rows.filter((row) => row.rowStatus === "scheduled").length;
+ const uncertainCount = rows.filter((row) => row.rowStatus === "uncertain").length;
+ const pendingCount = rows.filter((row) => row.rowStatus === "pending").length;
+ const sidebar = rows.length ? rows.map((row) => {
+  const status = row.rowStatus;
+  const dateLabel = row.date ? formatDate(row.date) : "Data ainda não definida";
+  return `<article class="tvcal-project tvcal-project-${status}"><span class="tvcal-status-dot" aria-hidden="true"></span><div class="tvcal-project-copy"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.description)}</small><small class="tvcal-project-date">${escapeHtml(dateLabel)} · ${escapeHtml(row.statusLabel)}</small></div><span class="tvcal-status-label">${salesTvCalendarStatusLabel(status)}</span></article>`;
+ }).join("") : `<div class="tvcal-empty">Nenhum projeto ou serviço cadastrado.</div>`;
+ const now = new Date();
+ screen.innerHTML = `
+  <div class="tvcal-shell">
+   <header class="tvcal-header">
+    <div class="tvcal-brand"><img src="/assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" /></div>
+    <div class="tvcal-title"><span>PLANEJAMENTO OPERACIONAL</span><h1>CALENDÁRIO DE <b>SERVIÇOS</b></h1><strong>${escapeHtml(monthName)}</strong></div>
+    <div class="tvcal-clock"><span class="tvcal-clock-time">${now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span><small>${now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}</small><i>ALTERNÂNCIA TV · 30 SEG</i></div>
+   </header>
+   <main class="tvcal-main">
+    <section class="tvcal-calendar-panel">
+     <div class="tvcal-calendar-heading"><div><h2>Agenda do mês</h2><p>Serviços previstos por dia de execução</p></div><div class="tvcal-summary"><span class="tvcal-summary-green"><b>${scheduledCount}</b> confirmados</span><span class="tvcal-summary-yellow"><b>${uncertainCount}</b> incertos</span><span class="tvcal-summary-red"><b>${pendingCount}</b> sem data</span></div></div>
+     <div class="tvcal-grid"><div class="tvcal-weekdays">${dayHead}</div><div class="tvcal-days" style="--tvcal-weeks:${cellCount / 7}">${dayCells}</div></div>
+     <div class="tvcal-legend"><span><i class="green"></i> Data confirmada</span><span><i class="yellow"></i> Data incerta</span><span><i class="red"></i> Sem data definida</span></div>
+    </section>
+    <aside class="tvcal-sidebar"><div class="tvcal-sidebar-header"><div><span>VISÃO GERAL</span><h2>Projetos e serviços</h2></div><strong>${rows.length}</strong></div><div class="tvcal-sidebar-list">${sidebar}</div></aside>
+   </main>
+   <footer class="tvcal-footer"><span>LUMERIS ENGENHARIA</span><strong>FOCO <i>/</i> PLANEJAMENTO <i>/</i> RESULTADOS</strong></footer>
+  </div>`;
+}
+
+function startSalesRankingTvAlternation() {
+ window.clearInterval(rankingTvRotationTimer);
+ rankingTvShowingCalendar = false;
+ const params = new URLSearchParams(window.location.search);
+ if (params.get("period") === "year") return;
+ // Começa pelo ranking e alterna a cada 30 segundos para preservar o layout oficial.
+ rankingTvRotationTimer = window.setInterval(() => {
+  if (document.hidden) return;
+  rankingTvShowingCalendar = !rankingTvShowingCalendar;
+  if (rankingTvShowingCalendar) renderSalesCalendarTvMode();
+  else renderSalesRankingTvModeInternal();
+ }, 30000);
+}
+
 function renderSalesRankingTvMode() {
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
@@ -24688,6 +24848,7 @@ function renderSalesRankingTvMode() {
  screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
  try {
   renderSalesRankingTvModeInternal();
+  if (rankingTvShowingCalendar && new URLSearchParams(window.location.search).get("period") !== "year") renderSalesCalendarTvMode();
  } catch (error) {
   console.error("Falha inesperada ao montar o ranking da TV; exibindo uma tela segura para evitar o fundo vazio.", error);
   const fallbackPeriod = new Date().toISOString().slice(0, 7);

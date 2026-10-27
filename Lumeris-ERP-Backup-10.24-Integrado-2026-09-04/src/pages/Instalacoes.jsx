@@ -17,6 +17,9 @@ export default function InstalacoesPage() {
             <button className={"primary-btn"} id={"toggleInstallationFormBtn"} type={"button"}>
               {"Novo serviço / instalação"}
             </button>
+            <button className={"secondary-btn installation-schedule-btn"} id={"scheduleInstallationBtn"} type={"button"}>
+              {"Agendar serviço"}
+            </button>
             <button className={"secondary-btn"} id={"resetInstallationFilters"} type={"button"}>
               {"Limpar filtros"}
             </button>
@@ -200,6 +203,13 @@ export default function InstalacoesPage() {
           <label>
             {"Data prevista / agenda "}
             <input id={"installationScheduledDate"} type={"date"} />
+          </label>
+          <label>
+            {"Situação da data "}
+            <select id={"installationScheduleCertainty"} defaultValue={"confirmada"}>
+              <option value={"confirmada"}>Data confirmada</option>
+              <option value={"incerta"}>Data incerta / sujeita a alteração</option>
+            </select>
           </label>
           <label>
             {"Data de conclusão "}
