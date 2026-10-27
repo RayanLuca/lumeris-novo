@@ -390,6 +390,11 @@ let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
 let rankingTvRotationTimer = null;
 let rankingTvShowingCalendar = false;
+let rankingTvCalendarScrollOffset = 0;
+let rankingTvCalendarScrollFrame = 0;
+let rankingTvCalendarScrollLastTime = 0;
+let rankingTvCalendarBottomPauseUntil = 0;
+let installationScheduleSelection = null;
 let rankingTvClockTimer = null;
 let rankingTvAutoRefreshTimer = null;
 let rankingTvOtherSellersTimer = null;
@@ -2394,16 +2399,27 @@ function bindEvents() {
   setInstallationFormVisible(isHidden);
  });
  document.querySelector("#scheduleInstallationBtn")?.addEventListener("click", () => {
-  resetInstallationForm();
-  els.installationForm.dataset.purpose = "schedule";
-  if (els.installationStatus) els.installationStatus.value = "programada";
-  if (document.querySelector("#installationScheduleCertainty")) document.querySelector("#installationScheduleCertainty").value = "confirmada";
-  setInstallationFormVisible(true);
-  const title = document.querySelector("#installationFormTitle");
-  if (title) title.textContent = "Agendar serviço";
-  els.installationScheduledDate?.focus();
+  installationScheduleSelection = null;
+  const search = document.querySelector("#installationScheduleSearch");
+  if (search) search.value = "";
+  const date = document.querySelector("#installationScheduleDate");
+  if (date) date.value = "";
+  const confirmed = document.querySelector('input[name="installationScheduleCertaintyChoice"][value="confirmada"]');
+  if (confirmed) confirmed.checked = true;
+  renderInstallationScheduler();
+  setInstallationSchedulerVisible(true);
  });
+ document.querySelector("#backFromInstallationSchedulerBtn")?.addEventListener("click", () => setInstallationSchedulerVisible(false));
  document.querySelector("#backToInstallationListBtn")?.addEventListener("click", () => setInstallationFormVisible(false));
+ document.querySelector("#installationScheduleSearch")?.addEventListener("input", renderInstallationSchedulerItems);
+ document.querySelector("#installationScheduleItems")?.addEventListener("click", (event) => {
+  const button = event.target.closest?.("[data-schedule-target-kind][data-schedule-target-id]");
+  if (!button) return;
+  installationScheduleSelection = { kind: button.dataset.scheduleTargetKind, id: button.dataset.scheduleTargetId };
+  updateInstallationScheduleSelection();
+  renderInstallationSchedulerItems();
+ });
+ document.querySelector("#installationSchedulerForm")?.addEventListener("submit", saveInstallationSchedule);
  els.resetInstallationFilters.addEventListener("click", clearInstallationFilters);
  els.technicalPhotoGrid.addEventListener("change", handleTechnicalPhotoUpload);
  els.technicalPhotoGrid.addEventListener("click", handleTechnicalPhotoRemove);
@@ -14691,6 +14707,7 @@ function setInstallationFormVisible(visible) {
  const kpis = page?.querySelector("#installationKpis");
  const filters = page?.querySelector(".installation-filters");
  const list = page?.querySelector(".installation-list-panel");
+ page?.querySelector("#installationSchedulerPage")?.classList.add("hidden");
  els.installationForm.classList.toggle("hidden", !visible);
  kpis?.classList.toggle("hidden", visible);
  filters?.classList.toggle("hidden", visible);
@@ -14702,6 +14719,189 @@ function setInstallationFormVisible(visible) {
   els.toggleInstallationFormBtn.textContent = visible ? "Ocultar cadastro" : "Novo serviço / instalação";
  }
  if (visible) scrollToInstallationForm();
+}
+
+function setInstallationSchedulerVisible(visible) {
+ const page = document.querySelector("#instalacoes");
+ const scheduler = document.querySelector("#installationSchedulerPage");
+ if (!page || !scheduler) return;
+ const layout = document.querySelector(".installation-layout");
+ const kpis = page.querySelector("#installationKpis");
+ const filters = page.querySelector(".installation-filters");
+ const list = page.querySelector(".installation-list-panel");
+ if (visible) {
+  els.installationForm?.classList.add("hidden");
+  scheduler.classList.remove("hidden");
+ } else {
+  scheduler.classList.add("hidden");
+ }
+ kpis?.classList.toggle("hidden", visible);
+ filters?.classList.toggle("hidden", visible);
+ list?.classList.toggle("hidden", visible);
+ layout?.classList.toggle("form-open", visible);
+ if (visible) window.setTimeout(() => scheduler.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+
+function installationScheduleCustomerLabel(customerId, project = null) {
+ const people = Array.isArray(state.people) ? state.people : [];
+ const direct = customerId ? people.find((person) => person?.id === customerId)?.name : "";
+ if (direct && String(direct).trim()) return String(direct).trim();
+ const projectCustomer = project?.customerId ? people.find((person) => person?.id === project.customerId)?.name : "";
+ if (projectCustomer && String(projectCustomer).trim()) return String(projectCustomer).trim();
+ return String(project?.customerName || "Cliente não informado").trim();
+}
+
+function installationScheduleProjectTitle(projectId, customerId, fallback = "Serviço") {
+ const project = state.projects.find((entry) => entry.id === projectId);
+ const projectTitle = String(project?.name || "").trim();
+ if (projectTitle) return projectTitle;
+ const customer = installationScheduleCustomerLabel(customerId, project);
+ if (customer && customer !== "Cliente não informado") return customer;
+ return projectId ? "Projeto sem nome" : fallback;
+}
+
+function installationScheduleSelectableRows() {
+ const installations = Array.isArray(state.installations) ? state.installations : [];
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const rows = installations.filter((item) => item && item.id && normalizeInstallationStatus(item.status) !== "cancelada").map((item) => ({
+  kind: "service",
+  id: item.id,
+  key: `service:${item.id}`,
+  item,
+  projectId: item.projectId || "",
+  customerId: item.customerId || "",
+  name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título"),
+  detail: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
+  date: item.scheduledDate || "",
+  certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
+  status: installationStatusLabel(item.status || "sem_programacao"),
+ })).sort((a, b) => (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") || a.name.localeCompare(b.name, "pt-BR"));
+ const projectsWithService = new Set(installations.map((item) => item.projectId).filter(Boolean));
+ projects.forEach((project) => {
+  if (!project?.id || projectsWithService.has(project.id)) return;
+  const customerId = project.customerId || "";
+  const customerName = installationScheduleCustomerLabel(customerId, project);
+  const name = installationScheduleProjectTitle(project.id, customerId, "Projeto sem nome");
+  rows.push({
+   kind: "project", id: project.id, key: `project:${project.id}`, item: null,
+   projectId: project.id, customerId, name,
+   detail: `${customerName} · Ainda sem serviço cadastrado`,
+   date: "", certainty: "confirmada", status: "Sem serviço cadastrado",
+  });
+ });
+ return rows;
+}
+
+function renderInstallationScheduler() {
+ const search = document.querySelector("#installationScheduleSearch");
+ if (search) search.value = search.value || "";
+ renderInstallationSchedulerItems();
+ updateInstallationScheduleSelection();
+}
+
+function renderInstallationSchedulerItems() {
+ const list = document.querySelector("#installationScheduleItems");
+ if (!list) return;
+ const search = normalizeText(document.querySelector("#installationScheduleSearch")?.value || "");
+ const rows = installationScheduleSelectableRows().filter((row) => !search || normalizeText(`${row.name} ${row.detail} ${row.status}`).includes(search));
+ const count = document.querySelector("#installationScheduleItemCount");
+ if (count) count.textContent = `${rows.length} ${rows.length === 1 ? "item" : "itens"}`;
+ if (!rows.length) {
+  list.innerHTML = `<div class="installation-scheduler-empty">Nenhum projeto ou serviço encontrado com essa busca.</div>`;
+  return;
+ }
+ list.innerHTML = rows.map((row) => {
+  const selected = installationScheduleSelection?.kind === row.kind && installationScheduleSelection?.id === row.id;
+  const tone = row.date ? (row.certainty === "incerta" ? "uncertain" : "scheduled") : "pending";
+  const dateLabel = row.date ? formatDate(row.date) : "Sem data definida";
+  return `<button type="button" aria-pressed="${selected ? "true" : "false"}" class="installation-scheduler-item installation-scheduler-item-${tone}${selected ? " is-selected" : ""}" data-schedule-target-kind="${row.kind}" data-schedule-target-id="${escapeHtml(row.id)}">
+   <span class="installation-scheduler-item-dot" aria-hidden="true"></span>
+   <span class="installation-scheduler-item-copy"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.detail)}</small><span class="installation-scheduler-item-date">${escapeHtml(dateLabel)} · ${escapeHtml(row.status)}</span></span>
+   <span class="installation-scheduler-item-arrow" aria-hidden="true">${selected ? "✓" : "›"}</span>
+  </button>`;
+ }).join("");
+}
+
+function updateInstallationScheduleSelection() {
+ const targetId = document.querySelector("#installationScheduleTargetId");
+ const targetKind = document.querySelector("#installationScheduleTargetKind");
+ const selectedBox = document.querySelector("#installationScheduleSelected");
+ const dateInput = document.querySelector("#installationScheduleDate");
+ if (!selectedBox) return;
+ const row = installationScheduleSelection && installationScheduleSelectableRows().find((item) => item.kind === installationScheduleSelection.kind && item.id === installationScheduleSelection.id);
+ if (!row) {
+  if (targetId) targetId.value = "";
+  if (targetKind) targetKind.value = "";
+  selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>Nenhum item selecionado</strong><small>Escolha um serviço ou projeto na lista à esquerda.</small></div>`;
+  return;
+ }
+ if (targetId) targetId.value = row.id;
+ if (targetKind) targetKind.value = row.kind;
+ if (dateInput) dateInput.value = row.date || "";
+ const radio = document.querySelector(`input[name="installationScheduleCertaintyChoice"][value="${row.certainty === "incerta" ? "incerta" : "confirmada"}"]`);
+ if (radio) radio.checked = true;
+ const customer = installationScheduleCustomerLabel(row.customerId, state.projects.find((entry) => entry.id === row.projectId));
+ const kindLabel = row.kind === "service" ? installationTypeLabel(row.item?.serviceType || "instalacao_projeto") : "Projeto sem serviço cadastrado";
+ selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(customer)} · ${escapeHtml(kindLabel)}</small><small>${row.date ? `Agendado para ${escapeHtml(formatDate(row.date))}` : "Este item ainda não possui data definida."}</small></div>`;
+}
+
+async function saveInstallationSchedule(event) {
+ event.preventDefault();
+ const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
+ const targetKind = document.querySelector("#installationScheduleTargetKind")?.value || "";
+ const scheduledDate = document.querySelector("#installationScheduleDate")?.value || "";
+ const certainty = document.querySelector('input[name="installationScheduleCertaintyChoice"]:checked')?.value === "incerta" ? "incerta" : "confirmada";
+ if (!targetId || !["service", "project"].includes(targetKind)) {
+  toast("Selecione um projeto ou serviço na lista antes de salvar.");
+  return;
+ }
+ if (!scheduledDate) {
+  toast("Escolha o dia em que o serviço será realizado.");
+  document.querySelector("#installationScheduleDate")?.focus();
+  return;
+ }
+ const previousState = normalizeState(cloneStateValue(state));
+ try {
+  const now = new Date().toISOString();
+  let installation = targetKind === "service" ? state.installations.find((item) => item.id === targetId) : null;
+  let project = targetKind === "project" ? state.projects.find((item) => item.id === targetId) : installation ? state.projects.find((item) => item.id === installation.projectId) : null;
+  if (targetKind === "service" && !installation) throw new Error("O serviço selecionado não foi encontrado. Atualize a lista e tente novamente.");
+  if (targetKind === "project" && !project) throw new Error("O projeto selecionado não foi encontrado. Atualize a lista e tente novamente.");
+  if (!installation) {
+   installation = {
+    id: crypto.randomUUID(), projectId: project.id, customerId: project.customerId || "",
+    serviceType: "instalacao_projeto", teamType: "interna", status: "programada",
+    closedDate: todayIso, postSaleDueDate: addBusinessDaysIso(todayIso, 2), postSaleContactedAt: "",
+    deadlineDate: addBusinessDaysIso(todayIso, 15), scheduledDate: "", scheduleCertainty: "confirmada",
+    completedDate: "", panels: 0, outsourcingCost: 0, team: "", labor: [], technicalReport: {},
+    materials: "", stockMaterials: [], materialRequestId: "", noMaterialRequired: false, notes: "", conclusion: "",
+    opportunityId: project.opportunityId || "", contractId: project.contractId || "", processId: project.processId || "",
+    saleId: project.saleId || "", protocolId: project.protocolId || "", createdAt: now, updatedAt: now,
+   };
+   state.installations.push(installation);
+  }
+  installation.scheduledDate = scheduledDate;
+  installation.scheduleCertainty = certainty;
+  if (["sem_programacao", "pendente", "aguardando_instalacao"].includes(normalizeInstallationStatus(installation.status))) installation.status = "programada";
+  installation.updatedAt = now;
+  project = project || (installation.projectId ? state.projects.find((item) => item.id === installation.projectId) : null);
+  if (project) {
+   project.skipAutoInstallation = false;
+   syncProjectFromInstallation(installation);
+   synchronizeProjectBusinessFlow(project);
+  }
+  mirrorSiblingInstallationStatus(installation);
+  renderAll();
+  await persistAndConfirm(["projetos"]);
+  installationScheduleSelection = null;
+  setInstallationSchedulerVisible(false);
+  toast("Agendamento salvo e integrado ao serviço/projeto.");
+ } catch (error) {
+  console.error("Falha ao salvar agendamento", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast(`Não foi possível confirmar o agendamento no servidor: ${error.message || "erro de sincronização"}.`);
+ }
 }
 
 function scrollToInstallationForm() {
@@ -24714,14 +24914,14 @@ function salesTvCalendarRowStatus(item) {
 }
 
 function salesTvCalendarProjectRows() {
- const installations = Array.isArray(state.installations) ? state.installations : [];
+ const installations = (Array.isArray(state.installations) ? state.installations : []).filter((item) => normalizeInstallationStatus(item.status) !== "cancelada");
  const projects = Array.isArray(state.projects) ? state.projects : [];
  const rows = installations.map((item) => ({
   id: `service-${item.id}`,
   item,
   projectId: item.projectId || "",
-  name: projectName(item.projectId) || personName(item.customerId) || "Serviço sem projeto vinculado",
-  description: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${personName(item.customerId) || "Cliente não informado"}`,
+  name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem projeto vinculado"),
+  description: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
   date: item.scheduledDate || "",
   certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
   statusLabel: item.status ? installationStatusLabel(item.status) : "Sem status",
@@ -24735,8 +24935,8 @@ function salesTvCalendarProjectRows() {
    id: `project-${project.id}`,
    item: null,
    projectId: project.id,
-   name: projectName(project.id) || project.name || project.customerName || "Projeto sem nome",
-   description: `${personName(project.customerId) || project.customerName || "Cliente não informado"} · Nenhum serviço cadastrado`,
+   name: installationScheduleProjectTitle(project.id, project.customerId || "", "Projeto sem nome"),
+   description: `${installationScheduleCustomerLabel(project.customerId || "", project)} · Nenhum serviço cadastrado`,
    date: "",
    certainty: "confirmada",
    statusLabel: "Sem serviço cadastrado",
@@ -24786,12 +24986,14 @@ function renderSalesCalendarTvMode() {
   const events = (eventsByDate.get(iso) || []).slice().sort((a, b) => String(a.scheduleCertainty || "").localeCompare(String(b.scheduleCertainty || "")) || String(projectName(a.projectId)).localeCompare(String(projectName(b.projectId)), "pt-BR"));
   const eventMarkup = events.slice(0, 3).map((item) => {
    const status = salesTvCalendarRowStatus(item);
-   const name = projectName(item.projectId) || personName(item.customerId) || "Serviço";
-   return `<div class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small></div>`;
+   const name = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
+   const customer = installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId));
+   return `<span class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(customer)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small></span>`;
   }).join("");
   const extra = events.length > 3 ? `<small class="tvcal-more">+${events.length - 3} serviço(s)</small>` : "";
   const isToday = iso === todayIso;
-  return `<div class="tvcal-day${isToday ? " tvcal-today" : ""}"><div class="tvcal-day-number">${day}${isToday ? `<span>HOJE</span>` : ""}</div><div class="tvcal-events">${eventMarkup}${extra}</div></div>`;
+  const ariaLabel = `Abrir detalhes dos serviços de ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}${events.length ? ` · ${events.length} serviço(s)` : " · sem serviços agendados"}`;
+  return `<button type="button" class="tvcal-day tvcal-day-button${isToday ? " tvcal-today" : ""}" data-tvcal-date="${iso}" aria-label="${escapeHtml(ariaLabel)}"><span class="tvcal-day-number">${day}${isToday ? `<span>HOJE</span>` : ""}</span><span class="tvcal-events">${eventMarkup}${extra}</span><span class="tvcal-day-open-hint">Ver detalhes</span></button>`;
  }).join("");
  const scheduledCount = rows.filter((row) => row.rowStatus === "scheduled").length;
  const uncertainCount = rows.filter((row) => row.rowStatus === "uncertain").length;
@@ -24819,6 +25021,96 @@ function renderSalesCalendarTvMode() {
    </main>
    <footer class="tvcal-footer"><span>LUMERIS ENGENHARIA</span><strong>FOCO <i>/</i> PLANEJAMENTO <i>/</i> RESULTADOS</strong></footer>
   </div>`;
+ bindSalesTvCalendarDayActions(screen);
+ startSalesTvCalendarSidebarScroll();
+}
+
+function bindSalesTvCalendarDayActions(screen) {
+ screen.querySelectorAll("[data-tvcal-date]").forEach((button) => {
+  button.addEventListener("click", () => openSalesTvCalendarDayDetails(button.dataset.tvcalDate));
+ });
+}
+
+function openSalesTvCalendarDayDetails(dateIso) {
+ const date = new Date(`${dateIso}T12:00:00`);
+ const dateLabel = date.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+ const items = (Array.isArray(state.installations) ? state.installations : [])
+  .filter((item) => item?.scheduledDate === dateIso && normalizeInstallationStatus(item.status) !== "cancelada")
+  .sort((a, b) => String(projectName(a.projectId) || personName(a.customerId)).localeCompare(String(projectName(b.projectId) || personName(b.customerId)), "pt-BR"));
+ const cards = items.length ? items.map((item) => {
+  const project = state.projects.find((entry) => entry.id === item.projectId);
+  const title = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título");
+  const customer = installationScheduleCustomerLabel(item.customerId, project);
+  const certainty = item.scheduleCertainty === "incerta" ? "incerta" : "scheduled";
+  const notes = item.notes || item.conclusion || "Nenhuma observação cadastrada.";
+  return `<article class="tvcal-detail-card tvcal-detail-${certainty}">
+   <div class="tvcal-detail-card-head"><span class="tvcal-detail-status-dot"></span><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</p></div><span class="tvcal-detail-status-label">${certainty === "incerta" ? "DATA INCERTA" : "DATA CONFIRMADA"}</span></div>
+   <div class="tvcal-detail-fields"><div><small>Cliente</small><strong>${escapeHtml(customer)}</strong></div><div><small>Projeto</small><strong>${escapeHtml(title)}</strong></div><div><small>Equipe / responsável</small><strong>${escapeHtml(item.team || "Não definido")}</strong></div><div><small>Status do serviço</small><strong>${escapeHtml(installationStatusLabel(item.status || "sem_programacao"))}</strong></div><div class="tvcal-detail-notes"><small>Observações</small><p>${escapeHtml(notes)}</p></div></div>
+  </article>`;
+ }).join("") : `<div class="tvcal-detail-empty"><strong>Nenhum serviço agendado para este dia.</strong><span>Escolha outro dia do calendário para consultar os serviços previstos.</span></div>`;
+ const overlay = document.createElement("div");
+ overlay.className = "tvcal-details-overlay";
+ overlay.id = "tvcalDetailsOverlay";
+ overlay.innerHTML = `<section class="tvcal-details-dialog" role="dialog" aria-modal="true" aria-labelledby="tvcalDetailsTitle"><header class="tvcal-details-header"><div><span>DETALHES DA AGENDA</span><h2 id="tvcalDetailsTitle">${escapeHtml(dateLabel)}</h2><p>${items.length} ${items.length === 1 ? "serviço previsto" : "serviços previstos"}</p></div><button type="button" class="tvcal-details-close" data-tvcal-details-close aria-label="Fechar detalhes">×</button></header><div class="tvcal-details-list">${cards}</div><footer class="tvcal-details-footer"><span><i class="green"></i> Confirmada</span><span><i class="yellow"></i> Incerta</span><button type="button" class="tvcal-details-close-btn" data-tvcal-details-close>Fechar</button></footer></section>`;
+ document.querySelector("#salesRankingTvScreen")?.appendChild(overlay);
+ overlay.querySelectorAll("[data-tvcal-details-close]").forEach((button) => button.addEventListener("click", () => overlay.remove()));
+ overlay.addEventListener("click", (event) => { if (event.target === overlay) overlay.remove(); });
+}
+
+function stopSalesTvCalendarSidebarScroll() {
+ if (rankingTvCalendarScrollFrame) window.cancelAnimationFrame(rankingTvCalendarScrollFrame);
+ rankingTvCalendarScrollFrame = 0;
+ rankingTvCalendarScrollLastTime = 0;
+}
+
+function startSalesTvCalendarSidebarScroll() {
+ stopSalesTvCalendarSidebarScroll();
+ const list = document.querySelector(".tvcal-sidebar-list");
+ if (!list) return;
+ const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+ if (maxScroll <= 0) {
+  rankingTvCalendarScrollOffset = 0;
+  list.scrollTop = 0;
+  return;
+ }
+ if (rankingTvCalendarScrollOffset >= maxScroll) rankingTvCalendarScrollOffset = 0;
+ list.scrollTop = rankingTvCalendarScrollOffset;
+ const step = (time) => {
+  const currentList = document.querySelector(".tvcal-sidebar-list");
+  if (!currentList || !document.querySelector(".ranking-tv-screen-calendar")) {
+   rankingTvCalendarScrollFrame = 0;
+   rankingTvCalendarScrollLastTime = 0;
+   return;
+  }
+  if (document.hidden) {
+   rankingTvCalendarScrollLastTime = time;
+   rankingTvCalendarScrollFrame = window.requestAnimationFrame(step);
+   return;
+  }
+  if (!rankingTvCalendarScrollLastTime) rankingTvCalendarScrollLastTime = time;
+  const elapsed = Math.min(0.12, Math.max(0, (time - rankingTvCalendarScrollLastTime) / 1000));
+  rankingTvCalendarScrollLastTime = time;
+  const max = Math.max(0, currentList.scrollHeight - currentList.clientHeight);
+  if (max <= 0) {
+   rankingTvCalendarScrollOffset = 0;
+   rankingTvCalendarBottomPauseUntil = 0;
+   currentList.scrollTop = 0;
+  } else if (rankingTvCalendarScrollOffset >= max) {
+   currentList.scrollTop = max;
+   if (!rankingTvCalendarBottomPauseUntil) rankingTvCalendarBottomPauseUntil = time + 1200;
+   if (time >= rankingTvCalendarBottomPauseUntil) {
+    rankingTvCalendarScrollOffset = 0;
+    rankingTvCalendarBottomPauseUntil = 0;
+    currentList.scrollTop = 0;
+   }
+  } else {
+   rankingTvCalendarScrollOffset = Math.min(max, rankingTvCalendarScrollOffset + elapsed * 9); // 9 px/s: rolagem lenta durante a exibição do calendário.
+   if (rankingTvCalendarScrollOffset >= max) rankingTvCalendarBottomPauseUntil = time + 1200;
+   currentList.scrollTop = rankingTvCalendarScrollOffset;
+  }
+  rankingTvCalendarScrollFrame = window.requestAnimationFrame(step);
+ };
+ rankingTvCalendarScrollFrame = window.requestAnimationFrame(step);
 }
 
 function startSalesRankingTvAlternation() {
@@ -24871,6 +25163,7 @@ function renderSalesRankingTvMode() {
 }
 
 function renderSalesRankingTvModeInternal() {
+ if (!rankingTvShowingCalendar) stopSalesTvCalendarSidebarScroll();
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
  const source = params.get("source") === "manual" ? "manual" : "crm";

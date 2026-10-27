@@ -11876,5 +11876,96 @@ label:has(.proposal-field-error){color:#991b1b;}
 .tvcal-footer strong { color:#d7d7d7; }.tvcal-footer i { color:#f5c400; font-style:normal; }
 .installation-schedule-btn { border-color:rgba(245,196,0,.55) !important; color:var(--ink) !important; background:var(--primary-soft) !important; }
 .installation-filters .row-actions .installation-schedule-btn { min-width:155px; }
+
+/* Fluxo de agendamento dedicado: simples, visual e separado do cadastro completo. */
+.installation-scheduler-page { margin: 0 0 18px; padding: clamp(16px, 2vw, 28px); }
+.installation-scheduler-header { display:flex; justify-content:space-between; align-items:center; gap:18px; padding-bottom:18px; border-bottom:1px solid var(--border, #dedede); }
+.installation-scheduler-eyebrow { display:block; margin-bottom:6px; color:#b18c00; font-size:10px; font-weight:900; letter-spacing:.18em; }
+.installation-scheduler-header h2 { margin:0 0 6px; font-size:clamp(20px, 1.8vw, 28px); }
+.installation-scheduler-header small { display:block; max-width:760px; line-height:1.5; }
+.installation-scheduler-layout { display:grid; grid-template-columns:minmax(0, .95fr) minmax(0, 1.05fr); gap:clamp(16px, 2vw, 28px); padding-top:20px; align-items:start; }
+.installation-scheduler-picker, .installation-scheduler-editor { min-width:0; padding:clamp(14px, 1.4vw, 20px); border:1px solid var(--border, #ddd); border-radius:14px; background:var(--panel, #fff); }
+.installation-scheduler-section-title { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:15px; }
+.installation-scheduler-section-title h3 { margin:0 0 5px; font-size:clamp(15px, 1.15vw, 19px); }
+.installation-scheduler-section-title small { display:block; color:var(--muted, #777); line-height:1.45; font-size:12px; }
+#installationScheduleItemCount, .installation-scheduler-step { flex:0 0 auto; padding:6px 9px; border-radius:8px; background:rgba(245,196,0,.14); color:#987700; font-size:11px; font-weight:800; }
+.installation-scheduler-search-label, .installation-scheduler-date-label { display:grid; gap:8px; margin-bottom:14px; font-size:12px; font-weight:800; }
+.installation-scheduler-search-label input, .installation-scheduler-date-label input { width:100%; box-sizing:border-box; }
+.installation-scheduler-items { display:flex; flex-direction:column; gap:8px; max-height:520px; overflow:auto; padding:2px 5px 2px 2px; }
+.installation-scheduler-item { display:grid; grid-template-columns:10px minmax(0, 1fr) 18px; gap:10px; width:100%; padding:12px; text-align:left; color:var(--ink, #222); border:1px solid var(--border, #ddd); border-left:4px solid #d75454; border-radius:10px; background:var(--surface, #fff); cursor:pointer; transition:border-color .15s ease, background .15s ease, transform .15s ease; }
+.installation-scheduler-item:hover { transform:translateY(-1px); border-color:#c5a600; }
+.installation-scheduler-item.is-selected { border-color:#d2ad00; background:rgba(245,196,0,.09); box-shadow:0 0 0 1px rgba(245,196,0,.2); }
+.installation-scheduler-item-dot { width:9px; height:9px; margin-top:4px; border-radius:50%; background:#d75454; }
+.installation-scheduler-item-copy { min-width:0; display:grid; gap:4px; }
+.installation-scheduler-item-copy strong { font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
+.installation-scheduler-item-copy small, .installation-scheduler-item-date { color:var(--muted, #777); font-size:11px; line-height:1.4; overflow-wrap:anywhere; }
+.installation-scheduler-item-arrow { display:grid; place-items:center; width:19px; height:19px; border-radius:50%; color:#777; font-weight:900; }
+.installation-scheduler-item-scheduled { border-left-color:#259b59; }.installation-scheduler-item-scheduled .installation-scheduler-item-dot { background:#259b59; }
+.installation-scheduler-item-uncertain { border-left-color:#d5a600; }.installation-scheduler-item-uncertain .installation-scheduler-item-dot { background:#e5b800; }
+.installation-scheduler-item-pending { border-left-color:#d75454; }.installation-scheduler-item-pending .installation-scheduler-item-dot { background:#d75454; }
+.installation-scheduler-item.is-selected .installation-scheduler-item-arrow { color:#8a7100; background:rgba(245,196,0,.22); }
+.installation-scheduler-empty { padding:22px 14px; border:1px dashed var(--border, #ccc); border-radius:10px; color:var(--muted, #777); font-size:12px; line-height:1.5; text-align:center; }
+.installation-schedule-selected { display:flex; align-items:flex-start; gap:11px; padding:13px; margin-bottom:18px; border:1px solid rgba(245,196,0,.35); border-radius:10px; background:rgba(245,196,0,.09); }
+.installation-schedule-selected-icon { display:grid; place-items:center; flex:0 0 28px; width:28px; height:28px; border-radius:8px; color:#171717; background:#f5c400; font-weight:900; }
+.installation-schedule-selected div { min-width:0; display:grid; gap:4px; }
+.installation-schedule-selected strong { font-size:13px; line-height:1.35; overflow-wrap:anywhere; }
+.installation-schedule-selected small { color:var(--muted, #777); font-size:11px; line-height:1.4; }
+.installation-scheduler-date-label input { min-height:48px; padding:10px 12px; border:1px solid var(--border, #ccc); border-radius:9px; font-size:16px; }
+.installation-scheduler-date-label > small { color:var(--muted, #777); font-size:11px; font-weight:400; line-height:1.45; }
+.installation-scheduler-certainty { display:grid; gap:9px; min-width:0; padding:0; margin:18px 0; border:0; }
+.installation-scheduler-certainty legend { margin-bottom:10px; font-size:12px; font-weight:900; }
+.installation-scheduler-certainty-option { display:grid; grid-template-columns:18px 28px minmax(0, 1fr); align-items:center; gap:10px; padding:12px; border:1px solid var(--border, #ddd); border-radius:10px; cursor:pointer; }
+.installation-scheduler-certainty-option input { width:16px; height:16px; margin:0; accent-color:#259b59; }
+.installation-scheduler-certainty-mark { display:grid; place-items:center; width:27px; height:27px; border-radius:8px; background:rgba(37,155,89,.13); color:#168747; font-size:13px; font-weight:900; }
+.installation-scheduler-certainty-option.is-uncertain .installation-scheduler-certainty-mark { background:rgba(229,184,0,.18); color:#a27e00; }
+.installation-scheduler-certainty-option span:last-child { min-width:0; display:grid; gap:3px; }
+.installation-scheduler-certainty-option strong { font-size:12px; }
+.installation-scheduler-certainty-option small { color:var(--muted, #777); font-size:11px; line-height:1.4; }
+.installation-scheduler-tip { display:flex; gap:10px; padding:12px; border-radius:10px; background:var(--surface, #f6f6f6); color:var(--muted, #777); font-size:11px; line-height:1.5; }
+.installation-scheduler-tip strong { color:#a58200; }
+.installation-scheduler-actions { display:flex; justify-content:flex-end; margin-top:18px; }
+.installation-scheduler-actions .primary-btn { min-height:44px; padding:10px 20px; }
+
+/* TV: sidebar avança lentamente e sem exibir a barra de rolagem. */
+.tvcal-sidebar-list { scrollbar-width:none; -ms-overflow-style:none; scroll-behavior:auto; overscroll-behavior:contain; }
+.tvcal-sidebar-list::-webkit-scrollbar { display:none; width:0; height:0; }
+.tvcal-day-button { display:flex; flex-direction:column; align-items:stretch; width:100%; box-sizing:border-box; font-family:inherit; color:inherit; text-align:left; cursor:pointer; appearance:none; -webkit-appearance:none; }
+.tvcal-day-button:hover { border-color:rgba(245,196,0,.72); background:linear-gradient(145deg,#242424,#141414); }
+.tvcal-day-button:focus-visible { outline:2px solid #f5c400; outline-offset:1px; }
+.tvcal-day-open-hint { display:block; margin-top:auto; padding-top:2px; color:#b7a24a; font-size:clamp(6px,.42vw,8px); line-height:1.1; opacity:.72; }
+.tvcal-day-button:hover .tvcal-day-open-hint { color:#f5c400; opacity:1; }
+.tvcal-details-overlay { position:fixed; inset:0; z-index:100000; display:grid; place-items:center; padding:3vh 3vw; box-sizing:border-box; background:rgba(0,0,0,.78); backdrop-filter:blur(5px); }
+.tvcal-details-dialog { display:flex; flex-direction:column; width:min(100%,1050px); max-height:90vh; overflow:hidden; border:1px solid rgba(245,196,0,.45); border-radius:16px; background:#101112; color:#f5f5f5; box-shadow:0 25px 80px rgba(0,0,0,.55); }
+.tvcal-details-header { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; padding:22px 24px 18px; border-bottom:1px solid rgba(245,196,0,.25); }
+.tvcal-details-header > div > span { color:#f5c400; font-size:10px; font-weight:900; letter-spacing:.18em; }
+.tvcal-details-header h2 { margin:5px 0; font-size:clamp(18px,1.7vw,26px); text-transform:capitalize; }
+.tvcal-details-header p { margin:0; color:#aaa; font-size:12px; }
+.tvcal-details-close { display:grid; place-items:center; flex:0 0 36px; width:36px; height:36px; border:1px solid #494949; border-radius:9px; color:#fff; background:#202020; font-size:25px; cursor:pointer; }
+.tvcal-details-list { display:grid; gap:12px; padding:18px 22px; overflow:auto; }
+.tvcal-detail-card { padding:15px; border:1px solid #323632; border-left:4px solid #49c77b; border-radius:11px; background:#171b18; }
+.tvcal-detail-incerta { border-left-color:#f4c63e; background:#1d1a11; }
+.tvcal-detail-card-head { display:flex; align-items:flex-start; gap:10px; }
+.tvcal-detail-status-dot { flex:0 0 9px; width:9px; height:9px; margin-top:6px; border-radius:50%; background:#49c77b; }
+.tvcal-detail-incerta .tvcal-detail-status-dot { background:#f4c63e; }
+.tvcal-detail-card-head > div { flex:1; min-width:0; }
+.tvcal-detail-card-head h3 { margin:0 0 4px; color:#fff; font-size:15px; overflow-wrap:anywhere; }
+.tvcal-detail-card-head p { margin:0; color:#b9c6bd; font-size:11px; }
+.tvcal-detail-status-label { padding:5px 8px; border-radius:5px; color:#7ae5a4; background:rgba(73,199,123,.13); font-size:9px; font-weight:900; white-space:nowrap; }
+.tvcal-detail-incerta .tvcal-detail-status-label { color:#ffdf70; background:rgba(244,198,62,.13); }
+.tvcal-detail-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:15px 0 0 19px; }
+.tvcal-detail-fields > div { min-width:0; display:grid; gap:4px; }
+.tvcal-detail-fields small { color:#999; font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
+.tvcal-detail-fields strong { color:#f0f0f0; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.tvcal-detail-fields .tvcal-detail-notes { grid-column:1/-1; }
+.tvcal-detail-notes p { margin:0; color:#d2d2d2; font-size:12px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.tvcal-detail-empty { display:grid; gap:8px; padding:35px 20px; text-align:center; color:#aaa; }
+.tvcal-detail-empty strong { color:#fff; }
+.tvcal-detail-empty span { font-size:12px; }
+.tvcal-details-footer { display:flex; align-items:center; gap:14px; padding:14px 22px; border-top:1px solid #303030; color:#aaa; font-size:11px; }
+.tvcal-details-footer span { display:flex; align-items:center; gap:6px; }
+.tvcal-details-footer i { display:inline-block; width:8px; height:8px; border-radius:2px; background:#49c77b; }
+.tvcal-details-footer i.yellow { background:#f4c63e; }
+.tvcal-details-close-btn { margin-left:auto; padding:9px 18px; border:1px solid rgba(245,196,0,.5); border-radius:8px; color:#f5c400; background:rgba(245,196,0,.08); font-weight:800; cursor:pointer; }
+@media (max-width: 900px) { .installation-scheduler-layout { grid-template-columns:1fr; }.installation-scheduler-items { max-height:320px; }.installation-scheduler-header { align-items:flex-start; flex-direction:column; }.tvcal-detail-fields { grid-template-columns:1fr; }.tvcal-detail-fields .tvcal-detail-notes { grid-column:auto; } }
 @media (max-height: 790px) and (min-width: 900px) { .tvcal-shell { min-height:0; gap:8px; }.tvcal-header { padding-bottom:8px; }.tvcal-main { min-height:0; }.tvcal-calendar-panel { padding:8px; }.tvcal-calendar-heading { padding-bottom:6px; }.tvcal-weekday { padding:4px 2px; }.tvcal-day { padding:3px; }.tvcal-sidebar-header { padding:9px; }.tvcal-sidebar-list { gap:5px; padding:6px; }.tvcal-project { padding:6px; } }
 @media (max-width: 1000px) { .ranking-tv-screen-calendar { overflow:auto; }.tvcal-shell { height:auto; min-height:100vh; }.tvcal-header { grid-template-columns:1fr auto; }.tvcal-brand { display:none; }.tvcal-title { text-align:left; }.tvcal-main { grid-template-columns:1fr; }.tvcal-calendar-panel { min-height:620px; }.tvcal-sidebar { max-height:440px; }.tvcal-days { grid-template-rows:auto; }.tvcal-day { min-height:85px; }.tvcal-event b { font-size:9px; } }

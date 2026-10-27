@@ -24,6 +24,11 @@ test('calendário apresenta serviços do mês e cores conforme confirmação de 
   assert.match(styles, /\.tvcal-project-scheduled/);
   assert.match(styles, /\.tvcal-project-uncertain/);
   assert.match(styles, /\.tvcal-project\s*\{/);
+  assert.match(styles, /\.tvcal-sidebar-list::-webkit-scrollbar\s*\{\s*display:none/);
+  assert.match(app, /rankingTvCalendarScrollOffset/);
+  assert.match(app, /function startSalesTvCalendarSidebarScroll\(\)/);
+  assert.match(app, /function openSalesTvCalendarDayDetails\(dateIso\)/);
+  assert.match(app, /data-tvcal-date=\"\$\{iso\}\"/);
 });
 
 test('Instalações tem fluxo de agendamento e o status de certeza da data é persistido', () => {
@@ -32,4 +37,9 @@ test('Instalações tem fluxo de agendamento e o status de certeza da data é pe
   assert.match(app, /document\.querySelector\("#scheduleInstallationBtn"\)/);
   assert.match(app, /scheduleCertainty:\s*scheduledDate\s*\?\s*scheduleCertainty\s*:\s*"confirmada"/);
   assert.match(app, /document\.querySelector\("#installationScheduleCertainty"\)\.value\s*=\s*installation\.scheduleCertainty\s*===\s*"incerta"/);
+  assert.match(page, /id=\{"installationSchedulerPage"\}/);
+  assert.match(page, /id=\{"installationScheduleItems"\}/);
+  assert.match(page, /name=\{"installationScheduleCertaintyChoice"\}/);
+  assert.match(app, /function saveInstallationSchedule\(event\)/);
+  assert.match(app, /await persistAndConfirm\(\["projetos"\]\)/);
 });

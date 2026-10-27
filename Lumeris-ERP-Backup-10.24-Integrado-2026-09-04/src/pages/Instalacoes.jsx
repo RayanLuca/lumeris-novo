@@ -88,6 +88,63 @@ export default function InstalacoesPage() {
           </label>
         </div>
       </section>
+      <section className={"panel installation-scheduler-page hidden"} id={"installationSchedulerPage"}>
+        <div className={"installation-form-page-header full installation-scheduler-header"}>
+          <div>
+            <span className={"installation-scheduler-eyebrow"}>PLANEJAMENTO OPERACIONAL</span>
+            <h2>Agendar serviço</h2>
+            <small className={"muted"}>Escolha um serviço ou projeto, defina o dia e confirme se a data já está fechada.</small>
+          </div>
+          <button className={"secondary-btn"} id={"backFromInstallationSchedulerBtn"} type={"button"}>← Voltar para instalações</button>
+        </div>
+        <div className={"installation-scheduler-layout"}>
+          <section className={"installation-scheduler-picker"}>
+            <div className={"installation-scheduler-section-title"}>
+              <div><h3>1. Escolha o projeto ou serviço</h3><small>Selecione um item da lista para editar ou criar um agendamento.</small></div>
+              <span id={"installationScheduleItemCount"}>0 itens</span>
+            </div>
+            <label className={"installation-scheduler-search-label"}>Buscar por projeto, cliente ou serviço
+              <input id={"installationScheduleSearch"} type={"search"} placeholder={"Digite um nome para localizar..."} />
+            </label>
+            <div className={"installation-scheduler-items"} id={"installationScheduleItems"}>
+              <div className={"installation-scheduler-empty"}>Carregando projetos e serviços...</div>
+            </div>
+          </section>
+          <form className={"installation-scheduler-editor"} id={"installationSchedulerForm"}>
+            <div className={"installation-scheduler-section-title"}>
+              <div><h3>2. Defina a data</h3><small>As alterações serão salvas no registro do ERP.</small></div>
+              <span className={"installation-scheduler-step"}>02</span>
+            </div>
+            <input type={"hidden"} id={"installationScheduleTargetId"} />
+            <input type={"hidden"} id={"installationScheduleTargetKind"} />
+            <div className={"installation-schedule-selected"} id={"installationScheduleSelected"}>
+              <span className={"installation-schedule-selected-icon"}>✓</span>
+              <div><strong>Nenhum item selecionado</strong><small>Escolha um serviço ou projeto na lista à esquerda.</small></div>
+            </div>
+            <label className={"installation-scheduler-date-label"}>Dia programado para execução
+              <input id={"installationScheduleDate"} type={"date"} required />
+              <small>Escolha o dia em que a equipe deverá realizar o serviço.</small>
+            </label>
+            <fieldset className={"installation-scheduler-certainty"}>
+              <legend>3. Como está a definição dessa data?</legend>
+              <label className={"installation-scheduler-certainty-option is-confirmed"}>
+                <input type={"radio"} name={"installationScheduleCertaintyChoice"} value={"confirmada"} defaultChecked={true} />
+                <span className={"installation-scheduler-certainty-mark"}>✓</span>
+                <span><strong>Data confirmada</strong><small>O dia já foi combinado e está definido.</small></span>
+              </label>
+              <label className={"installation-scheduler-certainty-option is-uncertain"}>
+                <input type={"radio"} name={"installationScheduleCertaintyChoice"} value={"incerta"} />
+                <span className={"installation-scheduler-certainty-mark"}>?</span>
+                <span><strong>Data incerta</strong><small>O dia é uma previsão e ainda pode mudar.</small></span>
+              </label>
+            </fieldset>
+            <div className={"installation-scheduler-tip"}><strong>Dica</strong><span>Datas confirmadas aparecem em verde no calendário da TV; datas incertas aparecem em amarelo; itens sem data ficam em vermelho.</span></div>
+            <div className={"installation-scheduler-actions"}>
+              <button className={"primary-btn"} type={"submit"} id={"saveInstallationScheduleBtn"}>Salvar agendamento</button>
+            </div>
+          </form>
+        </div>
+      </section>
       <div className={"project-layout installation-layout"}>
         <form className={"panel form-panel installation-form-panel hidden"} id={"installationForm"}>
           <div className={"installation-form-page-header full"}>
