@@ -12168,3 +12168,23 @@ label:has(.proposal-field-error){color:#991b1b;}
   }
 }
 
+
+
+/* Calendário editável dentro de Instalações > Agendar serviço */
+.installation-inline-calendar{margin:18px 0 22px;padding:18px;min-width:0}
+.installation-inline-calendar .installation-scheduler-section-title{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.installation-calendar-month-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.installation-calendar-month-actions strong{text-transform:capitalize;min-width:150px;text-align:center}
+.installation-calendar-legend{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0;font-size:12px}
+.installation-calendar-legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#22a06b}
+.installation-calendar-legend .uncertain:before{background:#eab308}.installation-calendar-legend .pending:before{background:#dc4545}
+.installation-inline-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;min-width:0}
+.installation-calendar-weekday{text-align:center;font-size:11px;font-weight:800;letter-spacing:.05em;padding:8px 2px;color:var(--muted,#888)}
+.installation-calendar-day{min-height:120px;min-width:0;border:1px solid var(--border-color,#d4d4d4);border-radius:9px;padding:7px;background:var(--panel-bg,#fff);display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.installation-calendar-day.today{border:2px solid #eab308}.installation-calendar-day.empty{border:0;background:transparent}
+.installation-calendar-day-number{font-size:12px}.installation-calendar-events{display:flex;flex-direction:column;gap:4px;min-width:0}
+.installation-calendar-event{display:block;text-align:left;width:100%;min-width:0;border:0;border-left:3px solid #22a06b;border-radius:4px;padding:4px 5px;background:#e8f7ef;color:#155c39;cursor:pointer;overflow:hidden}
+.installation-calendar-event.uncertain{border-left-color:#eab308;background:#fff6d5;color:#765300}
+.installation-calendar-event b,.installation-calendar-event small{display:block;overflow-wrap:anywhere;white-space:normal;font-size:10px;line-height:1.25}.installation-calendar-add{margin-top:auto;border:0;background:transparent;color:var(--muted,#777);font-size:10px;text-align:left;cursor:pointer;padding:3px 0}
+@media(max-width:850px){.installation-inline-calendar-grid{gap:3px}.installation-calendar-day{min-height:86px;padding:4px}.installation-calendar-event b,.installation-calendar-event small{font-size:9px}.installation-calendar-add{font-size:9px}.installation-calendar-month-actions strong{min-width:100px}}
+@media(max-width:560px){.installation-inline-calendar-grid{grid-template-columns:repeat(7,minmax(62px,1fr));overflow-x:auto}.installation-inline-calendar{overflow-x:auto}.installation-calendar-day{min-height:90px}}
