@@ -395,6 +395,7 @@ let rankingTvCalendarScrollFrame = 0;
 let rankingTvCalendarScrollLastTime = 0;
 let rankingTvCalendarBottomPauseUntil = 0;
 let installationScheduleSelection = null;
+let installationScheduleDraftDates = [];
 let rankingTvClockTimer = null;
 let rankingTvAutoRefreshTimer = null;
 let rankingTvOtherSellersTimer = null;
@@ -2464,6 +2465,8 @@ function bindEvents() {
   if (search) search.value = "";
   const date = document.querySelector("#installationScheduleDate");
   if (date) date.value = "";
+  installationScheduleDraftDates = [];
+  renderInstallationScheduleDraftDates();
   const confirmed = document.querySelector('input[name="installationScheduleCertaintyChoice"][value="confirmada"]');
   if (confirmed) confirmed.checked = true;
   renderInstallationScheduler();
@@ -2471,6 +2474,13 @@ function bindEvents() {
  });
  document.querySelector("#backFromInstallationSchedulerBtn")?.addEventListener("click", () => setInstallationSchedulerVisible(false));
  document.querySelector("#backToInstallationListBtn")?.addEventListener("click", () => setInstallationFormVisible(false));
+ document.querySelector("#addInstallationScheduleDateBtn")?.addEventListener("click", addInstallationScheduleDraftDate);
+ document.querySelector("#installationScheduleDatesList")?.addEventListener("click", (event) => {
+  const remove = event.target.closest?.("[data-remove-schedule-date]");
+  if (!remove) return;
+  installationScheduleDraftDates = installationScheduleDraftDates.filter(date => date !== remove.dataset.removeScheduleDate);
+  renderInstallationScheduleDraftDates();
+ });
  document.querySelector("#installationScheduleSearch")?.addEventListener("input", renderInstallationSchedulerItems);
  document.querySelector("#installationScheduleItems")?.addEventListener("click", (event) => {
   const button = event.target.closest?.("[data-schedule-target-kind][data-schedule-target-id]");
@@ -14688,7 +14698,8 @@ function legacySaveInstallation(event) {
   proposalType: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LMN|LE)\b/i)?.[1]?.toUpperCase() === "LMN" ? "MN" : (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LE)\b/i)?.[1]?.toUpperCase() || existing?.proposalType || ""),
   customerId: els.installationCustomer.value || project.customerId || "",
   status: els.installationStatus.value,
-  scheduledDate: els.installationScheduledDate.value,
+  scheduledDate: els.installationScheduledDate.value || existing?.scheduledDate || "",
+  scheduledDates: [...new Set([...(Array.isArray(existing?.scheduledDates) ? existing.scheduledDates : (existing?.scheduledDate ? [existing.scheduledDate] : [])), ...(els.installationScheduledDate.value ? [els.installationScheduledDate.value] : [])])].sort(),
   scheduleCertainty: els.installationScheduledDate.value && document.querySelector("#installationScheduleCertainty")?.value === "incerta" ? "incerta" : "confirmada",
   team: els.installationTeam.value.trim(),
   materials: els.installationMaterials.value.trim(),
@@ -14840,7 +14851,8 @@ function installationScheduleSelectableRows() {
   customerId: item.customerId || "",
   name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título"),
   detail: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
-  date: item.scheduledDate || "",
+  date: item.scheduledDate || (Array.isArray(item.scheduledDates) ? item.scheduledDates[0] : "") || "",
+  dates: Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : (item.scheduledDate ? [item.scheduledDate] : []),
   certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
   status: installationStatusLabel(item.status || "sem_programacao"),
  })).sort((a, b) => (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") || a.name.localeCompare(b.name, "pt-BR"));
@@ -14870,7 +14882,10 @@ function renderInstallationInlineCalendar() {
  const first = (new Date(year, month, 1).getDay() + 6) % 7, total = new Date(year, month + 1, 0).getDate();
  const names = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
  const serviceByDate = new Map();
- (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada" && x.scheduledDate).forEach(x => { if (!serviceByDate.has(x.scheduledDate)) serviceByDate.set(x.scheduledDate, []); serviceByDate.get(x.scheduledDate).push(x); });
+ (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada").forEach(x => {
+  const dates = Array.isArray(x.scheduledDates) && x.scheduledDates.length ? x.scheduledDates : (x.scheduledDate ? [x.scheduledDate] : []);
+  dates.forEach(date => { if (!serviceByDate.has(date)) serviceByDate.set(date, []); serviceByDate.get(date).push(x); });
+ });
  let html = names.map(n => `<div class="installation-calendar-weekday">${n}</div>`).join("");
  for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
  for (let day=1;day<=total;day++) {
@@ -14891,7 +14906,7 @@ function handleInstallationInlineCalendarClick(event) {
  } else if (dateButton) {
   const date = document.querySelector("#installationScheduleDate"); if (date) date.value = dateButton.dataset.inlineCalendarDate;
   const search = document.querySelector("#installationScheduleSearch"); if (search) { search.value = ""; renderInstallationSchedulerItems(); }
-  toast("Data selecionada. Escolha um projeto ou serviço e salve o agendamento.");
+  toast("Data selecionada. Escolha um projeto/serviço e clique em + Adicionar data antes de salvar.");
   document.querySelector("#installationScheduleItems")?.scrollIntoView({behavior:"smooth",block:"center"});
  }
 }
@@ -14927,6 +14942,22 @@ function renderInstallationSchedulerItems() {
  }).join("");
 }
 
+function renderInstallationScheduleDraftDates() {
+ const list = document.querySelector("#installationScheduleDatesList");
+ if (!list) return;
+ const dates = [...new Set(installationScheduleDraftDates)].sort();
+ list.innerHTML = dates.length ? dates.map(date => `<span class="installation-schedule-date-chip">${escapeHtml(formatDate(date))}<button type="button" aria-label="Remover ${escapeHtml(formatDate(date))}" data-remove-schedule-date="${date}">×</button></span>`).join("") : `<small class="muted">Nenhuma data adicionada ainda. Escolha uma data acima e clique em “Adicionar data”.</small>`;
+}
+function addInstallationScheduleDraftDate() {
+ const input = document.querySelector("#installationScheduleDate");
+ const date = input?.value || "";
+ if (!date) { toast("Escolha uma data antes de adicionar."); input?.focus(); return; }
+ if (!installationScheduleDraftDates.includes(date)) installationScheduleDraftDates.push(date);
+ installationScheduleDraftDates.sort();
+ renderInstallationScheduleDraftDates();
+ if (input) input.value = "";
+}
+
 function updateInstallationScheduleSelection() {
  const targetId = document.querySelector("#installationScheduleTargetId");
  const targetKind = document.querySelector("#installationScheduleTargetKind");
@@ -14943,6 +14974,8 @@ function updateInstallationScheduleSelection() {
  if (targetId) targetId.value = row.id;
  if (targetKind) targetKind.value = row.kind;
  if (dateInput) dateInput.value = row.date || "";
+ installationScheduleDraftDates = [...(row.dates || (row.date ? [row.date] : []))];
+ renderInstallationScheduleDraftDates();
  const radio = document.querySelector(`input[name="installationScheduleCertaintyChoice"][value="${row.certainty === "incerta" ? "incerta" : "confirmada"}"]`);
  if (radio) radio.checked = true;
  const customer = installationScheduleCustomerLabel(row.customerId, state.projects.find((entry) => entry.id === row.projectId));
@@ -14954,14 +14987,17 @@ async function saveInstallationSchedule(event) {
  event.preventDefault();
  const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
  const targetKind = document.querySelector("#installationScheduleTargetKind")?.value || "";
- const scheduledDate = document.querySelector("#installationScheduleDate")?.value || "";
+ const pendingDate = document.querySelector("#installationScheduleDate")?.value || "";
+ if (pendingDate && !installationScheduleDraftDates.includes(pendingDate)) installationScheduleDraftDates.push(pendingDate);
+ const scheduledDates = [...new Set(installationScheduleDraftDates)].sort();
+ const scheduledDate = scheduledDates[0] || "";
  const certainty = document.querySelector('input[name="installationScheduleCertaintyChoice"]:checked')?.value === "incerta" ? "incerta" : "confirmada";
  if (!targetId || !["service", "project"].includes(targetKind)) {
   toast("Selecione um projeto ou serviço na lista antes de salvar.");
   return;
  }
- if (!scheduledDate) {
-  toast("Escolha o dia em que o serviço será realizado.");
+ if (!scheduledDates.length) {
+  toast("Adicione pelo menos uma data para o serviço.");
   document.querySelector("#installationScheduleDate")?.focus();
   return;
  }
@@ -14977,7 +15013,7 @@ async function saveInstallationSchedule(event) {
     id: crypto.randomUUID(), projectId: project.id, customerId: project.customerId || "",
     serviceType: "instalacao_projeto", teamType: "interna", status: "programada",
     closedDate: todayIso, postSaleDueDate: addBusinessDaysIso(todayIso, 2), postSaleContactedAt: "",
-    deadlineDate: addBusinessDaysIso(todayIso, 15), scheduledDate: "", scheduleCertainty: "confirmada",
+    deadlineDate: addBusinessDaysIso(todayIso, 15), scheduledDate: "", scheduledDates: [], scheduleCertainty: "confirmada",
     completedDate: "", panels: 0, outsourcingCost: 0, team: "", labor: [], technicalReport: {},
     materials: "", stockMaterials: [], materialRequestId: "", noMaterialRequired: false, notes: "", conclusion: "",
     opportunityId: project.opportunityId || "", contractId: project.contractId || "", processId: project.processId || "",
@@ -14986,6 +15022,7 @@ async function saveInstallationSchedule(event) {
    state.installations.push(installation);
   }
   installation.scheduledDate = scheduledDate;
+  installation.scheduledDates = scheduledDates;
   installation.scheduleCertainty = certainty;
   if (["sem_programacao", "pendente", "aguardando_instalacao"].includes(normalizeInstallationStatus(installation.status))) installation.status = "programada";
   installation.updatedAt = now;
@@ -25079,7 +25116,8 @@ function salesTvCalendarProjectRows() {
   projectId: item.projectId || "",
   name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem projeto vinculado"),
   description: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
-  date: item.scheduledDate || "",
+  date: item.scheduledDate || (Array.isArray(item.scheduledDates) ? item.scheduledDates[0] : "") || "",
+  dates: Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : (item.scheduledDate ? [item.scheduledDate] : []),
   certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
   statusLabel: item.status ? installationStatusLabel(item.status) : "Sem status",
   rowStatus: salesTvCalendarRowStatus(item),
@@ -25127,12 +25165,14 @@ function renderSalesCalendarTvMode() {
  const daysInMonth = new Date(year, month, 0).getDate();
  const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
  const rows = salesTvCalendarProjectRows();
- const services = (Array.isArray(state.installations) ? state.installations : []).filter((item) => item?.scheduledDate && item.scheduledDate.slice(0, 7) === period && item.status !== "cancelada");
+ const services = (Array.isArray(state.installations) ? state.installations : []).filter((item) => (Array.isArray(item?.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : [item?.scheduledDate].filter(Boolean)).some(date => date.slice(0, 7) === period) && item.status !== "cancelada");
  const eventsByDate = new Map();
  services.forEach((item) => {
-  const key = item.scheduledDate;
-  if (!eventsByDate.has(key)) eventsByDate.set(key, []);
-  eventsByDate.get(key).push(item);
+  const dates = Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : [item.scheduledDate].filter(Boolean);
+  dates.filter(date => date.slice(0, 7) === period).forEach(key => {
+   if (!eventsByDate.has(key)) eventsByDate.set(key, []);
+   eventsByDate.get(key).push(item);
+  });
  });
  const dayNames = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
  const dayHead = dayNames.map((name) => `<div class="tvcal-weekday">${name}</div>`).join("");
@@ -25192,7 +25232,7 @@ function openSalesTvCalendarDayDetails(dateIso) {
  const date = new Date(`${dateIso}T12:00:00`);
  const dateLabel = date.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
  const items = (Array.isArray(state.installations) ? state.installations : [])
-  .filter((item) => item?.scheduledDate === dateIso && normalizeInstallationStatus(item.status) !== "cancelada")
+  .filter((item) => (Array.isArray(item?.scheduledDates) && item.scheduledDates.length ? item.scheduledDates.includes(dateIso) : item?.scheduledDate === dateIso) && normalizeInstallationStatus(item.status) !== "cancelada")
   .sort((a, b) => String(projectName(a.projectId) || personName(a.customerId)).localeCompare(String(projectName(b.projectId) || personName(b.customerId)), "pt-BR"));
  const cards = items.length ? items.map((item) => {
   const project = state.projects.find((entry) => entry.id === item.projectId);

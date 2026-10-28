@@ -130,8 +130,10 @@ export default function InstalacoesPage() {
               <div><strong>Nenhum item selecionado</strong><small>Escolha um serviço ou projeto na lista à esquerda.</small></div>
             </div>
             <label className={"installation-scheduler-date-label"}>Dia programado para execução
-              <input id={"installationScheduleDate"} type={"date"} required />
-              <small>Escolha o dia em que a equipe deverá realizar o serviço.</small>
+              <input id={"installationScheduleDate"} type={"date"} />
+              <button className={"secondary-btn"} type={"button"} id={"addInstallationScheduleDateBtn"}>+ Adicionar data</button>
+              <small>Adicione todos os dias em que a equipe trabalhará neste projeto. O mesmo serviço aparecerá em cada data selecionada.</small>
+              <div id={"installationScheduleDatesList"} className={"installation-schedule-dates-list"} aria-live={"polite"}></div>
             </label>
             <fieldset className={"installation-scheduler-certainty"}>
               <legend>3. Como está a definição dessa data?</legend>
