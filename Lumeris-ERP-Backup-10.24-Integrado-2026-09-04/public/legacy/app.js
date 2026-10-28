@@ -1999,7 +1999,10 @@ function bindEvents() {
  els.opportunityWonEntryAmount.addEventListener("input", () => renderOpportunityWonInstallmentPlan());
  els.opportunityWonInstallments.addEventListener("input", () => renderOpportunityWonInstallmentPlan());
  els.opportunityWonFirstDueDate.addEventListener("change", () => renderOpportunityWonInstallmentPlan());
- els.opportunityWonInstallmentPlan.addEventListener("input", updateOpportunityWonPaymentTotal);
+ els.opportunityWonInstallmentPlan.addEventListener("input", (event) => {
+  if (event.target.matches("[data-won-installment-percent]")) updateOpportunityWonInstallmentPercentages();
+  else updateOpportunityWonPaymentTotal();
+ });
  els.opportunityWonContractBtn.addEventListener("click", prepareOpportunityContractFromDialog);
 
  // Ganchos para vincular a oportunidade de volta à venda/projeto gerado, sem alterar
@@ -23004,6 +23007,7 @@ function getOpportunityWonInstallmentPlan() {
   number: index + 1,
   dueDate: row.querySelector("[data-won-installment-date]").value,
   amount: roundCurrency(Number(row.querySelector("[data-won-installment-amount]").value || 0)),
+  percent: Math.max(0, Number(row.querySelector("[data-won-installment-percent]")?.value || 0)),
  }));
 }
 
@@ -23026,14 +23030,38 @@ function renderOpportunityWonInstallmentPlan(preferredPlan = []) {
     number: index + 1,
     dueDate: item.dueDate || toIso(nextInstallmentDate(parseDate(firstDueDate), index, "monthly", 30)),
     amount: roundCurrency(Number(item.amount || 0)),
+    percent: Number.isFinite(Number(item.percent)) ? Number(item.percent) : (balance > 0 ? Number(item.amount || 0) / balance * 100 : 100 / count),
    }))
-  : buildInstallments(balance, count, firstDueDate, "monthly", 30);
+  : buildInstallments(balance, count, firstDueDate, "monthly", 30).map((item, index, all) => ({
+    ...item,
+    percent: index === all.length - 1 ? roundCurrency(100 - roundCurrency((100 / count) * (count - 1))) : roundCurrency(100 / count),
+   }));
  els.opportunityWonInstallmentPlan.innerHTML = reusablePlan.map((item) => `
-  <div class="editable-installment-row">
+  <div class="editable-installment-row" style="grid-template-columns:minmax(100px,1fr) minmax(145px,1fr) minmax(95px,.7fr) minmax(120px,1fr)">
    <span>Parcela ${item.number}/${count}</span>
-   <input data-won-installment-date type="date" value="${item.dueDate}" required />
-   <input data-won-installment-amount type="number" min="0.01" step="0.01" value="${item.amount.toFixed(2)}" required />
+   <input data-won-installment-date aria-label="Vencimento parcela ${item.number}" type="date" value="${item.dueDate}" required />
+   <label style="display:flex;align-items:center;gap:5px;margin:0"><input data-won-installment-percent aria-label="Percentual parcela ${item.number}" type="number" min="0" max="100" step="0.01" value="${Number(item.percent).toFixed(2)}" required style="min-width:0;width:100%" /><span>%</span></label>
+   <input data-won-installment-amount aria-label="Valor calculado parcela ${item.number}" type="number" min="0" step="0.01" value="${item.amount.toFixed(2)}" readonly title="Calculado automaticamente pelo percentual" />
   </div>`).join("");
+ updateOpportunityWonInstallmentPercentages();
+}
+
+function updateOpportunityWonInstallmentPercentages() {
+ const rows = [...(els.opportunityWonInstallmentPlan?.querySelectorAll(".editable-installment-row") || [])];
+ const total = roundCurrency(Number(pendingWonOpportunity?.value || 0));
+ const entry = roundCurrency(Number(els.opportunityWonEntryAmount.value || 0));
+ const balance = roundCurrency(total - entry);
+ const percents = rows.map((row) => Math.max(0, Number(row.querySelector("[data-won-installment-percent]")?.value || 0)));
+ const percentTotal = percents.reduce((sum, value) => sum + value, 0);
+ let assigned = 0;
+ rows.forEach((row, index) => {
+  const amountInput = row.querySelector("[data-won-installment-amount]");
+  const amount = index === rows.length - 1 && Math.abs(percentTotal - 100) < 0.005
+   ? roundCurrency(balance - assigned)
+   : roundCurrency(balance * percents[index] / 100);
+  amountInput.value = amount.toFixed(2);
+  assigned = roundCurrency(assigned + amount);
+ });
  updateOpportunityWonPaymentTotal();
 }
 
@@ -23044,8 +23072,9 @@ function updateOpportunityWonPaymentTotal() {
  const installmentsTotal = roundCurrency(sum(getOpportunityWonInstallmentPlan().map((item) => item.amount)));
  const informedTotal = roundCurrency(entryAmount + installmentsTotal);
  const difference = roundCurrency(opportunityTotal - informedTotal);
- els.opportunityWonPaymentTotal.textContent = `Entrada ${money(entryAmount)} + parcelas ${money(installmentsTotal)} = ${money(informedTotal)} · Diferença: ${money(difference)}`;
- els.opportunityWonPaymentTotal.classList.toggle("invalid", Math.abs(difference) >= 0.01 || entryAmount < 0 || entryAmount >= opportunityTotal);
+ const percentTotal = getOpportunityWonInstallmentPlan().reduce((sum, item) => sum + Number(item.percent || 0), 0);
+ els.opportunityWonPaymentTotal.textContent = `Percentuais: ${percentTotal.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% · Entrada ${money(entryAmount)} + parcelas ${money(installmentsTotal)} = ${money(informedTotal)} · Diferença: ${money(difference)}`;
+ els.opportunityWonPaymentTotal.classList.toggle("invalid", Math.abs(difference) >= 0.01 || Math.abs(percentTotal - 100) >= 0.01 || entryAmount < 0 || entryAmount >= opportunityTotal);
 }
 
 function opportunityWonSettingsFromDialog() {
@@ -23072,7 +23101,12 @@ function validateOpportunityWonPaymentPlan(opportunity, settings = {}) {
   return false;
  }
  if (plan.length !== Number(settings.installments || 0) || plan.some((item) => !item.dueDate || Number(item.amount || 0) <= 0)) {
-  toast("Preencha o vencimento e um valor maior que zero em todas as parcelas.");
+  toast("Preencha o vencimento e um percentual/valor válido em todas as parcelas.");
+  return false;
+ }
+ const percentTotal = plan.reduce((sum, item) => sum + Number(item.percent || 0), 0);
+ if (Math.abs(percentTotal - 100) >= 0.01) {
+  toast("A soma dos percentuais das parcelas precisa ser exatamente 100%.");
   return false;
  }
  const informedTotal = roundCurrency(entryAmount + sum(plan.map((item) => Number(item.amount || 0))));
