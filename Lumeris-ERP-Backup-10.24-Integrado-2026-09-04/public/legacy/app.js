@@ -14905,6 +14905,19 @@ function renderInstallationInlineCalendar() {
   const chips = events.slice(0,3).map(item => { const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço"); const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled"; return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(title)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</small></button>`; }).join("");
   html += `<div class="installation-calendar-day${today?' today':''}"><strong class="installation-calendar-day-number">${day}${today?' · HOJE':''}</strong><div class="installation-calendar-events">${chips}${events.length>3?`<small>+${events.length-3} serviço(s)</small>`:''}</div><button type="button" class="installation-calendar-add" data-inline-calendar-date="${iso}">+ Agendar neste dia</button></div>`;
  }
+ const uncertainWithoutDate = (Array.isArray(state.installations) ? state.installations : [])
+  .filter(item => item && normalizeInstallationStatus(item.status) !== "cancelada"
+   && item.scheduleCertainty === "incerta"
+   && !(Array.isArray(item.scheduledDates) && item.scheduledDates.some(Boolean))
+   && !item.scheduledDate)
+  .sort((a, b) => installationScheduleProjectTitle(a.projectId, a.customerId, "Serviço").localeCompare(installationScheduleProjectTitle(b.projectId, b.customerId, "Serviço"), "pt-BR"));
+ if (uncertainWithoutDate.length) {
+  const items = uncertainWithoutDate.map(item => {
+   const projectTitle = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
+   return `<button type="button" class="installation-calendar-event uncertain" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(projectTitle)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))} · Data incerta</small></button>`;
+  }).join("");
+  html += `<section class="installation-calendar-uncertain" style="grid-column:1 / -1; padding:12px; border:1px dashed var(--border-color, #999); border-radius:8px;"><strong>Agendamentos com data incerta (${uncertainWithoutDate.length})</strong><div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">${items}</div></section>`;
+ }
  grid.innerHTML = html;
 }
 function handleInstallationInlineCalendarClick(event) {
