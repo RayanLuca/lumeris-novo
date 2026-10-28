@@ -21843,7 +21843,9 @@ function renderStockPurchaseNeed() {
 }
 
 function canFulfillMaterialRequests() {
- return isAdmin() || currentUserSectors().some((sector) => ["estoque", "diretoria"].includes(sector));
+ // A permissão deve acompanhar o acesso efetivo à tela Estoque, e não apenas
+ // o nome literal do setor. Isso mantém a interface alinhada à autorização do servidor.
+ return canAccessView("estoque");
 }
 
 function materialRequestAvailability(request) {
@@ -21892,7 +21894,7 @@ function renderStockMaterialRequests() {
    ${installation ? `<small class="muted">Serviço: ${escapeHtml(installationTypeLabel(installation.serviceType))}</small>` : ""}
    <div class="material-request-items">${items}</div>
    ${request.notes ? `<small>${escapeHtml(request.notes)}</small>` : ""}
-   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Somente o setor Estoque pode registrar a saída desta solicitação.</small>`}
+   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Seu usuário precisa ter acesso à tela Estoque para registrar a saída desta solicitação.</small>`}
   </article>`;
  }).join("") : emptyMessage("Nenhuma solicitação de materiais recebida.");
 }
@@ -21902,7 +21904,7 @@ async function handleStockMaterialRequestAction(event) {
  if (!button) return;
  const request = state.materialRequests.find((item) => item.id === button.dataset.fulfillMaterialRequest);
  if (!request || request.status === "atendida") return;
- if (!canFulfillMaterialRequests()) return toast("Somente o setor Estoque pode registrar a saída da solicitação.");
+ if (!canFulfillMaterialRequests()) return toast("Seu usuário não possui acesso à tela Estoque para registrar esta saída.");
  const project = state.projects.find((item) => item.id === request.projectId);
  const availability = materialRequestAvailability(request);
  if (!availability.ok) return toast("Não há saldo suficiente para todos os materiais solicitados.");
