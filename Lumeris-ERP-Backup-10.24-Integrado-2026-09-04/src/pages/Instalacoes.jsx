@@ -97,6 +97,14 @@ export default function InstalacoesPage() {
           </div>
           <button className={"secondary-btn"} id={"backFromInstallationSchedulerBtn"} type={"button"}>← Voltar para instalações</button>
         </div>
+        <section className={"installation-inline-calendar panel"} aria-label={"Calendário de serviços"}>
+          <div className={"installation-scheduler-section-title"}>
+            <div><h3>Calendário de serviços</h3><small>Consulte os mesmos agendamentos da TV Mês e clique em um serviço para editar as datas imediatamente.</small></div>
+            <div className={"installation-calendar-month-actions"}><button type={"button"} className={"secondary-btn"} id={"installationCalendarPrev"} aria-label={"Mês anterior"}>‹</button><strong id={"installationCalendarMonth"}>Mês atual</strong><button type={"button"} className={"secondary-btn"} id={"installationCalendarNext"} aria-label={"Próximo mês"}>›</button><button type={"button"} className={"secondary-btn"} id={"installationCalendarToday"}>Hoje</button></div>
+          </div>
+          <div className={"installation-calendar-legend"}><span className={"scheduled"}>Data confirmada</span><span className={"uncertain"}>Data incerta</span><span className={"pending"}>Sem data</span></div>
+          <div className={"installation-inline-calendar-grid"} id={"installationInlineCalendarGrid"}></div>
+        </section>
         <div className={"installation-scheduler-layout"}>
           <section className={"installation-scheduler-picker"}>
             <div className={"installation-scheduler-section-title"}>

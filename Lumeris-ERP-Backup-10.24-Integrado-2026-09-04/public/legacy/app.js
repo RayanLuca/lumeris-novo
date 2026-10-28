@@ -2448,6 +2448,10 @@ function bindEvents() {
   if (isHidden) resetInstallationForm();
   setInstallationFormVisible(isHidden);
  });
+ document.querySelector("#installationInlineCalendarGrid")?.addEventListener("click", handleInstallationInlineCalendarClick);
+ document.querySelector("#installationCalendarPrev")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(installationInlineCalendarDate.getFullYear(), installationInlineCalendarDate.getMonth()-1, 1); renderInstallationInlineCalendar(); });
+ document.querySelector("#installationCalendarNext")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(installationInlineCalendarDate.getFullYear(), installationInlineCalendarDate.getMonth()+1, 1); renderInstallationInlineCalendar(); });
+ document.querySelector("#installationCalendarToday")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(); renderInstallationInlineCalendar(); });
  document.querySelector("#scheduleInstallationBtn")?.addEventListener("click", () => {
   installationScheduleSelection = null;
   const search = document.querySelector("#installationScheduleSearch");
@@ -14854,11 +14858,55 @@ function installationScheduleSelectableRows() {
  return rows;
 }
 
+let installationInlineCalendarDate = new Date();
+function renderInstallationInlineCalendar() {
+ const grid = document.querySelector("#installationInlineCalendarGrid");
+ const title = document.querySelector("#installationCalendarMonth");
+ if (!grid) return;
+ const year = installationInlineCalendarDate.getFullYear(), month = installationInlineCalendarDate.getMonth();
+ if (title) title.textContent = new Date(year, month, 1).toLocaleDateString("pt-BR", {month:"long", year:"numeric"});
+ const first = (new Date(year, month, 1).getDay() + 6) % 7, total = new Date(year, month + 1, 0).getDate();
+ const names = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
+ const serviceByDate = new Map();
+ (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada").forEach(x => {
+  const dates = [...new Set([...(Array.isArray(x.scheduledDates) ? x.scheduledDates : []), x.scheduledDate || ""].filter(Boolean))];
+  dates.forEach(date => { if (!serviceByDate.has(date)) serviceByDate.set(date, []); serviceByDate.get(date).push(x); });
+ });
+ let html = names.map(n => `<div class="installation-calendar-weekday">${n}</div>`).join("");
+ for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
+ for (let day=1;day<=total;day++) {
+  const iso = salesTvCalendarDateIso(year, month+1, day), events = serviceByDate.get(iso) || [], today = iso === todayIso;
+  const chips = events.slice(0,3).map(item => { const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço"); const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled"; return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(title)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</small></button>`; }).join("");
+  html += `<div class="installation-calendar-day${today?' today':''}"><strong class="installation-calendar-day-number">${day}${today?' · HOJE':''}</strong><div class="installation-calendar-events">${chips}${events.length>3?`<small>+${events.length-3} serviço(s)</small>`:''}</div><button type="button" class="installation-calendar-add" data-inline-calendar-date="${iso}">+ Agendar neste dia</button></div>`;
+ }
+ grid.innerHTML = html;
+}
+function handleInstallationInlineCalendarClick(event) {
+ const serviceButton = event.target.closest?.("[data-inline-calendar-service]");
+ const dateButton = event.target.closest?.("[data-inline-calendar-date]");
+ if (serviceButton) {
+  const item = (state.installations || []).find(x => x.id === serviceButton.dataset.inlineCalendarService); if (!item) return;
+  installationScheduleSelection = {kind:"service", id:item.id}; renderInstallationSchedulerItems(); updateInstallationScheduleSelection();
+  document.querySelector("#installationScheduleDate")?.focus();
+  document.querySelector("#installationSchedulerForm")?.scrollIntoView({behavior:"smooth",block:"center"});
+ } else if (dateButton) {
+  const container = document.querySelector("#installationScheduleDates");
+  if (container) {
+   resetInstallationScheduleDateInputs();
+   const date = document.querySelector("#installationScheduleDate"); if (date) date.value = dateButton.dataset.inlineCalendarDate;
+  }
+  const search = document.querySelector("#installationScheduleSearch"); if (search) { search.value = ""; renderInstallationSchedulerItems(); }
+  toast("Data selecionada. Escolha um projeto ou serviço e salve o agendamento.");
+  document.querySelector("#installationScheduleItems")?.scrollIntoView({behavior:"smooth",block:"center"});
+ }
+}
+
 function renderInstallationScheduler() {
  const search = document.querySelector("#installationScheduleSearch");
  if (search) search.value = search.value || "";
  renderInstallationSchedulerItems();
  updateInstallationScheduleSelection();
+ renderInstallationInlineCalendar();
 }
 
 function renderInstallationSchedulerItems() {
