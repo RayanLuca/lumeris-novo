@@ -1128,6 +1128,50 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
   return result;
 }
 
+
+async function recordStockExit(payload={}, actor={}) {
+  const lines=(Array.isArray(payload.items)?payload.items:[]).map((row)=>({itemId:String(row?.itemId||'').trim(),quantity:Number(row?.quantity||0)})).filter((row)=>row.itemId&&Number.isFinite(row.quantity)&&row.quantity>0);
+  if(!lines.length) throw businessValidationError('stock_exit_items_required');
+  const date=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
+  if(!isIsoDate(date)) throw businessValidationError('invalid_stock_movement_date');
+  const exitType=String(payload.exitType||'consumo_interno');
+  const projectId=exitType==='consumo_projeto'?String(payload.projectId||'').trim():'';
+  if(exitType==='consumo_projeto'&&!projectId) throw businessValidationError('project_required');
+  const createdTransactions=[];
+  const result=await commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-exit-${crypto.randomUUID()}`),actor,scopes:['estoque','financeiro','projetos'],fields:['stockItems','stockMovements','transactions','projects'],mutate:async(current)=>{
+    const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
+    const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const transactions=Array.isArray(current.transactions)?current.transactions:[];
+    const projects=Array.isArray(current.projects)?current.projects:[];
+    const project=projectId?projects.find((row)=>String(row?.id||'')===projectId):null;
+    if(projectId&&!project) throw Object.assign(new Error('project_not_found'),{code:'project_not_found',statusCode:404});
+    const totals=new Map(); for(const line of lines) totals.set(line.itemId,(totals.get(line.itemId)||0)+line.quantity);
+    for(const [itemId,qty] of totals){const item=stockItems.find((row)=>String(row?.id||'')===itemId); if(!item) throw businessValidationError('material_not_found'); if(qty>Number(item.quantity||0)+0.000001) throw Object.assign(new Error('insufficient_stock'),{code:'insufficient_stock',statusCode:409,details:{itemId,available:Number(item.quantity||0),requested:qty}});}
+    const now=new Date().toISOString();
+    for(const line of lines){
+      const item=stockItems.find((row)=>String(row?.id||'')===line.itemId);
+      const before=Number(item.quantity||0), qty=line.quantity, after=Math.round((before-qty)*1000000)/1000000;
+      const candidates=[item.averageCost,item.lastPurchaseCost,item.unitCost,item.cost,item.unitValue,item.value]; let unitCost=0;
+      for(const candidate of candidates){const n=Number(candidate);if(Number.isFinite(n)&&n>0){unitCost=n;break;}}
+      if(!(unitCost>0)){const last=movements.filter((m)=>String(m?.itemId||'')===String(item.id||'')&&Number(m?.unitCost||0)>0).sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||'')))[0];if(last)unitCost=Number(last.unitCost||0);}
+      unitCost=Math.max(0,Number.isFinite(unitCost)?unitCost:0); const totalCost=Math.round(qty*unitCost*100)/100;
+      item.quantity=after; item.updatedAt=now;
+      let transactionId='';
+      if(project&&totalCost>0){
+        transactionId=crypto.randomUUID();
+        const tx={id:transactionId,type:'pagar',personId:'',description:`Consumo de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||'unidade')})`,category:String(item.category||'Material de estoque'),dreGroup:'despesas_operacionais',dueDate:date,amount:totalCost,status:'pago',paidDate:'',notes:'Gerado automaticamente pela saída de estoque para projeto.',source:'stock_exit',directProjectCost:true,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,projectId,allocations:[{projectId,amount:totalCost}],processId:String(project.processId||''),opportunityId:String(project.opportunityId||''),contractId:String(project.contractId||''),protocolId:String(project.protocolId||''),installationId:String(project.installationId||''),saleId:String(project.saleId||''),installmentNumber:'',installmentTotal:'',bankMovementId:'',invoiceId:'',createdAt:now,updatedAt:now};
+        transactions.push(tx); createdTransactions.push(tx);
+      }
+      movements.push({id:crypto.randomUUID(),itemId:item.id,itemName:String(item.name||item.description||item.id),type:'saida',date,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,exitType,reason:String(payload.reason||''),recipientName:String(payload.recipientName||''),transactionId,notes:String(payload.notes||'').slice(0,300),batchId:String(payload.batchId||''),responsibleUserId:String(actor.actorId||''),createdAt:now});
+    }
+    if(project){project.stockEnabled=true;project.stockCostRealized=Math.round(transactions.filter((tx)=>tx.type==='pagar'&&tx.directProjectCost&&String(tx.projectId||'')===projectId).reduce((sum,tx)=>sum+Number(tx.amount||0),0)*100)/100;project.updatedAt=now;}
+    current.stockItems=stockItems; current.stockMovements=movements; current.transactions=transactions; current.projects=projects; return current;
+  }});
+  if(result?.data&&typeof result.data==='object') delete result.data.transactions;
+  result.createdTransactions=createdTransactions;
+  return result;
+}
+
 async function merge(payload){
   // Compatibilidade com clientes antigos: converte estado/base em operações simples.
   const fields=fieldsForScopes(payload.scopes)||[...new Set([...Object.keys(payload.baseData||{}),...Object.keys(payload.data||{})])];
@@ -1787,4 +1831,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

@@ -173,6 +173,12 @@ app.post("/api/project-status/:sector/:projectId",async(req,res,next)=>{try{
  const result=await businessMediator.send("project-status.update",{...body,sector:req.params.sector,projectId:req.params.projectId},{auth:req.auth});
  res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
+app.post("/api/stock/exit",async(req,res,next)=>{try{
+ if(!requireScope(req,res,"estoque")) return;
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}") : req.body||{};
+ const result=await store.recordStockExit(body,{clientId:String(req.auth?.clientId||body.clientId||""),actorId:String(req.auth?.sub||""),actorName:String(req.auth?.name||""),actorUsername:String(req.auth?.username||""),actorRole:String(req.auth?.role||""),view:String(body.view||"")});
+ res.json({...result,protocolVersion:store.PROTOCOL_VERSION});
+}catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message,details:e.details});next(e);}});
 app.get("/api/material-requests",async(req,res,next)=>{try{
  if(!requireAnyScope(req,res,["estoque","projetos"])) return;
  const fields=["materialRequests","projects","installations","stockItems"];

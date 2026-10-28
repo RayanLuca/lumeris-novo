@@ -21203,6 +21203,7 @@ function createProjectFromStockExitDialog() {
 
 async function saveStockExit(event) {
  event.preventDefault();
+ if (!canAccessView("estoque")) return toast("Seu usuário precisa ter acesso ao Estoque para registrar saídas.");
  const lines = stockExitAllLines();
  const incomplete = lines.find((line) => !line.itemId || !Number.isFinite(line.quantity) || line.quantity <= 0);
  if (incomplete) { toast("Selecione o material e informe uma quantidade válida em todas as saídas."); return; }
@@ -21212,69 +21213,42 @@ async function saveStockExit(event) {
  resolvedLines.forEach((line) => totalsByItem.set(String(line.item.id), (totalsByItem.get(String(line.item.id)) || 0) + line.quantity));
  for (const [itemId, requested] of totalsByItem) {
   const item = state.stockItems.find((entry) => String(entry.id) === itemId);
-  if (requested > Number(item?.quantity || 0)) {
-   toast(`Estoque insuficiente para ${stockItemLabel(item)}: solicitado ${formatQuantity(requested)}; disponível ${formatQuantity(item?.quantity || 0)} ${STOCK_UNIT_LABELS[item?.unit] || item?.unit || ""}.`);
-   return;
-  }
+  if (requested > Number(item?.quantity || 0)) { toast(`Estoque insuficiente para ${stockItemLabel(item)}: solicitado ${formatQuantity(requested)}; disponível ${formatQuantity(item?.quantity || 0)} ${STOCK_UNIT_LABELS[item?.unit] || item?.unit || ""}.`); return; }
  }
  const exitType = els.stockExitType.value;
  const projectId = exitType === "consumo_projeto" ? els.stockExitProject.value : "";
  if (exitType === "consumo_projeto" && !projectId) { toast("Selecione ou cadastre o projeto de destino."); return; }
- const flowProject = projectId ? state.projects.find((project) => project.id === projectId) : null;
- const flowOpportunity = flowProject ? state.opportunities.find((opportunity) => opportunity.id === flowProject.opportunityId || opportunity.projectId === flowProject.id) : null;
- const previousState = normalizeState(cloneStateValue(state));
  const exitDate = els.stockExitDate.value || todayIso;
  const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
  const reason = els.stockExitReason.value.trim();
  const recipientName = els.stockExitRecipient.value.trim();
  const notes = els.stockExitNotes.value.trim();
  try {
-  resolvedLines.forEach(({ item, quantity }) => {
-   const balanceBefore = Number(item.quantity || 0);
-   const unitCost = stockItemUnitCost(item);
-   const totalCost = roundCurrency(quantity * unitCost);
-   item.quantity = roundCurrency(balanceBefore - quantity);
-   item.updatedAt = new Date().toISOString();
-   let transactionId = "";
-   if (exitType === "consumo_projeto" && projectId) {
-    const transaction = {
-     id: crypto.randomUUID(), type: "pagar", personId: "",
-     description: `Consumo de estoque: ${stockItemLabel(item)} (${formatQuantity(quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit})`,
-     category: item.category || "Material de estoque", dreGroup: defaultDreGroup("pagar"), dueDate: exitDate,
-     amount: totalCost, status: "pago", paidDate: "",
-     notes: "Gerado automaticamente pela saída de estoque para projeto.", source: "stock_exit", directProjectCost: true,
-     stockItemId: item.id, stockQuantity: quantity, stockUnitCost: unitCost, projectId,
-     allocations: [{ projectId, amount: totalCost }], processId: flowProject?.processId || flowOpportunity?.processId || "",
-     opportunityId: flowOpportunity?.id || "", contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
-     protocolId: flowProject?.protocolId || "", installationId: flowProject?.installationId || "",
-     saleId: flowProject?.saleId || flowOpportunity?.saleId || "", installmentNumber: "", installmentTotal: "",
-     bankMovementId: "", invoiceId: "", updatedAt: new Date().toISOString(),
-    };
-    state.transactions.push(transaction);
-    transactionId = transaction.id;
-    if (flowProject) {
-     flowProject.stockEnabled = true;
-     flowProject.stockCostRealized = roundCurrency(state.transactions.filter((entry) => entry.type === "pagar" && entry.directProjectCost && entry.projectId === flowProject.id).reduce((total, entry) => total + Number(entry.amount || 0), 0));
-     flowProject.updatedAt = new Date().toISOString();
-    }
-   }
-   appendStockMovement({
-    id: crypto.randomUUID(), itemId: item.id, type: "saida", date: exitDate, quantity, unitCost, totalCost,
-    balanceBefore, balanceAfter: item.quantity, projectId,
-    processId: flowProject?.processId || flowOpportunity?.processId || "",
-    opportunityId: flowOpportunity?.id || "", contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
-    installationId: flowProject?.installationId || "", exitType, reason, recipientName, transactionId, notes, batchId,
-   });
+  const result = await commitWorkflowApi("/api/stock/exit", {
+   mutationId:`stock-exit-${crypto.randomUUID()}`, date:exitDate, exitType, projectId,
+   reason, recipientName, notes, batchId,
+   items:resolvedLines.map(({item,quantity})=>({itemId:String(item.id),quantity}))
   });
+  if (Array.isArray(result.createdTransactions) && result.createdTransactions.length) {
+   const known = new Set(state.transactions.map((tx)=>String(tx?.id||"")));
+   const created = result.createdTransactions.filter((tx)=>!known.has(String(tx?.id||"")));
+   state.transactions.push(...created);
+   if (remoteSyncBaseState && created.length) {
+    remoteSyncBaseState.transactions = [...(Array.isArray(remoteSyncBaseState.transactions) ? remoteSyncBaseState.transactions : []), ...created];
+    storeSyncBase(remoteSyncBaseState);
+   }
+   saveLocalState();
+  }
+  invalidateProjectAllocationIndex();
   renderAll();
-  await persistAndConfirm(["estoque", "financeiro", "projetos"]);
   resetStockExitForm();
   toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "saída registrada" : "saídas registradas"} e sincronizadas com o estoque${exitType === "consumo_projeto" ? " e os custos do projeto" : ""}.`);
  } catch (error) {
   console.error("Falha ao registrar saída de estoque", error);
-  Object.assign(state, previousState);
-  renderAll();
-  toast("As saídas não foram confirmadas no servidor e foram revertidas.");
+  if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para registrar esta saída.");
+  else if (error.code === "stock_item_cost_missing") toast("A saída não foi registrada porque o material não tem custo cadastrado.");
+  else if (error.code === "scope_forbidden") toast("Seu usuário precisa ter acesso ao Estoque para registrar saídas.");
+  else toast("Não foi possível registrar a saída no servidor. Nenhuma baixa foi confirmada.");
  }
 }
 
@@ -21894,7 +21868,7 @@ function renderStockMaterialRequests() {
    ${installation ? `<small class="muted">Serviço: ${escapeHtml(installationTypeLabel(installation.serviceType))}</small>` : ""}
    <div class="material-request-items">${items}</div>
    ${request.notes ? `<small>${escapeHtml(request.notes)}</small>` : ""}
-   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Seu usuário precisa ter acesso à tela Estoque para registrar a saída desta solicitação.</small>`}
+   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Aprovar solicitação e registrar saída</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Seu usuário precisa ter acesso à tela Estoque para registrar a saída desta solicitação.</small>`}
   </article>`;
  }).join("") : emptyMessage("Nenhuma solicitação de materiais recebida.");
 }
@@ -21908,7 +21882,7 @@ async function handleStockMaterialRequestAction(event) {
  const project = state.projects.find((item) => item.id === request.projectId);
  const availability = materialRequestAvailability(request);
  if (!availability.ok) return toast("Não há saldo suficiente para todos os materiais solicitados.");
- if (!window.confirm(`Registrar a saída dos materiais solicitados para ${project ? projectLabel(project) : "este projeto"}?`)) return;
+ if (!window.confirm(`Aprovar a solicitação e registrar a saída dos materiais para ${project ? projectLabel(project) : "este projeto"}? Esta ação baixará as quantidades do estoque.`)) return;
  button.disabled = true;
  try {
   const result = await commitWorkflowApi(`/api/material-requests/${encodeURIComponent(request.id)}/fulfill`, {
@@ -21923,6 +21897,10 @@ async function handleStockMaterialRequestAction(event) {
    const unseenTransactions = createdTransactions.filter((item) => !knownIds.has(String(item?.id || "")));
    if (unseenTransactions.length) {
     state.transactions.push(...unseenTransactions);
+    if (remoteSyncBaseState) {
+     remoteSyncBaseState.transactions = [...(Array.isArray(remoteSyncBaseState.transactions) ? remoteSyncBaseState.transactions : []), ...unseenTransactions];
+     storeSyncBase(remoteSyncBaseState);
+    }
     saveLocalState();
    }
    // O estado do servidor já avançou a revisão antes de as transações retornadas
@@ -21932,7 +21910,7 @@ async function handleStockMaterialRequestAction(event) {
    renderAll();
   }
   renderStockMaterialRequests();
-  toast("Saída registrada. O custo foi vinculado ao projeto no Controle Financeiro.");
+  toast("Solicitação aprovada. Saída registrada no estoque e custo vinculado ao projeto.");
  } catch (error) {
   console.error("Falha ao atender solicitação de materiais", error);
   if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para atender a solicitação.");
