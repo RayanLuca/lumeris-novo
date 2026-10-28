@@ -24971,7 +24971,6 @@ function rankingTvReferencePodiumCard(row, place, performanceRows, mode, periodV
    ${place === 1 ? `<span class="tvref-podium-crown">${rankingTvRefIcon("crown", 38)}</span>` : ""}
    <span class="tvref-place-badge">${place}º</span>
    <div class="tvref-podium-content">
-    ${place === 1 ? `<div class="tvref-laurel" aria-hidden="true"><span>❧</span><span>❧</span></div>` : ""}
     <div class="tvref-podium-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(row.name)}" />` : `<span>${escapeHtml(initials || "?")}</span>`}</div>
     <h2>${escapeHtml(String(row.name).toLocaleUpperCase("pt-BR"))}</h2>
     <strong class="tvref-podium-value">${money(revenue)}</strong>

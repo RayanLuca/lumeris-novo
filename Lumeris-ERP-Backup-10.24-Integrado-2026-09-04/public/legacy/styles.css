@@ -11561,9 +11561,6 @@ label:has(.proposal-field-error){color:#991b1b;}
 #salesRankingTvScreen .tvref-podium-value{color:#ffd000;font-family:"Kdam Thmor Pro","Exo 2",sans-serif;font-size:clamp(21px,2.15vw,35px);font-weight:700;line-height:1.08;white-space:nowrap;text-shadow:0 0 8px rgba(255,208,0,.12);}
 #salesRankingTvScreen .tvref-podium-gold .tvref-podium-value{font-size:clamp(25px,2.45vw,40px);}
 #salesRankingTvScreen .tvref-podium-content small{max-width:100%;overflow:hidden;color:#d2dce5;font-size:clamp(6px,.67vw,10px);font-weight:600;line-height:1.25;letter-spacing:.02em;text-overflow:ellipsis;text-transform:uppercase;white-space:nowrap;}
-#salesRankingTvScreen .tvref-laurel{position:absolute;top:clamp(-18px,-1.6vh,-8px);left:50%;display:flex;justify-content:space-between;width:clamp(116px,12.4vw,184px);transform:translateX(-50%);color:#ffd000;pointer-events:none;opacity:.98;}
-#salesRankingTvScreen .tvref-laurel span{font-family:serif;font-size:clamp(40px,4.4vw,70px);font-weight:700;line-height:1;transform:rotate(-48deg);text-shadow:0 0 9px rgba(255,208,0,.16);}
-#salesRankingTvScreen .tvref-laurel span:last-child{transform:scaleX(-1) rotate(-48deg);}
 #salesRankingTvScreen .tvref-podium-base{display:flex;align-items:center;justify-content:center;flex:0 0 clamp(9px,1.1vh,14px);width:100%;margin-top:-1px;border-top:3px solid #c5d1dc;border-bottom:3px solid #44525f;border-radius:0 0 5px 5px;background:linear-gradient(180deg,#4b5963,#10171b);box-shadow:0 -6px 18px rgba(187,205,217,.22);}
 #salesRankingTvScreen .tvref-podium-silver .tvref-podium-base{border-top-color:#e1e8ee;background:linear-gradient(180deg,#52616e,#10161a);}
 #salesRankingTvScreen .tvref-podium-gold .tvref-podium-base{border-top-color:#fff044;border-bottom-color:#8b6700;background:linear-gradient(180deg,#6a5000,#140f00);box-shadow:0 -5px 24px rgba(255,208,0,.45);}
