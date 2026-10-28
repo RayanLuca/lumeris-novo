@@ -8510,6 +8510,14 @@ function updateLmnTotalAndPayment() {
  const discount = calculateLmnDiscountFromForm();
  const netTotal = calculateLmnNetTotalFromForm();
  if (netTotalOutput) netTotalOutput.textContent = money(netTotal);
+ const investmentField = document.querySelector("#proposalInvestment");
+ const isLmnProposal = String(selectedProposalTemplate || "").toUpperCase().includes("LMN") || String(selectedProposalTemplate || "").toUpperCase() === "MN";
+ if (investmentField) {
+  if (isLmnProposal) investmentField.value = netTotal.toFixed(2);
+  investmentField.readOnly = isLmnProposal;
+  const discountLabel = discountField?.closest("label");
+  if (discountLabel) discountLabel.hidden = !isLmnProposal;
+ }
  const paymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
  const payment1 = document.querySelector("#proposalLmnPayment1");
  const payment2 = document.querySelector("#proposalLmnPayment2");
@@ -8996,6 +9004,7 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
   };
   mapping.querySelector("span")?.replaceChildren(document.createTextNode(details[type] || details.LE));
  }
+ updateLmnTotalAndPayment();
  if (notify) toast(`Template ${type} selecionado. Confira os campos liberados e salve a oportunidade.`);
 }
 
@@ -15205,6 +15214,7 @@ function installationTypeLabel(type) {
   manutencao_corretiva: "Manuten\u00e7\u00e3o corretiva",
   retrabalho: "Retrabalho",
   pos_venda: "P\u00f3s venda",
+  modificacao_sistema: "Modifica\u00e7\u00e3o de sistema",
  }[type] || "Instala\u00e7\u00e3o de projeto";
 }
 

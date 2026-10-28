@@ -58,6 +58,9 @@ export default function InstalacoesPage() {
               <option value={"pos_venda"}>
                 {"Pós venda"}
               </option>
+              <option value={"modificacao_sistema"}>
+                {"Modificação de sistema"}
+              </option>
             </select>
           </label>
           <div className={"installation-status-filter-field"}>
@@ -201,6 +204,9 @@ export default function InstalacoesPage() {
               </option>
               <option value={"pos_venda"}>
                 {"Pós venda"}
+              </option>
+              <option value={"modificacao_sistema"}>
+                {"Modificação de sistema"}
               </option>
             </select>
           </label>

@@ -556,7 +556,6 @@ export default function LegacyOverlays() {
                 <section className={"full proposal-pricing-grid proposal-lmn-total-panel"} id={"proposalLmnTotalPanel"} aria-live={"polite"}>
                   <div className={"panel-head tight"}><div><h3>{"Valor total da MN"}</h3><small>{"Soma automática de serviços e materiais (quantidade × valor unitário), deslocamento e pedágios."}</small></div><output id={"proposalLmnTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
                   <div className={"form-grid proposal-lmn-discount-grid"}>
-                    <label>{"Desconto aplicado (R$) "}<input id={"proposalLmnDiscount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} /></label>
                     <div className={"proposal-lmn-net-total"}><span>{"Total após desconto"}</span><output id={"proposalLmnNetTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
                   </div>
                   <p id={"proposalLmnPaymentValidation"} className={"proposal-lmn-payment-validation"} role={"status"} aria-live={"polite"}></p>
@@ -570,6 +569,7 @@ export default function LegacyOverlays() {
                 <label>{"Forma de pagamento "}<input id={"proposalPaymentTerms"} maxLength={"160"} placeholder={"Ex.: 50% + 50% / entrada + parcelas"} /></label>
                 <label>{"Prazo de entrega "}<input id={"proposalDeliveryDeadline"} maxLength={"160"} placeholder={"Ex.: até 20 dias úteis"} /></label>
                 <label>{"Investimento "}<input id={"proposalInvestment"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Desconto aplicado (R$) "}<input id={"proposalLmnDiscount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} /></label>
               </div>
               <section className={"full proposal-pricing-grid"} id={"proposalPricingPanel"} data-proposal-pricing-model={"LE"}>
                 <div className={"panel-head tight"}><div><h3 id={"proposalPricingTitle"}>{"Precificação da proposta"}</h3><small id={"proposalPricingDescription"}>{"Informe kit, distância e custos. O sistema calcula preço mínimo e sugerido."}</small></div></div>
@@ -1590,6 +1590,9 @@ export default function LegacyOverlays() {
                 </option>
                 <option value={"pos_venda"}>
                   {"Pós venda"}
+                </option>
+                <option value={"modificacao_sistema"}>
+                  {"Modificação de sistema"}
                 </option>
               </select>
             </label>
