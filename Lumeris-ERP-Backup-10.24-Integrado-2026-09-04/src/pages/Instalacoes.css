@@ -424,11 +424,3 @@
 .installation-status-options {
   z-index: 32;
 }
-
-/* Agendamento de instalações em múltiplas datas */
-.installation-scheduler-dates{display:grid;gap:8px;margin-top:8px}
-.installation-scheduler-date-row{display:flex;align-items:center;gap:8px}
-.installation-scheduler-date-row input[type="date"]{flex:1;min-width:0}
-.installation-add-date-btn{margin-top:9px;align-self:flex-start}
-.installation-remove-date-btn{width:36px;height:38px;flex:0 0 36px;border:1px solid var(--border-color,#d1d5db);border-radius:8px;background:transparent;color:inherit;font-size:22px;cursor:pointer}
-.installation-remove-date-btn:hover{border-color:#dc2626;color:#dc2626}
