@@ -99,7 +99,7 @@ export default function InstalacoesPage() {
         </div>
         <section className={"installation-inline-calendar panel"} aria-label={"Calendário de serviços"}>
           <div className={"installation-scheduler-section-title"}>
-            <div><h3>Calendário de serviços</h3><small>Consulte os mesmos agendamentos da TV Mês e clique em um serviço para editar as datas imediatamente.</small></div>
+            <div><h3>Calendário de serviços</h3><small>Consulte os mesmos agendamentos da TV Mês e clique em um serviço para editar a data imediatamente.</small></div>
             <div className={"installation-calendar-month-actions"}><button type={"button"} className={"secondary-btn"} id={"installationCalendarPrev"} aria-label={"Mês anterior"}>‹</button><strong id={"installationCalendarMonth"}>Mês atual</strong><button type={"button"} className={"secondary-btn"} id={"installationCalendarNext"} aria-label={"Próximo mês"}>›</button><button type={"button"} className={"secondary-btn"} id={"installationCalendarToday"}>Hoje</button></div>
           </div>
           <div className={"installation-calendar-legend"}><span className={"scheduled"}>Data confirmada</span><span className={"uncertain"}>Data incerta</span><span className={"pending"}>Sem data</span></div>
@@ -129,16 +129,10 @@ export default function InstalacoesPage() {
               <span className={"installation-schedule-selected-icon"}>✓</span>
               <div><strong>Nenhum item selecionado</strong><small>Escolha um serviço ou projeto na lista à esquerda.</small></div>
             </div>
-            <div className={"installation-scheduler-date-label"}>
-              <span>Datas programadas para execução</span>
-              <div id={"installationScheduleDates"} className={"installation-scheduler-dates"}>
-                <div className={"installation-scheduler-date-row"}>
-                  <input id={"installationScheduleDate"} type={"date"} required aria-label={"Primeira data de execução"} />
-                </div>
-              </div>
-              <button className={"secondary-btn installation-add-date-btn"} id={"addInstallationScheduleDateBtn"} type={"button"}>+ Adicionar outra data</button>
-              <small>Adicione quantos dias forem necessários para concluir a instalação. Todas as datas ficarão vinculadas ao mesmo projeto.</small>
-            </div>
+            <label className={"installation-scheduler-date-label"}>Dia programado para execução
+              <input id={"installationScheduleDate"} type={"date"} required />
+              <small>Escolha o dia em que a equipe deverá realizar o serviço.</small>
+            </label>
             <fieldset className={"installation-scheduler-certainty"}>
               <legend>3. Como está a definição dessa data?</legend>
               <label className={"installation-scheduler-certainty-option is-confirmed"}>

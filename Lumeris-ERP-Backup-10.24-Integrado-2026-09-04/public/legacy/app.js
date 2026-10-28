@@ -893,6 +893,7 @@ const els = {
  proposalRecommendedPower: document.querySelector("#proposalRecommendedPower"),
  applyProposalRecommendedPowerBtn: document.querySelector("#applyProposalRecommendedPowerBtn"),
  proposalGeneration: document.querySelector("#proposalGeneration"),
+ proposalGenerationLossPercent: document.querySelector("#proposalGenerationLossPercent"),
  proposalMonthlyRows: document.querySelector("#proposalMonthlyRows"),
  proposalPower: document.querySelector("#proposalPower"),
  proposalModuleQuantity: document.querySelector("#proposalModuleQuantity"),
@@ -2070,6 +2071,11 @@ function bindEvents() {
  els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
  els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
  els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
+ els.proposalGenerationLossPercent?.addEventListener("input", () => {
+  const value = Math.min(100, Math.max(0, Number(els.proposalGenerationLossPercent.value || 0)));
+  if (Number(els.proposalGenerationLossPercent.value || 0) !== value) els.proposalGenerationLossPercent.value = String(value);
+  recalculateProposalGenerationFromPower();
+ });
  // Mantém o consumo médio sincronizado com os consumos mensais informados na proposta.
  // Campos vazios são ignorados; valores iguais a zero digitados explicitamente entram na média.
  els.proposalMonthlyRows?.addEventListener("input", (event) => {
@@ -2458,7 +2464,6 @@ function bindEvents() {
   if (search) search.value = "";
   const date = document.querySelector("#installationScheduleDate");
   if (date) date.value = "";
-  resetInstallationScheduleDateInputs();
   const confirmed = document.querySelector('input[name="installationScheduleCertaintyChoice"][value="confirmada"]');
   if (confirmed) confirmed.checked = true;
   renderInstallationScheduler();
@@ -2467,14 +2472,6 @@ function bindEvents() {
  document.querySelector("#backFromInstallationSchedulerBtn")?.addEventListener("click", () => setInstallationSchedulerVisible(false));
  document.querySelector("#backToInstallationListBtn")?.addEventListener("click", () => setInstallationFormVisible(false));
  document.querySelector("#installationScheduleSearch")?.addEventListener("input", renderInstallationSchedulerItems);
- document.querySelector("#addInstallationScheduleDateBtn")?.addEventListener("click", addInstallationScheduleDateInput);
- document.querySelector("#installationScheduleDates")?.addEventListener("click", (event) => {
-  const remove = event.target.closest?.("[data-remove-installation-schedule-date]");
-  if (!remove) return;
-  const row = remove.closest(".installation-scheduler-date-row");
-  if (row && row.querySelector("#installationScheduleDate")) { row.querySelector("#installationScheduleDate").value = ""; return; }
-  row?.remove();
- });
  document.querySelector("#installationScheduleItems")?.addEventListener("click", (event) => {
   const button = event.target.closest?.("[data-schedule-target-kind][data-schedule-target-id]");
   if (!button) return;
@@ -8301,6 +8298,7 @@ function readOpportunityProposalFromForm() {
   templateType: selectedProposalTemplate || "", code: els.proposalCode?.value.trim() || "", date: els.proposalDate?.value || "", validity: els.proposalValidity?.value.trim() || "", city: els.proposalCity?.value.trim() || "", locationAddress: els.proposalLocationAddress?.value.trim() || "", serviceEntrance: els.proposalServiceEntrance?.value.trim() || "", latitude: els.proposalLatitude?.value.trim() || "", serviceEntranceNotes: els.proposalServiceEntranceNotes?.value.trim() || "", inverterPower: els.proposalInverterPower?.value.trim() || "", availability: els.proposalAvailability?.value.trim() || "", installationScope: els.proposalInstallationScope?.value.trim() || "", notIncluded: els.proposalNotIncluded?.value.trim() || "",
   consumptionKwh: Number(els.proposalConsumption.value || 0), generationFactor: Number(els.proposalGenerationFactor?.value || proposalPricingConfig().generationFactor),
   generationKwh: Number(els.proposalGeneration.value || 0),
+  generationLossPercent: Math.min(100, Math.max(0, Number(els.proposalGenerationLossPercent?.value || 0))),
   monthlyConsumption,
   monthlyAdjustmentPercent,
   monthlyGeneration,
@@ -8364,7 +8362,9 @@ function renderProposalMonthlyRows(proposal = {}) {
  if (!els.proposalMonthlyRows) return;
  const baseConsumption = Number(proposal.consumptionKwh || els.proposalConsumption.value || 0);
  const powerKwp = Number(proposal.powerKwp || els.proposalPower.value || 0);
- const baseGeneration = powerKwp > 0 ? powerKwp * 100 : Number(proposal.generationKwh || els.proposalGeneration.value || 0);
+ const generationFactor = Number(proposalPricingConfig().generationFactor || 105);
+ const lossPercent = Math.min(100, Math.max(0, Number(proposal.generationLossPercent ?? els.proposalGenerationLossPercent?.value ?? 0)));
+ const baseGeneration = powerKwp > 0 ? powerKwp * generationFactor * (1 - lossPercent / 100) : Number(proposal.generationKwh || els.proposalGeneration.value || 0);
  const consumption = Array.isArray(proposal.monthlyConsumption) && proposal.monthlyConsumption.length ? proposal.monthlyConsumption : PROPOSAL_MONTHS.map(() => baseConsumption);
  const adjustment = Array.isArray(proposal.monthlyAdjustmentPercent) && proposal.monthlyAdjustmentPercent.length ?
    proposal.monthlyAdjustmentPercent
@@ -8394,7 +8394,8 @@ function recalculateProposalGenerationFromPower() {
  if (!els.proposalMonthlyRows) return;
  const powerKwp = Number(els.proposalPower.value || 0);
  const generationFactor = Number(proposalPricingConfig().generationFactor || 105);
- const baseGeneration = powerKwp * generationFactor;
+ const lossPercent = Math.min(100, Math.max(0, Number(els.proposalGenerationLossPercent?.value || 0)));
+ const baseGeneration = powerKwp * generationFactor * (1 - lossPercent / 100);
  const generationInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-generation-month]")];
  const adjustmentInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-adjustment-month]")];
  generationInputs.forEach((input, index) => {
@@ -8532,6 +8533,7 @@ function setOpportunityProposalForm(proposal = {}) {
  if(els.proposalCode) els.proposalCode.value=proposal.code||""; if(els.proposalDate) els.proposalDate.value=proposal.date||""; if(els.proposalValidity) els.proposalValidity.value=proposal.validity||""; if(els.proposalCity) els.proposalCity.value=proposal.city||""; if(els.proposalLocationAddress) els.proposalLocationAddress.value=proposal.locationAddress||""; if(els.proposalServiceEntrance) els.proposalServiceEntrance.value=proposal.serviceEntrance||""; if(els.proposalLatitude) els.proposalLatitude.value=proposal.latitude||""; if(els.proposalServiceEntranceNotes) els.proposalServiceEntranceNotes.value=proposal.serviceEntranceNotes||""; if(els.proposalInverterPower) els.proposalInverterPower.value=proposal.inverterPower||""; if(els.proposalAvailability) els.proposalAvailability.value=proposal.availability||""; if(els.proposalInstallationScope) els.proposalInstallationScope.value=proposal.installationScope||""; if(els.proposalNotIncluded) els.proposalNotIncluded.value=proposal.notIncluded||"";
   els.proposalConsumption.value = proposal.consumptionKwh || "";
  els.proposalGeneration.value = proposal.generationKwh || "";
+ if (els.proposalGenerationLossPercent) els.proposalGenerationLossPercent.value = String(Math.min(100, Math.max(0, Number(proposal.generationLossPercent || 0))));
  els.proposalModuleQuantity.value = proposal.moduleQuantity || "";
  els.proposalModulePower.value = proposal.modulePowerWp || "";
  syncProposalSystemPowerFromModules();
@@ -14838,7 +14840,7 @@ function installationScheduleSelectableRows() {
   customerId: item.customerId || "",
   name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título"),
   detail: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
-  date: (Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : [item.scheduledDate || ""]).filter(Boolean).sort()[0] || "",
+  date: item.scheduledDate || "",
   certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
   status: installationStatusLabel(item.status || "sem_programacao"),
  })).sort((a, b) => (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") || a.name.localeCompare(b.name, "pt-BR"));
@@ -14868,10 +14870,7 @@ function renderInstallationInlineCalendar() {
  const first = (new Date(year, month, 1).getDay() + 6) % 7, total = new Date(year, month + 1, 0).getDate();
  const names = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
  const serviceByDate = new Map();
- (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada").forEach(x => {
-  const dates = [...new Set([...(Array.isArray(x.scheduledDates) ? x.scheduledDates : []), x.scheduledDate || ""].filter(Boolean))];
-  dates.forEach(date => { if (!serviceByDate.has(date)) serviceByDate.set(date, []); serviceByDate.get(date).push(x); });
- });
+ (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada" && x.scheduledDate).forEach(x => { if (!serviceByDate.has(x.scheduledDate)) serviceByDate.set(x.scheduledDate, []); serviceByDate.get(x.scheduledDate).push(x); });
  let html = names.map(n => `<div class="installation-calendar-weekday">${n}</div>`).join("");
  for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
  for (let day=1;day<=total;day++) {
@@ -14887,14 +14886,10 @@ function handleInstallationInlineCalendarClick(event) {
  if (serviceButton) {
   const item = (state.installations || []).find(x => x.id === serviceButton.dataset.inlineCalendarService); if (!item) return;
   installationScheduleSelection = {kind:"service", id:item.id}; renderInstallationSchedulerItems(); updateInstallationScheduleSelection();
-  document.querySelector("#installationScheduleDate")?.focus();
+  const date = document.querySelector("#installationScheduleDate"); if (date) date.focus();
   document.querySelector("#installationSchedulerForm")?.scrollIntoView({behavior:"smooth",block:"center"});
  } else if (dateButton) {
-  const container = document.querySelector("#installationScheduleDates");
-  if (container) {
-   resetInstallationScheduleDateInputs();
-   const date = document.querySelector("#installationScheduleDate"); if (date) date.value = dateButton.dataset.inlineCalendarDate;
-  }
+  const date = document.querySelector("#installationScheduleDate"); if (date) date.value = dateButton.dataset.inlineCalendarDate;
   const search = document.querySelector("#installationScheduleSearch"); if (search) { search.value = ""; renderInstallationSchedulerItems(); }
   toast("Data selecionada. Escolha um projeto ou serviço e salve o agendamento.");
   document.querySelector("#installationScheduleItems")?.scrollIntoView({behavior:"smooth",block:"center"});
@@ -14948,65 +14943,26 @@ function updateInstallationScheduleSelection() {
  if (targetId) targetId.value = row.id;
  if (targetKind) targetKind.value = row.kind;
  if (dateInput) dateInput.value = row.date || "";
- resetInstallationScheduleDateInputs();
- const savedDates = Array.isArray(row.item?.scheduledDates) && row.item.scheduledDates.length ? row.item.scheduledDates : (row.date ? [row.date] : []);
- if (dateInput && savedDates.length) dateInput.value = savedDates[0];
- savedDates.slice(1).forEach((date) => addInstallationScheduleDateInput(date));
  const radio = document.querySelector(`input[name="installationScheduleCertaintyChoice"][value="${row.certainty === "incerta" ? "incerta" : "confirmada"}"]`);
  if (radio) radio.checked = true;
  const customer = installationScheduleCustomerLabel(row.customerId, state.projects.find((entry) => entry.id === row.projectId));
  const kindLabel = row.kind === "service" ? installationTypeLabel(row.item?.serviceType || "instalacao_projeto") : "Projeto sem serviço cadastrado";
- const selectedDates = [...new Set([...(Array.isArray(row.item?.scheduledDates) ? row.item.scheduledDates : []), row.item?.scheduledDate || row.date].filter(Boolean))].sort();
- const datesLabel = selectedDates.length ? `Datas: ${selectedDates.map((date) => formatDate(date)).join(", ")}` : "Este item ainda não possui data definida.";
- selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(customer)} · ${escapeHtml(kindLabel)}</small><small>${escapeHtml(datesLabel)}</small></div>`;
-}
-
-function resetInstallationScheduleDateInputs() {
- const container = document.querySelector("#installationScheduleDates");
- if (!container) return;
- const first = container.querySelector("#installationScheduleDate");
- container.querySelectorAll(".installation-scheduler-date-row").forEach((row) => { if (row.querySelector("#installationScheduleDate")) return; row.remove(); });
- if (first) first.value = "";
-}
-
-function addInstallationScheduleDateInput(value = "") {
- const container = document.querySelector("#installationScheduleDates");
- if (!container) return;
- const row = document.createElement("div");
- row.className = "installation-scheduler-date-row";
- const input = document.createElement("input");
- input.type = "date";
- input.value = value || "";
- input.setAttribute("aria-label", `Data adicional ${container.querySelectorAll('input[type="date"]').length + 1}`);
- const remove = document.createElement("button");
- remove.type = "button";
- remove.className = "installation-remove-date-btn";
- remove.dataset.removeInstallationScheduleDate = "true";
- remove.setAttribute("aria-label", "Remover data");
- remove.textContent = "×";
- row.append(input, remove);
- container.appendChild(row);
- if (!value) input.focus();
+ selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(customer)} · ${escapeHtml(kindLabel)}</small><small>${row.date ? `Agendado para ${escapeHtml(formatDate(row.date))}` : "Este item ainda não possui data definida."}</small></div>`;
 }
 
 async function saveInstallationSchedule(event) {
  event.preventDefault();
  const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
  const targetKind = document.querySelector("#installationScheduleTargetKind")?.value || "";
- const scheduledDates = [...(document.querySelectorAll("#installationScheduleDates input[type=\"date\"]"))].map((input) => input.value).filter(Boolean);
- const scheduledDate = scheduledDates[0] || "";
+ const scheduledDate = document.querySelector("#installationScheduleDate")?.value || "";
  const certainty = document.querySelector('input[name="installationScheduleCertaintyChoice"]:checked')?.value === "incerta" ? "incerta" : "confirmada";
  if (!targetId || !["service", "project"].includes(targetKind)) {
   toast("Selecione um projeto ou serviço na lista antes de salvar.");
   return;
  }
- if (!scheduledDates.length) {
-  toast("Escolha pelo menos uma data para o serviço.");
+ if (!scheduledDate) {
+  toast("Escolha o dia em que o serviço será realizado.");
   document.querySelector("#installationScheduleDate")?.focus();
-  return;
- }
- if (new Set(scheduledDates).size !== scheduledDates.length) {
-  toast("Remova as datas repetidas antes de salvar.");
   return;
  }
  const previousState = normalizeState(cloneStateValue(state));
@@ -15030,7 +14986,6 @@ async function saveInstallationSchedule(event) {
    state.installations.push(installation);
   }
   installation.scheduledDate = scheduledDate;
-  installation.scheduledDates = [...new Set(scheduledDates)].sort();
   installation.scheduleCertainty = certainty;
   if (["sem_programacao", "pendente", "aguardando_instalacao"].includes(normalizeInstallationStatus(installation.status))) installation.status = "programada";
   installation.updatedAt = now;
@@ -22414,7 +22369,7 @@ async function saveOpportunity(submitButton = null) {
  const index = state.opportunities.findIndex((item) => String(item.id) === String(id));
  if (index >= 0) {
   const trackedFields = [
-   ["personId", "Cliente/contato"], ["company", "Empresa"], ["number", "Número da proposta"],
+   ["personId", "Cliente/contato"], ["company", "Empresa"], ["number", "Número da proposta"], ["projectCode", "Código manual do projeto"],
    ["value", "Valor"], ["unitId", "Unidade"], ["pipelineId", "Funil"], ["stage", "Etapa"],
    ["owner", "Responsável"], ["phone", "Telefone"], ["email", "E-mail"], ["projectId", "Projeto"],
    ["tags", "Tags"], ["pendingActivity", "Atividade pendente"], ["nextActivityDate", "Próxima atividade"],
@@ -25172,14 +25127,12 @@ function renderSalesCalendarTvMode() {
  const daysInMonth = new Date(year, month, 0).getDate();
  const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
  const rows = salesTvCalendarProjectRows();
- const services = (Array.isArray(state.installations) ? state.installations : []).filter((item) => (item?.scheduledDate || item?.scheduledDates?.length) && item.status !== "cancelada");
+ const services = (Array.isArray(state.installations) ? state.installations : []).filter((item) => item?.scheduledDate && item.scheduledDate.slice(0, 7) === period && item.status !== "cancelada");
  const eventsByDate = new Map();
  services.forEach((item) => {
-  const dates = [...new Set([...(Array.isArray(item.scheduledDates) ? item.scheduledDates : []), item.scheduledDate].filter(Boolean))];
-  dates.filter((date) => date.slice(0, 7) === period).forEach((key) => {
-   if (!eventsByDate.has(key)) eventsByDate.set(key, []);
-   eventsByDate.get(key).push(item);
-  });
+  const key = item.scheduledDate;
+  if (!eventsByDate.has(key)) eventsByDate.set(key, []);
+  eventsByDate.get(key).push(item);
  });
  const dayNames = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
  const dayHead = dayNames.map((name) => `<div class="tvcal-weekday">${name}</div>`).join("");
@@ -25239,7 +25192,7 @@ function openSalesTvCalendarDayDetails(dateIso) {
  const date = new Date(`${dateIso}T12:00:00`);
  const dateLabel = date.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
  const items = (Array.isArray(state.installations) ? state.installations : [])
-  .filter((item) => ([...(Array.isArray(item?.scheduledDates) ? item.scheduledDates : []), item?.scheduledDate].filter(Boolean).includes(dateIso)) && normalizeInstallationStatus(item.status) !== "cancelada")
+  .filter((item) => item?.scheduledDate === dateIso && normalizeInstallationStatus(item.status) !== "cancelada")
   .sort((a, b) => String(projectName(a.projectId) || personName(a.customerId)).localeCompare(String(projectName(b.projectId) || personName(b.customerId)), "pt-BR"));
  const cards = items.length ? items.map((item) => {
   const project = state.projects.find((entry) => entry.id === item.projectId);

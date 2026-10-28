@@ -419,10 +419,12 @@ export default function LegacyOverlays() {
               </label>
               <label>{"Empresa "}<input id={"opportunityCompany"} maxLength={"120"} placeholder={"Opcional"} /></label>
               <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+              <label>{"Código do projeto (manual) "}<input id={"opportunityProjectCode"} maxLength={"40"} placeholder={"Ex.: LE-12345"} title={"Informe o código LE manualmente enquanto a numeração automática não estiver implantada por completo."} /></label>
               <label>{"Unidade "}<select id={"opportunityUnit"}></select></label>
               <label>{"Pipeline "}<select id={"opportunityPipeline"}></select></label>
               <label>{"Etapa "}<select id={"opportunityStage"}></select></label>
-              <label>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
+              <label>{"Data de criação "}<input id={"opportunityCreatedDate"} type={"date"} readOnly title={"Data registrada automaticamente na criação da oportunidade."} /></label>
+              <label id={"opportunityClosedDateField"} hidden>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
               <label>{"Responsável "}<select id={"opportunityOwner"}></select></label>
               <label>{"Telefone "}<input id={"opportunityPhone"} maxLength={"40"} placeholder={"(DDD) 99999-9999"} /></label>
               <label>{"E-mail "}<input id={"opportunityEmail"} type={"email"} maxLength={"120"} placeholder={"cliente@empresa.com"} /></label>
@@ -482,6 +484,7 @@ export default function LegacyOverlays() {
                 <label>{"Consumo médio (kWh/mês) "}<input id={"proposalConsumption"} type={"number"} min={"0"} step={"0.01"} /><button className={"secondary-btn compact-btn"} id={"applyProposalConsumptionAverageBtn"} type={"button"}>{"Aplicar nos 12 meses"}</button></label>
                 <label>{"Potência indicada (kWp) "}<input id={"proposalRecommendedPower"} type={"number"} readOnly /><button className={"secondary-btn compact-btn"} id={"applyProposalRecommendedPowerBtn"} type={"button"}>{"Usar potência indicada"}</button></label>
                 <label>{"Geração estimada (kWh/mês) "}<input id={"proposalGeneration"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Perda de geração (%) "}<input id={"proposalGenerationLossPercent"} type={"number"} min={"0"} max={"100"} step={"0.1"} defaultValue={"0"} /><small>Use 0% normalmente. Em locais com sombra, informe a perda estimada; o fator de geração padrão de 105 será mantido antes do desconto.</small></label>
                 <section className={"full proposal-month-grid"}>
                   <div className={"panel-head tight"}><h3>{"Consumo e geração mês a mês"}</h3><small>{"Revise os 12 meses antes de gerar a proposta."}</small></div>
                   <div className={"proposal-month-table"} id={"proposalMonthlyRows"}></div>

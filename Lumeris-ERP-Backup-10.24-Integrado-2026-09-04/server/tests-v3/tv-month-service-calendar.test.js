@@ -19,8 +19,7 @@ test('calendário apresenta serviços do mês e cores conforme confirmação de 
   assert.match(app, /function salesTvCalendarRowStatus\(item\)/);
   assert.match(app, /if\s*\(!item\?\.scheduledDate\)\s*return\s*"pending"/);
   assert.match(app, /item\.scheduleCertainty\s*===\s*"incerta"\s*\?\s*"uncertain"\s*:\s*"scheduled"/);
-  assert.match(app, /const dates = \[\.\.\.new Set\(\[\.\.\.\(Array\.isArray\(item\.scheduledDates\)/);
-  assert.match(app, /dates\.filter\(\(date\) => date\.slice\(0,\s*7\) === period\)/);
+  assert.match(app, /state\.installations[\s\S]*?scheduledDate\.slice\(0,\s*7\)\s*===\s*period/);
   assert.match(app, /projects\.forEach/);
   assert.match(styles, /\.tvcal-project-scheduled/);
   assert.match(styles, /\.tvcal-project-uncertain/);
@@ -46,9 +45,6 @@ test('Instalações tem fluxo de agendamento e o status de certeza da data é pe
   assert.match(page, /id=\{"installationSchedulerPage"\}/);
   assert.match(page, /id=\{"installationScheduleItems"\}/);
   assert.match(page, /name=\{"installationScheduleCertaintyChoice"\}/);
-  assert.match(page, /id=\{\"installationScheduleDates\"\}/);
-  assert.match(page, /id=\{\"addInstallationScheduleDateBtn\"\}/);
-  assert.match(app, /installation\.scheduledDates = \[\.\.\.new Set\(scheduledDates\)\]\.sort\(\)/);
   assert.match(app, /function saveInstallationSchedule\(event\)/);
   assert.match(app, /await persistAndConfirm\(\["projetos"\]\)/);
 });
