@@ -419,10 +419,12 @@ export default function LegacyOverlays() {
               </label>
               <label>{"Empresa "}<input id={"opportunityCompany"} maxLength={"120"} placeholder={"Opcional"} /></label>
               <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+              <label>{"Código do projeto (manual) "}<input id={"opportunityProjectCode"} maxLength={"40"} placeholder={"Ex.: LE-12345"} title={"Informe o código LE manualmente enquanto a numeração automática não estiver implantada por completo."} /></label>
               <label>{"Unidade "}<select id={"opportunityUnit"}></select></label>
               <label>{"Pipeline "}<select id={"opportunityPipeline"}></select></label>
               <label>{"Etapa "}<select id={"opportunityStage"}></select></label>
-              <label>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
+              <label>{"Data de criação "}<input id={"opportunityCreatedDate"} type={"date"} readOnly title={"Data registrada automaticamente na criação da oportunidade."} /></label>
+              <label id={"opportunityClosedDateField"} hidden>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
               <label>{"Responsável "}<select id={"opportunityOwner"}></select></label>
               <label>{"Telefone "}<input id={"opportunityPhone"} maxLength={"40"} placeholder={"(DDD) 99999-9999"} /></label>
               <label>{"E-mail "}<input id={"opportunityEmail"} type={"email"} maxLength={"120"} placeholder={"cliente@empresa.com"} /></label>

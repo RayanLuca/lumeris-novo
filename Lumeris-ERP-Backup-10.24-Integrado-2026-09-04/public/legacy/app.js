@@ -841,6 +841,9 @@ const els = {
  newOpportunityPersonBtn: document.querySelector("#newOpportunityPersonBtn"),
  opportunityCompany: document.querySelector("#opportunityCompany"),
  opportunityNumber: document.querySelector("#opportunityNumber"),
+ opportunityProjectCode: document.querySelector("#opportunityProjectCode"),
+ opportunityCreatedDate: document.querySelector("#opportunityCreatedDate"),
+ opportunityClosedDateField: document.querySelector("#opportunityClosedDateField"),
  opportunityValue: document.querySelector("#opportunityValue"),
  opportunityUnit: document.querySelector("#opportunityUnit"),
  opportunityPipeline: document.querySelector("#opportunityPipeline"),
@@ -2445,10 +2448,6 @@ function bindEvents() {
   if (isHidden) resetInstallationForm();
   setInstallationFormVisible(isHidden);
  });
- document.querySelector("#installationInlineCalendarGrid")?.addEventListener("click", handleInstallationInlineCalendarClick);
- document.querySelector("#installationCalendarPrev")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(installationInlineCalendarDate.getFullYear(), installationInlineCalendarDate.getMonth()-1, 1); renderInstallationInlineCalendar(); });
- document.querySelector("#installationCalendarNext")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(installationInlineCalendarDate.getFullYear(), installationInlineCalendarDate.getMonth()+1, 1); renderInstallationInlineCalendar(); });
- document.querySelector("#installationCalendarToday")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(); renderInstallationInlineCalendar(); });
  document.querySelector("#scheduleInstallationBtn")?.addEventListener("click", () => {
   installationScheduleSelection = null;
   const search = document.querySelector("#installationScheduleSearch");
@@ -14846,48 +14845,11 @@ function installationScheduleSelectableRows() {
  return rows;
 }
 
-let installationInlineCalendarDate = new Date();
-function renderInstallationInlineCalendar() {
- const grid = document.querySelector("#installationInlineCalendarGrid");
- const title = document.querySelector("#installationCalendarMonth");
- if (!grid) return;
- const year = installationInlineCalendarDate.getFullYear(), month = installationInlineCalendarDate.getMonth();
- if (title) title.textContent = new Date(year, month, 1).toLocaleDateString("pt-BR", {month:"long", year:"numeric"});
- const first = (new Date(year, month, 1).getDay() + 6) % 7, total = new Date(year, month + 1, 0).getDate();
- const names = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
- const serviceByDate = new Map();
- (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada" && x.scheduledDate).forEach(x => { if (!serviceByDate.has(x.scheduledDate)) serviceByDate.set(x.scheduledDate, []); serviceByDate.get(x.scheduledDate).push(x); });
- let html = names.map(n => `<div class="installation-calendar-weekday">${n}</div>`).join("");
- for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
- for (let day=1;day<=total;day++) {
-  const iso = salesTvCalendarDateIso(year, month+1, day), events = serviceByDate.get(iso) || [], today = iso === todayIso;
-  const chips = events.slice(0,3).map(item => { const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço"); const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled"; return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(title)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</small></button>`; }).join("");
-  html += `<div class="installation-calendar-day${today?' today':''}"><strong class="installation-calendar-day-number">${day}${today?' · HOJE':''}</strong><div class="installation-calendar-events">${chips}${events.length>3?`<small>+${events.length-3} serviço(s)</small>`:''}</div><button type="button" class="installation-calendar-add" data-inline-calendar-date="${iso}">+ Agendar neste dia</button></div>`;
- }
- grid.innerHTML = html;
-}
-function handleInstallationInlineCalendarClick(event) {
- const serviceButton = event.target.closest?.("[data-inline-calendar-service]");
- const dateButton = event.target.closest?.("[data-inline-calendar-date]");
- if (serviceButton) {
-  const item = (state.installations || []).find(x => x.id === serviceButton.dataset.inlineCalendarService); if (!item) return;
-  installationScheduleSelection = {kind:"service", id:item.id}; renderInstallationSchedulerItems(); updateInstallationScheduleSelection();
-  const date = document.querySelector("#installationScheduleDate"); if (date) date.focus();
-  document.querySelector("#installationSchedulerForm")?.scrollIntoView({behavior:"smooth",block:"center"});
- } else if (dateButton) {
-  const date = document.querySelector("#installationScheduleDate"); if (date) date.value = dateButton.dataset.inlineCalendarDate;
-  const search = document.querySelector("#installationScheduleSearch"); if (search) { search.value = ""; renderInstallationSchedulerItems(); }
-  toast("Data selecionada. Escolha um projeto ou serviço e salve o agendamento.");
-  document.querySelector("#installationScheduleItems")?.scrollIntoView({behavior:"smooth",block:"center"});
- }
-}
-
 function renderInstallationScheduler() {
  const search = document.querySelector("#installationScheduleSearch");
  if (search) search.value = search.value || "";
  renderInstallationSchedulerItems();
  updateInstallationScheduleSelection();
- renderInstallationInlineCalendar();
 }
 
 function renderInstallationSchedulerItems() {
@@ -22176,6 +22138,18 @@ function releaseOpportunityEnterpriseLock(id) {
  window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
 }
 
+function syncOpportunityClosureFields(opportunity = null) {
+ const stage = String(els.opportunityStage?.value || "").toLowerCase();
+ const stageLabel = String(els.opportunityStage?.selectedOptions?.[0]?.textContent || "").toLowerCase();
+ const isClosed = ["ganho", "perdido", "encerrado", "fechado", "closed", "won", "lost"].includes(stage) || /ganh|perdid|encerrad|fechad|closed|won|lost/.test(stageLabel);
+ if (els.opportunityClosedDateField) els.opportunityClosedDateField.hidden = !isClosed;
+ if (els.opportunityCreatedDate) {
+  const created = opportunity?.createdAt || (els.opportunityId?.value ? "" : new Date().toISOString());
+  els.opportunityCreatedDate.value = created ? String(created).slice(0, 10) : "";
+ }
+ if (isClosed && els.opportunityClosedDate && !els.opportunityClosedDate.value) els.opportunityClosedDate.value = todayIso;
+}
+
 async function openOpportunityDialog(item = null) {
  const opportunity = item || {};
  await refreshGlobalProposalPricingConfig();
@@ -22194,11 +22168,13 @@ async function openOpportunityDialog(item = null) {
   catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
  }
  els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber();
+ if (els.opportunityProjectCode) els.opportunityProjectCode.value = opportunity.projectCode || "";
  els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
  els.opportunityPipeline.value = opportunity.pipelineId || (els.crmPipelineFilter.value !== "todos" ? els.crmPipelineFilter.value : "") || state.crmPipelines[0]?.id || "";
  els.opportunityStage.value = opportunity.stageId || state.opportunityStages[0]?.id || "";
  if (els.opportunityClosedDate) els.opportunityClosedDate.value = opportunity.closedDate || (isOpportunityWon(opportunity) ? opportunityWonDate(opportunity) : "");
+ syncOpportunityClosureFields(opportunity);
  setOpportunityOwnerValue(opportunity);
  els.opportunityPhone.value = opportunity.phone || "";
  if (!item) fillOpportunityPhoneFromSelectedPerson();
@@ -22214,8 +22190,8 @@ async function openOpportunityDialog(item = null) {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- if (!item && els.proposalCode) els.proposalCode.value = generatedProposalNumber?.proposalCode || `LE-${els.opportunityNumber.value}`;
- if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = `LE-${els.opportunityNumber.value}`;
+ if (!item && els.proposalCode) els.proposalCode.value = (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || `LE-${els.opportunityNumber.value}`);
+ if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || `LE-${els.opportunityNumber.value}`;
  selectedProposalTemplate = opportunity.proposal?.templateType || "LE";
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
  if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";
@@ -22272,6 +22248,7 @@ async function saveOpportunity(submitButton = null) {
   title: previous.title || els.opportunityNumber.value.trim() || nextOpportunityNumber(),
   company: els.opportunityCompany.value.trim(),
   number: els.opportunityNumber.value.trim() || previous.number || nextOpportunityNumber(),
+  projectCode: String(els.opportunityProjectCode?.value || "").trim().toUpperCase(),
   value: Number(els.proposalInvestment?.value || els.opportunityValue.value || 0),
   unitId: els.opportunityUnit.value,
   pipelineId: els.opportunityPipeline.value,
@@ -22300,6 +22277,7 @@ async function saveOpportunity(submitButton = null) {
    const clientContext = resolveCurrentOpportunityClient();
    return {
     ...proposal,
+    code: String(els.opportunityProjectCode?.value || proposal.code || "").trim().toUpperCase(),
     clientName: clientContext.clientName || proposal.clientName || "",
     clientPhone: proposal.clientPhone || clientContext.phone || "",
     clientDocument: proposal.clientDocument || clientContext.document || "",
@@ -22531,7 +22509,10 @@ function renderPipelineBoard() {
  });
  document.querySelectorAll("[data-opportunity-stage-select]").forEach((select) => {
   select.addEventListener("change", () => handleStageSelect(select.dataset.opportunityStageSelect, select.value));
+  if (select === els.opportunityStage) syncOpportunityClosureFields(state.opportunities.find((item) => String(item.id) === String(els.opportunityId?.value)) || null);
  });
+ els.opportunityStage?.addEventListener("change", () => syncOpportunityClosureFields(state.opportunities.find((item) => String(item.id) === String(els.opportunityId?.value)) || null));
+ els.opportunityProjectCode?.addEventListener("input", () => { if (els.proposalCode) els.proposalCode.value = els.opportunityProjectCode.value.trim().toUpperCase(); });
  document.querySelectorAll("[data-opportunity-won-flow]").forEach((button) => {
   button.addEventListener("click", () => {
    const opportunity = state.opportunities.find((item) => item.id === button.dataset.opportunityWonFlow);
