@@ -1509,12 +1509,14 @@ async function boot() {
   if (isSalesRankingTvMode()) {
    // TV Mês/Ano usa a mesma fonte de verdade do ranking, carregada do servidor.
    try {
+    Object.assign(state, loadState());
+   } catch (error) {
+    console.warn("Não foi possível carregar o cache local inicial da TV.", error);
+   }
+   try {
     await loadSalesRankingTvStateFromServer();
    } catch (error) {
     console.warn("Não foi possível carregar o ranking da TV pelo servidor; usando cache disponível.", error);
-    try { Object.assign(state, loadState()); } catch (cacheError) {
-     console.warn("Também não foi possível recuperar o cache local da TV.", cacheError);
-    }
    }
    renderSalesRankingTvMode();
    startSalesRankingTvClock();
@@ -4476,7 +4478,7 @@ async function bootstrapRemoteState(localState) {
  return result;
 }
 
-async function fetchRemoteState(knownVersion, knownRevision) {
+async function fetchRemoteState(knownVersion, knownRevision, timeoutMs = SYNC_TIMEOUT_MS) {
  const url = new URL(SHEETS_ENDPOINT, window.location.origin);
  if (knownVersion !== undefined) {
   url.searchParams.set("knownVersion", String(knownVersion || ""));
@@ -4484,7 +4486,7 @@ async function fetchRemoteState(knownVersion, knownRevision) {
   url.searchParams.set("partial", "fields-v1");
  }
  url.searchParams.set("_", String(Date.now()));
- const response = await fetchWithTimeout(url.toString(), { cache: "no-store" }, SYNC_TIMEOUT_MS);
+ const response = await fetchWithTimeout(url.toString(), { cache: "no-store" }, timeoutMs);
  const result = await response.json();
  if (!result.ok) throw new Error(result.error || "Falha ao carregar versao atual");
  return result;
@@ -24279,8 +24281,6 @@ function isSalesRankingTvMode() {
 }
 
 async function loadSalesRankingTvStateFromServer() {
- // Comece apenas com o cache mínimo para manter compatibilidade/offline.
- Object.assign(state, loadState());
  if (window.location.protocol === "file:" || !SHEETS_ENDPOINT) return false;
 
  // A nova aba compartilha o cookie HttpOnly da mesma origem, mas não o marcador
@@ -24288,7 +24288,23 @@ async function loadSalesRankingTvStateFromServer() {
  if (!getAccessToken()) await restoreCookieSession();
  if (!getAccessToken()) throw new Error("Sessão não disponível para consultar o ranking da TV.");
 
- const result = await fetchRemoteState();
+ const hasRemoteSnapshot = Boolean(remoteVersion);
+ const result = hasRemoteSnapshot
+  ? await fetchRemoteState(remoteVersion, remoteRevision, 12000)
+  : await fetchRemoteState();
+ if (result?.notModified) {
+  applyRemoteSyncMetadata(result);
+  const updatedAt = result.updatedAt ? new Date(result.updatedAt) : new Date();
+  rankingTvLastDataRefreshAt = Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt;
+  return true;
+ }
+ if (result?.partial === "fields-v1" && result.data && typeof result.data === "object" && !Array.isArray(result.data)) {
+  Object.entries(result.data).forEach(([field, value]) => { state[field] = value; });
+  applyRemoteSyncMetadata(result);
+  const updatedAt = result.updatedAt ? new Date(result.updatedAt) : new Date();
+  rankingTvLastDataRefreshAt = Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt;
+  return true;
+ }
  if (!result?.data) return false;
  applyRemoteSyncMetadata(result);
  remoteProtocolVersion = Number(result.protocolVersion || remoteProtocolVersion || 1);
@@ -24360,7 +24376,7 @@ function startSalesRankingTvClock() {
  rankingTvAutoRefreshTimer = window.setInterval(() => {
   if (document.hidden || rankingTvRefreshInFlight) return;
   refreshSalesRankingTvMode();
- }, 30000);
+ }, 10000);
 }
 
 // Ao voltar para a TV, busca imediatamente o estado atual do servidor em vez de

@@ -1,10 +1,14 @@
 # Correção — atualização dos dados da TV Mês / TV Ano — 29/10/2026
 
-- Reduzido o intervalo de consulta do servidor de 65 para 30 segundos.
+- Reduzido o intervalo de consulta do servidor para 10 segundos.
+- Depois da carga inicial, a TV consulta a revisão do servidor e recebe somente os campos alterados; respostas sem alterações não substituem o estado exibido.
+- O cache local é carregado somente na inicialização, evitando que uma falha de rede ou uma nova consulta restaure dados antigos sobre a última versão recebida.
 - Ao retornar para a aba da TV ou torná-la visível novamente, a tela solicita imediatamente os dados atuais do servidor.
 - Respostas sem dados atuais ou ausência de endpoint agora são tratadas como falha de atualização, evitando indicar visualmente que uma atualização foi concluída quando o estado não foi carregado.
 - Mantidos o layout, a ordem do ranking, o carrossel e as fontes de dados existentes.
 
 ## Validação
-- `node --check public/legacy/app.js`: aprovado.
+- `npm run check`: aprovado.
+- `node --test server/tests-v3/tv-ranking-refresh.test.js`: aprovado.
+- `npm run build`: aprovado.
 - A atualização em produção ainda precisa ser confirmada com a aplicação conectada ao servidor real.
