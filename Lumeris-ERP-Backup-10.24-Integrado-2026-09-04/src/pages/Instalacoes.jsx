@@ -138,6 +138,10 @@ export default function InstalacoesPage() {
               <small>Adicione todos os dias em que a equipe trabalhará neste projeto. O mesmo serviço aparecerá em cada data selecionada.</small>
               <div id={"installationScheduleDatesList"} className={"installation-schedule-dates-list"} aria-live={"polite"}></div>
             </label>
+            <label className={"installation-scheduler-observations"}>Observações do agendamento
+              <textarea id={"installationScheduleObservations"} rows={4} maxLength={2000} placeholder={"Ex.: cliente pediu para chegar após as 9h, confirmar acesso ao telhado, levar equipamento específico..."} />
+              <small>Registre detalhes importantes para a equipe. As observações serão salvas junto com o agendamento.</small>
+            </label>
             <fieldset className={"installation-scheduler-certainty"}>
               <legend>3. Como está a definição dessa data?</legend>
               <label className={"installation-scheduler-certainty-option is-confirmed"}>

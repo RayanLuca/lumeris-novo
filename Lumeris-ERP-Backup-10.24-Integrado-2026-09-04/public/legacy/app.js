@@ -15003,6 +15003,8 @@ function updateInstallationScheduleSelection() {
  renderInstallationScheduleDraftDates();
  const radio = document.querySelector(`input[name="installationScheduleCertaintyChoice"][value="${row.certainty === "incerta" ? "incerta" : "confirmada"}"]`);
  if (radio) radio.checked = true;
+ const observationsInput = document.querySelector("#installationScheduleObservations");
+ if (observationsInput) observationsInput.value = String(row.item?.scheduleObservations || "");
  const customer = installationScheduleCustomerLabel(row.customerId, state.projects.find((entry) => entry.id === row.projectId));
  const kindLabel = row.kind === "service" ? installationTypeLabel(row.item?.serviceType || "instalacao_projeto") : "Projeto sem serviço cadastrado";
  selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(customer)} · ${escapeHtml(kindLabel)}</small><small>${row.date ? `Agendado para ${escapeHtml(formatDate(row.date))}` : "Este item ainda não possui data definida."}</small></div>`;
@@ -15017,6 +15019,7 @@ async function saveInstallationSchedule(event) {
  const scheduledDates = [...new Set(installationScheduleDraftDates)].sort();
  const scheduledDate = scheduledDates[0] || "";
  const certainty = document.querySelector('input[name="installationScheduleCertaintyChoice"]:checked')?.value === "incerta" ? "incerta" : "confirmada";
+ const scheduleObservations = String(document.querySelector("#installationScheduleObservations")?.value || "").trim();
  if (!targetId || !["service", "project"].includes(targetKind)) {
   toast("Selecione um projeto ou serviço na lista antes de salvar.");
   return;
@@ -15038,7 +15041,7 @@ async function saveInstallationSchedule(event) {
     id: crypto.randomUUID(), projectId: project.id, customerId: project.customerId || "",
     serviceType: "instalacao_projeto", teamType: "interna", status: "programada",
     closedDate: todayIso, postSaleDueDate: addBusinessDaysIso(todayIso, 2), postSaleContactedAt: "",
-    deadlineDate: addBusinessDaysIso(todayIso, 15), scheduledDate: "", scheduledDates: [], scheduleCertainty: "confirmada",
+    deadlineDate: addBusinessDaysIso(todayIso, 15), scheduledDate: "", scheduledDates: [], scheduleCertainty: "confirmada", scheduleObservations: "",
     completedDate: "", panels: 0, outsourcingCost: 0, team: "", labor: [], technicalReport: {},
     materials: "", stockMaterials: [], materialRequestId: "", noMaterialRequired: false, notes: "", conclusion: "",
     opportunityId: project.opportunityId || "", contractId: project.contractId || "", processId: project.processId || "",
@@ -15049,6 +15052,7 @@ async function saveInstallationSchedule(event) {
   installation.scheduledDate = scheduledDate;
   installation.scheduledDates = scheduledDates;
   installation.scheduleCertainty = certainty;
+  installation.scheduleObservations = scheduleObservations;
   if (["sem_programacao", "pendente", "aguardando_instalacao"].includes(normalizeInstallationStatus(installation.status))) installation.status = "programada";
   installation.updatedAt = now;
   project = project || (installation.projectId ? state.projects.find((item) => item.id === installation.projectId) : null);

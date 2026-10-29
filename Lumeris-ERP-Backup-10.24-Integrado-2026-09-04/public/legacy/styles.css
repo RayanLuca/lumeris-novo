@@ -12175,6 +12175,11 @@ label:has(.proposal-field-error){color:#991b1b;}
 
 
 
+/* Observações do agendamento em Instalações */
+.installation-scheduler-observations { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; font-weight: 600; }
+.installation-scheduler-observations textarea { width: 100%; min-height: 100px; resize: vertical; box-sizing: border-box; padding: 11px 12px; border: 1px solid var(--border-color, #d1d5db); border-radius: 8px; background: var(--input-bg, var(--card-bg, #fff)); color: var(--text-color, inherit); font: inherit; font-weight: 400; }
+.installation-scheduler-observations small { font-weight: 400; opacity: .8; }
+
 /* Calendário editável dentro de Instalações > Agendar serviço */
 .installation-inline-calendar{margin:18px 0 22px;padding:18px;min-width:0}
 .installation-inline-calendar .installation-scheduler-section-title{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
