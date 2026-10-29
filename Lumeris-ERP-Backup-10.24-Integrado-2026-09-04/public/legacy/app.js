@@ -1729,8 +1729,8 @@ function bindEvents() {
  els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); renderSalesRankingTvMetricsAdmin(); });
  els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricConversion);
  els.salesRankTvMetricSales?.addEventListener("input", syncSalesRankingTvMetricConversion);
- els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
- els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
+ els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "unified"));
+ els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "unified"));
 
  document.addEventListener("click", (event) => {
   const stockPurchaseDetailsButton = event.target.closest("[data-stock-purchase-details]");
@@ -2024,8 +2024,8 @@ function bindEvents() {
  });
  els.crmReportStart.addEventListener("input", renderCrmReports);
  els.crmReportEnd.addEventListener("input", renderCrmReports);
- els.openSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month"));
- els.openSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year"));
+ els.openSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "unified"));
+ els.openSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "unified"));
  els.toggleLostOpportunitiesBtn.addEventListener("click", () => {
   showLostOpportunities = !showLostOpportunities;
   renderPipelineBoard();
@@ -11086,7 +11086,7 @@ function aggregateSalesRankingTvMetrics(mode, metrics = []) {
  }));
 }
 
-function mergeSalesRankingRowsWithTvMetrics(rows = [], metrics = []) {
+function mergeSalesRankingRowsWithTvMetrics(rows = [], metrics = [], { preserveTotals = false } = {}) {
  const metricsBySeller = new Map(metrics.map((metric) => [normalizeText(metric.name || metric.seller), metric]));
  const used = new Set();
  const merged = rows.map((row) => {
@@ -11096,7 +11096,7 @@ function mergeSalesRankingRowsWithTvMetrics(rows = [], metrics = []) {
   used.add(key);
   return {
    ...row,
-   total: metric.revenue > 0 ? metric.revenue : Number(row.total || 0),
+   total: !preserveTotals && metric.revenue > 0 ? metric.revenue : Number(row.total || 0),
    count: metric.salesCount,
    proposalCount: metric.proposalCount,
    conversion: metric.conversion,
@@ -11109,7 +11109,7 @@ function mergeSalesRankingRowsWithTvMetrics(rows = [], metrics = []) {
   merged.push({
    key,
    name: metric.name || metric.seller,
-   total: Number(metric.revenue || 0),
+   total: preserveTotals ? 0 : Number(metric.revenue || 0),
    count: Number(metric.salesCount || 0),
    proposalCount: Number(metric.proposalCount || 0),
    conversion: Number(metric.conversion || 0),
@@ -24238,7 +24238,7 @@ function manualSalesRankingRowsForPeriod(mode, periodOverride = "") {
   if (!isActiveSalesRankEntry(item)) return false;
   const entryPeriod = String(item.period || "").slice(0, 7);
   if (mode === "year" || mode === "ano") return entryPeriod.slice(0, 4) === selectedYear;
-  return entryPeriod === selectedMonth;
+  return String(item.period || "") === selectedMonth;
  });
  const grouped = new Map();
  entries.forEach((item) => {
@@ -24255,7 +24255,7 @@ function manualSalesRankingRowsForPeriod(mode, periodOverride = "") {
  return { period, rows, won: entries, lost: [], source: "manual" };
 }
 
-function salesRankingTvUrl(mode, source = "crm") {
+function salesRankingTvUrl(mode, source = "unified") {
  const url = new URL(window.location.href);
  url.search = "";
  url.searchParams.set("tv", "ranking");
@@ -24271,13 +24271,17 @@ function salesRankingTvUrl(mode, source = "crm") {
  return url.toString();
 }
 
-function openSalesRankingTv(mode, source = "crm") {
+function openSalesRankingTv(mode, source = "unified") {
  window.open(salesRankingTvUrl(mode, source), "_blank");
 }
 
 function isSalesRankingTvMode() {
  const params = new URLSearchParams(window.location.search);
  return params.get("tv") === "ranking" && params.get("tvkey") === "tv-20260818-r2";
+}
+
+function isSalesRankingLedgerTvSource(source) {
+ return source === "manual" || source === "unified";
 }
 
 async function loadSalesRankingTvStateFromServer() {
@@ -24600,7 +24604,7 @@ function rankingTvPeriodTarget(mode, periodValue, seller = "") {
  return target;
 }
 
-function rankingTvSellerRowsForCarousel(rows = [], mode = "month", periodValue = "", metrics = []) {
+function rankingTvSellerRowsForCarousel(rows = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
  const sellers = new Map();
  const add = (name, row = {}) => {
   const cleanName = cleanText(name || row.name || "");
@@ -24626,7 +24630,8 @@ function rankingTvSellerRowsForCarousel(rows = [], mode = "month", periodValue =
  summaryMetrics.forEach((metric) => {
   const existing = sellers.get(normalizeText(metric.name || metric.seller));
   add(metric.name || metric.seller, {
-   total: Number(metric.revenue || existing?.total || 0), count: Number(metric.salesCount || 0), proposalCount: Number(metric.proposalCount || 0),
+   total: isSalesRankingLedgerTvSource(source) ? Number(existing?.total || 0) : Number(metric.revenue || existing?.total || 0),
+   count: Number(metric.salesCount || 0), proposalCount: Number(metric.proposalCount || 0),
    conversion: Number(metric.conversion || 0), hasTvMetrics: true,
   });
  });
@@ -24642,9 +24647,10 @@ function rankingTvSellerRowsForCarousel(rows = [], mode = "month", periodValue =
  return ranked;
 }
 
-function rankingTvSellerPerformanceRows(sellers = [], mode = "month", periodValue = "", metrics = []) {
+function rankingTvSellerPerformanceRows(sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
  const summaryMetrics = aggregateSalesRankingTvMetrics(mode, metrics);
  const manualBySeller = new Map(summaryMetrics.map((metric) => [normalizeText(metric.name || metric.seller), metric]));
+ const crmRowsBySeller = new Map(source === "unified" ? salesRankingTvCrmRowsForPeriod(mode, periodValue).rows.map((row) => [normalizeText(row.name), row]) : []);
  const periodOpportunities = (Array.isArray(state.opportunities) ? state.opportunities : []).filter((opportunity) => {
   const date = opportunity.createdAt || opportunity.createdDate || opportunity.created_at || opportunity.date || "";
   return rankingTvDateMatchesPeriod(date, mode, periodValue);
@@ -24653,9 +24659,12 @@ function rankingTvSellerPerformanceRows(sellers = [], mode = "month", periodValu
  return sellers.map((seller) => {
   const key = normalizeText(seller.name);
   const manual = manualBySeller.get(key);
+  const crmRow = crmRowsBySeller.get(key);
   const proposals = manual ? Math.max(0, Number(manual.proposalCount || 0)) : periodOpportunities.filter((opportunity) => normalizeText(rankingTvOpportunitySellerName(opportunity)) === key).length;
   const sales = manual ? Math.max(0, Number(manual.salesCount || 0)) : Math.max(0, Number(seller.count || 0));
-  const revenue = manual ? Number(manual.revenue || seller.total || 0) : Number(seller.total || 0);
+  const revenue = !isSalesRankingLedgerTvSource(source) && manual
+   ? Number(manual.revenue || seller.total || 0)
+   : Number(seller.total || 0);
   const target = rankingTvPeriodTarget(mode, periodValue, seller.name);
   // No modo CRM, a conversão deve ser idêntica à apuração do ranking principal:
   // vendas ganhas / (vendas ganhas + perdidas), usando as datas de fechamento.
@@ -24663,6 +24672,8 @@ function rankingTvSellerPerformanceRows(sellers = [], mode = "month", periodValu
   // manual agregado, sem misturar o número de propostas criadas no mês.
   const conversion = manual
    ? Math.max(0, Math.min(100, Number(manual.conversion ?? salesRankingTvMetricConversionRate(proposals, sales)) || 0))
+   : source === "unified"
+    ? Math.max(0, Math.min(100, Number(crmRow?.conversion || 0)))
    : Math.max(0, Math.min(100, Number(seller.conversion || 0)));
   return { ...seller, proposals, sales, revenue, conversion, attainment: target > 0 ? (revenue / target) * 100 : 0 };
  });
@@ -24716,7 +24727,7 @@ function rankingTvSellerLeadData(seller, mode, periodValue) {
 
 function rankingTvSellerDatedSales(sellerName, mode, periodValue, subperiod, source) {
  const sellerKey = normalizeText(sellerName);
- const salesEntries = source === "manual" ? (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((entry) => {
+ const salesEntries = isSalesRankingLedgerTvSource(source) ? (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((entry) => {
   if (!isActiveSalesRankEntry(entry) || normalizeText(entry.seller || "") !== sellerKey) return false;
   const date = salesRankEntryDate(entry);
   if (!rankingTvDateMatchesPeriod(date, mode, periodValue)) return false;
@@ -24728,7 +24739,7 @@ function rankingTvSellerDatedSales(sellerName, mode, periodValue, subperiod, sou
   return day >= subperiod.startDay && day <= subperiod.endDay;
  }) : [];
  if (salesEntries.length) return { revenue: sum(salesEntries.map((entry) => Number(entry.amount || 0))), hasBreakdown: true };
- if (source === "crm") {
+ if (source === "crm" || source === "unified") {
   const won = rankingTvAllOpportunities().filter((opportunity) => {
    if (!isOpportunityWon(opportunity) || normalizeText(rankingTvOpportunitySellerName(opportunity)) !== sellerKey) return false;
    return rankingTvSellerOpportunityMatchesSubperiod({ ...opportunity, createdAt: opportunityWonDate(opportunity) }, mode, periodValue, subperiod);
@@ -24751,18 +24762,18 @@ function rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics = [],
   isActiveSalesRankEntry(entry) && normalizeText(entry.seller || "") === sellerKey &&
   rankingTvDateMatchesPeriod(salesRankEntryDate(entry), mode, periodValue)
  ));
- const wonForSeller = source === "crm" ? rankingTvAllOpportunities().filter((opportunity) => (
+ const wonForSeller = source !== "manual" ? rankingTvAllOpportunities().filter((opportunity) => (
   isOpportunityWon(opportunity) && normalizeText(rankingTvOpportunitySellerName(opportunity)) === sellerKey &&
   rankingTvDateMatchesPeriod(opportunityWonDate(opportunity), mode, periodValue)
  )) : [];
  // Lançamentos do ranking manual só podem validar a distribuição por período
  // quando o TV está usando a fonte manual; no modo CRM a fonte válida é o CRM.
- const hasDatedBreakdown = (source === "manual" && datedRecordsForSeller.length > 0) || wonForSeller.length > 0;
+ const hasDatedBreakdown = (isSalesRankingLedgerTvSource(source) && datedRecordsForSeller.length > 0) || wonForSeller.length > 0;
  const detailedMetricRows = sellerMetrics.filter((metric) => salesRankingTvMetricDecadeKey(metric.tvDecade) !== "all");
  const sellerMetricSummary = aggregateSalesRankingTvMetrics(mode, sellerMetrics).find((metric) => normalizeText(metric.name || metric.seller) === sellerKey);
  const authoritativeMetricRevenue = Math.max(0, Number(sellerMetricSummary?.revenue || 0));
- const useDetailedManualMetrics = source === "manual" && authoritativeMetricRevenue > 0 && detailedMetricRows.length > 0;
- const hasAuthoritativeAggregateOnlyMetric = source === "manual" && authoritativeMetricRevenue > 0 && detailedMetricRows.length === 0 && sellerMetrics.length > 0;
+ const useDetailedManualMetrics = isSalesRankingLedgerTvSource(source) && authoritativeMetricRevenue > 0 && detailedMetricRows.length > 0;
+ const hasAuthoritativeAggregateOnlyMetric = isSalesRankingLedgerTvSource(source) && authoritativeMetricRevenue > 0 && detailedMetricRows.length === 0 && sellerMetrics.length > 0;
  const datedEntryRevenue = sum(datedRecordsForSeller.map((entry) => Number(entry.amount || 0)));
  // Um indicador manual agregado (sem dezena/quadrimestre) não deve ser dividido
  // artificialmente. Só usamos as datas das vendas se elas totalizarem o mesmo valor.
@@ -24784,7 +24795,7 @@ function rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics = [],
     revenueInfo = { revenue: Math.max(0, Number(directManualMetric?.revenue ?? directManualMetric?.amount ?? 0)), hasBreakdown: true };
    } else {
     revenueInfo = rankingTvSellerDatedSales(seller.name, mode, periodValue, subperiod, source);
-    if (!revenueInfo.hasBreakdown && (hasDatedBreakdown || (source === "manual" && detailedMetricRows.length > 0))) {
+    if (!revenueInfo.hasBreakdown && (hasDatedBreakdown || (isSalesRankingLedgerTvSource(source) && detailedMetricRows.length > 0))) {
      revenueInfo = { revenue: 0, hasBreakdown: true };
     }
    }
@@ -24891,7 +24902,7 @@ function rankingTvReferenceEmptyVendorCard() {
  return `<article class="tvref-vendor-card tvref-empty-vendor"><div class="tvref-empty-mark">—</div><strong>Aguardando vendedor</strong><span>Os dados aparecerão quando houver vendas cadastradas.</span></article>`;
 }
 function rankingTvSellerCarouselHtml(sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
- const performanceRows = rankingTvSellerPerformanceRows(sellers, mode, periodValue, metrics);
+ const performanceRows = rankingTvSellerPerformanceRows(sellers, mode, periodValue, metrics, source);
  const visibleRows = performanceRows.length ? performanceRows : [];
  if (!visibleRows.length) return `<section class="tvref-details" aria-label="Indicadores individuais dos vendedores"><div class="tvref-vendor-track">${rankingTvReferenceEmptyVendorCard()}${rankingTvReferenceEmptyVendorCard()}${rankingTvReferenceEmptyVendorCard()}</div></section>`;
  const clones = visibleRows.length > 3 ? visibleRows.slice(0, 3) : [];
@@ -25005,12 +25016,22 @@ function rankingTvReferencePreviousPeriod(mode, periodValue) {
 function rankingTvReferencePreviousSummary(mode, periodValue, source) {
  const previousPeriod = rankingTvReferencePreviousPeriod(mode, periodValue);
  if (!previousPeriod) return null;
- if (source === "manual") {
+ if (isSalesRankingLedgerTvSource(source)) {
   const previousRows = manualSalesRankingRowsForPeriod(mode, previousPeriod).rows;
   const metrics = salesRankingTvMetricsForPeriod(mode, previousPeriod);
   const summaries = aggregateSalesRankingTvMetrics(mode, metrics);
-  const effectiveRows = mergeSalesRankingRowsWithTvMetrics(previousRows, summaries);
+  const effectiveRows = mergeSalesRankingRowsWithTvMetrics(previousRows, summaries, { preserveTotals: source === "unified" });
   const revenue = effectiveRows.reduce((total, row) => total + Math.max(0, Number(row.total || 0)), 0);
+  if (source === "unified") {
+   const closed = rankingTvAllOpportunities().filter((opportunity) => {
+    const won = isOpportunityWon(opportunity), lost = isOpportunityLost(opportunity);
+    if (!won && !lost) return false;
+    const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
+    return rankingTvDateMatchesPeriod(date, mode, previousPeriod);
+   });
+   const won = closed.filter((opportunity) => isOpportunityWon(opportunity)).length;
+   return { revenue, conversion: closed.length ? (won / closed.length) * 100 : null };
+  }
   const proposals = summaries.reduce((total, row) => total + Math.max(0, Number(row.proposalCount || 0)), 0);
   const sales = summaries.reduce((total, row) => total + Math.max(0, Number(row.salesCount || 0)), 0);
   return { revenue, conversion: proposals > 0 ? Math.min(100, (sales / proposals) * 100) : null };
@@ -25240,7 +25261,7 @@ function salesTvCalendarStatusLabel(status) {
 function renderSalesCalendarTvMode() {
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
- const source = params.get("source") === "manual" ? "manual" : "crm";
+ const source = "unified";
  if (mode !== "month") return renderSalesRankingTvModeInternal();
  let screen = document.querySelector("#salesRankingTvScreen");
  if (!screen) {
@@ -25425,7 +25446,7 @@ function startSalesRankingTvAlternation() {
 function renderSalesRankingTvMode() {
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
- const source = params.get("source") === "manual" ? "manual" : "crm";
+ const source = "unified";
  let screen = document.querySelector("#salesRankingTvScreen");
  if (!screen) {
   screen = document.createElement("main");
@@ -25461,11 +25482,13 @@ function renderSalesRankingTvModeInternal() {
  if (!rankingTvShowingCalendar) stopSalesTvCalendarSidebarScroll();
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
- const source = params.get("source") === "manual" ? "manual" : "crm";
+ const source = "unified";
  const requestedPeriod = mode === "year"
   ? (params.get("year") || String(today.getFullYear()))
   : (params.get("month") || todayIso.slice(0, 7));
- const rankingData = source === "manual"
+ // Fechamentos do CRM já são espelhados no livro de vendas; somar oportunidades
+ // novamente duplicaria esses valores e ignoraria ajustes feitos no lançamento.
+ const rankingData = isSalesRankingLedgerTvSource(source)
   ? manualSalesRankingRowsForPeriod(mode, requestedPeriod)
   : salesRankingTvCrmRowsForPeriod(mode, requestedPeriod);
  const fallbackPeriod = params.get("month") || todayIso.slice(0, 7);
@@ -25474,18 +25497,18 @@ function renderSalesRankingTvModeInternal() {
   .map((row) => ({ ...row, name: cleanText(row.name), total: Number.isFinite(Number(row.total)) ? Number(row.total) : 0, count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0, conversion: Number.isFinite(Number(row.conversion)) ? Number(row.conversion) : 0 }))
   .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || a.name.localeCompare(b.name, "pt-BR"));
  const periodValue = mode === "year" ? (params.get("year") || String(rankingData?.period?.start || fallbackPeriod).slice(0, 4)) : (params.get("month") || String(rankingData?.period?.start || fallbackPeriod).slice(0, 7));
- const tvMetrics = source === "manual" ? salesRankingTvMetricsForPeriod(mode, periodValue) : [];
- const tvSummaryMetrics = source === "manual" ? aggregateSalesRankingTvMetrics(mode, tvMetrics) : [];
+ const tvMetrics = isSalesRankingLedgerTvSource(source) ? salesRankingTvMetricsForPeriod(mode, periodValue) : [];
+ const tvSummaryMetrics = isSalesRankingLedgerTvSource(source) ? aggregateSalesRankingTvMetrics(mode, tvMetrics) : [];
  let rankedForCards = rows;
- if (source === "manual" && tvSummaryMetrics.length) rankedForCards = mergeSalesRankingRowsWithTvMetrics(rows, tvSummaryMetrics).sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
+ if (isSalesRankingLedgerTvSource(source) && tvSummaryMetrics.length) rankedForCards = mergeSalesRankingRowsWithTvMetrics(rows, tvSummaryMetrics, { preserveTotals: source === "unified" }).sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
  let orderedSellers = [];
  try {
-  orderedSellers = rankingTvSellerRowsForCarousel(rankedForCards, mode, periodValue, tvMetrics);
+  orderedSellers = rankingTvSellerRowsForCarousel(rankedForCards, mode, periodValue, tvMetrics, source);
  } catch (error) {
   console.error("Falha ao preparar os vendedores dos cards TV; usando os dados existentes do ranking.", error);
   orderedSellers = rankedForCards.length >= 3 ? [rankedForCards[1], rankedForCards[0], rankedForCards[2], ...rankedForCards.slice(3)] : rankedForCards;
  }
- const performances = rankingTvSellerPerformanceRows(orderedSellers, mode, periodValue, tvMetrics);
+ const performances = rankingTvSellerPerformanceRows(orderedSellers, mode, periodValue, tvMetrics, source);
  const podiumSellersWithSales = (orderedSellers || []).filter((row) => Number(row.total || 0) > 0.009 || Number(row.count || 0) > 0)
   .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
  const podiumRows = [podiumSellersWithSales[1] || null, podiumSellersWithSales[0] || null, podiumSellersWithSales[2] || null];
