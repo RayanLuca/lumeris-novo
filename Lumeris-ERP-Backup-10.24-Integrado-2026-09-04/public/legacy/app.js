@@ -14902,7 +14902,7 @@ function renderInstallationInlineCalendar() {
  for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
  for (let day=1;day<=total;day++) {
   const iso = salesTvCalendarDateIso(year, month+1, day), events = serviceByDate.get(iso) || [], today = iso === todayIso;
-  const chips = events.slice(0,3).map(item => { const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço"); const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled"; return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(title)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</small></button>`; }).join("");
+  const chips = events.slice(0,3).map(item => { const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço"); const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled"; const observation = String(item.scheduleObservations || "").trim(); const subtitle = observation || installationTypeLabel(item.serviceType || "instalacao_projeto"); return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="${escapeHtml(observation || "Clique para editar este agendamento")}"><b>${escapeHtml(title)}</b><small>${escapeHtml(subtitle)}</small></button>`; }).join("");
   html += `<div class="installation-calendar-day${today?' today':''}"><strong class="installation-calendar-day-number">${day}${today?' · HOJE':''}</strong><div class="installation-calendar-events">${chips}${events.length>3?`<small>+${events.length-3} serviço(s)</small>`:''}</div><button type="button" class="installation-calendar-add" data-inline-calendar-date="${iso}">+ Agendar neste dia</button></div>`;
  }
  const uncertainWithoutDate = (Array.isArray(state.installations) ? state.installations : [])
@@ -24311,7 +24311,10 @@ async function refreshSalesRankingTvMode() {
    Object.assign(state, loadState());
    rankingTvLastDataRefreshAt = new Date();
   } else if (SHEETS_ENDPOINT) {
-   await loadSalesRankingTvStateFromServer();
+   const loaded = await loadSalesRankingTvStateFromServer();
+   if (!loaded) throw new Error("O servidor não retornou os dados atuais do ranking.");
+  } else {
+   throw new Error("Endereço do servidor não configurado para atualizar o ranking da TV.");
   }
   renderSalesRankingTvMode();
  } catch (error) {
@@ -24352,12 +24355,23 @@ function startSalesRankingTvClock() {
  updateSalesRankingTvClock();
  // Relógio e data são atualizados localmente.
  rankingTvClockTimer = window.setInterval(updateSalesRankingTvClock, 30000);
- // A TV consulta automaticamente os dados a cada 1 minuto, sem botão manual.
+ // Atualiza os dados do servidor com mais frequência para que vendas recém-fechadas
+ // apareçam na TV sem precisar recarregar a página. A consulta é suspensa em abas ocultas.
  rankingTvAutoRefreshTimer = window.setInterval(() => {
   if (document.hidden || rankingTvRefreshInFlight) return;
   refreshSalesRankingTvMode();
- }, 65000);
+ }, 30000);
 }
+
+// Ao voltar para a TV, busca imediatamente o estado atual do servidor em vez de
+// esperar o próximo ciclo automático. Evita que a tela fique com o ranking antigo
+// após permanecer minimizada ou em outra aba.
+window.addEventListener("focus", () => {
+ if (isSalesRankingTvMode() && !rankingTvRefreshInFlight) refreshSalesRankingTvMode();
+});
+document.addEventListener("visibilitychange", () => {
+ if (!document.hidden && isSalesRankingTvMode() && !rankingTvRefreshInFlight) refreshSalesRankingTvMode();
+});
 
 function bindSalesRankingTvControls() {
  // A atualização da TV é automática a cada 1 minuto; não há botão manual.
