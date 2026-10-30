@@ -264,28 +264,6 @@
   .chat-project-facts { grid-template-columns: 1fr; }
   .communication-heading-actions .secondary-btn { min-height: 36px; padding: 0 10px; font-size: 11px; }
 }
-html[data-theme="dark"] .communication-page { color: #edf1ed; }
-html[data-theme="dark"] .notification-item,
-html[data-theme="dark"] .communication-empty-state,
-html[data-theme="dark"] .chat-layout,
-html[data-theme="dark"] .chat-main,
-html[data-theme="dark"] .new-chat-panel { background: #171d19; border-color: #354139; }
-html[data-theme="dark"] .chat-sidebar,
-html[data-theme="dark"] .chat-message-list { background: #111713; }
-html[data-theme="dark"] .notification-item.is-unread { background: #242316; }
-html[data-theme="dark"] .notification-type-icon { background: #263129; }
-html[data-theme="dark"] .chat-search,
-html[data-theme="dark"] .chat-composer textarea,
-html[data-theme="dark"] .chat-share-picker select,
-html[data-theme="dark"] .chat-field select,
-html[data-theme="dark"] .chat-field input { background: #111713; border-color: #354139; color: #edf1ed; }
-html[data-theme="dark"] .chat-conversation-row:hover,
-html[data-theme="dark"] .chat-conversation-row.active,
-html[data-theme="dark"] .chat-message { background: #1e2821; }
-html[data-theme="dark"] .chat-message.own { background: #302b18; }
-html[data-theme="dark"] .chat-project-share { background: #282516; border-color: #655322; }
-html[data-theme="dark"] .chat-participant-list { background: #111713; border-color: #354139; }
-html[data-theme="dark"] .chat-project-facts > div { background: rgba(255,255,255,.05); }
 
 .chat-project-share-row { display: grid; gap: 5px; }
 .chat-project-files { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 8px; }

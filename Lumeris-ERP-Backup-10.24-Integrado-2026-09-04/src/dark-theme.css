@@ -1,0 +1,604 @@
+/*
+ * Lumeris ERP — acabamento unificado do tema escuro.
+ * Carregado depois das folhas legadas e das telas para neutralizar cores fixas
+ * do tema claro sem alterar o tema claro ou a estrutura das páginas.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101318;
+  --surface: #171c23;
+  --surface-soft: #1d242d;
+  --surface-strong: #252e39;
+  --ink: #f3f5f7;
+  --muted: #a5afbb;
+  --line: #303a46;
+  --primary: #f5c400;
+  --primary-strong: #d9ad00;
+  --primary-soft: rgba(245, 196, 0, .12);
+  --accent: #f5c400;
+  --accent-deep: #11161d;
+  --shadow: 0 12px 30px rgba(0, 0, 0, .24);
+  --dark-input: #121820;
+  --dark-hover: #242d38;
+  --panel-bg: var(--surface);
+  --panel-subtle: var(--surface-soft);
+  --panel-border: var(--line);
+  --border-color: var(--line);
+  --border: var(--line);
+  --text-color: var(--ink);
+  --muted-text: var(--muted);
+  --soft: var(--surface-soft);
+  --card-bg: var(--surface);
+}
+
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] #root,
+:root[data-theme="dark"] #legacy-react-root,
+:root[data-theme="dark"] .app-shell {
+  color: var(--ink) !important;
+  background: var(--bg) !important;
+}
+
+:root[data-theme="dark"] .app-shell {
+  background-image: radial-gradient(ellipse at 85% 0%, rgba(245, 196, 0, .045), transparent 36rem) !important;
+}
+
+:root[data-theme="dark"] .app-shell .sidebar {
+  color: var(--ink) !important;
+  background: #12171e !important;
+  border-right: 1px solid #29323d !important;
+  box-shadow: 12px 0 32px rgba(0, 0, 0, .2) !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar :is(.brand strong, .nav-group-title, .session-info strong) {
+  color: #f3f5f7 !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar :is(.brand small, .session-info small) {
+  color: #9da8b5 !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar .nav-item {
+  color: #c4ccd5 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar .nav-item:hover {
+  color: #fff !important;
+  background: #202833 !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar .nav-item.active {
+  color: #171717 !important;
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar :is(.sidebar-toggle, .theme-toggle, .sidebar-actions .ghost-btn, .session-box .ghost-btn) {
+  color: #e8edf2 !important;
+  background: #1c232c !important;
+  border-color: #35404d !important;
+}
+:root[data-theme="dark"] .app-shell .sidebar .theme-toggle:hover {
+  color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+:root[data-theme="dark"] .app-shell .main {
+  min-width: 0;
+  color: var(--ink) !important;
+  background: var(--bg) !important;
+}
+:root[data-theme="dark"] .app-shell .main .topbar {
+  color: var(--ink) !important;
+  background: rgba(16, 19, 24, .96) !important;
+  border-bottom: 1px solid var(--line) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .12) !important;
+}
+:root[data-theme="dark"] .app-shell .main .topbar :is(h1, strong, span, small) {
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .app-shell .main .view {
+  color: var(--ink) !important;
+  background: transparent !important;
+}
+
+/* Zera fundos rígidos herdados em elementos de estrutura; os componentes que
+   são cartões recebem uma superfície explícita logo abaixo. */
+:root[data-theme="dark"] .app-shell .main :is(section, article, form, fieldset, details, header, footer, aside) {
+  color: var(--ink) !important;
+  background-color: transparent !important;
+  border-color: var(--line) !important;
+  box-shadow: none;
+}
+:root[data-theme="dark"] .app-shell .main :is(
+  .project-quick-panels section, .project-charts-grid section,
+  .notification-item, .communication-empty-state, .panel, .table-card,
+  .workflow-status-card, .technical-report-card
+) {
+  background-color: var(--surface) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(
+  [class$="-row"], [class*="-row "], .form-row, .filter-row,
+  .detail-row, .summary-row, .card-row
+) {
+  background-color: transparent !important;
+}
+
+/* Cards principais: um único tom de superfície e bordas discretas. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .panel, .kpi, .table-card, .management-area, .management-inner-panel,
+  .management-cashflow-panel, .crm-summary-card, .kanban-column,
+  .person-item, .report-item, .mini-item, .financial-project-card,
+  .stock-material-card, .stock-category-card, .opportunity-card,
+  .kanban-card, [class$="-kpi"],
+  .project-overview-card, .project-overview-section,
+  .project-cost-card, .project-cost-detail-panel, .project-cost-expense-panel,
+  .workflow-status-card, .installation-stock-card, .material-request-card,
+  .technical-report-card, .notification-item, .chat-layout, .chat-main,
+  .new-chat-panel, .communication-empty-state, .stock-card, .stock-panel,
+  [class$="-card"], [class$="-panel"]
+) {
+  color: var(--ink) !important;
+  background-color: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+/* Componentes de setores com nomes próprios seguem os mesmos tokens. */
+:root[data-theme="dark"] .app-shell .main :is(
+  [class*="-group"], [class*="-item"], [class*="-metric"],
+  [class*="-stat"], [class*="-head"], [class*="-toolbar"],
+  [class*="-filters"], [class*="-summary"], [class*="-box"],
+  [class*="-section"], [class*="-detail"], [class*="-entry"],
+  [class*="-hero"], [class*="-preview"], [class*="-values"]
+):not(
+  .notification-type-icon, .notification-unread-dot, .chat-avatar,
+  .chat-person-avatar, .project-badge, .status, .status-pill,
+  .stock-health-pill, .stock-purchase-critical-badge, .badge, .tag, .pill,
+  .stock-category-card-photo, .stock-category-card-overlay,
+  .financial-budget-progress, .financial-budget-meter, .stock-level-track,
+  .management-progress, .bar-track, .project-bar-track,
+  .project-cost-progress, .ranking-tv-firework
+) {
+  color: var(--ink) !important;
+  background-color: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(
+  .kanban-head, .crm-proposal-stat, .crm-kanban-metric,
+  .crm-proposal-seller-head, .bank-account-slot, .tag-row span,
+  .chat-conversation-row:hover, .chat-conversation-row.active,
+  .project-cost-view-kpis article, .financial-status-project-meta,
+  .workflow-status-period-filter, .financial-projects-counts,
+  .financial-projects-table-wrap, .financial-account-panel
+) {
+  color: var(--ink) !important;
+  background-color: var(--surface-soft) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main .kanban-cards {
+  background: transparent !important;
+}
+:root[data-theme="dark"] .app-shell .main .kanban-cards.drop-active {
+  background: rgba(71, 150, 112, .12) !important;
+  outline: 1px dashed rgba(103, 190, 144, .42);
+}
+:root[data-theme="dark"] .app-shell .main .kanban-column-alert {
+  background: rgba(180, 58, 58, .09) !important;
+  border-color: rgba(210, 98, 98, .35) !important;
+}
+:root[data-theme="dark"] .app-shell .main .attention-row span {
+  color: #ffb4b4 !important;
+  background: rgba(190, 55, 55, .16) !important;
+  border-color: rgba(216, 91, 91, .38) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.financial-alert.danger, .financial-project-card.over, .follow-up-overdue, .danger-row) {
+  background: rgba(150, 48, 48, .11) !important;
+  border-color: rgba(216, 91, 91, .35) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.financial-alert.warning, .financial-project-card.attention) {
+  background: rgba(173, 126, 35, .12) !important;
+  border-color: rgba(214, 165, 66, .35) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.financial-alert.ok, .financial-cash-summary article.balance) {
+  background: rgba(48, 150, 89, .1) !important;
+  border-color: rgba(75, 178, 112, .32) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.bank-account-group, .bank-sync-item, .crm-kanban-metric, .crm-proposal-stat) {
+  background: var(--surface-soft) !important;
+}
+
+/* Elementos internos não devem criar retângulos cinza arbitrários. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .panel-head, .panel-body, .panel-footer, .card-head, .card-body,
+  .card-footer, .notification-meta, .notification-byline,
+  .notification-content, .project-overview-card-head,
+  .project-overview-detail, .project-overview-full-content,
+  .project-overview-kv, .project-overview-summary,
+  .project-overview-header, .project-overview-toolbar,
+  .project-overview-related-block, .project-overview-expand-card-body,
+  .chat-main-header, .chat-composer, .chat-sidebar-title,
+  .chat-project-share-body, .new-chat-panel-head,
+  .management-area-head, .management-subhead, .management-seller-head,
+  .management-seller-row, .management-status-row,
+  .project-cost-category-row, .project-cost-full-row,
+  .project-financial-row, .project-material-row,
+  .installation-worker-chip, .notification-content
+) {
+  color: var(--ink) !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Painéis secundários e filtros usam apenas um nível acima do fundo. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .panel-head, .kanban-head, .project-filters, .crm-panel,
+  .table-wrap, .table-responsive, .toolbar, .filter-toolbar,
+  .stock-tabs-shell, .stock-filter-panel, .stock-filter-toolbar,
+  .stock-category-filter-panel, .stock-category-section,
+  .stock-category-detail, .stock-item-form-panel,
+  .sales-rank-goal-toolbar, .sales-rank-goal-empty,
+  .management-period, .financial-control-count,
+  .project-flow-box, .project-financial-box, .project-overview-expand-card,
+  .project-overview-detail, .project-overview-related-block,
+  .chat-sidebar, .chat-message-list, .chat-conversation-list,
+  .chat-participant-list, .chat-search, .new-chat-panel
+) {
+  color: var(--ink) !important;
+  background-color: var(--surface-soft) !important;
+  border-color: var(--line) !important;
+}
+
+:root[data-theme="dark"] .app-shell .main :is(
+  h1, h2, h3, h4, h5, h6, strong, b, label, legend, th,
+  .panel-head, .communication-count strong
+) {
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(
+  .muted, .helper-text, .form-hint, .field-hint, .description,
+  .notification-meta, .notification-byline, .notification-content > p,
+  .chat-message-list time, .chat-message time, .chat-field small,
+  .chat-sidebar-title small, .chat-main-header small,
+  .stock-section-intro, .project-overview-open-hint,
+  .project-cost-eyebrow, .management-step
+) {
+  color: var(--muted) !important;
+}
+
+/* Campos e controles com fundo grafite uniforme. */
+:root[data-theme="dark"] .app-shell .main :is(input, select, textarea),
+:root[data-theme="dark"] dialog :is(input, select, textarea) {
+  color: var(--ink) !important;
+  background: var(--dark-input) !important;
+  border: 1px solid #394553 !important;
+  color-scheme: dark;
+  box-shadow: none !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(input, textarea)::placeholder,
+:root[data-theme="dark"] dialog :is(input, textarea)::placeholder {
+  color: #8793a1 !important;
+  opacity: 1 !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(input, select, textarea):focus,
+:root[data-theme="dark"] dialog :is(input, select, textarea):focus {
+  border-color: #b89520 !important;
+  outline: 2px solid rgba(245, 196, 0, .15) !important;
+  outline-offset: 1px;
+}
+
+:root[data-theme="dark"] .app-shell .main :is(
+  .secondary-btn, .ghost-btn, .icon-btn, .tab-btn, .chip-tab,
+  .communication-filter, .chat-close-btn, .notification-mark-read,
+  .row-actions button, .table-wrap td > button,
+  .topbar-actions button:not(.primary-btn)
+) {
+  color: #e6ebf0 !important;
+  background: #202832 !important;
+  border-color: #3a4552 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(
+  .secondary-btn:hover, .ghost-btn:hover, .icon-btn:hover,
+  .tab-btn:hover, .chip-tab:hover, .communication-filter:hover,
+  .chat-close-btn:hover, .notification-mark-read:hover
+) {
+  color: #fff !important;
+  background: #293440 !important;
+  border-color: #667382 !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.primary-btn, .login-submit) {
+  color: #151515 !important;
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 5px 16px rgba(245, 196, 0, .16) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.primary-btn, .login-submit):hover {
+  background: var(--primary-strong) !important;
+  border-color: var(--primary-strong) !important;
+}
+
+:root[data-theme="dark"] .app-shell .main .topbar-actions .topbar-communication-btn.active {
+  color: #171717 !important;
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+:root[data-theme="dark"] .app-shell .main .communication-filter.active,
+:root[data-theme="dark"] .app-shell .main .chip-tab.active,
+:root[data-theme="dark"] .app-shell .main .tab-btn.active {
+  color: #171717 !important;
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+/* Tabelas: cabeçalho, corpo e hover com contraste suave e consistente. */
+:root[data-theme="dark"] .app-shell .main table {
+  color: var(--ink) !important;
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(thead, th) {
+  color: #e9edf2 !important;
+  background: #202832 !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(tbody, td) {
+  color: #dce2e9 !important;
+  background: var(--surface) !important;
+  border-color: #29323d !important;
+}
+:root[data-theme="dark"] .app-shell .main tbody tr:hover,
+:root[data-theme="dark"] .app-shell .main .installation-table tbody tr:hover,
+:root[data-theme="dark"] .app-shell .main .protocol-row:hover {
+  background: #222b35 !important;
+}
+
+/* Pequenos resumos financeiros e métricas internas. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .financial-project-values div, .project-cost-card-metrics div,
+  .financial-cash-summary article:not(.balance),
+  .financial-budget-badge, .project-mini-kpi, .stock-filter-kpi,
+  .installation-kpi, .management-kpi, .financial-kpi
+) {
+  color: var(--ink) !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main .financial-project-open {
+  color: #e8c64e !important;
+}
+:root[data-theme="dark"] .app-shell .main .financial-budget-badge {
+  color: #a8e6ba !important;
+  background: rgba(48, 150, 89, .14) !important;
+  border-color: rgba(75, 178, 112, .35) !important;
+}
+:root[data-theme="dark"] .app-shell .main .project-mini-kpi.ok {
+  background: rgba(48, 150, 89, .12) !important;
+  border-color: rgba(75, 178, 112, .34) !important;
+}
+:root[data-theme="dark"] .app-shell .main .project-mini-kpi.warn {
+  background: rgba(173, 126, 35, .13) !important;
+  border-color: rgba(214, 165, 66, .36) !important;
+}
+:root[data-theme="dark"] .app-shell .main .project-mini-kpi.danger,
+:root[data-theme="dark"] .app-shell .main .installation-kpi.danger {
+  background: rgba(150, 48, 48, .13) !important;
+  border-color: rgba(216, 91, 91, .38) !important;
+}
+
+/* Modais e menus flutuantes. */
+:root[data-theme="dark"] dialog,
+:root[data-theme="dark"] dialog > .modal,
+:root[data-theme="dark"] dialog .modal,
+:root[data-theme="dark"] dialog .opportunity-modal,
+:root[data-theme="dark"] .workflow-status-dialog,
+:root[data-theme="dark"] .stock-monthly-movements-modal {
+  color: var(--ink) !important;
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .48) !important;
+}
+:root[data-theme="dark"] dialog::backdrop {
+  background: rgba(0, 0, 0, .72) !important;
+}
+
+/* Central de notificações — o conteúdo do aviso permanece integrado ao cartão. */
+:root[data-theme="dark"] .app-shell .main .notification-item {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-left: 1px solid var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-item.is-unread {
+  background: #1b222b !important;
+  border-left: 3px solid var(--primary) !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-content {
+  display: block;
+  color: var(--ink) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  text-align: left;
+}
+:root[data-theme="dark"] .app-shell .main .notification-content > strong {
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-content > p,
+:root[data-theme="dark"] .app-shell .main .notification-meta time,
+:root[data-theme="dark"] .app-shell .main .notification-byline {
+  color: var(--muted) !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-sector {
+  color: #e6c34a !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-type-icon {
+  background: #252e39 !important;
+  color: #d7e0e9 !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-type-icon.type-status {
+  color: #f0cd59 !important;
+  background: rgba(245, 196, 0, .12) !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-type-icon.type-date {
+  color: #8fc2ee !important;
+  background: rgba(67, 145, 205, .14) !important;
+}
+:root[data-theme="dark"] .app-shell .main .notification-type-icon.type-message {
+  color: #8fd3b0 !important;
+  background: rgba(62, 155, 111, .14) !important;
+}
+:root[data-theme="dark"] .app-shell .main .communication-empty-state {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main .communication-empty-state p {
+  color: var(--muted) !important;
+}
+
+/* Conversas: bolhas, lista de pessoas e compartilhamento sem verde/cinza herdado. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .chat-layout, .chat-main, .chat-sidebar, .chat-message-list,
+  .new-chat-panel, .chat-participant-list, .chat-search,
+  .chat-composer textarea, .chat-share-picker select,
+  .chat-field select, .chat-field input
+) {
+  color: var(--ink) !important;
+  background-color: var(--surface-soft) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-message-list {
+  background: #131922 !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-message {
+  color: var(--ink) !important;
+  background: #202832 !important;
+  border-color: #3a4552 !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-message.own {
+  color: #f8f8f8 !important;
+  background: #29313b !important;
+  border-color: rgba(245, 196, 0, .42) !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-message-author,
+:root[data-theme="dark"] .app-shell .main .chat-share-open {
+  color: #e8c64e !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-project-share {
+  background: #1b232d !important;
+  border-color: #4b5360 !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-project-facts > div {
+  background: #222c37 !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-project-facts small,
+:root[data-theme="dark"] .app-shell .main .chat-project-share-section p,
+:root[data-theme="dark"] .app-shell .main .chat-share-note {
+  color: var(--muted) !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-person-avatar {
+  color: #f5d45b !important;
+  background: #303b48 !important;
+}
+:root[data-theme="dark"] .app-shell .main .chat-person-choice.selected {
+  background: rgba(245, 196, 0, .1) !important;
+  border-color: rgba(245, 196, 0, .42) !important;
+}
+
+/* Etiquetas de status mantêm cores semânticas em vez de virar texto branco genérico. */
+:root[data-theme="dark"] .app-shell .main :is(.status.aberto, .project-overview-status-pill.stale) {
+  color: #f2d28a !important;
+  background: rgba(191, 137, 35, .16) !important;
+  border-color: rgba(214, 165, 66, .38) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.status.baixado, .project-badge.ok, .positive, .received) {
+  color: #9ce0b4 !important;
+  background: rgba(48, 150, 89, .15) !important;
+  border-color: rgba(75, 178, 112, .35) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.status.vencido, .project-badge.danger, .danger) {
+  color: #ffaaaa !important;
+  background: rgba(190, 55, 55, .15) !important;
+  border-color: rgba(216, 91, 91, .35) !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.status.neutro, .project-badge.neutral, .project-overview-status-pill:not(.stale)) {
+  color: #d0d7df !important;
+  background: #252e39 !important;
+  border-color: #414d5b !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(.project-badge.warn, .pipeline-card-tags .warn, .warn, .warning) {
+  color: #f2d28a !important;
+  background: rgba(191, 137, 35, .16) !important;
+  border-color: rgba(214, 165, 66, .38) !important;
+}
+:root[data-theme="dark"] .app-shell .main .sync-status {
+  color: #e8edf2 !important;
+  background: #202832 !important;
+  border-color: var(--line) !important;
+}
+
+/* Indicadores de progresso usam fundo discreto, sem cartões cinza destacados. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .management-progress, .bar-track, .project-bar-track,
+  .financial-budget-progress, .financial-budget-meter,
+  .project-cost-progress, .stock-level-track, .management-status-track
+) {
+  background: #27313d !important;
+  border-color: #35414f !important;
+}
+:root[data-theme="dark"] .app-shell .main :is(
+  .management-progress i, .bar-out, .project-bar-track i,
+  .financial-budget-meter div, .project-cost-progress i
+) {
+  background: var(--primary) !important;
+}
+
+/* Fluxos e quadros com cartões internos usam a mesma escala de superfícies. */
+:root[data-theme="dark"] .app-shell .main .management-flow {
+  color: var(--ink) !important;
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .app-shell .main .management-flow article {
+  color: var(--ink) !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  padding: 12px !important;
+}
+:root[data-theme="dark"] .app-shell .main .management-flow > i {
+  color: var(--muted) !important;
+  background: transparent !important;
+}
+
+/* Mantém imagens e visuais próprios, sem aplicar fundos sólidos sobre fotografias. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .stock-category-card-photo, .stock-photo-eletrica, .stock-photo-estrutura,
+  .stock-photo-modulos, .stock-photo-epi, .stock-photo-limpeza,
+  .stock-photo-uniforme, .stock-photo-escritorio, .stock-photo-carro,
+  .stock-photo-copa, .stock-photo-diversos
+) {
+  background-color: transparent !important;
+}
+
+:root[data-theme="dark"] .app-shell .main .stock-purchase-critical-item {
+  color: var(--ink) !important;
+  background: #202832 !important;
+  border-color: #3a4552 !important;
+  border-left: 4px solid #df6666 !important;
+}
+:root[data-theme="dark"] .app-shell .main .proposal-lmn-payment-validation.is-error {
+  color: #ffb3b3 !important;
+  background: rgba(190, 55, 55, .15) !important;
+  border-color: rgba(216, 91, 91, .4) !important;
+}
+:root[data-theme="dark"] .app-shell .main .proposal-lmn-payment-validation.is-success {
+  color: #a8e6ba !important;
+  background: rgba(48, 150, 89, .15) !important;
+  border-color: rgba(75, 178, 112, .4) !important;
+}
+
+/* Garante que o tema escuro não seja alterado por transparências herdadas. */
+:root[data-theme="dark"] .app-shell .main :is(
+  .notification-content, .chat-message, .chat-project-share,
+  .chat-person-choice, .management-flow article,
+  .project-overview-expand-card-body
+) {
+  background-clip: padding-box;
+}
