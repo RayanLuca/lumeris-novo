@@ -21,6 +21,81 @@ function itemSummary(item = {}) {
   const parts = [item.name || item.description || item.title || item.templateLabel || item.template || item.code || item.id, item.status || item.stage, item.date || item.scheduledDate || item.submittedAt || item.expectedDate];
   return parts.filter(Boolean).map((value) => String(value)).join(' · ');
 }
+
+// Os dados compartilhados preservam as chaves originais do cadastro, mas os
+// rótulos são apresentados em português para quem recebe o resumo no chat.
+const PROJECT_FIELD_LABELS = {
+  'name': 'Nome',
+  'project name': 'Nome do projeto',
+  'client name': 'Nome do cliente',
+  'notes': 'Observações',
+  'description': 'Descrição',
+  'sale id': 'ID da venda',
+  'status': 'Status',
+  'process id': 'ID do processo',
+  'start date': 'Data de início',
+  'end date': 'Data de término',
+  'customer id': 'ID do cliente',
+  'protocol id': 'ID do protocolo',
+  'business unit': 'Unidade de negócio',
+  'company brand': 'Marca da empresa',
+  'cost center id': 'ID do centro de custo',
+  'stock enabled': 'Estoque habilitado',
+  'target margin': 'Margem alvo',
+  'contract value': 'Valor do contrato',
+  'expected costs': 'Custos previstos',
+  'opportunity id': 'ID da oportunidade',
+  'project id': 'ID do projeto',
+  'project code': 'Código do projeto',
+  'client id': 'ID do cliente',
+  'created at': 'Criado em',
+  'updated at': 'Atualizado em',
+  'created by': 'Criado por',
+  'responsible': 'Responsável',
+  'seller': 'Vendedor',
+  'company': 'Empresa',
+  'address': 'Endereço',
+  'city': 'Cidade',
+  'state': 'Estado',
+  'phone': 'Telefone',
+  'email': 'E-mail',
+  'power': 'Potência',
+  'system power': 'Potência do sistema',
+  'module power': 'Potência do módulo',
+  'module quantity': 'Quantidade de módulos',
+  'inverter': 'Inversor',
+  'inverter model': 'Modelo do inversor',
+  'installation date': 'Data de instalação',
+  'expected date': 'Data prevista',
+  'scheduled date': 'Data agendada',
+  'business type': 'Tipo de negócio',
+  'source': 'Origem',
+  'stage': 'Etapa',
+  'unit': 'Unidade',
+  'quantity': 'Quantidade',
+  'value': 'Valor',
+  'total value': 'Valor total',
+  'discount': 'Desconto',
+  'payment method': 'Forma de pagamento',
+  'payment condition': 'Condição de pagamento',
+  'stock quantity': 'Quantidade em estoque',
+  'active': 'Ativo',
+};
+
+function projectFieldLabel(key) {
+  const normalized = String(key)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return PROJECT_FIELD_LABELS[normalized] || normalized.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function projectFieldValue(value) {
+  return typeof value === 'boolean' ? (value ? 'Sim' : 'Não') : String(value);
+}
+
 function ProjectShareCard({ message }) {
   const shared = message.sharedProject;
   if (!shared) return null;
@@ -46,7 +121,7 @@ function ProjectShareCard({ message }) {
         <span className="chat-share-open">Ver dados</span>
       </summary>
       <div className="chat-project-share-body">
-        {details.length > 0 && <div className="chat-project-facts">{details.map(([key, value]) => <div key={key}><small>{key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())}</small><b>{String(value)}</b></div>)}</div>}
+        {details.length > 0 && <div className="chat-project-facts">{details.map(([key, value]) => <div key={key}><small>{projectFieldLabel(key)}</small><b>{projectFieldValue(value)}</b></div>)}</div>}
         {sections.map(([title, rows]) => (
           <div className="chat-project-share-section" key={title}>
             <strong>{title} <span>{rows.length}</span></strong>

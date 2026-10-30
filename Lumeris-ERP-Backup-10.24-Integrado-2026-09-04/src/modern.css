@@ -2320,3 +2320,20 @@ th {
 :root[data-theme="dark"] .topbar-actions .topbar-communication-btn { background: #202020; color: #f2f2f2; border-color: #3a3a3a; }
 :root[data-theme="dark"] .topbar-actions .topbar-communication-btn.active { background: #f5c400 !important; color: #161616 !important; border-color: #f5c400 !important; }
 @media (max-width: 680px) { .topbar-actions .topbar-communication-btn { width: 42px !important; min-width: 42px !important; flex-basis: 42px; justify-self: end; } }
+
+/* Tema escuro: os blocos do fluxo comercial usam o mesmo preto do card externo,
+   sem os retângulos cinza criados pela normalização genérica de artigos. */
+:root[data-theme="dark"] .main .management-flow,
+:root[data-theme="dark"] .main .management-flow article {
+  background-color: #090909 !important;
+  border-color: #090909 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="dark"] .main .management-flow article {
+  padding: 0 !important;
+}
+:root[data-theme="dark"] .main .management-flow > i {
+  background: transparent !important;
+  color: #a0a0a0 !important;
+}
+
