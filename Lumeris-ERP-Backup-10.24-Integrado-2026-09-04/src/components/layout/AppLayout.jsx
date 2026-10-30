@@ -28,6 +28,8 @@ import StatusInstalacaoPage from '../../pages/StatusInstalacao';
 import VisualizacaoProjetoPage from '../../pages/VisualizacaoProjeto';
 import DetalheVisualizacaoProjetoPage from '../../pages/DetalheVisualizacaoProjeto';
 import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
+import NotificationsPage from '../../pages/NotificationsPage';
+import ConversationsPage from '../../pages/ConversationsPage';
 
 export default function AppLayout() {
   return (
@@ -61,6 +63,8 @@ export default function AppLayout() {
         <ConfiguracaoPropostasPage />
         <UsuariosPage />
         <RelatoriosPage />
+        <NotificationsPage />
+        <ConversationsPage />
         <WorkflowStatusDialog />
       </main>
     </div>

@@ -1244,6 +1244,8 @@ const els = {
 
 const viewNames = {
  dashboard: "Dashboard",
+ notificacoes: "Central de notificações",
+ conversas: "Conversas da equipe",
  financeirogeral: "Controle financeiro e custos",
  contasfinanceiras: "Contas a Receber / Pagar",
  visualizarcustosprojeto: "Visualizar custos do projeto",
@@ -5252,6 +5254,7 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
+ if (baseView === "notificacoes" || baseView === "conversas") return true;
  if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
  return allowedViewsForSectors(currentUserSectors()).includes(baseView);
@@ -6313,6 +6316,8 @@ function currentRequestedView() {
 function renderCurrentView(requestedView = currentRequestedView()) {
  const view = canonicalView(requestedView);
  const renderers = {
+  notificacoes: () => {},
+  conversas: () => {},
   dashboard: () => safeRender("dashboard", renderDashboard),
   financeirogeral: () => {
    safeRender("controle financeiro", renderFinancialControl);

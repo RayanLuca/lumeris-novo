@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
+const { insertNotifications, diffActivityChanges } = require("../enterprise/notifications");
 
 const PROTOCOL_VERSION = 24;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
@@ -639,7 +640,7 @@ async function applyPatch(payload){
       const field=String(op.field||"");
       if(op.type==="replace"||op.type==="upsert") validateDomainValue(field,op.value);
       const resolved=await holderForOperation(op,actorId,actorRole,client);
-      if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value)});
+      if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value),originalValue:clone(resolved.value)});
       const holder=byPhysical.get(resolved.key);
       if(op.type==="replace"){
         let next=clone(op.value);
@@ -704,6 +705,12 @@ async function applyPatch(payload){
     }
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[mutationId,revision,String(payload.clientId||""),actorId,String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify([...changedLogical])]);
+    const activityChanges=[];
+    for(const holder of byPhysical.values()){
+      if(!changedLogical.has(String(holder.logical||""))) continue;
+      activityChanges.push(...diffActivityChanges(String(holder.logical||""),holder.originalValue,holder.value));
+    }
+    await insertNotifications(client,{mutationId,actor:{actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||"")},events:activityChanges});
     const finalMeta=await meta(client);
     const privateOnly=[...changedLogical].length>0 && [...changedLogical].every(f=>CRM_PRIVATE_FIELDS.has(f));
     const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",adminVisible:Boolean(privateOnly&&[...changedLogical].some(f=>CRM_ADMIN_AGGREGATE_FIELDS.has(f))),...finalMeta};
@@ -870,6 +877,7 @@ async function replaceStockCatalog(payload = {}, actor = {}) {
       `insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,
       [mutationId, revision, String(actor.clientId || ""), String(actor.actorId || ""), String(actor.actorName || ""), String(actor.actorUsername || ""), JSON.stringify(["estoque"]), JSON.stringify(changedFields)]
     );
+    await insertNotifications(client,{mutationId,actor,events:diffActivityChanges("stockItems",previousItems,replacementItems)});
     const finalMeta = await meta(client);
     const event = { type: "state:changed", mutationId, scopes: ["estoque"], changedFields, actorId: String(actor.actorId || ""), actorName: String(actor.actorName || ""), actorUsername: String(actor.actorUsername || ""), view: "stock.import", operationCount: replacementItems.length };
     await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify(event)]);
@@ -922,6 +930,8 @@ async function commitWorkflowMutation({ mutationId, actor = {}, scopes = [], fie
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [
       id,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(scopes),JSON.stringify(changedFields)
     ]);
+    const activityChanges=changedFields.flatMap((field)=>diffActivityChanges(field,current[field],next[field]));
+    await insertNotifications(client,{mutationId:id,actor,events:activityChanges});
     const finalMeta = await meta(client);
     await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
       type:"state:changed",mutationId:id,scopes,changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:String(actor.view||""),operationCount:changedFields.length,...finalMeta
@@ -1255,6 +1265,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   const changedPhysical=[];
   const changedFields=[];
   const authoritativeOperations=[];
+  const activityChanges=[];
 
   // Uma venda/pós-venda só pode alterar os registros ligados ao seu próprio fluxo.
   // Para cada coleção, preserve registros de outros projetos e também registros
@@ -1299,6 +1310,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(merged),currentMeta.revision+1]);
     changedPhysical.push(physical);
     changedFields.push(field);
+    activityChanges.push(...diffActivityChanges(field,currentRows,merged));
    }
    const finalById=new Map(finalRelevant.map((row,index)=>[String(row?.id||`@${index}`),row]));
    const idsForReceipt=new Set([...incomingById.keys(),...baseById.keys()]);
@@ -1324,6 +1336,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(opportunities),currentMeta.revision+1]);
     changedPhysical.push(physical);
     changedFields.push("opportunities");
+    activityChanges.push(...diffActivityChanges("opportunities",current?[current]:[],[next]));
    }
    authoritativeOperations.push({field:"opportunities",type:"upsert",id:String(opportunity.id),value:clone(next)});
   }
@@ -1353,6 +1366,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[
    mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify(uniqueChanged)
   ]);
+  await insertNotifications(client,{mutationId,actor,events:activityChanges});
   const finalMeta=await meta(client);
   const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","protocolo","crm"],changedFields:uniqueChanged,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:authoritativeOperations.length,adminVisible:Boolean(opportunity),...finalMeta};
   await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1380,6 +1394,7 @@ async function upsertSharedPerson(person, actor={}) {
     const current=await readLogicalField("people",actorId,client);
     const people=Array.isArray(current.value)?clone(current.value):[];
     const index=people.findIndex((item)=>String(item?.id||"")===String(incoming.id));
+    const previousPerson=index>=0?clone(people[index]):null;
     if(duplicate.rows[0]){
       const confirmed=index>=0?clone(people[index]):clone(incoming);
       const response={ok:true,committed:true,duplicate:true,mutationId,person:confirmed,authoritativeOperations:[{field:"people",type:index>=0?"upsert":"delete",id:String(incoming.id),...(index>=0?{value:confirmed}:{})}],...currentMeta};
@@ -1407,6 +1422,7 @@ async function upsertSharedPerson(person, actor={}) {
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
       mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["financeiro"]),JSON.stringify(["people"])
     ]);
+    await insertNotifications(client,{mutationId,actor,events:diffActivityChanges("people",previousPerson?[previousPerson]:[],[confirmed])});
     const finalMeta=await meta(client);
     const event={type:"state:changed",mutationId,scopes:["financeiro"],changedFields:["people"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"pessoas",operationCount:1,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1447,6 +1463,7 @@ async function setProposalPricingConfig(value, actor={}) {
     await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,"proposalPricingConfig"]);
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["config"]),JSON.stringify(["proposalPricingConfig"])]);
+    await insertNotifications(client,{mutationId,actor,events:diffActivityChanges("proposalPricingConfig",current.value,nextValue)});
     const finalMeta = await meta(client);
     const event={type:"state:changed",mutationId,scopes:["config"],changedFields:["proposalPricingConfig"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"configpropostas",operationCount:1,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1791,6 +1808,7 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
       mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["crm"]),JSON.stringify(["opportunities","opportunityHistory"])
     ]);
+    await insertNotifications(client,{mutationId,actor,events:[{field:"opportunities",action:"updated",before:previousCanonical,after:canonical,entityId:id,eventKeySuffix:`opportunity-stage:${id}`} ]});
     const finalMeta=await meta(client);
     const event={type:"state:changed",mutationId,scopes:["crm"],changedFields:["opportunities","opportunityHistory"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"crm",operationCount:matches.reduce((n,m)=>n+m.indexes.length,0)+historyWrites.length,adminVisible:true,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);

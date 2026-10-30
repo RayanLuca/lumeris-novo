@@ -8,6 +8,7 @@ const auth=require("./core/auth");
 const {createBusinessMediator}=require("./services/business-mediator");
 const driveScript=require("./integrations/google-drive-script");
 const technicalInspections=require("./api/technical-inspections").createRouters({store,driveScript});
+const collaborationRouter=require("./api/collaboration").createCollaborationRouter({store,auth});
 const app=express(), server=http.createServer(app); const PORT=Number(process.env.PORT||8787);
 const businessMediator=createBusinessMediator({store,auth});
 const origins=new Set(String(process.env.WEB_ORIGIN||"http://localhost:5173").split(",").map(x=>x.trim()).filter(Boolean));
@@ -74,6 +75,7 @@ app.post("/api/auth/logout",auth.logout);
 app.use("/api",auth.middleware);
 app.get("/api/auth/session",auth.session);
 app.use("/api",apiRateLimit);
+app.use("/api/collaboration",collaborationRouter);
 app.use("/api/technical-inspections",technicalInspections.privateRouter);
 
 function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forbidden"}); }

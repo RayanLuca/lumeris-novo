@@ -2,7 +2,8 @@
 
 const crypto = require("crypto");
 const express = require("express");
-const { db, DB_SCHEMA } = require("../core/database");
+const { db, transaction, DB_SCHEMA } = require("../core/database");
+const { insertNotifications } = require("../enterprise/notifications");
 const defaultDrive = require("../integrations/google-drive-script");
 
 const T = `${DB_SCHEMA}.technical_inspections`;
@@ -42,6 +43,19 @@ function ensureSchema() {
     create index if not exists technical_inspections_token_idx on ${T}(token_hash);
   `).catch((error) => { schemaPromise = null; throw error; });
   return schemaPromise;
+}
+
+async function notifyInspectionActivity({ mutationId, actorId = "", actorName = "Usuário", action = "updated", before = null, after = null, details = {} }) {
+  try {
+    await transaction((client) => insertNotifications(client, {
+      mutationId,
+      actor: { actorId, actorName },
+      events: [{ field: "technicalInspections", action, before, after, details, eventKeySuffix: details.evidence ? `evidence:${after?.id || before?.id || "inspection"}:${details.fieldKey || "file"}` : `inspection:${after?.id || before?.id || "record"}` }],
+    }));
+  } catch (error) {
+    // A indisponibilidade momentânea das notificações não deve invalidar uma inspeção já salva no Drive/banco.
+    console.error("Falha ao registrar notificação de inspeção técnica:", error.message);
+  }
 }
 
 function sha256(value) { return crypto.createHash("sha256").update(String(value || "")).digest("hex"); }
@@ -274,6 +288,14 @@ function createRouters({ store, driveScript = defaultDrive }) {
       if (!attachment.fileId) return res.status(502).json({ ok: false, error: "drive_upload_missing_file_id" });
       const updated = await db().query(`update ${T} set attachments=attachments || $2::jsonb, updated_at=now() where id=$1 and status='draft' returning attachments`, [row.id, JSON.stringify([attachment])]);
       if (!updated.rowCount) return res.status(409).json({ ok: false, error: "inspection_not_editable" });
+      await notifyInspectionActivity({
+        mutationId: `inspection-evidence-${row.id}`,
+        actorName: cleanText(row.form_data?.responsible || "Responsável pelo formulário de entrega técnica", 120),
+        action: "updated",
+        before: { id: row.id, projectId: row.project_id, name: "Inspeção técnica", status: row.status },
+        after: { id: row.id, projectId: row.project_id, name: "Inspeção técnica", status: row.status },
+        details: { evidence: true, fieldKey, fileName: attachment.fileName },
+      });
       res.status(201).json({ ok: true, attachment: {
         id: attachment.id, fieldKey: attachment.fieldKey, fileName: attachment.fileName,
         mimeType: attachment.mimeType, size: attachment.size, createdAt: attachment.createdAt,
@@ -294,6 +316,16 @@ function createRouters({ store, driveScript = defaultDrive }) {
       const missing = validateForSubmission(latest);
       if (missing.length) return res.status(400).json({ ok: false, error: "inspection_incomplete", missing, message: "Complete todos os itens obrigatórios e anexe as evidências indicadas antes de enviar." });
       const submitted = await db().query(`update ${T} set status='submitted', submitted_at=now(), updated_at=now() where id=$1 and status='draft' returning submitted_at`, [row.id]);
+      if (submitted.rowCount) {
+        const inspectionName = row.template === "before-after" ? "Inspeção antes e depois" : "Inspeção completa";
+        await notifyInspectionActivity({
+          mutationId: `inspection-submit-${row.id}`,
+          actorName: cleanText(data.responsible || "Responsável técnico externo", 120),
+          action: "updated",
+          before: { id: row.id, projectId: row.project_id, name: inspectionName, status: "draft" },
+          after: { id: row.id, projectId: row.project_id, name: inspectionName, status: "submitted", responsible: cleanText(data.responsible, 120) },
+        });
+      }
       res.json({ ok: true, status: "submitted", submittedAt: submitted.rows[0]?.submitted_at });
     } catch (error) { sendError(res, error); }
   });
@@ -342,6 +374,11 @@ function createRouters({ store, driveScript = defaultDrive }) {
         id, projectId, cleanText(project.name || project.code || `Projeto ${projectId}`, 180), cleanText(customer?.name || "", 180), template, sha256(token),
         String(folder.folderId), String(folder.folderUrl), actorId, actorName,
       ]);
+      const inspectionName = template === "before-after" ? "Inspeção antes e depois" : "Inspeção completa";
+      await notifyInspectionActivity({
+        mutationId: `inspection-create-${id}`, actorId, actorName, action: "created",
+        after: { id, projectId, projectName: folderPayload.projectName, name: inspectionName, status: "draft", template },
+      });
       res.status(201).json({ ok: true, inspection: safeInspection(result.rows[0]), publicUrl: publicUrl(req, token), token, driveFolderUrl: String(folder.folderUrl) });
     } catch (error) { sendError(res, error); }
   });

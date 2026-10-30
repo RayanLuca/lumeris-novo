@@ -104,9 +104,11 @@ async function migrate() {
       to_regclass($1) is not null as has_meta,
       to_regclass($2) is not null as has_fields,
       to_regclass($3) is not null as has_mutations,
-      to_regclass($4) is not null as has_changes
-  `, [T.meta, T.fields, T.mutations, T.changes]);
-  if (ready.rows[0]?.has_meta && ready.rows[0]?.has_fields && ready.rows[0]?.has_mutations && ready.rows[0]?.has_changes) {
+      to_regclass($4) is not null as has_changes,
+      to_regclass($5) is not null as has_notifications,
+      to_regclass($6) is not null as has_chat_messages
+  `, [T.meta, T.fields, T.mutations, T.changes, `${DB_SCHEMA}.app_notifications`, `${DB_SCHEMA}.chat_messages`]);
+  if (ready.rows[0]?.has_meta && ready.rows[0]?.has_fields && ready.rows[0]?.has_mutations && ready.rows[0]?.has_changes && ready.rows[0]?.has_notifications && ready.rows[0]?.has_chat_messages) {
     schemaReady = true;
     return;
   }
@@ -194,6 +196,68 @@ async function migrate() {
         on ${DB_SCHEMA}.crm_proposal_generation_events(user_id,created_at desc);
       create index if not exists crm_proposal_generation_events_opportunity_idx
         on ${DB_SCHEMA}.crm_proposal_generation_events(opportunity_id,created_at desc);
+
+      create table if not exists ${DB_SCHEMA}.app_notifications (
+        id text primary key,
+        event_key text not null,
+        recipient_id text not null,
+        actor_id text not null default '',
+        actor_name text not null default '',
+        title text not null,
+        message text not null,
+        sector text not null default '',
+        event_type text not null default 'update',
+        entity_type text not null default '',
+        entity_id text not null default '',
+        project_id text not null default '',
+        project_name text not null default '',
+        target_view text not null default '',
+        details jsonb not null default '{}'::jsonb,
+        created_at timestamptz not null default now(),
+        read_at timestamptz,
+        unique(event_key,recipient_id)
+      );
+      create index if not exists app_notifications_recipient_created_idx
+        on ${DB_SCHEMA}.app_notifications(recipient_id,created_at desc);
+      create index if not exists app_notifications_unread_idx
+        on ${DB_SCHEMA}.app_notifications(recipient_id,created_at desc) where read_at is null;
+
+      create table if not exists ${DB_SCHEMA}.chat_conversations (
+        id text primary key,
+        type text not null default 'direct',
+        title text not null default '',
+        project_id text not null default '',
+        project_name text not null default '',
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now()
+      );
+      create table if not exists ${DB_SCHEMA}.chat_conversation_members (
+        conversation_id text not null references ${DB_SCHEMA}.chat_conversations(id) on delete cascade,
+        user_id text not null,
+        user_name text not null default '',
+        joined_at timestamptz not null default now(),
+        last_read_at timestamptz not null default now(),
+        primary key(conversation_id,user_id)
+      );
+      create index if not exists chat_members_user_idx
+        on ${DB_SCHEMA}.chat_conversation_members(user_id,joined_at desc);
+
+      create table if not exists ${DB_SCHEMA}.chat_messages (
+        id text primary key,
+        conversation_id text not null references ${DB_SCHEMA}.chat_conversations(id) on delete cascade,
+        sender_id text not null,
+        sender_name text not null default '',
+        body text not null default '',
+        shared_project_id text not null default '',
+        shared_project_name text not null default '',
+        shared_project jsonb,
+        created_at timestamptz not null default now(),
+        edited_at timestamptz,
+        deleted_at timestamptz
+      );
+      create index if not exists chat_messages_conversation_created_idx
+        on ${DB_SCHEMA}.chat_messages(conversation_id,created_at asc);
     `);
     await migrateLegacyStateIntoV2(client);
     await client.query("commit");
