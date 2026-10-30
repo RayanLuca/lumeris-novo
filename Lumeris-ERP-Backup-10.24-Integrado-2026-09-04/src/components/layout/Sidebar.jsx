@@ -3,29 +3,12 @@ import React, { useEffect, useState } from 'react';
 export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [darkTheme, setDarkTheme] = useState(() => localStorage.getItem('lumeris-theme') === 'dark');
-  const [communicationCounts, setCommunicationCounts] = useState({ notifications: 0, conversations: 0 });
 
   useEffect(() => {
     document.documentElement.dataset.theme = darkTheme ? 'dark' : 'light';
     localStorage.setItem('lumeris-theme', darkTheme ? 'dark' : 'light');
   }, [darkTheme]);
 
-  useEffect(() => {
-    let active = true;
-    const loadCounts = async () => {
-      try {
-        const response = await fetch('/api/collaboration/summary', { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok) return;
-        const data = await response.json();
-        if (active && data?.ok) setCommunicationCounts({ notifications: Number(data.unreadNotifications || 0), conversations: Number(data.unreadConversations || 0) });
-      } catch (_) { /* A navegação segue disponível mesmo sem o resumo temporariamente. */ }
-    };
-    loadCounts();
-    const timer = window.setInterval(loadCounts, 15000);
-    const onFocus = () => loadCounts();
-    window.addEventListener('focus', onFocus);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
-  }, []);
 
   function toggleSidebar() {
     setCollapsed((value) => {
@@ -71,19 +54,6 @@ export default function Sidebar() {
           </button>
           <button className={"nav-item"} data-view={"visualizacaoprojeto"} data-short={"VG"} type={"button"}>
             {"Visualização Geral do Projeto"}
-          </button>
-        </div>
-        <div className={"nav-group"}>
-          <span className={"nav-group-title"}>
-            {"Comunicação"}
-          </span>
-          <button className={"nav-item"} data-view={"notificacoes"} data-short={"NT"} type={"button"}>
-            {"Notificações"}
-            {communicationCounts.notifications > 0 && <span className="nav-item-count" aria-label={`${communicationCounts.notifications} notificações não lidas`}>{communicationCounts.notifications > 99 ? '99+' : communicationCounts.notifications}</span>}
-          </button>
-          <button className={"nav-item"} data-view={"conversas"} data-short={"CV"} type={"button"}>
-            {"Conversas"}
-            {communicationCounts.conversations > 0 && <span className="nav-item-count" aria-label={`${communicationCounts.conversations} conversas não lidas`}>{communicationCounts.conversations > 99 ? '99+' : communicationCounts.conversations}</span>}
           </button>
         </div>
         <div className={"nav-group"}>

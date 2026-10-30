@@ -88,6 +88,7 @@ test('oculta detalhes financeiros de usuários sem acesso ao financeiro', async 
     async query(sql, params = []) {
       if (sql.includes("select data") && sql.includes("field='users'")) {
         return { rows: [{ data: [
+          { id: 'admin-user', name: 'Administrador', role: 'administrador', sectors: ['financeiro', 'projetos'], active: true },
           { id: 'finance-user', name: 'Financeiro', role: 'usuario', sectors: ['financeiro'], active: true },
           { id: 'project-user', name: 'Projetos', role: 'usuario', sectors: ['projetos'], active: true },
         ] }] };
@@ -100,10 +101,12 @@ test('oculta detalhes financeiros de usuários sem acesso ao financeiro', async 
     },
   };
   await insertNotifications(client, {
-    mutationId: 'finance-test', actor: { actorId: 'finance-user', actorName: 'Financeiro' },
+    mutationId: 'finance-test', actor: { actorId: 'admin-user', actorName: 'Administrador' },
     events: [{ field: 'transactions', action: 'created', after: { id: 'tx-1', projectId: 'project-1', name: 'Pagamento fornecedor', amount: 12345 }, projectName: 'Projeto Solar', eventKeySuffix: 'tx-1' }],
   });
   const byUser = new Map(inserted.map((row) => [row[2], row]));
+  assert.equal(inserted.length, 2, 'o autor da alteração não deve receber notificação');
+  assert.equal(byUser.has('admin-user'), false);
   const financeNotification = byUser.get('finance-user');
   const projectNotification = byUser.get('project-user');
   assert.match(financeNotification[5], /Lançamento financeiro criado/);

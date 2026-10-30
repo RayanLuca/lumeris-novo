@@ -39,9 +39,22 @@ function asyncRoute(fn) { return (req, res, next) => Promise.resolve(fn(req, res
 function createCollaborationRouter({ store, auth }) {
   const router = express.Router();
 
-  async function usersFor(req) {
-    const state = await store.getStateForActor(["users"], String(req.auth?.sub || ""), false, db(), String(req.auth?.role || ""));
-    return (Array.isArray(state.users) ? state.users : []).filter((user) => user && user.active !== false && user.id != null);
+  async function usersFor(_req) {
+    // Lê o cadastro global para que a lista de participantes não dependa dos
+    // dados de tela/sincronização carregados no navegador. O resultado abaixo
+    // contém somente campos públicos; hashes e segredos nunca são retornados.
+    const result = await db().query(`select data from ${DB_SCHEMA}.app_state_fields where field='users' limit 1`);
+    const users = Array.isArray(result.rows[0]?.data) ? result.rows[0].data : [];
+    return users
+      .filter((user) => user && user.id != null && user.active !== false && user.active !== 0 && String(user.active).trim().toLowerCase() !== "false" && String(user.active).trim() !== "0")
+      .map((user) => ({
+        id: String(user.id),
+        name: clean(user.name || user.username || "Usuário", 120),
+        username: clean(user.username || "", 80),
+        role: clean(user.role || "usuario", 50),
+        sectors: Array.isArray(user.sectors) ? user.sectors.filter((sector) => typeof sector === "string") : [],
+        active: true,
+      }));
   }
   async function memberCheck(conversationId, userId, client = db()) {
     const result = await client.query(`select 1 from ${DB_SCHEMA}.chat_conversation_members where conversation_id=$1 and user_id=$2 limit 1`, [conversationId, userId]);
@@ -123,7 +136,7 @@ function createCollaborationRouter({ store, auth }) {
   router.get("/summary", asyncRoute(async (req, res) => {
     const userId = String(req.auth.sub);
     const [notifications, conversations] = await Promise.all([
-      db().query(`select count(*)::int as count from ${DB_SCHEMA}.app_notifications where recipient_id=$1 and read_at is null`, [userId]),
+      db().query(`select count(*)::int as count from ${DB_SCHEMA}.app_notifications where recipient_id=$1 and actor_id is distinct from recipient_id and read_at is null`, [userId]),
       db().query(`select count(*)::int as count from ${DB_SCHEMA}.chat_conversation_members m where m.user_id=$1 and exists (select 1 from ${DB_SCHEMA}.chat_messages msg where msg.conversation_id=m.conversation_id and msg.sender_id<>$1 and msg.created_at>m.last_read_at and msg.deleted_at is null)`, [userId]),
     ]);
     res.json({ ok: true, unreadNotifications: Number(notifications.rows[0]?.count || 0), unreadConversations: Number(conversations.rows[0]?.count || 0) });
@@ -133,7 +146,7 @@ function createCollaborationRouter({ store, auth }) {
     const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 100));
     const unreadOnly = String(req.query.unread || "") === "1";
     const params = [String(req.auth.sub)];
-    let where = "recipient_id=$1";
+    let where = "recipient_id=$1 and actor_id is distinct from recipient_id";
     if (unreadOnly) where += " and read_at is null";
     params.push(limit);
     const result = await db().query(`select * from ${DB_SCHEMA}.app_notifications where ${where} order by created_at desc limit $2`, params);
@@ -141,12 +154,12 @@ function createCollaborationRouter({ store, auth }) {
   }));
 
   router.post("/notifications/read-all", asyncRoute(async (req, res) => {
-    const result = await db().query(`update ${DB_SCHEMA}.app_notifications set read_at=now() where recipient_id=$1 and read_at is null`, [String(req.auth.sub)]);
+    const result = await db().query(`update ${DB_SCHEMA}.app_notifications set read_at=now() where recipient_id=$1 and actor_id is distinct from recipient_id and read_at is null`, [String(req.auth.sub)]);
     res.json({ ok: true, updated: result.rowCount });
   }));
 
   router.post("/notifications/:id/read", asyncRoute(async (req, res) => {
-    const result = await db().query(`update ${DB_SCHEMA}.app_notifications set read_at=coalesce(read_at,now()) where id=$1 and recipient_id=$2 returning id,read_at`, [clean(req.params.id, 100), String(req.auth.sub)]);
+    const result = await db().query(`update ${DB_SCHEMA}.app_notifications set read_at=coalesce(read_at,now()) where id=$1 and recipient_id=$2 and actor_id is distinct from recipient_id returning id,read_at`, [clean(req.params.id, 100), String(req.auth.sub)]);
     if (!result.rowCount) return res.status(404).json({ ok: false, error: "notification_not_found" });
     res.json({ ok: true, id: result.rows[0].id, readAt: result.rows[0].read_at });
   }));

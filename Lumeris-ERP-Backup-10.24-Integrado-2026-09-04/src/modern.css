@@ -2301,3 +2301,22 @@ th {
 .proposal-lmn-payment-validation.is-success{color:#166534;background:#effaf2;border:1px solid #bce7c8;}
 :root[data-theme="dark"] .proposal-lmn-payment-validation.is-error{color:#fca5a5;background:#3b1515;border-color:#7f1d1d;}
 :root[data-theme="dark"] .proposal-lmn-payment-validation.is-success{color:#86efac;background:#142b1b;border-color:#166534;}
+
+
+/* Atalhos de notificações e mensagens no topo, fora da sidebar. */
+.topbar-actions .topbar-communication-btn {
+  position: relative; display: grid; place-items: center; flex: 0 0 42px;
+  width: 42px; min-width: 42px; height: 42px; min-height: 42px; padding: 0;
+  border: 1px solid var(--line, #dce2dc); border-radius: 12px;
+  background: var(--surface, #fff); color: var(--ink, #263128);
+  font-size: 0; line-height: 1; overflow: visible;
+}
+.topbar-actions .topbar-communication-btn::after { display: none !important; }
+.topbar-communication-btn svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.topbar-actions .topbar-communication-btn:hover { border-color: #d5a52d; color: #9b741c; background: var(--surface-soft, #f7f9f7); }
+.topbar-actions .topbar-communication-btn.active { border-color: #f5c400 !important; background: #f5c400 !important; color: #161616 !important; box-shadow: 0 4px 12px rgba(213,165,45,.2); }
+.topbar-icon-badge { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid var(--surface, #fff); border-radius: 99px; background: #c43b36; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; }
+.topbar-icon-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+:root[data-theme="dark"] .topbar-actions .topbar-communication-btn { background: #202020; color: #f2f2f2; border-color: #3a3a3a; }
+:root[data-theme="dark"] .topbar-actions .topbar-communication-btn.active { background: #f5c400 !important; color: #161616 !important; border-color: #f5c400 !important; }
+@media (max-width: 680px) { .topbar-actions .topbar-communication-btn { width: 42px !important; min-width: 42px !important; flex-basis: 42px; justify-self: end; } }

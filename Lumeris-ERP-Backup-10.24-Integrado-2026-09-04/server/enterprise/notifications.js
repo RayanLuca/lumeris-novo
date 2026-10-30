@@ -179,9 +179,9 @@ async function insertNotifications(client, { mutationId = "", actor = {}, events
   if (!normalized.length) return 0;
   const usersResult = await client.query(`select data from ${DB_SCHEMA}.app_state_fields where field='users' limit 1`);
   const users = Array.isArray(usersResult.rows[0]?.data) ? usersResult.rows[0].data : [];
-  const recipients = users.filter((user) => user && user.id != null && user.active !== false);
-  if (!recipients.length) return 0;
   const actorId = String(actor.actorId || "");
+  const recipients = users.filter((user) => user && user.id != null && user.active !== false && String(user.id) !== actorId);
+  if (!recipients.length) return 0;
   const actorName = text(actor.actorName || actor.actorUsername || "Usuário", 120);
   const projectIds = [...new Set(normalized.map((event) => event.projectId).filter(Boolean))];
   let projects = [];

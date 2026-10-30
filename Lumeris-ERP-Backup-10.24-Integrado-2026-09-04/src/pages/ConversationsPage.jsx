@@ -73,6 +73,8 @@ function ProjectShareCard({ message }) {
 
 export default function ConversationsPage() {
   const [users, setUsers] = useState([]);
+  const [peopleLoading, setPeopleLoading] = useState(true);
+  const [peopleError, setPeopleError] = useState('');
   const [projects, setProjects] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [selectedId, setSelectedId] = useState('');
@@ -114,18 +116,33 @@ export default function ConversationsPage() {
     }
   }, []);
 
+  // A página React existe antes do login; carregar participantes nessa fase
+  // recebe 401 e deixava a lista vazia permanentemente. Buscar dados somente
+  // quando a área for aberta, já dentro de uma sessão autenticada.
   useEffect(() => {
+    if (!isActive) return undefined;
     let alive = true;
-    Promise.all([
-      api('/people').then((data) => alive && setUsers(data.users || [])).catch(() => {}),
-      api('/projects').then((data) => alive && setProjects(data.projects || [])).catch(() => {}),
-      api('/conversations').then((data) => { if (alive) { const list = data.conversations || []; setConversations(list); setSelectedId((current) => current || list[0]?.id || ''); } }).catch((err) => { if (alive && err.message !== 'authentication_required') setError(err.message); }),
-      fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' }).then((response) => response.json()).then((data) => alive && setCurrentUserId(data.user?.id || '')).catch(() => {}),
-    ]).finally(() => alive && setLoading(false));
+    setPeopleLoading(true);
+    setPeopleError('');
+    api('/people').then((data) => {
+      if (alive) setUsers(Array.isArray(data.users) ? data.users : []);
+    }).catch((err) => {
+      if (alive) setPeopleError(err.message || 'Não foi possível carregar os usuários cadastrados.');
+    }).finally(() => { if (alive) setPeopleLoading(false); });
+    api('/projects').then((data) => { if (alive) setProjects(Array.isArray(data.projects) ? data.projects : []); }).catch(() => {});
+    fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.json())
+      .then((data) => { if (alive) setCurrentUserId(data.user?.id || ''); })
+      .catch(() => {});
+    loadConversations();
+    return () => { alive = false; };
+  }, [isActive, loadConversations]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => loadConversations(true), 12000);
     const onFocus = () => loadConversations(true);
     window.addEventListener('focus', onFocus);
-    return () => { alive = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, [loadConversations]);
 
   useEffect(() => {
@@ -197,7 +214,7 @@ export default function ConversationsPage() {
             <div className="chat-field chat-field-people">
               <span>Participantes</span>
               <div className="chat-participant-list">
-                {users.length === 0 ? <small>Nenhum outro usuário ativo disponível.</small> : users.map((user) => (
+                {peopleLoading ? <small>Carregando usuários cadastrados...</small> : users.length === 0 ? <small>{peopleError ? `Falha ao carregar participantes: ${peopleError}` : 'Nenhum outro usuário habilitado foi encontrado no cadastro do ERP.'}</small> : users.map((user) => (
                   <label className={`chat-person-choice ${selectedUsers.includes(String(user.id)) ? 'selected' : ''}`} key={user.id}>
                     <input type="checkbox" checked={selectedUsers.includes(String(user.id))} onChange={(event) => setSelectedUsers((current) => event.target.checked ? [...current, String(user.id)] : current.filter((id) => id !== String(user.id)))} />
                     <span className="chat-person-avatar">{String(user.name || 'U').trim().slice(0, 1).toUpperCase()}</span>
@@ -205,7 +222,7 @@ export default function ConversationsPage() {
                   </label>
                 ))}
               </div>
-              <small>{selectedUsers.length} participante(s) selecionado(s).</small>
+              <small>{selectedUsers.length} participante(s) selecionado(s). Os usuários habilitados aparecem aqui mesmo quando estão offline.</small>
             </div>
             <label className="chat-field">Projeto vinculado <span className="chat-field-optional">Opcional</span>
               <select value={newProjectId} onChange={(event) => setNewProjectId(event.target.value)}>
