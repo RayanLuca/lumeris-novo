@@ -14909,7 +14909,15 @@ function renderInstallationInlineCalendar() {
  for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
  for (let day=1;day<=total;day++) {
   const iso = salesTvCalendarDateIso(year, month+1, day), events = serviceByDate.get(iso) || [], today = iso === todayIso;
-  const chips = events.slice(0,3).map(item => { const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço"); const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled"; const observation = String(item.scheduleObservations || "").trim(); const subtitle = observation || installationTypeLabel(item.serviceType || "instalacao_projeto"); return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="${escapeHtml(observation || "Clique para editar este agendamento")}"><b>${escapeHtml(title)}</b><small>${escapeHtml(subtitle)}</small></button>`; }).join("");
+  const chips = events.slice(0,3).map(item => {
+   const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço");
+   const project = state.projects.find(entry => entry.id === item.projectId);
+   const customer = installationScheduleCustomerLabel(item.customerId, project);
+   const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled";
+   const observation = String(item.scheduleObservations || "").trim();
+   const subtitle = observation || installationTypeLabel(item.serviceType || "instalacao_projeto");
+   return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="${escapeHtml(observation || "Clique para editar este agendamento")}"><b>${escapeHtml(title)}</b><small>${escapeHtml(subtitle)}</small><small class="installation-calendar-customer">Cliente: ${escapeHtml(customer)}</small></button>`;
+  }).join("");
   html += `<div class="installation-calendar-day${today?' today':''}"><strong class="installation-calendar-day-number">${day}${today?' · HOJE':''}</strong><div class="installation-calendar-events">${chips}${events.length>3?`<small>+${events.length-3} serviço(s)</small>`:''}</div><button type="button" class="installation-calendar-add" data-inline-calendar-date="${iso}">+ Agendar neste dia</button></div>`;
  }
  const uncertainWithoutDate = (Array.isArray(state.installations) ? state.installations : [])
@@ -14921,7 +14929,9 @@ function renderInstallationInlineCalendar() {
  if (uncertainWithoutDate.length) {
   const items = uncertainWithoutDate.map(item => {
    const projectTitle = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
-   return `<button type="button" class="installation-calendar-event uncertain" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(projectTitle)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))} · Data incerta</small></button>`;
+   const project = state.projects.find(entry => entry.id === item.projectId);
+   const customer = installationScheduleCustomerLabel(item.customerId, project);
+   return `<button type="button" class="installation-calendar-event uncertain" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(projectTitle)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))} · Data incerta</small><small class="installation-calendar-customer">Cliente: ${escapeHtml(customer)}</small></button>`;
   }).join("");
   html += `<section class="installation-calendar-uncertain" style="grid-column:1 / -1; padding:12px; border:1px dashed var(--border-color, #999); border-radius:8px;"><strong>Agendamentos com data incerta (${uncertainWithoutDate.length})</strong><div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">${items}</div></section>`;
  }
@@ -25302,7 +25312,7 @@ function renderSalesCalendarTvMode() {
    const status = salesTvCalendarRowStatus(item);
    const name = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
    const customer = installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId));
-   return `<span class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(customer)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small></span>`;
+   return `<span class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(customer)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small><small class="tvcal-event-customer">Cliente: ${escapeHtml(customer)}</small></span>`;
   }).join("");
   const extra = events.length > 3 ? `<small class="tvcal-more">+${events.length - 3} serviço(s)</small>` : "";
   const isToday = iso === todayIso;

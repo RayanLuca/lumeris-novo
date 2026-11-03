@@ -11864,7 +11864,7 @@ label:has(.proposal-field-error){color:#991b1b;}
 .tvcal-events { display:grid; gap:3px; }
 .tvcal-event { overflow:hidden; padding:3px 4px; border-left:3px solid #68d995; border-radius:3px; background:rgba(46,155,89,.14); }
 .tvcal-event b { display:block; overflow:hidden; color:#e9ffef; font-size:clamp(7px,.61vw,10px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
-.tvcal-event small { display:block; overflow:hidden; color:#bbd7c4; font-size:clamp(6px,.48vw,8px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
+.tvcal-event small { display:block; overflow:hidden; color:#bbd7c4; font-size:clamp(6px,.48vw,8px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }.tvcal-event .tvcal-event-customer { color:#e3f0e7; font-weight:700; }
 .tvcal-uncertain { border-left-color:#ffd34f; background:rgba(197,144,20,.17); }.tvcal-uncertain b { color:#fff3c7; }.tvcal-uncertain small { color:#e4cf8e; }
 .tvcal-more { display:block; padding:2px 4px; color:#cfcfcf; font-size:clamp(6px,.5vw,8px); }
 .tvcal-legend { display:flex; flex-wrap:wrap; gap:12px; padding-top:9px; color:#bbb; font-size:clamp(8px,.62vw,11px); }
@@ -12210,6 +12210,6 @@ label:has(.proposal-field-error){color:#991b1b;}
 .installation-calendar-day-number{font-size:12px}.installation-calendar-events{display:flex;flex-direction:column;gap:4px;min-width:0}
 .installation-calendar-event{display:block;text-align:left;width:100%;min-width:0;border:0;border-left:3px solid #22a06b;border-radius:4px;padding:4px 5px;background:#e8f7ef;color:#155c39;cursor:pointer;overflow:hidden}
 .installation-calendar-event.uncertain{border-left-color:#eab308;background:#fff6d5;color:#765300}
-.installation-calendar-event b,.installation-calendar-event small{display:block;overflow-wrap:anywhere;white-space:normal;font-size:10px;line-height:1.25}.installation-calendar-add{margin-top:auto;border:0;background:transparent;color:var(--muted,#777);font-size:10px;text-align:left;cursor:pointer;padding:3px 0}
+.installation-calendar-event b,.installation-calendar-event small{display:block;overflow-wrap:anywhere;white-space:normal;font-size:10px;line-height:1.25}.installation-calendar-event .installation-calendar-customer{font-weight:700;opacity:.92}.installation-calendar-add{margin-top:auto;border:0;background:transparent;color:var(--muted,#777);font-size:10px;text-align:left;cursor:pointer;padding:3px 0}
 @media(max-width:850px){.installation-inline-calendar-grid{gap:3px}.installation-calendar-day{min-height:86px;padding:4px}.installation-calendar-event b,.installation-calendar-event small{font-size:9px}.installation-calendar-add{font-size:9px}.installation-calendar-month-actions strong{min-width:100px}}
 @media(max-width:560px){.installation-inline-calendar-grid{grid-template-columns:repeat(7,minmax(62px,1fr));overflow-x:auto}.installation-inline-calendar{overflow-x:auto}.installation-calendar-day{min-height:90px}}
