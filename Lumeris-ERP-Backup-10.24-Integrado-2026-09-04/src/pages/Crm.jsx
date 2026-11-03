@@ -37,12 +37,19 @@ export default function CrmPage() {
           {"Valor máximo "}
           <input id={"crmMaxValue"} type={"number"} min={"0"} step={"0.01"} />
         </label>
+        <label className={"crm-date-mode-filter"}>
+          {"Filtrar período por "}
+          <select id={"crmDateFilterMode"}>
+            <option value={"fechamento"}>Data de fechamento</option>
+            <option value={"criacao"}>Data de criação</option>
+          </select>
+        </label>
         <label>
-          {"Fechamento de "}
+          {"Data inicial "}
           <input id={"crmCloseStart"} type={"date"} />
         </label>
         <label>
-          {"Fechamento até "}
+          {"Data final "}
           <input id={"crmCloseEnd"} type={"date"} />
         </label>
         <label className={"checkbox-line crm-check"}>

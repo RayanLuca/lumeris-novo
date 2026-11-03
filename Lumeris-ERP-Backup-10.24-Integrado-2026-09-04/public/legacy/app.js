@@ -829,6 +829,7 @@ const els = {
  crmSearch: document.querySelector("#crmSearch"),
  crmMinValue: document.querySelector("#crmMinValue"),
  crmMaxValue: document.querySelector("#crmMaxValue"),
+ crmDateFilterMode: document.querySelector("#crmDateFilterMode"),
  crmCloseStart: document.querySelector("#crmCloseStart"),
  crmCloseEnd: document.querySelector("#crmCloseEnd"),
  crmPendingOnly: document.querySelector("#crmPendingOnly"),
@@ -2172,6 +2173,7 @@ function bindEvents() {
   "#crmSearch",
   "#crmMinValue",
   "#crmMaxValue",
+  "#crmDateFilterMode",
   "#crmCloseStart",
   "#crmCloseEnd",
   "#crmPendingOnly",
@@ -7614,21 +7616,26 @@ function filteredOpportunities() {
  const search = els.crmSearch.value.toLowerCase().trim();
  const minValue = Number(els.crmMinValue.value || 0);
  const maxValue = Number(els.crmMaxValue.value || 0);
- const closeStart = els.crmCloseStart.value || "";
- const closeEnd = els.crmCloseEnd.value || "";
- const filteringByCloseDate = Boolean(closeStart || closeEnd);
+ const dateStart = els.crmCloseStart.value || "";
+ const dateEnd = els.crmCloseEnd.value || "";
+ const dateFilterMode = els.crmDateFilterMode?.value || "fechamento";
+ const filteringByDate = Boolean(dateStart || dateEnd);
 
  return state.opportunities.filter((item) => {
   const ownerName = opportunityOwnerDisplay(item);
   const haystack = [personName(item.personId), item.company, item.phone, item.number, projectName(item.projectId), ownerName, normalizeTags(item.tags).join(" ")].join(" ").toLowerCase();
-  const wonDate = opportunityWonDate(item);
+  const referenceDate = dateFilterMode === "criacao"
+   ? opportunityCreationDate(item)
+   : (isOpportunityWon(item) ? opportunityWonDate(item) : "");
+  const matchesDateRange = !filteringByDate
+   || (Boolean(referenceDate) && (!dateStart || referenceDate >= dateStart) && (!dateEnd || referenceDate <= dateEnd));
   return canViewOpportunity(item)
    && (els.crmUnitFilter.value === "todos" || !els.crmUnitFilter.value || item.unitId === els.crmUnitFilter.value)
    && (els.crmPipelineFilter.value === "todos" || !els.crmPipelineFilter.value || item.pipelineId === els.crmPipelineFilter.value)
    && (els.crmOwnerFilter.value === "todos" || !els.crmOwnerFilter.value || ownerName === els.crmOwnerFilter.value)
    && (els.crmStageFilter.value === "todos" || !els.crmStageFilter.value || item.stageId === els.crmStageFilter.value)
    && (els.crmProjectFilter.value === "todos" || item.projectId === els.crmProjectFilter.value)
-   && (!filteringByCloseDate || (isOpportunityWon(item) && (!closeStart || wonDate >= closeStart) && (!closeEnd || wonDate <= closeEnd)))
+   && matchesDateRange
    && (!search || haystack.includes(search))
    && (!minValue || Number(item.value || 0) >= minValue)
    && (!maxValue || Number(item.value || 0) <= maxValue)
@@ -9531,6 +9538,7 @@ function clearCrmFilters() {
  els.crmSearch.value = "";
  els.crmMinValue.value = "";
  els.crmMaxValue.value = "";
+ if (els.crmDateFilterMode) els.crmDateFilterMode.value = "fechamento";
  if (els.crmCloseStart) els.crmCloseStart.value = "";
  if (els.crmCloseEnd) els.crmCloseEnd.value = "";
  els.crmPendingOnly.checked = false;
@@ -24039,6 +24047,10 @@ function isOpportunityWon(item) {
 
 function isOpportunityLost(item) {
  return item.stage === "perdido" || item.stageId === "perdido";
+}
+
+function opportunityCreationDate(item) {
+ return String(item?.createdAt || item?.createdDate || item?.created_at || item?.date || "").slice(0, 10);
 }
 
 function opportunityWonDate(item) {
