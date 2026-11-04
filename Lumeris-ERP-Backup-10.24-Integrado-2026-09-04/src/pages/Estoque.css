@@ -980,3 +980,50 @@
 .estoque-page .stock-entry-batch-total { color:var(--stock-text); font-size:.84rem; white-space:nowrap; }
 .estoque-page .stock-entry-batch-total span { color:var(--stock-primary-strong); font-variant-numeric:tabular-nums; }
 @media (max-width:680px) { .estoque-page .stock-entry-first-line { grid-template-columns:minmax(0,1fr); } }
+
+
+/* Filtro de período dos indicadores financeiros do estoque */
+.stock-period-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 12px;
+  background: var(--card-bg, #fff);
+  color: var(--text-color, #252525);
+}
+.stock-period-filter > label:first-child {
+  font-size: 12px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+.stock-period-filter select,
+.stock-period-filter input {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color, #d9d9d9);
+  border-radius: 8px;
+  background: var(--input-bg, #fff);
+  color: var(--text-color, #252525);
+  font: inherit;
+  font-size: 12px;
+}
+.stock-period-custom-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stock-period-custom-range label {
+  font-size: 12px;
+  color: var(--muted-text, #666);
+}
+.stock-period-filter small {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--muted-text, #777);
+}
+.stock-period-filter .hidden { display: none !important; }

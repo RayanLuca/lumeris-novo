@@ -21803,17 +21803,18 @@ function openStockMonthlyMovementsDialog(type) {
  const list = document.querySelector("#stockMonthlyMovementsList");
  if (!dialog || !title || !summary || !list) return;
  const label = movementType === "entrada" ? "Entradas" : "Saídas";
- const monthLabelText = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(`${currentMonthStart}T12:00:00`));
+ const period = getStockMovementPeriod();
+ const periodValid = Boolean(period.start && period.end && period.start <= period.end);
  const rows = state.stockMovements
   .filter((movement) => !isOperationalTestStockMovement(movement))
   .filter((movement) => movement.type === movementType)
-  .filter((movement) => isInPeriod(movement.date, currentMonthStart, currentMonthEnd))
+  .filter((movement) => periodValid && isInPeriod(movement.date, period.start, period.end))
   .slice()
   .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
  const total = roundCurrency(sum(rows.map((movement) => Number(movement.totalCost || 0))));
  const totalQuantity = sum(rows.map((movement) => Number(movement.quantity || 0)));
- title.textContent = `${label} do mês`;
- subtitle.textContent = `Movimentações de ${monthLabelText} · ${formatDate(currentMonthStart)} a ${formatDate(currentMonthEnd)}.`;
+ title.textContent = `${label} · ${period.label}`;
+ subtitle.textContent = periodValid ? `Movimentações de ${formatDate(period.start)} a ${formatDate(period.end)}.` : "Informe uma data inicial e final válidas para consultar as movimentações.";
  summary.innerHTML = `<article><span>Movimentações</span><strong>${rows.length}</strong></article><article><span>Valor total</span><strong>${money(total)}</strong></article><article><span>Quantidade movimentada</span><strong>${formatQuantity(totalQuantity)}</strong></article>`;
  list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Data</th><th>Material / referência</th><th>Quantidade</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Projeto / origem</th></tr></thead><tbody>${rows.map((movement) => {
   const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
@@ -21824,7 +21825,7 @@ function openStockMonthlyMovementsDialog(type) {
    : [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
   const context = movement.projectId ? projectName(movement.projectId) : (movementType === "entrada" ? "Entrada sem projeto" : (movement.reason || "Sem projeto"));
   return `<tr><td>${formatDate(movement.date)}</td><td><button type="button" class="stock-month-movement-open" data-stock-month-movement-id="${escapeHtml(movement.id)}"><span class="stock-monthly-movement-item">${escapeHtml(itemName)}</span><span class="stock-monthly-movement-meta">${escapeHtml(reference || "Sem referência")}</span></button></td><td>${formatQuantity(movement.quantity)} ${escapeHtml(unit)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td>${escapeHtml(context)}</td></tr>`;
- }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} registrada neste mês.</div>`;
+ }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} registrada no período selecionado.</div>`;
  list.querySelectorAll("[data-stock-month-movement-id]").forEach((button) => button.addEventListener("click", () => {
   const movementId = button.dataset.stockMonthMovementId;
   if (dialog.open) dialog.close();
@@ -21833,10 +21834,48 @@ function openStockMonthlyMovementsDialog(type) {
  if (!dialog.open) dialog.showModal();
 }
 
+function getStockMovementPeriod() {
+ const mode = document.querySelector("#stockMovementPeriodMode")?.value || "month";
+ const monthInput = document.querySelector("#stockMovementPeriodMonth");
+ const startInput = document.querySelector("#stockMovementPeriodStart");
+ const endInput = document.querySelector("#stockMovementPeriodEnd");
+ if (mode === "custom") {
+  return {
+   start: startInput?.value || "",
+   end: endInput?.value || "",
+   label: "período personalizado"
+  };
+ }
+ const month = monthInput?.value || currentMonthStart.slice(0, 7);
+ const [year, monthNumber] = month.split("-").map(Number);
+ if (!year || !monthNumber || monthNumber < 1 || monthNumber > 12) {
+  return { start: currentMonthStart, end: currentMonthEnd, label: "mês selecionado" };
+ }
+ const start = `${year}-${String(monthNumber).padStart(2, "0")}-01`;
+ const lastDay = new Date(year, monthNumber, 0).getDate();
+ const end = `${year}-${String(monthNumber).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+ return { start, end, label: new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(`${start}T12:00:00`)) };
+}
+
+document.addEventListener("change", (event) => {
+ if (!event.target.closest("#stockMovementPeriodMode, #stockMovementPeriodMonth, #stockMovementPeriodStart, #stockMovementPeriodEnd")) return;
+ const mode = document.querySelector("#stockMovementPeriodMode")?.value || "month";
+ document.querySelector("#stockMovementPeriodMonth")?.classList.toggle("hidden", mode !== "month");
+ document.querySelector("#stockMovementCustomRange")?.classList.toggle("hidden", mode !== "custom");
+ const period = getStockMovementPeriod();
+ const caption = document.querySelector("#stockMovementPeriodCaption");
+ if (caption) caption.textContent = mode === "custom"
+  ? `Valores entre ${period.start ? formatDate(period.start) : "—"} e ${period.end ? formatDate(period.end) : "—"}.`
+  : `Valores de entradas e saídas em ${period.label}.`;
+ renderStockAlerts();
+});
+
 function renderStockAlerts() {
  const items = state.stockItems.filter(isStockItemActive);
  const totalValue = sum(items.map((item) => Number(item.quantity || 0) * Number(item.averageCost || 0)));
- const monthMovements = state.stockMovements.filter((movement) => !isOperationalTestStockMovement(movement) && isInPeriod(movement.date, currentMonthStart, currentMonthEnd));
+ const period = getStockMovementPeriod();
+ const periodValid = Boolean(period.start && period.end && period.start <= period.end);
+ const monthMovements = state.stockMovements.filter((movement) => !isOperationalTestStockMovement(movement) && periodValid && isInPeriod(movement.date, period.start, period.end));
  const monthEntries = sum(monthMovements.filter((movement) => movement.type === "entrada").map((movement) => Number(movement.totalCost || 0)));
  const monthExits = sum(monthMovements.filter((movement) => movement.type === "saida").map((movement) => Number(movement.totalCost || 0)));
  els.stockTotalValue.textContent = money(totalValue);
@@ -21847,6 +21886,19 @@ function renderStockAlerts() {
  els.stockMonthEntryTotal.textContent = money(monthEntries);
  els.stockMonthExitTotal.textContent = money(monthExits);
  els.stockMonthResultTotal.textContent = money(monthEntries - monthExits);
+ const periodSuffix = document.querySelector("#stockMovementPeriodMode")?.value === "custom" ? "no período" : "no mês";
+ const entryLabel = document.querySelector("#stockMonthEntryLabel");
+ const exitLabel = document.querySelector("#stockMonthExitLabel");
+ const resultLabel = document.querySelector("#stockMonthResultLabel");
+ if (entryLabel) entryLabel.textContent = `Entradas ${periodSuffix}`;
+ if (exitLabel) exitLabel.textContent = `Saídas ${periodSuffix}`;
+ if (resultLabel) resultLabel.textContent = `Resultado ${periodSuffix}`;
+ const caption = document.querySelector("#stockMovementPeriodCaption");
+ if (caption && !caption.dataset.initialized) {
+  const monthInput = document.querySelector("#stockMovementPeriodMonth");
+  if (monthInput && !monthInput.value) monthInput.value = currentMonthStart.slice(0, 7);
+  caption.dataset.initialized = "true";
+ }
  document.querySelectorAll("[data-stock-status-filter]").forEach((card) => {
   card.classList.toggle("active-filter", els.stockFilterStatus.value === card.dataset.stockStatusFilter);
  });

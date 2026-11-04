@@ -49,6 +49,21 @@ export default function EstoquePage() {
           <h2>Resumo do estoque</h2>
         </div>
       </div>
+      <div className={"stock-period-filter"} aria-label={"Período das movimentações do estoque"}>
+        <label htmlFor={"stockMovementPeriodMode"}>Período das movimentações</label>
+        <select id={"stockMovementPeriodMode"}>
+          <option value={"month"}>Por mês</option>
+          <option value={"custom"}>Período personalizado</option>
+        </select>
+        <input id={"stockMovementPeriodMonth"} type={"month"} aria-label={"Mês das movimentações"} />
+        <div id={"stockMovementCustomRange"} className={"stock-period-custom-range hidden"}>
+          <label htmlFor={"stockMovementPeriodStart"}>De</label>
+          <input id={"stockMovementPeriodStart"} type={"date"} />
+          <label htmlFor={"stockMovementPeriodEnd"}>Até</label>
+          <input id={"stockMovementPeriodEnd"} type={"date"} />
+        </div>
+        <small id={"stockMovementPeriodCaption"}>Valores de entradas e saídas no mês selecionado.</small>
+      </div>
       <div className={"kpi-grid stock-alert-kpis"}>
         <article className={"kpi"}>
           <span>
@@ -92,7 +107,7 @@ export default function EstoquePage() {
           </strong>
         </article>
         <article className={"kpi stock-month-detail-kpi"} role={"button"} tabIndex={0} data-stock-month-details={"entrada"} aria-label={"Abrir lista de entradas do mês"}>
-          <span>
+          <span id={"stockMonthEntryLabel"}>
             {"Entradas no mês"}
           </span>
           <strong id={"stockMonthEntryTotal"}>
@@ -101,7 +116,7 @@ export default function EstoquePage() {
           <small> Clique para ver as movimentações</small>
         </article>
         <article className={"kpi stock-month-detail-kpi"} role={"button"} tabIndex={0} data-stock-month-details={"saida"} aria-label={"Abrir lista de saídas do mês"}>
-          <span>
+          <span id={"stockMonthExitLabel"}>
             {"Saídas no mês"}
           </span>
           <strong id={"stockMonthExitTotal"}>
@@ -110,7 +125,7 @@ export default function EstoquePage() {
           <small> Clique para ver as movimentações</small>
         </article>
         <article className={"kpi"}>
-          <span>
+          <span id={"stockMonthResultLabel"}>
             {"Resultado do mês"}
           </span>
           <strong id={"stockMonthResultTotal"}>
