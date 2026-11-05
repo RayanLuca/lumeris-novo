@@ -8985,11 +8985,8 @@ function currentOpportunityDraftFromForm() {
 function syncOpportunityProposalUi({ notify = false } = {}) {
  const type = normalizedProposalType(selectedProposalTemplate) || "LE";
  selectedProposalTemplate = type;
- document.querySelectorAll("[data-proposal-template]").forEach((item) => {
-  const active = String(item.dataset.proposalTemplate || "").toUpperCase() === type;
-  item.setAttribute("aria-pressed", active ? "true" : "false");
-  item.classList.toggle("is-selected", active);
- });
+ const selectedOperation = document.querySelector("#proposalSelectedOperation");
+ if (selectedOperation) selectedOperation.textContent = type;
  document.querySelectorAll("[data-proposal-model]").forEach((panel) => {
   panel.style.display = String(panel.dataset.proposalModel || "").toUpperCase() === type ? "block" : "none";
  });
@@ -9020,11 +9017,6 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
  }
  const dialog = document.querySelector("#opportunityDialog");
  if (dialog) dialog.dataset.opportunityType = type;
- // Na criação, o tipo escolhido define o formulário; na edição, mantém a possibilidade
- // de visualizar o modelo salvo sem perder dados já registrados.
- document.querySelectorAll("[data-proposal-template]").forEach((item) => {
-  item.closest(".proposal-model-selector")?.classList.toggle("is-creation-hidden", Boolean(dialog?.classList.contains("is-new-opportunity")));
- });
  updateLmnTotalAndPayment();
  if (notify) toast(`Template ${type} selecionado. Confira os campos liberados e salve a oportunidade.`);
 }

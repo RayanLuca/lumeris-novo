@@ -457,21 +457,11 @@ export default function LegacyOverlays() {
           </details>
 
           <section className={"panel embedded-panel opportunity-proposal-panel"} id={"opportunityProposalPanel"}>
-            <div className={"opportunity-section-title"}>
-              <div><span className={"section-number"}>3</span><div><strong>Proposta</strong><small>Escolha o template antes de preencher os detalhes.</small></div></div>
-              <button className={"secondary-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>{"Gerar / visualizar proposta"}</button>
+            <div className={"opportunity-section-title opportunity-proposal-heading"}>
+              <div><span className={"section-number"}>3</span><div><strong>Proposta</strong><small>Operação selecionada para esta oportunidade.</small></div></div>
+              <span className={"proposal-selected-operation"} id={"proposalSelectedOperation"}>LE</span>
             </div>
-            <div className={"proposal-model-selector"} role={"group"} aria-label={"Modelo da proposta"}>
-              <button className={"proposal-model-card"} data-proposal-template={"LE"} type={"button"}><strong>LE</strong><span>Fotovoltaico</span><small>Consumo, geração, módulos, inversor, telhado e preço.</small></button>
-              <button className={"proposal-model-card"} data-proposal-template={"LSS"} type={"button"}><strong>LSS</strong><span>Seguro</span><small>Preços oficiais de 1, 2 e 3 anos.</small></button>
-              <button className={"proposal-model-card"} data-proposal-template={"LMN"} type={"button"}><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
-            </div>
-            <div className={"proposal-selection-status"} id={"proposalSelectionStatus"}>Escolha um modelo para liberar os campos específicos.</div>
             <div className={"proposal-validation-summary"} id={"proposalValidationSummary"} role={"alert"} hidden></div>
-            <div className={"proposal-template-map"} id={"proposalTemplateMappingStatus"}>
-              <strong>Como os dados serão usados</strong>
-              <span>Os dados comerciais e técnicos relevantes são gravados na oportunidade e preenchidos no template oficial correspondente. Dados internos do CRM (pipeline, etapa e observações internas) continuam no CRM e não são impressos para o cliente.</span>
-            </div>
 
             <div className={"proposal-section-block"} id={"proposalDataSection"}>
               <div className={"proposal-subhead"}><div><strong>Identificação da proposta</strong><small>Cliente, vendedor e localidade são preenchidos automaticamente a partir da oportunidade sempre que possível. Só altere aqui quando a proposta precisar de um dado diferente.</small></div></div>
@@ -638,6 +628,7 @@ export default function LegacyOverlays() {
           <menu className={"modal-actions opportunity-modal-actions"}>
             <button className={"danger-btn modal-delete-action"} id={"deleteOpportunityBtn"} type={"button"} hidden>{"Excluir proposta"}</button>
             <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>{"Fechar sem salvar"}</button>
+            <button className={"secondary-btn opportunity-generate-proposal-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>{"Gerar / visualizar proposta"}</button>
             <button className={"primary-btn"} value={"default"} type={"submit"}>{"Salvar oportunidade e proposta"}</button>
           </menu>
         </form>
