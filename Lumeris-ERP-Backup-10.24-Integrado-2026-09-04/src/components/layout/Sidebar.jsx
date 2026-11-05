@@ -42,7 +42,7 @@ export default function Sidebar() {
           
             
          
-        </di
+        </div>
       </div>
       <nav className={"nav-list"}>
         <div className={"nav-group"}>
