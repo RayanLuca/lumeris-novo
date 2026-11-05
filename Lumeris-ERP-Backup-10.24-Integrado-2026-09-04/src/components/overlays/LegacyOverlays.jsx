@@ -392,9 +392,9 @@ export default function LegacyOverlays() {
             <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"}>×</button>
           </div>
           <div className={"opportunity-type-options"}>
-            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
-            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LE"}><strong>LE</strong><span>Energia solar</span><small>Consumo, geração, módulos, inversores e precificação.</small></button>
-            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LSS"}><strong>LSS</strong><span>Seguro</span><small>Cadastro do cliente e valores dos planos de 1, 2 e 3 anos.</small></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><strong>LMN</strong></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LE"}><strong>LE</strong></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LSS"}><strong>LSS</strong></button>
           </div>
         </form>
       </dialog>
