@@ -37,12 +37,12 @@ export default function Sidebar() {
             
           </strong>
           <small className={"brand-version"}>
-            {"25.0"}
+            {"25.1"}
           </small>
           
             
          
-        </div>
+        </di
       </div>
       <nav className={"nav-list"}>
         <div className={"nav-group"}>
