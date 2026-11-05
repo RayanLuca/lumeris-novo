@@ -6,3 +6,39 @@
   .transaction-category-control { flex-wrap: wrap; }
   .transaction-category-control button { width: 100%; }
 }
+
+/* Seleção inicial do tipo de oportunidade */
+.opportunity-type-dialog { width: min(760px, calc(100vw - 32px)); max-width: 760px; border: 1px solid var(--border, #d8dce3); border-radius: 18px; padding: 0; background: var(--surface, #fff); color: var(--text, #20242b); box-shadow: 0 24px 80px rgba(0,0,0,.28); }
+.opportunity-type-dialog::backdrop { background: rgba(10,15,25,.62); backdrop-filter: blur(3px); }
+.opportunity-type-modal { width: 100%; max-width: none; }
+.opportunity-type-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 22px 22px; }
+.opportunity-type-option { display: flex; min-height: 150px; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border: 1px solid var(--border, #d8dce3); border-radius: 14px; background: var(--card, #f8f9fb); color: inherit; text-align: left; cursor: pointer; transition: border-color .18s, transform .18s, box-shadow .18s; }
+.opportunity-type-option:hover { border-color: var(--primary, #d5a900); transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.1); }
+.opportunity-type-option strong { font-size: 1.5rem; letter-spacing: .04em; }
+.opportunity-type-option span { font-weight: 700; }
+.opportunity-type-option small { color: var(--muted, #687080); line-height: 1.45; }
+#opportunityDialog.is-new-opportunity .proposal-model-selector { display: none; }
+#opportunityDialog[data-opportunity-type="LE"] [data-proposal-model="LSS"],
+#opportunityDialog[data-opportunity-type="LE"] [data-proposal-model="LMN"],
+#opportunityDialog[data-opportunity-type="LSS"] [data-proposal-model="LE"],
+#opportunityDialog[data-opportunity-type="LSS"] [data-proposal-model="LMN"],
+#opportunityDialog[data-opportunity-type="LMN"] [data-proposal-model="LE"],
+#opportunityDialog[data-opportunity-type="LMN"] [data-proposal-model="LSS"] { display: none !important; }
+@media (max-width: 640px) { .opportunity-type-options { grid-template-columns: 1fr; } .opportunity-type-option { min-height: 0; } }
+/* Reduz os campos compartilhados que não pertencem ao tipo escolhido. */
+#opportunityDialog[data-opportunity-type="LSS"] .proposal-section-block:not(#proposalDataSection):not(.proposal-model-data) { display: none !important; }
+#opportunityDialog[data-opportunity-type="LSS"] .proposal-section-block.proposal-model-data > .proposal-subhead { display: none; }
+#opportunityDialog[data-opportunity-type="LE"] label:has(#proposalServiceDescription),
+#opportunityDialog[data-opportunity-type="LE"] label:has(#proposalMaterialDescription),
+#opportunityDialog[data-opportunity-type="LE"] label:has(#proposalMaterialQuantity),
+#opportunityDialog[data-opportunity-type="LSS"] label:has(#proposalServiceDescription),
+#opportunityDialog[data-opportunity-type="LSS"] label:has(#proposalMaterialDescription),
+#opportunityDialog[data-opportunity-type="LSS"] label:has(#proposalMaterialQuantity),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalServiceEntrance),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalLatitude),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalServiceEntranceNotes),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalInverterPower),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalAvailability),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalInstallationScope),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalNotIncluded),
+#opportunityDialog[data-opportunity-type="LMN"] .proposal-extra-equipment { display: none !important; }

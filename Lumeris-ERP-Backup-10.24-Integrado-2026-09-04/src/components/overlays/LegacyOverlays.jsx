@@ -385,6 +385,19 @@ export default function LegacyOverlays() {
           </menu>
         </form>
       </dialog>
+      <dialog id={"opportunityTypeDialog"} className={"opportunity-type-dialog"}>
+        <form method={"dialog"} className={"modal opportunity-type-modal"}>
+          <div className={"modal-head"}>
+            <div><div className={"opportunity-modal-kicker"}>CRM · NOVA OPORTUNIDADE</div><h2>Qual operação deseja cadastrar?</h2><p className={"muted"}>Selecione o tipo para abrir somente os campos específicos dessa operação.</p></div>
+            <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"}>×</button>
+          </div>
+          <div className={"opportunity-type-options"}>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LE"}><strong>LE</strong><span>Energia solar</span><small>Consumo, geração, módulos, inversores e precificação.</small></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LSS"}><strong>LSS</strong><span>Seguro</span><small>Cadastro do cliente e valores dos planos de 1, 2 e 3 anos.</small></button>
+          </div>
+        </form>
+      </dialog>
       <dialog id={"opportunityDialog"}>
         <form method={"dialog"} className={"modal large-modal opportunity-modal"} id={"opportunityForm"}>
           <div className={"modal-head opportunity-modal-head"}>
