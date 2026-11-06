@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import DashboardPage from '../../pages/Dashboard';
@@ -32,11 +32,19 @@ import NotificationsPage from '../../pages/NotificationsPage';
 import ConversationsPage from '../../pages/ConversationsPage';
 
 export default function AppLayout() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  function toggleSidebar() {
+    const nextCollapsed = !sidebarCollapsed;
+    setSidebarCollapsed(nextCollapsed);
+    document.getElementById('appShell')?.classList.toggle('sidebar-collapsed', nextCollapsed);
+  }
+
   return (
     <div className="app-shell hidden" id="appShell">
       <Sidebar />
       <main className="main">
-        <Topbar />
+        <Topbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
         <DashboardPage />
         <CrmPage />
         <FinanceiroGeralPage />

@@ -1,11 +1,18 @@
 import React, { useEffect, useState } from 'react';
 
-export default function Topbar() {
+export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
   const [communicationCounts, setCommunicationCounts] = useState({ notifications: 0, conversations: 0 });
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || localStorage.getItem('lumeris-theme') || 'light');
+  const [currentUser, setCurrentUser] = useState('');
+  const [currentRole, setCurrentRole] = useState('');
 
   useEffect(() => {
     let mounted = true;
     const loadCounts = async () => {
+      // Só consulta o resumo depois que a autenticação liberar o aplicativo.
+      const shell = document.getElementById('appShell');
+      const signedUser = document.getElementById('sessionUserName')?.textContent?.trim();
+      if (!shell || shell.classList.contains('hidden') || !signedUser) return;
       try {
         const response = await fetch('/api/collaboration/summary', { credentials: 'same-origin', cache: 'no-store' });
         if (!response.ok) return;
@@ -25,16 +32,48 @@ export default function Topbar() {
     return () => { mounted = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, []);
 
+  useEffect(() => {
+    const readSession = () => {
+      setCurrentUser(document.getElementById('sessionUserName')?.textContent?.trim() || '');
+      setCurrentRole(document.getElementById('sessionUserRole')?.textContent?.trim() || '');
+    };
+    readSession();
+    const source = document.getElementById('sessionUserName');
+    const roleSource = document.getElementById('sessionUserRole');
+    const observer = new MutationObserver(readSession);
+    if (source) observer.observe(source, { childList: true, subtree: true, characterData: true });
+    if (roleSource) observer.observe(roleSource, { childList: true, subtree: true, characterData: true });
+    const onThemeChange = (event) => setTheme(event.detail?.theme || document.documentElement.dataset.theme || 'light');
+    window.addEventListener('lumeris:theme-changed', onThemeChange);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('lumeris:theme-changed', onThemeChange);
+    };
+  }, []);
+
   const notificationLabel = communicationCounts.notifications > 99 ? '99+' : communicationCounts.notifications;
   const messageLabel = communicationCounts.conversations > 99 ? '99+' : communicationCounts.conversations;
+  const userInitials = currentUser
+    ? currentUser.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+    : 'LU';
 
   return (
     <header className={"topbar"}>
-      <div>
-        <p className={"eyebrow"} id={"currentPeriod"}></p>
-        <h1 id={"viewTitle"}>
-          {"Painel financeiro"}
-        </h1>
+      <div className="topbar-title-group">
+        <button
+          className="sidebar-toggle-outside"
+          type="button"
+          onClick={onToggleSidebar}
+          aria-label={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+        >
+          {sidebarCollapsed ? '›' : '‹'}
+        </button>
+        <div>
+          <p className={"eyebrow"} id={"currentPeriod"}></p>
+          <h1 id={"viewTitle"}>{"Painel financeiro"}</h1>
+        </div>
       </div>
       <div className={"topbar-actions"}>
         <button className="nav-item topbar-communication-btn" data-view="notificacoes" data-short="NT" type="button" aria-label="Abrir notificações" title="Notificações">
@@ -47,10 +86,20 @@ export default function Topbar() {
           <span className="topbar-icon-sr-only">Mensagens</span>
           {communicationCounts.conversations > 0 && <span className="topbar-icon-badge" aria-label={`${communicationCounts.conversations} conversas não lidas`}>{messageLabel}</span>}
         </button>
-        <span className={"sync-status"} id={"syncStatus"} data-state={"offline"}></span>
-        <button className={"secondary-btn"} id={"printBtn"} type={"button"}>
-          {"Imprimir"}
+        <button className="topbar-theme-toggle" type="button" onClick={() => window.dispatchEvent(new Event('lumeris:toggle-theme'))} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
+          {theme === 'dark' ? '☀' : '☾'}
         </button>
+        <span className={"sync-status"} id={"syncStatus"} data-state={"offline"} title="Status da sincronização"></span>
+        <button className={"secondary-btn topbar-print-btn"} id={"printBtn"} type={"button"} title="Imprimir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>
+        </button>
+        <div className="topbar-user" title={currentRole || 'Conta do usuário'}>
+          <span className="topbar-avatar" aria-hidden="true">{userInitials}</span>
+          <span className="topbar-user-copy">
+            <strong>{currentUser || 'Usuário'}</strong>
+            <small>{currentRole || 'Conta'}</small>
+          </span>
+        </div>
         <button className={"secondary-btn logout-topbar-btn"} id={"topbarLogoutBtn"} type={"button"}>
           {"Sair"}
         </button>

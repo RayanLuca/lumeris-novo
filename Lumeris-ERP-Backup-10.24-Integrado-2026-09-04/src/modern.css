@@ -2251,43 +2251,10 @@ th {
 }
 
 
-/* Última salvaguarda de contraste: especificidade alta para vencer estilos antigos. */
-:root[data-theme="dark"] .main *:not(svg):not(path) {
-  color: #ffffff !important;
-}
-:root[data-theme="dark"] .main :is(
-  div, section, article, form, fieldset, details, header, footer,
-  table, thead, tbody, tr, th, td, aside
-) {
-  background-color: #0b0b0b !important;
-  border-color: #383838 !important;
-}
-:root[data-theme="dark"] .main :is(input, select, textarea) {
-  color: #ffffff !important;
-  background: #242424 !important;
-  border-color: #4a4a4a !important;
-}
-:root[data-theme="dark"] .main :is(input, textarea)::placeholder {
-  color: #ffffff !important;
-  opacity: .78 !important;
-}
-/* Mantém as cores semânticas do alerta de estoque, mas com fundo escuro. */
-:root[data-theme="dark"] .main .stock-purchase-critical-item {
-  background: #171717 !important;
-  border-left-color: #ef4444 !important;
-}
-:root[data-theme="dark"] .main .proposal-month-grid,
-:root[data-theme="dark"] .main .proposal-month-table,
-:root[data-theme="dark"] #root #proposalMonthlyRows {
-  background: #101010 !important;
-  color: #ffffff !important;
-  border-color: #383838 !important;
-}
-:root[data-theme="dark"] .main .proposal-month-grid .panel-head,
-:root[data-theme="dark"] .main .proposal-month-grid .panel-head * {
-  background-color: transparent !important;
-  color: #ffffff !important;
-}
+/* A antiga normalização universal do modo escuro foi removida.
+   Ela forçava texto branco e fundo preto em praticamente todos os elementos,
+   eliminando a hierarquia de superfícies e os estados semânticos. O tema escuro
+   consistente agora é centralizado em src/dark-theme.css. */
 
 
 .proposal-lmn-total-panel .panel-head{align-items:center;justify-content:space-between;gap:16px;}
@@ -2321,19 +2288,4 @@ th {
 :root[data-theme="dark"] .topbar-actions .topbar-communication-btn.active { background: #f5c400 !important; color: #161616 !important; border-color: #f5c400 !important; }
 @media (max-width: 680px) { .topbar-actions .topbar-communication-btn { width: 42px !important; min-width: 42px !important; flex-basis: 42px; justify-self: end; } }
 
-/* Tema escuro: os blocos do fluxo comercial usam o mesmo preto do card externo,
-   sem os retângulos cinza criados pela normalização genérica de artigos. */
-:root[data-theme="dark"] .main .management-flow,
-:root[data-theme="dark"] .main .management-flow article {
-  background-color: #090909 !important;
-  border-color: #090909 !important;
-  box-shadow: none !important;
-}
-:root[data-theme="dark"] .main .management-flow article {
-  padding: 0 !important;
-}
-:root[data-theme="dark"] .main .management-flow > i {
-  background: transparent !important;
-  color: #a0a0a0 !important;
-}
 

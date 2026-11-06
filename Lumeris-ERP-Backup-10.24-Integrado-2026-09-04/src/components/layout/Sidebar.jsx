@@ -1,47 +1,30 @@
 import React, { useEffect, useState } from 'react';
 
 export default function Sidebar() {
-  const [collapsed, setCollapsed] = useState(false);
   const [darkTheme, setDarkTheme] = useState(() => localStorage.getItem('lumeris-theme') === 'dark');
 
   useEffect(() => {
-    document.documentElement.dataset.theme = darkTheme ? 'dark' : 'light';
-    localStorage.setItem('lumeris-theme', darkTheme ? 'dark' : 'light');
+    const theme = darkTheme ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('lumeris-theme', theme);
+    window.dispatchEvent(new CustomEvent('lumeris:theme-changed', { detail: { theme } }));
   }, [darkTheme]);
 
-
-  function toggleSidebar() {
-    setCollapsed((value) => {
-      const nextValue = !value;
-      document.getElementById('appShell')?.classList.toggle('sidebar-collapsed', nextValue);
-      return nextValue;
-    });
-  }
-//teste.
+  useEffect(() => {
+    const toggleTheme = () => setDarkTheme((value) => !value);
+    window.addEventListener('lumeris:toggle-theme', toggleTheme);
+    return () => window.removeEventListener('lumeris:toggle-theme', toggleTheme);
+  }, []);
+// Mantém os pontos de integração legados da sessão e do logout.
   return (
     <aside className={"sidebar"} aria-label={"Navegação principal"}>
-      <div className={"sidebar-controls"}>
-        <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
-          {collapsed ? ">" : "<"}
-        </button>
-        <button className={"theme-toggle ghost-btn"} type={"button"} onClick={() => setDarkTheme((value) => !value)} aria-label={darkTheme ? "Ativar tema claro" : "Ativar tema escuro"} title={darkTheme ? "Tema claro" : "Tema escuro"}>
-          {darkTheme ? "☀" : "☾"}
-        </button>
-      </div>
+      <div className={"sidebar-controls"} aria-hidden={"true"}></div>
       <div className={"brand"}>
-        <img className={"brand-logo"} src={"/assets/ENGENHARIA.png"} alt={"Lumeris Engenharia"} />
+        <img className={"brand-logo"} src={"/assets/ENGENHARIAbg.png"} alt={"Lumeris Engenharia"} />
         <div>
-          <strong>
-            {"CRM LUMERIS ENGENHARIA"}
-
-            
-          </strong>
-          <small className={"brand-version"}>
-            {"25.1"}
-          </small>
-          
-            
-         
+          <strong>{"ERP INTEGRADO"}</strong>
+          <small className={"brand-version"}>{"GESTÃO OPERACIONAL"}</small>
+          <small className={"brand-version"}>{"VERSÃO 25.1"}</small>
         </div>
       </div>
       <nav className={"nav-list"}>
@@ -155,7 +138,7 @@ export default function Sidebar() {
         </label>
         <input id={"importJson"} type={"file"} accept={"application/json"} />
       </div>
-      <div className={"session-box"} id={"sessionBox"}>
+      <div className={"session-box legacy-session-hooks"} id={"sessionBox"}>
         <div className={"session-info"}>
           <strong id={"sessionUserName"}></strong>
           <small id={"sessionUserRole"}></small>
