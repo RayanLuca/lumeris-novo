@@ -458,9 +458,11 @@ export default function EstoquePage() {
             <div className={"stock-entry-batch-tools full"}>
               <span>Adicione vários materiais no mesmo recebimento, mantendo a mesma data e os mesmos dados da nota.</span>
               <strong className={"stock-entry-batch-total"}>Total da entrada: <span id={"stockEntryBatchTotal"}>R$ 0,00</span></strong>
-              <button className={"secondary-btn"} id={"addStockEntryLineBtn"} type={"button"}>＋ Adicionar item</button>
             </div>
             <div className={"stock-entry-extra-rows full"} id={"stockEntryExtraRows"}></div>
+            <div className={"stock-entry-add-line-footer full"}>
+              <button className={"secondary-btn"} id={"addStockEntryLineBtn"} type={"button"}>＋ Adicionar item</button>
+            </div>
             <label>
               {"Número da NF "}
               <input id={"stockEntryInvoiceNumber"} maxLength={"40"} />
@@ -527,7 +529,8 @@ export default function EstoquePage() {
               <span>Adicione várias saídas no mesmo lançamento. Data, tipo, projeto e observações serão aplicados a todos os itens.</span>
               <strong className={"stock-entry-batch-total"}>Total das saídas: <span id={"stockExitBatchTotal"}>R$ 0,00</span></strong>
             </div>
-            <div className={"stock-entry-extra-rows full"} id={"stockExitExtraRows"}>
+            <div className={"stock-entry-extra-rows full"} id={"stockExitExtraRows"}></div>
+            <div className={"stock-entry-add-line-footer full"}>
               <button className={"secondary-btn stock-exit-add-line-btn"} id={"addStockExitLineBtn"} type={"button"}>＋ Adicionar item</button>
             </div>
             <label>
