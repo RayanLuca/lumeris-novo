@@ -5414,6 +5414,9 @@ function updateSessionUi() {
  const user = currentSessionUser();
  if (!user) return;
  els.sessionUserName.textContent = user.name || user.username;
+ const sessionAvatar = String(user.avatarDataUrl || "");
+ if (sessionAvatar.startsWith("data:image/")) els.sessionUserName.dataset.avatar = sessionAvatar;
+ else delete els.sessionUserName.dataset.avatar;
  els.sessionUserRole.textContent = userAccessLabel(user);
  els.navItems.forEach((item) => {
   item.classList.toggle("hidden", !canAccessView(item.dataset.view));

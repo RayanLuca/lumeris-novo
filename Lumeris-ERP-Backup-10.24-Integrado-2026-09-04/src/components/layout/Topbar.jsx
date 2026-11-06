@@ -5,6 +5,7 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || localStorage.getItem('lumeris-theme') || 'light');
   const [currentUser, setCurrentUser] = useState('');
   const [currentRole, setCurrentRole] = useState('');
+  const [currentUserAvatar, setCurrentUserAvatar] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -34,14 +35,17 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
 
   useEffect(() => {
     const readSession = () => {
-      setCurrentUser(document.getElementById('sessionUserName')?.textContent?.trim() || '');
+      const nameSource = document.getElementById('sessionUserName');
+      const avatar = nameSource?.getAttribute('data-avatar') || '';
+      setCurrentUser(nameSource?.textContent?.trim() || '');
+      setCurrentUserAvatar(avatar.startsWith('data:image/') ? avatar : '');
       setCurrentRole(document.getElementById('sessionUserRole')?.textContent?.trim() || '');
     };
     readSession();
     const source = document.getElementById('sessionUserName');
     const roleSource = document.getElementById('sessionUserRole');
     const observer = new MutationObserver(readSession);
-    if (source) observer.observe(source, { childList: true, subtree: true, characterData: true });
+    if (source) observer.observe(source, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-avatar'] });
     if (roleSource) observer.observe(roleSource, { childList: true, subtree: true, characterData: true });
     const onThemeChange = (event) => setTheme(event.detail?.theme || document.documentElement.dataset.theme || 'light');
     window.addEventListener('lumeris:theme-changed', onThemeChange);
@@ -94,7 +98,7 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>
         </button>
         <div className="topbar-user" title={currentRole || 'Conta do usuário'}>
-          <span className="topbar-avatar" aria-hidden="true">{userInitials}</span>
+          <span className="topbar-avatar" aria-hidden="true">{currentUserAvatar ? <img src={currentUserAvatar} alt="" /> : userInitials}</span>
           <span className="topbar-user-copy">
             <strong>{currentUser || 'Usuário'}</strong>
             <small>{currentRole || 'Conta'}</small>
