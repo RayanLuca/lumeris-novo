@@ -41,3 +41,24 @@ test("histórico de presença mostra cronograma mensal com dias e situação por
   assert.match(historyRenderer, /status === "saida_antecipada" \? "S"/);
   assert.match(historyRenderer, /recordsByEmployeeAndDate/);
 });
+
+test("alocações são gravadas por data e podem ser filtradas por data, funcionário e atividade", () => {
+  const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.css"), "utf8");
+  const allocationRenderer = app.match(/function renderEmployeeAllocations\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const allocationHandler = app.match(/allocationForm[\s\S]*?toast\("Alocação da equipe salva\."\)/)?.[0] || "";
+
+  assert.match(page, /id="allocationDate"/);
+  assert.match(page, /id="allocationHistoryDate"/);
+  assert.match(page, /id="allocationHistoryEmployee"/);
+  assert.match(page, /id="allocationHistorySearch"/);
+  assert.match(allocationHandler, /date=root\.querySelector\("#allocationDate"\)\.value/);
+  assert.match(allocationHandler, /item\.date===date&&String\(item\.employeeId\)===employeeId/);
+  assert.match(allocationRenderer, /item\.date !== date/);
+  assert.match(allocationRenderer, /item\.employeeId\) !== employeeId/);
+  assert.match(allocationRenderer, /searchableText\.includes\(query\)/);
+  assert.match(css, /attendance-history-table td\.attendance-history-cell\.present\{background:#dcfce7/);
+  assert.match(css, /attendance-history-table td\.attendance-history-cell\.absent\{background:#fee2e2/);
+  assert.match(css, /attendance-history-table td\.attendance-history-cell\.early\{background:#fef9c3/);
+});

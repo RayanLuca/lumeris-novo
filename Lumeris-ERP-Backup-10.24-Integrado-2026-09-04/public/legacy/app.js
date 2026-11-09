@@ -5608,6 +5608,10 @@ function renderAttendancePage() {
  if (!rows) return;
  if (!guardViewAccess("presencas")) return;
  const date = attendanceDateValue();
+ const allocationDateInput = document.querySelector("#allocationDate");
+ if (allocationDateInput && !allocationDateInput.value) allocationDateInput.value = date;
+ const allocationHistoryDate = document.querySelector("#allocationHistoryDate");
+ if (allocationHistoryDate && !allocationHistoryDate.value) allocationHistoryDate.value = date;
  const employees = attendanceEmployees();
  const dayRecords = employees.map(employee => attendanceRecordFor(employee.id, date)).filter(Boolean);
  const counts = { presente: 0, falta: 0, saida_antecipada: 0 };
@@ -5622,16 +5626,35 @@ function renderAttendancePage() {
   return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.entryTime || "")}" aria-label="Horário de entrada"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.exitTime || "")}" aria-label="Horário de saída"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
  }).join("") : `<tr><td colspan="6" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
  const employeeSelect = document.querySelector("#allocationEmployee");
+ const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
  const projectSelect = document.querySelector("#allocationProject");
  if (employeeSelect) employeeSelect.innerHTML = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+ if (historyEmployeeSelect) {
+  const selectedEmployeeId = historyEmployeeSelect.value;
+  historyEmployeeSelect.innerHTML = `<option value="">Todos os funcionários</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+  if (employees.some(employee => String(employee.id) === selectedEmployeeId)) historyEmployeeSelect.value = selectedEmployeeId;
+ }
  if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
- renderEmployeeAllocations(date);
+ renderEmployeeAllocations();
  renderAttendanceHistory();
 }
-function renderEmployeeAllocations(date = attendanceDateValue()) {
+function renderEmployeeAllocations() {
  const target = document.querySelector("#allocationRows"); if (!target) return;
- const rows = (state.employeeAllocations || []).filter(item => item.date === date).sort((a,b)=>attendanceEmployeeName(a.employeeId).localeCompare(attendanceEmployeeName(b.employeeId),"pt-BR"));
- target.innerHTML = rows.length ? rows.map(item=>`<tr><td><strong>${escapeHtml(attendanceEmployeeName(item.employeeId))}</strong></td><td>${escapeHtml(attendanceProjectName(item.projectId))}</td><td>${escapeHtml(item.location || "—")}</td><td>${escapeHtml(item.lead || "—")}</td><td>${escapeHtml(item.notes || "—")}</td><td><button class="allocation-remove" type="button" data-allocation-delete="${escapeHtml(item.id)}">Remover</button></td></tr>`).join("") : `<tr><td colspan="6" class="allocation-empty">Nenhuma equipe alocada nesta data.</td></tr>`;
+ const date = document.querySelector("#allocationHistoryDate")?.value || "";
+ const employeeId = document.querySelector("#allocationHistoryEmployee")?.value || "";
+ const query = normalizeText(document.querySelector("#allocationHistorySearch")?.value || "");
+ const rows = (state.employeeAllocations || []).filter(item => {
+  if (date && item.date !== date) return false;
+  if (employeeId && String(item.employeeId) !== employeeId) return false;
+  if (query) {
+   const employeeName = attendanceEmployeeName(item.employeeId);
+   const projectName = attendanceProjectName(item.projectId);
+   const searchableText = normalizeText([employeeName, projectName, item.location, item.lead, item.notes].join(" "));
+   if (!searchableText.includes(query)) return false;
+  }
+  return true;
+ }).sort((a,b)=>String(b.date || "").localeCompare(String(a.date || "")) || attendanceEmployeeName(a.employeeId).localeCompare(attendanceEmployeeName(b.employeeId),"pt-BR"));
+ target.innerHTML = rows.length ? rows.map(item=>`<tr><td>${item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</td><td><strong>${escapeHtml(attendanceEmployeeName(item.employeeId))}</strong></td><td>${escapeHtml(attendanceProjectName(item.projectId))}</td><td>${escapeHtml(item.location || "—")}</td><td>${escapeHtml(item.lead || "—")}</td><td>${escapeHtml(item.notes || "—")}</td><td><button class="allocation-remove" type="button" data-allocation-delete="${escapeHtml(item.id)}">Remover</button></td></tr>`).join("") : `<tr><td colspan="7" class="allocation-empty">Nenhuma alocação encontrada para os filtros informados.</td></tr>`;
 }
 function renderAttendanceHistory() {
  const target = document.querySelector("#attendanceHistory"); if (!target) return;
@@ -5706,19 +5729,35 @@ function bindAttendanceEvents() {
  root.addEventListener("change", event => {
   const field=event.target.closest("[data-attendance-field]");
   if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record){record={id:crypto.randomUUID(),employeeId,date};state.attendanceRecords.push(record);} record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["projetos"]); }
-  if(event.target.id==="attendanceDate") renderAttendancePage();
+  if(event.target.id==="attendanceDate") {
+   const allocationDate = root.querySelector("#allocationDate");
+   if (allocationDate) allocationDate.value = attendanceDateValue();
+   renderAttendancePage();
+  }
   if(event.target.id==="attendanceHistoryMonth") renderAttendanceHistory();
  });
  root.querySelector("#attendanceRefresh")?.addEventListener("click",renderAttendancePage);
+ root.querySelector("#allocationHistoryFilter")?.addEventListener("submit",event=>{
+  event.preventDefault();
+  renderEmployeeAllocations();
+ });
  root.querySelector("#allocationForm")?.addEventListener("submit",event=>{
   event.preventDefault(); if(!guardViewAccess("presencas"))return;
-  const employeeId=root.querySelector("#allocationEmployee").value, projectId=root.querySelector("#allocationProject").value, date=attendanceDateValue();
+  const employeeId=root.querySelector("#allocationEmployee").value, projectId=root.querySelector("#allocationProject").value, date=root.querySelector("#allocationDate").value;
   if(!employeeId||!projectId){toast("Selecione o funcionário e a obra.");return;}
+  if(!date){toast("Informe a data da alocação.");return;}
   state.employeeAllocations=state.employeeAllocations||[];
   const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId);
   const data={id:existing?.id||crypto.randomUUID(),employeeId,projectId,date,location:root.querySelector("#allocationLocation").value.trim(),lead:root.querySelector("#allocationLead").value.trim(),notes:root.querySelector("#allocationNotes").value.trim(),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""};
   if(existing)Object.assign(existing,data);else state.employeeAllocations.push(data);
-  persist(["projetos"]); event.target.reset(); renderEmployeeAllocations(date); toast("Alocação da equipe salva.");
+  persist(["projetos"]);
+  event.target.reset();
+  root.querySelector("#allocationDate").value = date;
+  root.querySelector("#allocationHistoryDate").value = date;
+  root.querySelector("#allocationHistoryEmployee").value = employeeId;
+  root.querySelector("#allocationHistorySearch").value = "";
+  renderEmployeeAllocations();
+  toast("Alocação da equipe salva.");
  });
 }
 

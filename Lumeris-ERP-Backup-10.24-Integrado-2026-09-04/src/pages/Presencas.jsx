@@ -21,6 +21,7 @@ export default function PresencasPage() {
     <section className="panel attendance-panel attendance-allocation">
       <div className="panel-head"><div><h2>Alocação nas obras</h2><small className="muted">Registre onde cada funcionário está atuando no dia.</small></div></div>
       <form id="allocationForm" className="allocation-form">
+        <label>Data da alocação<input id="allocationDate" type="date" required /></label>
         <label>Funcionário<select id="allocationEmployee" required><option value="">Selecione</option></select></label>
         <label>Obra / projeto<select id="allocationProject" required><option value="">Selecione</option></select></label>
         <label>Local / frente de serviço<input id="allocationLocation" maxLength="160" placeholder="Ex.: Obra - setor elétrico" /></label>
@@ -28,7 +29,13 @@ export default function PresencasPage() {
         <label>Observações<input id="allocationNotes" maxLength="240" placeholder="Atividade ou informação adicional" /></label>
         <button className="primary-btn" type="submit">Salvar alocação</button>
       </form>
-      <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Obra / projeto</th><th>Local de atuação</th><th>Responsável</th><th>Observações</th><th>Ação</th></tr></thead><tbody id="allocationRows"></tbody></table></div>
+      <form id="allocationHistoryFilter" className="allocation-history-filter">
+        <label>Pesquisar por dia<input id="allocationHistoryDate" type="date" /></label>
+        <label>Funcionário<select id="allocationHistoryEmployee"><option value="">Todos os funcionários</option></select></label>
+        <label>Atividade / obra<input id="allocationHistorySearch" type="search" maxLength="120" placeholder="Obra, local ou observação" /></label>
+        <button className="secondary-btn" type="submit">Pesquisar histórico</button>
+      </form>
+      <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Data</th><th>Funcionário</th><th>Obra / projeto</th><th>Local de atuação</th><th>Responsável</th><th>Observações</th><th>Ação</th></tr></thead><tbody id="allocationRows"></tbody></table></div>
     </section>
     <section className="panel attendance-panel attendance-history-panel">
       <div className="panel-head"><div><h2>Cronograma de presença</h2><small className="muted">Acompanhe a situação de cada funcionário ao longo do mês.</small></div><label className="attendance-month-picker">Mês / ano<input id="attendanceHistoryMonth" type="month" /></label></div>
