@@ -58,7 +58,7 @@ test("alocações são gravadas por data e podem ser filtradas por data, funcion
   assert.match(allocationRenderer, /item\.date !== date/);
   assert.match(allocationRenderer, /item\.employeeId\) !== employeeId/);
   assert.match(allocationRenderer, /searchableText\.includes\(query\)/);
-  assert.match(css, /attendance-history-table td\.attendance-history-cell\.present\{background:#dcfce7/);
-  assert.match(css, /attendance-history-table td\.attendance-history-cell\.absent\{background:#fee2e2/);
-  assert.match(css, /attendance-history-table td\.attendance-history-cell\.early\{background:#fef9c3/);
+  assert.match(css, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.present\{background-color:#dcfce7!important/);
+  assert.match(css, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.absent\{background-color:#fee2e2!important/);
+  assert.match(css, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.early\{background-color:#fef9c3!important/);
 });
