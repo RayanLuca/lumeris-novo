@@ -17,14 +17,15 @@ test("presenças cadastra funcionários manualmente, sem usar usuários da aplic
   assert.match(employeeList, /state\.attendanceEmployees/);
   assert.doesNotMatch(employeeList, /state\.users/);
   assert.match(registrationHandler, /state\.attendanceEmployees\.push/);
-  assert.match(registrationHandler, /persist\(\["projetos"\]\)/);
+  assert.match(registrationHandler, /persist\(\["presencas"\]\)/);
 });
 
-test("cadastro e registros de presença sincronizam no escopo de projetos", () => {
+test("cadastro e registros de presença sincronizam em escopo próprio", () => {
   const client = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
   const server = fs.readFileSync(path.join(ROOT, "server/core/state-store.js"), "utf8");
-  assert.match(client, /projetos:\s*\[[^\]]*attendanceEmployees[^\]]*attendanceRecords[^\]]*employeeAllocations/);
-  assert.match(server, /projetos:\s*\[[^\]]*attendanceEmployees[^\]]*attendanceRecords[^\]]*employeeAllocations/);
+  assert.match(client, /presencas:\s*\["attendanceEmployees",\s*"attendanceRecords",\s*"employeeAllocations"\]/);
+  assert.match(server, /presencas:\s*\["attendanceEmployees",\s*"attendanceRecords",\s*"employeeAllocations"\]/);
+  assert.match(client, /if \(view === "presencas"\) return \["presencas"\]/);
 });
 
 test("histórico de presença mostra cronograma mensal com dias e situação por funcionário", () => {
@@ -39,6 +40,9 @@ test("histórico de presença mostra cronograma mensal com dias e situação por
   assert.match(historyRenderer, /status === "presente" \? "P"/);
   assert.match(historyRenderer, /status === "falta" \? "F"/);
   assert.match(historyRenderer, /status === "saida_antecipada" \? "S"/);
+  assert.match(historyRenderer, /status === "presente" \? "present"/);
+  assert.match(historyRenderer, /status === "falta" \? "absent"/);
+  assert.match(historyRenderer, /status === "saida_antecipada" \? "early"/);
   assert.match(historyRenderer, /recordsByEmployeeAndDate/);
 });
 
@@ -61,4 +65,24 @@ test("alocações são gravadas por data e podem ser filtradas por data, funcion
   assert.match(css, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.present\{background-color:#dcfce7!important/);
   assert.match(css, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.absent\{background-color:#fee2e2!important/);
   assert.match(css, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.early\{background-color:#fef9c3!important/);
+});
+
+test("somente o setor presença habilita a tela e a sincronização da equipe", () => {
+  const page = fs.readFileSync(path.join(ROOT, "src/pages/Usuarios.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const auth = require("../core/auth");
+  const viewAccess = app.match(/const SECTOR_ALLOWED_VIEWS = \{[\s\S]*?\n\};/)?.[0] || "";
+  const projectScope = viewAccess.match(/projetos:\s*\[([^\]]*)\]/)?.[1] || "";
+  const installerScope = viewAccess.match(/instaladores:\s*\[([^\]]*)\]/)?.[1] || "";
+  const presenceScope = viewAccess.match(/presencas:\s*\[([^\]]*)\]/)?.[1] || "";
+
+  assert.match(page, /data-user-sector=\{"presencas"\}/);
+  assert.match(page, /Presença de equipe/);
+  assert.doesNotMatch(page.match(/data-user-sector=\{"presencas"\}[^>]*>/)?.[0] || "", /defaultChecked/);
+  assert.doesNotMatch(projectScope, /presencas/);
+  assert.doesNotMatch(installerScope, /presencas/);
+  assert.match(presenceScope, /"presencas"/);
+  assert.equal(auth.canScope({ role: "usuario", sectors: ["presencas"] }, "presencas"), true);
+  assert.equal(auth.canScope({ role: "usuario", sectors: ["presencas"] }, "projetos"), false);
+  assert.equal(auth.canScope({ role: "usuario", sectors: ["projetos"] }, "presencas"), false);
 });
