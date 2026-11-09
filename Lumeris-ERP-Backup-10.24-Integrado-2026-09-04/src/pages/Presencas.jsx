@@ -10,6 +10,11 @@ export default function PresencasPage() {
     <div className="attendance-kpis" id="attendanceKpis"></div>
     <section className="panel attendance-panel">
       <div className="panel-head"><div><h2>Controle de presença</h2><small className="muted">Selecione a situação de cada funcionário. As alterações são salvas no ERP.</small></div><button className="secondary-btn" id="attendanceRefresh" type="button">Atualizar lista</button></div>
+      <form id="attendanceEmployeeForm" className="attendance-employee-form">
+        <label>Nome do funcionário<input name="name" required maxLength="100" placeholder="Nome completo" /></label>
+        <label>Função / setor<input name="role" maxLength="100" placeholder="Ex.: Eletricista" /></label>
+        <button className="primary-btn" type="submit">Adicionar funcionário</button>
+      </form>
       <div className="attendance-legend"><span><i className="att-dot present"/> Presente</span><span><i className="att-dot absent"/> Falta</span><span><i className="att-dot early"/> Saiu mais cedo</span><span><i className="att-dot pending"/> Não registrado</span></div>
       <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Função / setor</th><th>Situação</th><th>Entrada</th><th>Saída</th><th>Observação</th></tr></thead><tbody id="attendanceRows"></tbody></table></div>
     </section>

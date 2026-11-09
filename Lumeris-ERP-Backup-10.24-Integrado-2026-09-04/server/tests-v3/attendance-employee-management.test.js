@@ -1,0 +1,28 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = path.resolve(__dirname, "../..");
+
+test("presenças cadastra funcionários manualmente, sem usar usuários da aplicação", () => {
+  const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const employeeList = app.match(/function attendanceEmployees\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const registrationHandler = app.match(/attendanceEmployeeForm[\s\S]*?toast\("Funcionário adicionado à equipe\."\)/)?.[0] || "";
+
+  assert.match(page, /id="attendanceEmployeeForm"/);
+  assert.match(page, /name="name"/);
+  assert.match(page, /name="role"/);
+  assert.match(employeeList, /state\.attendanceEmployees/);
+  assert.doesNotMatch(employeeList, /state\.users/);
+  assert.match(registrationHandler, /state\.attendanceEmployees\.push/);
+  assert.match(registrationHandler, /persist\(\["projetos"\]\)/);
+});
+
+test("cadastro e registros de presença sincronizam no escopo de projetos", () => {
+  const client = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const server = fs.readFileSync(path.join(ROOT, "server/core/state-store.js"), "utf8");
+  assert.match(client, /projetos:\s*\[[^\]]*attendanceEmployees[^\]]*attendanceRecords[^\]]*employeeAllocations/);
+  assert.match(server, /projetos:\s*\[[^\]]*attendanceEmployees[^\]]*attendanceRecords[^\]]*employeeAllocations/);
+});

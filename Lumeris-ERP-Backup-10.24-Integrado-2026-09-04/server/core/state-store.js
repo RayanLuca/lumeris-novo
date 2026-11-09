@@ -14,7 +14,7 @@ const SCOPE_FIELDS = {
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people","projectMaterialChecklists"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
   estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","stockManualImportAt","stockManualImportSource","stockCatalogMigrationVersion","projectMaterialChecklists","materialRequests"],
-  projetos: ["projects","costCenters","installations","installationWorkers","people","projectMaterialChecklists","materialRequests"],
+  projetos: ["projects","costCenters","installations","installationWorkers","people","projectMaterialChecklists","materialRequests","attendanceEmployees","attendanceRecords","employeeAllocations"],
   config: ["users","maintenance","proposalPricingConfig"],
 };
 const SHARED_FIELDS = new Set(["people"]);

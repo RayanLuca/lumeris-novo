@@ -216,7 +216,7 @@ const SAVE_SCOPE_FIELDS = {
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests"],
- projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests", "attendanceRecords", "employeeAllocations"],
+ projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests", "attendanceEmployees", "attendanceRecords", "employeeAllocations"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
@@ -2690,6 +2690,7 @@ function normalizeState(data) {
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
   opportunityHistory: Array.isArray(data.opportunityHistory) ? data.opportunityHistory : [],
   projects: Array.isArray(data.projects) ? data.projects : [],
+  attendanceEmployees: Array.isArray(data.attendanceEmployees) ? data.attendanceEmployees : [],
   attendanceRecords: Array.isArray(data.attendanceRecords) ? data.attendanceRecords : [],
   employeeAllocations: Array.isArray(data.employeeAllocations) ? data.employeeAllocations : [],
   costCenters: Array.isArray(data.costCenters) ? data.costCenters : [],
@@ -5588,12 +5589,12 @@ function attendanceDateValue() {
  return input?.value || new Date().toLocaleDateString("en-CA");
 }
 function attendanceEmployees() {
- return (state.users || []).filter(user => user.active !== false && user.username)
-  .sort((a,b) => String(a.name || a.username).localeCompare(String(b.name || b.username), "pt-BR"));
+ return [...(state.attendanceEmployees || [])]
+  .sort((a,b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
 }
 function attendanceEmployeeName(id) {
- const user = (state.users || []).find(item => String(item.id) === String(id));
- return user?.name || user?.username || "Funcionário removido";
+ const employee = attendanceEmployees().find(item => String(item.id) === String(id));
+ return employee?.name || "Funcionário removido";
 }
 function attendanceProjectName(id) {
  const project = (state.projects || []).find(item => String(item.id) === String(id));
@@ -5608,21 +5609,21 @@ function renderAttendancePage() {
  if (!guardViewAccess("presencas")) return;
  const date = attendanceDateValue();
  const employees = attendanceEmployees();
- const dayRecords = employees.map(user => attendanceRecordFor(user.id, date)).filter(Boolean);
+ const dayRecords = employees.map(employee => attendanceRecordFor(employee.id, date)).filter(Boolean);
  const counts = { presente: 0, falta: 0, saida_antecipada: 0 };
  dayRecords.forEach(item => { if (counts[item.status] !== undefined) counts[item.status] += 1; });
  const kpis = document.querySelector("#attendanceKpis");
  if (kpis) kpis.innerHTML = [
   ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas", counts.falta], ["Saídas antecipadas", counts.saida_antecipada]
  ].map(([label,value]) => `<article class="attendance-kpi"><strong>${value}</strong><span>${label}</span></article>`).join("");
- rows.innerHTML = employees.length ? employees.map(user => {
-  const record = attendanceRecordFor(user.id, date) || {};
+ rows.innerHTML = employees.length ? employees.map(employee => {
+  const record = attendanceRecordFor(employee.id, date) || {};
   const status = record.status || "";
-  return `<tr data-attendance-employee="${escapeHtml(user.id)}"><td><span class="attendance-employee">${escapeHtml(user.name || user.username)}</span><br><small class="attendance-role">@${escapeHtml(user.username || "")}</small></td><td>${escapeHtml(userAccessLabel(user))}</td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(user.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(user.id)}" value="${escapeHtml(record.entryTime || "")}" aria-label="Horário de entrada"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(user.id)}" value="${escapeHtml(record.exitTime || "")}" aria-label="Horário de saída"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(user.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
- }).join("") : `<tr><td colspan="6" class="allocation-empty">Nenhum funcionário ativo cadastrado.</td></tr>`;
+  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.entryTime || "")}" aria-label="Horário de entrada"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.exitTime || "")}" aria-label="Horário de saída"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
+ }).join("") : `<tr><td colspan="6" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
  const employeeSelect = document.querySelector("#allocationEmployee");
  const projectSelect = document.querySelector("#allocationProject");
- if (employeeSelect) employeeSelect.innerHTML = `<option value="">Selecione</option>${employees.map(user=>`<option value="${escapeHtml(user.id)}">${escapeHtml(user.name || user.username)}</option>`).join("")}`;
+ if (employeeSelect) employeeSelect.innerHTML = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
  if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
  renderEmployeeAllocations(date);
  renderAttendanceHistory();
@@ -5654,6 +5655,24 @@ function bindAttendanceEvents() {
   }
   const removeButton=event.target.closest("[data-allocation-delete]");
   if (removeButton) { if(!guardViewAccess("presencas"))return; state.employeeAllocations=(state.employeeAllocations||[]).filter(item=>String(item.id)!==String(removeButton.dataset.allocationDelete)); persist(["projetos"]); renderEmployeeAllocations(); }
+ });
+ root.querySelector("#attendanceEmployeeForm")?.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!guardViewAccess("presencas")) return;
+  const form = event.currentTarget;
+  const name = form.querySelector('[name="name"]').value.trim();
+  const role = form.querySelector('[name="role"]').value.trim();
+  if (!name) { toast("Informe o nome do funcionário."); return; }
+  if (attendanceEmployees().some(employee => normalizeText(employee.name) === normalizeText(name))) {
+   toast("Esse funcionário já está cadastrado na equipe.");
+   return;
+  }
+  state.attendanceEmployees = state.attendanceEmployees || [];
+  state.attendanceEmployees.push({ id: crypto.randomUUID(), name, role, createdAt: new Date().toISOString() });
+  persist(["projetos"]);
+  form.reset();
+  renderAttendancePage();
+  toast("Funcionário adicionado à equipe.");
  });
  root.addEventListener("change", event => {
   const field=event.target.closest("[data-attendance-field]");
