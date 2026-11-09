@@ -302,3 +302,56 @@
   color: #f5f5f5 !important;
   background: #282828 !important;
 }
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-wrap,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table {
+  color: #f3f4f6 !important;
+  background-color: #1b1b1b !important;
+  border-color: #505050 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table thead th,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody th,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td {
+  color: #f3f4f6 !important;
+  background-color: #282828 !important;
+  border-color: #505050 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-day.weekend,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table td.attendance-history-cell.weekend {
+  background-color: #303030 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.present,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.present {
+  color: #dcfce7 !important;
+  background-color: #14532d !important;
+  border-color: #22c55e !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.absent,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.absent {
+  color: #fee2e2 !important;
+  background-color: #7f1d1d !important;
+  border-color: #f87171 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.early,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.early {
+  color: #fef3c7 !important;
+  background-color: #713f12 !important;
+  border-color: #eab308 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table td.attendance-history-cell span {
+  color: inherit !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-legend,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-legend span,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-month-picker {
+  color: #e5e7eb !important;
+}

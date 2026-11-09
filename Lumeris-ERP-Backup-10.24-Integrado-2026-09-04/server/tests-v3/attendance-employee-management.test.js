@@ -86,3 +86,12 @@ test("somente o setor presença habilita a tela e a sincronização da equipe", 
   assert.equal(auth.canScope({ role: "usuario", sectors: ["presencas"] }, "projetos"), false);
   assert.equal(auth.canScope({ role: "usuario", sectors: ["projetos"] }, "presencas"), false);
 });
+
+test("cronograma de presença mantém contraste e cores legíveis no tema escuro", () => {
+  const darkTheme = fs.readFileSync(path.join(ROOT, "src/dark-theme.css"), "utf8");
+
+  assert.match(darkTheme, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.present,[\s\S]*?background-color:\s*#14532d\s*!important/);
+  assert.match(darkTheme, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.absent,[\s\S]*?background-color:\s*#7f1d1d\s*!important/);
+  assert.match(darkTheme, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.early,[\s\S]*?background-color:\s*#713f12\s*!important/);
+  assert.match(darkTheme, /attendance-history-table tbody td \{[\s\S]*?color:\s*#f3f4f6\s*!important/);
+});
