@@ -95,3 +95,21 @@ test("cronograma de presença mantém contraste e cores legíveis no tema escuro
   assert.match(darkTheme, /#presencas \.attendance-history-table tbody td\.attendance-history-cell\.early,[\s\S]*?background-color:\s*#713f12\s*!important/);
   assert.match(darkTheme, /attendance-history-table tbody td \{[\s\S]*?color:\s*#f3f4f6\s*!important/);
 });
+
+test("cronograma fica antes da alocação e filtra funcionários com resumo mensal", () => {
+  const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.css"), "utf8");
+  const historyRenderer = app.match(/function renderAttendanceHistory\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const historyPanelPosition = page.indexOf('className="panel attendance-panel attendance-history-panel"');
+  const allocationPanelPosition = page.indexOf('className="panel attendance-panel attendance-allocation"');
+
+  assert.ok(historyPanelPosition >= 0 && historyPanelPosition < allocationPanelPosition);
+  assert.match(page, /id="attendanceHistoryEmployeeSearch"/);
+  assert.match(historyRenderer, /normalizeText\(employee\.name\)\.includes\(employeeQuery\)/);
+  assert.match(historyRenderer, /countsForEmployee/);
+  assert.match(historyRenderer, /attendanceHistorySummary/);
+  assert.match(historyRenderer, /Saídas antecipadas/);
+  assert.match(app, /event\.target\.id==="attendanceHistoryEmployeeSearch"\) renderAttendanceHistory\(\)/);
+  assert.match(css, /attendance-history-summary/);
+});

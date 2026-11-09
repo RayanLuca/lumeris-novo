@@ -355,3 +355,30 @@
 :root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-month-picker {
   color: #e5e7eb !important;
 }
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.present,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.present {
+  color: #dcfce7 !important;
+  background-color: #14532d !important;
+  border-color: #22c55e !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.absent,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.absent {
+  color: #fee2e2 !important;
+  background-color: #7f1d1d !important;
+  border-color: #f87171 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.early,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.early {
+  color: #fef3c7 !important;
+  background-color: #713f12 !important;
+  border-color: #eab308 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas #attendanceHistoryEmployeeSearch {
+  color: #fff !important;
+  background-color: #282828 !important;
+  border-color: #505050 !important;
+}

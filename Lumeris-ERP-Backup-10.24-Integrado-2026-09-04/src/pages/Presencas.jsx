@@ -18,6 +18,12 @@ export default function PresencasPage() {
       <div className="attendance-legend"><span><i className="att-dot present"/> Presente</span><span><i className="att-dot absent"/> Falta</span><span><i className="att-dot early"/> Saiu mais cedo</span><span><i className="att-dot pending"/> Não registrado</span></div>
       <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Função / setor</th><th>Situação</th><th>Entrada</th><th>Saída</th><th>Observação</th></tr></thead><tbody id="attendanceRows"></tbody></table></div>
     </section>
+    <section className="panel attendance-panel attendance-history-panel">
+      <div className="panel-head"><div><h2>Cronograma de presença</h2><small className="muted">Acompanhe a situação de cada funcionário ao longo do mês.</small></div><div className="attendance-history-filters"><label className="attendance-month-picker">Mês / ano<input id="attendanceHistoryMonth" type="month" /></label><label className="attendance-month-picker">Pesquisar funcionário<input id="attendanceHistoryEmployeeSearch" type="search" maxLength="100" placeholder="Digite o nome do funcionário" /></label></div></div>
+      <div className="attendance-history-legend"><span><i className="attendance-history-mark present">P</i> Presente</span><span><i className="attendance-history-mark absent">F</i> Falta</span><span><i className="attendance-history-mark early">S</i> Saída antecipada</span><span><i className="attendance-history-mark pending">—</i> Sem registro</span></div>
+      <div className="attendance-history-summary" id="attendanceHistorySummary"></div>
+      <div id="attendanceHistory"></div>
+    </section>
     <section className="panel attendance-panel attendance-allocation">
       <div className="panel-head"><div><h2>Alocação nas obras</h2><small className="muted">Registre onde cada funcionário está atuando no dia.</small></div></div>
       <form id="allocationForm" className="allocation-form">
@@ -36,11 +42,6 @@ export default function PresencasPage() {
         <button className="secondary-btn" type="submit">Pesquisar histórico</button>
       </form>
       <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Data</th><th>Funcionário</th><th>Obra / projeto</th><th>Local de atuação</th><th>Responsável</th><th>Observações</th><th>Ação</th></tr></thead><tbody id="allocationRows"></tbody></table></div>
-    </section>
-    <section className="panel attendance-panel attendance-history-panel">
-      <div className="panel-head"><div><h2>Cronograma de presença</h2><small className="muted">Acompanhe a situação de cada funcionário ao longo do mês.</small></div><label className="attendance-month-picker">Mês / ano<input id="attendanceHistoryMonth" type="month" /></label></div>
-      <div className="attendance-history-legend"><span><i className="attendance-history-mark present">P</i> Presente</span><span><i className="attendance-history-mark absent">F</i> Falta</span><span><i className="attendance-history-mark early">S</i> Saída antecipada</span><span><i className="attendance-history-mark pending">—</i> Sem registro</span></div>
-      <div id="attendanceHistory"></div>
     </section>
   </section>;
 }

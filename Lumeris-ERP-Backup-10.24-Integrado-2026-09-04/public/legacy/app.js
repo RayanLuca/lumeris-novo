@@ -5670,11 +5670,38 @@ function renderAttendanceHistory() {
  if (!year || !monthNumber) { target.innerHTML = `<div class="allocation-empty">Selecione um mês para consultar o cronograma.</div>`; return; }
  const daysInMonth = new Date(year, monthNumber, 0).getDate();
  const today = attendanceDateValue();
- const employees = attendanceEmployees();
+ const employeeQuery = normalizeText(document.querySelector("#attendanceHistoryEmployeeSearch")?.value || "");
+ const allEmployees = attendanceEmployees();
+ const employees = allEmployees.filter(employee => !employeeQuery || normalizeText(employee.name).includes(employeeQuery));
  const recordsByEmployeeAndDate = new Map();
  (state.attendanceRecords || []).filter(item => String(item.date || "").startsWith(month)).forEach(item => {
   recordsByEmployeeAndDate.set(`${item.employeeId}:${item.date}`, item);
  });
+ const countsForEmployee = (employeeId) => {
+  const counts = { present: 0, absent: 0, early: 0 };
+  recordsByEmployeeAndDate.forEach(record => {
+   if (String(record.employeeId) !== String(employeeId)) return;
+   if (record.status === "presente") counts.present += 1;
+   if (record.status === "falta") counts.absent += 1;
+   if (record.status === "saida_antecipada") counts.early += 1;
+  });
+  return counts;
+ };
+ const summary = employees.reduce((total, employee) => {
+  const counts = countsForEmployee(employee.id);
+  total.present += counts.present;
+  total.absent += counts.absent;
+  total.early += counts.early;
+  return total;
+ }, { present: 0, absent: 0, early: 0 });
+ const summaryTarget = document.querySelector("#attendanceHistorySummary");
+ if (summaryTarget) {
+  summaryTarget.innerHTML = [
+   ["Presenças", summary.present, "present"],
+   ["Faltas", summary.absent, "absent"],
+   ["Saídas antecipadas", summary.early, "early"],
+  ].map(([label, count, status]) => `<article class="attendance-summary-card ${status}"><strong>${count}</strong><span>${label}</span></article>`).join("");
+ }
  const dayHeaders = Array.from({ length: daysInMonth }, (_, index) => {
   const day = index + 1;
   const date = `${month}-${String(day).padStart(2, "0")}`;
@@ -5682,6 +5709,7 @@ function renderAttendanceHistory() {
   return `<th class="history-day${weekend ? " weekend" : ""}${date === today ? " today" : ""}" scope="col">${day}</th>`;
  }).join("");
  const rows = employees.map(employee => {
+  const counts = countsForEmployee(employee.id);
   const cells = Array.from({ length: daysInMonth }, (_, index) => {
    const day = index + 1;
    const date = `${month}-${String(day).padStart(2, "0")}`;
@@ -5694,9 +5722,9 @@ function renderAttendanceHistory() {
    const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, record?.notes].filter(Boolean).join(" · ");
    return `<td class="attendance-history-cell${statusClass ? ` ${statusClass}` : ""}${weekend ? " weekend" : ""}${date === today ? " today" : ""}"${details ? ` title="${escapeHtml(details)}" aria-label="${escapeHtml(details)}"` : ' aria-label="Sem registro"'}>${statusMark ? `<span>${statusMark}</span>` : ""}</td>`;
   }).join("");
-  return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}</tr>`;
+  return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}<td class="history-count present">${counts.present}</td><td class="history-count absent">${counts.absent}</td><td class="history-count early">${counts.early}</td></tr>`;
  }).join("");
- target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">Adicione os funcionários da equipe para visualizar o cronograma mensal.</div>`;
+ target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}<th class="history-count present" scope="col">Presenças</th><th class="history-count absent" scope="col">Faltas</th><th class="history-count early" scope="col">Saídas antecipadas</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">${employeeQuery ? "Nenhum funcionário encontrado com esse nome." : "Adicione os funcionários da equipe para visualizar o cronograma mensal."}</div>`;
 }
 function bindAttendanceEvents() {
  const root = document.querySelector("#presencas"); if (!root || root.dataset.bound === "true") return;
@@ -5741,6 +5769,10 @@ function bindAttendanceEvents() {
    renderAttendancePage();
   }
   if(event.target.id==="attendanceHistoryMonth") renderAttendanceHistory();
+  if(event.target.id==="attendanceHistoryEmployeeSearch") renderAttendanceHistory();
+ });
+ root.addEventListener("input", event => {
+  if(event.target.id==="attendanceHistoryEmployeeSearch") renderAttendanceHistory();
  });
  root.querySelector("#attendanceRefresh")?.addEventListener("click",renderAttendancePage);
  root.querySelector("#allocationHistoryFilter")?.addEventListener("submit",event=>{
