@@ -5635,10 +5635,39 @@ function renderEmployeeAllocations(date = attendanceDateValue()) {
 }
 function renderAttendanceHistory() {
  const target = document.querySelector("#attendanceHistory"); if (!target) return;
- const month = document.querySelector("#attendanceHistoryMonth")?.value || attendanceDateValue().slice(0,7);
- const records = (state.attendanceRecords || []).filter(item => String(item.date || "").startsWith(month));
- const byDate = new Map(); records.forEach(item => { const row=byDate.get(item.date)||{present:0,absent:0,early:0}; if(item.status==="presente")row.present++; if(item.status==="falta")row.absent++; if(item.status==="saida_antecipada")row.early++; byDate.set(item.date,row); });
- target.innerHTML = byDate.size ? [...byDate.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([date,c])=>`<div class="attendance-history-row"><strong>${new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR")}</strong><span> ${c.present} presentes · ${c.absent} faltas · ${c.early} saídas antecipadas</span></div>`).join("") : `<div class="allocation-empty">Sem registros no período selecionado.</div>`;
+ const monthInput = document.querySelector("#attendanceHistoryMonth");
+ if (monthInput && !monthInput.value) monthInput.value = attendanceDateValue().slice(0,7);
+ const month = monthInput?.value || attendanceDateValue().slice(0,7);
+ const [year, monthNumber] = month.split("-").map(Number);
+ if (!year || !monthNumber) { target.innerHTML = `<div class="allocation-empty">Selecione um mês para consultar o cronograma.</div>`; return; }
+ const daysInMonth = new Date(year, monthNumber, 0).getDate();
+ const today = attendanceDateValue();
+ const employees = attendanceEmployees();
+ const recordsByEmployeeAndDate = new Map();
+ (state.attendanceRecords || []).filter(item => String(item.date || "").startsWith(month)).forEach(item => {
+  recordsByEmployeeAndDate.set(`${item.employeeId}:${item.date}`, item);
+ });
+ const dayHeaders = Array.from({ length: daysInMonth }, (_, index) => {
+  const day = index + 1;
+  const date = `${month}-${String(day).padStart(2, "0")}`;
+  const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
+  return `<th class="history-day${weekend ? " weekend" : ""}${date === today ? " today" : ""}" scope="col">${day}</th>`;
+ }).join("");
+ const rows = employees.map(employee => {
+  const cells = Array.from({ length: daysInMonth }, (_, index) => {
+   const day = index + 1;
+   const date = `${month}-${String(day).padStart(2, "0")}`;
+   const record = recordsByEmployeeAndDate.get(`${employee.id}:${date}`);
+   const status = record?.status || "";
+   const statusLabel = ATTENDANCE_STATUS_LABELS[status] || "";
+   const statusMark = status === "presente" ? "P" : status === "falta" ? "F" : status === "saida_antecipada" ? "S" : "";
+   const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
+   const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, record?.notes].filter(Boolean).join(" · ");
+   return `<td class="attendance-history-cell${status ? ` ${status}` : ""}${weekend ? " weekend" : ""}${date === today ? " today" : ""}"${details ? ` title="${escapeHtml(details)}" aria-label="${escapeHtml(details)}"` : ' aria-label="Sem registro"'}>${statusMark ? `<span>${statusMark}</span>` : ""}</td>`;
+  }).join("");
+  return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}</tr>`;
+ }).join("");
+ target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">Adicione os funcionários da equipe para visualizar o cronograma mensal.</div>`;
 }
 function bindAttendanceEvents() {
  const root = document.querySelector("#presencas"); if (!root || root.dataset.bound === "true") return;

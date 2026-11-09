@@ -26,3 +26,18 @@ test("cadastro e registros de presença sincronizam no escopo de projetos", () =
   assert.match(client, /projetos:\s*\[[^\]]*attendanceEmployees[^\]]*attendanceRecords[^\]]*employeeAllocations/);
   assert.match(server, /projetos:\s*\[[^\]]*attendanceEmployees[^\]]*attendanceRecords[^\]]*employeeAllocations/);
 });
+
+test("histórico de presença mostra cronograma mensal com dias e situação por funcionário", () => {
+  const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const historyRenderer = app.match(/function renderAttendanceHistory\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+
+  assert.match(page, /id="attendanceHistoryMonth"/);
+  assert.match(page, /className="attendance-history-legend"/);
+  assert.match(historyRenderer, /daysInMonth/);
+  assert.match(historyRenderer, /attendance-history-table/);
+  assert.match(historyRenderer, /status === "presente" \? "P"/);
+  assert.match(historyRenderer, /status === "falta" \? "F"/);
+  assert.match(historyRenderer, /status === "saida_antecipada" \? "S"/);
+  assert.match(historyRenderer, /recordsByEmployeeAndDate/);
+});
