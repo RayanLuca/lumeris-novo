@@ -24,7 +24,7 @@ export default function Sidebar() {
         <div>
           <strong>{"ERP INTEGRADO"}</strong>
           <small className={"brand-version"}>{"GESTÃO OPERACIONAL"}</small>
-          <small className={"brand-version"}>{"VERSÃO 25.1"}</small>
+          <small className={"brand-version"}>{"VERSÃO 25.2"}</small>
         </div>
       </div>
       <nav className={"nav-list"}>
@@ -107,7 +107,7 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"instalacoes"} data-short={"IN"} type={"button"}>
             {"Instalações"}
           </button>
-          <button className={"nav-item"} data-view={"presencas"} data-short={"PR"} type={"button"}>
+          <button className={"nav-item"} data-view={"presencas"} data-short={"PE"} type={"button"}>
             {"Presenças e equipe"}
           </button>
           <button className={"nav-item"} data-view={"statusinstalacao"} data-short={"SI"} type={"button"}>
