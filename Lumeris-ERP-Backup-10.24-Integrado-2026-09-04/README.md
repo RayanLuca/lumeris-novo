@@ -57,3 +57,8 @@ npm run local
 Abra `http://localhost:5173`.
 
 A API roda em `http://localhost:8787` e o Vite faz o proxy automaticamente. Mantenha um `.env` na raiz com a `DATABASE_URL` do Neon e as variáveis de autenticação.
+
+
+## Presenças e alocação de equipe
+
+A navegação **Presenças e equipe** permite registrar presença, falta e saída antecipada por funcionário e data, além de alocar cada pessoa a um projeto/obra com local de atuação, responsável e observações. Os registros são armazenados nos campos compartilhados `attendanceRecords` e `employeeAllocations`, sincronizados pelo escopo operacional de projetos. O acesso é concedido a administradores e aos setores Projetos, Instaladores e Diretoria.

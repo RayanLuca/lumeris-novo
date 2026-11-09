@@ -107,6 +107,9 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"instalacoes"} data-short={"IN"} type={"button"}>
             {"Instalações"}
           </button>
+          <button className={"nav-item"} data-view={"presencas"} data-short={"PR"} type={"button"}>
+            {"Presenças e equipe"}
+          </button>
           <button className={"nav-item"} data-view={"statusinstalacao"} data-short={"SI"} type={"button"}>
             {"Status Instalação"}
           </button>

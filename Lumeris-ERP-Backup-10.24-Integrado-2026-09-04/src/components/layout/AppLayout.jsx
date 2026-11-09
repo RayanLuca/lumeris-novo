@@ -30,6 +30,7 @@ import DetalheVisualizacaoProjetoPage from '../../pages/DetalheVisualizacaoProje
 import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
 import NotificationsPage from '../../pages/NotificationsPage';
 import ConversationsPage from '../../pages/ConversationsPage';
+import PresencasPage from '../../pages/Presencas';
 
 export default function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -62,6 +63,7 @@ export default function AppLayout() {
         <StatusInstalacaoPage />
         <ProtocolosPage />
         <InstalacoesPage />
+        <PresencasPage />
         <BancoPage />
         <ApisbancariasPage />
         <NotasfiscaisPage />

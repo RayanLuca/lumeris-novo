@@ -1,0 +1,30 @@
+import React from 'react';
+import './Presencas.css';
+
+export default function PresencasPage() {
+  return <section className="view" id="presencas">
+    <header className="attendance-heading">
+      <div><span className="attendance-eyebrow">GESTÃO OPERACIONAL</span><h1>Presenças e alocação de equipe</h1><p>Controle diário da equipe e acompanhamento dos colaboradores por obra.</p></div>
+      <label>Data de referência<input id="attendanceDate" type="date" /></label>
+    </header>
+    <div className="attendance-kpis" id="attendanceKpis"></div>
+    <section className="panel attendance-panel">
+      <div className="panel-head"><div><h2>Controle de presença</h2><small className="muted">Selecione a situação de cada funcionário. As alterações são salvas no ERP.</small></div><button className="secondary-btn" id="attendanceRefresh" type="button">Atualizar lista</button></div>
+      <div className="attendance-legend"><span><i className="att-dot present"/> Presente</span><span><i className="att-dot absent"/> Falta</span><span><i className="att-dot early"/> Saiu mais cedo</span><span><i className="att-dot pending"/> Não registrado</span></div>
+      <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Função / setor</th><th>Situação</th><th>Entrada</th><th>Saída</th><th>Observação</th></tr></thead><tbody id="attendanceRows"></tbody></table></div>
+    </section>
+    <section className="panel attendance-panel attendance-allocation">
+      <div className="panel-head"><div><h2>Alocação nas obras</h2><small className="muted">Registre onde cada funcionário está atuando no dia.</small></div></div>
+      <form id="allocationForm" className="allocation-form">
+        <label>Funcionário<select id="allocationEmployee" required><option value="">Selecione</option></select></label>
+        <label>Obra / projeto<select id="allocationProject" required><option value="">Selecione</option></select></label>
+        <label>Local / frente de serviço<input id="allocationLocation" maxLength="160" placeholder="Ex.: Obra - setor elétrico" /></label>
+        <label>Responsável no local<input id="allocationLead" maxLength="100" placeholder="Nome do encarregado" /></label>
+        <label>Observações<input id="allocationNotes" maxLength="240" placeholder="Atividade ou informação adicional" /></label>
+        <button className="primary-btn" type="submit">Salvar alocação</button>
+      </form>
+      <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Obra / projeto</th><th>Local de atuação</th><th>Responsável</th><th>Observações</th><th>Ação</th></tr></thead><tbody id="allocationRows"></tbody></table></div>
+    </section>
+    <section className="panel attendance-panel"><div className="panel-head"><div><h2>Histórico diário</h2><small className="muted">Consulte os registros de presença por data.</small></div><input id="attendanceHistoryMonth" type="month" /></div><div id="attendanceHistory"></div></section>
+  </section>;
+}

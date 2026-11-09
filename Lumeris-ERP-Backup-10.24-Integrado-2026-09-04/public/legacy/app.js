@@ -202,12 +202,12 @@ const SECTOR_ALLOWED_VIEWS = {
  financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
  comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
  vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
- instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
+ projetos: ["projetos", "presencas", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ instaladores: ["instalacoes", "presencas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
  estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto"],
  protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "presencas"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -216,7 +216,7 @@ const SAVE_SCOPE_FIELDS = {
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests"],
- projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests"],
+ projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests", "attendanceRecords", "employeeAllocations"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
@@ -1265,6 +1265,7 @@ const viewNames = {
  projetos: "Projetos e centros de custo",
  protocolos: "Central de Protocolos",
  instalacoes: "Instalações",
+ presencas: "Presenças e alocação de equipe",
  banco: "Conciliação bancária",
  apisbancarias: "APIs bancárias",
  notasfiscais: "Notas Fiscais",
@@ -1632,6 +1633,7 @@ function bindDialogEnterNavigation() {
 
 function bindEvents() {
  bindDialogEnterNavigation();
+ bindAttendanceEvents();
  ensureQuickProjectCustomerButton();
  els.loginForm.addEventListener("submit", handleLogin);
  els.logoutBtn.addEventListener("click", handleLogout);
@@ -2688,6 +2690,8 @@ function normalizeState(data) {
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
   opportunityHistory: Array.isArray(data.opportunityHistory) ? data.opportunityHistory : [],
   projects: Array.isArray(data.projects) ? data.projects : [],
+  attendanceRecords: Array.isArray(data.attendanceRecords) ? data.attendanceRecords : [],
+  employeeAllocations: Array.isArray(data.employeeAllocations) ? data.employeeAllocations : [],
   costCenters: Array.isArray(data.costCenters) ? data.costCenters : [],
   bankAccounts: Array.isArray(data.bankAccounts) ? data.bankAccounts : [],
   bankMovements: Array.isArray(data.bankMovements) ? data.bankMovements : [],
@@ -5577,6 +5581,99 @@ function avatarForSellerName(name) {
  return avatar.startsWith("data:image/") ? avatar : "";
 }
 
+const ATTENDANCE_STATUS_LABELS = { presente: "Presente", falta: "Falta", saida_antecipada: "Saiu mais cedo" };
+function attendanceDateValue() {
+ const input = document.querySelector("#attendanceDate");
+ if (input && !input.value) { const now = new Date(); input.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`; }
+ return input?.value || new Date().toLocaleDateString("en-CA");
+}
+function attendanceEmployees() {
+ return (state.users || []).filter(user => user.active !== false && user.username)
+  .sort((a,b) => String(a.name || a.username).localeCompare(String(b.name || b.username), "pt-BR"));
+}
+function attendanceEmployeeName(id) {
+ const user = (state.users || []).find(item => String(item.id) === String(id));
+ return user?.name || user?.username || "Funcionário removido";
+}
+function attendanceProjectName(id) {
+ const project = (state.projects || []).find(item => String(item.id) === String(id));
+ return project ? projectLabel(project) : "Projeto não encontrado";
+}
+function attendanceRecordFor(employeeId, date) {
+ return (state.attendanceRecords || []).find(item => String(item.employeeId) === String(employeeId) && item.date === date);
+}
+function renderAttendancePage() {
+ const rows = document.querySelector("#attendanceRows");
+ if (!rows) return;
+ if (!guardViewAccess("presencas")) return;
+ const date = attendanceDateValue();
+ const employees = attendanceEmployees();
+ const dayRecords = employees.map(user => attendanceRecordFor(user.id, date)).filter(Boolean);
+ const counts = { presente: 0, falta: 0, saida_antecipada: 0 };
+ dayRecords.forEach(item => { if (counts[item.status] !== undefined) counts[item.status] += 1; });
+ const kpis = document.querySelector("#attendanceKpis");
+ if (kpis) kpis.innerHTML = [
+  ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas", counts.falta], ["Saídas antecipadas", counts.saida_antecipada]
+ ].map(([label,value]) => `<article class="attendance-kpi"><strong>${value}</strong><span>${label}</span></article>`).join("");
+ rows.innerHTML = employees.length ? employees.map(user => {
+  const record = attendanceRecordFor(user.id, date) || {};
+  const status = record.status || "";
+  return `<tr data-attendance-employee="${escapeHtml(user.id)}"><td><span class="attendance-employee">${escapeHtml(user.name || user.username)}</span><br><small class="attendance-role">@${escapeHtml(user.username || "")}</small></td><td>${escapeHtml(userAccessLabel(user))}</td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(user.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(user.id)}" value="${escapeHtml(record.entryTime || "")}" aria-label="Horário de entrada"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(user.id)}" value="${escapeHtml(record.exitTime || "")}" aria-label="Horário de saída"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(user.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
+ }).join("") : `<tr><td colspan="6" class="allocation-empty">Nenhum funcionário ativo cadastrado.</td></tr>`;
+ const employeeSelect = document.querySelector("#allocationEmployee");
+ const projectSelect = document.querySelector("#allocationProject");
+ if (employeeSelect) employeeSelect.innerHTML = `<option value="">Selecione</option>${employees.map(user=>`<option value="${escapeHtml(user.id)}">${escapeHtml(user.name || user.username)}</option>`).join("")}`;
+ if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ renderEmployeeAllocations(date);
+ renderAttendanceHistory();
+}
+function renderEmployeeAllocations(date = attendanceDateValue()) {
+ const target = document.querySelector("#allocationRows"); if (!target) return;
+ const rows = (state.employeeAllocations || []).filter(item => item.date === date).sort((a,b)=>attendanceEmployeeName(a.employeeId).localeCompare(attendanceEmployeeName(b.employeeId),"pt-BR"));
+ target.innerHTML = rows.length ? rows.map(item=>`<tr><td><strong>${escapeHtml(attendanceEmployeeName(item.employeeId))}</strong></td><td>${escapeHtml(attendanceProjectName(item.projectId))}</td><td>${escapeHtml(item.location || "—")}</td><td>${escapeHtml(item.lead || "—")}</td><td>${escapeHtml(item.notes || "—")}</td><td><button class="allocation-remove" type="button" data-allocation-delete="${escapeHtml(item.id)}">Remover</button></td></tr>`).join("") : `<tr><td colspan="6" class="allocation-empty">Nenhuma equipe alocada nesta data.</td></tr>`;
+}
+function renderAttendanceHistory() {
+ const target = document.querySelector("#attendanceHistory"); if (!target) return;
+ const month = document.querySelector("#attendanceHistoryMonth")?.value || attendanceDateValue().slice(0,7);
+ const records = (state.attendanceRecords || []).filter(item => String(item.date || "").startsWith(month));
+ const byDate = new Map(); records.forEach(item => { const row=byDate.get(item.date)||{present:0,absent:0,early:0}; if(item.status==="presente")row.present++; if(item.status==="falta")row.absent++; if(item.status==="saida_antecipada")row.early++; byDate.set(item.date,row); });
+ target.innerHTML = byDate.size ? [...byDate.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([date,c])=>`<div class="attendance-history-row"><strong>${new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR")}</strong><span> ${c.present} presentes · ${c.absent} faltas · ${c.early} saídas antecipadas</span></div>`).join("") : `<div class="allocation-empty">Sem registros no período selecionado.</div>`;
+}
+function bindAttendanceEvents() {
+ const root = document.querySelector("#presencas"); if (!root || root.dataset.bound === "true") return;
+ root.dataset.bound = "true";
+ root.addEventListener("click", event => {
+  const statusButton = event.target.closest("[data-attendance-status]");
+  if (statusButton) {
+   if (!guardViewAccess("presencas")) return;
+   const employeeId=statusButton.dataset.employeeId, date=attendanceDateValue(), status=statusButton.dataset.attendanceStatus;
+   let record=attendanceRecordFor(employeeId,date);
+   if (!record) { record={id:crypto.randomUUID(),employeeId,date,createdAt:new Date().toISOString()}; state.attendanceRecords.push(record); }
+   record.status=status; record.updatedAt=new Date().toISOString(); record.updatedBy=currentSessionUser()?.name || currentSessionUser()?.username || "";
+   persist(["projetos"]); renderAttendancePage(); return;
+  }
+  const removeButton=event.target.closest("[data-allocation-delete]");
+  if (removeButton) { if(!guardViewAccess("presencas"))return; state.employeeAllocations=(state.employeeAllocations||[]).filter(item=>String(item.id)!==String(removeButton.dataset.allocationDelete)); persist(["projetos"]); renderEmployeeAllocations(); }
+ });
+ root.addEventListener("change", event => {
+  const field=event.target.closest("[data-attendance-field]");
+  if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record){record={id:crypto.randomUUID(),employeeId,date};state.attendanceRecords.push(record);} record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["projetos"]); }
+  if(event.target.id==="attendanceDate") renderAttendancePage();
+  if(event.target.id==="attendanceHistoryMonth") renderAttendanceHistory();
+ });
+ root.querySelector("#attendanceRefresh")?.addEventListener("click",renderAttendancePage);
+ root.querySelector("#allocationForm")?.addEventListener("submit",event=>{
+  event.preventDefault(); if(!guardViewAccess("presencas"))return;
+  const employeeId=root.querySelector("#allocationEmployee").value, projectId=root.querySelector("#allocationProject").value, date=attendanceDateValue();
+  if(!employeeId||!projectId){toast("Selecione o funcionário e a obra.");return;}
+  state.employeeAllocations=state.employeeAllocations||[];
+  const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId);
+  const data={id:existing?.id||crypto.randomUUID(),employeeId,projectId,date,location:root.querySelector("#allocationLocation").value.trim(),lead:root.querySelector("#allocationLead").value.trim(),notes:root.querySelector("#allocationNotes").value.trim(),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""};
+  if(existing)Object.assign(existing,data);else state.employeeAllocations.push(data);
+  persist(["projetos"]); event.target.reset(); renderEmployeeAllocations(date); toast("Alocação da equipe salva.");
+ });
+}
+
 function renderUsers() {
  const users = [...state.users].sort((a, b) => a.username.localeCompare(b.username));
  els.usersList.innerHTML = users.length ?
@@ -6360,6 +6457,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   pessoas: () => safeRender("cadastros", renderPeople),
   configpropostas: () => safeRender("configuração de propostas", renderProposalSettings),
   usuarios: () => safeRender("usuarios", renderUsers),
+  presencas: () => safeRender("presenças e alocação", renderAttendancePage),
   relatorios: () => safeRender("relatorios", renderReports),
  };
  (renderers[view] || renderers.dashboard)();
