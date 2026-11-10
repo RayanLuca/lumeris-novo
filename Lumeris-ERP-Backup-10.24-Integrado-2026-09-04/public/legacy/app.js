@@ -5608,6 +5608,17 @@ function attendanceProjectName(id) {
 function attendanceRecordFor(employeeId, date) {
  return (state.attendanceRecords || []).find(item => String(item.employeeId) === String(employeeId) && item.date === date);
 }
+function createAttendanceRecord(employeeId, date) {
+ const employee = attendanceEmployees().find(item => String(item.id) === String(employeeId));
+ const record = {
+  id: crypto.randomUUID(), employeeId, date,
+  entryTime: employee?.standardEntryTime || "",
+  exitTime: employee?.standardExitTime || "",
+  createdAt: new Date().toISOString(),
+ };
+ state.attendanceRecords.push(record);
+ return record;
+}
 function renderAttendancePage() {
  const rows = document.querySelector("#attendanceRows");
  if (!rows) return;
@@ -5628,8 +5639,10 @@ function renderAttendancePage() {
  rows.innerHTML = employees.length ? employees.map(employee => {
   const record = attendanceRecordFor(employee.id, date) || {};
   const status = record.status || "";
-  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.entryTime || "")}" aria-label="Horário de entrada"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.exitTime || "")}" aria-label="Horário de saída"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
- }).join("") : `<tr><td colspan="6" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
+  const entryTime = record.entryTime ?? employee.standardEntryTime ?? "";
+  const exitTime = record.exitTime ?? employee.standardExitTime ?? "";
+  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><input type="time" data-attendance-standard-field="standardEntryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardEntryTime || "")}" aria-label="Entrada padrão de ${escapeHtml(employee.name)}"></td><td><input type="time" data-attendance-standard-field="standardExitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardExitTime || "")}" aria-label="Saída padrão de ${escapeHtml(employee.name)}"></td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(entryTime)}" aria-label="Horário de entrada do dia"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(exitTime)}" aria-label="Horário de saída do dia"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
+ }).join("") : `<tr><td colspan="8" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
  const employeeSelect = document.querySelector("#allocationEmployee");
  const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
  const projectSelect = document.querySelector("#allocationProject");
@@ -5735,7 +5748,7 @@ function bindAttendanceEvents() {
    if (!guardViewAccess("presencas")) return;
    const employeeId=statusButton.dataset.employeeId, date=attendanceDateValue(), status=statusButton.dataset.attendanceStatus;
    let record=attendanceRecordFor(employeeId,date);
-   if (!record) { record={id:crypto.randomUUID(),employeeId,date,createdAt:new Date().toISOString()}; state.attendanceRecords.push(record); }
+   if (!record) record=createAttendanceRecord(employeeId,date);
    record.status=status; record.updatedAt=new Date().toISOString(); record.updatedBy=currentSessionUser()?.name || currentSessionUser()?.username || "";
    persist(["presencas"]); renderAttendancePage(); return;
   }
@@ -5748,21 +5761,37 @@ function bindAttendanceEvents() {
   const form = event.currentTarget;
   const name = form.querySelector('[name="name"]').value.trim();
   const role = form.querySelector('[name="role"]').value.trim();
+  const standardEntryTime = form.querySelector('[name="standardEntryTime"]').value;
+  const standardExitTime = form.querySelector('[name="standardExitTime"]').value;
   if (!name) { toast("Informe o nome do funcionário."); return; }
   if (attendanceEmployees().some(employee => normalizeText(employee.name) === normalizeText(name))) {
    toast("Esse funcionário já está cadastrado na equipe.");
    return;
   }
   state.attendanceEmployees = state.attendanceEmployees || [];
-  state.attendanceEmployees.push({ id: crypto.randomUUID(), name, role, createdAt: new Date().toISOString() });
+  state.attendanceEmployees.push({ id: crypto.randomUUID(), name, role, standardEntryTime, standardExitTime, createdAt: new Date().toISOString() });
   persist(["presencas"]);
   form.reset();
   renderAttendancePage();
   toast("Funcionário adicionado à equipe.");
  });
  root.addEventListener("change", event => {
+  const standardField = event.target.closest("[data-attendance-standard-field]");
+  if (standardField) {
+   if (!guardViewAccess("presencas")) return;
+   const employee = attendanceEmployees().find(item => String(item.id) === String(standardField.dataset.employeeId));
+   const fieldName = standardField.dataset.attendanceStandardField;
+   if (!employee || !["standardEntryTime", "standardExitTime"].includes(fieldName)) {
+    toast("Não foi possível atualizar o horário padrão do funcionário.");
+    return;
+   }
+   employee[fieldName] = standardField.value;
+   employee.updatedAt = new Date().toISOString();
+   persist(["presencas"]);
+   renderAttendancePage();
+  }
   const field=event.target.closest("[data-attendance-field]");
-  if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record){record={id:crypto.randomUUID(),employeeId,date};state.attendanceRecords.push(record);} record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["presencas"]); }
+  if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record)record=createAttendanceRecord(employeeId,date); record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["presencas"]); }
   if(event.target.id==="attendanceDate") {
    const allocationDate = root.querySelector("#allocationDate");
    if (allocationDate) allocationDate.value = attendanceDateValue();

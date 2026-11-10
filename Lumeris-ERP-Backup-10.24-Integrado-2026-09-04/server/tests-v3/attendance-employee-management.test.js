@@ -28,6 +28,27 @@ test("cadastro e registros de presença sincronizam em escopo próprio", () => {
   assert.match(client, /if \(view === "presencas"\) return \["presencas"\]/);
 });
 
+test("jornada padrão é salva por funcionário e reutilizada ao criar registros diários", () => {
+  const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
+  const registrationHandler = app.match(/attendanceEmployeeForm[\s\S]*?toast\("Funcionário adicionado à equipe\."\)/)?.[0] || "";
+  const scheduleHandler = app.match(/const standardField = event\.target\.closest\("\[data-attendance-standard-field\]"\);[\s\S]*?renderAttendancePage\(\);/)?.[0] || "";
+  const recordCreator = app.match(/function createAttendanceRecord\(employeeId, date\) \{[\s\S]*?\n\}/)?.[0] || "";
+
+  assert.match(page, /name="standardEntryTime"/);
+  assert.match(page, /name="standardExitTime"/);
+  assert.match(page, /Entrada padrão/);
+  assert.match(page, /Saída padrão/);
+  assert.match(registrationHandler, /standardEntryTime/);
+  assert.match(registrationHandler, /standardExitTime/);
+  assert.match(scheduleHandler, /employee\[fieldName\] = standardField\.value/);
+  assert.match(scheduleHandler, /persist\(\["presencas"\]\)/);
+  assert.match(recordCreator, /entryTime: employee\?\.standardEntryTime/);
+  assert.match(recordCreator, /exitTime: employee\?\.standardExitTime/);
+  assert.match(app, /record\.entryTime \?\? employee\.standardEntryTime/);
+  assert.match(app, /record\.exitTime \?\? employee\.standardExitTime/);
+});
+
 test("histórico de presença mostra cronograma mensal com dias e situação por funcionário", () => {
   const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
   const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");

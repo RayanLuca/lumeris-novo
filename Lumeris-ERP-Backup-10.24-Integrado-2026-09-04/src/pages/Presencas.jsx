@@ -13,10 +13,13 @@ export default function PresencasPage() {
       <form id="attendanceEmployeeForm" className="attendance-employee-form">
         <label>Nome do funcionário<input name="name" required maxLength="100" placeholder="Nome completo" /></label>
         <label>Função / setor<input name="role" maxLength="100" placeholder="Ex.: Eletricista" /></label>
+        <label>Entrada padrão<input name="standardEntryTime" type="time" /></label>
+        <label>Saída padrão<input name="standardExitTime" type="time" /></label>
         <button className="primary-btn" type="submit">Adicionar funcionário</button>
       </form>
+      <small className="muted">Os horários padrão são reutilizados nos registros diários e podem ser ajustados por funcionário quando necessário.</small>
       <div className="attendance-legend"><span><i className="att-dot present"/> Presente</span><span><i className="att-dot absent"/> Falta</span><span><i className="att-dot early"/> Saiu mais cedo</span><span><i className="att-dot pending"/> Não registrado</span></div>
-      <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Função / setor</th><th>Situação</th><th>Entrada</th><th>Saída</th><th>Observação</th></tr></thead><tbody id="attendanceRows"></tbody></table></div>
+      <div className="table-wrap"><table className="attendance-table"><thead><tr><th>Funcionário</th><th>Função / setor</th><th>Entrada padrão</th><th>Saída padrão</th><th>Situação</th><th>Entrada do dia</th><th>Saída do dia</th><th>Observação</th></tr></thead><tbody id="attendanceRows"></tbody></table></div>
     </section>
     <section className="panel attendance-panel attendance-history-panel">
       <div className="panel-head"><div><h2>Cronograma de presença</h2><small className="muted">Acompanhe a situação de cada funcionário ao longo do mês.</small></div><div className="attendance-history-filters"><label className="attendance-month-picker">Mês / ano<input id="attendanceHistoryMonth" type="month" /></label><label className="attendance-month-picker">Pesquisar funcionário<input id="attendanceHistoryEmployeeSearch" type="search" maxLength="100" placeholder="Digite o nome do funcionário" /></label></div></div>
