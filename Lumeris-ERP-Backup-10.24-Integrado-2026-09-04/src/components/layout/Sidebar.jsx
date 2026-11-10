@@ -24,7 +24,7 @@ export default function Sidebar() {
         <div>
           <strong>{"ERP INTEGRADO"}</strong>
           <small className={"brand-version"}>{"GESTÃO OPERACIONAL"}</small>
-          <small className={"brand-version"}>{"VERSÃO 25.2"}</small>
+          <small className={"brand-version"}>{"VERSÃO 25.3"}</small>
         </div>
       </div>
       <nav className={"nav-list"}>
