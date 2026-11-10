@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -53,11 +54,19 @@ test("histórico de presença mostra cronograma mensal com dias e situação por
   const page = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.jsx"), "utf8");
   const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
   const historyRenderer = app.match(/function renderAttendanceHistory\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const workedHoursCalculator = app.match(/function attendanceWorkedMinutes\(record\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const durationFormatter = app.match(/function formatAttendanceDuration\(minutes, compact = false\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   assert.match(page, /id="attendanceHistoryMonth"/);
+  assert.match(page, /id="attendanceHistoryEmployeeSearch"/);
+  assert.match(page, /Histórico mensal de presença e horas/);
   assert.match(page, /className="attendance-history-legend"/);
   assert.match(historyRenderer, /daysInMonth/);
   assert.match(historyRenderer, /attendance-history-table/);
+  assert.match(historyRenderer, /Horas trabalhadas/);
+  assert.match(historyRenderer, /Horas no mês/);
+  assert.match(historyRenderer, /attendanceWorkedMinutes\(record\)/);
+  assert.match(historyRenderer, /normalizeText\(employee\.name\)\.includes\(employeeQuery\)/);
   assert.match(historyRenderer, /status === "presente" \? "P"/);
   assert.match(historyRenderer, /status === "falta" \? "F"/);
   assert.match(historyRenderer, /status === "saida_antecipada" \? "S"/);
@@ -65,6 +74,15 @@ test("histórico de presença mostra cronograma mensal com dias e situação por
   assert.match(historyRenderer, /status === "falta" \? "absent"/);
   assert.match(historyRenderer, /status === "saida_antecipada" \? "early"/);
   assert.match(historyRenderer, /recordsByEmployeeAndDate/);
+  assert.match(workedHoursCalculator, /record\.status === "falta"/);
+  assert.match(workedHoursCalculator, /duration < 0 \? duration \+ 24 \* 60 : duration/);
+  assert.match(durationFormatter, /padStart\(2, "0"\)/);
+
+  const calculator = vm.runInNewContext(`(${workedHoursCalculator})`);
+  assert.equal(calculator({ entryTime: "08:00", exitTime: "17:30", status: "presente" }), 570);
+  assert.equal(calculator({ entryTime: "22:00", exitTime: "06:00", status: "presente" }), 480);
+  assert.equal(calculator({ entryTime: "08:00", exitTime: "17:00", status: "falta" }), 0);
+  assert.equal(calculator({ entryTime: "08:00", exitTime: "", status: "presente" }), 0);
 });
 
 test("alocações são gravadas por data e podem ser filtradas por data, funcionário e atividade", () => {
