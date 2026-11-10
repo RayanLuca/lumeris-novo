@@ -150,7 +150,10 @@ test("cronograma fica antes da alocação e filtra funcionários com resumo mens
   assert.match(historyRenderer, /attendanceHistorySummary/);
   assert.match(historyRenderer, /Saídas antecipadas/);
   assert.match(app, /event\.target\.id==="attendanceHistoryEmployeeSearch"\) renderAttendanceHistory\(\)/);
+  assert.match(historyRenderer, /const scrollLeft = target\.querySelector\("\.attendance-history-wrap"\)\?\.scrollLeft \|\| 0/);
+  assert.match(historyRenderer, /renderedWrap\.scrollLeft = scrollLeft/);
   assert.match(css, /attendance-history-summary/);
-  assert.match(css, /#presencas \.attendance-history-table \.history-count\.early\{right:100px!important;width:120px!important;min-width:120px!important;max-width:120px!important/);
-  assert.match(css, /#presencas \.attendance-history-table \.history-count\.hours\{right:0!important;width:100px!important;min-width:100px!important;max-width:100px!important/);
+  assert.match(css, /#presencas \.attendance-history-table \.history-count\{position:static!important;right:auto!important/);
+  assert.match(css, /#presencas \.attendance-history-table \.history-count\.early\{width:120px!important;min-width:120px!important/);
+  assert.match(css, /#presencas \.attendance-history-table \.history-count\.hours\{width:100px!important;min-width:100px!important/);
 });

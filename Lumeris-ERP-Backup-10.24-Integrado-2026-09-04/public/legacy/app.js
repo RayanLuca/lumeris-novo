@@ -5693,6 +5693,7 @@ function renderEmployeeAllocations() {
 }
 function renderAttendanceHistory() {
  const target = document.querySelector("#attendanceHistory"); if (!target) return;
+ const scrollLeft = target.querySelector(".attendance-history-wrap")?.scrollLeft || 0;
  const monthInput = document.querySelector("#attendanceHistoryMonth");
  if (monthInput && !monthInput.value) monthInput.value = attendanceDateValue().slice(0,7);
  const month = monthInput?.value || attendanceDateValue().slice(0,7);
@@ -5761,6 +5762,8 @@ function renderAttendanceHistory() {
   return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}<td class="history-count present">${counts.present}</td><td class="history-count absent">${counts.absent}</td><td class="history-count early">${counts.early}</td><td class="history-count hours">${formatAttendanceDuration(counts.workedMinutes)}</td></tr>`;
  }).join("");
  target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}<th class="history-count present" scope="col">Presenças</th><th class="history-count absent" scope="col">Faltas</th><th class="history-count early" scope="col">Saídas antecipadas</th><th class="history-count hours" scope="col">Horas no mês</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">${employeeQuery ? "Nenhum funcionário encontrado com esse nome." : "Adicione os funcionários da equipe para visualizar o cronograma mensal."}</div>`;
+ const renderedWrap = target.querySelector(".attendance-history-wrap");
+ if (renderedWrap) renderedWrap.scrollLeft = scrollLeft;
 }
 function bindAttendanceEvents() {
  const root = document.querySelector("#presencas"); if (!root || root.dataset.bound === "true") return;
