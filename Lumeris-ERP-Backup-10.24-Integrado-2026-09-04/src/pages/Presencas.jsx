@@ -28,10 +28,10 @@ export default function PresencasPage() {
       <div id="attendanceHistory"></div>
     </section>
     <section className="panel attendance-panel attendance-allocation">
-      <div className="panel-head"><div><h2>Alocação nas obras</h2><small className="muted">Registre onde cada funcionário está atuando no dia.</small></div></div>
+      <div className="panel-head"><div><h2>Alocação nas obras</h2><small className="muted">Registre onde os funcionários estão atuando no dia. É possível alocar vários funcionários de uma vez no mesmo projeto.</small></div></div>
       <form id="allocationForm" className="allocation-form">
         <label>Data da alocação<input id="allocationDate" type="date" required /></label>
-        <label>Funcionário<select id="allocationEmployee" required><option value="">Selecione</option></select></label>
+        <label className="allocation-employees-label">Funcionários<small className="muted">Segure Ctrl (Windows) ou ⌘ (Mac) para selecionar vários</small><select id="allocationEmployee" multiple size="6" required><option value="" disabled>Selecione um ou mais funcionários</option></select></label>
         <label>Obra / projeto<select id="allocationProject" required><option value="">Selecione</option></select></label>
         <label>Local / frente de serviço<input id="allocationLocation" maxLength="160" placeholder="Ex.: Obra - setor elétrico" /></label>
         <label>Responsável no local<input id="allocationLead" maxLength="100" placeholder="Nome do encarregado" /></label>

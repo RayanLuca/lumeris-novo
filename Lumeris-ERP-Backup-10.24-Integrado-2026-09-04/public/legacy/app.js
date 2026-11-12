@@ -5663,7 +5663,10 @@ function renderAttendancePage() {
  const employeeSelect = document.querySelector("#allocationEmployee");
  const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
  const projectSelect = document.querySelector("#allocationProject");
- if (employeeSelect) employeeSelect.innerHTML = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+ if (employeeSelect) {
+  const selectedIds = new Set(Array.from(employeeSelect.selectedOptions || []).map(opt => String(opt.value)).filter(Boolean));
+  employeeSelect.innerHTML = employees.map(employee=>`<option value="${escapeHtml(employee.id)}"${selectedIds.has(String(employee.id)) ? " selected" : ""}>${escapeHtml(employee.name)}</option>`).join("");
+ }
  if (historyEmployeeSelect) {
   const selectedEmployeeId = historyEmployeeSelect.value;
   historyEmployeeSelect.innerHTML = `<option value="">Todos os funcionários</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
@@ -5836,21 +5839,34 @@ function bindAttendanceEvents() {
  });
  root.querySelector("#allocationForm")?.addEventListener("submit",event=>{
   event.preventDefault(); if(!guardViewAccess("presencas"))return;
-  const employeeId=root.querySelector("#allocationEmployee").value, projectId=root.querySelector("#allocationProject").value, date=root.querySelector("#allocationDate").value;
-  if(!employeeId||!projectId){toast("Selecione o funcionário e a obra.");return;}
+  const employeeSelect=root.querySelector("#allocationEmployee");
+  const employeeIds=Array.from(employeeSelect?.selectedOptions||[]).map(opt=>String(opt.value||"").trim()).filter(Boolean);
+  const projectId=root.querySelector("#allocationProject").value, date=root.querySelector("#allocationDate").value;
+  if(!employeeIds.length||!projectId){toast("Selecione ao menos um funcionário e a obra.");return;}
   if(!date){toast("Informe a data da alocação.");return;}
   state.employeeAllocations=state.employeeAllocations||[];
-  const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId);
-  const data={id:existing?.id||crypto.randomUUID(),employeeId,projectId,date,location:root.querySelector("#allocationLocation").value.trim(),lead:root.querySelector("#allocationLead").value.trim(),notes:root.querySelector("#allocationNotes").value.trim(),updatedAt:new Date().toISOString(),updatedBy:currentSessionUser()?.name||currentSessionUser()?.username||""};
-  if(existing)Object.assign(existing,data);else state.employeeAllocations.push(data);
+  const location=root.querySelector("#allocationLocation").value.trim();
+  const lead=root.querySelector("#allocationLead").value.trim();
+  const notes=root.querySelector("#allocationNotes").value.trim();
+  const updatedAt=new Date().toISOString();
+  const updatedBy=currentSessionUser()?.name||currentSessionUser()?.username||"";
+  let savedCount=0;
+  employeeIds.forEach(employeeId=>{
+   const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId);
+   const data={id:existing?.id||crypto.randomUUID(),employeeId,projectId,date,location,lead,notes,updatedAt,updatedBy};
+   if(existing)Object.assign(existing,data);else state.employeeAllocations.push(data);
+   savedCount+=1;
+  });
   persist(["presencas"]);
   event.target.reset();
   root.querySelector("#allocationDate").value = date;
   root.querySelector("#allocationHistoryDate").value = date;
-  root.querySelector("#allocationHistoryEmployee").value = employeeId;
+  root.querySelector("#allocationHistoryEmployee").value = employeeIds.length===1 ? employeeIds[0] : "";
   root.querySelector("#allocationHistorySearch").value = "";
+  // limpa seleção múltipla após salvar
+  if (employeeSelect) Array.from(employeeSelect.options).forEach(opt=>{opt.selected=false;});
   renderEmployeeAllocations();
-  toast("Alocação da equipe salva.");
+  toast(savedCount===1 ? "Alocação da equipe salva." : `${savedCount} funcionários alocados na obra.`);
  });
 }
 

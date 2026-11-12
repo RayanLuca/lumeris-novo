@@ -13,3 +13,31 @@
 #presencas .attendance-history-table .history-count.early{width:120px!important;min-width:120px!important}
 #presencas .attendance-history-table .history-count.hours{width:100px!important;min-width:100px!important}
 :root[data-theme="dark"] #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.present{background-color:#dcfce7!important;border-color:#16a34a!important;color:#166534!important}:root[data-theme="dark"] #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.absent{background-color:#fee2e2!important;border-color:#dc2626!important;color:#991b1b!important}:root[data-theme="dark"] #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.early{background-color:#fef9c3!important;border-color:#eab308!important;color:#854d0e!important}
+
+/* Multi-seleção de funcionários na alocação para obra */
+.allocation-form .allocation-employees-label {
+  grid-column: 1 / -1;
+}
+.allocation-form .allocation-employees-label small {
+  font-weight: 500;
+  margin-top: -2px;
+}
+.allocation-form #allocationEmployee[multiple] {
+  min-height: 140px;
+  height: auto;
+  padding: 6px;
+}
+.allocation-form #allocationEmployee[multiple] option {
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 2px;
+}
+.allocation-form #allocationEmployee[multiple] option:checked {
+  background: linear-gradient(0deg, #dbeafe 0%, #dbeafe 100%);
+  color: #1e3a8a;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .allocation-form #allocationEmployee[multiple] option:checked {
+  background: linear-gradient(0deg, #1e3a8a 0%, #1e3a8a 100%);
+  color: #dbeafe;
+}
