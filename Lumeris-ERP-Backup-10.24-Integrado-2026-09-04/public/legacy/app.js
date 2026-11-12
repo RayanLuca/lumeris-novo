@@ -5608,7 +5608,6 @@ function attendanceProjectName(id) {
 function attendanceRecordFor(employeeId, date) {
  return (state.attendanceRecords || []).find(item => String(item.employeeId) === String(employeeId) && item.date === date);
 }
-const ATTENDANCE_LUNCH_BREAK_MINUTES = 60;
 function attendanceWorkedMinutes(record) {
  if (!record || record.status === "falta") return 0;
  const toMinutes = value => {
@@ -5619,8 +5618,9 @@ function attendanceWorkedMinutes(record) {
  if (entry === null || exit === null) return 0;
  let duration = exit - entry;
  if (duration < 0) duration += 24 * 60;
- // Sempre desconta 1h de almoço do total de horas do dia
- if (duration > 0) duration = Math.max(0, duration - ATTENDANCE_LUNCH_BREAK_MINUTES);
+ // Regra: horas do dia = (saída - entrada) - 1h de almoço
+ // Ex.: 10h brutas no dia => 9h líquidas; no mês soma só as líquidas de cada dia
+ if (duration > 0) duration = Math.max(0, duration - 60);
  return duration;
 }
 function formatAttendanceDuration(minutes, compact = false) {
