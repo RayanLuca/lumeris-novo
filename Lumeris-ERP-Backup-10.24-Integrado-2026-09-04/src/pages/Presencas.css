@@ -14,30 +14,88 @@
 #presencas .attendance-history-table .history-count.hours{width:100px!important;min-width:100px!important}
 :root[data-theme="dark"] #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.present{background-color:#dcfce7!important;border-color:#16a34a!important;color:#166534!important}:root[data-theme="dark"] #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.absent{background-color:#fee2e2!important;border-color:#dc2626!important;color:#991b1b!important}:root[data-theme="dark"] #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.early{background-color:#fef9c3!important;border-color:#eab308!important;color:#854d0e!important}
 
-/* Multi-seleção de funcionários na alocação para obra */
-.allocation-form .allocation-employees-label {
+/* Campos dinâmicos de funcionários na alocação para obra */
+.allocation-form .allocation-employees-block {
   grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
 }
-.allocation-form .allocation-employees-label small {
-  font-weight: 500;
-  margin-top: -2px;
+.allocation-employees-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
 }
-.allocation-form #allocationEmployee[multiple] {
-  min-height: 140px;
-  height: auto;
-  padding: 6px;
+.allocation-add-employee {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
-.allocation-form #allocationEmployee[multiple] option {
+.allocation-add-employee:hover {
+  background: #fde68a;
+}
+.allocation-employees-list {
+  display: grid;
+  gap: 8px;
+}
+.allocation-employee-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.allocation-employee-row .allocation-employee-select {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 8px 10px;
-  border-radius: 6px;
-  margin-bottom: 2px;
+  background: var(--surface);
+  color: var(--text);
+  width: 100%;
 }
-.allocation-form #allocationEmployee[multiple] option:checked {
-  background: linear-gradient(0deg, #dbeafe 0%, #dbeafe 100%);
-  color: #1e3a8a;
-  font-weight: 600;
+.allocation-remove-employee {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: #b91c1c;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
-:root[data-theme="dark"] .allocation-form #allocationEmployee[multiple] option:checked {
-  background: linear-gradient(0deg, #1e3a8a 0%, #1e3a8a 100%);
-  color: #dbeafe;
+.allocation-remove-employee:hover {
+  background: #fee2e2;
+}
+:root[data-theme="dark"] .allocation-add-employee {
+  background: #78350f;
+  color: #fef3c7;
+  border-color: #a16207;
+}
+:root[data-theme="dark"] .allocation-add-employee:hover {
+  background: #92400e;
+}
+:root[data-theme="dark"] .allocation-remove-employee:hover {
+  background: #7f1d1d;
+  color: #fecaca;
 }

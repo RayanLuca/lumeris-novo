@@ -5663,7 +5663,24 @@ function renderAttendancePage() {
  const employeeSelect = document.querySelector("#allocationEmployee");
  const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
  const projectSelect = document.querySelector("#allocationProject");
- if (employeeSelect) {
+ const employeeOptionsHtml = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+ const employeesList = document.querySelector("#allocationEmployeesList");
+ if (employeesList) {
+  const rows = employeesList.querySelectorAll(".allocation-employee-row");
+  if (!rows.length) {
+   employeesList.innerHTML = `<div class="allocation-employee-row"><select class="allocation-employee-select" required>${employeeOptionsHtml}</select></div>`;
+  } else {
+   rows.forEach(row => {
+    const select = row.querySelector(".allocation-employee-select");
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML = employeeOptionsHtml;
+    if (employees.some(employee => String(employee.id) === String(current))) select.value = current;
+   });
+  }
+ }
+ // legado: se ainda existir o select antigo, preenche também
+ if (employeeSelect && employeeSelect.tagName === "SELECT" && !employeeSelect.classList.contains("allocation-employee-select")) {
   const selectedIds = new Set(Array.from(employeeSelect.selectedOptions || []).map(opt => String(opt.value)).filter(Boolean));
   employeeSelect.innerHTML = employees.map(employee=>`<option value="${escapeHtml(employee.id)}"${selectedIds.has(String(employee.id)) ? " selected" : ""}>${escapeHtml(employee.name)}</option>`).join("");
  }
@@ -5837,10 +5854,33 @@ function bindAttendanceEvents() {
   event.preventDefault();
   renderEmployeeAllocations();
  });
+ root.querySelector("#allocationAddEmployee")?.addEventListener("click", event => {
+  event.preventDefault();
+  if (!guardViewAccess("presencas")) return;
+  const list = root.querySelector("#allocationEmployeesList");
+  if (!list) return;
+  const employees = attendanceEmployees();
+  const optionsHtml = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+  const row = document.createElement("div");
+  row.className = "allocation-employee-row";
+  row.innerHTML = `<select class="allocation-employee-select" required>${optionsHtml}</select><button type="button" class="allocation-remove-employee" title="Remover funcionário">×</button>`;
+  list.appendChild(row);
+ });
+ root.querySelector("#allocationEmployeesList")?.addEventListener("click", event => {
+  const removeBtn = event.target.closest(".allocation-remove-employee");
+  if (!removeBtn) return;
+  event.preventDefault();
+  const list = root.querySelector("#allocationEmployeesList");
+  const rows = list ? list.querySelectorAll(".allocation-employee-row") : [];
+  if (rows.length <= 1) {
+   toast("Mantenha ao menos um campo de funcionário.");
+   return;
+  }
+  removeBtn.closest(".allocation-employee-row")?.remove();
+ });
  root.querySelector("#allocationForm")?.addEventListener("submit",event=>{
   event.preventDefault(); if(!guardViewAccess("presencas"))return;
-  const employeeSelect=root.querySelector("#allocationEmployee");
-  const employeeIds=Array.from(employeeSelect?.selectedOptions||[]).map(opt=>String(opt.value||"").trim()).filter(Boolean);
+  const employeeIds=[...new Set(Array.from(root.querySelectorAll("#allocationEmployeesList .allocation-employee-select")).map(select=>String(select.value||"").trim()).filter(Boolean))];
   const projectId=root.querySelector("#allocationProject").value, date=root.querySelector("#allocationDate").value;
   if(!employeeIds.length||!projectId){toast("Selecione ao menos um funcionário e a obra.");return;}
   if(!date){toast("Informe a data da alocação.");return;}
@@ -5863,8 +5903,13 @@ function bindAttendanceEvents() {
   root.querySelector("#allocationHistoryDate").value = date;
   root.querySelector("#allocationHistoryEmployee").value = employeeIds.length===1 ? employeeIds[0] : "";
   root.querySelector("#allocationHistorySearch").value = "";
-  // limpa seleção múltipla após salvar
-  if (employeeSelect) Array.from(employeeSelect.options).forEach(opt=>{opt.selected=false;});
+  // volta para um único campo de funcionário após salvar
+  const list = root.querySelector("#allocationEmployeesList");
+  if (list) {
+   const employees = attendanceEmployees();
+   const optionsHtml = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+   list.innerHTML = `<div class="allocation-employee-row"><select class="allocation-employee-select" required>${optionsHtml}</select></div>`;
+  }
   renderEmployeeAllocations();
   toast(savedCount===1 ? "Alocação da equipe salva." : `${savedCount} funcionários alocados na obra.`);
  });

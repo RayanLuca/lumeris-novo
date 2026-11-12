@@ -31,8 +31,20 @@ export default function PresencasPage() {
       <div className="panel-head"><div><h2>Alocação nas obras</h2><small className="muted">Registre onde os funcionários estão atuando no dia. É possível alocar vários funcionários de uma vez no mesmo projeto.</small></div></div>
       <form id="allocationForm" className="allocation-form">
         <label>Data da alocação<input id="allocationDate" type="date" required /></label>
-        <label className="allocation-employees-label">Funcionários<small className="muted">Segure Ctrl (Windows) ou ⌘ (Mac) para selecionar vários</small><select id="allocationEmployee" multiple size="6" required><option value="" disabled>Selecione um ou mais funcionários</option></select></label>
         <label>Obra / projeto<select id="allocationProject" required><option value="">Selecione</option></select></label>
+        <div className="allocation-employees-block">
+          <div className="allocation-employees-head">
+            <span>Funcionários</span>
+            <button type="button" className="allocation-add-employee" id="allocationAddEmployee" title="Adicionar outro funcionário">+</button>
+          </div>
+          <div id="allocationEmployeesList" className="allocation-employees-list">
+            <div className="allocation-employee-row">
+              <select className="allocation-employee-select" required>
+                <option value="">Selecione</option>
+              </select>
+            </div>
+          </div>
+        </div>
         <label>Local / frente de serviço<input id="allocationLocation" maxLength="160" placeholder="Ex.: Obra - setor elétrico" /></label>
         <label>Responsável no local<input id="allocationLead" maxLength="100" placeholder="Nome do encarregado" /></label>
         <label>Observações<input id="allocationNotes" maxLength="240" placeholder="Atividade ou informação adicional" /></label>
