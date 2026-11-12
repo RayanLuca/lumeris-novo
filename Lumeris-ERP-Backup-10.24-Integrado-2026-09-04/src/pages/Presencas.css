@@ -99,3 +99,37 @@
   background: #7f1d1d;
   color: #fecaca;
 }
+
+/* Ações de editar/remover funcionário */
+.attendance-employee-actions {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.attendance-employee-actions .primary-btn,
+.attendance-employee-actions .secondary-btn {
+  min-height: 40px;
+}
+.attendance-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+.attendance-row-actions .attendance-edit-btn {
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.attendance-row-actions .allocation-remove {
+  min-height: 32px;
+}
+@media (max-width: 800px) {
+  .attendance-employee-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .attendance-employee-actions {
+    grid-column: 1 / -1;
+  }
+}

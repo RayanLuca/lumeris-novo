@@ -5616,8 +5616,11 @@ function attendanceWorkedMinutes(record) {
  };
  const entry = toMinutes(record.entryTime), exit = toMinutes(record.exitTime);
  if (entry === null || exit === null) return 0;
- const duration = exit - entry;
- return duration < 0 ? duration + 24 * 60 : duration;
+ let duration = exit - entry;
+ if (duration < 0) duration += 24 * 60;
+ // Desconta 1h de almoço por dia trabalhado
+ if (duration > 0) duration = Math.max(0, duration - 60);
+ return duration;
 }
 function formatAttendanceDuration(minutes, compact = false) {
  const hours = Math.floor(minutes / 60), remainingMinutes = minutes % 60;
@@ -5658,8 +5661,8 @@ function renderAttendancePage() {
   const status = record.status || "";
   const entryTime = record.entryTime ?? employee.standardEntryTime ?? "";
   const exitTime = record.exitTime ?? employee.standardExitTime ?? "";
-  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><input type="time" data-attendance-standard-field="standardEntryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardEntryTime || "")}" aria-label="Entrada padrão de ${escapeHtml(employee.name)}"></td><td><input type="time" data-attendance-standard-field="standardExitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardExitTime || "")}" aria-label="Saída padrão de ${escapeHtml(employee.name)}"></td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(entryTime)}" aria-label="Horário de entrada do dia"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(exitTime)}" aria-label="Horário de saída do dia"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td></tr>`;
- }).join("") : `<tr><td colspan="8" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
+  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><input type="time" data-attendance-standard-field="standardEntryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardEntryTime || "")}" aria-label="Entrada padrão de ${escapeHtml(employee.name)}"></td><td><input type="time" data-attendance-standard-field="standardExitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardExitTime || "")}" aria-label="Saída padrão de ${escapeHtml(employee.name)}"></td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(entryTime)}" aria-label="Horário de entrada do dia"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(exitTime)}" aria-label="Horário de saída do dia"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td><td class="attendance-row-actions"><button type="button" class="secondary-btn attendance-edit-btn" data-attendance-edit="${escapeHtml(employee.id)}">Editar</button><button type="button" class="allocation-remove" data-attendance-delete="${escapeHtml(employee.id)}">Remover</button></td></tr>`;
+ }).join("") : `<tr><td colspan="9" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
  const employeeSelect = document.querySelector("#allocationEmployee");
  const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
  const projectSelect = document.querySelector("#allocationProject");
@@ -5801,25 +5804,105 @@ function bindAttendanceEvents() {
   const removeButton=event.target.closest("[data-allocation-delete]");
   if (removeButton) { if(!guardViewAccess("presencas"))return; state.employeeAllocations=(state.employeeAllocations||[]).filter(item=>String(item.id)!==String(removeButton.dataset.allocationDelete)); persist(["presencas"]); renderEmployeeAllocations(); }
  });
+ const resetAttendanceEmployeeForm = () => {
+  const form = root.querySelector("#attendanceEmployeeForm");
+  if (!form) return;
+  form.reset();
+  const idInput = form.querySelector('[name="employeeId"]');
+  if (idInput) idInput.value = "";
+  const submitBtn = root.querySelector("#attendanceEmployeeSubmit");
+  if (submitBtn) submitBtn.textContent = "Adicionar funcionário";
+  const cancelBtn = root.querySelector("#attendanceEmployeeCancel");
+  if (cancelBtn) cancelBtn.hidden = true;
+ };
+ const fillAttendanceEmployeeForm = (employee) => {
+  const form = root.querySelector("#attendanceEmployeeForm");
+  if (!form || !employee) return;
+  form.querySelector('[name="employeeId"]').value = employee.id || "";
+  form.querySelector('[name="name"]').value = employee.name || "";
+  form.querySelector('[name="role"]').value = employee.role || "";
+  form.querySelector('[name="standardEntryTime"]').value = employee.standardEntryTime || "";
+  form.querySelector('[name="standardExitTime"]').value = employee.standardExitTime || "";
+  const submitBtn = root.querySelector("#attendanceEmployeeSubmit");
+  if (submitBtn) submitBtn.textContent = "Salvar alterações";
+  const cancelBtn = root.querySelector("#attendanceEmployeeCancel");
+  if (cancelBtn) cancelBtn.hidden = false;
+  form.querySelector('[name="name"]')?.focus();
+  form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+ };
+ root.querySelector("#attendanceEmployeeCancel")?.addEventListener("click", () => {
+  resetAttendanceEmployeeForm();
+ });
  root.querySelector("#attendanceEmployeeForm")?.addEventListener("submit", event => {
   event.preventDefault();
   if (!guardViewAccess("presencas")) return;
   const form = event.currentTarget;
+  const employeeId = (form.querySelector('[name="employeeId"]')?.value || "").trim();
   const name = form.querySelector('[name="name"]').value.trim();
   const role = form.querySelector('[name="role"]').value.trim();
   const standardEntryTime = form.querySelector('[name="standardEntryTime"]').value;
   const standardExitTime = form.querySelector('[name="standardExitTime"]').value;
   if (!name) { toast("Informe o nome do funcionário."); return; }
-  if (attendanceEmployees().some(employee => normalizeText(employee.name) === normalizeText(name))) {
-   toast("Esse funcionário já está cadastrado na equipe.");
+  state.attendanceEmployees = state.attendanceEmployees || [];
+  const duplicate = attendanceEmployees().some(employee =>
+   normalizeText(employee.name) === normalizeText(name) && String(employee.id) !== String(employeeId)
+  );
+  if (duplicate) {
+   toast("Já existe outro funcionário com esse nome.");
    return;
   }
-  state.attendanceEmployees = state.attendanceEmployees || [];
+  if (employeeId) {
+   const employee = state.attendanceEmployees.find(item => String(item.id) === String(employeeId));
+   if (!employee) {
+    toast("Funcionário não encontrado para edição.");
+    return;
+   }
+   employee.name = name;
+   employee.role = role;
+   employee.standardEntryTime = standardEntryTime;
+   employee.standardExitTime = standardExitTime;
+   employee.updatedAt = new Date().toISOString();
+   persist(["presencas"]);
+   resetAttendanceEmployeeForm();
+   renderAttendancePage();
+   toast("Funcionário atualizado.");
+   return;
+  }
   state.attendanceEmployees.push({ id: crypto.randomUUID(), name, role, standardEntryTime, standardExitTime, createdAt: new Date().toISOString() });
   persist(["presencas"]);
-  form.reset();
+  resetAttendanceEmployeeForm();
   renderAttendancePage();
   toast("Funcionário adicionado à equipe.");
+ });
+ root.addEventListener("click", event => {
+  const editBtn = event.target.closest("[data-attendance-edit]");
+  if (editBtn) {
+   if (!guardViewAccess("presencas")) return;
+   const employee = attendanceEmployees().find(item => String(item.id) === String(editBtn.dataset.attendanceEdit));
+   if (!employee) {
+    toast("Funcionário não encontrado.");
+    return;
+   }
+   fillAttendanceEmployeeForm(employee);
+   return;
+  }
+  const deleteBtn = event.target.closest("[data-attendance-delete]");
+  if (deleteBtn) {
+   if (!guardViewAccess("presencas")) return;
+   const employeeId = String(deleteBtn.dataset.attendanceDelete || "");
+   const employee = attendanceEmployees().find(item => String(item.id) === employeeId);
+   if (!employee) {
+    toast("Funcionário não encontrado.");
+    return;
+   }
+   if (!confirm(`Remover ${employee.name} da equipe? Os registros de presença e alocações deste funcionário serão mantidos no histórico.`)) return;
+   state.attendanceEmployees = (state.attendanceEmployees || []).filter(item => String(item.id) !== employeeId);
+   persist(["presencas"]);
+   const editingId = root.querySelector('#attendanceEmployeeId')?.value;
+   if (String(editingId || "") === employeeId) resetAttendanceEmployeeForm();
+   renderAttendancePage();
+   toast("Funcionário removido da equipe.");
+  }
  });
  root.addEventListener("change", event => {
   const standardField = event.target.closest("[data-attendance-standard-field]");
