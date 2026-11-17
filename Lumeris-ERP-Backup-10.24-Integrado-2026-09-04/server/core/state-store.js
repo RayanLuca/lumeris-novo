@@ -1518,30 +1518,61 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
   });
 }
 
-function proposalSequenceFromOpportunity(value) {
-  const raw = String(value?.number || value?.title || value?.proposal?.code || "");
-  const match = raw.match(/(?:^|-)OP-(?:1-)?(\d{4})(?:-|$)/i);
-  return match ? Number(match[1]) : 0;
+function normalizeProposalNumberType(value, strict = false) {
+  const type = String(value || "").trim().toUpperCase();
+  if (["MN", "LMN", "LMS"].includes(type)) return "MN";
+  if (["LSS", "IEP"].includes(type)) return "LSS";
+  if (["LE", "IE", "IEV", ""].includes(type)) return "LE";
+  if (strict) throw Object.assign(new Error("invalid_proposal_type"), { statusCode: 400, code: "invalid_proposal_type" });
+  return "LE";
 }
 
-async function allocateProposalNumber() {
+function proposalSequenceFromOpportunity(value) {
+  const rawValues = [value?.number, value?.title, value?.proposal?.code, value?.projectCode]
+    .map((item) => String(item || ""));
+  const storedType = value?.proposal?.templateType || value?.proposal?.type || value?.proposalType || "LE";
+  const expectedPrefix = normalizeProposalNumberType(storedType);
+  for (const raw of rawValues) {
+    const match = raw.match(/(?:^|[- ])(?:OP(?:-1)?|MN|LE|LSS)(?:-1)?-(\d{4})(?:-|$)/i);
+    if (match) {
+      const actualPrefix = raw.match(/(?:^|[- ])(OP|MN|LE|LSS)(?:-1)?-/i)?.[1]?.toUpperCase();
+      const resolvedType = actualPrefix === "OP" ? expectedPrefix : normalizeProposalNumberType(actualPrefix || expectedPrefix);
+      if (resolvedType === expectedPrefix) return Number(match[1]);
+    }
+  }
+  return 0;
+}
+
+async function allocateProposalNumber(type = "LE") {
+  const prefix = normalizeProposalNumberType(type, true);
   return transaction(async(client)=>{
     await acquireWriteLock(client);
-    const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence' for update`);
-    let next = Number(sequenceRow.rows[0]?.data?.next || 0);
-    if (!(next > 0)) {
+    const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequences' for update`);
+    const legacySequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence'`);
+    const stored = sequenceRow.rows[0]?.data && typeof sequenceRow.rows[0].data === "object"
+      ? sequenceRow.rows[0].data : {};
+    const sequences = { LE: Number(stored.LE || 0), MN: Number(stored.MN || 0), LSS: Number(stored.LSS || 0) };
+    if (!(sequences[prefix] > 0)) {
       const rows = await client.query(`select data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities'`);
-      for (const row of rows.rows) for (const opportunity of (Array.isArray(row.data) ? row.data : [])) next = Math.max(next, proposalSequenceFromOpportunity(opportunity));
-      next += 1;
+      let maxExisting = 0;
+      for (const row of rows.rows) {
+        for (const opportunity of (Array.isArray(row.data) ? row.data : [])) {
+          maxExisting = Math.max(maxExisting, proposalSequenceFromOpportunity(opportunity, prefix));
+        }
+      }
+      const legacyNext = prefix === "LE" ? Number(legacySequenceRow.rows[0]?.data?.next || 0) : 0;
+      sequences[prefix] = Math.max(legacyNext, maxExisting + 1, 1);
     }
+    const next = sequences[prefix];
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", month: "2-digit", year: "2-digit" }).formatToParts(new Date());
     const month = parts.find((part)=>part.type === "month")?.value || "01";
     const year = parts.find((part)=>part.type === "year")?.value || "00";
-    const number = `OP-1-${String(next).padStart(4, "0")}-${month}-${year}`;
-    const proposalCode = `LE-${number}`;
+    const number = `${prefix}-1-${String(next).padStart(4, "0")}-${month}-${year}`;
+    const proposalCode = number;
+    sequences[prefix] = next + 1;
     const revision = (await meta(client)).revision;
-    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequence',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify({next: next + 1}), revision]);
-    return {ok:true,number,proposalCode};
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequences',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify(sequences), revision]);
+    return {ok:true,type:prefix,number,proposalCode};
   });
 }
 

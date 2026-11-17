@@ -171,7 +171,7 @@ export default function LegacyOverlays() {
                 <option value={""}>Manter classificação atual</option>
                 <option value={"LE"}>LE</option>
                 <option value={"IE"}>IE</option>
-                <option value={"LMN"}>LMN / MN</option>
+                <option value={"LMN"}>MN / Manutenção</option>
                 <option value={"LSS"}>LSS</option>
                 <option value={"none"}>Sem classificação</option>
               </select>
@@ -392,7 +392,7 @@ export default function LegacyOverlays() {
             <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"}>×</button>
           </div>
           <div className={"opportunity-type-options"}>
-            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><strong>LMN</strong></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"MN"}><strong>MN</strong></button>
             <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LE"}><strong>LE</strong></button>
             <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LSS"}><strong>LSS</strong></button>
           </div>
@@ -414,7 +414,7 @@ export default function LegacyOverlays() {
           <div className={"opportunity-flow-summary"} role={"navigation"} aria-label={"Etapas do preenchimento da oportunidade"}>
             <button type={"button"} data-opportunity-flow-step={"1"}><span>1</span><strong>Cliente</strong><small>Identificação</small></button>
             <button type={"button"} data-opportunity-flow-step={"2"}><span>2</span><strong>Projeto</strong><small>Vínculo e local</small></button>
-            <button type={"button"} data-opportunity-flow-step={"3"}><span>3</span><strong>Modelo</strong><small>LE / LSS / LMN</small></button>
+            <button type={"button"} data-opportunity-flow-step={"3"}><span>3</span><strong>Modelo</strong><small>LE / LSS / MN</small></button>
             <button type={"button"} data-opportunity-flow-step={"4"}><span>4</span><strong>Dados</strong><small>Preenchimento</small></button>
             <button type={"button"} data-opportunity-flow-step={"5"}><span>5</span><strong>Arquivos</strong><small>Anexos</small></button>
             <button type={"button"} data-opportunity-flow-step={"6"}><span>6</span><strong>Salvar</strong><small>Confirmar</small></button>
@@ -431,7 +431,7 @@ export default function LegacyOverlays() {
                 </div>
               </label>
               <label>{"Empresa "}<input id={"opportunityCompany"} maxLength={"120"} placeholder={"Opcional"} /></label>
-              <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+              <label>{"Número da proposta "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"MN-1-0001-11-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
               <label>{"Código do projeto (manual) "}<input id={"opportunityProjectCode"} maxLength={"40"} placeholder={"Ex.: LE-12345"} title={"Informe o código LE manualmente enquanto a numeração automática não estiver implantada por completo."} /></label>
               <label>{"Unidade "}<select id={"opportunityUnit"}></select></label>
               <label>{"Pipeline "}<select id={"opportunityPipeline"}></select></label>
@@ -466,7 +466,7 @@ export default function LegacyOverlays() {
             <div className={"proposal-section-block"} id={"proposalDataSection"}>
               <div className={"proposal-subhead"}><div><strong>Identificação da proposta</strong><small>Cliente, vendedor e localidade são preenchidos automaticamente a partir da oportunidade sempre que possível. Só altere aqui quando a proposta precisar de um dado diferente.</small></div></div>
               <div className={"form-grid"}>
-                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"Conforme o modelo selecionado"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
                 <label>{"Data da proposta "}<input id={"proposalDate"} type={"date"} /></label>
                 <label>{"Validade "}<input id={"proposalValidity"} maxLength={"80"} placeholder={"Ex.: 3 dias"} /></label>
                 <label>{"Cidade "}<input id={"proposalCity"} maxLength={"120"} placeholder={"Ex.: Sorocaba"} /></label>
@@ -540,7 +540,7 @@ export default function LegacyOverlays() {
               </section>
 
               <section className={"full panel embedded-panel"} data-proposal-model={"LMN"}>
-                <div className={"panel-head tight"}><div><h3>{"LMN · Manutenção"}</h3><small>{"Cadastre primeiro os serviços, depois os materiais e por fim deslocamento/pagamentos."}</small></div></div>
+                <div className={"panel-head tight"}><div><h3>{"MN · Manutenção"}</h3><small>{"Cadastre primeiro os serviços, depois os materiais e por fim deslocamento/pagamentos."}</small></div></div>
                 <h4>{"Serviços"}</h4>
                 <div className={"form-grid"}>{[1,2,3,4,5,6].map((n)=><React.Fragment key={`service-${n}`}><label className={"full"}>{`Serviço ${n} `}<input id={`proposalLmnService${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnService${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor unitário (R$) "}<input id={`proposalLmnService${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
                 <h4>{"Materiais"}</h4>
@@ -1704,7 +1704,7 @@ export default function LegacyOverlays() {
               {"Classe do projeto"}
               <select id={"financialProjectMetadataClass"} required>
                 <option value={""}>{"Não classificado"}</option>
-                <option value={"LMN"}>{"LMN"}</option>
+                <option value={"LMN"}>{"MN"}</option>
                 <option value={"LSS"}>{"LSS"}</option>
                 <option value={"LE"}>{"LE"}</option>
                 <option value={"IE"}>{"IE (cadastro legado)"}</option>

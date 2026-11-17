@@ -207,7 +207,8 @@ app.post("/api/crm/opportunities/:id/proposal-generation",async(req,res,next)=>{
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.message});next(e);}});
 app.post("/api/crm/proposal-number",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});
- res.json({...await store.allocateProposalNumber(),protocolVersion:store.PROTOCOL_VERSION});
+ const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ res.json({...await store.allocateProposalNumber(body.type || "LE"),protocolVersion:store.PROTOCOL_VERSION});
 }catch(e){if(e?.statusCode)return res.status(e.statusCode).json({ok:false,error:e.code||e.message});next(e);}});
 app.get("/api/crm/proposal-stats",async(req,res,next)=>{try{
  if(!auth.canScope(req.auth,"crm")) return res.status(403).json({ok:false,error:"scope_forbidden"});

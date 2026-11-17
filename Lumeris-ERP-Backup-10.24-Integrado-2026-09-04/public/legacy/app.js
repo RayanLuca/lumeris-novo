@@ -830,6 +830,7 @@ const els = {
  crmOwnerFilter: document.querySelector("#crmOwnerFilter"),
  crmStageFilter: document.querySelector("#crmStageFilter"),
  crmProjectFilter: document.querySelector("#crmProjectFilter"),
+  crmClientFilter: document.querySelector("#crmClientFilter"),
  crmSearch: document.querySelector("#crmSearch"),
  crmMinValue: document.querySelector("#crmMinValue"),
  crmMaxValue: document.querySelector("#crmMaxValue"),
@@ -1682,7 +1683,8 @@ function bindEvents() {
  enhanceSearchableSelect(document.querySelector("#stockFilterProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#stockEntryProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#stockExitProject"), { placeholder: "Digite o nome completo do projeto" });
- enhanceSearchableSelect(document.querySelector("#crmProjectFilter"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(els.crmClientFilter, { placeholder: "Buscar cliente" });
+  enhanceSearchableSelect(document.querySelector("#crmProjectFilter"), { placeholder: "Buscar projeto do cliente" });
  enhanceSearchableSelect(document.querySelector("#invoiceProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#invoiceLinkProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#protocolFilterProject"), { placeholder: "Digite o nome completo do projeto" });
@@ -1920,7 +1922,12 @@ function bindEvents() {
  document.querySelectorAll("[data-crm-tab]").forEach((button) => {
   button.addEventListener("click", () => setCrmTab(button.dataset.crmTab));
  });
+ els.crmClientFilter?.addEventListener("change", () => {
+  filterCrmProjectsByCustomer();
+  renderAll();
+ });
  els.opportunityPerson?.addEventListener("change", () => {
+  filterOpportunityProjectsByCustomer({ preserveSelection: false });
   fillOpportunityPhoneFromSelectedPerson(true);
   hydrateOpportunityProposalContext({ force: true });
  });
@@ -2176,6 +2183,7 @@ function bindEvents() {
   "#crmPipelineFilter",
   "#crmOwnerFilter",
   "#crmStageFilter",
+  "#crmClientFilter",
   "#crmProjectFilter",
   "#crmSearch",
   "#crmMinValue",
@@ -2352,7 +2360,7 @@ function bindEvents() {
   const personSelect = document.querySelector("#quickBankInvoicePerson");
   const projectSelect = document.querySelector("#quickBankInvoiceProject");
   personSelect.innerHTML = state.people.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("");
-  projectSelect.innerHTML = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("");
+  projectSelect.innerHTML = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("");
   projectSelect.value = els.bankProject.value || "";
   enhanceSearchableSelect(projectSelect, { placeholder: "Digite o nome completo do projeto" });
   document.querySelector("#quickBankInvoiceDate").value = todayIso;
@@ -5416,7 +5424,7 @@ function showApp() {
  hideMaintenance();
  els.appShell.classList.remove("hidden");
  updateSessionUi();
- [els.crmUnitFilter, els.crmPipelineFilter, els.crmOwnerFilter, els.crmStageFilter, els.crmProjectFilter]
+ [els.crmUnitFilter, els.crmPipelineFilter, els.crmOwnerFilter, els.crmStageFilter, els.crmClientFilter, els.crmProjectFilter]
   .filter(Boolean)
   .forEach((filter) => {
    if ([...filter.options].some((option) => option.value === "todos")) filter.value = "todos";
@@ -5706,7 +5714,7 @@ function renderAttendancePage() {
   historyEmployeeSelect.innerHTML = `<option value="">Todos os funcionários</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
   if (employees.some(employee => String(employee.id) === selectedEmployeeId)) historyEmployeeSelect.value = selectedEmployeeId;
  }
- if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`;
  renderEmployeeAllocations();
  renderAttendanceHistory();
 }
@@ -7443,7 +7451,7 @@ function renderProjectOverview() {
  const projects = state.projects
   .filter((project) => projectNameMatchesSearch(project, search))
   .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
- const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("");
+ const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("");
  if (els.projectOverviewSelect) {
   const current = selectedProjectOverviewId || els.projectOverviewSelect.value;
   els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
@@ -7946,6 +7954,22 @@ function materialRequestOverviewHtml(request) {
  return `<article class="material-request-card"><div><strong>${row.status === "atendida" ? "Atendida" : "Pendente no estoque"}</strong><small class="muted">Solicitada ${row.requestedAt ? escapeHtml(projectOverviewSafeDateTime(row.requestedAt)) : "-"}${row.requestedBy ? ` por ${escapeHtml(row.requestedBy)}` : ""}${row.fulfilledAt ? ` · saída ${escapeHtml(projectOverviewSafeDateTime(row.fulfilledAt))}` : ""}</small></div><div class="material-request-items">${items.map((entry)=>{const safeEntry=entry&&typeof entry==="object"?entry:{};const item=stockItems.find((stock)=>String(stock?.id||"")===String(safeEntry.itemId||""));return `<div class="material-request-item"><span>${escapeHtml(item?.name||safeEntry.itemName||safeEntry.itemId||"Material")}</span><strong>${formatQuantity(safeEntry.quantity)} ${escapeHtml(STOCK_UNIT_LABELS[item?.unit||safeEntry.unit]||item?.unit||safeEntry.unit||"")}</strong></div>`;}).join("")}</div>${row.notes?`<small>${escapeHtml(row.notes)}</small>`:""}</article>`;
 }
 
+function filterCrmProjectsByCustomer() {
+ const customerId = String(els.crmClientFilter?.value || "todos");
+ const currentProjectId = String(els.crmProjectFilter?.value || "todos");
+ const projects = customerId === "todos"
+  ? state.projects
+  : state.projects.filter((project) => String(project.customerId || "") === customerId);
+ const options = projects.map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(projectOptionLabel(project))}</option>`).join("");
+ setSelectOptions(els.crmProjectFilter, `<option value="todos">Todos os projetos</option><option value="">Sem projeto</option>${options}`);
+ if (currentProjectId === "todos" || currentProjectId === "" || projects.some((project) => String(project.id) === currentProjectId)) {
+  els.crmProjectFilter.value = currentProjectId;
+ } else {
+  els.crmProjectFilter.value = "todos";
+ }
+ refreshSearchableSelect(els.crmProjectFilter);
+}
+
 function hydrateCrmOptions() {
  const initializeFilterDefaults = els.crmPipelineFilter?.dataset.defaultsInitialized !== "true";
  const unitOptions = state.crmUnits.map((unit) => `<option value="${unit.id}">${escapeHtml(unit.name)}</option>`).join("");
@@ -7961,17 +7985,19 @@ function hydrateCrmOptions() {
   .sort((a, b) => a.localeCompare(b))
   .map((owner) => `<option value="${escapeHtml(owner)}">${escapeHtml(owner)}</option>`)
   .join("");
- const projectOptions = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("");
- const peopleOptions = sortPeopleByName(state.people
-  .filter((person) => person.type === "cliente" || person.type === "ambos"))
-  .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
+ const crmCustomers = sortPeopleByName(state.people.filter((person) => person.type === "cliente" || person.type === "ambos"));
+ const customerOptions = crmCustomers.map((person) => `<option value="${person.id}">${escapeHtml([person.clientCode, person.name].filter(Boolean).join(" · "))}</option>`).join("");
+ const projectOptions = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("");
+ const peopleOptions = crmCustomers
+  .map((person) => `<option value="${person.id}">${escapeHtml([person.clientCode, person.name].filter(Boolean).join(" · "))}</option>`)
   .join("");
 
  setSelectOptions(els.crmUnitFilter, `<option value="todos">Todas</option>${unitOptions}`);
  setSelectOptions(els.crmPipelineFilter, `<option value="todos">Todos</option>${pipelineOptions}`);
  setSelectOptions(els.crmOwnerFilter, `<option value="todos">Todos</option>${ownerOptions}`);
  setSelectOptions(els.crmStageFilter, `<option value="todos">Todas</option>${stageOptions}`);
- setSelectOptions(els.crmProjectFilter, `<option value="todos">Todos</option><option value="">Sem projeto</option>${projectOptions}`);
+ setSelectOptions(els.crmClientFilter, `<option value="todos">Todos os clientes</option>${customerOptions}`);
+ setSelectOptions(els.crmProjectFilter, `<option value="todos">Todos os projetos</option><option value="">Sem projeto</option>${projectOptions}`);
  setSelectOptions(els.opportunityUnit, unitOptions);
  setSelectOptions(els.opportunityPipeline, pipelineOptions);
  setSelectOptions(els.opportunityStage, stageOptions);
@@ -7979,6 +8005,8 @@ function hydrateCrmOptions() {
  setSelectOptions(els.opportunityPerson, peopleOptions || `<option value="">Cadastre um cliente primeiro</option>`);
  if (els.opportunityOwner) els.opportunityOwner.innerHTML = opportunityOwnerSelectOptions();
  refreshSearchableSelects(
+  els.crmClientFilter,
+  els.crmProjectFilter,
   els.opportunityPerson,
   els.opportunityUnit,
   els.opportunityPipeline,
@@ -7987,11 +8015,12 @@ function hydrateCrmOptions() {
   els.opportunityProject,
  );
  if (initializeFilterDefaults) {
-  [els.crmUnitFilter, els.crmPipelineFilter, els.crmOwnerFilter, els.crmStageFilter, els.crmProjectFilter]
+  [els.crmUnitFilter, els.crmPipelineFilter, els.crmOwnerFilter, els.crmStageFilter, els.crmClientFilter, els.crmProjectFilter]
    .filter(Boolean)
    .forEach((filter) => { filter.value = "todos"; });
   els.crmPipelineFilter.dataset.defaultsInitialized = "true";
  }
+ filterCrmProjectsByCustomer();
 }
 
 function setSelectOptions(select, html) {
@@ -8063,7 +8092,8 @@ function filteredOpportunities() {
 
  return state.opportunities.filter((item) => {
   const ownerName = opportunityOwnerDisplay(item);
-  const haystack = [personName(item.personId), item.company, item.phone, item.number, projectName(item.projectId), ownerName, normalizeTags(item.tags).join(" ")].join(" ").toLowerCase();
+  const crmCustomer = state.people.find((person) => String(person.id) === String(item.customerId || item.personId));
+   const haystack = [crmCustomer?.clientCode, personName(item.customerId || item.personId), item.company, item.phone, item.number, projectName(item.projectId), ownerName, normalizeTags(item.tags).join(" ")].join(" ").toLowerCase();
   const referenceDate = dateFilterMode === "criacao"
    ? opportunityCreationDate(item)
    : (isOpportunityWon(item) ? opportunityWonDate(item) : "");
@@ -8074,6 +8104,7 @@ function filteredOpportunities() {
    && (els.crmPipelineFilter.value === "todos" || !els.crmPipelineFilter.value || item.pipelineId === els.crmPipelineFilter.value)
    && (els.crmOwnerFilter.value === "todos" || !els.crmOwnerFilter.value || ownerName === els.crmOwnerFilter.value)
    && (els.crmStageFilter.value === "todos" || !els.crmStageFilter.value || item.stageId === els.crmStageFilter.value)
+   && (!els.crmClientFilter || els.crmClientFilter.value === "todos" || String(item.customerId || item.personId || "") === String(els.crmClientFilter.value))
    && (els.crmProjectFilter.value === "todos" || item.projectId === els.crmProjectFilter.value)
    && matchesDateRange
    && (!search || haystack.includes(search))
@@ -9411,7 +9442,8 @@ function resolveCurrentOpportunityClient() {
 function currentOpportunityDraftFromForm() {
  return {
   id: els.opportunityId.value || "",
-  personId: els.opportunityPerson.value,
+  personId: selectedCustomerId,
+   customerId: selectedCustomerId,
   company: els.opportunityCompany.value.trim(),
   number: els.opportunityNumber.value.trim(),
   title: els.opportunityNumber.value.trim(),
@@ -9426,7 +9458,7 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
  const type = normalizedProposalType(selectedProposalTemplate) || "LE";
  selectedProposalTemplate = type;
  const selectedOperation = document.querySelector("#proposalSelectedOperation");
- if (selectedOperation) selectedOperation.textContent = type;
+ if (selectedOperation) selectedOperation.textContent = type === "LMN" ? "MN" : type;
  document.querySelectorAll("[data-proposal-model]").forEach((panel) => {
   panel.style.display = String(panel.dataset.proposalModel || "").toUpperCase() === type ? "block" : "none";
  });
@@ -9443,7 +9475,7 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
   const messages = {
    LE: "LE selecionado · preencha consumo, dimensionamento e preço.",
    LSS: "LSS selecionado · preencha os preços de 1, 2 e 3 anos. O template oficial LSS possui somente esses três campos editáveis.",
-   LMN: "LMN selecionado · preencha serviços, materiais, deslocamento e pagamentos."
+   LMN: "MN selecionado · preencha serviços, materiais, deslocamento e pagamentos."
   };
   status.textContent = messages[type] || messages.LE;
  }
@@ -9451,7 +9483,7 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
   const details = {
    LE: "LE → cliente, documento, endereço, cidade, telefone, vendedor, contato comercial, consumo mensal, módulos, inversor, telhado, autotransformador, distância, impostos/comissão e investimento, além de data, validade, latitude, pagamento, prazo, escopo e não incluído nas áreas visíveis da proposta.",
    LSS: "LSS → o template oficial mantém o layout original e recebe os três preços oficiais de 1, 2 e 3 anos. Os demais dados preenchidos continuam salvos na oportunidade/CRM e não são impressos em áreas inexistentes no template.",
-   LMN: "LMN → código, validade, data, cliente, documento, endereço, cidade, telefone, vendedor, contato, serviços, materiais, deslocamento, pedágios, pagamentos e observações."
+   LMN: "MN → código, validade, data, cliente, documento, endereço, cidade, telefone, vendedor, contato, serviços, materiais, deslocamento, pedágios, pagamentos e observações."
   };
   mapping.querySelector("span")?.replaceChildren(document.createTextNode(details[type] || details.LE));
  }
@@ -9545,18 +9577,18 @@ async function renderCrmProposalStats(force=false){
   const result=await fetchCrmProposalStats({force});
   const counts=result.counts||{LE:0,LSS:0,LMN:0};
   const total=Number(result.total??Object.values(counts).reduce((a,b)=>a+Number(b||0),0));
-  container.innerHTML=[["LE",counts.LE||0],["LSS",counts.LSS||0],["LMN",counts.LMN||0],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"} gerada${value===1?"":"s"}</small></article>`).join("");
+  container.innerHTML=[["LE",counts.LE||0],["LSS",counts.LSS||0],["MN",counts.LMN||0],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"} gerada${value===1?"":"s"}</small></article>`).join("");
   if(sellersContainer){
    if(!canViewCommercialTeam()){sellersContainer.innerHTML="";return;}
    const rows=Array.isArray(result.byUser)?result.byUser:[];
-   sellersContainer.innerHTML=rows.length?`<div class="crm-proposal-seller-head"><strong>Produção por vendedor</strong><span>LE · LSS · LMN · Total</span></div>${rows.map((row)=>`<div class="crm-proposal-seller-row"><strong>${escapeHtml(row.userName||row.userId||"Usuário")}</strong><span>${row.LE||0} · ${row.LSS||0} · ${row.LMN||0} · <b>${row.total||0}</b></span></div>`).join("")}`:"";
+   sellersContainer.innerHTML=rows.length?`<div class="crm-proposal-seller-head"><strong>Produção por vendedor</strong><span>LE · LSS · MN · Total</span></div>${rows.map((row)=>`<div class="crm-proposal-seller-row"><strong>${escapeHtml(row.userName||row.userId||"Usuário")}</strong><span>${row.LE||0} · ${row.LSS||0} · ${row.LMN||0} · <b>${row.total||0}</b></span></div>`).join("")}`:"";
   }
  }catch(error){
   console.warn("Contador de propostas indisponível",error);
   const opportunities=opportunitiesVisibleToCurrentUser(),counts={LE:0,LSS:0,LMN:0};
   opportunities.forEach((opportunity)=>proposalEventsForOpportunity(opportunity).forEach((event)=>{const type=normalizedProposalType(event.type);if(type)counts[type]+=1;}));
   const total=Object.values(counts).reduce((a,b)=>a+b,0);
-  container.innerHTML=[["LE",counts.LE],["LSS",counts.LSS],["LMN",counts.LMN],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"}</small></article>`).join("");
+  container.innerHTML=[["LE",counts.LE],["LSS",counts.LSS],["MN",counts.LMN],["Total",total]].map(([label,value])=>`<article class="crm-proposal-stat"><span>${label}</span><strong>${value}</strong><small>proposta${value===1?"":"s"}</small></article>`).join("");
  }
 }
 
@@ -9973,6 +10005,8 @@ function clearCrmFilters() {
  els.crmPipelineFilter.value = "todos";
  els.crmOwnerFilter.value = "todos";
  els.crmStageFilter.value = "todos";
+ if (els.crmClientFilter) els.crmClientFilter.value = "todos";
+ filterCrmProjectsByCustomer();
  els.crmProjectFilter.value = "todos";
  els.crmSearch.value = "";
  els.crmMinValue.value = "";
@@ -9990,12 +10024,20 @@ function normalizeTags(value) {
  return String(value || "").split(/[|,;]/).map((tag) => tag.trim()).filter(Boolean);
 }
 
-function nextOpportunityNumber() {
- return `OP-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+function proposalNumberPrefix(type) {
+ const normalized = normalizedProposalType(type) || "LE";
+ return normalized === "LMN" ? "MN" : normalized;
 }
 
-async function allocateNextProposalNumber() {
- const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 12000);
+function nextOpportunityNumber(type = selectedProposalTemplate) {
+ const prefix = proposalNumberPrefix(type);
+ const sequence = state.opportunities.filter((item) => proposalNumberPrefix(item.proposal?.templateType || item.proposal?.type || item.proposalType || "LE") === prefix).length + 1;
+ return `${prefix}-1-${String(sequence).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+}
+
+async function allocateNextProposalNumber(type = selectedProposalTemplate) {
+ const normalizedType = normalizedProposalType(type) || "LE";
+ const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: normalizedType }) }, 12000);
  const result = await response.json().catch(() => ({}));
  if (!response.ok || !result?.ok || !result.number || !result.proposalCode) throw new Error(result?.error || "proposal_number_unavailable");
  return { number: String(result.number), proposalCode: String(result.proposalCode) };
@@ -12723,7 +12765,7 @@ function hydrateProjectFlowPlanningOptions() {
  const current = select.value;
  const projects = openBusinessProjectsForPlanning();
  select.innerHTML = projects.length
-  ? `<option value="">Selecione o projeto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("")}`
+  ? `<option value="">Selecione o projeto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`
   : `<option value="">Nenhum projeto em aberto</option>`;
  if (projects.some((project)=>project.id===current)) select.value=current;
 
@@ -13363,7 +13405,7 @@ function hydrateProjectOptions() {
   .filter((person) => person.type === "cliente" || person.type === "ambos")
   .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR", { sensitivity: "base" }));
  const projectOptions = sortedProjects.length ?
-   sortedProjects.map((project) => `<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")
+   sortedProjects.map((project) => `<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")
   : `<option value="">Cadastre um projeto primeiro</option>`;
  const optionalProjectOptions = `<option value="">Sem projeto</option>${projectOptions}`;
 
@@ -13383,7 +13425,7 @@ function hydrateProjectOptions() {
  const currentStockExitProject = els.stockExitProject?.value || "";
  const openProjects = sortedProjects.filter(isOpenProjectForStockExit);
  const openProjectOptions = openProjects.length
-  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
+  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
   : `<option value="">Nenhum projeto em aberto cadastrado</option>`;
  els.stockExitProject.innerHTML = openProjectOptions;
  if (currentStockExitProject && openProjects.some((project)=>String(project.id)===String(currentStockExitProject))) {
@@ -13427,9 +13469,18 @@ function projectLabel(project) {
  return project.name || project.code || "Projeto sem nome";
 }
 
+function projectOptionLabel(project) {
+ const customer = state.people.find((person) => String(person.id) === String(project?.customerId || ""));
+ const customerLabel = customer ? [customer.clientCode, customer.name].filter(Boolean).join(" · ") : "Cliente não vinculado";
+ return `${customerLabel} — ${projectLabel(project)}`;
+}
+
 function projectSearchHaystack(project) {
- const customer = personName(project?.customerId);
+ const customerRecord = state.people.find((person) => String(person.id) === String(project?.customerId || ""));
+ const customer = customerRecord?.name || personName(project?.customerId);
  return normalizeText([
+  customerRecord?.clientCode,
+  customer,
   projectLabel(project),
   project?.name,
   project?.code,
@@ -14125,7 +14176,7 @@ function hydrateProtocolOptions() {
   .join("");
  const projectOptions = [...state.projects]
   .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "pt-BR", { sensitivity: "base" }))
-  .map((project) => `<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`)
+  .map((project) => `<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`)
   .join("");
  const customerOptions = state.people
   .filter((person) => person.type === "cliente" || person.type === "ambos")
@@ -17016,7 +17067,7 @@ function hydrateFinancialControlProjectOptions() {
  const current = els.financeControlProject.value || "todos";
  const selectedCompany = String(els.financeControlCompany?.value || "todos");
  const projects = state.projects.filter(isOpenProjectForStockExit).filter((project)=>selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
- els.financeControlProject.innerHTML = `<option value="todos">Todos os projetos em aberto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ els.financeControlProject.innerHTML = `<option value="todos">Todos os projetos em aberto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`;
  els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
  refreshSearchableSelect(els.financeControlProject);
 }
@@ -17091,9 +17142,9 @@ function hydrateProjectCostCommonOptions(){
  const open=projects.filter(isOpenProjectForStockExit);
  const financeSelect=document.querySelector("#projectCostFinanceProject"),expenseSelect=document.querySelector("#projectCostExpenseProject"),viewerSelect=document.querySelector("#projectCostViewerProject");
  const currentFinance=financeSelect?.value||"todos",currentExpense=expenseSelect?.value||"",currentViewer=viewerSelect?.value||"";
- if(financeSelect){financeSelect.innerHTML=`<option value="todos">Todos os projetos</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;financeSelect.value=projects.some((p)=>p.id===currentFinance)?currentFinance:"todos";}
- if(expenseSelect){expenseSelect.innerHTML=`<option value="">Selecione o projeto</option>${open.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;if(open.some((p)=>p.id===currentExpense))expenseSelect.value=currentExpense;}
- if(viewerSelect){viewerSelect.innerHTML=projects.length?`<option value="">Selecione o projeto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`:`<option value="">Nenhum projeto disponível</option>`;if(projects.some((p)=>p.id===currentViewer))viewerSelect.value=currentViewer;else if(projects.length===1)viewerSelect.value=projects[0].id;}
+ if(financeSelect){financeSelect.innerHTML=`<option value="todos">Todos os projetos</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`;financeSelect.value=projects.some((p)=>p.id===currentFinance)?currentFinance:"todos";}
+ if(expenseSelect){expenseSelect.innerHTML=`<option value="">Selecione o projeto</option>${open.map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`;if(open.some((p)=>p.id===currentExpense))expenseSelect.value=currentExpense;}
+ if(viewerSelect){viewerSelect.innerHTML=projects.length?`<option value="">Selecione o projeto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`:`<option value="">Nenhum projeto disponível</option>`;if(projects.some((p)=>p.id===currentViewer))viewerSelect.value=currentViewer;else if(projects.length===1)viewerSelect.value=projects[0].id;}
  const supplier=document.querySelector("#projectCostExpenseSupplier");
  if(supplier){const current=supplier.value||"";const suppliers=state.people.filter((person)=>["fornecedor","ambos"].includes(person.type)).sort((a,b)=>(a.name||"").localeCompare(b.name||"","pt-BR"));supplier.innerHTML=`<option value="">Sem fornecedor definido</option>${suppliers.map((person)=>`<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")}`;if(suppliers.some((p)=>p.id===current))supplier.value=current;}
 }
@@ -17143,7 +17194,7 @@ function renderProjectCostsFinance(){
  const projectSelect=document.querySelector("#projectCostFinanceProject");
  if(projectSelect){
   const selectedBefore=projectSelect.value||"todos";
-  const options=`<option value="todos">Todos os projetos</option>${companyProjects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+  const options=`<option value="todos">Todos os projetos</option>${companyProjects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}`;
   if(projectSelect.innerHTML!==options) projectSelect.innerHTML=options;
   projectSelect.value=companyProjects.some((project)=>String(project.id)===String(selectedBefore))?selectedBefore:"todos";
   refreshSearchableSelect(projectSelect);
@@ -17379,7 +17430,7 @@ function renderProjectCostFullDetail(explicitProjectId=""){
  const expenseProject=document.querySelector("#projectCostExpenseProject");
  if(expenseProject){
   if(![...expenseProject.options].some((option)=>option.value===project.id)){
-   const option=document.createElement("option");option.value=project.id;option.textContent=projectLabel(project);expenseProject.appendChild(option);
+   const option=document.createElement("option");option.value=project.id;option.textContent=projectOptionLabel(project);expenseProject.appendChild(option);
   }
   expenseProject.value=project.id;expenseProject.disabled=true;
  }
@@ -18856,7 +18907,7 @@ function openBankDialog(movement) {
 
 function bankAllocationProjectOptions(selectedId = "") {
  return state.projects.length ?
-   state.projects.map((project) => `<option value="${project.id}" ${project.id === selectedId ? "selected" : ""}>${escapeHtml(projectLabel(project))}</option>`).join("")
+   state.projects.map((project) => `<option value="${project.id}" ${project.id === selectedId ? "selected" : ""}>${escapeHtml(projectOptionLabel(project))}</option>`).join("")
   : `<option value="">Cadastre um projeto primeiro</option>`;
 }
 
@@ -22811,6 +22862,18 @@ function syncOpportunityClosureFields(opportunity = null) {
  if (isClosed && els.opportunityClosedDate && !els.opportunityClosedDate.value) els.opportunityClosedDate.value = todayIso;
 }
 
+function filterOpportunityProjectsByCustomer({ preserveSelection = true } = {}) {
+ const customerId = String(els.opportunityPerson?.value || "").trim();
+ const currentProjectId = preserveSelection ? String(els.opportunityProject?.value || "") : "";
+ const projects = state.projects.filter((project) => String(project.customerId || "") === customerId);
+ const options = projects.map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(projectOptionLabel(project))}</option>`).join("");
+ if (els.opportunityProject) {
+  els.opportunityProject.innerHTML = `<option value="">Sem projeto vinculado</option>${options}`;
+  if (currentProjectId && projects.some((project) => String(project.id) === currentProjectId)) els.opportunityProject.value = currentProjectId;
+  refreshSearchableSelect(els.opportunityProject);
+ }
+}
+
 async function openOpportunityDialog(item = null, initialType = "LE") {
  const opportunity = item || {};
  await refreshGlobalProposalPricingConfig();
@@ -22821,14 +22884,16 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  els.opportunityForm.reset();
  hydrateCrmOptions();
  els.opportunityId.value = opportunity.id || "";
- els.opportunityPerson.value = opportunity.personId || els.opportunityPerson.value;
+ els.opportunityPerson.value = opportunity.customerId || opportunity.personId || els.opportunityPerson.value;
+  filterOpportunityProjectsByCustomer({ preserveSelection: false });
  els.opportunityCompany.value = opportunity.company || "";
+ selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : normalizedProposalType(initialType) || "LE");
  let generatedProposalNumber = null;
  if (!item) {
-  try { generatedProposalNumber = await allocateNextProposalNumber(); }
+  try { generatedProposalNumber = await allocateNextProposalNumber(selectedProposalTemplate); }
   catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
  }
- els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber();
+ els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber(selectedProposalTemplate);
  if (els.opportunityProjectCode) els.opportunityProjectCode.value = opportunity.projectCode || "";
  els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
@@ -22840,7 +22905,8 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  els.opportunityPhone.value = opportunity.phone || "";
  if (!item) fillOpportunityPhoneFromSelectedPerson();
  els.opportunityEmail.value = opportunity.email || "";
- els.opportunityProject.value = opportunity.projectId || "";
+ filterOpportunityProjectsByCustomer({ preserveSelection: false });
+  els.opportunityProject.value = opportunity.projectId || "";
  els.opportunityTags.value = normalizeTags(opportunity.tags).join(", ");
  els.opportunityNextActivity.value = opportunity.nextActivityDate || "";
  els.opportunityPendingActivity.checked = Boolean(opportunity.pendingActivity);
@@ -22851,9 +22917,8 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- if (!item && els.proposalCode) els.proposalCode.value = (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || `LE-${els.opportunityNumber.value}`);
- if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || `LE-${els.opportunityNumber.value}`;
- selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : normalizedProposalType(initialType) || "LE");
+ if (!item && els.proposalCode) els.proposalCode.value = (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || els.opportunityNumber.value);
+ if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || els.opportunityNumber.value;
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
  if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";
  if (els.proposalCity && !els.proposalCity.value && opportunity.cityState) els.proposalCity.value = opportunity.cityState;
@@ -22895,6 +22960,19 @@ async function saveOpportunity(submitButton = null) {
  if (!ownerData.ownerUserId && !ownerData.owner && sessionUser && !isAdmin()) {
   ownerData = { owner: sessionUser.name || sessionUser.username || "", ownerUserId: sessionUser.id || "" };
  }
+ const selectedCustomerId = String(els.opportunityPerson.value || "").trim();
+ const selectedProjectId = String(els.opportunityProject.value || "").trim();
+ const selectedProject = selectedProjectId ? state.projects.find((project) => String(project.id) === selectedProjectId) : null;
+ if (!selectedCustomerId || !state.people.some((person) => String(person.id) === selectedCustomerId && (person.type === "cliente" || person.type === "ambos"))) {
+  toast("Selecione um cliente cadastrado antes de salvar a oportunidade.");
+  els.opportunityPerson.focus();
+  return;
+ }
+ if (selectedProjectId && (!selectedProject || String(selectedProject.customerId || "") !== selectedCustomerId)) {
+  toast("O projeto selecionado não pertence ao cliente escolhido. Selecione um projeto desse cliente.");
+  els.opportunityProject.focus();
+  return;
+ }
  const stageId = els.opportunityStage.value;
  const pipelineStage = OPPORTUNITY_STAGE_KEYS.has(String(stageId || ""))
   ? String(stageId)
@@ -22909,10 +22987,11 @@ async function saveOpportunity(submitButton = null) {
  const data = {
   ...previous,
   id,
-  personId: els.opportunityPerson.value,
-  title: previous.title || els.opportunityNumber.value.trim() || nextOpportunityNumber(),
+  personId: selectedCustomerId,
+  customerId: selectedCustomerId,
+  title: previous.title || els.opportunityNumber.value.trim() || nextOpportunityNumber(selectedProposalTemplate),
   company: els.opportunityCompany.value.trim(),
-  number: els.opportunityNumber.value.trim() || previous.number || nextOpportunityNumber(),
+  number: els.opportunityNumber.value.trim() || previous.number || nextOpportunityNumber(selectedProposalTemplate),
   projectCode: String(els.opportunityProjectCode?.value || "").trim().toUpperCase(),
   value: Number(els.proposalInvestment?.value || els.opportunityValue.value || 0),
   unitId: els.opportunityUnit.value,
@@ -27535,7 +27614,7 @@ function addAllocationRow(allocation = {}) {
  row.className = "allocation-row";
  row.innerHTML = `
   <select data-allocation-project>
-   ${state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}
+   ${state.projects.map((project) => `<option value="${project.id}">${escapeHtml(projectOptionLabel(project))}</option>`).join("")}
   </select>
   <input data-allocation-amount type="number" min="0.01" step="0.01" placeholder="Valor" />
   <button class="secondary-btn" data-remove-allocation type="button">Remover</button>
