@@ -11,7 +11,7 @@ const IS_LOCAL_TEST = APP_QUERY_PARAMS.get("localtest") === "1";
 const IS_DESKTOP_SANDBOX = APP_QUERY_PARAMS.get("desktoptest") === "1";
 const SHEETS_ENDPOINT = IS_LOCAL_TEST ? "" : "/api/sync";
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX ? "" : "/api/crm/drive";
-const SYNC_DEBOUNCE_MS = 450;
+const SYNC_DEBOUNCE_MS = 250;
 const SYNC_TIMEOUT_MS = 45000;
 // A implantação Vercel limita a execução da função a 60 s. Termine a requisição
 // no cliente antes desse limite para permitir retries idempotentes sem resposta 504.

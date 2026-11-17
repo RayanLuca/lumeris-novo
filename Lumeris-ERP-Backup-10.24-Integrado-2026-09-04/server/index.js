@@ -118,7 +118,14 @@ app.get("/api/sync",async(req,res,next)=>{try{
  }
  res.json({ok:true,initialized:m.revision>0,data:await actorState(req),maintenance,protocolVersion:store.PROTOCOL_VERSION,...m});
 }catch(e){next(e);}});
-app.post("/api/sync",async(req,res,next)=>{try{
+app.post("/api/sync",async(req,res,next)=>{
+ const startedAt=Date.now();
+ const pool=db();
+ res.on("finish",()=>{
+  const elapsed=Date.now()-startedAt;
+  if(elapsed>=750) console.warn("[sync-performance]",JSON.stringify({durationMs:elapsed,status:res.statusCode,waitingConnections:pool.waitingCount,idleConnections:pool.idleCount,totalConnections:pool.totalCount}));
+ });
+ try{
  const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
  if(Number(body.protocolVersion||0)!==store.PROTOCOL_VERSION)return res.status(409).json({ok:false,error:"client_update_required",protocolVersion:store.PROTOCOL_VERSION});
  const scopes=Array.isArray(body.scopes)?body.scopes:[body.scopes].filter(Boolean);

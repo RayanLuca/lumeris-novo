@@ -637,10 +637,20 @@ async function applyPatch(payload){
       }
     }
     const byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set();
+    // Carrega cada campo lógico uma única vez por transação. Antes, uma edição
+    // em lote fazia uma leitura SQL por registro, mesmo quando todos pertenciam
+    // ao mesmo campo (ex.: dezenas de funcionários em people/attendance).
+    const loadedLogicalHolders=new Map();
     for(const op of operations){
       const field=String(op.field||"");
       if(op.type==="replace"||op.type==="upsert") validateDomainValue(field,op.value);
-      const resolved=await holderForOperation(op,actorId,actorRole,client);
+      const adminOpportunityLookup=["administrador","gerente_comercial"].includes(actorRole)&&field==="opportunities";
+      let resolved;
+      if(!adminOpportunityLookup && loadedLogicalHolders.has(field)) resolved=loadedLogicalHolders.get(field);
+      else {
+        resolved=await holderForOperation(op,actorId,actorRole,client);
+        if(!adminOpportunityLookup) loadedLogicalHolders.set(field,resolved);
+      }
       if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value),originalValue:clone(resolved.value)});
       const holder=byPhysical.get(resolved.key);
       if(op.type==="replace"){
