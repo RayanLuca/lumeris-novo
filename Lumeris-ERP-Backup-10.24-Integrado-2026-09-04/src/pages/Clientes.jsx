@@ -9,7 +9,7 @@ export default function ClientesPage() {
           <h2 id="clientFormTitle">Novo cliente</h2>
           <input type="hidden" id="clientId" />
           <label>Código Lumeris
-            <input id="clientCode" readOnly placeholder="Gerado automaticamente ao salvar" />
+            <input id="clientCode" readOnly disabled aria-readonly="true" tabIndex={-1} placeholder="Gerado automaticamente ao salvar" />
           </label>
           <label>Nome / Razão social
             <input id="clientName" required maxLength="120" />

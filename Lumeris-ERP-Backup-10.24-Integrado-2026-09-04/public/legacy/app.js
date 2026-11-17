@@ -2568,6 +2568,14 @@ function bindEvents() {
  els.addUtilityCompanyBtn.addEventListener("click", addUtilityCompany);
  els.addActivityTypeBtn.addEventListener("click", addActivityType);
 
+ const clientCodeField = document.querySelector("#clientCode");
+ if (clientCodeField) {
+  // O código Lumeris é identificador permanente: não pode ser editado na interface.
+  clientCodeField.readOnly = true;
+  clientCodeField.disabled = true;
+  clientCodeField.setAttribute("aria-readonly", "true");
+  clientCodeField.tabIndex = -1;
+ }
  document.querySelector("#clientForm")?.addEventListener("submit", (event) => {
   event.preventDefault();
   saveClient();
@@ -2577,6 +2585,8 @@ function bindEvents() {
   document.querySelector("#clientForm").reset();
   document.querySelector("#clientId").value = "";
   document.querySelector("#clientCode").value = "";
+  document.querySelector("#clientCode").readOnly = true;
+  document.querySelector("#clientCode").disabled = true;
   document.querySelector("#clientFormTitle").textContent = "Novo cliente";
  });
  els.personForm.addEventListener("submit", (event) => {
@@ -26805,6 +26815,8 @@ function renderClients() {
   if (button.dataset.clientAction === "edit") {
    document.querySelector("#clientId").value = person.id;
    document.querySelector("#clientCode").value = person.clientCode || "";
+   document.querySelector("#clientCode").readOnly = true;
+   document.querySelector("#clientCode").disabled = true;
    document.querySelector("#clientName").value = person.name || "";
    document.querySelector("#clientDocument").value = person.document || "";
    document.querySelector("#clientContact").value = person.contact || "";
@@ -26862,6 +26874,8 @@ async function saveClient() {
   document.querySelector("#clientForm").reset();
   document.querySelector("#clientId").value = "";
   document.querySelector("#clientCode").value = "";
+  document.querySelector("#clientCode").readOnly = true;
+  document.querySelector("#clientCode").disabled = true;
   document.querySelector("#clientFormTitle").textContent = "Novo cliente";
   renderAll();
   renderClients();
