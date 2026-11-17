@@ -1276,6 +1276,7 @@ const viewNames = {
  estoque: "Estoque",
  crm: "CRM",
  pessoas: "Clientes e fornecedores",
+ clientes: "Clientes",
  relatorios: "Relatórios financeiros",
  configpropostas: "Configuração de propostas",
  usuarios: "Usuários",
@@ -2559,6 +2560,17 @@ function bindEvents() {
  els.addUtilityCompanyBtn.addEventListener("click", addUtilityCompany);
  els.addActivityTypeBtn.addEventListener("click", addActivityType);
 
+ document.querySelector("#clientForm")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveClient();
+ });
+ document.querySelector("#clientSearch")?.addEventListener("input", renderClients);
+ document.querySelector("#clientCancelEdit")?.addEventListener("click", () => {
+  document.querySelector("#clientForm").reset();
+  document.querySelector("#clientId").value = "";
+  document.querySelector("#clientCode").value = "";
+  document.querySelector("#clientFormTitle").textContent = "Novo cliente";
+ });
  els.personForm.addEventListener("submit", (event) => {
   event.preventDefault();
   savePerson();
@@ -5267,6 +5279,7 @@ function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
  if (baseView === "notificacoes" || baseView === "conversas") return true;
+ if (baseView === "clientes") return allowedViewsForSectors(currentUserSectors()).some((view) => ["pessoas", "projetos", "financeirogeral", "crm"].includes(view));
  if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
  return allowedViewsForSectors(currentUserSectors()).includes(baseView);
@@ -6780,6 +6793,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
   pessoas: () => safeRender("cadastros", renderPeople),
+  clientes: () => safeRender("clientes", renderClients),
   configpropostas: () => safeRender("configuração de propostas", renderProposalSettings),
   usuarios: () => safeRender("usuarios", renderUsers),
   presencas: () => safeRender("presenças e alocação", renderAttendancePage),
@@ -13211,6 +13225,15 @@ function renderProjects() {
 
 async function saveProject() {
  const projectNameValue = els.projectName.value.trim();
+ if (!String(els.projectCustomer?.value || "").trim()) {
+  toast("Selecione um cliente antes de salvar o projeto.");
+  els.projectCustomer?.focus();
+  return null;
+ }
+ if (!state.people.some((person) => String(person.id) === String(els.projectCustomer.value) && ["cliente", "ambos"].includes(person.type))) {
+  toast("O cliente selecionado não está cadastrado ou não é válido.");
+  return null;
+ }
  if (!projectNameValue) {
   toast("Informe o nome do projeto.");
   els.projectName.focus();
@@ -13392,8 +13415,8 @@ function hydrateProjectOptions() {
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("")}`;
  refreshSearchableSelect(els.installationCustomer);
- const customerOptions = `<option value="">Sem cliente vinculado</option>${sortedCustomers
-  .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
+ const customerOptions = `<option value="">Selecione um cliente</option>${sortedCustomers
+  .map((person) => `<option value="${person.id}">${escapeHtml(person.clientCode ? `${person.clientCode} · ` : "")}${escapeHtml(person.name)}</option>`)
   .join("")}`;
  els.projectCustomer.innerHTML = customerOptions;
  els.quickProjectCustomer.innerHTML = customerOptions;
@@ -13512,7 +13535,8 @@ function latestProjectInstallation(projectId) {
 function projectFieldFromNotes(notes, field) {
  if (!notes) return "";
  const normalized = field.replace(/[.*+^${}()|[\]\\]/g, "\\$&");
- const match = String(notes).match(new RegExp(`${normalized}\\s*[:=-]\\s*([^\\n;]+)`, "i"));
+ const match = String(notes).match(new RegExp(`${normalized}\\s*[:=-]\\s*([^
+;]+)`, "i"));
  return match?.[1].trim() || "";
 }
 
@@ -18147,7 +18171,8 @@ function normalizeKeyText(value) {
 }
 
 function tagValue(source, tag) {
- const match = source.match(new RegExp(`<${tag}>([^<\\n\\r]*)`, "i"));
+ const match = source.match(new RegExp(`<${tag}>([^<
+\\r]*)`, "i"));
  return match ? decodeOfx(match[1].trim()) : "";
 }
 
@@ -20283,7 +20308,7 @@ function importIluminarStock(options = {}) {
    const itemId = itemIdByImportId.get(movement.itemId) || findStockItemByImportMovement(movement).id || createImportedUncatalogedItem(movement, mainLocationId);
    const item = state.stockItems.find((entry) => entry.id === itemId);
    const supplierId = movement.supplierName ? ensurePersonByName(movement.supplierName, "fornecedor") : "";
-   const projectId = movement.projectName ? ensureProjectByName(movement.projectName) : "";
+   const projectId = movement.projectName ? ensureProjectByName(movement.projectName, movement.customerId || "") : "";
    const unitCost = Number(movement.unitCost || item.averageCost || 0);
    appendStockMovement({
     id: movement.id,
@@ -20534,11 +20559,12 @@ function ensurePersonByName(name, type) {
  return result.person.id;
 }
 
-function ensureProjectByName(name) {
+function ensureProjectByName(name, customerId = "") {
  const trimmed = String(name || "").trim();
  if (!trimmed) return "";
  const existing = state.projects.find((project) => project.name.toLowerCase() === trimmed.toLowerCase());
  if (existing) return existing.id;
+ if (!String(customerId || "").trim() || !state.people.some((person) => String(person.id) === String(customerId) && ["cliente", "ambos"].includes(person.type))) return "";
  const project = {
   id: crypto.randomUUID(),
   code: "",
@@ -26639,6 +26665,136 @@ function saveInvoiceLink() {
  toast("V?nculo atualizado.");
 }
 
+
+function generateClientCode(exceptId = "") {
+ const used = new Set(state.people.filter((person) => String(person.id) !== String(exceptId)).map((person) => String(person.clientCode || "").toUpperCase()).filter(Boolean));
+ const available = [];
+ for (let number = 0; number < 1000; number += 1) {
+  const code = `L${String(number).padStart(3, "0")}`;
+  if (!used.has(code)) available.push(code);
+ }
+ if (!available.length) {
+  toast("Limite de 1.000 códigos Lumeris de três dígitos atingido. É necessário ampliar o padrão de identificação.");
+  return "";
+ }
+ return available[Math.floor(Math.random() * available.length)];
+}
+
+let clientCodeMigrationRunning = false;
+async function migrateMissingClientCodes() {
+ if (clientCodeMigrationRunning) return;
+ const missing = state.people.filter((person) => ["cliente", "ambos"].includes(person.type) && !String(person.clientCode || "").trim());
+ if (!missing.length) return;
+ clientCodeMigrationRunning = true;
+ const before = normalizeState(cloneStateValue(state));
+ missing.forEach((person) => { person.clientCode = generateClientCode(person.id); });
+ renderClients();
+ try {
+  for (const person of missing) await persistPersonDirectly(person);
+  toast("Códigos Lumeris gerados para os clientes já cadastrados.");
+ } catch (error) {
+  console.error("Falha ao migrar códigos de clientes", error);
+  Object.assign(state, before);
+  renderClients();
+  toast("Não foi possível confirmar os códigos dos clientes no servidor. Tente novamente.");
+ } finally {
+  clientCodeMigrationRunning = false;
+ }
+}
+
+function renderClients() {
+ const search = String(document.querySelector("#clientSearch")?.value || "").toLowerCase().trim();
+ const clients = state.people.filter((person) => ["cliente", "ambos"].includes(person.type))
+  .filter((person) => `${person.clientCode || ""} ${person.name || ""} ${person.document || ""} ${person.contact || ""}`.toLowerCase().includes(search))
+  .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
+ const list = document.querySelector("#clientList");
+ if (!list) return;
+ list.innerHTML = clients.length ? clients.map((person) => {
+  const count = state.projects.filter((project) => String(project.customerId || "") === String(person.id)).length;
+  return `<article class="person-item">
+   <strong><span><span class="client-code">${escapeHtml(person.clientCode || "Código pendente")}</span> · ${escapeHtml(person.name)}</span><span>${count} projeto(s)</span></strong>
+   <span class="muted">${escapeHtml(person.document || "Sem documento")} · ${escapeHtml(person.contact || "Sem contato")}</span>
+   <div class="row-actions">
+    <button type="button" data-client-action="view" data-id="${escapeHtml(person.id)}">Ver projetos</button>
+    <button type="button" data-client-action="edit" data-id="${escapeHtml(person.id)}">Editar</button>
+   </div>
+  </article>`;
+ }).join("") : emptyMessage("Nenhum cliente encontrado.");
+ list.querySelectorAll("[data-client-action]").forEach((button) => button.addEventListener("click", () => {
+  const person = state.people.find((item) => String(item.id) === String(button.dataset.id));
+  if (!person) return;
+  if (button.dataset.clientAction === "edit") {
+   document.querySelector("#clientId").value = person.id;
+   document.querySelector("#clientCode").value = person.clientCode || "";
+   document.querySelector("#clientName").value = person.name || "";
+   document.querySelector("#clientDocument").value = person.document || "";
+   document.querySelector("#clientContact").value = person.contact || "";
+   document.querySelector("#clientFormTitle").textContent = "Editar cliente";
+   document.querySelector("#clientName").focus();
+  } else renderClientProjects(person);
+ }));
+ if (clients.length) renderClientProjects(clients[0]);
+ else {
+  document.querySelector("#clientProjectsTitle").textContent = "Projetos do cliente";
+  document.querySelector("#clientProjectsList").innerHTML = '<p class="muted">Nenhum cliente encontrado.</p>';
+ }
+ if (state.people.some((person) => ["cliente", "ambos"].includes(person.type) && !String(person.clientCode || "").trim())) {
+  migrateMissingClientCodes();
+ }
+}
+
+function renderClientProjects(person) {
+ const projects = state.projects.filter((project) => String(project.customerId || "") === String(person.id))
+  .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
+ document.querySelector("#clientProjectsTitle").textContent = `Projetos de ${person.name} · ${person.clientCode || "sem código"}`;
+ document.querySelector("#clientProjectsList").innerHTML = projects.length ? projects.map((project) => `
+  <article class="person-item">
+   <strong><span>${escapeHtml(projectLabel(project))}</span><span>${escapeHtml(projectStatusLabel(project.status))}</span></strong>
+   <span class="muted">Cliente: ${escapeHtml(person.clientCode || "")} · ${escapeHtml(person.name)}</span>
+   <div class="row-actions"><button type="button" data-open-client-project="${escapeHtml(project.id)}">Abrir projeto</button></div>
+  </article>`).join("") : '<p class="client-projects-empty">Este cliente ainda não possui projetos cadastrados.</p>';
+ document.querySelectorAll("[data-open-client-project]").forEach((button) => button.addEventListener("click", () => {
+  const projectId = button.dataset.openClientProject;
+  setView("projetos");
+  setTimeout(() => handleProjectAction("edit", projectId), 0);
+ }));
+}
+
+async function saveClient() {
+ const id = document.querySelector("#clientId").value || crypto.randomUUID();
+ const existing = state.people.find((person) => String(person.id) === String(id));
+ const code = existing?.clientCode || generateClientCode(id);
+ if (!code) return;
+ const candidate = {
+  ...(existing || {}),
+  id, type: "cliente",
+  name: document.querySelector("#clientName").value.trim(),
+  document: document.querySelector("#clientDocument").value.trim(),
+  contact: document.querySelector("#clientContact").value.trim(),
+  clientCode: code,
+ };
+ if (!candidate.name) return toast("Informe o nome ou razão social do cliente.");
+ const previous = normalizeState(cloneStateValue(state));
+ const result = upsertUniquePersonInState(state, candidate, { replaceExisting: Boolean(existing) });
+ if (!result.ok) return toast(personIdentityConflictMessage(result));
+ try {
+  const confirmation = await persistPersonDirectly(result.person);
+  const confirmedCode = confirmation?.person?.clientCode || result.person.clientCode || code;
+  document.querySelector("#clientForm").reset();
+  document.querySelector("#clientId").value = "";
+  document.querySelector("#clientCode").value = "";
+  document.querySelector("#clientFormTitle").textContent = "Novo cliente";
+  renderAll();
+  renderClients();
+  toast(existing ? "Cliente atualizado e sincronizado." : `Cliente cadastrado com o código ${confirmedCode}.`);
+ } catch (error) {
+  console.error("Falha ao salvar cliente", error);
+  Object.assign(state, previous);
+  renderAll();
+  toast("Não foi possível confirmar o cliente no servidor. A alteração foi revertida.");
+ }
+}
+
 function renderPeople() {
  const search = document.querySelector("#peopleSearch").value.toLowerCase().trim();
  const people = state.people
@@ -26703,6 +26859,9 @@ async function savePerson() {
   name:els.personName.value.trim(),
   document:els.personDocument.value.trim(),
   contact:els.personContact.value.trim(),
+  clientCode: ["cliente", "ambos"].includes(els.personType.value)
+   ? (state.people.find((person) => String(person.id) === String(editingId))?.clientCode || generateClientCode(editingId))
+   : (state.people.find((person) => String(person.id) === String(editingId))?.clientCode || ""),
  };
  const previousState=normalizeState(cloneStateValue(state));
  const result=upsertUniquePersonInState(state,data,{replaceExisting:Boolean(editingId)});
@@ -27112,6 +27271,7 @@ async function saveQuickPersonFromTransaction() {
   name: els.quickPersonName.value.trim(),
   document: els.quickPersonDocument.value.trim(),
   contact: els.quickPersonContact.value.trim(),
+  clientCode: ["cliente", "ambos"].includes(els.quickPersonType.value) ? generateClientCode() : "",
  };
  const result = upsertUniquePersonInState(state, candidate);
  if (!result.ok) {
@@ -27126,7 +27286,8 @@ async function saveQuickPersonFromTransaction() {
   : quickPersonTarget === "protocol" ? "protocolo"
   : "projetos";
  try {
-  await persistAndConfirm(targetScope);
+  if (["cliente", "ambos"].includes(person.type)) await persistPersonDirectly(person);
+  else await persistAndConfirm(targetScope);
  } catch (error) {
   console.error("Falha ao confirmar cadastro rápido", error);
   Object.assign(state, previousState);
@@ -27185,6 +27346,12 @@ function createProjectFromTransactionDialog() {
 }
 
 function saveQuickProjectFromTransaction() {
+ const selectedCustomerId = String(els.quickProjectCustomer?.value || "").trim();
+ if (!selectedCustomerId || !state.people.some((person) => String(person.id) === selectedCustomerId && ["cliente", "ambos"].includes(person.type))) {
+  toast("Selecione um cliente válido antes de criar o projeto.");
+  els.quickProjectCustomer?.focus();
+  return;
+ }
  const id = crypto.randomUUID();
  const project = {
   id,

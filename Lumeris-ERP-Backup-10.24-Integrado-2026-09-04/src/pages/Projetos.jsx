@@ -17,7 +17,7 @@ export default function ProjetosPage() {
           <label>
             {"Cliente "}
             <div className={"inline-control"}>
-              <select id={"projectCustomer"}></select>
+              <select id={"projectCustomer"} required><option value="">Selecione um cliente</option></select>
               <button className={"secondary-btn"} id={"newProjectCustomerBtn"} type={"button"}>
                 {"Novo cliente"}
               </button>

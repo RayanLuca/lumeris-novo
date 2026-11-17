@@ -14,7 +14,7 @@ import ApisbancariasPage from '../../pages/Apisbancarias';
 import NotasfiscaisPage from '../../pages/Notasfiscais';
 import EstoquePage from '../../pages/Estoque';
 import CrmSupportPage from '../../pages/CrmSupport';
-import PessoasPage from '../../pages/Pessoas';
+import PessoasPage from '../../pages/Pessoas';\nimport ClientesPage from '../../pages/Clientes';
 import UsuariosPage from '../../pages/Usuarios';
 import ConfiguracaoPropostasPage from '../../pages/ConfiguracaoPropostas';
 import RelatoriosPage from '../../pages/Relatorios';
@@ -46,7 +46,7 @@ export default function AppLayout() {
       <Sidebar />
       <main className="main">
         <Topbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
-        <DashboardPage />
+        <DashboardPage />\n        <ClientesPage />
         <CrmPage />
         <FinanceiroGeralPage />
         <DetalheCustosProjetoPage />

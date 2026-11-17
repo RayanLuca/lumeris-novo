@@ -1396,6 +1396,24 @@ async function upsertSharedPerson(person, actor={}) {
     const people=Array.isArray(current.value)?clone(current.value):[];
     const index=people.findIndex((item)=>String(item?.id||"")===String(incoming.id));
     const previousPerson=index>=0?clone(people[index]):null;
+    // O código Lumeris é gerado/validado no servidor para evitar colisões entre usuários simultâneos.
+    if(["cliente","ambos"].includes(String(incoming.type||""))){
+      const usedCodes=new Set(people
+        .filter((item)=>String(item?.id||"")!==String(incoming.id))
+        .map((item)=>String(item?.clientCode||"").trim().toUpperCase())
+        .filter(Boolean));
+      let code=String(previousPerson?.clientCode||incoming.clientCode||"").trim().toUpperCase();
+      if(!/^L\d{3}$/.test(code)||usedCodes.has(code)){
+        const start=crypto.randomInt(0,1000);
+        code="";
+        for(let offset=0;offset<1000;offset++){
+          const candidate=`L${String((start+offset)%1000).padStart(3,"0")}`;
+          if(!usedCodes.has(candidate)){code=candidate;break;}
+        }
+      }
+      if(!code) throw Object.assign(new Error("client_code_capacity_reached"),{code:"client_code_capacity_reached",statusCode:409});
+      incoming.clientCode=code;
+    }
     if(duplicate.rows[0]){
       const confirmed=index>=0?clone(people[index]):clone(incoming);
       const response={ok:true,committed:true,duplicate:true,mutationId,person:confirmed,authoritativeOperations:[{field:"people",type:index>=0?"upsert":"delete",id:String(incoming.id),...(index>=0?{value:confirmed}:{})}],...currentMeta};
