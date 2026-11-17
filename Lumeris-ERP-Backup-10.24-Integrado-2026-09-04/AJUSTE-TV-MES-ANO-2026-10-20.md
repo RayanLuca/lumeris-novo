@@ -7,7 +7,7 @@
 - Os dados do ranking continuam dinâmicos e ligados ao estado atual da aplicação; não foram fixados valores de vendas ou metas no CSS.
 
 ## Validação
-
+testando
 - `node --check public/legacy/app.js`: aprovado.
 - `npm run check`: aprovado.
 - `npm run build`: não executado com sucesso neste ambiente porque a dependência local `vite` não está instalada.
