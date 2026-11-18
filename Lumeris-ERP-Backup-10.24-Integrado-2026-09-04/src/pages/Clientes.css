@@ -1,6 +1,0 @@
-#clientes .form-panel { align-content: start; }
-#clientes #clientCode { background: var(--surface-muted, #f1f3f5); font-weight: 700; letter-spacing: .08em; cursor: not-allowed; opacity: 1; color: var(--text-primary, inherit); }
-#clientes #clientCode:disabled { opacity: 1; cursor: not-allowed; }
-#clientes #clientProjectsPanel { margin-top: 1rem; }
-#clientes .client-code { font-weight: 700; color: var(--accent, #176b52); letter-spacing: .05em; }
-#clientes .client-projects-empty { padding: 1rem; color: var(--text-muted, #777); }

@@ -35,9 +35,6 @@ export default function Sidebar() {
           <button className={"nav-item active"} data-view={"dashboard"} data-short={"DB"} type={"button"}>
             {"Dashboard"}
           </button>
-          <button className={"nav-item"} data-view={"clientes"} data-short={"CL"} type={"button"}>
-            {"Clientes"}
-          </button>
           <button className={"nav-item"} data-view={"visualizacaoprojeto"} data-short={"VG"} type={"button"}>
             {"Visualização Geral do Projeto"}
           </button>

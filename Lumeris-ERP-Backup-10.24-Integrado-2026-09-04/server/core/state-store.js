@@ -637,20 +637,10 @@ async function applyPatch(payload){
       }
     }
     const byPhysical=new Map(), changedLogical=new Set(), changedPhysical=new Set();
-    // Carrega cada campo lógico uma única vez por transação. Antes, uma edição
-    // em lote fazia uma leitura SQL por registro, mesmo quando todos pertenciam
-    // ao mesmo campo (ex.: dezenas de funcionários em people/attendance).
-    const loadedLogicalHolders=new Map();
     for(const op of operations){
       const field=String(op.field||"");
       if(op.type==="replace"||op.type==="upsert") validateDomainValue(field,op.value);
-      const adminOpportunityLookup=["administrador","gerente_comercial"].includes(actorRole)&&field==="opportunities";
-      let resolved;
-      if(!adminOpportunityLookup && loadedLogicalHolders.has(field)) resolved=loadedLogicalHolders.get(field);
-      else {
-        resolved=await holderForOperation(op,actorId,actorRole,client);
-        if(!adminOpportunityLookup) loadedLogicalHolders.set(field,resolved);
-      }
+      const resolved=await holderForOperation(op,actorId,actorRole,client);
       if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value),originalValue:clone(resolved.value)});
       const holder=byPhysical.get(resolved.key);
       if(op.type==="replace"){
@@ -1406,24 +1396,6 @@ async function upsertSharedPerson(person, actor={}) {
     const people=Array.isArray(current.value)?clone(current.value):[];
     const index=people.findIndex((item)=>String(item?.id||"")===String(incoming.id));
     const previousPerson=index>=0?clone(people[index]):null;
-    // O código Lumeris é gerado/validado no servidor para evitar colisões entre usuários simultâneos.
-    if(["cliente","ambos"].includes(String(incoming.type||""))){
-      const usedCodes=new Set(people
-        .filter((item)=>String(item?.id||"")!==String(incoming.id))
-        .map((item)=>String(item?.clientCode||"").trim().toUpperCase())
-        .filter(Boolean));
-      let code=String(previousPerson?.clientCode||incoming.clientCode||"").trim().toUpperCase();
-      if(!/^L\d{3}$/.test(code)||usedCodes.has(code)){
-        const start=crypto.randomInt(0,1000);
-        code="";
-        for(let offset=0;offset<1000;offset++){
-          const candidate=`L${String((start+offset)%1000).padStart(3,"0")}`;
-          if(!usedCodes.has(candidate)){code=candidate;break;}
-        }
-      }
-      if(!code) throw Object.assign(new Error("client_code_capacity_reached"),{code:"client_code_capacity_reached",statusCode:409});
-      incoming.clientCode=code;
-    }
     if(duplicate.rows[0]){
       const confirmed=index>=0?clone(people[index]):clone(incoming);
       const response={ok:true,committed:true,duplicate:true,mutationId,person:confirmed,authoritativeOperations:[{field:"people",type:index>=0?"upsert":"delete",id:String(incoming.id),...(index>=0?{value:confirmed}:{})}],...currentMeta};
@@ -1528,61 +1500,30 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
   });
 }
 
-function normalizeProposalNumberType(value, strict = false) {
-  const type = String(value || "").trim().toUpperCase();
-  if (["MN", "LMN", "LMS"].includes(type)) return "MN";
-  if (["LSS", "IEP"].includes(type)) return "LSS";
-  if (["LE", "IE", "IEV", ""].includes(type)) return "LE";
-  if (strict) throw Object.assign(new Error("invalid_proposal_type"), { statusCode: 400, code: "invalid_proposal_type" });
-  return "LE";
-}
-
 function proposalSequenceFromOpportunity(value) {
-  const rawValues = [value?.number, value?.title, value?.proposal?.code, value?.projectCode]
-    .map((item) => String(item || ""));
-  const storedType = value?.proposal?.templateType || value?.proposal?.type || value?.proposalType || "LE";
-  const expectedPrefix = normalizeProposalNumberType(storedType);
-  for (const raw of rawValues) {
-    const match = raw.match(/(?:^|[- ])(?:OP(?:-1)?|MN|LE|LSS)(?:-1)?-(\d{4})(?:-|$)/i);
-    if (match) {
-      const actualPrefix = raw.match(/(?:^|[- ])(OP|MN|LE|LSS)(?:-1)?-/i)?.[1]?.toUpperCase();
-      const resolvedType = actualPrefix === "OP" ? expectedPrefix : normalizeProposalNumberType(actualPrefix || expectedPrefix);
-      if (resolvedType === expectedPrefix) return Number(match[1]);
-    }
-  }
-  return 0;
+  const raw = String(value?.number || value?.title || value?.proposal?.code || "");
+  const match = raw.match(/(?:^|-)OP-(?:1-)?(\d{4})(?:-|$)/i);
+  return match ? Number(match[1]) : 0;
 }
 
-async function allocateProposalNumber(type = "LE") {
-  const prefix = normalizeProposalNumberType(type, true);
+async function allocateProposalNumber() {
   return transaction(async(client)=>{
     await acquireWriteLock(client);
-    const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequences' for update`);
-    const legacySequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence'`);
-    const stored = sequenceRow.rows[0]?.data && typeof sequenceRow.rows[0].data === "object"
-      ? sequenceRow.rows[0].data : {};
-    const sequences = { LE: Number(stored.LE || 0), MN: Number(stored.MN || 0), LSS: Number(stored.LSS || 0) };
-    if (!(sequences[prefix] > 0)) {
+    const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence' for update`);
+    let next = Number(sequenceRow.rows[0]?.data?.next || 0);
+    if (!(next > 0)) {
       const rows = await client.query(`select data from ${T.fields} where field='opportunities' or field like 'crm_user:%:opportunities'`);
-      let maxExisting = 0;
-      for (const row of rows.rows) {
-        for (const opportunity of (Array.isArray(row.data) ? row.data : [])) {
-          maxExisting = Math.max(maxExisting, proposalSequenceFromOpportunity(opportunity, prefix));
-        }
-      }
-      const legacyNext = prefix === "LE" ? Number(legacySequenceRow.rows[0]?.data?.next || 0) : 0;
-      sequences[prefix] = Math.max(legacyNext, maxExisting + 1, 1);
+      for (const row of rows.rows) for (const opportunity of (Array.isArray(row.data) ? row.data : [])) next = Math.max(next, proposalSequenceFromOpportunity(opportunity));
+      next += 1;
     }
-    const next = sequences[prefix];
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", month: "2-digit", year: "2-digit" }).formatToParts(new Date());
     const month = parts.find((part)=>part.type === "month")?.value || "01";
     const year = parts.find((part)=>part.type === "year")?.value || "00";
-    const number = `${prefix}-1-${String(next).padStart(4, "0")}-${month}-${year}`;
-    const proposalCode = number;
-    sequences[prefix] = next + 1;
+    const number = `OP-1-${String(next).padStart(4, "0")}-${month}-${year}`;
+    const proposalCode = `LE-${number}`;
     const revision = (await meta(client)).revision;
-    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequences',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify(sequences), revision]);
-    return {ok:true,type:prefix,number,proposalCode};
+    await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequence',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify({next: next + 1}), revision]);
+    return {ok:true,number,proposalCode};
   });
 }
 

@@ -11509,7 +11509,7 @@ label:has(.proposal-field-error){color:#991b1b;}
 #salesRankingTvScreen .tvref-shell{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:14.5% 13.2% 28% minmax(0,1fr) 3.5%;gap:0;width:100%;height:100%;min-height:0;padding:0 1.95% 0;overflow:hidden;color:#f7f9fc;font-family:"Exo 2",system-ui,sans-serif;background:#03070a;}
 #salesRankingTvScreen .tvref-background{position:absolute;z-index:-3;inset:0;width:100%;height:100%;object-fit:cover;object-position:center center;opacity:.92;pointer-events:none;}
 #salesRankingTvScreen .tvref-background-overlay{position:absolute;z-index:-2;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,3,5,.57) 0%,rgba(0,5,8,.20) 30%,rgba(0,3,5,.60) 62%,rgba(0,4,6,.97) 100%),linear-gradient(90deg,rgba(0,0,0,.42),rgba(0,0,0,.05) 50%,rgba(0,0,0,.30));}
-#salesRankingTvScreen .tvref-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr);align-items:start;gap:clamp(8px,.9vw,16px);min-width:0;min-height:0;height:100%;padding:clamp(12px,1.6vh,20px) clamp(4px,.3vw,6px) clamp(7px,.85vh,11px);border-bottom:2px solid #e4b800;background:linear-gradient(100deg,rgba(0,0,0,.82),rgba(4,7,8,.48) 50%,rgba(0,0,0,.73));}
+#salesRankingTvScreen .tvref-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(52px,auto) minmax(58px,1fr);align-items:start;gap:clamp(7px,.65vw,12px) clamp(8px,.9vw,16px);min-width:0;min-height:0;height:100%;padding:clamp(12px,1.6vh,20px) clamp(4px,.3vw,6px) clamp(7px,.85vh,11px);border-bottom:2px solid #e4b800;background:linear-gradient(100deg,rgba(0,0,0,.82),rgba(4,7,8,.48) 50%,rgba(0,0,0,.73));}
 #salesRankingTvScreen .tvref-brand{display:flex;align-items:flex-start;min-width:0;padding-top:1px;}
 #salesRankingTvScreen .tvref-brand img{display:block;width:clamp(140px,13.7vw,225px);max-width:100%;height:auto;max-height:7vh;object-fit:contain;object-position:left center;filter:none;}
 #salesRankingTvScreen .tvref-heading{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0;text-align:center;text-transform:uppercase;}
@@ -11676,7 +11676,7 @@ label:has(.proposal-field-error){color:#991b1b;}
 #salesRankingTvScreen .tvref-period-box {
  display:grid;
  grid-template-columns:minmax(0,1fr) 1px minmax(70px,auto);
- grid-template-rows:auto auto;
+ grid-template-rows:auto;
  align-items:center;
  column-gap:clamp(7px,.8vw,13px);
  row-gap:clamp(4px,.45vh,7px);
@@ -11688,38 +11688,38 @@ label:has(.proposal-field-error){color:#991b1b;}
  grid-column:1 / -1;
  grid-row:2;
  display:grid;
- grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+ grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
  align-items:center;
- gap:clamp(7px,.75vw,12px);
+ gap:clamp(12px,1.4vw,24px);
  min-width:0;
- padding-top:clamp(4px,.45vh,7px);
- border-top:1px solid rgba(255,208,0,.25);
+ padding:clamp(5px,.65vh,9px) clamp(8px,.8vw,14px);
+ border-top:1px solid rgba(255,208,0,.35);
 }
 #salesRankingTvScreen .tvref-overall-total,
 #salesRankingTvScreen .tvref-overall-breakdown { display:flex; flex-direction:column; min-width:0; }
 #salesRankingTvScreen .tvref-overall-total { gap:2px; }
 #salesRankingTvScreen .tvref-overall-total>small,
 #salesRankingTvScreen .tvref-overall-breakdown-title {
- color:#d5e0e8; font-size:clamp(6px,.56vw,9px); font-weight:800;
+ color:#d5e0e8; font-size:clamp(8px,.72vw,12px); font-weight:800;
  letter-spacing:.055em; line-height:1.05; text-transform:uppercase; white-space:nowrap;
 }
 #salesRankingTvScreen .tvref-overall-total>strong {
  overflow:hidden; color:#ffd000; font-family:"Kdam Thmor Pro","Exo 2",sans-serif;
- font-size:clamp(10px,1.02vw,16px); font-weight:800; line-height:1.12; text-overflow:ellipsis; white-space:nowrap;
+ font-size:clamp(14px,1.45vw,23px); font-weight:800; line-height:1.12; text-overflow:ellipsis; white-space:nowrap;
 }
 #salesRankingTvScreen .tvref-overall-total>span {
- overflow:hidden; color:#c4d0da; font-size:clamp(5px,.48vw,8px); line-height:1.1; text-overflow:ellipsis; white-space:nowrap;
+ overflow:hidden; color:#c4d0da; font-size:clamp(7px,.62vw,10px); line-height:1.1; text-overflow:ellipsis; white-space:nowrap;
 }
 #salesRankingTvScreen .tvref-overall-breakdown { gap:3px; }
 #salesRankingTvScreen .tvref-overall-periods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center; gap:clamp(3px,.35vw,6px); min-width:0; }
 #salesRankingTvScreen .tvref-overall-period { display:flex; align-items:center; gap:clamp(3px,.3vw,5px); min-width:0; }
 #salesRankingTvScreen .tvref-overall-ring {
- display:grid; place-items:center; flex:0 0 auto; width:clamp(19px,2vw,29px); height:clamp(19px,2vw,29px);
+ display:grid; place-items:center; flex:0 0 auto; width:clamp(24px,2.7vw,38px); height:clamp(24px,2.7vw,38px);
  border-radius:50%; background:conic-gradient(#ffd000 var(--tvref-overall-fill,0%),#263541 0); position:relative;
 }
 #salesRankingTvScreen .tvref-overall-ring::before { position:absolute; inset:3px; border-radius:50%; background:#070c10; content:""; }
-#salesRankingTvScreen .tvref-overall-ring>b { position:relative; z-index:1; color:#fff0a0; font-family:"Kdam Thmor Pro",sans-serif; font-size:clamp(5px,.49vw,8px); font-weight:800; line-height:1; white-space:nowrap; }
-#salesRankingTvScreen .tvref-overall-period>strong { overflow:hidden; color:#cdd7e0; font-size:clamp(5px,.5vw,8px); font-weight:800; line-height:1.05; text-overflow:ellipsis; white-space:nowrap; }
+#salesRankingTvScreen .tvref-overall-ring>b { position:relative; z-index:1; color:#fff0a0; font-family:"Kdam Thmor Pro",sans-serif; font-size:clamp(7px,.68vw,11px); font-weight:800; line-height:1; white-space:nowrap; }
+#salesRankingTvScreen .tvref-overall-period>strong { overflow:hidden; color:#cdd7e0; font-size:clamp(7px,.68vw,11px); font-weight:800; line-height:1.05; text-overflow:ellipsis; white-space:nowrap; }
 
 /* Height is shared more flexibly; card rows may shrink only to a safe minimum. */
 @media (max-height:820px) and (min-width:901px) {
@@ -11741,7 +11741,7 @@ label:has(.proposal-field-error){color:#991b1b;}
   padding:clamp(8px,1.3vw,16px); overflow:visible;
  }
  #salesRankingTvScreen .tvref-header {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.8fr); grid-template-rows:auto auto; align-items:center;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.8fr); grid-template-rows:auto auto auto; align-items:center;
   gap:10px; height:auto; min-height:0; padding:8px 4px 10px;
  }
  #salesRankingTvScreen .tvref-brand { grid-column:1; grid-row:1; }
@@ -11755,7 +11755,7 @@ label:has(.proposal-field-error){color:#991b1b;}
  #salesRankingTvScreen .tvref-period-line small { font-size:clamp(6px,1.1vw,8px); }
  #salesRankingTvScreen .tvref-time-line strong { font-size:clamp(14px,2.6vw,20px); }
  #salesRankingTvScreen .tvref-time-line small { font-size:clamp(7px,1.2vw,9px); }
- #salesRankingTvScreen .tvref-overall-goal { grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); }
+ #salesRankingTvScreen .tvref-overall-goal { grid-column:1 / -1; grid-row:3; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); }
  #salesRankingTvScreen .tvref-overall-total>strong { font-size:clamp(10px,1.8vw,15px); }
  #salesRankingTvScreen .tvref-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); height:auto; padding-top:0; }
  #salesRankingTvScreen .tvref-kpi { gap:5px; padding:8px 7px; flex-wrap:wrap; }

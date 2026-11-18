@@ -22,10 +22,6 @@ export default function CrmPage() {
           <select id={"crmStageFilter"}></select>
         </label>
         <label>
-          {"Cliente "}
-          <select id={"crmClientFilter"}></select>
-        </label>
-        <label>
           {"Projeto "}
           <select id={"crmProjectFilter"}></select>
         </label>
