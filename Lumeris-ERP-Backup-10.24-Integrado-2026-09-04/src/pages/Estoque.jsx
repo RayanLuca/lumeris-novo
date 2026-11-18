@@ -1,6 +1,37 @@
 import React from 'react';
 import './Estoque.css';
 
+function printStockPurchaseList() {
+  const source = document.querySelector('#stockPurchaseCategoryCards');
+  if (!source) return;
+  const categories = [...source.querySelectorAll('.stock-purchase-category-card')];
+  if (!categories.length) {
+    window.alert('Não há materiais críticos para imprimir.');
+    return;
+  }
+  const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+  const content = categories.map((card) => {
+    const category = card.querySelector('.stock-purchase-category-head h3')?.textContent?.trim() || 'Sem categoria';
+    const items = [...card.querySelectorAll('.stock-purchase-critical-item')].map((item) => {
+      const name = item.querySelector('strong')?.textContent?.trim() || '';
+      const detail = item.querySelector(':scope > div:first-child span')?.textContent?.trim() || '';
+      const quantities = [...item.querySelectorAll('.stock-purchase-critical-qty span')].map((span) => span.textContent.trim());
+      const value = (prefix) => quantities.find((entry) => entry.toLowerCase().startsWith(prefix))?.split(':').slice(1).join(':').trim() || '—';
+      return `<tr><td><strong>${escape(name)}</strong><small>${escape(detail)}</small></td><td>${escape(value('saldo'))}</td><td>${escape(value('mín.'))}</td><td>${escape(value('sugestão'))}</td><td class="check"></td></tr>`;
+    }).join('');
+    return `<section class="print-category"><h2>${escape(category)}</h2><table><thead><tr><th>Material / código / unidade</th><th>Saldo</th><th>Mínimo</th><th>Qtd. sugerida</th><th>Conferido</th></tr></thead><tbody>${items}</tbody></table></section>`;
+  }).join('');
+  const root = document.createElement('div');
+  root.id = 'stockPurchasePrintRoot';
+  root.innerHTML = `<header><h1>Necessidade de Compra</h1><p>Materiais críticos para reposição · Emitido em ${new Date().toLocaleDateString('pt-BR')}</p></header>${content}`;
+  document.body.appendChild(root);
+  const cleanup = () => { root.remove(); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+}
+
 export default function EstoquePage() {
   return (
     <section className={"view estoque-page"} id={"estoque"}>
@@ -605,6 +636,9 @@ export default function EstoquePage() {
               <h2>Materiais críticos por categoria</h2>
               <p>São exibidos somente os materiais em vermelho, que exigem reposição urgente.</p>
             </div>
+            <button className={"secondary-btn stock-print-purchase-btn"} type={"button"} onClick={printStockPurchaseList}>
+              <span aria-hidden={"true"}>▤</span> Imprimir lista
+            </button>
           </div>
           <div className={"stock-purchase-category-grid"} id={"stockPurchaseCategoryCards"}></div>
           <table className={"stock-legacy-hidden"} aria-hidden={"true"}>

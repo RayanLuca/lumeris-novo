@@ -1027,3 +1027,36 @@
   color: var(--muted-text, #777);
 }
 .stock-period-filter .hidden { display: none !important; }
+
+/* Impressão compacta da necessidade de compra */
+.stock-print-purchase-btn { flex: 0 0 auto; white-space: nowrap; }
+#stockPurchasePrintRoot { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  body:has(#stockPurchasePrintRoot) > *:not(#stockPurchasePrintRoot) { display: none !important; }
+  #stockPurchasePrintRoot {
+    display: block !important;
+    position: static;
+    width: 100%;
+    color: #111;
+    background: #fff;
+    font: 9pt/1.25 Arial, sans-serif;
+  }
+  #stockPurchasePrintRoot header { margin-bottom: 12px; border-bottom: 1.5px solid #222; padding-bottom: 7px; }
+  #stockPurchasePrintRoot h1 { margin: 0 0 3px; font-size: 16pt; }
+  #stockPurchasePrintRoot header p { margin: 0; color: #555; font-size: 8pt; }
+  #stockPurchasePrintRoot .print-category { margin: 0 0 10px; break-inside: avoid; }
+  #stockPurchasePrintRoot .print-category h2 { margin: 0; padding: 5px 7px; background: #eee; border: 1px solid #bbb; border-bottom: 0; font-size: 10pt; }
+  #stockPurchasePrintRoot table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  #stockPurchasePrintRoot th, #stockPurchasePrintRoot td { border: 1px solid #bbb; padding: 4px 5px; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+  #stockPurchasePrintRoot th { background: #f5f5f5; font-size: 7.5pt; }
+  #stockPurchasePrintRoot td { font-size: 8pt; }
+  #stockPurchasePrintRoot th:nth-child(1) { width: 48%; }
+  #stockPurchasePrintRoot th:nth-child(2), #stockPurchasePrintRoot th:nth-child(3) { width: 12%; }
+  #stockPurchasePrintRoot th:nth-child(4) { width: 16%; }
+  #stockPurchasePrintRoot th:nth-child(5) { width: 12%; }
+  #stockPurchasePrintRoot td small { display: block; margin-top: 2px; color: #555; font-size: 7pt; }
+  #stockPurchasePrintRoot .check { height: 22px; }
+  #stockPurchasePrintRoot thead { display: table-header-group; }
+  #stockPurchasePrintRoot tr { break-inside: avoid; }
+}
