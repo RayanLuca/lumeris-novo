@@ -329,6 +329,7 @@ export default function EstoquePage() {
             </div>
           </section>
           <form className={"panel form-panel stock-item-form-panel"} id={"stockItemForm"}>
+            <button className={"secondary-btn stock-edit-back-btn hidden"} id={"backToStockItemsBtn"} type={"button"}>← Voltar para o estoque</button>
             <h2 id={"stockItemFormTitle"}>
               {"Novo item"}
             </h2>

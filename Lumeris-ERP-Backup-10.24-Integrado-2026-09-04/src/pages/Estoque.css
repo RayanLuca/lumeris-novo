@@ -1060,3 +1060,22 @@
   #stockPurchasePrintRoot thead { display: table-header-group; }
   #stockPurchasePrintRoot tr { break-inside: avoid; }
 }
+
+
+/* Edição de item em tela interna do estoque (sem abrir nova aba do navegador). */
+.stock-items-layout.stock-item-edit-view {
+  display: block !important;
+}
+.stock-items-layout.stock-item-edit-view > .stock-items-panel {
+  display: none !important;
+}
+.stock-items-layout.stock-item-edit-view #stockItemForm {
+  display: grid !important;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+.stock-edit-back-btn {
+  justify-self: start;
+  margin-bottom: 8px;
+}
