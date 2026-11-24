@@ -21,4 +21,6 @@
 
 ## Observação de implantação
 
-Em hospedagem Docker do ERP, o `Dockerfile` instala LibreOffice. Na Vercel, configure `PROPOSAL_CONVERTER_URL` e `PROPOSAL_CONVERTER_KEY` para o serviço Docker `proposal-converter/` para habilitar a geração PDF de LSS e LMN.
+No GK2Cloud, publique a aplicação usando o `Dockerfile` da raiz: ele instala LibreOffice em `/usr/bin/soffice`, que gera os PDFs LSS e LMN localmente. O serviço dá prioridade a esse conversor local quando disponível, sem exigir `PROPOSAL_CONVERTER_URL`.
+
+Na Vercel, como o runtime não inclui LibreOffice, configure `PROPOSAL_CONVERTER_URL` e `PROPOSAL_CONVERTER_KEY` para o serviço Docker `proposal-converter/` para habilitar a geração PDF de LSS e LMN.

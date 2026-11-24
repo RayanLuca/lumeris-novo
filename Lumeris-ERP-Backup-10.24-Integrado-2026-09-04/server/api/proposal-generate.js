@@ -73,7 +73,9 @@ async function remoteWorkbookToPdf(buffer, filename) {
 }
 
 async function workbookToPdf(buffer, filename) {
-  if (String(process.env.PROPOSAL_CONVERTER_URL || "").trim()) {
+  const configuredLocalBinary = String(process.env.LIBREOFFICE_BIN || "").trim();
+  const localBinaryAvailable = configuredLocalBinary && path.isAbsolute(configuredLocalBinary) && fs.existsSync(configuredLocalBinary);
+  if (!localBinaryAvailable && String(process.env.PROPOSAL_CONVERTER_URL || "").trim()) {
     const pdf = await remoteWorkbookToPdf(buffer, filename);
     if (!Buffer.isBuffer(pdf) || pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
       throw new Error("Conversor remoto não retornou um PDF válido.");
@@ -101,7 +103,7 @@ async function workbookToPdf(buffer, filename) {
     return pdf;
   } catch (error) {
     const message = String(error?.message || error);
-    if (/ENOENT|not found/i.test(message)) throw new Error("Conversor PDF não disponível. Configure PROPOSAL_CONVERTER_URL na Vercel ou use um servidor com LibreOffice.");
+    if (/ENOENT|not found/i.test(message)) throw new Error("LibreOffice não está disponível. No GK2Cloud, publique usando o Dockerfile do projeto; em outros ambientes, instale o LibreOffice ou configure PROPOSAL_CONVERTER_URL.");
     throw error;
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
