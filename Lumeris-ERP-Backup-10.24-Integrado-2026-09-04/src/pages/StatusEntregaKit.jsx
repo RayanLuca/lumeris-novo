@@ -11,7 +11,7 @@ export default function StatusEntregaKitPage() {
             <h2>Status da Entrega do Kit</h2>
             <small className="muted">
               Controle centralizado das etapas de compra e entrega do kit. Informe a etapa atual de cada projeto.
-              Data prevista e observação são opcionais.
+              Data prevista e observação são opcionais. Use o Lumerinho (botão no canto inferior direito) para consultar o status.
             </small>
           </div>
         </div>
@@ -34,26 +34,6 @@ export default function StatusEntregaKitPage() {
 
         <div className="workflow-status-summary" id="statusEntregaKitSummary"></div>
         <div className="kanban-board" id="statusEntregaKitKanban" data-sector-status-board="entrega_kit"></div>
-      </section>
-
-      <section className="panel kit-chatbot-panel" aria-label="Assistente de status do kit">
-        <div className="kit-chatbot-header">
-          <div>
-            <h3>Lumerinho — Status do Kit</h3>
-            <small className="muted">Sou o Lumerinho. Pergunte pelo projeto e eu digo a etapa atual da entrega do kit, com datas e observações.</small>
-          </div>
-        </div>
-        <div className="kit-chatbot-messages" id="kitChatbotMessages" role="log" aria-live="polite"></div>
-        <form className="kit-chatbot-form" id="kitChatbotForm" autoComplete="off">
-          <label className="sr-only" htmlFor="kitChatbotInput">Pergunte o projeto</label>
-          <input
-            id="kitChatbotInput"
-            type="text"
-            placeholder="Ex.: qual o status do kit do projeto IE 1255?"
-            maxLength="200"
-          />
-          <button className="primary-btn" type="submit">Consultar</button>
-        </form>
       </section>
     </section>
   );

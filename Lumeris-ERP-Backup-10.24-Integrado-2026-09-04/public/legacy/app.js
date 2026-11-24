@@ -202,13 +202,13 @@ const SECTOR_ALLOWED_VIEWS = {
  financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
  comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
  vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit"],
  instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
  presencas: ["presencas"],
- engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit"],
  estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto"],
- protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao"],
+ protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusentregakit"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -5453,6 +5453,8 @@ function updateSessionUi() {
   const visibleItems = [...group.querySelectorAll(".nav-item")].some((item) => !item.classList.contains("hidden"));
   group.classList.toggle("hidden", !visibleItems);
  });
+ // Lumerinho: disponível para todos os usuários logados (botão flutuante).
+ try { initKitChatbot(); } catch (_) {}
  document.querySelector(".sidebar-actions")?.classList.toggle("hidden", !isAdmin());
  document.querySelector("#newSaleInlineBtn")?.classList.add("hidden");
  updateMaintenanceControlUi();
@@ -7307,11 +7309,42 @@ function handleKitChatbotSubmit(event) {
  appendKitChatBubble("bot", buildKitStatusReply(matches[0]));
 }
 
+function setLumerinhoOpen(open) {
+ const panel = document.getElementById("lumerinhoPanel");
+ const fab = document.getElementById("lumerinhoFab");
+ if (!panel) return;
+ panel.classList.toggle("hidden", !open);
+ if (fab) fab.setAttribute("aria-expanded", open ? "true" : "false");
+ if (open) {
+  const input = document.getElementById("kitChatbotInput");
+  setTimeout(() => input?.focus(), 50);
+ }
+}
+
 function initKitChatbot() {
+ const root = document.getElementById("lumerinhoRoot");
+ if (!root) return;
+ // Lumerinho fica disponível para todos os usuários autenticados.
+ root.style.display = "";
  const form = document.getElementById("kitChatbotForm");
- if (!form || form.dataset.kitChatBound === "1") return;
- form.dataset.kitChatBound = "1";
- form.addEventListener("submit", handleKitChatbotSubmit);
+ const fab = document.getElementById("lumerinhoFab");
+ const closeBtn = document.getElementById("lumerinhoCloseBtn");
+ if (form && form.dataset.kitChatBound !== "1") {
+  form.dataset.kitChatBound = "1";
+  form.addEventListener("submit", handleKitChatbotSubmit);
+ }
+ if (fab && fab.dataset.kitChatBound !== "1") {
+  fab.dataset.kitChatBound = "1";
+  fab.addEventListener("click", () => {
+   const panel = document.getElementById("lumerinhoPanel");
+   const willOpen = panel?.classList.contains("hidden");
+   setLumerinhoOpen(Boolean(willOpen));
+  });
+ }
+ if (closeBtn && closeBtn.dataset.kitChatBound !== "1") {
+  closeBtn.dataset.kitChatBound = "1";
+  closeBtn.addEventListener("click", () => setLumerinhoOpen(false));
+ }
  const box = document.getElementById("kitChatbotMessages");
  if (box && !box.childElementCount) {
   appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 📦\nDigite o nome, código ou cliente do projeto para eu informar o status da entrega do kit (etapa, datas e observações).");

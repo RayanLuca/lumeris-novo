@@ -29,6 +29,7 @@ import StatusEntregaKitPage from '../../pages/StatusEntregaKit';
 import VisualizacaoProjetoPage from '../../pages/VisualizacaoProjeto';
 import DetalheVisualizacaoProjetoPage from '../../pages/DetalheVisualizacaoProjeto';
 import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
+import LumerinhoChatbot from '../overlays/LumerinhoChatbot';
 import NotificationsPage from '../../pages/NotificationsPage';
 import ConversationsPage from '../../pages/ConversationsPage';
 import PresencasPage from '../../pages/Presencas';
@@ -79,6 +80,7 @@ export default function AppLayout() {
         <ConversationsPage />
         <WorkflowStatusDialog />
       </main>
+      <LumerinhoChatbot />
     </div>
   );
 }
