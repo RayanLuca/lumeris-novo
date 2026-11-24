@@ -106,3 +106,13 @@ Por limite de requisição da Vercel, o upload direto pelo CRM está limitado a
 3 MiB por arquivo. Em um backend Node.js fora da Vercel, o limite anunciado é
 9 MiB. Arquivos maiores devem ser enviados diretamente ao Google Drive e o
 link deve ser anexado ao lead.
+
+
+## Geração de propostas em PDF
+
+A proposta **LE** é preenchida diretamente sobre o template PDF oficial de 8 páginas e gerada em A4. As propostas **LSS e LMN** ainda usam os modelos XLSX como etapa interna de conversão. Como a Vercel não inclui LibreOffice, publique o serviço Docker de `proposal-converter/` em um host que aceite Docker e configure na Vercel:
+
+- `PROPOSAL_CONVERTER_URL`: URL base pública do serviço, sem `/convert`.
+- `PROPOSAL_CONVERTER_KEY`: segredo igual ao configurado no serviço conversor.
+
+O serviço expõe `/health` para verificação e `/convert` para conversão. Sem o conversor configurado, a aplicação informa o erro e não entrega uma planilha Excel no lugar do PDF.

@@ -191,6 +191,39 @@ function patchLssDrawing(files,p){
  files[drawingPath]=strToU8(xml);
 }
 
+function normalizePrintLayout(files,type){
+ // O modelo LSS ultrapassava a largura e era impresso em duas folhas.
+ // O LMN já possui escala/área de impressão própria e deve ser preservado.
+ if(type!=="LSS") return;
+ // A4 retrato, largura ajustada a uma página e altura livre para manter
+ // a proporção e permitir que o conteúdo vertical continue naturalmente.
+ const worksheetPaths=Object.keys(files).filter((name)=>/^xl\/worksheets\/sheet\d+\.xml$/.test(name));
+ for(const sheetPath of worksheetPaths){
+  let xml=strFromU8(files[sheetPath]);
+  if(!/<pageSetup\b/i.test(xml)) continue;
+  xml=xml.replace(/<pageSetup\b([^>]*)\/?\s*>/i,(_all,rawAttrs)=>{
+   let attrs=String(rawAttrs||"").replace(/\s+(?:scale|fitToWidth|fitToHeight|paperSize|orientation)="[^"]*"/gi,"");
+   attrs += ' paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"';
+   return `<pageSetup${attrs}/>`;
+  });
+  const setupPr=`<pageSetUpPr fitToPage="1" autoPageBreaks="0"/>`;
+  if(/<sheetPr\b[^>]*\/>/i.test(xml)){
+   xml=xml.replace(/<sheetPr\b([^>]*)\/>/i,(_all,attrs)=>`<sheetPr${attrs}>${setupPr}</sheetPr>`);
+  }else if(/<sheetPr\b/i.test(xml)){
+   if(/<pageSetUpPr\b/i.test(xml)){
+    xml=xml.replace(/<pageSetUpPr\b([^>]*)\/?\s*>/i,(_all,rawAttrs)=>{
+     let attrs=String(rawAttrs||"").replace(/\s+(?:fitToPage|autoPageBreaks)="[^"]*"/gi,"");
+     return `<pageSetUpPr${attrs} fitToPage="1" autoPageBreaks="0"/>`;
+    });
+   }else{
+    xml=xml.replace(/<\/sheetPr>/i,`${setupPr}</sheetPr>`);
+   }
+  }else{
+   xml=xml.replace(/<worksheet\b([^>]*)>/i,(_all,attrs)=>`<worksheet${attrs}><sheetPr>${setupPr}</sheetPr>`);
+  }
+  files[sheetPath]=strToU8(xml);
+ }
+}
 function patchWorkbook(buffer,type,cells,p,data){
  const id=proposalIdentity(data,p);
  const files=unzipSync(new Uint8Array(buffer));
@@ -261,6 +294,7 @@ function patchWorkbook(buffer,type,cells,p,data){
   files[workbookPath]=strToU8(wb);
  }
  if(files["xl/calcChain.xml"]) delete files["xl/calcChain.xml"];
+ normalizePrintLayout(files,type);
  return Buffer.from(zipSync(files,{level:6}));
 }
 

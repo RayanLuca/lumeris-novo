@@ -21,8 +21,16 @@ Nunca coloque segredos em arquivos commitados.
 ## Sincronização
 A API Express atual roda como função serverless em `/api/index`. O PostgreSQL continua autoritativo. Como Vercel não mantém Socket.IO persistente, o frontend usa verificação curta de revisão (1,2–1,5 s) e baixa dados somente quando a revisão muda. Uma gravação só é considerada concluída depois da resposta do servidor.
 
-## Importante sobre PDF
-A Vercel não fornece LibreOffice/soffice no runtime serverless. A geração XLSX continua disponível, mas qualquer fluxo que exija conversão XLSX→PDF por LibreOffice deve permanecer em um serviço Docker separado ou ser migrado para conversão sem binário nativo.
+## Geração de propostas em PDF
+- **LE:** usa diretamente o template PDF oficial de 8 páginas incluído no projeto. O arquivo é preenchido com os dados do CRM e entregue em A4, sem conversão intermediária por Excel.
+- **LSS e LMN:** dependem do LibreOffice. Como a Vercel não fornece `soffice` no runtime serverless, publique `proposal-converter/` em um serviço Docker (por exemplo, Render).
+
+Para LSS e LMN:
+1. Configure `PROPOSAL_CONVERTER_KEY` no serviço conversor.
+2. Configure na Vercel `PROPOSAL_CONVERTER_URL` com a URL pública do conversor (sem `/convert`) e `PROPOSAL_CONVERTER_KEY` com o mesmo segredo.
+3. Verifique `https://URL-DO-CONVERSOR/health` e gere uma proposta de teste.
+
+O fluxo do botão **Gerar / visualizar proposta** não baixa mais um Excel como alternativa quando a conversão falha: ele informa o problema e não registra a proposta como gerada. As planilhas usadas internamente na conversão são configuradas para papel A4, retrato e ajuste de largura em uma página, preservando quebras verticais quando o conteúdo ocupar mais de uma folha.
 
 ## Homologação antes de desligar Render
 1. Faça deploy na Vercel apontando para um banco de homologação/cópia.

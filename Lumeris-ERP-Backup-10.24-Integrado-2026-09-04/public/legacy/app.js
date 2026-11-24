@@ -9604,40 +9604,13 @@ async function generateOpportunityProposalPdf() {
   console.error(`Falha ao gerar PDF ${templateType}:`, error);
   const message = String(error.message || error);
   const converterUnavailable = /Conversor PDF não disponível|soffice|LibreOffice|converter_unavailable/i.test(message);
-  if (converterUnavailable) {
-   // O XLSX oficial não depende do LibreOffice. Em hospedagens Render/Node sem soffice,
-   // preservamos o fluxo empresarial: baixa o template oficial preenchido e abre uma
-   // versão imprimível no navegador para que o usuário possa Salvar como PDF.
-   try {
-    const xlsxResponse = await fetch("/api/proposals/generate", {
-     method: "POST",
-     headers: { "Content-Type": "application/json" },
-     body: JSON.stringify({ ...payload, output: "xlsx" }),
-    });
-    if (!xlsxResponse.ok) throw new Error(`Falha ao gerar XLSX (${xlsxResponse.status})`);
-    const xlsxBlob = await xlsxResponse.blob();
-    const disposition = xlsxResponse.headers.get("content-disposition") || "";
-    const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-    const filename = utf8Name ? decodeURIComponent(utf8Name) : `${templateType}-proposta.xlsx`;
-    const xlsxUrl = URL.createObjectURL(xlsxBlob);
-    const link = document.createElement("a");
-    link.href = xlsxUrl; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
-
-    printWindow.document.open();
-    printWindow.document.write(`<title>Conversor PDF necessário</title><div style="font-family:Arial;padding:32px;max-width:720px"><h2>Planilha oficial ${templateType} gerada corretamente</h2><p>O XLSX foi baixado preservando exatamente o template. Para gerar o PDF com esse mesmo visual na Vercel, configure o serviço de conversão LibreOffice incluído nesta versão e as variáveis PROPOSAL_CONVERTER_URL e PROPOSAL_CONVERTER_KEY.</p></div>`);
-    printWindow.document.close();
-    await recordProposalGeneration(templateType,"xlsx");
-    toast(`Proposta ${templateType}: XLSX oficial gerado. O PDF exato requer o conversor configurado.`);
-    return;
-   } catch (fallbackError) {
-    console.error(`Falha no fallback da proposta ${templateType}:`, fallbackError);
-   }
-  }
+  const userMessage = converterUnavailable
+   ? "A conversão para PDF não está disponível no servidor. Nenhum arquivo Excel será gerado como substituto. Configure o conversor LibreOffice do serviço de propostas e tente novamente."
+   : message;
   printWindow.document.open();
-  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${message.replace(/[<>&]/g, "")}</p></div>`);
+  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${userMessage.replace(/[<>&]/g, "")}</p></div>`);
   printWindow.document.close();
-  toast(`Não foi possível gerar a proposta ${templateType}: ${message || "erro desconhecido"}`);
+  toast(`Não foi possível gerar a proposta ${templateType}: ${userMessage || "erro desconhecido"}`);
  }
 }
 

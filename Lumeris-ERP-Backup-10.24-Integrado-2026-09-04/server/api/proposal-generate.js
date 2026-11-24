@@ -6,6 +6,7 @@ const { execFile } = require("child_process");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
 const { generateProposalWorkbook } = require("../services/proposal-generator");
+const { generateLevProposalPdf } = require("../services/proposal-pdf");
 const store = require("../core/state-store");
 const { db } = require("../core/database");
 
@@ -73,17 +74,31 @@ async function remoteWorkbookToPdf(buffer, filename) {
 
 async function workbookToPdf(buffer, filename) {
   if (String(process.env.PROPOSAL_CONVERTER_URL || "").trim()) {
-    return remoteWorkbookToPdf(buffer, filename);
+    const pdf = await remoteWorkbookToPdf(buffer, filename);
+    if (!Buffer.isBuffer(pdf) || pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new Error("Conversor remoto não retornou um PDF válido.");
+    }
+    return pdf;
   }
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "lumeris-proposal-"));
   const xlsxPath = path.join(tempDir, filename || "proposta.xlsx");
   try {
     fs.writeFileSync(xlsxPath, buffer);
     const soffice = process.env.LIBREOFFICE_BIN || "soffice";
-    await execFileAsync(soffice, ["--headless", "--convert-to", "pdf", "--outdir", tempDir, xlsxPath], { timeout: 120000 });
+    const profileDir = path.join(tempDir, "lo-profile");
+    fs.mkdirSync(profileDir, { recursive: true });
+    await execFileAsync(soffice, [
+      "--headless", "--norestore", "--nodefault", "--nolockcheck",
+      `-env:UserInstallation=${`file://${profileDir}`}`,
+      "--convert-to", "pdf:calc_pdf_Export", "--outdir", tempDir, xlsxPath,
+    ], { timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
     const pdfPath = path.join(tempDir, `${path.basename(xlsxPath, path.extname(xlsxPath))}.pdf`);
     if (!fs.existsSync(pdfPath)) throw new Error("O conversor não gerou o PDF da proposta.");
-    return fs.readFileSync(pdfPath);
+    const pdf = fs.readFileSync(pdfPath);
+    if (pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new Error("O conversor não retornou um arquivo PDF válido.");
+    }
+    return pdf;
   } catch (error) {
     const message = String(error?.message || error);
     if (/ENOENT|not found/i.test(message)) throw new Error("Conversor PDF não disponível. Configure PROPOSAL_CONVERTER_URL na Vercel ou use um servidor com LibreOffice.");
@@ -101,9 +116,14 @@ module.exports = async function proposalHandler(req, res) {
     const result = generateProposalWorkbook(enrichedBody.type, enrichedBody);
     const wantsPdf = String(body.output || body.format || "").toLowerCase() === "pdf";
     if (wantsPdf) {
-      const pdf = await workbookToPdf(result.buffer, result.filename);
+      // LE possui um template PDF oficial de 8 páginas. Usá-lo diretamente evita
+      // a impressão de abas auxiliares e páginas em branco da pasta de trabalho.
+      const pdf = result.type === "LE"
+        ? await generateLevProposalPdf(enrichedBody)
+        : await workbookToPdf(result.buffer, result.filename);
       const pdfName = result.filename.replace(/\.xlsx$/i, ".pdf");
       res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(pdfName)}`);
       res.setHeader("Cache-Control", "no-store");
       return res.status(200).send(pdf);
