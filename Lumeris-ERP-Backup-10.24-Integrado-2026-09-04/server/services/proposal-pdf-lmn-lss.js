@@ -334,46 +334,79 @@ async function generateLssProposalPdf(body) {
   const data = proposalIdentity(body);
   const lss = body?.proposal?.lss || {};
   const images = await embedTemplateMedia(document, "LSS.xlsx");
+  const dark = PDFLib.rgb(0.04, 0.10, 0.16);
+  const gold = PDFLib.rgb(0.96, 0.73, 0.08);
+  const gray = PDFLib.rgb(0.72, 0.72, 0.72);
+  const light = PDFLib.rgb(0.97, 0.97, 0.95);
+  const white = PDFLib.rgb(1, 1, 1);
+  const lmnLogo = await embedTemplateMedia(document, "LMN.xlsx");
+  const logo = lmnLogo["image1.png"];
+
+  const drawFooterAndSignature = (page) => {
+    page.drawRectangle({ x: 42, y: 58, width: 511, height: 48, borderColor: gray, borderWidth: 0.45 });
+    page.drawText("ASSINATURA DO CLIENTE", { x: 48, y: 94, size: 8, font: bold, color: dark });
+    page.drawLine({ start: { x: 48, y: 68 }, end: { x: 300, y: 68 }, thickness: 0.5, color: dark });
+    page.drawText(safeText(data.client, "-"), { x: 48, y: 58, size: 7.5, font: regular, color: dark });
+    page.drawText("DATA: ____/____/______", { x: 345, y: 68, size: 8, font: regular, color: dark });
+    page.drawLine({ start: { x: 42, y: 42 }, end: { x: 553, y: 42 }, thickness: 0.45, color: gray });
+    const footerUrl = "www.lumeris.eco.br";
+    const footerAddress = "R. Atanazio Soares, 1680 - Vl. Olimpia - Sorocaba-SP";
+    const footerPhone = "(15) 3327-3598";
+    page.drawText(footerUrl, { x: 297.64 - regular.widthOfTextAtSize(footerUrl, 8.5) / 2, y: 34, size: 8.5, font: bold, color: gold });
+    page.drawText(footerAddress, { x: 297.64 - regular.widthOfTextAtSize(footerAddress, 8) / 2, y: 24, size: 8, font: regular, color: dark });
+    page.drawText(footerPhone, { x: 297.64 - regular.widthOfTextAtSize(footerPhone, 8) / 2, y: 14, size: 8, font: regular, color: dark });
+  };
 
   const page = document.addPage([A4_WIDTH, A4_HEIGHT]);
-  const blue = PDFLib.rgb(0.08, 0.44, 0.67);
-  const dark = PDFLib.rgb(0.05, 0.10, 0.14);
-  const gold = PDFLib.rgb(0.93, 0.69, 0.10);
-  if (images["image8.jpeg"]) page.drawImage(images["image8.jpeg"], { x: 42, y: 742, width: 511, height: 143 });
-  page.drawText("SEGURO FOTOVOLTAICO", { x: 42, y: 710, size: 20, font: bold, color: dark });
-  page.drawText(`Proposta: ${data.code || "-"}  |  Cliente: ${data.client || "-"}`, { x: 42, y: 690, size: 9.5, font: bold, color: blue });
-  page.drawText(`Documento: ${data.document || "-"}  |  Contato: ${data.phone || "-"}`, { x: 42, y: 672, size: 8.5, font: regular, color: dark });
+  if (logo) page.drawImage(logo, { x: 42, y: 778, width: 176, height: 102 });
+  page.drawText("SEGURO FOTOVOLTAICO", { x: 318, y: 807, size: 8.5, font: bold, color: dark });
+  page.drawLine({ start: { x: 318, y: 797 }, end: { x: 553, y: 797 }, thickness: 0.7, color: gold });
+  page.drawText("Dados", { x: 42, y: 738, size: 8.5, font: bold, color: gold });
+  page.drawText(`Data: ${dateBr(data.date) || "-"}`, { x: 255, y: 738, size: 8.5, font: regular, color: dark });
+  page.drawText("REV0", { x: 385, y: 738, size: 8.5, font: bold, color: dark });
+  page.drawText(`VALIDADE: ${data.validity || "-"}`, { x: 430, y: 738, size: 8.5, font: bold, color: dark });
+  page.drawText(data.code || "-", { x: 520, y: 738, size: 8.5, font: bold, color: dark });
 
-  const plans = [
-    ["1 ANO", lss.price1Year],
-    ["2 ANOS", lss.price2Years],
-    ["3 ANOS", lss.price3Years],
-  ];
-  plans.forEach(([label, value], index) => {
-    const x = 42 + index * 171;
-    page.drawRectangle({ x, y: 490, width: 155, height: 150, borderColor: blue, borderWidth: 1.2 });
-    page.drawRectangle({ x: x + 18, y: 535, width: 119, height: 119, color: PDFLib.rgb(1, 1, 1), borderColor: PDFLib.rgb(0.62, 0.78, 0.86), borderWidth: 8 });
-    page.drawText(label, { x: x + 38, y: 615, size: 11, font: bold, color: blue });
-    const price = money(value);
-    const priceWidth = bold.widthOfTextAtSize(price, 16);
-    page.drawText(price, { x: x + (155 - priceWidth) / 2, y: 575, size: 16, font: bold, color: dark });
-    page.drawText(index === 0 ? "Plano anual" : index === 1 ? "Plano bienal" : "Plano trienal", { x: x + 43, y: 548, size: 8, font: regular, color: blue });
+  const boxY = 625;
+  page.drawRectangle({ x: 42, y: boxY, width: 255, height: 88, borderColor: gray, borderWidth: 0.55 });
+  page.drawRectangle({ x: 298, y: boxY, width: 255, height: 88, borderColor: gray, borderWidth: 0.55 });
+  page.drawText("Dados", { x: 48, y: 704, size: 8.5, font: bold, color: gold });
+  page.drawText("Dados", { x: 304, y: 704, size: 8.5, font: bold, color: gold });
+  const clientRows = [["NOME", data.client], ["CPF/CNPJ", data.document], ["ENDEREÇO", data.address], ["CIDADE/ESTADO", data.cityState], ["TELEFONE", data.phone]];
+  const sellerRows = [["NOME", data.seller || "Lumeris Engenharia"], ["CPF/CNPJ", data.sellerDocument || "-"], ["ENDEREÇO", data.sellerAddress || "-"], ["CIDADE/ESTADO", data.sellerCityState || "-"], ["TELEFONE", data.sellerContact || "-"]];
+  clientRows.forEach(([label, value], index) => {
+    const y = 689 - index * 12;
+    page.drawText(label, { x: 48, y, size: 7.2, font: bold, color: dark });
+    drawWrapped(page, safeText(value, "-"), regular, 7.2, 124, y + 1, 163, 8, dark);
+  });
+  sellerRows.forEach(([label, value], index) => {
+    const y = 689 - index * 12;
+    page.drawText(label, { x: 304, y, size: 7.2, font: bold, color: dark });
+    drawWrapped(page, safeText(value, "-"), regular, 7.2, 380, y + 1, 163, 8, dark);
   });
 
-  page.drawText("Seguro Fotovoltaico:", { x: 42, y: 455, size: 14, font: bold, color: blue });
-  drawWrapped(page, "A Lumeris acompanha sua instalacao e oferece cobertura para incidentes como defeitos de fabricacao, incendio, explosao, queda de raio, vendaval, chuva de granizo, furacao, ciclone, inundacao, alagamento, roubo/furto e danos eletricos.", regular, 9, 42, 435, 511, 13, dark);
-  page.drawText("Produtos dentro dos planos", { x: 42, y: 385, size: 11, font: bold, color: blue });
-  drawWrapped(page, "Protecao para modulos, inversores, cabos, estrutura e demais equipamentos especificados no plano contratado.", regular, 9, 42, 365, 511, 13, dark);
+  page.drawText("PLANOS DE COBERTURA", { x: 42, y: 608, size: 9.5, font: bold, color: dark });
+  const plans = [["1 ANO", lss.price1Year], ["2 ANOS", lss.price2Years], ["3 ANOS", lss.price3Years]];
+  plans.forEach(([label, value], index) => {
+    const x = 42 + index * 171;
+    page.drawRectangle({ x, y: 468, width: 155, height: 120, borderColor: gray, borderWidth: 0.55 });
+    page.drawRectangle({ x, y: 558, width: 155, height: 30, color: gold });
+    page.drawText(label, { x: x + (155 - bold.widthOfTextAtSize(label, 11)) / 2, y: 568, size: 11, font: bold, color: dark });
+    const price = money(value);
+    page.drawText(price, { x: x + (155 - bold.widthOfTextAtSize(price, 18)) / 2, y: 515, size: 18, font: bold, color: dark });
+  });
 
-  if (images["image6.png"]) page.drawImage(images["image6.png"], { x: 42, y: 178, width: 511, height: 291 });
-
-  page.drawText(`Data da proposta: ${dateBr(data.date) || "-"}   |   Validade: ${data.validity || "-"}`, { x: 42, y: 150, size: 8.5, font: regular, color: dark });
-  page.drawText(`Endereco: ${data.address || "-"} - ${data.cityState || "-"}`, { x: 42, y: 132, size: 8.5, font: regular, color: dark });
-  page.drawText("LUMERIS ENGENHARIA", { x: 42, y: 30, size: 8, font: bold, color: blue });
+  page.drawText("Seguro Fotovoltaico", { x: 42, y: 438, size: 13, font: bold, color: dark });
+  drawWrapped(page, "A Lumeris acompanha sua instalação e oferece cobertura para incidentes como defeitos de fabricação, incêndio, explosão, queda de raio, vendaval, chuva de granizo, furacão, ciclone, inundação, alagamento, roubo/furto e danos elétricos.", regular, 8.5, 42, 418, 511, 11, dark);
+  page.drawText("Produtos dentro dos planos", { x: 42, y: 352, size: 11, font: bold, color: dark });
+  drawWrapped(page, "Proteção para módulos, inversores, cabos, estrutura e demais equipamentos especificados no plano contratado.", regular, 8.5, 42, 332, 511, 11, dark);
+  if (images["image6.png"]) page.drawImage(images["image6.png"], { x: 42, y: 145, width: 511, height: 170 });
+  drawFooterAndSignature(page);
 
   const page2 = document.addPage([A4_WIDTH, A4_HEIGHT]);
-  if (images["image8.jpeg"]) page2.drawImage(images["image8.jpeg"], { x: 42, y: 742, width: 511, height: 143 });
-  page2.drawText("Cobertura e situacoes protegidas", { x: 42, y: 710, size: 18, font: bold, color: dark });
+  if (logo) page2.drawImage(logo, { x: 42, y: 778, width: 176, height: 102 });
+  page2.drawText("Cobertura e situações protegidas", { x: 318, y: 807, size: 9, font: bold, color: dark });
+  page2.drawLine({ start: { x: 318, y: 797 }, end: { x: 553, y: 797 }, thickness: 0.7, color: gold });
   const incidentImages = ["image1.png", "image2.png", "image3.png", "image4.png", "image5.png"];
   incidentImages.forEach((name, index) => {
     const image = images[name];
@@ -384,10 +417,10 @@ async function generateLssProposalPdf(body) {
     const y = row === 0 ? 500 : 300;
     page2.drawImage(image, { x, y, width: 155, height: 170 });
   });
-  page2.drawText("Alguns incidentes causados por raios, vendaval, chuva de granizo, furacao, ciclone e outros eventos podem danificar o sistema.", { x: 42, y: 258, size: 9, font: regular, color: dark });
-  page2.drawText("Em caso de sinistro, acione o seguro; produtos cobertos pela apolice devem ser analisados conforme as condicoes contratuais.", { x: 42, y: 238, size: 9, font: regular, color: dark });
-  if (images["image9.png"]) page2.drawImage(images["image9.png"], { x: 42, y: 80, width: 511, height: 140 });
-  page2.drawText("LUMERIS ENGENHARIA", { x: 42, y: 30, size: 8, font: bold, color: blue });
+  page2.drawText("Incidentes cobertos", { x: 42, y: 258, size: 11, font: bold, color: dark });
+  drawWrapped(page2, "Alguns incidentes causados por raios, vendaval, chuva de granizo, furacão, ciclone e outros eventos podem danificar o sistema.", regular, 8.5, 42, 238, 511, 11, dark);
+  drawWrapped(page2, "Em caso de sinistro, acione o seguro. Os produtos cobertos devem ser analisados conforme as condições contratuais.", regular, 8.5, 42, 210, 511, 11, dark);
+  drawFooterAndSignature(page2);
 
   document.setTitle(`${data.code || "LSS"} - ${data.client || "Cliente"}`);
   document.setAuthor("Lumeris Engenharia");
