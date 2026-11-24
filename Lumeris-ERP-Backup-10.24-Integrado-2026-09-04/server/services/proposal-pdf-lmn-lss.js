@@ -138,20 +138,25 @@ async function generateLmnProposalPdf(body) {
   const images = await embedTemplateMedia(document, "LMN.xlsx");
   const logo = images["image1.png"];
   const dark = PDFLib.rgb(0.04, 0.10, 0.16);
-  const blue = PDFLib.rgb(0.05, 0.16, 0.28);
+  const blue = PDFLib.rgb(0.96, 0.73, 0.08);
   const orange = PDFLib.rgb(0.92, 0.62, 0.08);
   const white = PDFLib.rgb(1, 1, 1);
   const light = PDFLib.rgb(0.97, 0.97, 0.95);
   const gray = PDFLib.rgb(0.72, 0.72, 0.72);
+  const accent = PDFLib.rgb(0.92, 0.62, 0.08);
 
-  if (logo) page.drawImage(logo, { x: 42, y: 774, width: 176, height: 102 });
-  page.drawText("MANUTENCAO PREVENTIVA SISTEMA FOTOVOLTAICO", { x: 310, y: 811, size: 8.8, font: bold, color: dark });
+  if (logo) page.drawImage(logo, { x: 42, y: 778, width: 176, height: 102 });
+  page.drawText("MANUTENÇÃO PREVENTIVA SISTEMA FOTOVOLTAICO", { x: 318, y: 807, size: 7.2, font: bold, color: dark });
+  page.drawLine({ start: { x: 318, y: 802 }, end: { x: 553, y: 802 }, thickness: 0.7, color: accent });
 
-  page.drawText("Dados", { x: 42, y: 733, size: 8.5, font: bold, color: dark });
-  page.drawText(`Data: ${dateBr(data.date) || "-"}`, { x: 255, y: 733, size: 8.5, font: regular, color: dark });
-  page.drawText("REV0", { x: 385, y: 733, size: 8.5, font: bold, color: dark });
-  page.drawText(`VALIDADE: ${data.validity || "-"}`, { x: 430, y: 733, size: 8.5, font: bold, color: dark });
-  page.drawText(data.code || "-", { x: 500, y: 733, size: 8.5, font: bold, color: dark });
+  page.drawLine({ start: { x: 26, y: 708 }, end: { x: 26, y: 170 }, thickness: 2.2, color: accent });
+  page.drawLine({ start: { x: 26, y: 708 }, end: { x: 26, y: 708 }, thickness: 2.2, color: accent });
+
+  page.drawText("Dados", { x: 42, y: 738, size: 8.5, font: bold, color: orange });
+  page.drawText(`Data: ${dateBr(data.date) || "-"}`, { x: 255, y: 738, size: 8.5, font: regular, color: dark });
+  page.drawText("REV0", { x: 385, y: 738, size: 8.5, font: bold, color: dark });
+  page.drawText(`VALIDADE: ${data.validity || "-"}`, { x: 430, y: 738, size: 8.5, font: bold, color: dark });
+  page.drawText(data.code || "-", { x: 520, y: 738, size: 8.5, font: bold, color: dark });
 
   const leftX = 42;
   const rightX = 298;
@@ -160,13 +165,13 @@ async function generateLmnProposalPdf(body) {
   const boxHeight = 88;
   page.drawRectangle({ x: leftX, y: boxY, width: boxWidth, height: boxHeight, borderColor: gray, borderWidth: 0.55 });
   page.drawRectangle({ x: rightX, y: boxY, width: boxWidth, height: boxHeight, borderColor: gray, borderWidth: 0.55 });
-  page.drawText("Dados", { x: leftX + 6, y: 704, size: 8.5, font: bold, color: dark });
-  page.drawText("Dados", { x: rightX + 6, y: 704, size: 8.5, font: bold, color: dark });
+  page.drawText("Dados", { x: leftX + 6, y: 704, size: 8.5, font: bold, color: orange });
+  page.drawText("Dados", { x: rightX + 6, y: 704, size: 8.5, font: bold, color: orange });
   const clientRows = [
     ["NOME", data.client],
     ["CPF/CNPJ", data.document],
-    ["ENDERECO", data.address],
-    ["CIDADE", data.cityState],
+    ["ENDEREÇO", data.address],
+    ["CIDADE/ESTADO", data.cityState],
     ["TELEFONE", data.phone],
   ];
   clientRows.forEach(([label, value], index) => {
@@ -178,8 +183,8 @@ async function generateLmnProposalPdf(body) {
   const sellerRows = [
     ["NOME", data.seller || "Lumeris Engenharia"],
     ["CPF/CNPJ", data.sellerDocument || "-"],
-    ["ENDERECO", data.sellerAddress || "-"],
-    ["CIDADE", data.sellerCityState || "-"],
+    ["ENDEREÇO", data.sellerAddress || "-"],
+    ["CIDADE/ESTADO", data.sellerCityState || "-"],
     ["TELEFONE", data.sellerContact || "-"],
   ];
   sellerRows.forEach(([label, value], index) => {
@@ -192,23 +197,23 @@ async function generateLmnProposalPdf(body) {
   const serviceRows = (Array.isArray(lm.services) ? lm.services : []).filter((row) => safeText(row?.description)).slice(0, 6);
   const materialRows = (Array.isArray(lm.materials) ? lm.materials : []).filter((row) => safeText(row?.description)).slice(0, 7);
 
-  page.drawText("DESCRITIVO DO ORCAMENTO", { x: 42, y: 608, size: 9.5, font: bold, color: dark });
-  page.drawText("DESCRITIVO DO ORCAMENTO DE SERVICO:", { x: 298, y: 608, size: 9.5, font: bold, color: dark });
+  page.drawText("DESCRITIVO DO ORCAMENTO", { x: 42, y: 608, size: 9, font: bold, color: dark });
+  page.drawText("DESCRITIVO DO ORCAMENTO DE SERVICO:", { x: 298, y: 608, size: 8.8, font: bold, color: dark });
 
   const leftHeaderY = 594;
   page.drawRectangle({ x: 42, y: leftHeaderY - 18, width: 245, height: 18, color: blue });
-  page.drawText("ITEM", { x: 48, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("QTD", { x: 82, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("DESCRICAO", { x: 112, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("UNIT.", { x: 210, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("TOTAL", { x: 252, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("ITEM", { x: 48, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("QTD", { x: 82, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("DESCRICAO", { x: 112, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("UNIT.", { x: 210, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("TOTAL", { x: 252, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
 
   const rightHeaderY = 594;
   page.drawRectangle({ x: 298, y: rightHeaderY - 18, width: 255, height: 18, color: blue });
-  page.drawText("ITEM", { x: 304, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("DESCRICAO DO SERVICO", { x: 338, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("QTD", { x: 504, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("VALOR", { x: 522, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("ITEM", { x: 304, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("DESCRICAO DO SERVICO", { x: 338, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("QTD", { x: 504, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("VALOR", { x: 522, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
 
   const serviceHeight = 18;
   let leftY = leftHeaderY - 18;
@@ -240,10 +245,10 @@ async function generateLmnProposalPdf(body) {
   page.drawText("DESCRITIVO DO MATERIAL UTILIZADO:", { x: 298, y: rightY - 16, size: 9.5, font: bold, color: dark });
   const materialHeaderY = rightY - 28;
   page.drawRectangle({ x: 298, y: materialHeaderY - 18, width: 255, height: 18, color: blue });
-  page.drawText("ITEM", { x: 304, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("QTD", { x: 338, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("DESCRICAO", { x: 368, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("VALOR", { x: 522, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("ITEM", { x: 304, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("QTD", { x: 338, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("DESCRICAO", { x: 368, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("VALOR", { x: 522, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
   let materialY = materialHeaderY - 18;
   for (let index = 0; index < 7; index += 1) {
     materialY -= 16;
@@ -296,9 +301,23 @@ async function generateLmnProposalPdf(body) {
     drawWrapped(page, notes, regular, 7.5, 330, totalY - 69, 223, 9, dark);
   }
 
-  page.drawLine({ start: { x: 42, y: 28 }, end: { x: 553, y: 28 }, thickness: 0.45, color: gray });
-  page.drawText("LUMERIS ENGENHARIA", { x: 42, y: 16, size: 7.5, font: bold, color: blue });
-  page.drawText(data.code || "", { x: 500, y: 16, size: 7.5, font: bold, color: dark });
+  page.drawRectangle({ x: 42, y: 58, width: 511, height: 48, borderColor: gray, borderWidth: 0.45 });
+  page.drawText("ASSINATURA DO CLIENTE", { x: 48, y: 94, size: 8, font: bold, color: dark });
+  page.drawLine({ start: { x: 48, y: 68 }, end: { x: 300, y: 68 }, thickness: 0.5, color: dark });
+  page.drawText(safeText(data.client, "-"), { x: 48, y: 58, size: 7.5, font: regular, color: dark });
+  page.drawText("DATA: ____/____/______", { x: 345, y: 68, size: 8, font: regular, color: dark });
+
+  page.drawLine({ start: { x: 42, y: 42 }, end: { x: 553, y: 42 }, thickness: 0.45, color: gray });
+  const footerCenter = 297.64;
+  const footerUrl = "www.lumeris.eco.br";
+  const footerAddress = "R. Atanazio Soares, 1680 - Vl. Olimpia - Sorocaba-SP";
+  const footerPhone = "(15) 3327-3598";
+  const footerUrlWidth = regular.widthOfTextAtSize(footerUrl, 8.5);
+  const footerAddressWidth = regular.widthOfTextAtSize(footerAddress, 8);
+  const footerPhoneWidth = regular.widthOfTextAtSize(footerPhone, 8);
+  page.drawText(footerUrl, { x: footerCenter - footerUrlWidth / 2, y: 34, size: 8.5, font: bold, color: blue });
+  page.drawText(footerAddress, { x: footerCenter - footerAddressWidth / 2, y: 24, size: 8, font: regular, color: dark });
+  page.drawText(footerPhone, { x: footerCenter - footerPhoneWidth / 2, y: 14, size: 8, font: regular, color: dark });
 
   document.setTitle(`${data.code || "LMN"} - ${data.client || "Cliente"}`);
   document.setAuthor("Lumeris Engenharia");
