@@ -10,6 +10,8 @@
 - A conversão de LSS/LMN usa um perfil isolado do LibreOffice por requisição e valida o cabeçalho do PDF retornado.
 - A documentação da implantação Vercel explica que LSS/LMN precisam do serviço Docker `proposal-converter/`; LE não depende dele.
 - O bundle legado recebeu uma nova versão para evitar cache do código antigo.
+- A leitura dos parâmetros globais da proposta está disponível para qualquer usuário autenticado; a alteração desses parâmetros continua exclusiva do administrador.
+- A aba do PDF é aberta diretamente no clique, antes das chamadas assíncronas, para evitar bloqueio de pop-ups pelo navegador.
 
 ## Testes realizados
 

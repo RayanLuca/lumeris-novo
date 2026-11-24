@@ -9549,17 +9549,30 @@ async function renderCrmProposalStats(force=false){
 }
 
 async function generateOpportunityProposalPdf() {
+ const initialOpportunity = currentOpportunityDraftFromForm();
+ if (!initialOpportunity.id || !state.opportunities.some((item) => item.id === initialOpportunity.id)) {
+  toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
+  return;
+ }
+ const printWindow = window.open("", "_blank");
+ if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");
+ printWindow.document.write(`<title>Gerando proposta</title><div style="font-family:Arial;padding:32px"><h2>Preparando proposta...</h2><p>Aguarde enquanto os parâmetros gerenciais são carregados.</p></div>`);
+ printWindow.document.close();
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
  const opportunity = currentOpportunityDraftFromForm();
  if (!opportunity.id || !state.opportunities.some((item) => item.id === opportunity.id)) {
+  printWindow.close();
   toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
   return;
  }
  const proposal = readOpportunityProposalFromForm();
  const templateType = selectedProposalTemplate || "LE";
- if(!enforceProposalGeneration(templateType)) return;
+ if(!enforceProposalGeneration(templateType)) {
+  printWindow.close();
+  return;
+ }
  const clientContext = resolveCurrentOpportunityClient();
  const person = clientContext.person || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
@@ -9578,11 +9591,8 @@ async function generateOpportunityProposalPdf() {
   sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
   proposal,
  };
- // Abre a aba imediatamente para não ser bloqueada pelo navegador enquanto o servidor converte o XLSX oficial em PDF.
- const printWindow = window.open("", "_blank");
- if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");
- printWindow.document.write(`<title>Gerando ${templateType}</title><div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`);
- printWindow.document.close();
+ printWindow.document.title = `Gerando ${templateType}`;
+ printWindow.document.body.innerHTML = `<div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`;
  try {
   const response = await fetch("/api/proposals/generate", {
    method: "POST",
