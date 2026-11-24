@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const PDFLib = require("../../public/assets/vendor/pdf-lib.min.js");
 const { generateLevProposalPdf, toLevPdfData } = require("../services/proposal-pdf");
+const { generateLmnProposalPdf, generateLssProposalPdf } = require("../services/proposal-pdf-lmn-lss");
 
 const body = {
   type: "LE",
@@ -61,4 +62,44 @@ test("mapeia os dados do CRM e calcula médias de consumo e geração", () => {
   assert.equal(data.avgConsumption, 750);
   assert.equal(data.avgGeneration, 880);
   assert.equal(data.paybackProjection.length, 25);
+});
+
+test("gera PDF LMN direto com dados, serviços e totais", async () => {
+  const lmn = {
+    ...body,
+    type: "LMN",
+    proposal: {
+      ...body.proposal,
+      lmn: {
+        services: [{ description: "MANUTENCAO TESTE", quantity: 2, value: 500 }],
+        materials: [{ description: "MODULO 550W", quantity: 3, value: 100 }],
+        distanceKm: 10,
+        tollQuantity: 2,
+        tollValue: 12,
+        payment1: 666.80,
+        payment1Label: "NO ACEITE",
+        payment2: 666.80,
+        payment2Label: "APOS FINALIZAR",
+      },
+    },
+  };
+  const bytes = await generateLmnProposalPdf(lmn);
+  assert.equal(Buffer.from(bytes).subarray(0, 5).toString("ascii"), "%PDF-");
+  const pdf = await PDFLib.PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 1);
+});
+
+test("gera PDF LSS direto em duas paginas com tres planos", async () => {
+  const lss = {
+    ...body,
+    type: "LSS",
+    proposal: {
+      ...body.proposal,
+      lss: { price1Year: 1000, price2Years: 1800, price3Years: 2500 },
+    },
+  };
+  const bytes = await generateLssProposalPdf(lss);
+  assert.equal(Buffer.from(bytes).subarray(0, 5).toString("ascii"), "%PDF-");
+  const pdf = await PDFLib.PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 2);
 });

@@ -27,3 +27,22 @@ test("rota entrega LE como PDF oficial A4, sem planilha para edição",async()=>
   assert.ok(Math.abs(size.height-841.89)<0.1);
  }
 });
+
+for (const type of ["LMN", "LSS"]) {
+ test(`rota entrega ${type} como PDF direto A4, sem conversor`,async()=>{
+  const req={method:"POST",body:{...base,type,output:"pdf"}};
+  const res=fakeRes();
+  await handler(req,res);
+  assert.equal(res.statusCode,200);
+  assert.match(res.headers["content-type"],/application\/pdf/);
+  assert.match(res.headers["content-disposition"],/inline/);
+  assert.equal(res.body.subarray(0,5).toString("ascii"),"%PDF-");
+  const pdf=await PDFLib.PDFDocument.load(res.body);
+  assert.ok(pdf.getPageCount()>=1);
+  for(const page of pdf.getPages()){
+   const size=page.getSize();
+   assert.ok(Math.abs(size.width-595.28)<0.1);
+   assert.ok(Math.abs(size.height-841.89)<0.1);
+  }
+ });
+}

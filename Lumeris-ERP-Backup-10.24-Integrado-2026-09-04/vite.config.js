@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { generateProposalWorkbook } = require('./server/services/proposal-generator');
+const { generateLevProposalPdf } = require('./server/services/proposal-pdf');
+const { generateLmnProposalPdf, generateLssProposalPdf } = require('./server/services/proposal-pdf-lmn-lss');
 
 const packageInfo = require('./package.json');
 function legacyBuildFingerprint() {
@@ -50,10 +52,25 @@ function proposalDevRoute() {
           raw += chunk;
           if (raw.length > 5 * 1024 * 1024) req.destroy();
         });
-        req.on('end', () => {
+        req.on('end', async () => {
           try {
             const body = raw ? JSON.parse(raw) : {};
             const result = generateProposalWorkbook(body.type, body);
+            const wantsPdf = String(body.output || body.format || '').toLowerCase() === 'pdf';
+            if (wantsPdf) {
+              const pdf = result.type === 'LE'
+                ? await generateLevProposalPdf(body)
+                : result.type === 'LMN'
+                  ? await generateLmnProposalPdf(body)
+                  : await generateLssProposalPdf(body);
+              const pdfName = result.filename.replace(/\.xlsx$/i, '.pdf');
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/pdf');
+              res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(pdfName)}`);
+              res.setHeader('Cache-Control', 'no-store');
+              res.end(pdf);
+              return;
+            }
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(result.filename)}`);

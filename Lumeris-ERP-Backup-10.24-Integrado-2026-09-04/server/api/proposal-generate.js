@@ -1,12 +1,8 @@
 "use strict";
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
-const { execFile } = require("child_process");
-const { promisify } = require("util");
-const execFileAsync = promisify(execFile);
+
 const { generateProposalWorkbook } = require("../services/proposal-generator");
 const { generateLevProposalPdf } = require("../services/proposal-pdf");
+const { generateLmnProposalPdf, generateLssProposalPdf } = require("../services/proposal-pdf-lmn-lss");
 const store = require("../core/state-store");
 const { db } = require("../core/database");
 
@@ -47,69 +43,6 @@ async function enrichProposalBody(req, body) {
   }
 }
 
-async function remoteWorkbookToPdf(buffer, filename) {
-  const base = String(process.env.PROPOSAL_CONVERTER_URL || "").trim().replace(/\/+$/, "");
-  if (!base) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 120000);
-  try {
-    const headers = {
-      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "X-Proposal-Filename": encodeURIComponent(filename || "proposta.xlsx"),
-    };
-    const key = String(process.env.PROPOSAL_CONVERTER_KEY || "").trim();
-    if (key) headers.Authorization = `Bearer ${key}`;
-    const response = await fetch(`${base}/convert`, { method: "POST", headers, body: buffer, signal: controller.signal });
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new Error(`Conversor remoto respondeu ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ""}`);
-    }
-    const contentType = String(response.headers.get("content-type") || "").toLowerCase();
-    if (!contentType.includes("pdf")) throw new Error("Conversor remoto não retornou um PDF.");
-    return Buffer.from(await response.arrayBuffer());
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function workbookToPdf(buffer, filename) {
-  const configuredLocalBinary = String(process.env.LIBREOFFICE_BIN || "").trim();
-  const localBinaryAvailable = configuredLocalBinary && path.isAbsolute(configuredLocalBinary) && fs.existsSync(configuredLocalBinary);
-  if (!localBinaryAvailable && String(process.env.PROPOSAL_CONVERTER_URL || "").trim()) {
-    const pdf = await remoteWorkbookToPdf(buffer, filename);
-    if (!Buffer.isBuffer(pdf) || pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
-      throw new Error("Conversor remoto não retornou um PDF válido.");
-    }
-    return pdf;
-  }
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "lumeris-proposal-"));
-  const xlsxPath = path.join(tempDir, filename || "proposta.xlsx");
-  try {
-    fs.writeFileSync(xlsxPath, buffer);
-    const soffice = process.env.LIBREOFFICE_BIN || "soffice";
-    const profileDir = path.join(tempDir, "lo-profile");
-    fs.mkdirSync(profileDir, { recursive: true });
-    await execFileAsync(soffice, [
-      "--headless", "--norestore", "--nodefault", "--nolockcheck",
-      `-env:UserInstallation=${`file://${profileDir}`}`,
-      "--convert-to", "pdf:calc_pdf_Export", "--outdir", tempDir, xlsxPath,
-    ], { timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
-    const pdfPath = path.join(tempDir, `${path.basename(xlsxPath, path.extname(xlsxPath))}.pdf`);
-    if (!fs.existsSync(pdfPath)) throw new Error("O conversor não gerou o PDF da proposta.");
-    const pdf = fs.readFileSync(pdfPath);
-    if (pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
-      throw new Error("O conversor não retornou um arquivo PDF válido.");
-    }
-    return pdf;
-  } catch (error) {
-    const message = String(error?.message || error);
-    if (/ENOENT|not found/i.test(message)) throw new Error("LibreOffice não está disponível. No GK2Cloud, publique usando o Dockerfile do projeto; em outros ambientes, instale o LibreOffice ou configure PROPOSAL_CONVERTER_URL.");
-    throw error;
-  } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  }
-}
-
 module.exports = async function proposalHandler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok:false, error:"method_not_allowed" });
   try {
@@ -118,11 +51,11 @@ module.exports = async function proposalHandler(req, res) {
     const result = generateProposalWorkbook(enrichedBody.type, enrichedBody);
     const wantsPdf = String(body.output || body.format || "").toLowerCase() === "pdf";
     if (wantsPdf) {
-      // LE possui um template PDF oficial de 8 páginas. Usá-lo diretamente evita
-      // a impressão de abas auxiliares e páginas em branco da pasta de trabalho.
       const pdf = result.type === "LE"
         ? await generateLevProposalPdf(enrichedBody)
-        : await workbookToPdf(result.buffer, result.filename);
+        : result.type === "LMN"
+          ? await generateLmnProposalPdf(enrichedBody)
+          : await generateLssProposalPdf(enrichedBody);
       const pdfName = result.filename.replace(/\.xlsx$/i, ".pdf");
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("X-Content-Type-Options", "nosniff");

@@ -9613,10 +9613,7 @@ async function generateOpportunityProposalPdf() {
  } catch (error) {
   console.error(`Falha ao gerar PDF ${templateType}:`, error);
   const message = String(error.message || error);
-  const converterUnavailable = /Conversor PDF não disponível|soffice|LibreOffice|converter_unavailable/i.test(message);
-  const userMessage = converterUnavailable
-   ? "A conversão para PDF não está disponível no servidor. Nenhum arquivo Excel será gerado como substituto. Configure o conversor LibreOffice do serviço de propostas e tente novamente."
-   : message;
+  const userMessage = message;
   printWindow.document.open();
   printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${userMessage.replace(/[<>&]/g, "")}</p></div>`);
   printWindow.document.close();

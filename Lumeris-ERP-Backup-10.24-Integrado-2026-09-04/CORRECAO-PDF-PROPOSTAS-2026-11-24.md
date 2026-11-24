@@ -1,26 +1,38 @@
-# Correção da geração e impressão de propostas — 24/11/2026
+# Correção definitiva da geração e impressão de propostas - 24/11/2026
 
-## O que foi corrigido
+## Arquitetura implementada
 
-- O fluxo principal **Gerar / visualizar proposta** não baixa mais uma planilha Excel como alternativa quando o conversor PDF está indisponível.
-- O modelo **LE** agora é preenchido diretamente sobre o template PDF oficial de 8 páginas, usando os dados do CRM e sem etapa intermediária de Excel.
-- O PDF LE é normalizado para papel A4, preservando a proporção e centralizando o conteúdo para evitar cortes.
-- O modelo **LSS** passa a ajustar a largura de impressão para uma página A4, evitando a divisão lateral do documento.
-- O modelo **LMN** mantém suas configurações originais de impressão, pois já estava saindo em uma página.
-- A conversão de LSS/LMN usa um perfil isolado do LibreOffice por requisição e valida o cabeçalho do PDF retornado.
-- A documentação da implantação Vercel explica que LSS/LMN precisam do serviço Docker `proposal-converter/`; LE não depende dele.
-- O bundle legado recebeu uma nova versão para evitar cache do código antigo.
-- A leitura dos parâmetros globais da proposta está disponível para qualquer usuário autenticado; a alteração desses parâmetros continua exclusiva do administrador.
-- A aba do PDF é aberta diretamente no clique, antes das chamadas assíncronas, para evitar bloqueio de pop-ups pelo navegador.
+- **LE** continua usando o template PDF oficial existente e a geração própria já implementada.
+- **LMN** agora gera diretamente um PDF A4 próprio, usando os dados do formulário, os cálculos existentes, tabelas de serviços/materiais e o logotipo do template Excel oficial.
+- **LSS** agora gera diretamente um PDF A4 próprio em duas páginas, usando os três preços informados, dados do cliente, tabelas de cobertura e imagens oficiais extraídas do template Excel.
+- LMN e LSS não criam, convertem ou exigem arquivos XLSX para gerar PDF.
+- Foi removida toda referência a LibreOffice, `soffice`, conversor remoto e `PROPOSAL_CONVERTER_URL` do fluxo de propostas.
+- O Excel continua disponível como função opcional de exportação.
 
-## Testes realizados
+## Arquivos alterados
 
-- `node --check` nos arquivos JavaScript alterados.
-- Teste do gerador PDF LE: 8 páginas, tamanho A4 e dados do cliente presentes.
-- Conversão de referência dos modelos LSS/LMN com LibreOffice: LSS em 1 página após ajuste; LMN preservado em 1 página.
+- `server/api/proposal-generate.js`: roteia PDF diretamente por modalidade.
+- `server/services/proposal-pdf-lmn-lss.js`: geradores PDF próprios LMN/LSS.
+- `public/legacy/app.js`: remove a mensagem antiga de indisponibilidade do LibreOffice.
+- `vite.config.js`: habilita geração PDF direta também no servidor de desenvolvimento.
+- `server/tests/proposal-pdf.test.js`: testes diretos LE, LMN e LSS.
+- `server/tests/proposal-route.test.js`: testes da API e resposta PDF.
 
-## Observação de implantação
+## Testes executados
 
-No GK2Cloud, publique a aplicação usando o `Dockerfile` da raiz: ele instala LibreOffice em `/usr/bin/soffice`, que gera os PDFs LSS e LMN localmente. O serviço dá prioridade a esse conversor local quando disponível, sem exigir `PROPOSAL_CONVERTER_URL`.
+- Testes unitários das APIs e geradores: 23 testes aprovados.
+- PDF LE: assinatura PDF válida, 8 páginas A4.
+- PDF LMN: assinatura PDF válida, 1 página A4.
+- PDF LSS: assinatura PDF válida, 2 páginas A4.
+- Validação de pagamentos LMN, descontos e totais.
+- Preservação das funcionalidades XLSX existentes.
+- Build de produção Vite concluído com sucesso.
 
-Na Vercel, como o runtime não inclui LibreOffice, configure `PROPOSAL_CONVERTER_URL` e `PROPOSAL_CONVERTER_KEY` para o serviço Docker `proposal-converter/` para habilitar a geração PDF de LSS e LMN.
+## Publicação na Vercel
+
+1. Importe o projeto atualizado no repositório.
+2. Configure o comando de build `npm run build`.
+3. Configure o diretório de saída `dist`.
+4. Faça o deploy.
+
+Não são necessárias variáveis de ambiente para LibreOffice ou conversores externos.
