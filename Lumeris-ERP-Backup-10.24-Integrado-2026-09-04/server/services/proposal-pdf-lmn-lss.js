@@ -144,8 +144,8 @@ async function generateLmnProposalPdf(body) {
   const light = PDFLib.rgb(0.97, 0.97, 0.95);
   const gray = PDFLib.rgb(0.72, 0.72, 0.72);
 
-  if (logo) page.drawImage(logo, { x: 195, y: 771, width: 205, height: 119 });
-  page.drawText("MANUTENCAO PREVENTIVA SISTEMA FOTOVOLTAICO", { x: 42, y: 760, size: 11.5, font: bold, color: dark });
+  if (logo) page.drawImage(logo, { x: 42, y: 774, width: 176, height: 102 });
+  page.drawText("MANUTENCAO PREVENTIVA SISTEMA FOTOVOLTAICO", { x: 310, y: 811, size: 8.8, font: bold, color: dark });
 
   page.drawText("Dados", { x: 42, y: 733, size: 8.5, font: bold, color: dark });
   page.drawText(`Data: ${dateBr(data.date) || "-"}`, { x: 255, y: 733, size: 8.5, font: regular, color: dark });
@@ -198,9 +198,10 @@ async function generateLmnProposalPdf(body) {
   const leftHeaderY = 594;
   page.drawRectangle({ x: 42, y: leftHeaderY - 18, width: 245, height: 18, color: blue });
   page.drawText("ITEM", { x: 48, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("QUANTIDADE", { x: 92, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("DESCRICAO", { x: 170, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
-  page.drawText("VALOR", { x: 258, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("QTD", { x: 82, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("DESCRICAO", { x: 112, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("UNIT.", { x: 210, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("TOTAL", { x: 252, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
 
   const rightHeaderY = 594;
   page.drawRectangle({ x: 298, y: rightHeaderY - 18, width: 255, height: 18, color: blue });
@@ -214,6 +215,15 @@ async function generateLmnProposalPdf(body) {
   for (let index = 0; index < 6; index += 1) {
     leftY -= serviceHeight;
     page.drawRectangle({ x: 42, y: leftY, width: 245, height: serviceHeight, borderColor: gray, borderWidth: 0.35, color: index % 2 ? light : white });
+    const row = serviceRows[index];
+    if (!row) continue;
+    const quantity = Math.max(0, Number(row.quantity || 0));
+    const unitValue = Math.max(0, Number(row.value || 0));
+    page.drawText(String(index + 1), { x: 48, y: leftY + 5, size: 7.2, font: regular, color: dark });
+    page.drawText(String(quantity), { x: 82, y: leftY + 5, size: 7.2, font: regular, color: dark });
+    drawWrapped(page, safeText(row.description), regular, 6.8, 112, leftY + 11, 94, 7, dark);
+    page.drawText(money(unitValue), { x: 210, y: leftY + 5, size: 6.4, font: regular, color: dark });
+    page.drawText(money(quantity * unitValue), { x: 252, y: leftY + 5, size: 6.4, font: regular, color: dark });
   }
   let rightY = rightHeaderY - 18;
   for (let index = 0; index < 6; index += 1) {
