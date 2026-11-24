@@ -445,8 +445,9 @@ const PROJECT_SECTOR_STAGES = {
  ],
  instalacao: [
   { id: "aguardando_compra_kit", label: "Aguardando compra do kit" },
-  { id: "aguardando_entrega_kit", label: "Aguardando entrega kit" },
-  { id: "entrega_kit_realizada", label: "Entrega do kit realizada" },
+  { id: "compra_kit_feita", label: "Compra do kit feita" },
+  { id: "aguardando_entrega_kit", label: "Aguardando entrega do kit" },
+  { id: "entrega_kit_realizada", label: "Entrega do kit feita" },
   { id: "aguardando_instalacao", label: "Aguardando instalação" },
   { id: "instalacao_em_andamento", label: "Instalação em andamento" },
   { id: "instalacao_concluida", label: "Instalação concluída" },
@@ -456,6 +457,20 @@ const PROJECT_SECTOR_STAGES = {
  ],
 };
 const PROJECT_SECTOR_LABELS = { vendas:"Vendas", financeiro:"Financeiro", instalacao:"Instalação" };
+
+/** Etapas exclusivas do fluxo de entrega do kit (tela dedicada). */
+const KIT_DELIVERY_STAGE_IDS = [
+ "aguardando_compra_kit",
+ "compra_kit_feita",
+ "aguardando_entrega_kit",
+ "entrega_kit_realizada",
+];
+const KIT_DELIVERY_STAGES = KIT_DELIVERY_STAGE_IDS.map((id) => {
+ const found = (PROJECT_SECTOR_STAGES.instalacao || []).find((s) => s.id === id);
+ return found || { id, label: id };
+});
+const KIT_DELIVERY_STORAGE_SECTOR = "instalacao";
+
 
 const INSTALLATION_BACKLOG_SEED = [
  { code: "IEV 0183-05-26", client: "Suzy Yamamoto", date: "02062026", note: "PG" },
@@ -1261,6 +1276,7 @@ const viewNames = {
  statusfinanceiro: "Status do setor — Financeiro",
  statusprotocolos: "Status do setor — Protocolos",
  statusinstalacao: "Status do setor — Instalação",
+ statusentregakit: "Status da Entrega do Kit",
  detalhecustoprojeto: "Detalhes do custo do projeto",
  crm: "Pipeline comercial",
  receber: "Contas a receber",
@@ -6772,6 +6788,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   statusfinanceiro: () => safeRender("status financeiro", () => renderSectorStatusBoard("financeiro")),
   statusprotocolos: () => safeRender("status de protocolos", renderProtocols),
   statusinstalacao: () => safeRender("status de instalação", () => renderSectorStatusBoard("instalacao")),
+  statusentregakit: () => safeRender("status da entrega do kit", () => renderKitDeliveryBoard()),
   protocolos: () => safeRender("protocolos", renderProtocols),
   instalacoes: () => safeRender("instalacoes", renderInstallations),
   banco: () => safeRender("bancos", renderBank),
@@ -6845,11 +6862,15 @@ async function commitWorkflowApi(url, body = {}) {
  return result;
 }
 
-function sectorStatusStages(sector) { return PROJECT_SECTOR_STAGES[sector] || []; }
+function sectorStatusStages(sector) {
+ if (sector === "entrega_kit") return KIT_DELIVERY_STAGES.slice();
+ return PROJECT_SECTOR_STAGES[sector] || [];
+}
 function sectorStatusInitialStage(sector) { return sectorStatusStages(sector)[0]?.id || ""; }
 function sectorStatusRecord(projectId, sector) {
  const wantedProjectId = String(projectId || "");
- const wantedSector = String(sector || "").trim().toLowerCase();
+ let wantedSector = String(sector || "").trim().toLowerCase();
+ if (wantedSector === "entrega_kit") wantedSector = KIT_DELIVERY_STORAGE_SECTOR;
  const rows = Array.isArray(state.projectSectorStatuses) ? state.projectSectorStatuses : [];
  const candidates = rows.filter((item) =>
   String(item?.projectId || "") === wantedProjectId && String(item?.sector || "").trim().toLowerCase() === wantedSector
@@ -7078,13 +7099,13 @@ function activeProjectsForStatus() {
  return state.projects.filter((project) => !["cancelado"].includes(String(project.status || "")));
 }
 function sectorStatusBoardId(sector) {
- return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban" }[sector] || "";
+ return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban", entrega_kit:"statusEntregaKitKanban" }[sector] || "";
 }
 function sectorStatusSummaryId(sector) {
- return { vendas:"statusVendasSummary", financeiro:"statusFinanceiroSummary", instalacao:"statusInstalacaoSummary" }[sector] || "";
+ return { vendas:"statusVendasSummary", financeiro:"statusFinanceiroSummary", instalacao:"statusInstalacaoSummary", entrega_kit:"statusEntregaKitSummary" }[sector] || "";
 }
 function sectorStatusSearchId(sector) {
- return { vendas:"statusVendasProjectSearch", financeiro:"statusFinanceiroProjectSearch", instalacao:"statusInstalacaoProjectSearch" }[sector] || "";
+ return { vendas:"statusVendasProjectSearch", financeiro:"statusFinanceiroProjectSearch", instalacao:"statusInstalacaoProjectSearch", entrega_kit:"statusEntregaKitProjectSearch" }[sector] || "";
 }
 function sectorStatusProjectMatchesSearch(project, sector) {
  const input = document.getElementById(sectorStatusSearchId(sector));
@@ -7130,7 +7151,175 @@ function bindSectorStatusSearch(sector) {
   }
  }
 }
+
+function normalizeKitSearchText(value) {
+ return String(value || "")
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+}
+
+function kitStageForProject(projectId) {
+ const record = sectorStatusRecord(projectId, KIT_DELIVERY_STORAGE_SECTOR);
+ const stage = String(record?.stage || "");
+ if (KIT_DELIVERY_STAGE_IDS.includes(stage)) return stage;
+ // Projetos ainda sem etapa de kit ou já em fase posterior de instalação
+ // ficam em "Aguardando compra do kit" até alguém avançar o fluxo de kit.
+ if (!stage || stage === sectorStatusInitialStage("instalacao")) return "aguardando_compra_kit";
+ // Se já passou da entrega do kit no fluxo de instalação, considerar entregue.
+ const instalacaoOrder = (PROJECT_SECTOR_STAGES.instalacao || []).map((s) => s.id);
+ const kitDoneIdx = instalacaoOrder.indexOf("entrega_kit_realizada");
+ const currentIdx = instalacaoOrder.indexOf(stage);
+ if (kitDoneIdx >= 0 && currentIdx > kitDoneIdx) return "entrega_kit_realizada";
+ return "aguardando_compra_kit";
+}
+
+function formatKitDate(value) {
+ if (!value) return "—";
+ try {
+  const d = new Date(String(value).length <= 10 ? String(value) + "T12:00:00" : String(value));
+  if (!Number.isFinite(d.getTime())) return String(value);
+  return d.toLocaleDateString("pt-BR");
+ } catch (_) {
+  return String(value);
+ }
+}
+
+function renderKitDeliveryBoard() {
+ const sector = "entrega_kit";
+ const board = document.getElementById(sectorStatusBoardId(sector));
+ if (!board) return;
+ bindSectorStatusSearch(sector);
+ const allProjects = (typeof activeProjectsForStatus === "function" ? activeProjectsForStatus() : (Array.isArray(state.projects) ? state.projects : [])).filter(Boolean);
+ const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
+ const stages = KIT_DELIVERY_STAGES;
+ board.innerHTML = stages.map((stage) => {
+  const rows = projects.filter((project) => kitStageForProject(project.id) === stage.id);
+  return `<section class="kanban-column" data-sector-status-column="${escapeHtml(stage.id)}">
+   <header class="kanban-head"><strong>${escapeHtml(stage.label)}</strong><span>${rows.length} projeto(s)</span></header>
+   <div class="kanban-cards" data-sector-status-drop="${escapeHtml(stage.id)}" data-sector="${escapeHtml(sector)}">
+    ${rows.map((project) => sectorStatusProjectCard(project, sector)).join("")}
+   </div>
+  </section>`;
+ }).join("");
+ const summary = document.getElementById(sectorStatusSummaryId(sector));
+ if (summary) {
+  const counts = stages.map((stage) => {
+   const n = projects.filter((p) => kitStageForProject(p.id) === stage.id).length;
+   return `<article class="kpi"><span>${escapeHtml(stage.label)}</span><strong>${n}</strong></article>`;
+  }).join("");
+  summary.innerHTML = `<div class="kpi-grid">${counts}</div>`;
+ }
+ bindSectorStatusBoardEvents(sector);
+ initKitChatbot();
+}
+
+function buildKitStatusReply(project) {
+ const record = sectorStatusRecord(project.id, KIT_DELIVERY_STORAGE_SECTOR);
+ const stageId = kitStageForProject(project.id);
+ const stageInfo = sectorStatusStageInfo("entrega_kit", stageId);
+ const history = Array.isArray(record?.history) ? record.history : [];
+ const kitHistory = history.filter((h) => KIT_DELIVERY_STAGE_IDS.includes(String(h?.stage || h?.to || "")));
+ const lines = [];
+ lines.push(`Projeto: ${projectLabel(project)}`);
+ lines.push(`Cliente: ${personName(project.customerId) || "—"}`);
+ if (project.code || project.projectCode) lines.push(`Código: ${project.code || project.projectCode}`);
+ lines.push(`Status atual do kit: ${stageInfo.label}`);
+ const expected = record?.expectedDate || record?.plannedDate || "";
+ const actual = record?.actualDate || "";
+ lines.push(`Data prevista: ${formatKitDate(expected)}`);
+ lines.push(`Data realizada/atualização: ${formatKitDate(actual)}`);
+ const note = record?.description || record?.note || record?.observation || "";
+ if (note) lines.push(`Observação: ${note}`);
+ else lines.push("Observação: (nenhuma)");
+ if (kitHistory.length) {
+  lines.push("");
+  lines.push("Histórico das etapas do kit:");
+  kitHistory.slice(-8).forEach((h) => {
+   const st = sectorStatusStageInfo("entrega_kit", h.stage || h.to).label;
+   const when = formatKitDate(h.changedAt || h.at || h.actualDate || h.date);
+   const desc = h.description || h.note || "";
+   lines.push(`• ${st} — ${when}${desc ? ` — ${desc}` : ""}`);
+  });
+ }
+ return lines.join("\n");
+}
+
+function findProjectsForKitChat(query) {
+ const q = normalizeKitSearchText(query);
+ if (!q) return [];
+ const tokens = q.split(/\s+/).filter(Boolean);
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const scored = [];
+ for (const project of projects) {
+  const hay = normalizeKitSearchText([
+   projectLabel(project),
+   personName(project.customerId),
+   project.code,
+   project.projectCode,
+   project.city,
+   project.cliente,
+   project.name,
+   project.title,
+  ].filter(Boolean).join(" "));
+  if (!hay) continue;
+  if (tokens.every((t) => hay.includes(t))) {
+   scored.push(project);
+  }
+ }
+ return scored.slice(0, 5);
+}
+
+function appendKitChatBubble(role, text) {
+ const box = document.getElementById("kitChatbotMessages");
+ if (!box) return;
+ const div = document.createElement("div");
+ div.className = `kit-chat-bubble ${role}`;
+ div.textContent = text;
+ box.appendChild(div);
+ box.scrollTop = box.scrollHeight;
+}
+
+function handleKitChatbotSubmit(event) {
+ event.preventDefault();
+ const input = document.getElementById("kitChatbotInput");
+ if (!input) return;
+ const raw = input.value.trim();
+ if (!raw) return;
+ appendKitChatBubble("user", raw);
+ input.value = "";
+ const cleaned = raw
+  .replace(/^(qual|como|me\s+fala|me\s+diga|status|situa[cç][aã]o|entrega|kit|do|da|de|o|a|projeto)\s+/gi, " ")
+  .replace(/\s+/g, " ")
+  .trim() || raw;
+ const matches = findProjectsForKitChat(cleaned);
+ if (!matches.length) {
+  appendKitChatBubble("bot", "Não encontrei nenhum projeto com esse nome/código. Tente o código (ex.: IE 1255) ou o nome do cliente.");
+  return;
+ }
+ if (matches.length > 1) {
+  const list = matches.map((p) => `• ${projectLabel(p)} — ${personName(p.customerId) || ""}`).join("\n");
+  appendKitChatBubble("bot", `Encontrei mais de um projeto. Qual deles?\n${list}\n\nDigite o código ou o nome mais completo.`);
+  return;
+ }
+ appendKitChatBubble("bot", buildKitStatusReply(matches[0]));
+}
+
+function initKitChatbot() {
+ const form = document.getElementById("kitChatbotForm");
+ if (!form || form.dataset.kitChatBound === "1") return;
+ form.dataset.kitChatBound = "1";
+ form.addEventListener("submit", handleKitChatbotSubmit);
+ const box = document.getElementById("kitChatbotMessages");
+ if (box && !box.childElementCount) {
+  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 📦\nDigite o nome, código ou cliente do projeto para eu informar o status da entrega do kit (etapa, datas e observações).");
+ }
+}
+
 function renderSectorStatusBoard(sector) {
+
  const board = document.getElementById(sectorStatusBoardId(sector));
  if (!board) return;
  const savedScroll = captureBacklogScrollState(board);
@@ -7250,7 +7439,9 @@ function bindSectorStatusBoardEvents(sector) {
    const project = state.projects.find((item) => String(item.id) === String(projectId));
    const current = sector === "financeiro"
     ? financialProjectKanbanStage(project)
-    : (sectorStatusRecord(projectId, sector)?.stage || sectorStatusInitialStage(sector));
+    : (sector === "entrega_kit"
+      ? kitStageForProject(projectId)
+      : (sectorStatusRecord(projectId, sector)?.stage || sectorStatusInitialStage(sector)));
    if (current === drop.dataset.sectorStatusDrop) return;
    openWorkflowStatusDialog({ kind:"sector", sector, recordId:projectId, targetStage:drop.dataset.sectorStatusDrop });
   });
@@ -7260,7 +7451,8 @@ function bindSectorStatusBoardEvents(sector) {
 function openWorkflowStatusDialog({ kind, sector="", recordId="", targetStage="", reopenDrawer=true }) {
  const dialog = els.workflowStatusDialog;
  if (!dialog) return;
- pendingWorkflowStatusChange = { kind, sector, recordId, targetStage, reopenDrawer };
+ const storageSector = sector === "entrega_kit" ? KIT_DELIVERY_STORAGE_SECTOR : sector;
+ pendingWorkflowStatusChange = { kind, sector: storageSector, uiSector: sector, recordId, targetStage, reopenDrawer };
  els.workflowStatusKind.value = kind;
  els.workflowStatusRecordId.value = recordId;
  els.workflowStatusTargetStage.value = targetStage;
@@ -7275,7 +7467,8 @@ function openWorkflowStatusDialog({ kind, sector="", recordId="", targetStage=""
  } else {
   const project = state.projects.find((item) => item.id === recordId);
   const stageInfo = sectorStatusStageInfo(sector, targetStage);
-  els.workflowStatusDialogTitle.textContent = `${PROJECT_SECTOR_LABELS[sector] || sector} — ${stageInfo.label}`;
+  const sectorLabel = sector === "entrega_kit" ? "Entrega do Kit" : (PROJECT_SECTOR_LABELS[sector] || sector);
+  els.workflowStatusDialogTitle.textContent = `${sectorLabel} — ${stageInfo.label}`;
   els.workflowStatusDialogSubtitle.textContent = project ? `${projectLabel(project)} · ${personName(project.customerId)}` : "";
  }
  dialog.showModal();
@@ -7290,7 +7483,6 @@ async function confirmWorkflowStatusChange(event) {
  const pending = pendingWorkflowStatusChange;
  if (!pending) return closeWorkflowStatusDialog();
  const description = els.workflowStatusDescription.value.trim();
- if (!description) return toast("Adicione uma descrição antes de confirmar a etapa.");
  const expectedDate = els.workflowStatusExpectedDate.value;
  const actualDate = els.workflowStatusActualDate.value || todayIso;
  try {

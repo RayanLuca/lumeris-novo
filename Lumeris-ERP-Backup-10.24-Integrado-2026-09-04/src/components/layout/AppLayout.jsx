@@ -25,6 +25,7 @@ import StatusVendasPage from '../../pages/StatusVendas';
 import StatusFinanceiroPage from '../../pages/StatusFinanceiro';
 import StatusProtocolosPage from '../../pages/StatusProtocolos';
 import StatusInstalacaoPage from '../../pages/StatusInstalacao';
+import StatusEntregaKitPage from '../../pages/StatusEntregaKit';
 import VisualizacaoProjetoPage from '../../pages/VisualizacaoProjeto';
 import DetalheVisualizacaoProjetoPage from '../../pages/DetalheVisualizacaoProjeto';
 import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
@@ -61,6 +62,7 @@ export default function AppLayout() {
         <StatusFinanceiroPage />
         <StatusProtocolosPage />
         <StatusInstalacaoPage />
+        <StatusEntregaKitPage />
         <ProtocolosPage />
         <InstalacoesPage />
         <PresencasPage />
