@@ -37,6 +37,11 @@ function proposalIdentity(body) {
     phone: p.clientPhone || body?.phone || "",
     address: p.clientAddress || p.installationAddress || body?.address || "",
     cityState: p.clientCityState || p.cityState || body?.cityState || "",
+    seller: p.sellerName || body?.sellerName || "",
+    sellerContact: p.sellerContact || "",
+    sellerAddress: p.sellerAddress || "",
+    sellerCityState: p.sellerCityState || "",
+    sellerDocument: p.sellerDocument || "",
   };
 }
 
@@ -132,57 +137,158 @@ async function generateLmnProposalPdf(body) {
   const lm = body?.proposal?.lmn || {};
   const images = await embedTemplateMedia(document, "LMN.xlsx");
   const logo = images["image1.png"];
-  if (logo) page.drawImage(logo, { x: 185, y: 748, width: 225, height: 131 * 225 / 654 });
-
   const dark = PDFLib.rgb(0.04, 0.10, 0.16);
-  const blue = PDFLib.rgb(0.05, 0.22, 0.39);
-  page.drawText("PROPOSTA DE MANUTENCAO - LMN", { x: 42, y: 718, size: 16, font: bold, color: dark });
-  page.drawText(`Codigo: ${data.code || "-"}`, { x: 42, y: 698, size: 9, font: regular, color: blue });
-  page.drawText(`Data: ${dateBr(data.date) || "-"}  |  Validade: ${data.validity || "-"}`, { x: 355, y: 698, size: 9, font: regular, color: blue });
-  identityTable(page, data, fonts, PDFLib, 668);
+  const blue = PDFLib.rgb(0.05, 0.16, 0.28);
+  const orange = PDFLib.rgb(0.92, 0.62, 0.08);
+  const white = PDFLib.rgb(1, 1, 1);
+  const light = PDFLib.rgb(0.97, 0.97, 0.95);
+  const gray = PDFLib.rgb(0.72, 0.72, 0.72);
 
-  const serviceRows = (Array.isArray(lm.services) ? lm.services : []).filter((row) => safeText(row?.description)).map((row) => [
-    safeText(row.description),
-    String(Number(row.quantity || 0)),
-    money(Number(row.value || 0)),
-    money(Number(row.quantity || 0) * Number(row.value || 0)),
-  ]);
-  page.drawText("DESCRITIVO DO ORCAMENTO DE SERVICO", { x: 42, y: 528, size: 11, font: bold, color: blue });
-  let rowY = drawTable(page, 42, 516, [250, 55, 96, 110], ["Descricao", "Qtd.", "Valor unitario", "Total"], serviceRows, fonts, PDFLib);
+  if (logo) page.drawImage(logo, { x: 195, y: 771, width: 205, height: 119 });
+  page.drawText("MANUTENCAO PREVENTIVA SISTEMA FOTOVOLTAICO", { x: 42, y: 760, size: 11.5, font: bold, color: dark });
 
-  const materialRows = (Array.isArray(lm.materials) ? lm.materials : []).filter((row) => safeText(row?.description)).map((row) => [
-    "UN",
-    String(Number(row.quantity || 0)),
-    safeText(row.description),
-    money(Number(row.quantity || 0) * Number(row.value || 0)),
-  ]);
-  page.drawText("DESCRITIVO DO MATERIAL UTILIZADO", { x: 42, y: rowY - 20, size: 11, font: bold, color: blue });
-  rowY = drawTable(page, 42, rowY - 32, [55, 55, 291, 110], ["Item", "Qtd.", "Descricao", "Total"], materialRows, fonts, PDFLib);
+  page.drawText("Dados", { x: 42, y: 733, size: 8.5, font: bold, color: dark });
+  page.drawText(`Data: ${dateBr(data.date) || "-"}`, { x: 255, y: 733, size: 8.5, font: regular, color: dark });
+  page.drawText("REV0", { x: 385, y: 733, size: 8.5, font: bold, color: dark });
+  page.drawText(`VALIDADE: ${data.validity || "-"}`, { x: 430, y: 733, size: 8.5, font: bold, color: dark });
+  page.drawText(data.code || "-", { x: 500, y: 733, size: 8.5, font: bold, color: dark });
+
+  const leftX = 42;
+  const rightX = 298;
+  const boxWidth = 255;
+  const boxY = 625;
+  const boxHeight = 88;
+  page.drawRectangle({ x: leftX, y: boxY, width: boxWidth, height: boxHeight, borderColor: gray, borderWidth: 0.55 });
+  page.drawRectangle({ x: rightX, y: boxY, width: boxWidth, height: boxHeight, borderColor: gray, borderWidth: 0.55 });
+  page.drawText("Dados", { x: leftX + 6, y: 704, size: 8.5, font: bold, color: dark });
+  page.drawText("Dados", { x: rightX + 6, y: 704, size: 8.5, font: bold, color: dark });
+  const clientRows = [
+    ["NOME", data.client],
+    ["CPF/CNPJ", data.document],
+    ["ENDERECO", data.address],
+    ["CIDADE", data.cityState],
+    ["TELEFONE", data.phone],
+  ];
+  clientRows.forEach(([label, value], index) => {
+    const y = 689 - index * 12;
+    page.drawText(label, { x: leftX + 6, y, size: 7.2, font: bold, color: dark });
+    page.drawText("-" + (index === 0 ? " " : " "), { x: leftX + 69, y, size: 7.2, font: regular, color: dark });
+    drawWrapped(page, safeText(value, "-"), regular, 7.2, leftX + 82, y + 1, 205, 8, dark);
+  });
+  const sellerRows = [
+    ["NOME", data.seller || "Lumeris Engenharia"],
+    ["CPF/CNPJ", data.sellerDocument || "-"],
+    ["ENDERECO", data.sellerAddress || "-"],
+    ["CIDADE", data.sellerCityState || "-"],
+    ["TELEFONE", data.sellerContact || "-"],
+  ];
+  sellerRows.forEach(([label, value], index) => {
+    const y = 689 - index * 12;
+    page.drawText(label, { x: rightX + 6, y, size: 7.2, font: bold, color: dark });
+    page.drawText("-" + (index === 0 ? " " : " "), { x: rightX + 69, y, size: 7.2, font: regular, color: dark });
+    drawWrapped(page, safeText(value, "-"), regular, 7.2, rightX + 82, y + 1, 205, 8, dark);
+  });
+
+  const serviceRows = (Array.isArray(lm.services) ? lm.services : []).filter((row) => safeText(row?.description)).slice(0, 6);
+  const materialRows = (Array.isArray(lm.materials) ? lm.materials : []).filter((row) => safeText(row?.description)).slice(0, 7);
+
+  page.drawText("DESCRITIVO DO ORCAMENTO", { x: 42, y: 608, size: 9.5, font: bold, color: dark });
+  page.drawText("DESCRITIVO DO ORCAMENTO DE SERVICO:", { x: 298, y: 608, size: 9.5, font: bold, color: dark });
+
+  const leftHeaderY = 594;
+  page.drawRectangle({ x: 42, y: leftHeaderY - 18, width: 245, height: 18, color: blue });
+  page.drawText("ITEM", { x: 48, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("QUANTIDADE", { x: 92, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("DESCRICAO", { x: 170, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("VALOR", { x: 258, y: leftHeaderY - 13, size: 7.5, font: bold, color: white });
+
+  const rightHeaderY = 594;
+  page.drawRectangle({ x: 298, y: rightHeaderY - 18, width: 255, height: 18, color: blue });
+  page.drawText("ITEM", { x: 304, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("DESCRICAO DO SERVICO", { x: 338, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("QTD", { x: 504, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("VALOR", { x: 522, y: rightHeaderY - 13, size: 7.5, font: bold, color: white });
+
+  const serviceHeight = 18;
+  let leftY = leftHeaderY - 18;
+  for (let index = 0; index < 6; index += 1) {
+    leftY -= serviceHeight;
+    page.drawRectangle({ x: 42, y: leftY, width: 245, height: serviceHeight, borderColor: gray, borderWidth: 0.35, color: index % 2 ? light : white });
+  }
+  let rightY = rightHeaderY - 18;
+  for (let index = 0; index < 6; index += 1) {
+    rightY -= serviceHeight;
+    page.drawRectangle({ x: 298, y: rightY, width: 255, height: serviceHeight, borderColor: gray, borderWidth: 0.35, color: index % 2 ? light : white });
+    const row = serviceRows[index];
+    if (!row) continue;
+    page.drawText(String(index + 1), { x: 304, y: rightY + 5, size: 7.2, font: regular, color: dark });
+    drawWrapped(page, safeText(row.description), regular, 6.8, 338, rightY + 11, 160, 7, dark);
+    page.drawText(String(Number(row.quantity || 0)), { x: 504, y: rightY + 5, size: 7.2, font: regular, color: dark });
+    page.drawText(money(row.value), { x: 522, y: rightY + 5, size: 6.8, font: regular, color: dark });
+  }
+
+  page.drawText("DESCRITIVO DO MATERIAL UTILIZADO:", { x: 298, y: rightY - 16, size: 9.5, font: bold, color: dark });
+  const materialHeaderY = rightY - 28;
+  page.drawRectangle({ x: 298, y: materialHeaderY - 18, width: 255, height: 18, color: blue });
+  page.drawText("ITEM", { x: 304, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("QTD", { x: 338, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("DESCRICAO", { x: 368, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
+  page.drawText("VALOR", { x: 522, y: materialHeaderY - 13, size: 7.5, font: bold, color: white });
+  let materialY = materialHeaderY - 18;
+  for (let index = 0; index < 7; index += 1) {
+    materialY -= 16;
+    page.drawRectangle({ x: 298, y: materialY, width: 255, height: 16, borderColor: gray, borderWidth: 0.35, color: index % 2 ? light : white });
+    const row = materialRows[index];
+    if (!row) continue;
+    const total = Number(row.quantity || 0) * Number(row.value || 0);
+    page.drawText(String(index + 1), { x: 304, y: materialY + 4.5, size: 7, font: regular, color: dark });
+    page.drawText(String(Number(row.quantity || 0)), { x: 338, y: materialY + 4.5, size: 7, font: regular, color: dark });
+    drawWrapped(page, safeText(row.description), regular, 6.5, 368, materialY + 10, 145, 7, dark);
+    page.drawText(money(total), { x: 522, y: materialY + 4.5, size: 6.8, font: regular, color: dark });
+  }
 
   const distance = Math.max(0, Number(lm.distanceKm || 0));
   const tollQty = Math.max(0, Number(lm.tollQuantity || 0));
   const tollValue = Math.max(0, Number(lm.tollValue || 0));
   const tollTotal = tollQty * tollValue;
-  page.drawRectangle({ x: 42, y: rowY - 92, width: 511, height: 70, borderColor: blue, borderWidth: 0.8 });
-  page.drawText("DESLOCAMENTO", { x: 52, y: rowY - 36, size: 9, font: bold, color: blue });
-  page.drawText(`${distance.toLocaleString("pt-BR")} km x R$ 0,98`, { x: 52, y: rowY - 55, size: 9, font: regular, color: dark });
-  page.drawText(`PEDAGIOS: ${tollQty} x ${money(tollValue)} = ${money(tollTotal)}`, { x: 52, y: rowY - 74, size: 9, font: regular, color: dark });
+  const distanceTotal = distance * 0.98;
+  const displacementY = materialY - 16;
+  page.drawText("DESLOCAMENTO:", { x: 298, y: displacementY + 18, size: 9.5, font: bold, color: dark });
+  page.drawRectangle({ x: 298, y: displacementY - 30, width: 255, height: 42, borderColor: gray, borderWidth: 0.45 });
+  page.drawText(`${distance.toLocaleString("pt-BR")} KM`, { x: 304, y: displacementY - 5, size: 7.5, font: bold, color: dark });
+  page.drawText("VALOR KM (R$ 0,98)", { x: 352, y: displacementY - 5, size: 7.5, font: regular, color: dark });
+  page.drawText(money(distanceTotal), { x: 500, y: displacementY - 5, size: 7.5, font: bold, color: dark });
+  page.drawText(`${tollQty} QTD`, { x: 304, y: displacementY - 20, size: 7.5, font: bold, color: dark });
+  page.drawText("PEDAGIOS", { x: 352, y: displacementY - 20, size: 7.5, font: regular, color: dark });
+  page.drawText(money(tollTotal), { x: 500, y: displacementY - 20, size: 7.5, font: bold, color: dark });
 
   const services = (Array.isArray(lm.services) ? lm.services : []).reduce((sum, row) => sum + Math.max(0, Number(row.quantity || 0)) * Math.max(0, Number(row.value || 0)), 0);
   const materials = (Array.isArray(lm.materials) ? lm.materials : []).reduce((sum, row) => sum + Math.max(0, Number(row.quantity || 0)) * Math.max(0, Number(row.value || 0)), 0);
-  const grossTotal = Math.round((services + materials + distance * 0.98 + tollTotal + Number.EPSILON) * 100) / 100;
+  const grossTotal = Math.round((services + materials + distanceTotal + tollTotal + Number.EPSILON) * 100) / 100;
   const discount = Math.max(0, Number(lm.discount || 0));
   const netTotal = Math.max(0, grossTotal - discount);
 
-  page.drawRectangle({ x: 42, y: 82, width: 511, height: 78, color: PDFLib.rgb(0.95, 0.97, 0.99), borderColor: blue, borderWidth: 0.8 });
-  page.drawText(discount > 0 ? "TOTAL FINAL" : "TOTAL", { x: 52, y: 137, size: 10, font: bold, color: blue });
-  page.drawText(money(netTotal), { x: 52, y: 112, size: 18, font: bold, color: dark });
-  if (discount > 0) page.drawText(`Desconto aplicado: ${money(discount)} (total bruto: ${money(grossTotal)})`, { x: 225, y: 119, size: 8.5, font: regular, color: dark });
-  page.drawText("FORMA DE PAGAMENTO", { x: 52, y: 75, size: 9, font: bold, color: blue });
-  page.drawText(`1: ${money(lm.payment1)} - ${safeText(lm.payment1Label, "-")}`, { x: 52, y: 58, size: 8.5, font: regular, color: dark });
-  page.drawText(`2: ${money(lm.payment2)} - ${safeText(lm.payment2Label, "-")}`, { x: 52, y: 43, size: 8.5, font: regular, color: dark });
-  if (lm.notes || body?.proposal?.notes) drawWrapped(page, `OBS: ${safeText(lm.notes || body?.proposal?.notes)}`, regular, 8, 52, 28, 500, 9, dark);
-  page.drawText("LUMERIS ENGENHARIA", { x: 415, y: 20, size: 7.5, font: bold, color: blue });
+  const totalY = displacementY - 58;
+  page.drawRectangle({ x: 298, y: totalY, width: 255, height: 30, color: light, borderColor: orange, borderWidth: 0.8 });
+  page.drawText(discount > 0 ? "TOTAL FINAL" : "TOTAL", { x: 304, y: totalY + 10, size: 9.5, font: bold, color: dark });
+  page.drawText(money(netTotal), { x: 500, y: totalY + 10, size: 10.5, font: bold, color: dark });
+
+  page.drawText("FORMA DE PAGAMENTO", { x: 298, y: totalY - 18, size: 9.5, font: bold, color: dark });
+  page.drawRectangle({ x: 298, y: totalY - 58, width: 255, height: 32, borderColor: gray, borderWidth: 0.45 });
+  page.drawText(money(lm.payment1), { x: 304, y: totalY - 38, size: 8.5, font: bold, color: dark });
+  page.drawText(safeText(lm.payment1Label, "-"), { x: 382, y: totalY - 38, size: 7.5, font: regular, color: dark });
+  page.drawText(money(lm.payment2), { x: 304, y: totalY - 50, size: 8.5, font: bold, color: dark });
+  page.drawText(safeText(lm.payment2Label, "-"), { x: 382, y: totalY - 50, size: 7.5, font: regular, color: dark });
+
+  const notes = safeText(lm.notes || body?.proposal?.notes);
+  if (notes) {
+    page.drawText("OBS:", { x: 298, y: totalY - 70, size: 8, font: bold, color: dark });
+    drawWrapped(page, notes, regular, 7.5, 330, totalY - 69, 223, 9, dark);
+  }
+
+  page.drawLine({ start: { x: 42, y: 28 }, end: { x: 553, y: 28 }, thickness: 0.45, color: gray });
+  page.drawText("LUMERIS ENGENHARIA", { x: 42, y: 16, size: 7.5, font: bold, color: blue });
+  page.drawText(data.code || "", { x: 500, y: 16, size: 7.5, font: bold, color: dark });
 
   document.setTitle(`${data.code || "LMN"} - ${data.client || "Cliente"}`);
   document.setAuthor("Lumeris Engenharia");

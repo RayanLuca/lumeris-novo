@@ -8,6 +8,7 @@
 - LMN e LSS não criam, convertem ou exigem arquivos XLSX para gerar PDF.
 - Foi removida toda referência a LibreOffice, `soffice`, conversor remoto e `PROPOSAL_CONVERTER_URL` do fluxo de propostas.
 - O Excel continua disponível como função opcional de exportação.
+- O modelo LMN foi redesenhado em PDF para acompanhar o modelo visual da planilha anexa: cabeçalho do documento, blocos duplos de dados, seções de serviços e materiais, deslocamento, total e forma de pagamento.
 
 ## Arquivos alterados
 
