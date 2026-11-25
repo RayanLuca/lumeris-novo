@@ -5714,7 +5714,23 @@ function renderAttendancePage() {
   historyEmployeeSelect.innerHTML = `<option value="">Todos os funcionários</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
   if (employees.some(employee => String(employee.id) === selectedEmployeeId)) historyEmployeeSelect.value = selectedEmployeeId;
  }
- if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ if (projectSelect) {
+  // Evita repetir a mesma obra no seletor quando existem cadastros duplicados
+  // com IDs diferentes. Mantém um único registro por nome exibido normalizado.
+  const uniqueAllocationProjects = [];
+  const seenAllocationProjectLabels = new Set();
+  (state.projects || [])
+   .filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase()))
+   .sort((a,b)=>String(projectLabel(a)).localeCompare(String(projectLabel(b)),"pt-BR"))
+   .forEach(project => {
+    const label = projectLabel(project);
+    const key = normalizeText(String(label || "").trim());
+    if (!key || seenAllocationProjectLabels.has(key)) return;
+    seenAllocationProjectLabels.add(key);
+    uniqueAllocationProjects.push(project);
+   });
+  projectSelect.innerHTML = `<option value="">Selecione</option>${uniqueAllocationProjects.map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ }
  renderEmployeeAllocations();
  renderAttendanceHistory();
 }
