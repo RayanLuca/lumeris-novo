@@ -537,7 +537,14 @@ function isNonNegativeNumber(value) {
   return Number.isFinite(number)&&number>=0;
 }
 function isIsoDate(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value||""))&&Number.isFinite(Date.parse(`${value}T00:00:00Z`));
+  const match=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!match)return false;
+  const year=Number(match[1]);
+  const month=Number(match[2]);
+  const day=Number(match[3]);
+  const leapYear=year%4===0&&(year%100!==0||year%400===0);
+  const daysPerMonth=[31,leapYear?29:28,31,30,31,30,31,31,30,31,30,31];
+  return month>=1&&month<=12&&day>=1&&day<=daysPerMonth[month-1];
 }
 function validateTransaction(record) {
   if(!record||typeof record!=="object") throw businessValidationError("invalid_transaction");
@@ -997,11 +1004,10 @@ async function updateProjectSectorStatus(payload={}, actor={}) {
   const description=String(payload.description||"").trim().slice(0,700);
   if(!projectId) throw businessValidationError("project_required");
   if(!sector||!stage) throw businessValidationError("sector_stage_required");
-  if(!description) throw businessValidationError("status_description_required");
-  const expectedDate=String(payload.expectedDate||"").slice(0,10);
-  const actualDate=String(payload.actualDate||"").slice(0,10);
-  if(expectedDate&&!isIsoDate(expectedDate)) throw businessValidationError("invalid_expected_date");
-  if(actualDate&&!isIsoDate(actualDate)) throw businessValidationError("invalid_actual_date");
+  const expectedDateValue=String(payload.expectedDate||"").trim();
+  const actualDateValue=String(payload.actualDate||"").trim();
+  const expectedDate=isIsoDate(expectedDateValue)?expectedDateValue:"";
+  const actualDate=isIsoDate(actualDateValue)?actualDateValue:"";
   return commitWorkflowMutation({mutationId:String(payload.mutationId||`project-status-${crypto.randomUUID()}`),actor,scopes:[`status:${sector}`],fields:["projectSectorStatuses"],mutate:async(current,client)=>{
     const projectRow=await client.query(`select data from ${T.fields} where field='projects'`);
     const projects=Array.isArray(projectRow.rows[0]?.data)?projectRow.rows[0].data:[];
@@ -1850,4 +1856,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

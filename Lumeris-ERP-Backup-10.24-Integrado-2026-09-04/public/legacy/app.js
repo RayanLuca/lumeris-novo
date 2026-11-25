@@ -7491,7 +7491,7 @@ function openWorkflowStatusDialog({ kind, sector="", recordId="", targetStage=""
  els.workflowStatusTargetStage.value = targetStage;
  els.workflowStatusDescription.value = "";
  els.workflowStatusExpectedDate.value = "";
- els.workflowStatusActualDate.value = todayIso;
+ els.workflowStatusActualDate.value = "";
  if (kind === "protocol") {
   const protocol = state.protocols.find((item) => item.id === recordId);
   els.workflowStatusDialogTitle.textContent = `Atualizar Protocolo — ${protocolStatusInfo(targetStage).label}`;
@@ -7517,7 +7517,7 @@ async function confirmWorkflowStatusChange(event) {
  if (!pending) return closeWorkflowStatusDialog();
  const description = els.workflowStatusDescription.value.trim();
  const expectedDate = els.workflowStatusExpectedDate.value;
- const actualDate = els.workflowStatusActualDate.value || todayIso;
+ const actualDate = els.workflowStatusActualDate.value;
  try {
   if (pending.kind === "protocol") {
    await applyProtocolStatusChange(pending.recordId, pending.targetStage, { description, expectedDate, actualDate, reopenDrawer:pending.reopenDrawer !== false });

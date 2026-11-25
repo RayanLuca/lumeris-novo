@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
+const { isIsoDate } = require("../core/state-store");
 
 const root = path.resolve(__dirname, "../..");
 const client = fs.readFileSync(path.join(root, "public/legacy/app.js"), "utf8");
@@ -36,4 +37,15 @@ test("seletores de projeto usam busca por nome completo, inclusive rateio bancá
   assert.match(client, /enhanceSearchableSelect\(document\.querySelector\("#projectOverviewSelect"\)/);
   assert.match(client, /enhanceSearchableSelect\(projectSelect, \{ placeholder: "Digite o nome completo do projeto" \}\);/);
   assert.match(client, /enhanceSearchableSelect\(els\.projectReportSelect, \{ placeholder: "Digite o nome completo do projeto" \}\)/);
+});
+
+test("mudança de status permite observação vazia e ignora datas opcionais inválidas", () => {
+  assert.doesNotMatch(store, /if\(!description\) throw businessValidationError\("status_description_required"\)/);
+  assert.match(store, /const expectedDate=isIsoDate\(expectedDateValue\)\?expectedDateValue:"";/);
+  assert.match(store, /const actualDate=isIsoDate\(actualDateValue\)\?actualDateValue:"";/);
+  assert.match(client, /els\.workflowStatusActualDate\.value = "";/);
+  assert.match(client, /const actualDate = els\.workflowStatusActualDate\.value;/);
+  assert.equal(isIsoDate("2024-02-29"), true);
+  assert.equal(isIsoDate("2026-02-31"), false);
+  assert.equal(isIsoDate("2026-13-01"), false);
 });
