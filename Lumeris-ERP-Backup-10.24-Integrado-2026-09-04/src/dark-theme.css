@@ -78,7 +78,8 @@
 :root[data-theme="dark"] #appShell:not(.hidden) :is(
   .nav-item.active, .chip-tab.active, .tab-btn.active, [role="tab"].active,
   .communication-filter.active, .topbar .topbar-communication-btn.active,
-  .primary-btn, .login-submit, .topbar-icon-badge, .topbar-avatar
+  .primary-btn, .login-submit, .topbar-icon-badge, .topbar-avatar,
+  .lumerinho-fab
 ) {
   color: #111 !important;
   background-color: #f5c400 !important;
