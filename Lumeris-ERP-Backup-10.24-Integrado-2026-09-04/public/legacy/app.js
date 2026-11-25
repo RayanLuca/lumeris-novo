@@ -1916,6 +1916,7 @@ function bindEvents() {
  els.stockExitQuantity.addEventListener("input", updateStockExitCostPreview);
  document.querySelector("#newTransactionCategoryBtn")?.addEventListener("click", createTransactionCategory);
  els.newStockExitProjectBtn.addEventListener("click", createProjectFromStockExitDialog);
+ enhanceSearchableSelect(els.stockEntrySupplier, { placeholder: "Digite o nome completo do fornecedor" });
  enhanceSearchableSelect(els.stockEntryItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockExitItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockEntryProject, { placeholder: "Buscar projeto" });
@@ -5713,23 +5714,7 @@ function renderAttendancePage() {
   historyEmployeeSelect.innerHTML = `<option value="">Todos os funcionários</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
   if (employees.some(employee => String(employee.id) === selectedEmployeeId)) historyEmployeeSelect.value = selectedEmployeeId;
  }
- if (projectSelect) {
-  // Evita repetir a mesma obra no seletor quando existem cadastros duplicados
-  // com IDs diferentes. Mantém um único registro por nome exibido normalizado.
-  const uniqueAllocationProjects = [];
-  const seenAllocationProjectLabels = new Set();
-  (state.projects || [])
-   .filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase()))
-   .sort((a,b)=>String(projectLabel(a)).localeCompare(String(projectLabel(b)),"pt-BR"))
-   .forEach(project => {
-    const label = projectLabel(project);
-    const key = normalizeText(String(label || "").trim());
-    if (!key || seenAllocationProjectLabels.has(key)) return;
-    seenAllocationProjectLabels.add(key);
-    uniqueAllocationProjects.push(project);
-   });
-  projectSelect.innerHTML = `<option value="">Selecione</option>${uniqueAllocationProjects.map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
- }
+ if (projectSelect) projectSelect.innerHTML = `<option value="">Selecione</option>${(state.projects || []).filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase())).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR")).map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
  renderEmployeeAllocations();
  renderAttendanceHistory();
 }
@@ -21306,12 +21291,20 @@ function hydrateStockCatalogOptions() {
  const currentStockCategory = els.stockCategory.value || "";
  const currentStockEntryItem = String(els.stockEntryItem?.value || "");
  const currentStockExitItem = String(els.stockExitItem?.value || "");
- const suppliers = state.people.filter((person) => person.type === "fornecedor" || person.type === "ambos");
+ const currentStockEntrySupplier = String(els.stockEntrySupplier?.value || "");
+ const suppliers = state.people
+  .filter((person) => person.type === "fornecedor" || person.type === "ambos")
+  .slice()
+  .sort((a, b) => String(a.name || "").trim().localeCompare(String(b.name || "").trim(), "pt-BR", { sensitivity: "base", numeric: true }));
  const supplierOptions = suppliers.length ?
    suppliers.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")
   : `<option value="">Cadastre um fornecedor primeiro</option>`;
  els.stockSupplier.innerHTML = `<option value="">Sem fornecedor principal</option>${supplierOptions}`;
  els.stockEntrySupplier.innerHTML = `<option value="">Sem fornecedor</option>${supplierOptions}`;
+ if (currentStockEntrySupplier && suppliers.some((person) => String(person.id) === currentStockEntrySupplier)) {
+  els.stockEntrySupplier.value = currentStockEntrySupplier;
+ }
+ refreshSearchableSelect(els.stockEntrySupplier);
 
  els.stockLocation.innerHTML = state.stockLocations
   .filter((location) => location.active)
@@ -27382,6 +27375,7 @@ async function saveQuickPersonFromTransaction() {
   fillOpportunityPhoneFromSelectedPerson(true);
  } else if (quickPersonTarget === "stockEntrySupplier") {
   els.stockEntrySupplier.value = person.id;
+  refreshSearchableSelect(els.stockEntrySupplier);
  } else if (quickPersonTarget === "protocol") {
   hydrateProtocolOptions();
   els.protocolCustomer.value = person.id;
