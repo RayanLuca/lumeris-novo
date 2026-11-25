@@ -7522,13 +7522,14 @@ async function confirmWorkflowStatusChange(event) {
   if (pending.kind === "protocol") {
    await applyProtocolStatusChange(pending.recordId, pending.targetStage, { description, expectedDate, actualDate, reopenDrawer:pending.reopenDrawer !== false });
   } else {
-   await commitWorkflowApi(`/api/project-status/${encodeURIComponent(pending.sector)}/${encodeURIComponent(pending.recordId)}`, {
+   const result = await commitWorkflowApi(`/api/project-status/${encodeURIComponent(pending.sector)}/${encodeURIComponent(pending.recordId)}`, {
     mutationId:`project-status-${pending.sector}-${pending.recordId}-${Date.now()}`,
     stage:pending.targetStage, description, expectedDate, actualDate,
    });
-   const confirmed = await refreshProjectOverviewAuthoritative(pending.recordId, { render:false });
-   const authoritativeRecord = sectorStatusRecord(pending.recordId, pending.sector);
-   if (!confirmed || String(authoritativeRecord?.stage || "") !== String(pending.targetStage || "")) {
+   const authoritativeRecord = (Array.isArray(result.data?.projectSectorStatuses) ? result.data.projectSectorStatuses : [])
+    .find((record) => String(record?.projectId || "") === String(pending.recordId)
+     && String(record?.sector || "").trim().toLowerCase() === String(pending.sector || "").trim().toLowerCase());
+   if (String(authoritativeRecord?.stage || "") !== String(pending.targetStage || "")) {
     const verifyError = new Error("status_not_confirmed");
     verifyError.code = "status_not_confirmed";
     throw verifyError;

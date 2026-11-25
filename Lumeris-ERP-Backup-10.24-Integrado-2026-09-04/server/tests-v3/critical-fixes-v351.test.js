@@ -49,3 +49,9 @@ test("mudança de status permite observação vazia e ignora datas opcionais inv
   assert.equal(isIsoDate("2026-02-31"), false);
   assert.equal(isIsoDate("2026-13-01"), false);
 });
+
+test("confirma etapa setorial pela resposta do commit sem depender da leitura de projeto", () => {
+  assert.match(client, /const result = await commitWorkflowApi\(`\/api\/project-status/);
+  assert.match(client, /result\.data\?\.projectSectorStatuses/);
+  assert.doesNotMatch(client, /const confirmed = await refreshProjectOverviewAuthoritative\(pending\.recordId/);
+});
