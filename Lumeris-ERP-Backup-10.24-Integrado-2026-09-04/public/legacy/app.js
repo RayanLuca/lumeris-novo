@@ -5608,7 +5608,7 @@ function avatarForSellerName(name) {
  return avatar.startsWith("data:image/") ? avatar : "";
 }
 
-const ATTENDANCE_STATUS_LABELS = { presente: "Presente", falta: "Falta", saida_antecipada: "Saiu mais cedo" };
+const ATTENDANCE_STATUS_LABELS = { presente: "Presente", falta: "Falta", saida_antecipada: "Saiu mais cedo", sem_registro: "Sem registro" };
 function attendanceDateValue() {
  const input = document.querySelector("#attendanceDate");
  if (input && !input.value) { const now = new Date(); input.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`; }
@@ -5630,19 +5630,19 @@ function attendanceRecordFor(employeeId, date) {
  return (state.attendanceRecords || []).find(item => String(item.employeeId) === String(employeeId) && item.date === date);
 }
 function attendanceWorkedMinutes(record) {
- if (!record || record.status === "falta") return 0;
+ if (!record || record.status === "falta" || record.status === "sem_registro") return 0;
  const toMinutes = value => {
   const match = String(value || "").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
  };
  const entry = toMinutes(record.entryTime), exit = toMinutes(record.exitTime);
- if (entry === null || exit === null) return 0;
- let duration = exit - entry;
+ let duration = entry === null || exit === null ? 0 : exit - entry;
  if (duration < 0) duration += 24 * 60;
  // Regra: horas do dia = (saída - entrada) - 1h de almoço
  // Ex.: 10h brutas no dia => 9h líquidas; no mês soma só as líquidas de cada dia
  if (duration > 0) duration = Math.max(0, duration - 60);
- return duration;
+ // Horas extras são lançadas em minutos e somadas após o desconto do almoço.
+ return duration + Math.max(0, Number(record.overtimeMinutes) || 0);
 }
 function formatAttendanceDuration(minutes, compact = false) {
  const hours = Math.floor(minutes / 60), remainingMinutes = minutes % 60;
@@ -5656,6 +5656,7 @@ function createAttendanceRecord(employeeId, date) {
   id: crypto.randomUUID(), employeeId, date,
   entryTime: employee?.standardEntryTime || "",
   exitTime: employee?.standardExitTime || "",
+  overtimeMinutes: 0,
   createdAt: new Date().toISOString(),
  };
  state.attendanceRecords.push(record);
@@ -5672,19 +5673,19 @@ function renderAttendancePage() {
  if (allocationHistoryDate && !allocationHistoryDate.value) allocationHistoryDate.value = date;
  const employees = attendanceEmployees();
  const dayRecords = employees.map(employee => attendanceRecordFor(employee.id, date)).filter(Boolean);
- const counts = { presente: 0, falta: 0, saida_antecipada: 0 };
+ const counts = { presente: 0, falta: 0, saida_antecipada: 0, sem_registro: 0 };
  dayRecords.forEach(item => { if (counts[item.status] !== undefined) counts[item.status] += 1; });
  const kpis = document.querySelector("#attendanceKpis");
  if (kpis) kpis.innerHTML = [
-  ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas", counts.falta], ["Saídas antecipadas", counts.saida_antecipada]
+  ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas", counts.falta], ["Saídas antecipadas", counts.saida_antecipada], ["Sem registro", counts.sem_registro]
  ].map(([label,value]) => `<article class="attendance-kpi"><strong>${value}</strong><span>${label}</span></article>`).join("");
  rows.innerHTML = employees.length ? employees.map(employee => {
   const record = attendanceRecordFor(employee.id, date) || {};
   const status = record.status || "";
   const entryTime = record.entryTime ?? employee.standardEntryTime ?? "";
   const exitTime = record.exitTime ?? employee.standardExitTime ?? "";
-  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><input type="time" data-attendance-standard-field="standardEntryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardEntryTime || "")}" aria-label="Entrada padrão de ${escapeHtml(employee.name)}"></td><td><input type="time" data-attendance-standard-field="standardExitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardExitTime || "")}" aria-label="Saída padrão de ${escapeHtml(employee.name)}"></td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(entryTime)}" aria-label="Horário de entrada do dia"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(exitTime)}" aria-label="Horário de saída do dia"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td><td class="attendance-row-actions"><button type="button" class="secondary-btn attendance-edit-btn" data-attendance-edit="${escapeHtml(employee.id)}">Editar</button><button type="button" class="allocation-remove" data-attendance-delete="${escapeHtml(employee.id)}">Remover</button></td></tr>`;
- }).join("") : `<tr><td colspan="9" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
+  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><input type="time" data-attendance-standard-field="standardEntryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardEntryTime || "")}" aria-label="Entrada padrão de ${escapeHtml(employee.name)}"></td><td><input type="time" data-attendance-standard-field="standardExitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardExitTime || "")}" aria-label="Saída padrão de ${escapeHtml(employee.name)}"></td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(entryTime)}" aria-label="Horário de entrada do dia"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(exitTime)}" aria-label="Horário de saída do dia"></td><td><input type="number" min="0" max="24" step="0.25" data-attendance-field="overtimeHours" data-employee-id="${escapeHtml(employee.id)}" value="${(Math.max(0, Number(record.overtimeMinutes) || 0) / 60).toFixed(2)}" aria-label="Horas extras do dia" title="Informe horas extras em horas; exemplo: 1,5 = 1h30"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td><td class="attendance-row-actions"><button type="button" class="secondary-btn attendance-edit-btn" data-attendance-edit="${escapeHtml(employee.id)}">Editar</button><button type="button" class="allocation-remove" data-attendance-delete="${escapeHtml(employee.id)}">Remover</button></td></tr>`;
+ }).join("") : `<tr><td colspan="10" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
  const employeeSelect = document.querySelector("#allocationEmployee");
  const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
  const projectSelect = document.querySelector("#allocationProject");
@@ -5770,12 +5771,13 @@ function renderAttendanceHistory() {
   recordsByEmployeeAndDate.set(`${item.employeeId}:${item.date}`, item);
  });
  const countsForEmployee = (employeeId) => {
-  const counts = { present: 0, absent: 0, early: 0, workedMinutes: 0 };
+  const counts = { present: 0, absent: 0, early: 0, noRecord: 0, workedMinutes: 0 };
   recordsByEmployeeAndDate.forEach(record => {
    if (String(record.employeeId) !== String(employeeId)) return;
    if (record.status === "presente") counts.present += 1;
    if (record.status === "falta") counts.absent += 1;
    if (record.status === "saida_antecipada") counts.early += 1;
+   if (record.status === "sem_registro") counts.noRecord += 1;
    counts.workedMinutes += attendanceWorkedMinutes(record);
   });
   return counts;
@@ -5785,15 +5787,17 @@ function renderAttendanceHistory() {
   total.present += counts.present;
   total.absent += counts.absent;
   total.early += counts.early;
+  total.noRecord += counts.noRecord;
   total.workedMinutes += counts.workedMinutes;
   return total;
- }, { present: 0, absent: 0, early: 0, workedMinutes: 0 });
+ }, { present: 0, absent: 0, early: 0, noRecord: 0, workedMinutes: 0 });
  const summaryTarget = document.querySelector("#attendanceHistorySummary");
  if (summaryTarget) {
   summaryTarget.innerHTML = [
    ["Presenças", summary.present, "present"],
    ["Faltas", summary.absent, "absent"],
    ["Saídas antecipadas", summary.early, "early"],
+   ["Sem registro", summary.noRecord, "pending"],
    ["Horas trabalhadas (−1h almoço/dia)", formatAttendanceDuration(summary.workedMinutes), "hours"],
   ].map(([label, count, status]) => `<article class="attendance-summary-card ${status}"><strong>${count}</strong><span>${label}</span></article>`).join("");
  }
@@ -5811,12 +5815,13 @@ function renderAttendanceHistory() {
    const record = recordsByEmployeeAndDate.get(`${employee.id}:${date}`);
    const status = record?.status || "";
    const statusLabel = ATTENDANCE_STATUS_LABELS[status] || "";
-   const statusClass = status === "presente" ? "present" : status === "falta" ? "absent" : status === "saida_antecipada" ? "early" : "";
-   const statusMark = status === "presente" ? "P" : status === "falta" ? "F" : status === "saida_antecipada" ? "S" : "";
+   const statusClass = status === "presente" ? "present" : status === "falta" ? "absent" : status === "saida_antecipada" ? "early" : status === "sem_registro" ? "pending" : "";
+   const statusMark = status === "presente" ? "P" : status === "falta" ? "F" : status === "saida_antecipada" ? "S" : status === "sem_registro" ? "—" : "";
    const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
    const workedMinutes = attendanceWorkedMinutes(record);
    const workedDuration = workedMinutes ? formatAttendanceDuration(workedMinutes, true) : "";
-   const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, workedDuration && `Horas trabalhadas: ${formatAttendanceDuration(workedMinutes)}`, record?.notes].filter(Boolean).join(" · ");
+   const overtimeLabel = Number(record?.overtimeMinutes) > 0 ? `Horas extras: ${formatAttendanceDuration(Number(record.overtimeMinutes))}` : "";
+   const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, workedDuration && `Horas trabalhadas: ${formatAttendanceDuration(workedMinutes)}`, overtimeLabel, record?.notes].filter(Boolean).join(" · ");
    const cellContent = statusMark || workedDuration ? `<span>${statusMark ? `<b>${statusMark}</b>` : ""}${workedDuration ? `<small>${workedDuration}</small>` : ""}</span>` : "";
    return `<td class="attendance-history-cell${statusClass ? ` ${statusClass}` : ""}${weekend ? " weekend" : ""}${date === today ? " today" : ""}"${details ? ` title="${escapeHtml(details)}" aria-label="${escapeHtml(details)}"` : ' aria-label="Sem registro"'}>${cellContent}</td>`;
   }).join("");
@@ -5958,7 +5963,7 @@ function bindAttendanceEvents() {
    renderAttendancePage();
   }
   const field=event.target.closest("[data-attendance-field]");
-  if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record)record=createAttendanceRecord(employeeId,date); record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["presencas"]); }
+  if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record)record=createAttendanceRecord(employeeId,date); if (field.dataset.attendanceField === "overtimeHours") record.overtimeMinutes = Math.round(Math.max(0, Number(field.value) || 0) * 60); else record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["presencas"]); }
   if(event.target.id==="attendanceDate") {
    const allocationDate = root.querySelector("#allocationDate");
    if (allocationDate) allocationDate.value = attendanceDateValue();

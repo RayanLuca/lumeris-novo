@@ -133,3 +133,14 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Status explícito de período sem vínculo e resumo com cinco indicadores. */
+#presencas .attendance-history-mark.pending,#presencas .attendance-history-cell.pending{background:#f3f4f6;border-color:#9ca3af;color:#4b5563}
+#presencas .attendance-history-cell.pending span{background:#f3f4f6;border-color:#9ca3af;color:#4b5563}
+#presencas .attendance-status button[aria-pressed=true][data-attendance-status=sem_registro]{background:#f3f4f6;border-color:#9ca3af;color:#4b5563}
+#presencas .attendance-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1000px){#presencas .attendance-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){#presencas .attendance-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#presencas .attendance-history-summary{grid-template-columns:repeat(5,minmax(120px,1fr))}
+@media(max-width:800px){#presencas .attendance-history-summary{grid-template-columns:repeat(2,minmax(120px,1fr))}}
