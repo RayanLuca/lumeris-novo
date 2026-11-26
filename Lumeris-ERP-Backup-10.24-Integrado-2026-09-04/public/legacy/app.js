@@ -6018,7 +6018,7 @@ function bindAttendanceEvents() {
   const updatedBy=currentSessionUser()?.name||currentSessionUser()?.username||"";
   let savedCount=0;
   employeeIds.forEach(employeeId=>{
-   const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId);
+   const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId&&String(item.projectId)===String(projectId));
    const data={id:existing?.id||crypto.randomUUID(),employeeId,projectId,date,location,lead,notes,updatedAt,updatedBy};
    if(existing)Object.assign(existing,data);else state.employeeAllocations.push(data);
    savedCount+=1;

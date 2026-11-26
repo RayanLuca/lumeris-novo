@@ -90,14 +90,14 @@ test("alocações são gravadas por data e podem ser filtradas por data, funcion
   const app = fs.readFileSync(path.join(ROOT, "public/legacy/app.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "src/pages/Presencas.css"), "utf8");
   const allocationRenderer = app.match(/function renderEmployeeAllocations\(\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const allocationHandler = app.match(/allocationForm[\s\S]*?toast\("Alocação da equipe salva\."\)/)?.[0] || "";
+  const allocationHandler = app.match(/root\.querySelector\("#allocationForm"\)[\s\S]*?renderEmployeeAllocations\(\);[\s\S]*?\n \}\);/)?.[0] || "";
 
   assert.match(page, /id="allocationDate"/);
   assert.match(page, /id="allocationHistoryDate"/);
   assert.match(page, /id="allocationHistoryEmployee"/);
   assert.match(page, /id="allocationHistorySearch"/);
   assert.match(allocationHandler, /date=root\.querySelector\("#allocationDate"\)\.value/);
-  assert.match(allocationHandler, /item\.date===date&&String\(item\.employeeId\)===employeeId/);
+  assert.match(allocationHandler, /item\.date===date&&String\(item\.employeeId\)===employeeId&&String\(item\.projectId\)===String\(projectId\)/);
   assert.match(allocationRenderer, /item\.date !== date/);
   assert.match(allocationRenderer, /item\.employeeId\) !== employeeId/);
   assert.match(allocationRenderer, /searchableText\.includes\(query\)/);
