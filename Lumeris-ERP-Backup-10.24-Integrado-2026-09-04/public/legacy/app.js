@@ -19785,7 +19785,8 @@ function stockInventoryHealth(item) {
  const qty = Number(item?.quantity || 0);
  const min = Number(item?.minQuantity || 0);
  const max = Number(item?.maxQuantity || 0);
- if (qty <= 0) return "urgent";
+ // Estoque mínimo em 0 = item fora do controle de reposição (não entra em necessidade de compra)
+ if (min > 0 && qty <= 0) return "urgent";
  if (min > 0 && qty <= Math.max(1, min * 0.5)) return "urgent";
  if (min > 0 && qty < min) return "warning";
  if (min <= 0 && max > 0 && qty <= max * 0.25) return "warning";
