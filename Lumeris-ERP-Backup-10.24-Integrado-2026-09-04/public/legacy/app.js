@@ -8889,10 +8889,7 @@ function effectiveProposalModuleQuantity(moduleQuantityInput) {
 function defaultProposalMaterialCost(moduleQuantity) {
  const qty = effectiveProposalModuleQuantity(moduleQuantity);
  const config = proposalPricingConfig();
- if (!qty) return 0;
- if (qty <= 7) return config.materialSmall;
- if (qty <= 25) return config.materialMedium;
- return config.materialLarge;
+ return PROPOSAL_ENGINE.defaultInstallMaterialCost(qty, config);
 }
 
 function readProposalPricingFromForm() {
@@ -9228,6 +9225,8 @@ function updateLmnTotalAndPayment() {
  const halfAndHalf = paymentMode === "half_entry_half_final";
  const singlePayment = paymentMode === "single_payment";
  const autoMode = halfAndHalf || singlePayment;
+ if (payment2?.closest("label")) payment2.closest("label").hidden = singlePayment;
+ if (label2?.closest("label")) label2.closest("label").hidden = singlePayment;
  if (payment1) { payment1.readOnly = autoMode; payment1.max = netTotal.toFixed(2); }
  if (payment2) { payment2.readOnly = autoMode; payment2.max = netTotal.toFixed(2); }
  if (label1) label1.readOnly = autoMode;
@@ -9630,8 +9629,11 @@ function validateCurrentProposalForGeneration(type=selectedProposalTemplate){
   const services=[1,2,3,4,5,6].map((n)=>({d:proposalFieldValue(`proposalLmnService${n}Description`),q:proposalNumberValue(`proposalLmnService${n}Quantity`),v:proposalNumberValue(`proposalLmnService${n}Value`),n}));
   if(!services.some((x)=>x.d&&x.q>0&&x.v>0)) errors.push(proposalValidationField("proposalLmnService1Description","Serviços LMN","Informe pelo menos um serviço completo: descrição, quantidade e valor."));
   [["proposalLmnDistanceKm","Distância (km)"],["proposalLmnTollQuantity","Quantidade de pedágios"],["proposalLmnTollValue","Valor dos pedágios"]].forEach(([id,label])=>{if(proposalFieldValue(id)==="")errors.push(proposalValidationField(id,label,"Preencha o campo; use 0 quando não houver."));});
-  [["proposalLmnPayment1","1º pagamento"],["proposalLmnPayment2","2º pagamento"]].forEach(([id,label])=>{if(!(proposalNumberValue(id)>0))errors.push(proposalValidationField(id,label,"Informe um valor maior que zero."));});
-  [["proposalLmnPayment1Label","Descrição do 1º pagamento"],["proposalLmnPayment2Label","Descrição do 2º pagamento"]].forEach(([id,label])=>{if(!proposalFieldValue(id))errors.push(proposalValidationField(id,label,"Informe a condição do pagamento."));});
+  if(!(proposalNumberValue("proposalLmnPayment1")>0)) errors.push(proposalValidationField("proposalLmnPayment1","1º pagamento","Informe um valor maior que zero."));
+  if(!proposalFieldValue("proposalLmnPayment1Label")) errors.push(proposalValidationField("proposalLmnPayment1Label","Descrição do 1º pagamento","Informe a condição do pagamento."));
+  const payment2Value=proposalNumberValue("proposalLmnPayment2");
+  if(payment2Value<0) errors.push(proposalValidationField("proposalLmnPayment2","2º pagamento","O 2º pagamento não pode ser negativo."));
+  if(payment2Value>0&&!proposalFieldValue("proposalLmnPayment2Label")) errors.push(proposalValidationField("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do pagamento."));
   const paymentCheck = validateLmnPaymentAmounts({ requirePayments: true });
   paymentCheck.errors.filter((item)=>item.fieldId === "proposalLmnDiscount" || item.label === "Conferência dos pagamentos").forEach((item)=>errors.push(proposalValidationField(item.fieldId,item.label,item.message)));
  }

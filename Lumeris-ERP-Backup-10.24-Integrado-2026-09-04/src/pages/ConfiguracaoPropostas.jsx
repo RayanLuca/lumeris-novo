@@ -18,9 +18,9 @@ export default function ConfiguracaoPropostasPage() {
               <label>Fator de geração (kWh/kWp)<input id="proposalSettingGenerationFactor" type="number" min="0" step="0.01" /></label>
               <label>Mão de obra por placa (R$)<input id="proposalSettingLaborPerPanel" type="number" min="0" step="0.01" /></label>
               <label>Custos extras (R$)<input id="proposalSettingExtraCost" type="number" min="0" step="0.01" /></label>
-              <label>Material até 7 placas (R$)<input id="proposalSettingMaterialSmall" type="number" min="0" step="0.01" /></label>
-              <label>Material de 8 a 25 placas (R$)<input id="proposalSettingMaterialMedium" type="number" min="0" step="0.01" /></label>
-              <label>Material a partir de 26 placas (R$)<input id="proposalSettingMaterialLarge" type="number" min="0" step="0.01" /></label>
+              <label>Material de 1 a 14 placas (R$)<input id="proposalSettingMaterialSmall" type="number" min="0" step="0.01" /></label>
+              <label>Material de 15 a 40 placas (R$)<input id="proposalSettingMaterialMedium" type="number" min="0" step="0.01" /></label>
+              <label>Material a partir de 41 placas (R$)<input id="proposalSettingMaterialLarge" type="number" min="0" step="0.01" /></label>
               <label>Imposto (%)<input id="proposalSettingTaxPercent" type="number" min="0" step="0.01" /></label>
               <label>Comissão (%)<input id="proposalSettingCommissionPercent" type="number" min="0" step="0.01" /></label>
               <label>Margem mínima (%)<input id="proposalSettingTargetMarginPercent" type="number" min="0" step="0.01" /></label>
