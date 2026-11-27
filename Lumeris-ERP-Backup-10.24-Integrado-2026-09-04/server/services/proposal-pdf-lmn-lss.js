@@ -97,6 +97,16 @@ function drawWrapped(page, text, font, size, x, y, width, lineHeight, color) {
   return lines.length;
 }
 
+function drawFittedText(page, text, font, size, x, y, width, color, alignRight = false) {
+  let fittedSize = size;
+  while (fittedSize > 1 && font.widthOfTextAtSize(text, fittedSize) > width) {
+    fittedSize = Math.max(1, fittedSize - 0.5);
+  }
+  const textWidth = font.widthOfTextAtSize(text, fittedSize);
+  const textX = alignRight ? x + Math.max(0, width - textWidth) : x;
+  page.drawText(text, { x: textX, y, size: fittedSize, font, color });
+}
+
 function drawTable(page, x, y, widths, headers, rows, fonts, PDFLib) {
   const blue = PDFLib.rgb(0.05, 0.22, 0.39);
   const navy = PDFLib.rgb(0.10, 0.22, 0.34);
@@ -227,8 +237,8 @@ async function generateLmnProposalPdf(body) {
     page.drawText(String(index + 1), { x: 48, y: leftY + 5, size: 7.2, font: regular, color: dark });
     page.drawText(String(quantity), { x: 78, y: leftY + 5, size: 7.2, font: regular, color: dark });
     drawWrapped(page, safeText(row.description), regular, 6.6, 108, leftY + 11, 92, 7, dark);
-    page.drawText(money(unitValue), { x: 205, y: leftY + 5, size: 6.4, font: regular, color: dark });
-    page.drawText(money(quantity * unitValue), { x: 248, y: leftY + 5, size: 6.4, font: regular, color: dark });
+    drawFittedText(page, money(unitValue), regular, 6.4, 205, leftY + 5, 39, dark, true);
+    drawFittedText(page, money(quantity * unitValue), regular, 6.4, 248, leftY + 5, 36, dark, true);
   }
 
   let materialY = materialHeaderY - 18;
@@ -241,7 +251,7 @@ async function generateLmnProposalPdf(body) {
     page.drawText(String(index + 1), { x: 304, y: materialY + 4.5, size: 7, font: regular, color: dark });
     page.drawText(String(Number(row.quantity || 0)), { x: 338, y: materialY + 4.5, size: 7, font: regular, color: dark });
     drawWrapped(page, safeText(row.description), regular, 6.5, 368, materialY + 10, 145, 7, dark);
-    page.drawText(money(total), { x: 522, y: materialY + 4.5, size: 6.8, font: regular, color: dark });
+    drawFittedText(page, money(total), regular, 6.8, 518, materialY + 4.5, 30, dark, true);
   }
 
   const distance = Math.max(0, Number(lm.distanceKm || 0));
@@ -254,10 +264,10 @@ async function generateLmnProposalPdf(body) {
   page.drawRectangle({ x: 298, y: displacementY - 30, width: 255, height: 42, borderColor: gray, borderWidth: 0.45 });
   page.drawText(`${distance.toLocaleString("pt-BR")} KM`, { x: 304, y: displacementY - 5, size: 7.5, font: bold, color: dark });
   page.drawText("VALOR KM (R$ 0,98)", { x: 352, y: displacementY - 5, size: 7.5, font: regular, color: dark });
-  page.drawText(money(distanceTotal), { x: 500, y: displacementY - 5, size: 7.5, font: bold, color: dark });
+  drawFittedText(page, money(distanceTotal), bold, 7.5, 480, displacementY - 5, 68, dark, true);
   page.drawText(`${tollQty} QTD`, { x: 304, y: displacementY - 20, size: 7.5, font: bold, color: dark });
   page.drawText("PEDAGIOS", { x: 352, y: displacementY - 20, size: 7.5, font: regular, color: dark });
-  page.drawText(money(tollTotal), { x: 500, y: displacementY - 20, size: 7.5, font: bold, color: dark });
+  drawFittedText(page, money(tollTotal), bold, 7.5, 480, displacementY - 20, 68, dark, true);
 
   const services = (Array.isArray(lm.services) ? lm.services : []).reduce((sum, row) => sum + Math.max(0, Number(row.quantity || 0)) * Math.max(0, Number(row.value || 0)), 0);
   const materials = (Array.isArray(lm.materials) ? lm.materials : []).reduce((sum, row) => sum + Math.max(0, Number(row.quantity || 0)) * Math.max(0, Number(row.value || 0)), 0);
@@ -268,22 +278,22 @@ async function generateLmnProposalPdf(body) {
   const totalY = displacementY - 58;
   page.drawRectangle({ x: 298, y: totalY, width: 255, height: 30, color: light, borderColor: orange, borderWidth: 0.8 });
   page.drawText(discount > 0 ? "TOTAL FINAL" : "TOTAL", { x: 304, y: totalY + 10, size: 9.5, font: bold, color: dark });
-  page.drawText(money(netTotal), { x: 500, y: totalY + 10, size: 10.5, font: bold, color: dark });
+  drawFittedText(page, money(netTotal), bold, 10.5, 372, totalY + 10, 173, dark, true);
 
   page.drawText("FORMA DE PAGAMENTO", { x: 298, y: totalY - 18, size: 9.5, font: bold, color: dark });
   const hasSecondPayment = Number(lm.payment2 || 0) > 0;
   page.drawRectangle({ x: 298, y: totalY - (hasSecondPayment ? 58 : 46), width: 255, height: hasSecondPayment ? 32 : 20, borderColor: gray, borderWidth: 0.45 });
-  page.drawText(money(lm.payment1), { x: 304, y: totalY - 38, size: 8.5, font: bold, color: dark });
-  page.drawText(safeText(lm.payment1Label, "-"), { x: 382, y: totalY - 38, size: 7.5, font: regular, color: dark });
+  drawFittedText(page, money(lm.payment1), bold, 8.5, 304, totalY - 38, 70, dark, true);
+  drawFittedText(page, safeText(lm.payment1Label, "-"), regular, 7.5, 382, totalY - 38, 163, dark);
   if (hasSecondPayment) {
-    page.drawText(money(lm.payment2), { x: 304, y: totalY - 50, size: 8.5, font: bold, color: dark });
-    page.drawText(safeText(lm.payment2Label, "-"), { x: 382, y: totalY - 50, size: 7.5, font: regular, color: dark });
+    drawFittedText(page, money(lm.payment2), bold, 8.5, 304, totalY - 50, 70, dark, true);
+    drawFittedText(page, safeText(lm.payment2Label, "-"), regular, 7.5, 382, totalY - 50, 163, dark);
   }
 
   const notes = safeText(lm.notes || body?.proposal?.notes);
   if (notes) {
     page.drawText("OBS:", { x: 298, y: totalY - 70, size: 8, font: bold, color: dark });
-    drawWrapped(page, notes, regular, 7.5, 330, totalY - 69, 223, 9, dark);
+    drawWrapped(page, notes, regular, 7.5, 330, totalY - 69, 215, 9, dark);
   }
 
   page.drawRectangle({ x: 42, y: 58, width: 511, height: 48, borderColor: gray, borderWidth: 0.45 });

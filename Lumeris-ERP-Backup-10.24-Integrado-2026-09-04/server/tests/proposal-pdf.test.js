@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const zlib = require("node:zlib");
 const PDFLib = require("../../public/assets/vendor/pdf-lib.min.js");
 const { generateLevProposalPdf, toLevPdfData } = require("../services/proposal-pdf");
 const { generateLmnProposalPdf, generateLssProposalPdf } = require("../services/proposal-pdf-lmn-lss");
@@ -87,6 +88,29 @@ test("gera PDF LMN direto com dados, serviços e totais", async () => {
   assert.equal(Buffer.from(bytes).subarray(0, 5).toString("ascii"), "%PDF-");
   const pdf = await PDFLib.PDFDocument.load(bytes);
   assert.equal(pdf.getPageCount(), 1);
+});
+
+test("mantém o valor total dentro da margem direita do card LMN", async () => {
+  const lmn = {
+    ...body,
+    proposal: {
+      ...body.proposal,
+      lmn: { services: [{ description: "MANUTENCAO", quantity: 1, value: 2400 }] },
+    },
+  };
+  const bytes = await generateLmnProposalPdf(lmn);
+  const pdf = await PDFLib.PDFDocument.load(bytes);
+  const contentRef = pdf.getPage(0).node.Contents().asArray()[0];
+  const content = zlib.inflateSync(pdf.context.lookup(contentRef).contents).toString("latin1");
+  const totalLabelIndex = content.lastIndexOf("<544F54414C> Tj");
+  const amountBlockStart = content.indexOf("\nQ\nq\nBT\n", totalLabelIndex);
+  const amountBlock = content.slice(amountBlockStart);
+  const fontSize = Number(amountBlock.match(/\/Helvetica-Bold-[^\s]+\s+([\d.]+)\s+Tf/)[1]);
+  const x = Number(amountBlock.match(/1 0 0 1\s+([\d.]+)\s+[\d.]+\s+Tm\n<[^>]+> Tj/)[1]);
+  const bold = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  const amountWidth = bold.widthOfTextAtSize("R$\u00a02.400,00", fontSize);
+
+  assert.ok(x + amountWidth <= 545);
 });
 
 test("gera PDF LSS direto em duas paginas com tres planos", async () => {
