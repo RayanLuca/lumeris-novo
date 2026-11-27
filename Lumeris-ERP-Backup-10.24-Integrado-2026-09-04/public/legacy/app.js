@@ -1857,8 +1857,20 @@ function bindEvents() {
   });
  });
  els.stockEntryForm.addEventListener("submit", saveStockEntry);
+ document.querySelector("#newStockEntryItemBtn")?.addEventListener("click", () => openStockEntryNewItemDialog(els.stockEntryItem));
+ document.querySelector("#stockEntryNewItemForm")?.addEventListener("submit", saveStockEntryNewItem);
+ document.querySelector("#stockEntryNewItemDialog")?.addEventListener("close", () => { stockEntryNewItemTargetSelect = null; });
+ ["#closeStockEntryNewItemDialog", "#cancelStockEntryNewItemBtn"].forEach((selector) => {
+  document.querySelector(selector)?.addEventListener("click", () => document.querySelector("#stockEntryNewItemDialog")?.close());
+ });
  document.querySelector("#addStockEntryLineBtn")?.addEventListener("click", addStockEntryExtraLine);
  document.querySelector("#stockEntryExtraRows")?.addEventListener("click", (event) => {
+  const create = event.target.closest("[data-stock-entry-new-item]");
+  if (create) {
+   const targetSelect = create.closest("[data-stock-entry-extra-line]")?.querySelector(".stock-entry-extra-item");
+   if (targetSelect) openStockEntryNewItemDialog(targetSelect);
+   return;
+  }
   const remove = event.target.closest("[data-stock-entry-remove-line]");
   if (!remove) return;
   remove.closest("[data-stock-entry-extra-line]")?.remove();
@@ -21767,6 +21779,8 @@ function stockEntryBaseLine() {
  };
 }
 
+let stockEntryNewItemTargetSelect = null;
+
 function stockEntryAllLines() {
  const lines = [stockEntryBaseLine()];
  document.querySelectorAll("#stockEntryExtraRows [data-stock-entry-extra-line]").forEach((row) => {
@@ -21799,7 +21813,7 @@ function addStockEntryExtraLine() {
  row.className = "stock-entry-extra-row";
  row.dataset.stockEntryExtraLine = "1";
  row.innerHTML = `
-  <label class="stock-entry-extra-item-field"><span>Item adicional</span><select class="stock-entry-extra-item"><option value="">Selecione um item</option>${els.stockEntryItem.innerHTML}</select></label>
+  <label class="stock-entry-extra-item-field"><span>Item adicional</span><div class="inline-control"><select class="stock-entry-extra-item"><option value="">Selecione um item</option>${els.stockEntryItem.innerHTML}</select><button class="secondary-btn" type="button" data-stock-entry-new-item>＋ Novo item</button></div></label>
   <label><span>Quantidade</span><input class="stock-entry-extra-quantity" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
   <label><span>Valor unitário</span><input class="stock-entry-extra-unit-cost" type="number" min="0" step="0.01" required placeholder="0,00"><button class="secondary-btn stock-entry-replicate-average" type="button">Replicar valor médio</button></label>
   <label><span>Valor total</span><input class="stock-entry-extra-total" type="text" readonly value="R$ 0,00" aria-live="polite"></label>
@@ -21825,6 +21839,104 @@ function updateStockEntryTotalCost() {
  });
  const batchTotal = document.querySelector("#stockEntryBatchTotal");
  if (batchTotal) batchTotal.textContent = money(roundCurrency(grandTotal));
+}
+
+function openStockEntryNewItemDialog(targetSelect = els.stockEntryItem) {
+ const form = document.querySelector("#stockEntryNewItemForm");
+ const dialog = document.querySelector("#stockEntryNewItemDialog");
+ if (!form || !dialog) return;
+ stockEntryNewItemTargetSelect = targetSelect;
+ form.reset();
+ document.querySelector("#stockEntryNewItemUnit").value = "unidade";
+ dialog.showModal();
+ document.querySelector("#stockEntryNewItemName")?.focus();
+}
+
+function selectNewStockEntryItem(itemId, targetSelect) {
+ hydrateStockCatalogOptions();
+ targetSelect.value = itemId;
+ refreshSearchableSelect(targetSelect);
+ updateStockEntryTotalCost();
+ const quantityField = targetSelect === els.stockEntryItem
+  ? els.stockEntryQuantity
+  : targetSelect.closest("[data-stock-entry-extra-line]")?.querySelector(".stock-entry-extra-quantity");
+ quantityField?.focus();
+}
+
+async function saveStockEntryNewItem(event) {
+ event.preventDefault();
+ const dialog = document.querySelector("#stockEntryNewItemDialog");
+ const targetSelect = stockEntryNewItemTargetSelect || els.stockEntryItem;
+ const nameField = document.querySelector("#stockEntryNewItemName");
+ const codeField = document.querySelector("#stockEntryNewItemCode");
+ const name = String(nameField?.value || "").trim();
+ if (!name) {
+  toast("Informe o nome do novo item.");
+  nameField?.focus();
+  return;
+ }
+ const duplicateName = state.stockItems.find((item) =>
+  isStockItemActive(item) && normalizeStockCatalogText(item.name || "") === normalizeStockCatalogText(name)
+ );
+ if (duplicateName) {
+  if (dialog?.open) dialog.close();
+  selectNewStockEntryItem(duplicateName.id, targetSelect);
+  toast(`O item ${stockItemLabel(duplicateName)} já existe e foi selecionado nesta entrada.`);
+  return;
+ }
+
+ const internalCode = String(codeField?.value || "").trim() || nextStockInternalCode();
+ const duplicateCode = state.stockItems.find((item) =>
+  normalizeStockCatalogText(item.internalCode || "") === normalizeStockCatalogText(internalCode)
+ );
+ if (duplicateCode) {
+  toast("Este código interno já está vinculado a outro item. Informe um código exclusivo.");
+  codeField?.focus();
+  return;
+ }
+
+ const previousState = normalizeState(cloneStateValue(state));
+ const now = new Date().toISOString();
+ const item = {
+  id: crypto.randomUUID(),
+  internalCode,
+  barcode: "",
+  name,
+  description: String(document.querySelector("#stockEntryNewItemDescription")?.value || "").trim(),
+  category: String(document.querySelector("#stockEntryNewItemCategory")?.value || "").trim(),
+  subcategory: "",
+  brand: "",
+  model: "",
+  unit: document.querySelector("#stockEntryNewItemUnit")?.value || "unidade",
+  primarySupplierId: String(els.stockEntrySupplier?.value || ""),
+  locationId: "",
+  quantity: 0,
+  minQuantity: 0,
+  maxQuantity: 0,
+  averageCost: 0,
+  lastPurchaseCost: 0,
+  active: true,
+  notes: "",
+  createdAt: now,
+  updatedAt: now,
+ };
+ const submitButton = document.querySelector("#stockEntryNewItemForm [type='submit']");
+ if (submitButton) submitButton.disabled = true;
+ state.stockItems.push(item);
+ try {
+  renderAll();
+  await persistAndConfirm("estoque");
+  selectNewStockEntryItem(item.id, targetSelect);
+  if (dialog?.open) dialog.close();
+  toast(`Item ${stockItemLabel(item)} cadastrado e selecionado. Informe a quantidade e o valor desta entrada.`);
+ } catch (error) {
+  console.error("Falha ao cadastrar item pela entrada de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O novo item não foi confirmado no servidor; o cadastro foi revertido.");
+ } finally {
+  if (submitButton) submitButton.disabled = false;
+ }
 }
 
 function resetStockEntryForm() {

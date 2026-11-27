@@ -950,6 +950,28 @@
   .stock-monthly-movements-summary { grid-template-columns: 1fr; }
 }
 
+.stock-entry-new-item-dialog {
+  width: min(680px, calc(100vw - 28px));
+  max-width: 680px;
+  padding: 0;
+  border: 1px solid var(--stock-border, #dedede) !important;
+  border-radius: 18px;
+  color: var(--stock-text, #222);
+  background: var(--stock-surface, #fff) !important;
+  box-shadow: 0 24px 80px rgba(0,0,0,.28);
+}
+.stock-entry-new-item-dialog::backdrop { background: rgba(8, 12, 20, .62); }
+.stock-entry-new-item-form { display: grid; gap: 18px; padding: clamp(16px, 3vw, 26px); }
+.stock-entry-new-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.stock-entry-new-item-head h2 { margin: 4px 0; }
+.stock-entry-new-item-head p { margin: 0; color: var(--stock-muted); font-size: .86rem; line-height: 1.45; }
+.stock-entry-new-item-actions { display: flex; justify-content: flex-end; gap: 10px; }
+:root[data-theme="dark"] .stock-entry-new-item-dialog { background: #171717 !important; color: #f4f4f4; border-color: #404040 !important; }
+@media (max-width: 620px) {
+  .stock-entry-new-item-head { flex-direction: column; }
+  .stock-entry-new-item-actions { flex-direction: column-reverse; }
+  .stock-entry-new-item-actions button { width: 100%; }
+}
 
 /* Entradas em lote: mantém cada item legível e alinhado em uma única operação. */
 .estoque-page .stock-entry-batch-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px dashed var(--stock-border); border-radius:10px; background:var(--stock-surface-soft); }

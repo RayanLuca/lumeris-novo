@@ -470,7 +470,10 @@ export default function EstoquePage() {
             </label>
             <label className={"full stock-entry-first-item-field"}>
               {"Item "}
-              <select id={"stockEntryItem"} required></select>
+              <div className={"inline-control stock-entry-item-picker"}>
+                <select id={"stockEntryItem"} required></select>
+                <button className={"secondary-btn"} id={"newStockEntryItemBtn"} type={"button"}>＋ Novo item</button>
+              </div>
             </label>
             <div className={"stock-entry-first-line full"}>
               <label>
@@ -654,6 +657,42 @@ export default function EstoquePage() {
           <div id={"stockMaterialRequestList"} className={"report-list"}></div>
         </section>
       </div>
+      <dialog id={"stockEntryNewItemDialog"} className={"stock-entry-new-item-dialog"}>
+        <form id={"stockEntryNewItemForm"} className={"stock-entry-new-item-form"}>
+          <div className={"stock-entry-new-item-head"}>
+            <div>
+              <span className={"stock-section-label"}>Entrada de material</span>
+              <h2>Cadastrar novo item</h2>
+              <p>O item será cadastrado no estoque e selecionado nesta entrada. Informe a quantidade e o custo logo após.</p>
+            </div>
+            <button id={"closeStockEntryNewItemDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
+          </div>
+          <div className={"form-grid"}>
+            <label className={"full"}>Nome do item<input id={"stockEntryNewItemName"} maxLength={"120"} required autoComplete={"off"} /></label>
+            <label>Código interno<input id={"stockEntryNewItemCode"} maxLength={"40"} placeholder={"Gerado automaticamente se vazio"} /></label>
+            <label>Categoria<input id={"stockEntryNewItemCategory"} maxLength={"60"} /></label>
+            <label>Unidade de medida
+              <select id={"stockEntryNewItemUnit"} required>
+                <option value={"unidade"}>Unidade</option>
+                <option value={"peca"}>Peça</option>
+                <option value={"metro"}>Metro</option>
+                <option value={"metro_quadrado"}>Metro quadrado</option>
+                <option value={"metro_cubico"}>Metro cúbico</option>
+                <option value={"quilo"}>Quilo</option>
+                <option value={"litro"}>Litro</option>
+                <option value={"caixa"}>Caixa</option>
+                <option value={"pacote"}>Pacote</option>
+                <option value={"rolo"}>Rolo</option>
+              </select>
+            </label>
+            <label className={"full"}>Descrição<input id={"stockEntryNewItemDescription"} maxLength={"200"} /></label>
+          </div>
+          <div className={"stock-entry-new-item-actions"}>
+            <button id={"cancelStockEntryNewItemBtn"} className={"secondary-btn"} type={"button"}>Cancelar</button>
+            <button className={"primary-btn"} type={"submit"}>Cadastrar e selecionar item</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id={"stockMonthlyMovementsDialog"} className={"stock-monthly-movements-dialog"}>
         <div className={"stock-monthly-movements-modal"}>
           <div className={"stock-monthly-movements-head"}>
