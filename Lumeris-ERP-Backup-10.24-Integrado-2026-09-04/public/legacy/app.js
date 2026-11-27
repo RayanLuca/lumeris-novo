@@ -465,9 +465,14 @@ const KIT_DELIVERY_STAGE_IDS = [
  "aguardando_entrega_kit",
  "entrega_kit_realizada",
 ];
+const KIT_DELIVERY_STAGE_LABEL_OVERRIDES = Object.freeze({
+ aguardando_entrega_kit: "Não há kit",
+});
 const KIT_DELIVERY_STAGES = KIT_DELIVERY_STAGE_IDS.map((id) => {
  const found = (PROJECT_SECTOR_STAGES.instalacao || []).find((s) => s.id === id);
- return found || { id, label: id };
+ return found
+  ? { ...found, label: KIT_DELIVERY_STAGE_LABEL_OVERRIDES[id] || found.label }
+  : { id, label: KIT_DELIVERY_STAGE_LABEL_OVERRIDES[id] || id };
 });
 const KIT_DELIVERY_STORAGE_SECTOR = "instalacao";
 
@@ -21847,9 +21852,25 @@ function openStockEntryNewItemDialog(targetSelect = els.stockEntryItem) {
  if (!form || !dialog) return;
  stockEntryNewItemTargetSelect = targetSelect;
  form.reset();
+ refreshStockEntryNewItemCategories();
  document.querySelector("#stockEntryNewItemUnit").value = "unidade";
  dialog.showModal();
  document.querySelector("#stockEntryNewItemName")?.focus();
+}
+
+function refreshStockEntryNewItemCategories() {
+ const select = document.querySelector("#stockEntryNewItemCategory");
+ if (!select) return;
+ const categories = new Map([["diversos", "Diversos"]]);
+ [...stockCategoryList(), ...state.stockItems.map(stockVisualGroup)].forEach((category) => {
+  const label = String(category || "").trim();
+  const key = normalizeStockCatalogText(label);
+  if (key && key !== "sem categoria" && !categories.has(key)) categories.set(key, label);
+ });
+ const options = [...categories.values()]
+  .sort((a, b) => a.localeCompare(b, "pt-BR"))
+  .map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`);
+ select.innerHTML = `<option value="">Selecione uma categoria</option>${options.join("")}`;
 }
 
 function selectNewStockEntryItem(itemId, targetSelect) {
@@ -21885,6 +21906,14 @@ async function saveStockEntryNewItem(event) {
   return;
  }
 
+ const categoryField = document.querySelector("#stockEntryNewItemCategory");
+ const category = String(categoryField?.value || "").trim();
+ if (!category) {
+  toast("Selecione uma categoria para o novo item.");
+  categoryField?.focus();
+  return;
+ }
+
  const internalCode = String(codeField?.value || "").trim() || nextStockInternalCode();
  const duplicateCode = state.stockItems.find((item) =>
   normalizeStockCatalogText(item.internalCode || "") === normalizeStockCatalogText(internalCode)
@@ -21903,7 +21932,7 @@ async function saveStockEntryNewItem(event) {
   barcode: "",
   name,
   description: String(document.querySelector("#stockEntryNewItemDescription")?.value || "").trim(),
-  category: String(document.querySelector("#stockEntryNewItemCategory")?.value || "").trim(),
+  category,
   subcategory: "",
   brand: "",
   model: "",

@@ -670,7 +670,11 @@ export default function EstoquePage() {
           <div className={"form-grid"}>
             <label className={"full"}>Nome do item<input id={"stockEntryNewItemName"} maxLength={"120"} required autoComplete={"off"} /></label>
             <label>Código interno<input id={"stockEntryNewItemCode"} maxLength={"40"} placeholder={"Gerado automaticamente se vazio"} /></label>
-            <label>Categoria<input id={"stockEntryNewItemCategory"} maxLength={"60"} /></label>
+            <label>Categoria
+              <select id={"stockEntryNewItemCategory"} required>
+                <option value={""}>Selecione uma categoria</option>
+              </select>
+            </label>
             <label>Unidade de medida
               <select id={"stockEntryNewItemUnit"} required>
                 <option value={"unidade"}>Unidade</option>
