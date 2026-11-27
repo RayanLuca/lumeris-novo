@@ -9026,7 +9026,11 @@ function readOpportunityProposalFromForm() {
   materialDescription: els.proposalMaterialDescription?.value.trim() || "",
   materialQuantity: Number(els.proposalMaterialQuantity?.value || 0),
   deliveryDeadline: els.proposalDeliveryDeadline.value.trim() || "",
-  investment: Number(els.proposalInvestment.value || 0),
+  investment: (() => {
+   const isLmn = String(selectedProposalTemplate || "").toUpperCase().includes("LMN") || String(selectedProposalTemplate || "").toUpperCase() === "MN";
+   if (isLmn) return calculateLmnNetTotalFromForm();
+   return Number(els.proposalInvestment?.value || 0);
+  })(),
   pricing: readProposalPricingFromForm(),
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
@@ -9176,8 +9180,16 @@ function validateLmnPaymentAmounts({ requirePayments = true } = {}) {
  const netTotal = Math.max(0, grossTotal - discount);
  if (requirePayments || paymentsEntered) {
   if (payment1 <= 0) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "Informe um valor maior que zero para o 1º pagamento." });
-  if (payment2 <= 0) errors.push({ fieldId: "proposalLmnPayment2", label: "2º pagamento", message: "Informe um valor maior que zero para o 2º pagamento." });
-  if (discount <= grossTotal && payment1 + payment2 !== netTotal) {
+  // Permite venda em 1x: 2º pagamento pode ser zero desde que o 1º cubra o total líquido.
+  if (payment2 < 0) errors.push({ fieldId: "proposalLmnPayment2", label: "2º pagamento", message: "O 2º pagamento não pode ser negativo." });
+  if (payment2 === 0 && payment1 !== netTotal) {
+   const expected = money(netTotal / 100);
+   errors.push({
+    fieldId: "proposalLmnPayment1",
+    label: "Conferência dos pagamentos",
+    message: `Para pagamento em 1x, o 1º pagamento deve ser exatamente ${expected} e o 2º pagamento deve ficar zerado.`,
+   });
+  } else if (payment2 > 0 && discount <= grossTotal && payment1 + payment2 !== netTotal) {
    const expected = money(netTotal / 100);
    const hasDiscount = discount > 0;
    errors.push({
@@ -9214,10 +9226,12 @@ function updateLmnTotalAndPayment() {
  const label1 = document.querySelector("#proposalLmnPayment1Label");
  const label2 = document.querySelector("#proposalLmnPayment2Label");
  const halfAndHalf = paymentMode === "half_entry_half_final";
- if (payment1) { payment1.readOnly = halfAndHalf; payment1.max = netTotal.toFixed(2); }
- if (payment2) { payment2.readOnly = halfAndHalf; payment2.max = netTotal.toFixed(2); }
- if (label1) label1.readOnly = halfAndHalf;
- if (label2) label2.readOnly = halfAndHalf;
+ const singlePayment = paymentMode === "single_payment";
+ const autoMode = halfAndHalf || singlePayment;
+ if (payment1) { payment1.readOnly = autoMode; payment1.max = netTotal.toFixed(2); }
+ if (payment2) { payment2.readOnly = autoMode; payment2.max = netTotal.toFixed(2); }
+ if (label1) label1.readOnly = autoMode;
+ if (label2) label2.readOnly = autoMode;
  if (halfAndHalf) {
   const firstPayment = netTotal > 0 ? roundCurrency(netTotal / 2) : 0;
   const finalPayment = netTotal > 0 ? roundCurrency(netTotal - firstPayment) : 0;
@@ -9225,14 +9239,22 @@ function updateLmnTotalAndPayment() {
   if (payment2) payment2.value = netTotal > 0 ? finalPayment.toFixed(2) : "";
   if (label1) label1.value = "50% DE ENTRADA";
   if (label2) label2.value = "50% APÓS FINALIZAR";
+ } else if (singlePayment) {
+  if (payment1) payment1.value = netTotal > 0 ? netTotal.toFixed(2) : "";
+  if (payment2) payment2.value = "0";
+  if (label1) label1.value = "À VISTA / 1X";
+  if (label2) label2.value = "";
  } else {
-  if (label1 && String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA")) label1.value = "NO ACEITE DA PROPOSTA";
+  if (label1 && (String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA") || String(label1.value || "").toUpperCase().includes("À VISTA"))) label1.value = "NO ACEITE DA PROPOSTA";
   if (label2 && String(label2.value || "").toUpperCase().startsWith("50% APÓS FINALIZAR")) label2.value = "APÓS FINALIZAR";
  }
  const validation = validateLmnPaymentAmounts({ requirePayments: false });
  const validationOutput = document.querySelector("#proposalLmnPaymentValidation");
  if (validationOutput) {
-  validationOutput.textContent = validation.errors[0]?.message || (validation.paymentsEntered ? "A soma dos pagamentos confere com o total da MN." : "Informe os pagamentos; a soma deve corresponder ao total da MN após o desconto, se houver.");
+  const okMessage = singlePayment
+   ? "Pagamento em 1x configurado. O 1º pagamento cobre o total da MN."
+   : (validation.paymentsEntered ? "A soma dos pagamentos confere com o total da MN." : "Informe os pagamentos; a soma deve corresponder ao total da MN após o desconto, se houver. Para 1x, zere o 2º pagamento e preencha o total no 1º.");
+  validationOutput.textContent = validation.errors[0]?.message || okMessage;
   validationOutput.classList.toggle("is-error", validation.errors.length > 0);
   validationOutput.classList.toggle("is-success", validation.errors.length === 0 && validation.paymentsEntered);
  }
@@ -24048,7 +24070,13 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
 
 function openOpportunityWonDialog(opportunity) {
  pendingWonOpportunity = opportunity;
- els.opportunityWonSummary.textContent = `${opportunity.title} - ${personName(opportunity.personId)} - ${money(opportunity.value)}`;
+ const proposal = opportunity.proposal || {};
+ const lmnNet = Number(proposal.lmn?.netTotal ?? proposal.investment ?? 0);
+ const displayValue = Number(opportunity.value) > 0 ? Number(opportunity.value) : (lmnNet > 0 ? lmnNet : Number(proposal.investment || 0));
+ if (displayValue > 0 && (!Number(opportunity.value) || Math.abs(Number(opportunity.value) - displayValue) > 0.01)) {
+  opportunity.value = displayValue;
+ }
+ els.opportunityWonSummary.textContent = `${opportunity.title} - ${personName(opportunity.personId)} - ${money(displayValue || opportunity.value || 0)}`;
  const linkedProject = state.projects.find((project) => String(project.id) === String(opportunity.projectId));
  const savedBusinessUnit = opportunity.postWinSettings?.businessUnit || opportunity.businessUnit || linkedProject?.businessUnit || "lumeris";
  if (els.opportunityWonBusinessUnit) els.opportunityWonBusinessUnit.value = normalizeBusinessUnit(savedBusinessUnit);

@@ -514,9 +514,6 @@ export default function LegacyOverlays() {
                 <label className={"full"}>{"Endereço da instalação "}<input id={"proposalInstallationAddress"} maxLength={"220"} placeholder={"Rua, número, bairro"} /></label>
                 <label>{"Cidade / UF "}<input id={"proposalCityState"} maxLength={"120"} placeholder={"Ex.: Sorocaba-SP"} /></label>
                 <label>{"Padrão necessário "}<input id={"proposalElectricalStandard"} maxLength={"80"} placeholder={"Ex.: 2X63A / 3X63A"} /></label>
-                <label>{"Descrição do serviço (MN) "}<input id={"proposalServiceDescription"} maxLength={"220"} placeholder={"Usado pelo LMN legado/compatibilidade"} /></label>
-                <label>{"Material (MN) "}<input id={"proposalMaterialDescription"} maxLength={"180"} placeholder={"Ex.: Módulo fotovoltaico 550W"} /></label>
-                <label>{"Quantidade do material (MN) "}<input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} /></label>
               </div>
             </div>
 
@@ -549,7 +546,7 @@ export default function LegacyOverlays() {
                   <label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Quantidade de pedágios "}<input id={"proposalLmnTollQuantity"} type={"number"} min={"0"} step={"1"} /></label>
                   <label>{"Valor dos pedágios (R$) "}<input id={"proposalLmnTollValue"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label className={"full"}>{"Condição de pagamento LMN "}<select id={"proposalLmnPaymentMode"}><option value={"manual"}>{"Valores personalizados"}</option><option value={"half_entry_half_final"}>{"50% de entrada + 50% após finalizar"}</option></select></label>
+                  <label className={"full"}>{"Condição de pagamento LMN "}<select id={"proposalLmnPaymentMode"}><option value={"manual"}>{"Valores personalizados"}</option><option value={"single_payment"}>{"1x / À vista (somente 1º pagamento)"}</option><option value={"half_entry_half_final"}>{"50% de entrada + 50% após finalizar"}</option></select></label>
                   <label>{"1º pagamento (R$) "}<input id={"proposalLmnPayment1"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Descrição 1º pagamento "}<input id={"proposalLmnPayment1Label"} maxLength={"120"} defaultValue={"NO ACEITE DA PROPOSTA"} /></label>
                   <label>{"2º pagamento (R$) "}<input id={"proposalLmnPayment2"} type={"number"} min={"0"} step={"0.01"} /></label>

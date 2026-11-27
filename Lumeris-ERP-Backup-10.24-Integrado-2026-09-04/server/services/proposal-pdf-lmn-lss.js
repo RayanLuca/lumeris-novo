@@ -197,23 +197,23 @@ async function generateLmnProposalPdf(body) {
   const serviceRows = (Array.isArray(lm.services) ? lm.services : []).filter((row) => safeText(row?.description)).slice(0, 6);
   const materialRows = (Array.isArray(lm.materials) ? lm.materials : []).filter((row) => safeText(row?.description)).slice(0, 7);
 
-  page.drawText("DESCRITIVO DO ORCAMENTO", { x: 42, y: 608, size: 9, font: bold, color: dark });
-  page.drawText("DESCRITIVO DO ORCAMENTO DE SERVICO:", { x: 298, y: 608, size: 8.8, font: bold, color: dark });
+  page.drawText("DESCRITIVO DO ORÇAMENTO DE SERVIÇO", { x: 42, y: 608, size: 9, font: bold, color: dark });
+  page.drawText("DESCRITIVO DO MATERIAL UTILIZADO", { x: 298, y: 608, size: 9, font: bold, color: dark });
 
   const leftHeaderY = 594;
   page.drawRectangle({ x: 42, y: leftHeaderY - 18, width: 245, height: 18, color: blue });
   page.drawText("ITEM", { x: 48, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("QTD", { x: 82, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("DESCRICAO", { x: 112, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("UNIT.", { x: 210, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("TOTAL", { x: 252, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("QTD", { x: 78, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("DESCRIÇÃO", { x: 108, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("UNIT.", { x: 205, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("TOTAL", { x: 248, y: leftHeaderY - 13, size: 7.5, font: bold, color: dark });
 
-  const rightHeaderY = 594;
-  page.drawRectangle({ x: 298, y: rightHeaderY - 18, width: 255, height: 18, color: blue });
-  page.drawText("ITEM", { x: 304, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("DESCRICAO DO SERVICO", { x: 338, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("QTD", { x: 504, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("VALOR", { x: 522, y: rightHeaderY - 13, size: 7.5, font: bold, color: dark });
+  const materialHeaderY = 594;
+  page.drawRectangle({ x: 298, y: materialHeaderY - 18, width: 255, height: 18, color: blue });
+  page.drawText("ITEM", { x: 304, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("QTD", { x: 338, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("DESCRIÇÃO", { x: 368, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
+  page.drawText("VALOR", { x: 522, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
 
   const serviceHeight = 18;
   let leftY = leftHeaderY - 18;
@@ -225,30 +225,12 @@ async function generateLmnProposalPdf(body) {
     const quantity = Math.max(0, Number(row.quantity || 0));
     const unitValue = Math.max(0, Number(row.value || 0));
     page.drawText(String(index + 1), { x: 48, y: leftY + 5, size: 7.2, font: regular, color: dark });
-    page.drawText(String(quantity), { x: 82, y: leftY + 5, size: 7.2, font: regular, color: dark });
-    drawWrapped(page, safeText(row.description), regular, 6.8, 112, leftY + 11, 94, 7, dark);
-    page.drawText(money(unitValue), { x: 210, y: leftY + 5, size: 6.4, font: regular, color: dark });
-    page.drawText(money(quantity * unitValue), { x: 252, y: leftY + 5, size: 6.4, font: regular, color: dark });
-  }
-  let rightY = rightHeaderY - 18;
-  for (let index = 0; index < 6; index += 1) {
-    rightY -= serviceHeight;
-    page.drawRectangle({ x: 298, y: rightY, width: 255, height: serviceHeight, borderColor: gray, borderWidth: 0.35, color: index % 2 ? light : white });
-    const row = serviceRows[index];
-    if (!row) continue;
-    page.drawText(String(index + 1), { x: 304, y: rightY + 5, size: 7.2, font: regular, color: dark });
-    drawWrapped(page, safeText(row.description), regular, 6.8, 338, rightY + 11, 160, 7, dark);
-    page.drawText(String(Number(row.quantity || 0)), { x: 504, y: rightY + 5, size: 7.2, font: regular, color: dark });
-    page.drawText(money(row.value), { x: 522, y: rightY + 5, size: 6.8, font: regular, color: dark });
+    page.drawText(String(quantity), { x: 78, y: leftY + 5, size: 7.2, font: regular, color: dark });
+    drawWrapped(page, safeText(row.description), regular, 6.6, 108, leftY + 11, 92, 7, dark);
+    page.drawText(money(unitValue), { x: 205, y: leftY + 5, size: 6.4, font: regular, color: dark });
+    page.drawText(money(quantity * unitValue), { x: 248, y: leftY + 5, size: 6.4, font: regular, color: dark });
   }
 
-  page.drawText("DESCRITIVO DO MATERIAL UTILIZADO:", { x: 298, y: rightY - 16, size: 9.5, font: bold, color: dark });
-  const materialHeaderY = rightY - 28;
-  page.drawRectangle({ x: 298, y: materialHeaderY - 18, width: 255, height: 18, color: blue });
-  page.drawText("ITEM", { x: 304, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("QTD", { x: 338, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("DESCRICAO", { x: 368, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
-  page.drawText("VALOR", { x: 522, y: materialHeaderY - 13, size: 7.5, font: bold, color: dark });
   let materialY = materialHeaderY - 18;
   for (let index = 0; index < 7; index += 1) {
     materialY -= 16;
@@ -289,11 +271,14 @@ async function generateLmnProposalPdf(body) {
   page.drawText(money(netTotal), { x: 500, y: totalY + 10, size: 10.5, font: bold, color: dark });
 
   page.drawText("FORMA DE PAGAMENTO", { x: 298, y: totalY - 18, size: 9.5, font: bold, color: dark });
-  page.drawRectangle({ x: 298, y: totalY - 58, width: 255, height: 32, borderColor: gray, borderWidth: 0.45 });
+  const hasSecondPayment = Number(lm.payment2 || 0) > 0;
+  page.drawRectangle({ x: 298, y: totalY - (hasSecondPayment ? 58 : 46), width: 255, height: hasSecondPayment ? 32 : 20, borderColor: gray, borderWidth: 0.45 });
   page.drawText(money(lm.payment1), { x: 304, y: totalY - 38, size: 8.5, font: bold, color: dark });
   page.drawText(safeText(lm.payment1Label, "-"), { x: 382, y: totalY - 38, size: 7.5, font: regular, color: dark });
-  page.drawText(money(lm.payment2), { x: 304, y: totalY - 50, size: 8.5, font: bold, color: dark });
-  page.drawText(safeText(lm.payment2Label, "-"), { x: 382, y: totalY - 50, size: 7.5, font: regular, color: dark });
+  if (hasSecondPayment) {
+    page.drawText(money(lm.payment2), { x: 304, y: totalY - 50, size: 8.5, font: bold, color: dark });
+    page.drawText(safeText(lm.payment2Label, "-"), { x: 382, y: totalY - 50, size: 7.5, font: regular, color: dark });
+  }
 
   const notes = safeText(lm.notes || body?.proposal?.notes);
   if (notes) {
