@@ -116,12 +116,20 @@ function validateProposalForGeneration(type,data={}){
   if(!finiteNumber(lm.distanceKm)) errors.push(fieldError("proposalLmnDistanceKm","Distância (km)","Informe a distância em quilômetros."));
   if(!finiteNumber(lm.tollQuantity)) errors.push(fieldError("proposalLmnTollQuantity","Quantidade de pedágios","Informe a quantidade de pedágios (use 0 quando não houver)."));
   if(!finiteNumber(lm.tollValue)) errors.push(fieldError("proposalLmnTollValue","Valor dos pedágios","Informe o valor dos pedágios (use 0 quando não houver)."));
-  if(!positiveNumber(lm.payment1)) errors.push(fieldError("proposalLmnPayment1","1º pagamento","Informe o valor do 1º pagamento."));
+  const paymentMode = String(lm.paymentMode || "manual");
+  const fullAfterFinalize = paymentMode === "full_after_finalize";
+  const payment1Num = Number(lm.payment1);
+  if(!Number.isFinite(payment1Num) || payment1Num < 0) {
+   errors.push(fieldError("proposalLmnPayment1","1º pagamento","Informe um valor válido para o 1º pagamento."));
+  } else if(!positiveNumber(lm.payment1) && !fullAfterFinalize) {
+   errors.push(fieldError("proposalLmnPayment1","1º pagamento","Informe o valor do 1º pagamento."));
+  }
   if(!filled(lm.payment1Label)) errors.push(fieldError("proposalLmnPayment1Label","Descrição do 1º pagamento","Informe a condição do 1º pagamento."));
   // 2º pagamento opcional (permite venda em 1x). Se informado, deve ter descrição.
+  // Modalidade 100% após finalizar: 1º zerado e 2º cobre o total.
   const payment2Value=Number(lm.payment2);
   if(Number.isFinite(payment2Value)&&payment2Value<0) errors.push(fieldError("proposalLmnPayment2","2º pagamento","O 2º pagamento não pode ser negativo."));
-  if(Number.isFinite(payment2Value)&&payment2Value>0&&!filled(lm.payment2Label)) errors.push(fieldError("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do 2º pagamento."));
+  if((Number.isFinite(payment2Value)&&payment2Value>0 || fullAfterFinalize)&&!filled(lm.payment2Label)) errors.push(fieldError("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do 2º pagamento."));
   const grossTotal=calculateLmnGrossTotal(lm);
   const discountValue=lm.discount===undefined||lm.discount===null||lm.discount===""?0:Number(lm.discount);
   if(!Number.isFinite(discountValue)||discountValue<0){
@@ -129,18 +137,25 @@ function validateProposalForGeneration(type,data={}){
   }else if(discountValue>=grossTotal&&grossTotal>0){
    errors.push(fieldError("proposalLmnDiscount","Desconto da LMN","O desconto deve ser menor que o valor total da MN."));
   }
-  if(Number.isFinite(discountValue)&&discountValue>=0&&discountValue<grossTotal){
+  if(Number.isFinite(discountValue)&&discountValue>=0&&discountValue<=grossTotal){
    const targetCents=moneyToCents(grossTotal-discountValue);
    const payment1=Number(lm.payment1),payment2=Number(lm.payment2||0);
-   if(Number.isFinite(payment1)&&Number.isFinite(payment2)&&payment1>0){
-    if(payment2===0){
-     if(moneyToCents(payment1)!==targetCents){
+   if(Number.isFinite(payment1)&&Number.isFinite(payment2)){
+    if(fullAfterFinalize){
+     if(moneyToCents(payment1)!==0 || moneyToCents(payment2)!==targetCents){
       const target=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format((targetCents/100));
-      errors.push(fieldError("proposalLmnPayment1","Conferência dos pagamentos",`Para pagamento em 1x, o 1º pagamento deve ser exatamente ${target} e o 2º pagamento deve ficar zerado.`));
+      errors.push(fieldError("proposalLmnPayment2","Conferência dos pagamentos",`Para 100% após finalizar, o 1º pagamento deve ser R$ 0,00 e o 2º pagamento deve ser exatamente ${target}.`));
      }
-    }else if(moneyToCents(payment1)+moneyToCents(payment2)!==targetCents){
-     const target=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format((targetCents/100));
-     errors.push(fieldError("proposalLmnPayment1","Conferência dos pagamentos",`A soma dos dois pagamentos deve ser exatamente ${target}${discountValue>0?" (total após desconto)":" (total da MN)"}. Para cobrar menos que o total original, informe o desconto no campo próprio.`));
+    } else if(payment1>0){
+     if(payment2===0){
+      if(moneyToCents(payment1)!==targetCents){
+       const target=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format((targetCents/100));
+       errors.push(fieldError("proposalLmnPayment1","Conferência dos pagamentos",`Para pagamento em 1x, o 1º pagamento deve ser exatamente ${target} e o 2º pagamento deve ficar zerado.`));
+      }
+     }else if(moneyToCents(payment1)+moneyToCents(payment2)!==targetCents){
+      const target=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format((targetCents/100));
+      errors.push(fieldError("proposalLmnPayment1","Conferência dos pagamentos",`A soma dos dois pagamentos deve ser exatamente ${target}${discountValue>0?" (total após desconto)":" (total da MN)"}. Para cobrar menos que o total original, informe o desconto no campo próprio.`));
+     }
     }
    }
   }

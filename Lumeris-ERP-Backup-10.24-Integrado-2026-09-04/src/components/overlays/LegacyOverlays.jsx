@@ -546,7 +546,7 @@ export default function LegacyOverlays() {
                   <label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Quantidade de pedágios "}<input id={"proposalLmnTollQuantity"} type={"number"} min={"0"} step={"1"} /></label>
                   <label>{"Valor dos pedágios (R$) "}<input id={"proposalLmnTollValue"} type={"number"} min={"0"} step={"0.01"} /></label>
-                  <label className={"full"}>{"Condição de pagamento LMN "}<select id={"proposalLmnPaymentMode"}><option value={"manual"}>{"Valores personalizados"}</option><option value={"single_payment"}>{"1x / À vista (somente 1º pagamento)"}</option><option value={"half_entry_half_final"}>{"50% de entrada + 50% após finalizar"}</option></select></label>
+                  <label className={"full"}>{"Condição de pagamento LMN "}<select id={"proposalLmnPaymentMode"}><option value={"manual"}>{"Valores personalizados"}</option><option value={"single_payment"}>{"1x / À vista (somente 1º pagamento)"}</option><option value={"half_entry_half_final"}>{"50% de entrada + 50% após finalizar"}</option><option value={"full_after_finalize"}>{"100% após finalizar"}</option></select></label>
                   <label>{"1º pagamento (R$) "}<input id={"proposalLmnPayment1"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Descrição 1º pagamento "}<input id={"proposalLmnPayment1Label"} maxLength={"120"} defaultValue={"NO ACEITE DA PROPOSTA"} /></label>
                   <label>{"2º pagamento (R$) "}<input id={"proposalLmnPayment2"} type={"number"} min={"0"} step={"0.01"} /></label>
@@ -1594,6 +1594,9 @@ export default function LegacyOverlays() {
                 </option>
                 <option value={"modificacao_sistema"}>
                   {"Modificação de sistema"}
+                </option>
+                <option value={"projeto"}>
+                  {"Projeto"}
                 </option>
               </select>
             </label>

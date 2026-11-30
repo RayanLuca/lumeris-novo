@@ -61,6 +61,9 @@ export default function InstalacoesPage() {
               <option value={"modificacao_sistema"}>
                 {"Modificação de sistema"}
               </option>
+              <option value={"projeto"}>
+                {"Projeto"}
+              </option>
             </select>
           </label>
           <div className={"installation-status-filter-field"}>
@@ -213,11 +216,6 @@ export default function InstalacoesPage() {
               <option value={"modificacao_sistema"}>
                 {"Modificação de sistema"}
               </option>
-            </select>
-          </label>
-          <label>
-            {"Categoria "}
-            <select id={"installationCategory"} defaultValue={"projeto"}>
               <option value={"projeto"}>
                 {"Projeto"}
               </option>

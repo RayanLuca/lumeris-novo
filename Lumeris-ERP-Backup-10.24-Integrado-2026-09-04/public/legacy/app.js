@@ -1174,7 +1174,6 @@ const els = {
  installationProposalReference: document.querySelector("#installationProposalReference"),
  installationCustomer: document.querySelector("#installationCustomer"),
  installationServiceType: document.querySelector("#installationServiceType"),
- installationCategory: document.querySelector("#installationCategory"),
  installationTeamType: document.querySelector("#installationTeamType"),
  installationStatus: document.querySelector("#installationStatus"),
  installationClosedDate: document.querySelector("#installationClosedDate"),
@@ -9215,11 +9214,24 @@ function validateLmnPaymentAmounts({ requirePayments = true } = {}) {
   errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto não pode ser maior que o valor total da MN." });
  }
  const netTotal = Math.max(0, grossTotal - discount);
+ const paymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
+ const fullAfterFinalize = paymentMode === "full_after_finalize";
  if (requirePayments || paymentsEntered) {
-  if (payment1 <= 0) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "Informe um valor maior que zero para o 1º pagamento." });
+  if (payment1 < 0) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "O 1º pagamento não pode ser negativo." });
+  else if (payment1 <= 0 && !fullAfterFinalize) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "Informe um valor maior que zero para o 1º pagamento." });
   // Permite venda em 1x: 2º pagamento pode ser zero desde que o 1º cubra o total líquido.
+  // Permite 100% após finalizar: 1º pagamento zerado e 2º cobre o total líquido.
   if (payment2 < 0) errors.push({ fieldId: "proposalLmnPayment2", label: "2º pagamento", message: "O 2º pagamento não pode ser negativo." });
-  if (payment2 === 0 && payment1 !== netTotal) {
+  if (fullAfterFinalize) {
+   if (payment1 !== 0 || payment2 !== netTotal) {
+    const expected = money(netTotal / 100);
+    errors.push({
+     fieldId: "proposalLmnPayment2",
+     label: "Conferência dos pagamentos",
+     message: `Para 100% após finalizar, o 1º pagamento deve ser R$ 0,00 e o 2º pagamento deve ser exatamente ${expected}.`,
+    });
+   }
+  } else if (payment2 === 0 && payment1 !== netTotal) {
    const expected = money(netTotal / 100);
    errors.push({
     fieldId: "proposalLmnPayment1",
@@ -9264,7 +9276,8 @@ function updateLmnTotalAndPayment() {
  const label2 = document.querySelector("#proposalLmnPayment2Label");
  const halfAndHalf = paymentMode === "half_entry_half_final";
  const singlePayment = paymentMode === "single_payment";
- const autoMode = halfAndHalf || singlePayment;
+ const fullAfterFinalize = paymentMode === "full_after_finalize";
+ const autoMode = halfAndHalf || singlePayment || fullAfterFinalize;
  if (payment2?.closest("label")) payment2.closest("label").hidden = singlePayment;
  if (label2?.closest("label")) label2.closest("label").hidden = singlePayment;
  if (payment1) { payment1.readOnly = autoMode; payment1.max = netTotal.toFixed(2); }
@@ -9283,16 +9296,23 @@ function updateLmnTotalAndPayment() {
   if (payment2) payment2.value = "0";
   if (label1) label1.value = "À VISTA / 1X";
   if (label2) label2.value = "";
+ } else if (fullAfterFinalize) {
+  if (payment1) payment1.value = "0.00";
+  if (payment2) payment2.value = netTotal > 0 ? netTotal.toFixed(2) : "0.00";
+  if (label1) label1.value = "NÃO APLICÁVEL";
+  if (label2) label2.value = "APÓS FINALIZAR";
  } else {
-  if (label1 && (String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA") || String(label1.value || "").toUpperCase().includes("À VISTA"))) label1.value = "NO ACEITE DA PROPOSTA";
-  if (label2 && String(label2.value || "").toUpperCase().startsWith("50% APÓS FINALIZAR")) label2.value = "APÓS FINALIZAR";
+  if (label1 && (String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA") || String(label1.value || "").toUpperCase().includes("À VISTA") || String(label1.value || "").toUpperCase().includes("NÃO APLICÁVEL") || String(label1.value || "").toUpperCase().includes("NAO APLICAVEL"))) label1.value = "NO ACEITE DA PROPOSTA";
+  if (label2 && (String(label2.value || "").toUpperCase().startsWith("50% APÓS FINALIZAR"))) label2.value = "APÓS FINALIZAR";
  }
  const validation = validateLmnPaymentAmounts({ requirePayments: false });
  const validationOutput = document.querySelector("#proposalLmnPaymentValidation");
  if (validationOutput) {
   const okMessage = singlePayment
    ? "Pagamento em 1x configurado. O 1º pagamento cobre o total da MN."
-   : (validation.paymentsEntered ? "A soma dos pagamentos confere com o total da MN." : "Informe os pagamentos; a soma deve corresponder ao total da MN após o desconto, se houver. Para 1x, zere o 2º pagamento e preencha o total no 1º.");
+   : fullAfterFinalize
+    ? "Pagamento 100% após finalizar configurado. O 2º pagamento cobre o total da MN."
+    : (validation.paymentsEntered ? "A soma dos pagamentos confere com o total da MN." : "Informe os pagamentos; a soma deve corresponder ao total da MN após o desconto, se houver. Para 1x, zere o 2º pagamento e preencha o total no 1º.");
   validationOutput.textContent = validation.errors[0]?.message || okMessage;
   validationOutput.classList.toggle("is-error", validation.errors.length > 0);
   validationOutput.classList.toggle("is-success", validation.errors.length === 0 && validation.paymentsEntered);
@@ -9669,11 +9689,15 @@ function validateCurrentProposalForGeneration(type=selectedProposalTemplate){
   const services=[1,2,3,4,5,6].map((n)=>({d:proposalFieldValue(`proposalLmnService${n}Description`),q:proposalNumberValue(`proposalLmnService${n}Quantity`),v:proposalNumberValue(`proposalLmnService${n}Value`),n}));
   if(!services.some((x)=>x.d&&x.q>0&&x.v>0)) errors.push(proposalValidationField("proposalLmnService1Description","Serviços LMN","Informe pelo menos um serviço completo: descrição, quantidade e valor."));
   [["proposalLmnDistanceKm","Distância (km)"],["proposalLmnTollQuantity","Quantidade de pedágios"],["proposalLmnTollValue","Valor dos pedágios"]].forEach(([id,label])=>{if(proposalFieldValue(id)==="")errors.push(proposalValidationField(id,label,"Preencha o campo; use 0 quando não houver."));});
-  if(!(proposalNumberValue("proposalLmnPayment1")>0)) errors.push(proposalValidationField("proposalLmnPayment1","1º pagamento","Informe um valor maior que zero."));
+  const lmnPaymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
+  const fullAfterFinalize = lmnPaymentMode === "full_after_finalize";
+  const payment1Value = proposalNumberValue("proposalLmnPayment1");
+  if(payment1Value < 0) errors.push(proposalValidationField("proposalLmnPayment1","1º pagamento","O 1º pagamento não pode ser negativo."));
+  else if(!(payment1Value>0) && !fullAfterFinalize) errors.push(proposalValidationField("proposalLmnPayment1","1º pagamento","Informe um valor maior que zero."));
   if(!proposalFieldValue("proposalLmnPayment1Label")) errors.push(proposalValidationField("proposalLmnPayment1Label","Descrição do 1º pagamento","Informe a condição do pagamento."));
   const payment2Value=proposalNumberValue("proposalLmnPayment2");
   if(payment2Value<0) errors.push(proposalValidationField("proposalLmnPayment2","2º pagamento","O 2º pagamento não pode ser negativo."));
-  if(payment2Value>0&&!proposalFieldValue("proposalLmnPayment2Label")) errors.push(proposalValidationField("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do pagamento."));
+  if((payment2Value>0 || fullAfterFinalize)&&!proposalFieldValue("proposalLmnPayment2Label")) errors.push(proposalValidationField("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do pagamento."));
   const paymentCheck = validateLmnPaymentAmounts({ requirePayments: true });
   paymentCheck.errors.filter((item)=>item.fieldId === "proposalLmnDiscount" || item.label === "Conferência dos pagamentos").forEach((item)=>errors.push(proposalValidationField(item.fieldId,item.label,item.message)));
  }
@@ -15514,7 +15538,6 @@ function openInstallationForProject(project) {
  refreshSearchableSelect(els.installationCustomer);
  fillInstallationFromSelectedProject();
  els.installationServiceType.value = "instalacao_projeto";
- if (els.installationCategory) els.installationCategory.value = "projeto";
  if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
@@ -16017,7 +16040,6 @@ function resetInstallationForm() {
  els.deleteInstallationBtn.classList.add("hidden");
  els.installationStatus.value = "sem_programacao";
  els.installationServiceType.value = "instalacao_projeto";
- if (els.installationCategory) els.installationCategory.value = "projeto";
  if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
@@ -16043,6 +16065,7 @@ function installationTypeLabel(type) {
   retrabalho: "Retrabalho",
   pos_venda: "P\u00f3s venda",
   modificacao_sistema: "Modifica\u00e7\u00e3o de sistema",
+  projeto: "Projeto",
  }[type] || "Instala\u00e7\u00e3o de projeto";
 }
 
@@ -16300,7 +16323,6 @@ function currentInstallationFromForm() {
   projectId: els.installationProject.value,
   customerId: els.installationCustomer.value || project.customerId || "",
   serviceType: els.installationServiceType.value,
-  category: els.installationCategory?.value || "projeto",
   teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
@@ -16809,7 +16831,6 @@ async function saveInstallation(event) {
   proposalNumber: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().replace(/^(MN|LMN|LE)\s*/i, ""),
   customerId: els.installationCustomer.value || project?.customerId || "",
   serviceType: els.installationServiceType.value,
-  category: els.installationCategory?.value || existing?.category || "projeto",
   teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
@@ -16943,7 +16964,6 @@ function handleInstallationAction(action, id) {
   refreshSearchableSelect(els.installationProject);
   refreshSearchableSelect(els.installationCustomer);
   els.installationServiceType.value = installation.serviceType || "instalacao_projeto";
-  if (els.installationCategory) els.installationCategory.value = installation.category || "projeto";
   if (els.installationTeamType) els.installationTeamType.value = installation.teamType || "interna";
   els.installationStatus.value = normalizeInstallationStatus(installation.status);
   els.installationClosedDate.value = installation.closedDate || (installation.createdAt || "").slice(0, 10) || todayIso;
