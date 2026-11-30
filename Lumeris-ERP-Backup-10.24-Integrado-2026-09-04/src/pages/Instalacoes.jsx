@@ -157,6 +157,7 @@ export default function InstalacoesPage() {
             </fieldset>
             <div className={"installation-scheduler-tip"}><strong>Dica</strong><span>Datas confirmadas aparecem em verde no calendário da TV; datas incertas aparecem em amarelo; itens sem data ficam em vermelho.</span></div>
             <div className={"installation-scheduler-actions"}>
+              <button className={"installation-schedule-delete-btn"} type={"button"} id={"deleteInstallationScheduleBtn"} hidden>Excluir agendamento</button>
               <button className={"primary-btn"} type={"submit"} id={"saveInstallationScheduleBtn"}>Salvar agendamento</button>
             </div>
           </form>

@@ -2530,6 +2530,8 @@ function bindEvents() {
   const remove = event.target.closest?.("[data-remove-schedule-date]");
   if (!remove) return;
   installationScheduleDraftDates = installationScheduleDraftDates.filter(date => date !== remove.dataset.removeScheduleDate);
+  const scheduleDateInput = document.querySelector("#installationScheduleDate");
+  if (scheduleDateInput?.value === remove.dataset.removeScheduleDate) scheduleDateInput.value = "";
   renderInstallationScheduleDraftDates();
  });
  document.querySelector("#installationScheduleSearch")?.addEventListener("input", renderInstallationSchedulerItems);
@@ -2541,6 +2543,7 @@ function bindEvents() {
   renderInstallationSchedulerItems();
  });
  document.querySelector("#installationSchedulerForm")?.addEventListener("submit", saveInstallationSchedule);
+ document.querySelector("#deleteInstallationScheduleBtn")?.addEventListener("click", deleteInstallationSchedule);
  els.resetInstallationFilters.addEventListener("click", clearInstallationFilters);
  els.technicalPhotoGrid.addEventListener("change", handleTechnicalPhotoUpload);
  els.technicalPhotoGrid.addEventListener("click", handleTechnicalPhotoRemove);
@@ -5625,7 +5628,7 @@ function avatarForSellerName(name) {
  return avatar.startsWith("data:image/") ? avatar : "";
 }
 
-const ATTENDANCE_STATUS_LABELS = { presente: "Presente", falta: "Falta", saida_antecipada: "Saiu mais cedo", sem_registro: "Sem registro" };
+const ATTENDANCE_STATUS_LABELS = { presente: "Presente", falta: "Falta", falta_justificada: "Falta justificada", saida_antecipada: "Saiu mais cedo", sem_registro: "Sem registro" };
 function attendanceDateValue() {
  const input = document.querySelector("#attendanceDate");
  if (input && !input.value) { const now = new Date(); input.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`; }
@@ -5648,13 +5651,18 @@ function attendanceRecordFor(employeeId, date) {
 }
 function attendanceWorkedMinutes(record) {
  if (!record || record.status === "falta" || record.status === "sem_registro") return 0;
+ // A falta justificada continua sendo registrada como ausência, mas credita a
+ // jornada prevista no dia (entrada/saída padrão ou horários diários salvos).
+ if (record.status === "falta_justificada" && Number.isFinite(Number(record.justifiedMinutes))) {
+  return Math.max(0, Number(record.justifiedMinutes));
+ }
  const toMinutes = value => {
   const match = String(value || "").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
  };
  const entry = toMinutes(record.entryTime), exit = toMinutes(record.exitTime);
  let duration = entry === null || exit === null ? 0 : exit - entry;
- if (duration < 0) duration += 24 * 60;
+ duration = duration < 0 ? duration + 24 * 60 : duration;
  // Regra: horas do dia = (saída - entrada) - 1h de almoço
  // Ex.: 10h brutas no dia => 9h líquidas; no mês soma só as líquidas de cada dia
  if (duration > 0) duration = Math.max(0, duration - 60);
@@ -5690,11 +5698,15 @@ function renderAttendancePage() {
  if (allocationHistoryDate && !allocationHistoryDate.value) allocationHistoryDate.value = date;
  const employees = attendanceEmployees();
  const dayRecords = employees.map(employee => attendanceRecordFor(employee.id, date)).filter(Boolean);
- const counts = { presente: 0, falta: 0, saida_antecipada: 0, sem_registro: 0 };
- dayRecords.forEach(item => { if (counts[item.status] !== undefined) counts[item.status] += 1; });
+ const counts = { presente: 0, falta: 0, falta_justificada: 0, saida_antecipada: 0, sem_registro: 0 };
+ dayRecords.forEach(item => {
+  if (item.status === "falta" || item.status === "falta_justificada") counts.falta += 1;
+  if (item.status === "falta_justificada") counts.falta_justificada += 1;
+  else if (counts[item.status] !== undefined) counts[item.status] += 1;
+ });
  const kpis = document.querySelector("#attendanceKpis");
  if (kpis) kpis.innerHTML = [
-  ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas", counts.falta], ["Saídas antecipadas", counts.saida_antecipada], ["Sem registro", counts.sem_registro]
+  ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas (total)", counts.falta], ["Faltas justificadas", counts.falta_justificada], ["Saídas antecipadas", counts.saida_antecipada], ["Sem registro", counts.sem_registro]
  ].map(([label,value]) => `<article class="attendance-kpi"><strong>${value}</strong><span>${label}</span></article>`).join("");
  rows.innerHTML = employees.length ? employees.map(employee => {
   const record = attendanceRecordFor(employee.id, date) || {};
@@ -5788,11 +5800,12 @@ function renderAttendanceHistory() {
   recordsByEmployeeAndDate.set(`${item.employeeId}:${item.date}`, item);
  });
  const countsForEmployee = (employeeId) => {
-  const counts = { present: 0, absent: 0, early: 0, noRecord: 0, workedMinutes: 0 };
+  const counts = { present: 0, absent: 0, justified: 0, early: 0, noRecord: 0, workedMinutes: 0 };
   recordsByEmployeeAndDate.forEach(record => {
    if (String(record.employeeId) !== String(employeeId)) return;
    if (record.status === "presente") counts.present += 1;
-   if (record.status === "falta") counts.absent += 1;
+   if (record.status === "falta" || record.status === "falta_justificada") counts.absent += 1;
+   if (record.status === "falta_justificada") counts.justified += 1;
    if (record.status === "saida_antecipada") counts.early += 1;
    if (record.status === "sem_registro") counts.noRecord += 1;
    counts.workedMinutes += attendanceWorkedMinutes(record);
@@ -5803,19 +5816,21 @@ function renderAttendanceHistory() {
   const counts = countsForEmployee(employee.id);
   total.present += counts.present;
   total.absent += counts.absent;
+  total.justified += counts.justified;
   total.early += counts.early;
   total.noRecord += counts.noRecord;
   total.workedMinutes += counts.workedMinutes;
   return total;
- }, { present: 0, absent: 0, early: 0, noRecord: 0, workedMinutes: 0 });
+ }, { present: 0, absent: 0, justified: 0, early: 0, noRecord: 0, workedMinutes: 0 });
  const summaryTarget = document.querySelector("#attendanceHistorySummary");
  if (summaryTarget) {
   summaryTarget.innerHTML = [
    ["Presenças", summary.present, "present"],
    ["Faltas", summary.absent, "absent"],
+   ["Faltas justificadas", summary.justified, "justified"],
    ["Saídas antecipadas", summary.early, "early"],
    ["Sem registro", summary.noRecord, "pending"],
-   ["Horas trabalhadas (−1h almoço/dia)", formatAttendanceDuration(summary.workedMinutes), "hours"],
+   ["Horas contabilizadas (−1h almoço/dia)", formatAttendanceDuration(summary.workedMinutes), "hours"],
   ].map(([label, count, status]) => `<article class="attendance-summary-card ${status}"><strong>${count}</strong><span>${label}</span></article>`).join("");
  }
  const dayHeaders = Array.from({ length: daysInMonth }, (_, index) => {
@@ -5832,19 +5847,20 @@ function renderAttendanceHistory() {
    const record = recordsByEmployeeAndDate.get(`${employee.id}:${date}`);
    const status = record?.status || "";
    const statusLabel = ATTENDANCE_STATUS_LABELS[status] || "";
-   const statusClass = status === "presente" ? "present" : status === "falta" ? "absent" : status === "saida_antecipada" ? "early" : status === "sem_registro" ? "pending" : "";
-   const statusMark = status === "presente" ? "P" : status === "falta" ? "F" : status === "saida_antecipada" ? "S" : status === "sem_registro" ? "—" : "";
+   const statusClass = status === "presente" ? "present" : status === "falta" ? "absent" : status === "falta_justificada" ? "justified" : status === "saida_antecipada" ? "early" : status === "sem_registro" ? "pending" : "";
+   const statusMark = status === "presente" ? "P" : status === "falta" ? "F" : status === "falta_justificada" ? "FJ" : status === "saida_antecipada" ? "S" : status === "sem_registro" ? "—" : "";
    const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
    const workedMinutes = attendanceWorkedMinutes(record);
    const workedDuration = workedMinutes ? formatAttendanceDuration(workedMinutes, true) : "";
    const overtimeLabel = Number(record?.overtimeMinutes) > 0 ? `Horas extras: ${formatAttendanceDuration(Number(record.overtimeMinutes))}` : "";
-   const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, workedDuration && `Horas trabalhadas: ${formatAttendanceDuration(workedMinutes)}`, overtimeLabel, record?.notes].filter(Boolean).join(" · ");
+   const hoursDetailLabel = status === "falta_justificada" ? "Horas contabilizadas" : "Horas trabalhadas";
+   const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, workedDuration && `${hoursDetailLabel}: ${formatAttendanceDuration(workedMinutes)}`, overtimeLabel, record?.notes].filter(Boolean).join(" · ");
    const cellContent = statusMark || workedDuration ? `<span>${statusMark ? `<b>${statusMark}</b>` : ""}${workedDuration ? `<small>${workedDuration}</small>` : ""}</span>` : "";
    return `<td class="attendance-history-cell${statusClass ? ` ${statusClass}` : ""}${weekend ? " weekend" : ""}${date === today ? " today" : ""}"${details ? ` title="${escapeHtml(details)}" aria-label="${escapeHtml(details)}"` : ' aria-label="Sem registro"'}>${cellContent}</td>`;
   }).join("");
-  return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}<td class="history-count present">${counts.present}</td><td class="history-count absent">${counts.absent}</td><td class="history-count early">${counts.early}</td><td class="history-count hours">${formatAttendanceDuration(counts.workedMinutes)}</td></tr>`;
+  return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}<td class="history-count present">${counts.present}</td><td class="history-count absent">${counts.absent}</td><td class="history-count justified">${counts.justified}</td><td class="history-count early">${counts.early}</td><td class="history-count hours">${formatAttendanceDuration(counts.workedMinutes)}</td></tr>`;
  }).join("");
- target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}<th class="history-count present" scope="col">Presenças</th><th class="history-count absent" scope="col">Faltas</th><th class="history-count early" scope="col">Saídas antecipadas</th><th class="history-count hours" scope="col">Horas no mês (−1h almoço/dia)</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">${employeeQuery ? "Nenhum funcionário encontrado com esse nome." : "Adicione os funcionários da equipe para visualizar o cronograma mensal."}</div>`;
+ target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}<th class="history-count present" scope="col">Presenças</th><th class="history-count absent" scope="col">Faltas (total)</th><th class="history-count justified" scope="col">Faltas justificadas</th><th class="history-count early" scope="col">Saídas antecipadas</th><th class="history-count hours" scope="col">Horas no mês (−1h almoço/dia)</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">${employeeQuery ? "Nenhum funcionário encontrado com esse nome." : "Adicione os funcionários da equipe para visualizar o cronograma mensal."}</div>`;
  const renderedWrap = target.querySelector(".attendance-history-wrap");
  if (renderedWrap) renderedWrap.scrollLeft = scrollLeft;
 }
@@ -5858,6 +5874,12 @@ function bindAttendanceEvents() {
    const employeeId=statusButton.dataset.employeeId, date=attendanceDateValue(), status=statusButton.dataset.attendanceStatus;
    let record=attendanceRecordFor(employeeId,date);
    if (!record) record=createAttendanceRecord(employeeId,date);
+   if (status === "falta_justificada") {
+    const employee = attendanceEmployees().find(item => String(item.id) === String(employeeId));
+    if (!record.entryTime) record.entryTime = employee?.standardEntryTime || "";
+    if (!record.exitTime) record.exitTime = employee?.standardExitTime || "";
+    record.justifiedMinutes = attendanceWorkedMinutes({ ...record, status: "presente", overtimeMinutes: 0 });
+   }
    record.status=status; record.updatedAt=new Date().toISOString(); record.updatedBy=currentSessionUser()?.name || currentSessionUser()?.username || "";
    persist(["presencas"]); renderAttendancePage(); return;
   }
@@ -15709,8 +15731,10 @@ function updateInstallationScheduleSelection() {
  const targetKind = document.querySelector("#installationScheduleTargetKind");
  const selectedBox = document.querySelector("#installationScheduleSelected");
  const dateInput = document.querySelector("#installationScheduleDate");
+ const deleteButton = document.querySelector("#deleteInstallationScheduleBtn");
  if (!selectedBox) return;
  const row = installationScheduleSelection && installationScheduleSelectableRows().find((item) => item.kind === installationScheduleSelection.kind && item.id === installationScheduleSelection.id);
+ if (deleteButton) deleteButton.hidden = !(row?.kind === "service" && Array.isArray(row.dates) && row.dates.length > 0);
  if (!row) {
   if (targetId) targetId.value = "";
   if (targetKind) targetKind.value = "";
@@ -15731,6 +15755,63 @@ function updateInstallationScheduleSelection() {
  selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(customer)} · ${escapeHtml(kindLabel)}</small><small>${row.date ? `Agendado para ${escapeHtml(formatDate(row.date))}` : "Este item ainda não possui data definida."}</small></div>`;
 }
 
+async function deleteInstallationSchedule() {
+ const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
+ const targetKind = document.querySelector("#installationScheduleTargetKind")?.value || "";
+ if (targetKind !== "service" || !targetId) {
+  toast("Selecione um serviço com agendamento para excluir.");
+  return;
+ }
+ const installation = (state.installations || []).find(item => String(item.id) === String(targetId));
+ if (!installation) {
+  toast("O serviço selecionado não foi encontrado. Atualize a lista e tente novamente.");
+  return;
+ }
+ const existingDates = Array.isArray(installation.scheduledDates) && installation.scheduledDates.length
+  ? installation.scheduledDates.filter(Boolean)
+  : (installation.scheduledDate ? [installation.scheduledDate] : []);
+ if (!existingDates.length) {
+  toast("Este serviço não possui datas agendadas para excluir.");
+  return;
+ }
+ const label = installationScheduleProjectTitle(installation.projectId, installation.customerId, "Serviço");
+ const datesLabel = existingDates.map(formatDate).join(", ");
+ if (!window.confirm(`Deseja excluir o agendamento de "${label}"?\n\nData(s): ${datesLabel}\n\nO cadastro do serviço e do projeto será mantido; somente as datas serão removidas do calendário.`)) return;
+ const previousState = normalizeState(cloneStateValue(state));
+ try {
+  const now = new Date().toISOString();
+  installation.scheduledDate = "";
+  installation.scheduledDates = [];
+  installation.scheduleObservations = "";
+  installation.scheduleCertainty = "confirmada";
+  if (normalizeInstallationStatus(installation.status) === "programada") installation.status = "sem_programacao";
+  installation.updatedAt = now;
+
+  const project = (state.projects || []).find(item => String(item.id) === String(installation.projectId));
+  const hasOtherScheduledService = (state.installations || []).some(item => {
+   if (!item || String(item.id) === String(installation.id) || String(item.projectId) !== String(installation.projectId)) return false;
+   if (normalizeInstallationStatus(item.status) === "cancelada") return false;
+   return (Array.isArray(item.scheduledDates) && item.scheduledDates.some(Boolean)) || Boolean(item.scheduledDate);
+  });
+  if (project && project.status === "instalacao_agendada" && !hasOtherScheduledService) {
+   project.status = "liberado_instalacao";
+   project.updatedAt = now;
+  }
+
+  renderAll();
+  await persistAndConfirm(["projetos"]);
+  installationScheduleSelection = { kind: "service", id: installation.id };
+  renderInstallationScheduler();
+  toast("Agendamento excluído. O serviço permanece cadastrado e saiu do calendário.");
+ } catch (error) {
+  console.error("Falha ao excluir agendamento", error);
+  Object.assign(state, previousState);
+  renderAll();
+  renderInstallationScheduler();
+  toast(`Não foi possível confirmar a exclusão do agendamento no servidor: ${error.message || "erro de sincronização"}.`);
+ }
+}
+
 async function saveInstallationSchedule(event) {
  event.preventDefault();
  const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
@@ -15746,6 +15827,12 @@ async function saveInstallationSchedule(event) {
   return;
  }
  if (!scheduledDates.length) {
+  // Remover a última data e salvar também deve limpar a programação do calendário.
+  // A exclusão é confirmada e mantém o cadastro do serviço/projeto.
+  if (targetKind === "service") {
+   await deleteInstallationSchedule();
+   return;
+  }
   toast("Adicione pelo menos uma data para o serviço.");
   document.querySelector("#installationScheduleDate")?.focus();
   return;

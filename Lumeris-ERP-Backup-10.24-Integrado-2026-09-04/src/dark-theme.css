@@ -383,3 +383,22 @@
   background-color: #282828 !important;
   border-color: #505050 !important;
 }
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.justified,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.justified,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.justified,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.justified {
+  color:#fce7f3 !important;
+  background-color:#831843 !important;
+  border-color:#db2777 !important;
+}
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-cell.justified span {
+  color:#fce7f3 !important;
+  background-color:#831843 !important;
+  border-color:#db2777 !important;
+}
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-status button[aria-pressed=true][data-attendance-status=falta_justificada] {
+  color:#fce7f3 !important;
+  background:#831843 !important;
+  border-color:#db2777 !important;
+}

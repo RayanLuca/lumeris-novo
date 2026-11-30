@@ -144,3 +144,18 @@
 
 #presencas .attendance-history-summary{grid-template-columns:repeat(5,minmax(120px,1fr))}
 @media(max-width:800px){#presencas .attendance-history-summary{grid-template-columns:repeat(2,minmax(120px,1fr))}}
+
+/* Falta justificada: ausência identificada, com crédito da jornada prevista. */
+#presencas .att-dot.justified { background:#be185d; }
+#presencas .attendance-status button[aria-pressed=true][data-attendance-status=falta_justificada] { background:#fce7f3; border-color:#db2777; color:#9d174d; }
+#presencas .attendance-history-mark.justified,
+#presencas .attendance-history-table tbody td.attendance-history-cell.justified,
+#presencas .attendance-summary-card.justified,
+#presencas .attendance-history-table .history-count.justified { background:#fce7f3; border-color:#db2777; color:#9d174d; }
+#presencas .attendance-history-cell.justified span { background:#fce7f3; border-color:#db2777; color:#9d174d; }
+#presencas .attendance-status button[aria-pressed=true][data-attendance-status=falta_justificada] { font-weight:800; }
+#presencas .attendance-kpis { grid-template-columns:repeat(6,minmax(0,1fr)); }
+#presencas .attendance-history-summary { grid-template-columns:repeat(6,minmax(120px,1fr)); }
+@media(max-width:1000px) { #presencas .attendance-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:800px) { #presencas .attendance-history-summary { grid-template-columns:repeat(2,minmax(120px,1fr)); } }
+@media(max-width:520px) { #presencas .attendance-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }

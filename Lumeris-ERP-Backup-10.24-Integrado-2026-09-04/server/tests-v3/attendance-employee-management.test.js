@@ -79,10 +79,18 @@ test("histórico de presença mostra cronograma mensal com dias e situação por
   assert.match(durationFormatter, /padStart\(2, "0"\)/);
 
   const calculator = vm.runInNewContext(`(${workedHoursCalculator})`);
-  assert.equal(calculator({ entryTime: "08:00", exitTime: "17:30", status: "presente" }), 570);
-  assert.equal(calculator({ entryTime: "22:00", exitTime: "06:00", status: "presente" }), 480);
+  assert.equal(calculator({ entryTime: "08:00", exitTime: "17:30", status: "presente" }), 510);
+  assert.equal(calculator({ entryTime: "22:00", exitTime: "06:00", status: "presente" }), 420);
   assert.equal(calculator({ entryTime: "08:00", exitTime: "17:00", status: "falta" }), 0);
   assert.equal(calculator({ entryTime: "08:00", exitTime: "", status: "presente" }), 0);
+  assert.match(workedHoursCalculator, /record\.status === "falta_justificada"/);
+  assert.match(workedHoursCalculator, /record\.justifiedMinutes/);
+  assert.equal(calculator({ entryTime: "08:00", exitTime: "17:00", status: "falta_justificada", justifiedMinutes: 480 }), 480);
+  assert.equal(calculator({ entryTime: "08:00", exitTime: "17:00", status: "falta_justificada" }), 480);
+  assert.match(app, /falta_justificada: "Falta justificada"/);
+  assert.match(app, /record\.justifiedMinutes = attendanceWorkedMinutes/);
+  assert.match(historyRenderer, /record\.status === "falta" \|\| record\.status === "falta_justificada"/);
+  assert.match(historyRenderer, /Horas contabilizadas/);
 });
 
 test("alocações são gravadas por data e podem ser filtradas por data, funcionário e atividade", () => {
