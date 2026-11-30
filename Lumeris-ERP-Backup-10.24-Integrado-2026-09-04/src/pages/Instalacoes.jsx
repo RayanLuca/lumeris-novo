@@ -216,6 +216,14 @@ export default function InstalacoesPage() {
             </select>
           </label>
           <label>
+            {"Categoria "}
+            <select id={"installationCategory"} defaultValue={"projeto"}>
+              <option value={"projeto"}>
+                {"Projeto"}
+              </option>
+            </select>
+          </label>
+          <label>
             {"Tipo de equipe "}
             <select id={"installationTeamType"}>
               <option value={"interna"}>Equipe interna</option>

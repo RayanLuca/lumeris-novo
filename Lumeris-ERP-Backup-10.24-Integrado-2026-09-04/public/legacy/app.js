@@ -1174,6 +1174,7 @@ const els = {
  installationProposalReference: document.querySelector("#installationProposalReference"),
  installationCustomer: document.querySelector("#installationCustomer"),
  installationServiceType: document.querySelector("#installationServiceType"),
+ installationCategory: document.querySelector("#installationCategory"),
  installationTeamType: document.querySelector("#installationTeamType"),
  installationStatus: document.querySelector("#installationStatus"),
  installationClosedDate: document.querySelector("#installationClosedDate"),
@@ -15513,6 +15514,7 @@ function openInstallationForProject(project) {
  refreshSearchableSelect(els.installationCustomer);
  fillInstallationFromSelectedProject();
  els.installationServiceType.value = "instalacao_projeto";
+ if (els.installationCategory) els.installationCategory.value = "projeto";
  if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
@@ -16015,6 +16017,7 @@ function resetInstallationForm() {
  els.deleteInstallationBtn.classList.add("hidden");
  els.installationStatus.value = "sem_programacao";
  els.installationServiceType.value = "instalacao_projeto";
+ if (els.installationCategory) els.installationCategory.value = "projeto";
  if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
@@ -16297,6 +16300,7 @@ function currentInstallationFromForm() {
   projectId: els.installationProject.value,
   customerId: els.installationCustomer.value || project.customerId || "",
   serviceType: els.installationServiceType.value,
+  category: els.installationCategory?.value || "projeto",
   teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
@@ -16805,6 +16809,7 @@ async function saveInstallation(event) {
   proposalNumber: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().replace(/^(MN|LMN|LE)\s*/i, ""),
   customerId: els.installationCustomer.value || project?.customerId || "",
   serviceType: els.installationServiceType.value,
+  category: els.installationCategory?.value || existing?.category || "projeto",
   teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
@@ -16938,6 +16943,7 @@ function handleInstallationAction(action, id) {
   refreshSearchableSelect(els.installationProject);
   refreshSearchableSelect(els.installationCustomer);
   els.installationServiceType.value = installation.serviceType || "instalacao_projeto";
+  if (els.installationCategory) els.installationCategory.value = installation.category || "projeto";
   if (els.installationTeamType) els.installationTeamType.value = installation.teamType || "interna";
   els.installationStatus.value = normalizeInstallationStatus(installation.status);
   els.installationClosedDate.value = installation.closedDate || (installation.createdAt || "").slice(0, 10) || todayIso;
