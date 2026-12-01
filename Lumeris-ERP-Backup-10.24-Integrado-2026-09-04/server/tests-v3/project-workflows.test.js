@@ -31,6 +31,9 @@ test("status setorial valida etapa e setor", async () => {
   assert.equal(calls[0][0], "status");
   await mediator.send("project-status.update", { sector:"instalacao", stage:"compra_kit_feita", projectId:"p1" }, { auth:authRecord(["instaladores"]) });
   assert.equal(calls[1][0], "status");
+  await mediator.send("project-status.update", { sector:"vendas", stage:"concluido", projectId:"p1" }, { auth:authRecord(["vendas"]) });
+  await mediator.send("project-status.update", { sector:"instalacao", stage:"concluido", projectId:"p1" }, { auth:authRecord(["instaladores"]) });
+  assert.equal(calls.length, 4);
   await assert.rejects(
     mediator.send("project-status.update", { sector:"vendas", stage:"etapa_invalida", projectId:"p1" }, { auth:authRecord(["vendas"]) }),
     /invalid_project_status_stage/

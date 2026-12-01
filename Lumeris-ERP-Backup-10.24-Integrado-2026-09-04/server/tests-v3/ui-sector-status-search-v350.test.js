@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '../..');
 const app = fs.readFileSync(path.join(root, 'public/legacy/app.js'), 'utf8');
@@ -27,6 +28,22 @@ test('kanbans setoriais filtram projetos pelo campo de busca', () => {
   assert.match(app, /allProjects\.filter\(\(project\) => sectorStatusProjectMatchesSearch\(project, sector\)\)/);
   assert.match(app, /projectLabel\(project\)/);
   assert.match(app, /personName\(project\?\.customerId\)/);
+});
+
+test('projetos saem da última etapa após 24 horas da movimentação', () => {
+  const expirySource = app.match(/function sectorStatusTerminalExpiryTime\([\s\S]*?\n\}/)?.[0];
+  const expiredSource = app.match(/function sectorStatusTerminalStageExpired\([\s\S]*?\n\}/)?.[0];
+  assert.ok(expirySource && expiredSource, 'helpers de expiração da etapa final encontrados');
+  const isExpired = vm.runInNewContext(`${expirySource}\n${expiredSource}\nsectorStatusTerminalStageExpired`);
+  const movedAt = Date.parse('2026-12-01T10:00:00.000Z');
+  const record = {
+    updatedAt: '2026-12-02T12:00:00.000Z',
+    history: [{ to: 'concluido', changedAt: new Date(movedAt).toISOString() }],
+  };
+
+  assert.equal(isExpired(record, 'concluido', movedAt + 24 * 60 * 60 * 1000 - 1), false);
+  assert.equal(isExpired(record, 'concluido', movedAt + 24 * 60 * 60 * 1000), true);
+  assert.equal(isExpired({ updatedAt: 'data inválida' }, 'concluido', movedAt + 25 * 60 * 60 * 1000), false);
 });
 
 test('kanban de protocolos usa busca específica por projeto', () => {

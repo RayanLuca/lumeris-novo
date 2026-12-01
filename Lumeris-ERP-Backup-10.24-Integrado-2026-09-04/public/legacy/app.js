@@ -6948,6 +6948,43 @@ function sectorStatusRecord(projectId, sector) {
  };
  return candidates.slice().sort((a,b) => freshness(b) - freshness(a))[0] || null;
 }
+function sectorStatusTerminalExpiryTime(record, terminalStage) {
+ if (!record || !terminalStage) return null;
+ const history = Array.isArray(record.history) ? record.history : [];
+ const terminalEntry = history.slice().reverse().find((entry) =>
+  String(entry?.to || entry?.stage || "") === String(terminalStage)
+ );
+ const enteredAt = new Date(String(terminalEntry?.changedAt || record.updatedAt || "")).getTime();
+ return Number.isFinite(enteredAt) ? enteredAt + 24 * 60 * 60 * 1000 : null;
+}
+function sectorStatusTerminalStageExpired(record, terminalStage, now = Date.now()) {
+ const expiresAt = sectorStatusTerminalExpiryTime(record, terminalStage);
+ return expiresAt !== null && now >= expiresAt;
+}
+function sectorStatusProjectExpiredFromKanban(project, sector, stage) {
+ const terminalStage = sectorStatusStages(sector).slice(-1)[0]?.id || "";
+ return Boolean(terminalStage && stage === terminalStage
+  && sectorStatusTerminalStageExpired(sectorStatusRecord(project?.id, sector), terminalStage));
+}
+function scheduleSectorStatusBoardExpiry(sector, projects, stageForProject) {
+ const board = document.getElementById(sectorStatusBoardId(sector));
+ if (!board) return;
+ window.clearTimeout(board.sectorStatusExpiryTimer);
+ const terminalStage = sectorStatusStages(sector).slice(-1)[0]?.id || "";
+ if (!terminalStage) return;
+ const now = Date.now();
+ const nextExpiry = (Array.isArray(projects) ? projects : [])
+  .filter((project) => stageForProject(project) === terminalStage)
+  .map((project) => sectorStatusTerminalExpiryTime(sectorStatusRecord(project?.id, sector), terminalStage))
+  .filter((expiresAt) => expiresAt !== null && expiresAt > now)
+  .sort((a, b) => a - b)[0];
+ if (nextExpiry) {
+  board.sectorStatusExpiryTimer = window.setTimeout(() => {
+   if (sector === "entrega_kit") renderKitDeliveryBoard();
+   else renderSectorStatusBoard(sector);
+  }, Math.max(0, nextExpiry - now));
+ }
+}
 function sectorStatusStageInfo(sector, stage) {
  return sectorStatusStages(sector).find((item) => item.id === stage) || { id: stage || sectorStatusInitialStage(sector), label: stage || "Sem etapa" };
 }
@@ -7257,9 +7294,10 @@ function renderKitDeliveryBoard() {
  bindSectorStatusSearch(sector);
  const allProjects = (typeof activeProjectsForStatus === "function" ? activeProjectsForStatus() : (Array.isArray(state.projects) ? state.projects : [])).filter(Boolean);
  const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
+ const visibleProjects = projects.filter((project) => !sectorStatusProjectExpiredFromKanban(project, sector, kitStageForProject(project.id)));
  const stages = KIT_DELIVERY_STAGES;
  board.innerHTML = stages.map((stage) => {
-  const rows = projects.filter((project) => kitStageForProject(project.id) === stage.id);
+  const rows = visibleProjects.filter((project) => kitStageForProject(project.id) === stage.id);
   return `<section class="kanban-column" data-sector-status-column="${escapeHtml(stage.id)}">
    <header class="kanban-head"><strong>${escapeHtml(stage.label)}</strong><span>${rows.length} projeto(s)</span></header>
    <div class="kanban-cards" data-sector-status-drop="${escapeHtml(stage.id)}" data-sector="${escapeHtml(sector)}">
@@ -7270,11 +7308,12 @@ function renderKitDeliveryBoard() {
  const summary = document.getElementById(sectorStatusSummaryId(sector));
  if (summary) {
   const counts = stages.map((stage) => {
-   const n = projects.filter((p) => kitStageForProject(p.id) === stage.id).length;
+   const n = visibleProjects.filter((p) => kitStageForProject(p.id) === stage.id).length;
    return `<article class="kpi"><span>${escapeHtml(stage.label)}</span><strong>${n}</strong></article>`;
   }).join("");
   summary.innerHTML = `<div class="kpi-grid">${counts}</div>`;
  }
+ scheduleSectorStatusBoardExpiry(sector, projects, (project) => kitStageForProject(project.id));
  bindSectorStatusBoardEvents(sector);
  initKitChatbot();
 }
@@ -7456,8 +7495,11 @@ function renderSectorStatusBoard(sector) {
  const statusForProject = (project) => sector === "financeiro"
   ? financialProjectKanbanStage(project)
   : (sectorStatusRecord(project.id, sector)?.stage || sectorStatusInitialStage(sector));
+ const visibleProjects = projects.filter((project) =>
+  !sectorStatusProjectExpiredFromKanban(project, sector, statusForProject(project))
+ );
  board.innerHTML = stages.map((stage) => {
-  const rows = projects.filter((project) => statusForProject(project) === stage.id);
+  const rows = visibleProjects.filter((project) => statusForProject(project) === stage.id);
   return `<section class="kanban-column" data-sector-status-column="${escapeHtml(stage.id)}">
    <header class="kanban-head"><strong>${escapeHtml(stage.label)}</strong><span>${rows.length} projeto(s)</span></header>
    <div class="kanban-cards" data-sector-status-drop="${escapeHtml(stage.id)}" data-sector="${escapeHtml(sector)}">
@@ -7496,6 +7538,7 @@ function renderSectorStatusBoard(sector) {
   }
  }
  if (sector === "financeiro") renderFinancialProjectsBelowBacklog(projects, periodStart, periodEnd);
+ scheduleSectorStatusBoardExpiry(sector, projects, statusForProject);
  restoreBacklogScrollState(board, savedScroll);
  bindSectorStatusBoardEvents(sector);
 }
@@ -7762,7 +7805,7 @@ function openProjectOverviewFullDetail(projectId) {
  scheduleProjectOverviewAuthoritativeRefresh(id, 0);
 }
 
-async function deleteProjectFromOverview() {
+async function deleteProjectFromOverview({ returnToProjects = false } = {}) {
   if (!isAdmin()) {
     toast("Apenas administradores podem excluir projetos.");
     return;
@@ -7822,8 +7865,11 @@ async function deleteProjectFromOverview() {
     renderAll();
     selectedProjectOverviewId = "";
     try { sessionStorage.removeItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY); } catch (_) {}
-    setView("visualizacaoprojeto");
-    requestAnimationFrame(() => renderProjectOverview());
+    setView(returnToProjects ? "projetos" : "visualizacaoprojeto");
+    requestAnimationFrame(() => {
+      if (returnToProjects) renderProjects();
+      else renderProjectOverview();
+    });
     toast("Projeto excluído com sucesso.");
   } catch (error) {
     console.error("Falha ao excluir projeto:", error);
@@ -13517,6 +13563,7 @@ function renderProjects() {
     <div class="row-actions">
      <button type="button" data-project-action="edit" data-id="${project.id}">Editar</button>
      <button type="button" data-project-action="view" data-id="${project.id}">Ver resultado</button>
+     ${isAdmin() ? `<button class="danger-btn" type="button" data-project-action="delete" data-id="${escapeHtml(project.id)}">Excluir</button>` : ""}
     </div>
    </article>`).join("")
   : emptyMessage("Nenhum projeto cadastrado.");
@@ -13578,6 +13625,8 @@ async function saveProject() {
   await persistAndConfirm(scopes);
   els.projectForm.reset();
   els.projectId.value = "";
+  document.getElementById("projectFormTitle").textContent = "Novo projeto";
+  document.getElementById("projectSaveButton").textContent = "Salvar projeto";
   refreshSearchableSelect(els.projectCustomer);
   renderAll();
   els.projectReportSelect.value = project.id;
@@ -13629,9 +13678,21 @@ function handleProjectAction(action, id) {
  const project = state.projects.find((item) => item.id === id);
  if (!project) return;
 
+ if (action === "delete") {
+  if (!isAdmin()) {
+   toast("Apenas administradores podem excluir projetos.");
+   return;
+  }
+  selectedProjectOverviewId = String(project.id);
+  deleteProjectFromOverview({ returnToProjects: true });
+  return;
+ }
+
  if (action === "edit") {
   synchronizeProjectBusinessFlow(project);
   els.projectId.value = project.id;
+  document.getElementById("projectFormTitle").textContent = "Editar projeto";
+  document.getElementById("projectSaveButton").textContent = "Salvar alterações";
   els.projectName.value = project.name;
   els.projectCustomer.value = project.customerId;
   refreshSearchableSelect(els.projectCustomer);
