@@ -22606,7 +22606,9 @@ async function saveStockMovementEdit(id) {
   : roundCurrency(Number(itemsBefore.get(String(nextItem.id))?.quantity || 0) - newHistoryLater.reduce((total, entry) => total + stockMovementEffect(entry), 0));
  oldItem.quantity = roundCurrency(Number(oldItem.quantity || 0) - oldEffect);
  nextItem.quantity = roundCurrency(Number(nextItem.quantity || 0) + newEffect);
- if (oldItem.quantity < -0.0001 || nextItem.quantity < -0.0001) {
+ // Administradores podem editar livremente (correção de lançamentos incorretos).
+ // Demais perfis não podem deixar o estoque negativo.
+ if (!isAdmin() && (oldItem.quantity < -0.0001 || nextItem.quantity < -0.0001)) {
   Object.assign(state, previousState);
   return toast("Essa alteração deixaria o estoque negativo. Confira o saldo disponível antes de salvar.");
  }
@@ -22679,7 +22681,10 @@ async function deleteStockMovement(id) {
  const oldProjectId = movement.projectId || "";
  const oldEffect = stockMovementEffect(movement);
  const nextQuantity = roundCurrency(Number(item.quantity || 0) - oldEffect);
- if (nextQuantity < -0.0001) return toast("Não é possível excluir esta entrada porque o saldo atual não comporta a retirada dessa quantidade. Regularize o saldo antes de excluir.");
+ // Administradores podem excluir livremente. Demais perfis não podem deixar o estoque negativo.
+ if (!isAdmin() && nextQuantity < -0.0001) {
+  return toast("Não é possível excluir esta entrada porque o saldo atual não comporta a retirada dessa quantidade. Regularize o saldo antes de excluir.");
+ }
  const beforeQuantity = Number(item.quantity || 0);
  const beforeAverageCost = Number(item.averageCost || 0);
  shiftStockMovementBalances(laterMovements, -oldEffect);
