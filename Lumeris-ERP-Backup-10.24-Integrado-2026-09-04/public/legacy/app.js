@@ -5694,8 +5694,8 @@ function renderAttendancePage() {
  const date = attendanceDateValue();
  const allocationDateInput = document.querySelector("#allocationDate");
  if (allocationDateInput && !allocationDateInput.value) allocationDateInput.value = date;
- const allocationHistoryDate = document.querySelector("#allocationHistoryDate");
- if (allocationHistoryDate && !allocationHistoryDate.value) allocationHistoryDate.value = date;
+ // Não força data no filtro de histórico: deixa vazio para listar todas as alocações por padrão.
+ // O usuário escolhe o dia quando quiser pesquisar.
  const employees = attendanceEmployees();
  const dayRecords = employees.map(employee => attendanceRecordFor(employee.id, date)).filter(Boolean);
  const counts = { presente: 0, falta: 0, falta_justificada: 0, saida_antecipada: 0, sem_registro: 0 };
@@ -5764,14 +5764,33 @@ function renderAttendancePage() {
  renderEmployeeAllocations();
  renderAttendanceHistory();
 }
+function normalizeAllocationDate(value) {
+  const str = String(value || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  // Aceita datas já formatadas ou ISO e normaliza para YYYY-MM-DD
+  const match = str.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  try {
+    const d = new Date(str);
+    if (!Number.isNaN(d.getTime())) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+  } catch (_) {}
+  return str;
+}
 function renderEmployeeAllocations() {
  const target = document.querySelector("#allocationRows"); if (!target) return;
- const date = document.querySelector("#allocationHistoryDate")?.value || "";
+ const dateRaw = document.querySelector("#allocationHistoryDate")?.value || "";
+ const date = dateRaw ? normalizeAllocationDate(dateRaw) : "";
  const employeeId = document.querySelector("#allocationHistoryEmployee")?.value || "";
  const query = normalizeText(document.querySelector("#allocationHistorySearch")?.value || "");
- const rows = (state.employeeAllocations || []).filter(item => {
-  if (date && item.date !== date) return false;
-  if (employeeId && String(item.employeeId) !== employeeId) return false;
+ const allAllocations = state.employeeAllocations || [];
+ const rows = allAllocations.filter(item => {
+  if (date) {
+    const itemDate = normalizeAllocationDate(item.date);
+    if (itemDate !== date) return false;
+  }
+  if (employeeId && String(item.employeeId) !== String(employeeId)) return false;
   if (query) {
    const employeeName = attendanceEmployeeName(item.employeeId);
    const projectName = attendanceProjectName(item.projectId);
@@ -5780,7 +5799,10 @@ function renderEmployeeAllocations() {
   }
   return true;
  }).sort((a,b)=>String(b.date || "").localeCompare(String(a.date || "")) || attendanceEmployeeName(a.employeeId).localeCompare(attendanceEmployeeName(b.employeeId),"pt-BR"));
- target.innerHTML = rows.length ? rows.map(item=>`<tr><td>${item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</td><td><strong>${escapeHtml(attendanceEmployeeName(item.employeeId))}</strong></td><td>${escapeHtml(attendanceProjectName(item.projectId))}</td><td>${escapeHtml(item.location || "—")}</td><td>${escapeHtml(item.lead || "—")}</td><td>${escapeHtml(item.notes || "—")}</td><td><button class="allocation-remove" type="button" data-allocation-delete="${escapeHtml(item.id)}">Remover</button></td></tr>`).join("") : `<tr><td colspan="7" class="allocation-empty">Nenhuma alocação encontrada para os filtros informados.</td></tr>`;
+ const emptyHint = date || employeeId || query
+   ? "Nenhuma alocação encontrada para os filtros informados. Limpe a data ou os demais filtros para ver todo o histórico."
+   : "Nenhuma alocação registrada ainda.";
+ target.innerHTML = rows.length ? rows.map(item=>`<tr><td>${item.date ? new Date(`${normalizeAllocationDate(item.date)}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</td><td><strong>${escapeHtml(attendanceEmployeeName(item.employeeId))}</strong></td><td>${escapeHtml(attendanceProjectName(item.projectId))}</td><td>${escapeHtml(item.location || "—")}</td><td>${escapeHtml(item.lead || "—")}</td><td>${escapeHtml(item.notes || "—")}</td><td><button class="allocation-remove" type="button" data-allocation-delete="${escapeHtml(item.id)}">Remover</button></td></tr>`).join("") : `<tr><td colspan="7" class="allocation-empty">${emptyHint}</td></tr>`;
 }
 function renderAttendanceHistory() {
  const target = document.querySelector("#attendanceHistory"); if (!target) return;
@@ -6019,6 +6041,10 @@ function bindAttendanceEvents() {
   event.preventDefault();
   renderEmployeeAllocations();
  });
+ // Filtra em tempo real ao alterar data, funcionário ou texto de busca
+ root.querySelector("#allocationHistoryDate")?.addEventListener("change", () => renderEmployeeAllocations());
+ root.querySelector("#allocationHistoryEmployee")?.addEventListener("change", () => renderEmployeeAllocations());
+ root.querySelector("#allocationHistorySearch")?.addEventListener("input", () => renderEmployeeAllocations());
  root.querySelector("#allocationAddEmployee")?.addEventListener("click", event => {
   event.preventDefault();
   if (!guardViewAccess("presencas")) return;
