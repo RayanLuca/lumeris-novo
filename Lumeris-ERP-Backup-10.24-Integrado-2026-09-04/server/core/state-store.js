@@ -1145,6 +1145,66 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
   return result;
 }
 
+async function recordStockEntry(payload={}, actor={}) {
+  const sourceItems=Array.isArray(payload.items)?payload.items:[];
+  if(!sourceItems.length) throw businessValidationError("stock_entry_items_required");
+  if(sourceItems.length>100) throw businessValidationError("stock_entry_too_many_items");
+  const lines=sourceItems.map((row)=>{
+    const itemId=String(row?.itemId||"").trim();
+    const quantity=Number(row?.quantity);
+    const unitCost=Number(row?.unitCost);
+    if(!itemId) throw businessValidationError("stock_entry_item_required");
+    if(!Number.isFinite(quantity)||quantity<=0) throw businessValidationError("invalid_stock_movement_quantity");
+    if(!Number.isFinite(unitCost)||unitCost<0) throw businessValidationError("invalid_stock_movement_cost");
+    return {itemId,quantity,unitCost};
+  });
+  const date=String(payload.date||new Date().toISOString().slice(0,10)).trim();
+  if(!isIsoDate(date)) throw businessValidationError("invalid_stock_movement_date");
+  const shared={
+    projectId:String(payload.projectId||"").slice(0,120),
+    supplierId:String(payload.supplierId||"").slice(0,120),
+    invoiceId:String(payload.invoiceId||"").slice(0,120),
+    invoiceNumber:String(payload.invoiceNumber||"").trim().slice(0,40),
+    transactionId:String(payload.transactionId||"").slice(0,120),
+    notes:String(payload.notes||"").trim().slice(0,300),
+    batchId:String(payload.batchId||"").trim().slice(0,120),
+  };
+  const mutationId=String(payload.mutationId||`stock-entry-${crypto.randomUUID()}`).slice(0,200);
+  return commitWorkflowMutation({mutationId,actor,scopes:["estoque"],fields:["stockItems","stockMovements"],mutate:async(current)=>{
+    const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
+    const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const now=new Date().toISOString();
+    for(const line of lines){
+      const item=stockItems.find((row)=>String(row?.id||"")===line.itemId);
+      if(!item) throw businessValidationError("material_not_found");
+      if(item.active===false) throw businessValidationError("stock_item_inactive");
+      const before=Number(item.quantity||0);
+      const currentAverage=Number(item.averageCost||0);
+      if(!Number.isFinite(before)||!Number.isFinite(currentAverage)||currentAverage<0) throw businessValidationError("invalid_stock_item_balance");
+      const quantity=Math.round(line.quantity*100)/100;
+      const unitCost=Math.round(line.unitCost*100)/100;
+      const after=Math.round((before+quantity)*100)/100;
+      const averageCost=after>0?Math.round(((before*currentAverage+quantity*unitCost)/after)*100)/100:0;
+      item.quantity=after;
+      item.averageCost=averageCost;
+      item.lastPurchaseCost=unitCost;
+      item.updatedAt=now;
+      const movement={
+        id:crypto.randomUUID(),itemId:item.id,type:"entrada",date, timestamp:now,
+        quantity,unitCost,totalCost:Math.round(quantity*unitCost*100)/100,
+        balanceBefore:before,balanceAfter:after,
+        ...shared,exitType:"",reason:"",recipientName:"",fromLocationId:"",toLocationId:"",
+        responsibleUserId:String(actor.actorId||""),createdAt:now,
+      };
+      validateStockItem(item);
+      validateStockMovement(movement);
+      movements.push(movement);
+    }
+    current.stockItems=stockItems;
+    current.stockMovements=movements;
+    return current;
+  }});
+}
 
 async function recordStockExit(payload={}, actor={}) {
   const lines=(Array.isArray(payload.items)?payload.items:[]).map((row)=>({itemId:String(row?.itemId||'').trim(),quantity:Number(row?.quantity||0)})).filter((row)=>row.itemId&&Number.isFinite(row.quantity)&&row.quantity>0);
@@ -1856,4 +1916,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockEntry,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

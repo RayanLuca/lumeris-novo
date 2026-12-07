@@ -22192,47 +22192,35 @@ async function saveStockEntry(event) {
   toast("Um dos materiais selecionados não foi localizado no estoque. Atualize a tela e tente novamente.");
   return;
  }
- const previousState = normalizeState(cloneStateValue(state));
- const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
- const shared = {
-  date: els.stockEntryDate.value || todayIso,
-  projectId: els.stockEntryProject.value,
-  supplierId: els.stockEntrySupplier.value,
-  invoiceId: els.stockEntryInvoice.value,
-  invoiceNumber: els.stockEntryInvoiceNumber.value.trim(),
-  transactionId: els.stockEntryTransaction.value,
-  notes: els.stockEntryNotes.value.trim(),
+ const requestPayload = {
+  date:els.stockEntryDate.value||todayIso,
+  projectId:els.stockEntryProject.value,
+  supplierId:els.stockEntrySupplier.value,
+  invoiceId:els.stockEntryInvoice.value,
+  invoiceNumber:els.stockEntryInvoiceNumber.value.trim(),
+  transactionId:els.stockEntryTransaction.value,
+  notes:els.stockEntryNotes.value.trim(),
+  items:resolvedLines.map(({item,quantity,unitCost})=>({itemId:String(item.id),quantity,unitCost})),
  };
- resolvedLines.forEach(({ item, quantity, unitCost }) => {
-  const balanceBefore = Number(item.quantity || 0);
-  const newQuantity = roundCurrency(balanceBefore + quantity);
-  const currentAverage = Number(item.averageCost || 0);
-  const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * currentAverage + quantity * unitCost) / newQuantity) : 0;
-  item.quantity = newQuantity;
-  item.averageCost = newAverageCost;
-  item.lastPurchaseCost = unitCost;
-  item.updatedAt = new Date().toISOString();
-  appendStockMovement({
-   itemId: item.id,
-   type: "entrada",
-   date: shared.date,
-   quantity,
-   unitCost,
-   totalCost: roundCurrency(quantity * unitCost),
-   balanceBefore,
-   balanceAfter: newQuantity,
-   projectId: shared.projectId,
-   supplierId: shared.supplierId,
-   invoiceId: shared.invoiceId,
-   invoiceNumber: shared.invoiceNumber,
-   transactionId: shared.transactionId,
-   notes: shared.notes,
-   batchId,
-  });
- });
- renderAll();
+ const form = els.stockEntryForm;
+ const fingerprint = JSON.stringify(requestPayload);
+ if (form.dataset.stockEntryFingerprint !== fingerprint) {
+  form.dataset.stockEntryFingerprint = fingerprint;
+  form.dataset.stockEntryMutationId = `stock-entry-${crypto.randomUUID()}`;
+  form.dataset.stockEntryBatchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
+ }
+ const submitButton = form.querySelector('button[type="submit"]');
+ if (submitButton?.disabled) return;
+ if (submitButton) submitButton.disabled = true;
  try {
-  await persistAndConfirm("estoque");
+  await commitWorkflowApi("/api/stock/entry", {
+   ...requestPayload,
+   mutationId:form.dataset.stockEntryMutationId,
+   batchId:form.dataset.stockEntryBatchId,
+  });
+  delete form.dataset.stockEntryFingerprint;
+  delete form.dataset.stockEntryMutationId;
+  delete form.dataset.stockEntryBatchId;
   const firstItem = resolvedLines[0]?.item;
   if (firstItem && els.stockFilterItem) {
    els.stockFilterItem.value = firstItem.id;
@@ -22243,9 +22231,11 @@ async function saveStockEntry(event) {
   toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "item registrado" : "itens registrados"} na mesma entrada e sincronizados. Custo médio recalculado.`);
  } catch (error) {
   console.error("Falha ao registrar entrada de estoque", error);
-  Object.assign(state, previousState);
-  renderAll();
-  toast("A entrada não foi confirmada no servidor e foi revertida.");
+  if (error.code === "material_not_found") toast("Um dos materiais foi removido do estoque; atualize a tela e tente novamente.");
+  else if (error.code === "stock_item_inactive") toast("Um dos materiais está inativo e não pode receber entrada.");
+  else toast("Não foi possível confirmar a entrada. Confira a lista antes de reenviar; a repetição deste mesmo formulário não duplica o lançamento.");
+ } finally {
+  if (submitButton) submitButton.disabled = false;
  }
 }
 

@@ -65,6 +65,8 @@ PROJETO (instalação / manutenção)
 
 - Requisição de material usa o `id` do projeto (já existente na App 2)
 - Regra de negócio opcional: só liberar material se protocolo crítico estiver **aprovado**
+- Recebimentos em lote são gravados atomicamente no servidor: saldo, custo médio e movimentações são atualizados juntos
+- A entrada mantém os vínculos informados com fornecedor, NF, conta a pagar e projeto; o mesmo envio pode ser repetido sem duplicar o recebimento
 
 ### 6. Financeiro
 
