@@ -67,6 +67,9 @@ PROJETO (instalação / manutenção)
 - Regra de negócio opcional: só liberar material se protocolo crítico estiver **aprovado**
 - Recebimentos em lote são gravados atomicamente no servidor: saldo, custo médio e movimentações são atualizados juntos
 - A entrada mantém os vínculos informados com fornecedor, NF, conta a pagar e projeto; o mesmo envio pode ser repetido sem duplicar o recebimento
+- Consumo em projeto gera custo direto vinculado ao projeto; uso interno exige centro de custo e lança a despesa na DRE; perdas e avarias também são reconhecidas como despesa
+- Transferências e empréstimos movimentam o estoque sem criar despesa; compra recebida não cria conta a pagar automaticamente
+- O teto mensal de compras é opcional (zero desativa); pedidos dentro do saldo são aprovados automaticamente, excedentes aguardam o administrador e entradas vinculadas validam quantidade e valor autorizados, inclusive recebimentos parciais
 
 ### 6. Financeiro
 
