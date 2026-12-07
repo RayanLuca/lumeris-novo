@@ -1,0 +1,40 @@
+{
+  "name": "lumeris-erp-realtime-v2",
+  "version": "3.5.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0\" \"node server/index.js\"",
+    "dev:web": "vite --host 0.0.0.0",
+    "dev:api": "node server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check server/core/mediator.js && node --check server/services/business-mediator.js && node --check server/integrations/google-drive-script.js && node --check server/api/technical-inspections.js && node --check server/api/collaboration.js && node --check server/enterprise/notifications.js && node --check public/entrega-tecnica.js && node --check public/legacy/app.js && node --check vite.config.js",
+    "test:stability": "node --test server/tests-v3/*.test.js",
+    "local": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0 --port 5173\" \"node server/index.js\"",
+    "local:web": "vite --host 0.0.0.0 --port 5173",
+    "local:api": "node server/index.js",
+    "production:check": "node scripts/production-check.cjs",
+    "healthcheck": "node scripts/healthcheck.cjs",
+    "backup:db": "node scripts/backup-postgres.cjs",
+    "backup:verify": "node scripts/verify-postgres-backup.cjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.1",
+    "pg": "^8.13.1",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.2.0",
+    "concurrently": "^9.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "read-excel-file": "^9.3.10",
+    "vite": "^7.3.6"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "description": "Lumeris ERP v3.5.0 - busca rápida de projetos nos kanbans setoriais"
+}

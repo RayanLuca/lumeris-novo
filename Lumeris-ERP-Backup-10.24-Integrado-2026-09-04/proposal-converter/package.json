@@ -1,0 +1,9 @@
+{
+  "name": "lumeris-proposal-converter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.21.1" },
+  "engines": { "node": "22.x" }
+}

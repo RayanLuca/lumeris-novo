@@ -1,0 +1,2291 @@
+@import url('/legacy/styles.css');
+@import url('https://fonts.googleapis.com/css2?family=Julius+Sans+One&family=Kdam+Thmor+Pro&family=Montserrat:wght@300;400&display=swap');
+
+:root {
+  font-family: "Montserrat", "Avenir Next", "Segoe UI", sans-serif;
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-soft: #f2f2ef;
+  --surface-strong: #e9e9e4;
+  --ink: #111111;
+  --muted: #696969;
+  --line: #deded8;
+  --primary: #f5c400;
+  --primary-strong: #d7a900;
+  --primary-soft: #fff7cc;
+  --accent: #171717;
+  --accent-deep: #090909;
+  --danger: #c62828;
+  --success: #287a3d;
+  --shadow: 0 12px 30px rgba(0, 0, 0, .07);
+}
+
+html, body, #root, #legacy-react-root { min-height: 100%; }
+body { margin: 0; padding:0; background: var(--bg); color: var(--ink); }
+button, input, select, textarea { font-family: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(245, 196, 0, .34);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  grid-template-columns: 264px minmax(0, 1fr);
+  background:
+    radial-gradient(circle at 85% 0%, rgba(229, 184, 41, .11), transparent 30rem),
+    var(--bg) !important;
+}
+.app-shell.sidebar-collapsed { grid-template-columns: 84px minmax(0, 1fr); }
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  min-height: 100vh;
+  overflow-y: auto;
+  padding: 18px 16px !important;
+  background: var(--accent-deep) !important;
+  border-right: 1px solid rgba(255,255,255,.08) !important;
+  box-shadow: 14px 0 36px rgba(0, 0, 0, .18);
+}
+.sidebar-toggle {
+  align-self: flex-end;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 10px !important;
+  color: #f5c400;
+  background: rgba(255,255,255,.07);
+  font-size: 20px;
+  line-height: 1;
+}
+.sidebar-collapsed .sidebar { padding: 16px 12px; gap: 18px; }
+.sidebar-collapsed .sidebar-toggle { align-self: center; }
+.sidebar-collapsed .brand { justify-items: center; }
+.sidebar-collapsed .brand-logo { width: 56px; height: 56px; }
+.sidebar-collapsed .brand > div,
+.sidebar-collapsed .nav-group-title,
+.sidebar-collapsed .sidebar-actions .maintenance-toggle-btn,
+.sidebar-collapsed .sidebar-actions .file-btn,
+.sidebar-collapsed .sidebar-actions #exportJson,
+.sidebar-collapsed .session-info { display: none; }
+.sidebar-collapsed .nav-group + .nav-group { margin-top: 4px; padding-top: 8px; }
+.sidebar-collapsed .nav-item { padding: 0; text-align: center; font-size: 0; }
+.sidebar-collapsed .nav-item::after { content: attr(data-short); font-size: 11px; font-weight: 800; }
+.sidebar-collapsed .sidebar-actions { gap: 6px; }
+.sidebar-collapsed .sidebar-actions .ghost-btn,
+.sidebar-collapsed .session-box .ghost-btn { padding: 0; font-size: 0; }
+.sidebar-collapsed .sidebar-actions .ghost-btn::after { content: "BK"; font-size: 11px; font-weight: 800; }
+.sidebar-collapsed .session-box { justify-content: center; }
+.sidebar-collapsed .session-box .ghost-btn::after { content: "SAIR"; font-size: 10px; font-weight: 800; }
+.brand { gap: 10px; }
+.brand-logo { border-radius: 12px !important; }
+.brand strong { color: #ffffff; letter-spacing: .01em; }
+.brand small { color: rgba(255,255,255,.62); }
+.brand-version { color: #f2cf63 !important; }
+.nav-list { gap: 18px; }
+.nav-group { gap: 4px; }
+.nav-group + .nav-group { border-top-color: rgba(255,255,255,.1) !important; }
+.sidebar .nav-item { border-radius: 10px !important; transition: .18s ease; }
+.sidebar .nav-item:hover { transform: translateX(2px); }
+.sidebar .nav-item.active { background: var(--primary) !important; color: #111111 !important; box-shadow: 0 8px 20px rgba(0,0,0,.15); }
+
+.topbar {
+  min-height: 72px;
+  padding: 14px 18px;
+  margin: -28px -28px 22px;
+  backdrop-filter: blur(18px);
+  background: rgba(246, 246, 244, .9) !important;
+  border-bottom: 1px solid var(--line) !important;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.topbar h1 { font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -.02em; }
+.topbar-actions { justify-content: flex-end; }
+.panel, .kpi, .management-inner-panel, .crm-summary-card, .kanban-column, .table-card {
+  border-radius: 14px !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+button, input, select, textarea { border-radius: 9px !important; }
+.primary-btn { background: var(--primary) !important; color: #111111 !important; box-shadow: 0 6px 18px rgba(245, 196, 0, .25); font-weight: 800; }
+.primary-btn:hover { background: var(--primary-strong) !important; }
+dialog { border-radius: 18px !important; box-shadow: 0 30px 80px rgba(17,17,17,.25) !important; }
+.sync-status[data-state="ok"]::before,
+.sync-status[data-state="syncing"]::before,
+.sync-status[data-state="error"]::before { content: '● '; color: var(--primary); }
+
+.react-bootstrap-error { max-width: 680px; margin: 10vh auto; padding: 32px; background: var(--surface); border-radius: 18px; box-shadow: 0 20px 60px rgba(17,17,17,.1); }
+.login-card, .maintenance-card {
+  border: 1px solid rgba(215, 225, 220, .9);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .15) !important;
+}
+
+.main,
+.login-screen,
+.maintenance-screen { background: transparent !important; }
+.login-screen,
+.maintenance-screen { background: radial-gradient(circle at 15% 10%, rgba(229, 184, 41, .16), transparent 26rem), linear-gradient(145deg, #090909 0%, #222222 28%, var(--bg) 72%) !important; }
+.brand-logo,
+.dashboard-brand-panel,
+.management-goal-hero { background: var(--accent-deep) !important; }
+.management-goal-hero { background: linear-gradient(145deg, #090909, #242424) !important; }
+.dashboard-brand-panel small,
+.management-step,
+.stock-eyebrow,
+.stock-section-label { color: var(--primary) !important; }
+.bar-out,
+.project-bar-track i,
+.management-progress i { background: var(--primary) !important; }
+.danger-btn,
+.installation-kpi.danger,
+.project-mini-kpi.danger,
+.project-chip.danger { border-color: var(--line) !important; background: var(--surface-soft) !important; color: var(--ink) !important; }
+.dre-total,
+.project-mini-kpi.ok,
+.project-mini-kpi.warn,
+.project-quick-panels section,
+.project-charts-grid section,
+.report-item,
+.dre-row,
+.mini-item,
+.person-item,
+.bank-sync-item,
+.bank-account-group,
+.sector-card { background: var(--surface) !important; border-color: var(--line) !important; }
+.stock-tabs-shell,
+.estoque-page .stock-tabs-shell { background: rgba(255,255,255,.94) !important; border-color: var(--line) !important; }
+.estoque-page #stockTabs .chip-tab:hover,
+.estoque-page #stockTabs .chip-tab.active { background: var(--primary) !important; color: var(--ink) !important; }
+
+.main,
+.main > *,
+.panel,
+.kpi,
+.management-area,
+.table-card { min-width: 0; }
+
+.main { overflow-x: clip; }
+.kpi-grid, .dashboard-kpis, .bank-sync-list { min-width: 0; }
+table { max-width: 100%; }
+.table-card, .panel { overflow-x: auto; }
+
+.main { padding-top: 28px; }
+.view > .panel,
+.view > .management-area { margin-bottom: 18px; }
+.panel-head { gap: 16px; }
+.panel-head h2, .panel-head h3 { letter-spacing: -.01em; }
+.kpi strong { color: var(--accent-deep); }
+.muted, .kpi small { color: var(--muted) !important; }
+.secondary-btn { background: rgba(255,255,255,.72) !important; }
+.secondary-btn:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
+.session-box { border-top-color: rgba(255,255,255,.12) !important; }
+
+@media (max-width: 900px) {
+  .app-shell { grid-template-columns: 84px minmax(0, 1fr); }
+  .app-shell.sidebar-collapsed { grid-template-columns: 84px minmax(0, 1fr); }
+  .app-shell .sidebar { padding: 16px 12px; gap: 18px; }
+  .app-shell .brand { justify-items: center; }
+  .app-shell .brand-logo { width: 56px; height: 56px; }
+  .app-shell .brand > div,
+  .app-shell .nav-group-title,
+  .app-shell .sidebar-actions .maintenance-toggle-btn,
+  .app-shell .sidebar-actions .file-btn,
+  .app-shell .sidebar-actions #exportJson,
+  .app-shell .session-info { display: none; }
+  .app-shell .nav-group + .nav-group { margin-top: 4px; padding-top: 8px; }
+  .app-shell .nav-item { padding: 0; text-align: center; font-size: 0; }
+  .app-shell .nav-item::after { content: attr(data-short); font-size: 11px; font-weight: 800; }
+  .app-shell .sidebar-actions { gap: 6px; }
+  .app-shell .sidebar-actions .ghost-btn,
+  .app-shell .session-box .ghost-btn { padding: 0; font-size: 0; }
+  .app-shell .sidebar-actions .ghost-btn::after { content: "BK"; font-size: 11px; font-weight: 800; }
+  .app-shell .session-box { justify-content: center; }
+  .app-shell .session-box .ghost-btn::after { content: "SAIR"; font-size: 10px; font-weight: 800; }
+  .app-shell .main { padding: 20px; }
+  .app-shell .topbar { margin: -20px -20px 20px; }
+}
+
+@media (max-width: 760px) {
+  .app-shell, .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
+  .app-shell .sidebar,
+  .sidebar-collapsed .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 21;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    height: auto;
+    min-height: 72px;
+    padding: 10px 12px;
+    gap: 10px;
+    overflow: visible;
+  }
+  .app-shell .sidebar-toggle, .sidebar-collapsed .sidebar-toggle { grid-column: 1; grid-row: 1; }
+  .app-shell .brand, .sidebar-collapsed .brand { grid-column: 2; grid-row: 1; }
+  .app-shell .brand-logo, .sidebar-collapsed .brand-logo { width: 44px; height: 44px; }
+  .app-shell .nav-list, .sidebar-collapsed .nav-list {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    gap: 8px;
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .app-shell .nav-group, .app-shell .nav-group + .nav-group,
+  .sidebar-collapsed .nav-group, .sidebar-collapsed .nav-group + .nav-group { display: contents; }
+  .app-shell .nav-item, .sidebar-collapsed .nav-item {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 38px;
+    padding: 0 13px;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .app-shell .nav-item::after, .sidebar-collapsed .nav-item::after { display: none; }
+  .app-shell .sidebar-actions, .app-shell .session-box,
+  .sidebar-collapsed .sidebar-actions, .sidebar-collapsed .session-box { display: none; }
+  .app-shell .main, .app-shell.sidebar-collapsed .main { padding: 14px; }
+  .app-shell .topbar, .app-shell.sidebar-collapsed .topbar { top: 72px; margin: -14px -14px 18px; padding: 14px; }
+  .topbar { align-items: stretch; flex-direction: column; gap: 12px; }
+  .topbar-actions { justify-content: flex-start; }
+  .topbar-actions > button { flex: 1 1 auto; }
+  .dashboard-brand-panel { flex-direction: column; gap: 10px; padding: 20px; text-align: center; }
+  .dashboard-brand-panel img { width: min(100%, 300px); height: 76px; }
+  .kpi-grid, .dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bank-sync-list { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 460px) {
+  .kpi-grid, .dashboard-kpis { grid-template-columns: 1fr; }
+  .topbar-actions > button { flex-basis: 100%; }
+  .login-card, .maintenance-card { padding: 24px 18px; }
+}
+
+
+/* ==========================================================================\n   LUMERIS ERP v2.8.0 — UI SYSTEM BLACK / YELLOW / WHITE\n   Camada visual global. Nenhuma regra de negócio é alterada aqui.\n   ========================================================================== */
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { min-width: 320px; }
+img, svg, video, canvas { max-width: 100%; }
+
+/* Previne qualquer conteúdo textual de estourar cards e grids */
+.main *, .panel *, .kpi *, .table-card *, .management-area *,
+.crm-summary-card *, .kanban-column *, .person-item *, .report-item *,
+.stock-material-card *, .stock-category-card *, .financial-project-card *,
+.project-material-row *, .sales-crm-opportunity * {
+  min-width: 0;
+}
+
+.main p, .main span, .main small, .main strong, .main h1, .main h2, .main h3,
+.main h4, .main h5, .main label, .main td, .main th, .main button,
+.main a, dialog p, dialog span, dialog small, dialog label {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+:where(.panel, .kpi, .table-card, .person-item, .report-item, .mini-item,
+.crm-summary-card, .management-inner-panel, .financial-project-card,
+.stock-material-card, .stock-purchase-category-card, .sales-crm-opportunity) {
+  background: #fff !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+/* Estrutura principal */
+.app-shell {
+  background: var(--bg) !important;
+}
+.sidebar {
+  background: #090909 !important;
+  border-right-color: #222 !important;
+  box-shadow: 10px 0 28px rgba(0,0,0,.13);
+}
+.brand strong { color: #fff !important; }
+.brand small { color: #9f9f9f !important; }
+.brand-version { color: var(--primary) !important; }
+.sidebar .nav-group-title { color: #777 !important; letter-spacing: .08em; }
+.sidebar .nav-item { color: #d9d9d9 !important; }
+.sidebar .nav-item:hover {
+  background: #1b1b1b !important;
+  color: #fff !important;
+  transform: translateX(2px);
+}
+.sidebar .nav-item.active {
+  background: var(--primary) !important;
+  color: #090909 !important;
+  font-weight: 850;
+  box-shadow: 0 8px 24px rgba(245,196,0,.18);
+}
+.sidebar-toggle {
+  background: #171717 !important;
+  border-color: #303030 !important;
+  color: var(--primary) !important;
+}
+.session-box { border-top-color: #272727 !important; }
+
+.main { background: var(--bg) !important; }
+.topbar {
+  background: rgba(255,255,255,.92) !important;
+  border-bottom: 1px solid var(--line) !important;
+  box-shadow: 0 8px 20px rgba(0,0,0,.035);
+}
+.topbar h1 { color: #111 !important; font-weight: 850; }
+
+/* Botões */
+button { max-width: 100%; }
+.primary-btn,
+button.primary,
+button[type="submit"].primary-btn {
+  border-color: var(--primary) !important;
+  background: var(--primary) !important;
+  color: #0a0a0a !important;
+  font-weight: 850 !important;
+}
+.primary-btn:hover,
+button.primary:hover {
+  background: #ffd323 !important;
+  border-color: #ffd323 !important;
+  transform: translateY(-1px);
+}
+.secondary-btn, .ghost-btn {
+  background: #fff !important;
+  color: #161616 !important;
+  border-color: #cfcfc8 !important;
+}
+.secondary-btn:hover, .ghost-btn:hover {
+  border-color: #151515 !important;
+  color: #000 !important;
+  background: #f7f7f4 !important;
+}
+.danger-btn {
+  background: #fff !important;
+  border-color: #d9b4b4 !important;
+  color: #a51e1e !important;
+}
+
+/* Formulários mais limpos */
+input, select, textarea {
+  width: 100%;
+  max-width: 100%;
+  background: #fff !important;
+  color: #151515 !important;
+  border: 1px solid #d7d7d0 !important;
+  box-shadow: none !important;
+}
+input:hover, select:hover, textarea:hover { border-color: #aaa !important; }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--primary-strong) !important;
+  box-shadow: 0 0 0 3px rgba(245,196,0,.16) !important;
+  outline: none !important;
+}
+label { color: #303030; font-weight: 650; }
+
+/* Cards e cabeçalhos */
+.panel, .table-card { overflow: hidden; }
+.panel-head {
+  align-items: center;
+  flex-wrap: wrap;
+  padding-bottom: 2px;
+}
+.panel-head > * { min-width: 0; }
+.panel-head h2, .panel-head h3 { color: #151515; font-weight: 850; }
+.kpi { position: relative; overflow: hidden; }
+.kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--primary);
+}
+.kpi strong { color: #111 !important; }
+.kpi small, .muted { color: #737373 !important; }
+
+/* Tabelas: nunca quebram o layout principal */
+.table-card,
+.table-wrap,
+.table-responsive,
+.panel:has(> table),
+.panel:has(.table-card) {
+  max-width: 100%;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+}
+th {
+  background: #f2f2ee !important;
+  color: #3a3a3a !important;
+  font-weight: 800;
+  white-space: nowrap;
+}
+td, th { vertical-align: middle; }
+td { color: #262626; }
+tbody tr:hover { background: #fffbed !important; }
+
+/* Chips, abas e estados */
+.chip-tab, .tab-btn, [role="tab"] {
+  white-space: nowrap;
+  max-width: 100%;
+}
+.chip-tab.active, .tab-btn.active,
+.estoque-page #stockTabs .chip-tab.active {
+  background: #111 !important;
+  color: var(--primary) !important;
+  border-color: #111 !important;
+}
+.chip-tab:hover, .tab-btn:hover { border-color: var(--primary-strong) !important; }
+
+.status, .badge, .project-chip, .financial-budget-badge {
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+/* Dashboard / áreas de destaque */
+.dashboard-brand-panel,
+.management-goal-hero {
+  background: linear-gradient(135deg, #080808, #1e1e1e) !important;
+  color: #fff !important;
+}
+.dashboard-brand-panel small,
+.management-step,
+.stock-eyebrow,
+.stock-section-label { color: var(--primary) !important; }
+.management-progress i, .project-bar-track i, .bar-out { background: var(--primary) !important; }
+
+/* CRM / Kanban */
+.kanban-board, .crm-board, .kanban-columns {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.kanban-column { background: #f4f4f1 !important; }
+.kanban-column h3 { color: #181818 !important; }
+.opportunity-card, .kanban-card {
+  background: #fff !important;
+  border-color: #dfdfda !important;
+  box-shadow: 0 7px 18px rgba(0,0,0,.05) !important;
+}
+.opportunity-card:hover, .kanban-card:hover { border-color: var(--primary-strong) !important; }
+
+/* Estoque */
+.stock-tabs-shell, .estoque-page .stock-tabs-shell {
+  background: #fff !important;
+  border-color: var(--line) !important;
+}
+.stock-category-card, .stock-material-card {
+  overflow: hidden;
+}
+.stock-category-card h3, .stock-material-card h3,
+.stock-category-card strong, .stock-material-card strong {
+  overflow-wrap: anywhere;
+}
+
+/* Financeiro */
+.financial-project-card.over { border-color: #d8a9a9 !important; }
+.financial-project-card.attention { border-color: #d7b52e !important; }
+.financial-project-card:not(.over):not(.attention) { border-color: #dcdcd5 !important; }
+.financial-budget-progress { background: #ecece7 !important; }
+.financial-budget-progress i { background: var(--primary) !important; }
+
+/* Modais */
+dialog {
+  width: min(960px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 28px);
+  overflow: auto;
+  border: 1px solid #d8d8d0 !important;
+  background: #fff !important;
+}
+dialog::backdrop { background: rgba(0,0,0,.58); backdrop-filter: blur(3px); }
+.modal, .dialog-body, .dialog-content { max-width: 100%; }
+
+/* Grids genéricos mais seguros */
+.form-grid, .kpi-grid, .dashboard-kpis, .project-flow-grid,
+.project-flow-selector, .financial-kpis, .financial-project-grid,
+.stock-category-grid, .stock-material-grid, .report-grid,
+.management-grid, .split {
+  min-width: 0;
+}
+
+/* Desktop/tablet intermediário */
+@media (max-width: 1180px) {
+  .app-shell { grid-template-columns: 220px minmax(0, 1fr); }
+  .main { padding-left: 20px !important; padding-right: 20px !important; }
+  .kpi-grid, .dashboard-kpis { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+  .form-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+  .project-flow-grid, .financial-project-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+
+/* Tablet */
+@media (max-width: 900px) {
+  .app-shell, .app-shell.sidebar-collapsed { grid-template-columns: 76px minmax(0,1fr); }
+  .app-shell .main { padding: 16px !important; }
+  .app-shell .topbar { margin: -16px -16px 18px !important; }
+  .form-grid, .split, .project-flow-grid, .project-flow-selector,
+  .financial-project-grid { grid-template-columns: 1fr !important; }
+  .panel { padding-left: 16px !important; padding-right: 16px !important; }
+  .toolbar, .crm-toolbar, .filters, .filter-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    gap: 10px !important;
+  }
+}
+
+/* Celular */
+@media (max-width: 760px) {
+  body { overflow-x: hidden; }
+  .app-shell, .app-shell.sidebar-collapsed { display: block !important; }
+  .app-shell .sidebar, .sidebar-collapsed .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    width: 100%;
+    min-height: 64px;
+    height: auto;
+    background: #090909 !important;
+  }
+  .app-shell .main, .app-shell.sidebar-collapsed .main {
+    width: 100%;
+    max-width: 100vw;
+    padding: 12px !important;
+  }
+  .app-shell .topbar, .app-shell.sidebar-collapsed .topbar {
+    top: 64px;
+    margin: -12px -12px 14px !important;
+    padding: 12px !important;
+  }
+  .topbar h1 { font-size: clamp(20px,7vw,26px); }
+  .topbar-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    width: 100%;
+    gap: 8px;
+  }
+  .topbar-actions > * { width: 100%; min-width: 0; }
+  .toolbar, .crm-toolbar, .filters, .filter-row {
+    grid-template-columns: 1fr !important;
+  }
+  .kpi-grid, .dashboard-kpis,
+  .financial-kpis, .stock-category-grid, .stock-material-grid,
+  .report-grid, .management-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .panel, .table-card, .kpi { border-radius: 12px !important; }
+  .panel { padding: 14px !important; }
+  .panel-head { align-items: stretch; flex-direction: column; }
+  .panel-head > button, .panel-head > .row-actions { width: 100%; }
+  .row-actions { flex-wrap: wrap !important; }
+  .row-actions > button { flex: 1 1 140px; }
+  dialog { width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); border-radius: 14px !important; }
+  table { min-width: 680px; }
+  .stock-purchase-critical-item,
+  .project-material-row,
+  .sales-crm-opportunity { align-items: stretch !important; flex-direction: column !important; }
+  .project-material-source, .sales-crm-opportunity-actions { justify-content: stretch !important; }
+  .project-material-source > button, .sales-crm-opportunity-actions > button { width: 100%; }
+}
+
+@media (max-width: 480px) {
+  .topbar-actions { grid-template-columns: 1fr; }
+  .main { font-size: 14px; }
+  .panel h2 { font-size: 18px; }
+  .panel h3 { font-size: 16px; }
+  button { min-height: 40px; }
+  input, select, textarea { font-size: 16px !important; } /* evita zoom no iOS */
+}
+
+/* Impressão continua neutra */
+@media print {
+.sidebar, .topbar, .no-print { display: none !important; }
+  .app-shell, .main { display: block !important; padding: 0 !important; background: #fff !important; }
+  .panel, .table-card { box-shadow: none !important; border-color: #bbb !important; }
+}
+
+/* ==========================================================================
+   Ajustes de contraste e zoom para listas e tabelas
+   ========================================================================== */
+
+/* A coluna de ações precisa preservar o texto dos botões; o contêiner da
+   tabela continua responsável pelo scroll quando o zoom reduz a viewport. */
+.table-wrap td:last-child .row-actions,
+.table-wrap td.row-actions {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  min-width: max-content;
+}
+
+.table-wrap td:last-child .row-actions > button,
+.table-wrap td.row-actions > button,
+.table-wrap td:last-child > button {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.table-wrap table {
+  min-width: 760px;
+}
+
+#receber .table-wrap table,
+#pagar .table-wrap table {
+  min-width: 980px;
+}
+
+.receivable-sale-group-content > button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.project-overview-card-actions .project-overview-delete-btn {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Correção de regressão: a visibilidade da sessão é controlada pelo fluxo de autenticação legado. */
+.hidden { display: none !important; }
+#appShell.hidden, #loginScreen.hidden, #maintenanceScreen.hidden { display: none !important; }
+#appShell:not(.hidden) { display: grid; min-height: 100vh; }
+
+/* Sidebar inspirada na referência: tipografia leve e marca compacta. */
+.app-shell .sidebar {
+  font-family: "Montserrat", "Avenir Next", "Segoe UI", sans-serif;
+  font-weight: 300;
+  background: #050505 !important;
+  border-right: 2px solid #f5c400 !important;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.app-shell .sidebar-controls {
+  display: flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-shell .theme-toggle {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 10px !important;
+  color: #f5c400;
+  background: rgba(255,255,255,.07);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.app-shell {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+
+.app-shell .sidebar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.app-shell .sidebar .brand {
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.app-shell .sidebar .brand-logo {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.app-shell .sidebar .brand strong,
+.app-shell .sidebar .brand small,
+.app-shell .sidebar .nav-group-title,
+.app-shell .sidebar .nav-item,
+.app-shell .sidebar .ghost-btn,
+.app-shell .sidebar .session-info {
+  font-family: inherit;
+  font-weight: 300;
+}
+
+.app-shell .sidebar .brand strong {
+  display: block;
+  color: #f4f4f4;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.app-shell .sidebar .brand strong::after {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 1px;
+  margin-top: 7px;
+  background: #f5c400;
+}
+
+.app-shell .sidebar .brand > div > small:not(.brand-version) {
+  display: none;
+}
+
+.app-shell .sidebar .brand .brand-version {
+  display: block;
+  margin-top: 6px;
+  color: #f5c400 !important;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+}
+
+.app-shell .sidebar .nav-item {
+  letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   ACABAMENTO GLOBAL — TIPOGRAFIA, ALINHAMENTO E RESPONSIVIDADE
+   ========================================================================== */
+html {
+  font-family: "Montserrat", "Avenir Next", "Segoe UI", sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: "Montserrat", "Avenir Next", "Segoe UI", sans-serif;
+}
+
+body {
+  line-height: 1.45;
+}
+
+.app-shell {
+  min-width: 0;
+  min-height: 100vh;
+  align-items: stretch;
+}
+
+.main {
+  min-width: 0;
+  padding: clamp(18px, 2.6vw, 32px) !important;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+}
+
+.topbar > div:first-child {
+  min-width: 0;
+}
+
+.topbar h1,
+.panel h2,
+.panel h3,
+.table-card h2,
+.table-card h3,
+.kpi strong {
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+button,
+.primary-btn,
+.secondary-btn,
+.ghost-btn,
+.danger-btn {
+  min-height: 40px;
+  padding: 9px 16px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.panel,
+.table-card,
+.kpi,
+.management-inner-panel,
+.crm-summary-card,
+.kanban-column,
+.person-item,
+.report-item,
+.mini-item,
+.financial-project-card,
+.stock-material-card,
+.stock-category-card {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border-radius: 14px !important;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.panel-head > :first-child {
+  min-width: 0;
+}
+
+.panel-head h2,
+.panel-head h3 {
+  margin: 0;
+  font-weight: 500 !important;
+}
+
+.form-grid,
+.kpi-grid,
+.dashboard-kpis,
+.project-flow-grid,
+.financial-project-grid,
+.management-grid,
+.report-grid {
+  gap: clamp(12px, 1.8vw, 20px) !important;
+}
+
+label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  line-height: 1.35;
+  font-weight: 400;
+}
+
+input,
+select,
+textarea {
+  min-height: 42px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+table {
+  font-size: 12px;
+}
+
+th,
+td {
+  padding: 11px 12px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+th {
+  font-weight: 500;
+}
+
+.nav-group-title,
+.eyebrow,
+.stock-eyebrow,
+.stock-section-label {
+  font-weight: 400 !important;
+}
+
+@media (max-width: 1180px) {
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* Contraste final dos estados no tema escuro. Mantido no fim do arquivo para
+   vencer as regras genéricas que estilizam todos os elementos internos dos cards. */
+:root[data-theme="dark"] .main .muted,
+:root[data-theme="dark"] .main .project-overview-open-hint {
+  color: #a8a8a8 !important;
+}
+
+:root[data-theme="dark"] .main .status.aberto,
+:root[data-theme="dark"] .main .project-overview-status-pill.stale {
+  color: #5b4300 !important;
+  background: #ffe7a8 !important;
+  border-color: #e3b83f !important;
+}
+
+:root[data-theme="dark"] .main .status.baixado {
+  color: #0d5c3b !important;
+  background: #bdebd4 !important;
+}
+
+:root[data-theme="dark"] .main .status.vencido {
+  color: #8f1d1d !important;
+  background: #ffcaca !important;
+}
+
+:root[data-theme="dark"] .main .status.neutro,
+:root[data-theme="dark"] .main .project-overview-status-pill {
+  color: #242424 !important;
+  background: #e4e4e0 !important;
+  border-color: #a7a7a0 !important;
+}
+
+:root[data-theme="dark"] .main .receivable-sale-group td {
+  background: #162722 !important;
+  color: #f2f2f2 !important;
+  border-top-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .row-actions > button,
+:root[data-theme="dark"] .main .table-wrap td > button {
+  background: #242424 !important;
+  border-color: #555 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-overview-status-card strong,
+:root[data-theme="dark"] .main .project-overview-status-card.stale strong {
+  color: #f2f2f2 !important;
+}
+
+/* Tema escuro: superfícies internas que ainda vinham do tema claro. */
+:root[data-theme="dark"] .main :is(
+  .financial-project-values div,
+  .financial-cash-summary article,
+  .financial-alert,
+  .financial-budget-meter div,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .kanban-head,
+  .kanban-column,
+  .kanban-cards,
+  .technical-report-card,
+  .installation-labor-card,
+  .installation-efficiency-preview,
+  .follow-up-contact-summary,
+  .interaction-history-panel,
+  .interaction-history-item,
+  .project-mini-kpi,
+  .project-badge
+) {
+  background: #171717 !important;
+  border-color: #383838 !important;
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card,
+  .financial-kpi,
+  .financial-control-hero,
+  .financial-cash-summary article.balance,
+  .financial-alert.danger,
+  .financial-alert.warning,
+  .financial-alert.ok,
+  .pipeline-card,
+  .follow-up-card,
+  .opportunity-card,
+  .project-mini-kpi.ok,
+  .project-mini-kpi.warn,
+  .project-mini-kpi.danger,
+  .installation-kpi,
+  .installation-table,
+  .report-item
+) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card-head small,
+  .financial-project-values span,
+  .financial-project-footer small,
+  .financial-cash-summary span,
+  .financial-cash-labels,
+  .financial-alert span,
+  .financial-kpi span,
+  .financial-kpi small,
+  .pipeline-card-title small,
+  .pipeline-card-value,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .attention-row span,
+  .installation-kpi span,
+  .installation-kpi small,
+  .installation-table small,
+  .follow-up-card .muted,
+  .follow-up-contact-summary span,
+  .interaction-history-item
+) {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-values strong,
+  .financial-project-card h3,
+  .financial-kpi strong,
+  .financial-cash-summary strong,
+  .financial-alert strong,
+  .pipeline-card strong,
+  .pipeline-card-value span,
+  .follow-up-card strong,
+  .opportunity-card strong,
+  .project-mini-kpi strong,
+  .installation-kpi strong,
+  .report-item strong
+) {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.ok,
+:root[data-theme="dark"] .main .status.baixado {
+  color: #bcebd2 !important;
+  background: #123c2c !important;
+  border-color: #276b50 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.warn,
+:root[data-theme="dark"] .main .pipeline-card-tags .warn {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.danger,
+:root[data-theme="dark"] .main .pipeline-card-tags .danger,
+:root[data-theme="dark"] .main .attention-row span {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.neutral,
+:root[data-theme="dark"] .main .status.neutro {
+  color: #d5d5d5 !important;
+  background: #292929 !important;
+  border-color: #555 !important;
+}
+
+:root[data-theme="dark"] .main .financial-budget-badge {
+  color: #d4eadf !important;
+  background: #153426 !important;
+  border: 1px solid #2a694f !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.attention .financial-budget-badge {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.over .financial-budget-badge {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-open {
+  color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .financial-budget-progress,
+:root[data-theme="dark"] .main .financial-budget-meter div {
+  background: #292929 !important;
+}
+
+/* Custos do projeto: os quatro indicadores internos também precisam de uma
+   superfície escura; antes só o cartão externo era tratado. */
+:root[data-theme="dark"] .main .project-cost-card {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-card-metrics div {
+  background: #1b1b1b !important;
+  border: 1px solid #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-card-metrics span,
+:root[data-theme="dark"] .main .project-cost-card small {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-card-metrics strong,
+:root[data-theme="dark"] .main .project-cost-card > strong {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-cost-progress {
+  background: #292929 !important;
+}
+
+/* O seletor global de cards usa background shorthand e remove as imagens do
+   catálogo. Restauramos as imagens originais do modo claro explicitamente. */
+:root[data-theme="dark"] .main .stock-category-card-photo {
+  background-color: transparent !important;
+  background-position: center !important;
+  background-size: cover !important;
+}
+
+:root[data-theme="dark"] .main .stock-photo-eletrica { background-image: url('/assets/stock-categories/eletrica.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-estrutura { background-image: url('/assets/stock-categories/estrutura.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-modulos { background-image: url('/assets/stock-categories/modulos.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-epi { background-image: url('/assets/stock-categories/epi.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-limpeza { background-image: url('/assets/stock-categories/limpeza.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-uniforme { background-image: url('/assets/stock-categories/uniforme.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-escritorio { background-image: url('/assets/stock-categories/escritorio.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-carro { background-image: url('/assets/stock-categories/carro.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-copa { background-image: url('/assets/stock-categories/copa.jpg') !important; }
+:root[data-theme="dark"] .main .stock-photo-diversos { background-image: url('/assets/stock-categories/diversos.jpg') !important; }
+
+:root[data-theme="dark"] .main .stock-category-card-content {
+  background: transparent !important;
+  color: #fff !important;
+}
+
+:root[data-theme="dark"] .main .stock-category-detail,
+:root[data-theme="dark"] .main .stock-category-filter-panel,
+:root[data-theme="dark"] .main .stock-material-card,
+:root[data-theme="dark"] .main .stock-material-card p,
+:root[data-theme="dark"] .main .stock-material-footer {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main .stock-material-code,
+:root[data-theme="dark"] .main .stock-material-quantity span,
+:root[data-theme="dark"] .main .stock-material-card p {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main .stock-level-track {
+  background: #292929 !important;
+}
+
+/* Fallback para telas legadas: muitos módulos usam nomes diferentes para
+   superfícies equivalentes e ainda trazem fundo branco do tema claro. */
+:root[data-theme="dark"] .main :is(
+  [class*="-card"],
+  [class*="-panel"],
+  [class*="-row"],
+  [class*="-kpi"],
+  [class*="-summary"],
+  [class*="-entry"],
+  [class*="-category"],
+  [class*="-box"],
+  [class*="-section"],
+  [class*="-detail"],
+  [class*="-hero"],
+  [class*="-toolbar"],
+  [class*="-filters"]
+):not(
+  .stock-category-card-photo,
+  .stock-category-card-overlay,
+  .project-cost-progress,
+  .financial-budget-progress,
+  .financial-budget-meter,
+  .stock-level-track,
+  .ranking-tv-firework
+) {
+  background-color: #0b0b0b !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .project-cost-kpi,
+  .project-cost-detail-kpis article,
+  .project-cost-entry,
+  .project-cost-category-row,
+  .project-cost-view-row,
+  .project-cost-full-row,
+  .project-cost-full-category,
+  .project-financial-row,
+  .project-bank-reconciled-row,
+  .project-bank-reconciled-summary article,
+  .crm-proposal-stat,
+  .crm-proposal-seller-row,
+  .financial-accounts-kpis article,
+  .financial-account-panel,
+  .bank-movement-summary,
+  .allocation-row,
+  .dre-row,
+  .mini-item,
+  .person-item,
+  .report-item
+) {
+  color: #ededed !important;
+  background: #0b0b0b !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .project-cost-kpi span,
+  .project-cost-kpi small,
+  .project-cost-detail-kpis span,
+  .project-cost-detail-kpis small,
+  .project-cost-entry span,
+  .project-cost-entry small,
+  .project-cost-view-row span,
+  .project-cost-view-row small,
+  .project-cost-full-date small,
+  .project-cost-full-main span,
+  .project-cost-full-main small,
+  .project-financial-row span,
+  .project-financial-row small,
+  .project-bank-reconciled-row span,
+  .project-bank-reconciled-row small,
+  .crm-proposal-stat span,
+  .crm-proposal-stat small,
+  .financial-accounts-kpis span,
+  .financial-accounts-kpis small,
+  .bank-movement-summary span,
+  .report-item .muted,
+  .person-item .muted
+) {
+  color: #a9a9a9 !important;
+}
+
+/* Botões sem classe que são criados pelas tabelas e listas legadas. */
+:root[data-theme="dark"] .main button:not(.primary-btn):not(.danger-btn):not(.chip-tab):not(.project-overview-status-card) {
+  background-color: #242424 !important;
+  border-color: #555 !important;
+  color: #f2f2f2 !important;
+}
+
+/* As exceções visuais precisam ficar depois do fallback genérico. */
+:root[data-theme="dark"] .main .stock-category-card-photo {
+  background-color: transparent !important;
+}
+
+:root[data-theme="dark"] .main :is(.status, .project-badge, .stock-health-pill, .financial-budget-badge) {
+  background-clip: padding-box !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card.over,
+  .financial-alert.danger,
+  .danger-row,
+  .follow-up-overdue
+) {
+  background: #170d0d !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main :is(.project-filters, .crm-panel, .table-wrap) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr,
+:root[data-theme="dark"] .main .installation-table tbody tr td,
+:root[data-theme="dark"] .main .protocol-row,
+:root[data-theme="dark"] .main .protocol-row td {
+  background: #090909 !important;
+  color: #ededed !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr:hover,
+:root[data-theme="dark"] .main .protocol-row:hover {
+  background: #1d1d1d !important;
+}
+
+/* Tabelas com muitas colunas mantêm leitura e rolagem no zoom alto. */
+#protocolos .compact-table table,
+#statusprotocolos .compact-table table {
+  min-width: 1320px;
+  table-layout: auto;
+}
+
+#protocolos .compact-table th,
+#protocolos .compact-table td,
+#statusprotocolos .compact-table th,
+#statusprotocolos .compact-table td {
+  min-width: 110px;
+  vertical-align: top;
+}
+
+#protocolos .compact-table th:nth-child(1),
+#protocolos .compact-table td:nth-child(1),
+#protocolos .compact-table th:nth-child(2),
+#protocolos .compact-table td:nth-child(2) {
+  min-width: 150px;
+}
+
+/* Tema escuro opcional */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101010;
+  --surface: #1b1b1b;
+  --surface-soft: #242424;
+  --surface-strong: #2b2b2b;
+  --ink: #f2f2f2;
+  --muted: #b0b0b0;
+  --line: #3a3a3a;
+  --accent: #f5c400;
+  --accent-deep: #080808;
+}
+
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .app-shell,
+:root[data-theme="dark"] .main {
+  background: #101010 !important;
+  color: #f2f2f2;
+}
+
+:root[data-theme="dark"] .topbar {
+  background: rgba(25, 25, 25, 0.94) !important;
+  border-color: #3a3a3a !important;
+}
+
+:root[data-theme="dark"] .topbar h1,
+:root[data-theme="dark"] .panel h2,
+:root[data-theme="dark"] .panel h3,
+:root[data-theme="dark"] .table-card h2,
+:root[data-theme="dark"] .table-card h3,
+:root[data-theme="dark"] .kpi strong {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .table-card,
+:root[data-theme="dark"] .kpi,
+:root[data-theme="dark"] .management-inner-panel,
+:root[data-theme="dark"] .crm-summary-card,
+:root[data-theme="dark"] .kanban-column,
+:root[data-theme="dark"] .person-item,
+:root[data-theme="dark"] .report-item,
+:root[data-theme="dark"] .mini-item,
+:root[data-theme="dark"] .financial-project-card,
+:root[data-theme="dark"] .stock-material-card,
+:root[data-theme="dark"] .stock-category-card,
+:root[data-theme="dark"] .opportunity-card,
+:root[data-theme="dark"] .kanban-card {
+  background: #1b1b1b !important;
+  border-color: #3a3a3a !important;
+  color: #f2f2f2;
+  box-shadow: 0 12px 30px rgba(0,0,0,.24) !important;
+}
+
+/* No tema escuro, todos os cards seguem o mesmo acabamento preto da meta mensal. */
+:root[data-theme="dark"] .main :is(.panel, .kpi, .table-card, [class*="-card"], [class$="-card"]) {
+  background: #090909 !important;
+  border-color: #303030 !important;
+  color: #ffffff !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.28) !important;
+}
+
+:root[data-theme="dark"] .main article,
+:root[data-theme="dark"] .main .management-goal-hero,
+:root[data-theme="dark"] .main .management-focus-card {
+  background: #090909 !important;
+  border-color: #303030 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main .management-decade-card.future {
+  opacity: 1 !important;
+}
+
+:root[data-theme="dark"] .main :is(.panel, .kpi, .table-card, [class*="-card"], [class$="-card"]) :is(h1, h2, h3, h4, h5, h6, p, span, small, strong, label, li, td, th) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main article :is(h1, h2, h3, h4, h5, h6, p, span, small, strong, label, li, td, th) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main :is([class*="-hero"], [class*="-panel"], [class*="-flow"], [class*="-column"], [class*="-kpi"]) {
+  background: #090909 !important;
+  border-color: #303030 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main :is([class*="-hero"], [class*="-panel"], [class*="-flow"], [class*="-column"], [class*="-kpi"]) :is(h1, h2, h3, h4, h5, h6, p, span, small, strong, label, li, td, th) {
+  color: #ffffff !important;
+}
+
+/* Remove superfícies brancas restantes no tema escuro. */
+:root[data-theme="dark"] .main :is(
+  .management-period,
+  .management-progress,
+  .bar-track,
+  .kanban-head,
+  .financial-control-count,
+  .stock-tabs-shell,
+  .stock-category-section,
+  .panel-head,
+  .sales-rank-tv-metrics-admin,
+  .icon-btn,
+  dialog
+) {
+  background: #090909 !important;
+  border-color: #303030 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main :is(.management-progress, .bar-track) {
+  box-shadow: none !important;
+}
+
+:root[data-theme="dark"] dialog {
+  background: #090909 !important;
+  border-color: #303030 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main :is(.management-period, .financial-control-count) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .danger-btn {
+  background: #090909 !important;
+  border-color: #6b3a3a !important;
+  color: #ff9b9b !important;
+}
+
+:root[data-theme="dark"] .sync-status {
+  color: #ffffff !important;
+  background: #242424 !important;
+}
+
+:root[data-theme="dark"] .sales-rank-goal-toolbar,
+:root[data-theme="dark"] .sales-rank-goal-empty,
+:root[data-theme="dark"] .project-filters,
+:root[data-theme="dark"] .crm-panel,
+:root[data-theme="dark"] .table-wrap {
+  background: #090909 !important;
+  border-color: #303030 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .sales-rank-goal-empty,
+:root[data-theme="dark"] .project-filters {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  background: #242424 !important;
+  border-color: #454545 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder {
+  color: #929292;
+}
+
+:root[data-theme="dark"] .secondary-btn,
+:root[data-theme="dark"] .ghost-btn {
+  background: #242424 !important;
+  border-color: #4a4a4a !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] th {
+  background: #292929 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] td {
+  color: #dedede;
+}
+
+:root[data-theme="dark"] tbody tr:hover {
+  background: #292611 !important;
+}
+
+@media (max-width: 900px) {
+  .app-shell .sidebar .brand {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .app-shell .sidebar .brand-logo {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell .sidebar .sidebar-controls {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .app-shell .sidebar .brand {
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  .app-shell .sidebar .brand-logo {
+    width: 52px;
+    height: 52px;
+  }
+
+  .app-shell .sidebar .brand strong {
+    font-size: 11px;
+  }
+
+  .app-shell .sidebar .brand .brand-version {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-shell .main {
+    padding: 18px !important;
+  }
+
+  .panel,
+  .table-card,
+  .kpi,
+  .management-inner-panel,
+  .crm-summary-card {
+    padding: 16px !important;
+  }
+
+  .panel-head {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell .main,
+  .app-shell.sidebar-collapsed .main {
+    padding: 14px !important;
+  }
+
+  .app-shell .topbar,
+  .app-shell.sidebar-collapsed .topbar {
+    gap: 14px;
+    margin: -14px -14px 16px !important;
+    padding: 14px !important;
+  }
+
+  .topbar-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .topbar-actions > * {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .panel-head,
+  .panel-head > .row-actions {
+    width: 100%;
+  }
+
+  .panel-head {
+    flex-direction: column;
+  }
+
+  .panel-head > button,
+  .panel-head > .row-actions > button,
+  .row-actions > button {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .panel,
+  .table-card,
+  .kpi {
+    border-radius: 12px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar h1 {
+    font-size: 22px;
+  }
+
+  button,
+  .primary-btn,
+  .secondary-btn,
+  .ghost-btn,
+  .danger-btn {
+    width: 100%;
+  }
+
+  .main {
+    font-size: 13px;
+  }
+
+  th,
+  td {
+    padding: 9px 10px;
+  }
+}
+
+/* Contraste final dos estados no tema escuro, após todas as regras globais. */
+:root[data-theme="dark"] .main .muted,
+:root[data-theme="dark"] .main .project-overview-open-hint {
+  color: #a8a8a8 !important;
+}
+
+:root[data-theme="dark"] .main .status.aberto,
+:root[data-theme="dark"] .main .project-overview-status-pill.stale {
+  color: #5b4300 !important;
+  background: #ffe7a8 !important;
+  border-color: #e3b83f !important;
+}
+
+:root[data-theme="dark"] .main .status.baixado {
+  color: #0d5c3b !important;
+  background: #bdebd4 !important;
+}
+
+:root[data-theme="dark"] .main .status.vencido {
+  color: #8f1d1d !important;
+  background: #ffcaca !important;
+}
+
+:root[data-theme="dark"] .main .status.neutro,
+:root[data-theme="dark"] .main .project-overview-status-pill {
+  color: #242424 !important;
+  background: #e4e4e0 !important;
+  border-color: #a7a7a0 !important;
+}
+
+:root[data-theme="dark"] .main .receivable-sale-group td {
+  background: #162722 !important;
+  color: #f2f2f2 !important;
+  border-top-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .row-actions > button,
+:root[data-theme="dark"] .main .table-wrap td > button {
+  background: #242424 !important;
+  border-color: #555 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-overview-status-card strong,
+:root[data-theme="dark"] .main .project-overview-status-card.stale strong {
+  color: #f2f2f2 !important;
+}
+
+/* Tema escuro: superfícies internas que ainda vinham do tema claro. */
+:root[data-theme="dark"] .main :is(
+  .financial-project-values div,
+  .financial-cash-summary article,
+  .financial-alert,
+  .financial-budget-meter div,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .kanban-head,
+  .kanban-column,
+  .kanban-cards,
+  .technical-report-card,
+  .installation-labor-card,
+  .installation-efficiency-preview,
+  .follow-up-contact-summary,
+  .interaction-history-panel,
+  .interaction-history-item,
+  .project-mini-kpi,
+  .project-badge
+) {
+  background: #171717 !important;
+  border-color: #383838 !important;
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card,
+  .financial-kpi,
+  .financial-control-hero,
+  .financial-cash-summary article.balance,
+  .financial-alert.danger,
+  .financial-alert.warning,
+  .financial-alert.ok,
+  .pipeline-card,
+  .follow-up-card,
+  .opportunity-card,
+  .project-mini-kpi.ok,
+  .project-mini-kpi.warn,
+  .project-mini-kpi.danger,
+  .installation-kpi,
+  .installation-table,
+  .report-item
+) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card-head small,
+  .financial-project-values span,
+  .financial-project-footer small,
+  .financial-cash-summary span,
+  .financial-cash-labels,
+  .financial-alert span,
+  .financial-kpi span,
+  .financial-kpi small,
+  .pipeline-card-title small,
+  .pipeline-card-value,
+  .pipeline-card-tags span,
+  .tag-row span,
+  .attention-row span,
+  .installation-kpi span,
+  .installation-kpi small,
+  .installation-table small,
+  .follow-up-card .muted,
+  .follow-up-contact-summary span,
+  .interaction-history-item
+) {
+  color: #a9a9a9 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-values strong,
+  .financial-project-card h3,
+  .financial-kpi strong,
+  .financial-cash-summary strong,
+  .financial-alert strong,
+  .pipeline-card strong,
+  .pipeline-card-value span,
+  .follow-up-card strong,
+  .opportunity-card strong,
+  .project-mini-kpi strong,
+  .installation-kpi strong,
+  .report-item strong
+) {
+  color: #f2f2f2 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.ok,
+:root[data-theme="dark"] .main .status.baixado {
+  color: #bcebd2 !important;
+  background: #123c2c !important;
+  border-color: #276b50 !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.warn,
+:root[data-theme="dark"] .main .pipeline-card-tags .warn {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.danger,
+:root[data-theme="dark"] .main .pipeline-card-tags .danger,
+:root[data-theme="dark"] .main .attention-row span {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .project-badge.neutral,
+:root[data-theme="dark"] .main .status.neutro {
+  color: #d5d5d5 !important;
+  background: #292929 !important;
+  border-color: #555 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .financial-project-card.over,
+  .financial-alert.danger,
+  .danger-row,
+  .follow-up-overdue
+) {
+  background: #170d0d !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main :is(.project-filters, .crm-panel, .table-wrap) {
+  background: #090909 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr,
+:root[data-theme="dark"] .main .installation-table tbody tr td,
+:root[data-theme="dark"] .main .protocol-row,
+:root[data-theme="dark"] .main .protocol-row td {
+  background: #090909 !important;
+  color: #ededed !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main .installation-table tbody tr:hover,
+:root[data-theme="dark"] .main .protocol-row:hover {
+  background: #1d1d1d !important;
+}
+
+/* Tabelas com muitas colunas mantêm leitura e rolagem no zoom alto. */
+#protocolos .compact-table table,
+#statusprotocolos .compact-table table {
+  min-width: 1320px;
+  table-layout: auto;
+}
+
+#protocolos .compact-table th,
+#protocolos .compact-table td,
+#statusprotocolos .compact-table th,
+#statusprotocolos .compact-table td {
+  min-width: 110px;
+  vertical-align: top;
+}
+
+#protocolos .compact-table th:nth-child(1),
+#protocolos .compact-table td:nth-child(1),
+#protocolos .compact-table th:nth-child(2),
+#protocolos .compact-table td:nth-child(2) {
+  min-width: 150px;
+}
+
+:root[data-theme="dark"] .main .financial-budget-badge {
+  color: #d4eadf !important;
+  background: #153426 !important;
+  border: 1px solid #2a694f !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.attention .financial-budget-badge {
+  color: #ffe39a !important;
+  background: #493a0b !important;
+  border-color: #8c6f1b !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-card.over .financial-budget-badge {
+  color: #ffc0c0 !important;
+  background: #431c1c !important;
+  border-color: #783c3c !important;
+}
+
+:root[data-theme="dark"] .main .financial-project-open {
+  color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] .main .financial-budget-progress,
+:root[data-theme="dark"] .main .financial-budget-meter div {
+  background: #292929 !important;
+}
+
+
+/* ========================================================================
+   Correcoes finais do tema escuro — superfícies do CRM e formulários
+   Adicionado no final para prevalecer sobre as regras antigas do tema claro.
+   ======================================================================== */
+:root[data-theme="dark"] .main .project-overview-status-pill:not(.stale) {
+  color: #d8ecff !important;
+  background: #123553 !important;
+  border: 1px solid #28618b !important;
+}
+
+:root[data-theme="dark"] .main .project-overview-status-pill.stale {
+  color: #ffd2d2 !important;
+  background: #431c1c !important;
+  border: 1px solid #783c3c !important;
+}
+
+/* Dialogs ficam fora do contêiner .main; por isso precisam de regras próprias. */
+:root[data-theme="dark"] dialog,
+:root[data-theme="dark"] dialog > .modal,
+:root[data-theme="dark"] dialog .modal,
+:root[data-theme="dark"] dialog .opportunity-modal {
+  color: #f2f2f2 !important;
+  background: #090909 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] dialog :is(
+  .modal-head,
+  .modal-actions,
+  .opportunity-modal-head,
+  .opportunity-modal-actions,
+  .opportunity-section,
+  .opportunity-proposal-panel,
+  .proposal-pricing-grid,
+  .proposal-selection-status,
+  .proposal-template-map,
+  .proposal-section-block,
+  .proposal-model-data > .panel,
+  .pricing-result article,
+  .opportunity-flow-summary > button,
+  .opportunity-flow-summary > div
+) {
+  color: #f2f2f2 !important;
+  background: #111111 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] dialog .opportunity-section > summary {
+  color: #f2f2f2 !important;
+  background: #171717 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] dialog .opportunity-section > summary .section-number,
+:root[data-theme="dark"] dialog .opportunity-section-title .section-number {
+  color: #9ce7da !important;
+  background: #123a35 !important;
+}
+
+:root[data-theme="dark"] dialog :is(
+  .proposal-model-card,
+  .proposal-model-card.is-selected,
+  .proposal-model-card[aria-pressed="true"],
+  .opportunity-flow-summary > button.is-active,
+  .opportunity-flow-summary > button:hover
+) {
+  color: #f2f2f2 !important;
+  background: #17232b !important;
+  border-color: #28618b !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="dark"] dialog .proposal-model-card strong {
+  color: #8dd9ff !important;
+}
+
+:root[data-theme="dark"] dialog :is(
+  h1, h2, h3, h4, h5, h6, p, span, small, strong, label, li,
+  summary, legend, td, th, .muted, .opportunity-modal-head p,
+  .opportunity-modal-kicker, .proposal-step-kicker,
+  .opportunity-section-title small, .proposal-template-map span,
+  .proposal-subhead small, .opportunity-flow-summary small
+) {
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] dialog :is(input, select, textarea) {
+  color: #f2f2f2 !important;
+  background: #242424 !important;
+  border-color: #4a4a4a !important;
+}
+
+:root[data-theme="dark"] dialog :is(input, textarea)::placeholder {
+  color: #a0a0a0 !important;
+}
+
+:root[data-theme="dark"] dialog .opportunity-modal-actions {
+  background: rgba(9, 9, 9, .97) !important;
+  border-top-color: #383838 !important;
+  box-shadow: 0 -8px 18px rgba(0, 0, 0, .32) !important;
+}
+
+/* Subpainéis e componentes que ainda tinham fundos claros explícitos. */
+:root[data-theme="dark"] .main :is(
+  .opportunity-section,
+  .opportunity-section > summary,
+  .opportunity-proposal-panel,
+  .proposal-model-card,
+  .proposal-selection-status,
+  .proposal-pricing-grid,
+  .proposal-template-map,
+  .proposal-section-block,
+  .opportunity-flow-summary > button,
+  .opportunity-flow-summary > div,
+  .attachment-dropzone,
+  .attachment-list,
+  .form-section,
+  .form-card,
+  .filter-panel,
+  .empty-state,
+  .pricing-result article,
+  .protocol-link-row,
+  .technical-photo-thumb,
+  .installation-worker-chip,
+  .sale-installment-edit-row,
+  .project-material-checklist-row,
+  .management-seller-row,
+  .sales-crm-opportunity
+) {
+  color: #f2f2f2 !important;
+  background-color: #111111 !important;
+  border-color: #383838 !important;
+}
+
+:root[data-theme="dark"] .main :is(
+  .opportunity-section > summary,
+  .opportunity-flow-summary > button.is-active,
+  .opportunity-flow-summary > button:hover,
+  .proposal-model-card.is-selected,
+  .proposal-model-card[aria-pressed="true"]
+) {
+  background-color: #17232b !important;
+  border-color: #28618b !important;
+}
+
+:root[data-theme="dark"] .main .opportunity-section > summary .section-number,
+:root[data-theme="dark"] .main .opportunity-section-title .section-number {
+  background: #123a35 !important;
+  color: #9ce7da !important;
+}
+
+:root[data-theme="dark"] .main :is(.proposal-model-card, .opportunity-flow-summary > button) :is(strong, span, small) {
+  color: #ededed !important;
+}
+
+:root[data-theme="dark"] .main .proposal-model-card strong {
+  color: #8dd9ff !important;
+}
+
+
+/* ========================================================================
+   LUMERIS — normalização final de contraste no tema escuro
+   Corrige módulos legados (estoque/reposição, tabelas e formulários de proposta)
+   sem alterar a aparência quando o tema claro estiver ativo.
+   ======================================================================== */
+:root[data-theme="dark"] .main :is(
+  h1, h2, h3, h4, h5, h6, p, span, strong, b, em, i, small, label, legend,
+  li, a, th, td, caption, summary, dt, dd, output, button, .muted, .hint,
+  .help-text, .field-label, .stock-section-label, .stock-eyebrow
+) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .main :is(input, select, textarea) {
+  color: #ffffff !important;
+  background-color: #242424 !important;
+  border-color: #4a4a4a !important;
+  caret-color: #ffffff !important;
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] .main :is(input, select, textarea)::placeholder {
+  color: #d0d0d0 !important;
+  opacity: 1 !important;
+}
+
+/* Superfícies estruturais: neutraliza fundos brancos herdados do tema claro. */
+:root[data-theme="dark"] .main :is(
+  section, article, fieldset, details, header, footer, table, thead, tbody,
+  tr, th, td, aside, form, .panel, .panel-head, .table-card, .table-wrap,
+  .stock-tabs-shell, .stock-category-section, .stock-category-detail,
+  .stock-category-filter-panel, .stock-material-card, .stock-material-footer,
+  .stock-purchase-critical-item, .stock-purchase-category-card,
+  .stock-purchase-cards-section, .stock-alert-kpis, .stock-filter-toolbar,
+  .stock-item-form-panel, .stock-section, .stock-card, .stock-panel,
+  .consumption-generation, .consumo-geracao, .monthly-consumption,
+  .consumption-month-row, .generation-month-row
+),
+:root[data-theme="dark"] dialog :is(
+  section, article, fieldset, details, header, footer, table, thead, tbody,
+  tr, th, td, aside, form, .panel, .panel-head, .table-card, .table-wrap,
+  .consumption-generation, .consumo-geracao, .monthly-consumption,
+  .consumption-month-row, .generation-month-row
+) {
+  color: #ffffff !important;
+  background-color: #101010 !important;
+  border-color: #383838 !important;
+  box-shadow: none;
+}
+
+/* Tabela de metas/vendedores e tabelas legadas. */
+:root[data-theme="dark"] .main :is(table, thead, tbody, tr, th, td) {
+  color: #ffffff !important;
+  border-color: #383838 !important;
+}
+:root[data-theme="dark"] .main :is(thead, th) {
+  background-color: #171717 !important;
+}
+:root[data-theme="dark"] .main :is(tbody, tr, td) {
+  background-color: #0c0c0c !important;
+}
+
+/* Etiquetas de situação precisam continuar legíveis mesmo com cores de alerta. */
+:root[data-theme="dark"] .main :is(
+  .stock-health-pill, .stock-health-legend span, .stock-purchase-critical-badge,
+  .stock-status-pill, .status-pill, .project-badge, .status, .chip-tab,
+  .badge, .tag, .pill, [class*="status"], [class*="badge"]
+) {
+  color: #ffffff !important;
+}
+:root[data-theme="dark"] .main :is(.stock-health-pill, .stock-health-legend span) {
+  background-color: #242424 !important;
+  border-color: #484848 !important;
+}
+:root[data-theme="dark"] .main .stock-tabs-shell {
+  background-color: #111111 !important;
+  border-color: #383838 !important;
+}
+:root[data-theme="dark"] .main #stockTabs .chip-tab {
+  background-color: #181818 !important;
+  border-color: #3d3d3d !important;
+  color: #ffffff !important;
+}
+:root[data-theme="dark"] .main #stockTabs .chip-tab.active,
+:root[data-theme="dark"] .main #stockTabs .chip-tab:hover {
+  background-color: #292929 !important;
+  border-color: #f5c400 !important;
+  color: #ffffff !important;
+}
+
+/* Alguns componentes antigos definem o fundo branco diretamente no próprio card. */
+:root[data-theme="dark"] .main :is(
+  .stock-material-card, .stock-category-section, .stock-category-detail,
+  .stock-category-filter-panel, .stock-purchase-critical-item,
+  .stock-purchase-category-card, .stock-purchase-cards-section,
+  .stock-tabs-shell, .consumption-generation, .consumo-geracao,
+  .monthly-consumption, .consumption-month-row, .generation-month-row
+) {
+  background: #101010 !important;
+  color: #ffffff !important;
+  border-color: #383838 !important;
+}
+
+/* Preserva as imagens do catálogo de categorias no tema escuro. */
+:root[data-theme="dark"] .main .stock-category-card-photo {
+  background-color: transparent !important;
+}
+
+
+/* Ajustes diretos para as duas telas legadas que não usam os painéis modernos. */
+:root[data-theme="dark"] .main :is(
+  .stock-purchase-category-card, .stock-purchase-category-head,
+  .stock-purchase-critical-list, .stock-purchase-critical-item,
+  .stock-purchase-critical-qty, .proposal-month-grid, .proposal-month-table,
+  .proposal-month-table > *, .proposal-month-table label,
+  .proposal-month-head, #proposalMonthlyRows
+) {
+  color: #ffffff !important;
+  background-color: #101010 !important;
+  border-color: #383838 !important;
+}
+:root[data-theme="dark"] .main .stock-purchase-category-card {
+  background: #0b0b0b !important;
+  box-shadow: 0 8px 22px rgba(0,0,0,.28) !important;
+}
+:root[data-theme="dark"] .main .stock-purchase-critical-item {
+  background: #171717 !important;
+  border: 1px solid #383838 !important;
+  border-left: 4px solid #ef4444 !important;
+  border-radius: 10px !important;
+}
+:root[data-theme="dark"] .main .stock-purchase-critical-item :is(strong, span, b, small) {
+  color: #ffffff !important;
+}
+:root[data-theme="dark"] .main .proposal-month-grid {
+  background: #101010 !important;
+  border-color: #383838 !important;
+}
+:root[data-theme="dark"] .main .proposal-month-grid .panel-head,
+:root[data-theme="dark"] .main .proposal-month-grid .panel-head :is(h3, small),
+:root[data-theme="dark"] .main .proposal-month-table :is(label, span, strong, small) {
+  color: #ffffff !important;
+  background-color: transparent !important;
+}
+:root[data-theme="dark"] .main .proposal-month-table input,
+:root[data-theme="dark"] body #proposalMonthlyRows input {
+  color: #ffffff !important;
+  background: #242424 !important;
+  border-color: #4a4a4a !important;
+}
+
+
+/* A antiga normalização universal do modo escuro foi removida.
+   Ela forçava texto branco e fundo preto em praticamente todos os elementos,
+   eliminando a hierarquia de superfícies e os estados semânticos. O tema escuro
+   consistente agora é centralizado em src/dark-theme.css. */
+
+
+.proposal-lmn-total-panel .panel-head{align-items:center;justify-content:space-between;gap:16px;}
+.proposal-lmn-total-value{display:block;font-size:1.6rem;font-weight:800;white-space:nowrap;color:var(--accent,#c99f00);}
+.proposal-lmn-discount-grid{align-items:end;margin-top:12px;}
+.proposal-lmn-net-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;min-height:48px;border:1px solid var(--border-color,#d5d5d5);border-radius:9px;}
+.proposal-lmn-net-total>span{font-weight:700;font-size:.9rem;}
+.proposal-lmn-net-total .proposal-lmn-total-value{font-size:1.25rem;}
+.proposal-lmn-payment-validation{margin:10px 0 0;padding:9px 11px;border-radius:8px;font-size:.83rem;line-height:1.45;color:var(--muted-text,#686868);}
+.proposal-lmn-payment-validation.is-error{color:#a61b1b;background:#fff2f2;border:1px solid #f0c2c2;}
+.proposal-lmn-payment-validation.is-success{color:#166534;background:#effaf2;border:1px solid #bce7c8;}
+:root[data-theme="dark"] .proposal-lmn-payment-validation.is-error{color:#fca5a5;background:#3b1515;border-color:#7f1d1d;}
+:root[data-theme="dark"] .proposal-lmn-payment-validation.is-success{color:#86efac;background:#142b1b;border-color:#166534;}
+
+
+/* Atalhos de notificações e mensagens no topo, fora da sidebar. */
+.topbar-actions .topbar-communication-btn {
+  position: relative; display: grid; place-items: center; flex: 0 0 42px;
+  width: 42px; min-width: 42px; height: 42px; min-height: 42px; padding: 0;
+  border: 1px solid var(--line, #dce2dc); border-radius: 12px;
+  background: var(--surface, #fff); color: var(--ink, #263128);
+  font-size: 0; line-height: 1; overflow: visible;
+}
+.topbar-actions .topbar-communication-btn::after { display: none !important; }
+.topbar-communication-btn svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.topbar-actions .topbar-communication-btn:hover { border-color: #d5a52d; color: #9b741c; background: var(--surface-soft, #f7f9f7); }
+.topbar-actions .topbar-communication-btn.active { border-color: #f5c400 !important; background: #f5c400 !important; color: #161616 !important; box-shadow: 0 4px 12px rgba(213,165,45,.2); }
+.topbar-icon-badge { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid var(--surface, #fff); border-radius: 99px; background: #c43b36; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; }
+.topbar-icon-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+:root[data-theme="dark"] .topbar-actions .topbar-communication-btn { background: #202020; color: #f2f2f2; border-color: #3a3a3a; }
+:root[data-theme="dark"] .topbar-actions .topbar-communication-btn.active { background: #f5c400 !important; color: #161616 !important; border-color: #f5c400 !important; }
+@media (max-width: 680px) { .topbar-actions .topbar-communication-btn { width: 42px !important; min-width: 42px !important; flex-basis: 42px; justify-self: end; } }
+
+

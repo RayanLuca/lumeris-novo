@@ -1,68 +1,64 @@
-# Lumeris Unificado v4.0
+# Lumeris ERP Enterprise v12.0
 
-Sistema único que combina:
+Nova base empresarial do Lumeris ERP. O frontend e os dados existentes foram preservados, enquanto o backend e o armazenamento foram reconstruídos para uso multiusuário em tempo real.
 
-| Origem | O que entrou |
-|--------|----------------|
-| **App 2 – Lumeris Financeiro** (base) | Financeiro completo, Projetos, Estoque, Fiscal, RH, App de Campo |
-| **App 1 – Lumeris ERP** | **CRM** + **Protocolos** |
+## Arquitetura
 
----
+- Frontend: React + Vite + telas legadas preservadas.
+- API: Node.js + Express.
+- Banco: PostgreSQL/Neon.
+- Realtime: PostgreSQL LISTEN/NOTIFY + Socket.IO.
+- Persistência: registros independentes em `app_records`, configurações em `app_singletons`, revisão em `app_meta`.
+- Concorrência: merge de campos por registro; alterações em registros diferentes nunca regravam o ERP inteiro.
+- Idempotência: cada lote usa `mutationId`, impedindo gravação duplicada em retry.
+- Segurança: credenciais de usuários não são devolvidas pelo endpoint de sincronização.
+- Auditoria: mutações registradas em `audit_events`.
+- Backup: snapshots manuais em `app_backups`.
 
-## Fluxo real
+## Migração dos dados atuais
 
-```
-CRM (oportunidade) → Projeto → Protocolos → Estoque → Financeiro / Fiscal → Entrega técnica
-```
+No primeiro start usando o mesmo `DATABASE_URL` do Neon atual, a aplicação lê `sync_state` e migra automaticamente todos os dados para as novas tabelas. A tabela antiga não é apagada.
 
-Detalhes em `docs/FLUXO-REAL.md` e `docs/ARQUITETURA-UNIFICADA.md`.
+**Não execute `npm run import-data` ao atualizar o ambiente atual.**
 
----
+## Render
 
-## O que já foi preparado neste pacote
+Build command:
 
-```
-lumeris-unificado/
-├── README.md
-├── docs/
-│   ├── ARQUITETURA-UNIFICADA.md
-│   ├── SCHEMA-CRM-PROTOCOLOS.md
-│   ├── FLUXO-REAL.md
-│   └── COMO-INTEGRAR.md          ← passo a passo para plugar na App 2
-├── backend/lumeris/
-│   ├── crm_protocolos_schema.py  ← DDL + seed
-│   ├── crm.py                    ← API CRM (oportunidades, kanban, converter→projeto)
-│   └── protocolos.py             ← API Protocolos (status, histórico, padrão por projeto)
-└── frontend/src/pages/
-    ├── Crm.jsx                   ← tela kanban CRM
-    └── Protocolos.jsx            ← tela lista + histórico
+```bash
+npm ci --include=dev && npm run build
 ```
 
-A **base completa** continua sendo o ZIP da App 2 (`erp financeiro inteiro`).  
-Os arquivos acima são a **camada de unificação** para copiar e ligar.
+Start command:
 
----
+```bash
+npm start
+```
 
-## Como colocar no ar (resumo)
+Node recomendado: 22.x.
 
-1. Use a pasta `lumeris-financeiro` da App 2 como projeto principal.
-2. Copie `backend/lumeris/crm*.py` e `protocolos.py` para o backend.
-3. No `init_db` / migrações, rode o DDL de `crm_protocolos_schema.py`.
-4. Registre as rotas `/api/crm/*` e `/api/protocolos/*` (ver `docs/COMO-INTEGRAR.md`).
-5. Copie as páginas React e inclua no menu (`crm`, `protocolos`).
-6. Teste o fluxo: oportunidade → ganha → criar projeto → protocolos.
+## Testes
 
----
+```bash
+npm test
+npm run check
+npm run verify-architecture
+```
 
-## Próximos refinamentos possíveis
+A suíte desta entrega possui 50 testes automatizados aprovados.
 
-- CSS idêntico ao da App 1 (kanban visual)
-- Importação de dados reais de CRM/Protocolos da App 1
-- Regra “só libera estoque se protocolo X estiver aprovado”
-- Notificações quando protocolo atrasa
-- Dashboard unificado (oportunidades + projetos + financeiro do mês)
+## Execução local (localhost)
 
----
+```bash
+npm install
+npm run local
+```
 
-**Versão alvo:** 4.0.0-unificado  
-**Base:** Lumeris Financeiro 3.164.0 + CRM/Protocolos da ERP 3.5.0
+Abra `http://localhost:5173`.
+
+A API roda em `http://localhost:8787` e o Vite faz o proxy automaticamente. Mantenha um `.env` na raiz com a `DATABASE_URL` do Neon e as variáveis de autenticação.
+
+
+## Presenças e alocação de equipe
+
+A navegação **Presenças e equipe** permite registrar presença, falta e saída antecipada por funcionário e data, além de alocar cada pessoa a um projeto/obra com local de atuação, responsável e observações. Os registros são armazenados nos campos compartilhados `attendanceRecords` e `employeeAllocations`, sincronizados pelo escopo operacional de projetos. O acesso é concedido a administradores e aos setores Projetos, Instaladores e Diretoria.
