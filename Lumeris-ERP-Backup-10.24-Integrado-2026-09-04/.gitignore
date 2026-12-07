@@ -10,6 +10,9 @@ dist/
 /exports/
 /migration/
 /server/data/
+/app-financeiro/configuracao.json
+/app-financeiro/dados/
+/app-financeiro/backups/
 /backups/
 /private/
 *.sql

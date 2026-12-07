@@ -33,6 +33,7 @@ import LumerinhoChatbot from '../overlays/LumerinhoChatbot';
 import NotificationsPage from '../../pages/NotificationsPage';
 import ConversationsPage from '../../pages/ConversationsPage';
 import PresencasPage from '../../pages/Presencas';
+import FinanceiroCompletoPage from '../../pages/FinanceiroCompleto';
 
 export default function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -49,6 +50,7 @@ export default function AppLayout() {
       <main className="main">
         <Topbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
         <DashboardPage />
+        <FinanceiroCompletoPage />
         <CrmPage />
         <FinanceiroGeralPage />
         <DetalheCustosProjetoPage />

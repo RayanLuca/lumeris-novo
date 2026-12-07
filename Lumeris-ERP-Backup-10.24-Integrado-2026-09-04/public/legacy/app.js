@@ -1270,6 +1270,7 @@ const els = {
 
 const viewNames = {
  dashboard: "Dashboard",
+ financeirointegrado: "Financeiro completo",
  notificacoes: "Central de notificações",
  conversas: "Conversas da equipe",
  financeirogeral: "Controle financeiro e custos",
@@ -5305,6 +5306,7 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
+ if (baseView === "financeirointegrado") return currentUserSectors().some((sector) => sector === "financeiro" || sector === "diretoria");
  if (baseView === "notificacoes" || baseView === "conversas") return true;
  if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
@@ -6850,6 +6852,7 @@ function currentRequestedView() {
 function renderCurrentView(requestedView = currentRequestedView()) {
  const view = canonicalView(requestedView);
  const renderers = {
+  financeirointegrado: () => {},
   notificacoes: () => {},
   conversas: () => {},
   dashboard: () => safeRender("dashboard", renderDashboard),

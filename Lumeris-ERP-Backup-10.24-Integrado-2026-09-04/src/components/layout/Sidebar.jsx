@@ -60,6 +60,11 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Financeiro"}
           </span>
+          {import.meta.env.DEV && (
+            <button className={"nav-item"} data-view={"financeirointegrado"} data-short={"FC"} type={"button"}>
+              {"Financeiro completo"}
+            </button>
+          )}
           <button className={"nav-item"} data-view={"financeirogeral"} data-short={"FG"} type={"button"}>
             {"Controle Financeiro e Custos"}
           </button>

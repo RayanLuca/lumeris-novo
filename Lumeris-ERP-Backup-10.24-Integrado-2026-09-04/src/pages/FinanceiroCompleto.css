@@ -1,0 +1,14 @@
+.financeiro-completo-view {
+  min-height: calc(100vh - 132px);
+  overflow: hidden;
+  padding: 0;
+}
+
+.financeiro-completo-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 132px);
+  min-height: 640px;
+  border: 0;
+  background: #f6f7f9;
+}
