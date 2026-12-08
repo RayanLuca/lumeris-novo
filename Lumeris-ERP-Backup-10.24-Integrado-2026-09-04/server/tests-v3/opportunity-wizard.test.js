@@ -10,6 +10,7 @@ test("nova oportunidade usa assistente visual em etapas", () => {
   const overlay = fs.readFileSync(path.join(root, "src/components/overlays/LegacyOverlays.jsx"), "utf8");
   const css = fs.readFileSync(path.join(root, "src/components/overlays/LegacyOverlays.css"), "utf8");
   const app = fs.readFileSync(path.join(root, "public/legacy/app.js"), "utf8");
+  const main = fs.readFileSync(path.join(root, "src/main.jsx"), "utf8");
 
   assert.match(overlay, /data-opportunity-flow-step=\{"1"\}/);
   assert.match(overlay, /data-opportunity-flow-step=\{"6"\}/);
@@ -20,13 +21,17 @@ test("nova oportunidade usa assistente visual em etapas", () => {
   assert.match(overlay, /opportunity-wizard-shell/);
   assert.match(overlay, /data-wizard-opportunity-type/);
   assert.match(overlay, /Escolha o tipo do projeto/);
+  assert.match(main, /import '\.\/components\/overlays\/LegacyOverlays\.css'/);
   assert.match(app, /function navigateOpportunityFlowStep/);
-  assert.match(app, /opportunity-wizard-hidden/);
+  assert.match(app, /panel\.classList\.toggle\("opportunity-wizard-hidden", panel\.dataset\.opportunityWizardPanel !== normalized\)/);
   assert.match(app, /refreshOpportunityWizardReview/);
   assert.match(app, /refreshOpportunityWizardStatus/);
   assert.match(app, /is-complete/);
   assert.match(app, /Selecione primeiro LMN, LE ou LSS/);
   assert.match(app, /opportunityModelStep.*toggleAttribute/);
+  assert.match(css, /\.opportunity-wizard-hidden\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(css, /\.opportunity-wizard-shell\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*238px/);
+  assert.match(css, /button\[data-wizard-opportunity-type="LE"\]\s*\{\s*--project-type-accent:\s*#a87400;/);
   assert.match(css, /\.opportunity-flow-summary/);
   assert.match(css, /\.opportunity-model-card/);
   assert.match(css, /\.opportunity-review-grid/);
