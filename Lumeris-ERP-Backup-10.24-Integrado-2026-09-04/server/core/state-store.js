@@ -17,6 +17,7 @@ const SCOPE_FIELDS = {
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
   estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","stockManualImportAt","stockManualImportSource","stockCatalogMigrationVersion","projectMaterialChecklists","materialRequests"],
   projetos: ["projects","costCenters","installations","installationWorkers","people","projectMaterialChecklists","materialRequests"],
+  lss: ["lssPolicies"],
   presencas: ["attendanceEmployees","attendanceRecords","employeeAllocations"],
   config: ["users","maintenance","proposalPricingConfig"],
 };

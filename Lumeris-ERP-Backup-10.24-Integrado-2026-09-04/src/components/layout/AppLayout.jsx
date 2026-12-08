@@ -34,6 +34,7 @@ import LumerinhoChatbot from '../overlays/LumerinhoChatbot';
 import NotificationsPage from '../../pages/NotificationsPage';
 import ConversationsPage from '../../pages/ConversationsPage';
 import PresencasPage from '../../pages/Presencas';
+import LssInsurancePage from '../../pages/LssInsurance';
 
 export default function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -52,6 +53,7 @@ export default function AppLayout() {
         <DashboardPage />
         <ClientesPage />
         <CrmPage />
+        <LssInsurancePage />
         <FinanceiroGeralPage />
         <DetalheCustosProjetoPage />
         <ReceberPage />

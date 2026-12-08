@@ -1,0 +1,74 @@
+.lss-insurance-page { display: grid; gap: 18px; }
+.lss-page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.lss-page-heading h2 { margin: 4px 0; font-size: clamp(1.45rem, 2.4vw, 2rem); }
+.lss-page-heading p { margin: 0; color: var(--muted, #667085); }
+.lss-page-eyebrow { color: #0f766e; font-size: .68rem; font-weight: 850; letter-spacing: .13em; }
+.lss-policy-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lss-policy-stat { display: grid; gap: 5px; padding: 16px 18px; border: 1px solid var(--border, #e1e6eb); border-radius: 14px; background: var(--surface, #fff); box-shadow: 0 8px 22px rgba(15,23,42,.04); }
+.lss-policy-stat span { color: var(--muted, #667085); font-size: .75rem; font-weight: 700; }
+.lss-policy-stat strong { font-size: 1.65rem; line-height: 1; }
+.lss-policy-stat small { color: var(--muted, #667085); font-size: .68rem; }
+.lss-policy-stat.is-active strong { color: #0f766e; }
+.lss-policy-stat.is-expiring strong { color: #b7791f; }
+.lss-policy-stat.is-expired strong { color: #b42318; }
+.lss-policy-stat.is-cancelled strong { color: #667085; }
+.lss-policy-editor[hidden] { display: none; }
+.lss-policy-editor form { display: grid; gap: 18px; }
+.lss-policy-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; min-width: 0; }
+.lss-policy-form-grid label { display: grid; align-content: start; gap: 6px; color: var(--text, #20242b); font-size: .78rem; font-weight: 700; }
+.lss-policy-form-grid input:not([type="checkbox"]), .lss-policy-form-grid select, .lss-policy-form-grid textarea { box-sizing: border-box; width: 100%; min-width: 0; }
+.lss-policy-form-grid textarea { resize: vertical; }
+.lss-policy-cancel-toggle { display: flex !important; align-items: center; gap: 9px !important; min-height: 42px; }
+.lss-policy-cancel-toggle input { width: 17px; height: 17px; accent-color: #b42318; }
+.lss-policy-cancellation-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px; border: 1px solid #f2c8c5; border-radius: 12px; background: #fff8f7; }
+.lss-policy-cancellation-fields[hidden] { display: none; }
+.lss-policy-cancellation-fields label { display: grid; gap: 6px; }
+.lss-policy-full { grid-column: 1 / -1; }
+.lss-policy-form-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border, #e1e6eb); }
+.lss-policy-list-heading { align-items: flex-end; }
+.lss-policy-filters { display: flex; gap: 8px; width: min(100%, 620px); }
+.lss-policy-filters input { flex: 1 1 300px; min-width: 160px; }
+.lss-policy-filters select { flex: 0 1 220px; min-width: 170px; }
+.lss-policy-list { display: grid; gap: 10px; }
+.lss-policy-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 16px; border: 1px solid var(--border, #e1e6eb); border-radius: 14px; background: var(--surface, #fff); }
+.lss-policy-card[data-policy-status="expiring"] { border-color: #e6c47b; box-shadow: inset 3px 0 #d99a18; }
+.lss-policy-card[data-policy-status="expired"] { border-color: #e7b5b0; box-shadow: inset 3px 0 #c8352b; }
+.lss-policy-card[data-policy-status="cancelled"] { opacity: .76; }
+.lss-policy-card-main { display: grid; gap: 10px; min-width: 0; }
+.lss-policy-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lss-policy-card-title h4 { margin: 0; font-size: .98rem; }
+.lss-policy-number { color: var(--muted, #667085); font-size: .75rem; }
+.lss-policy-badge { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 999px; background: #e8f7f3; color: #067466; font-size: .66rem; font-weight: 800; white-space: nowrap; }
+.lss-policy-badge.expiring { background: #fff4d6; color: #8a5700; }
+.lss-policy-badge.expired { background: #fff0ef; color: #b42318; }
+.lss-policy-badge.cancelled { background: #eef0f3; color: #596273; }
+.lss-policy-badge.scheduled { background: #edf4ff; color: #2459a6; }
+.lss-policy-card-details { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted, #667085); font-size: .74rem; }
+.lss-policy-card-details strong { color: var(--text, #20242b); }
+.lss-policy-card-notes { margin: 0; color: var(--muted, #667085); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lss-policy-card-actions { display: flex; align-items: flex-start; gap: 8px; }
+.lss-policy-empty { padding: 28px 16px; border: 1px dashed var(--border, #d6dce4); border-radius: 12px; color: var(--muted, #667085); text-align: center; }
+:root[data-theme="dark"] .lss-policy-cancellation-fields { border-color: #633d3a; background: #2a2020; }
+:root[data-theme="dark"] .lss-policy-stat { background: var(--surface, #171d25); }
+:root[data-theme="dark"] .lss-policy-badge { background: #123b36; color: #8fe1d1; }
+:root[data-theme="dark"] .lss-policy-badge.expiring { background: #473719; color: #f6d78e; }
+:root[data-theme="dark"] .lss-policy-badge.expired { background: #4a2525; color: #ffaaa3; }
+:root[data-theme="dark"] .lss-policy-badge.cancelled { background: #343a44; color: #c3cad4; }
+:root[data-theme="dark"] .lss-policy-badge.scheduled { background: #1d3453; color: #a9cbff; }
+@media (max-width: 900px) {
+  .lss-policy-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lss-policy-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .lss-page-heading { align-items: stretch; flex-direction: column; }
+  .lss-page-heading > button { width: 100%; }
+  .lss-policy-stats { gap: 8px; }
+  .lss-policy-stat { padding: 12px; }
+  .lss-policy-list-heading { align-items: stretch; }
+  .lss-policy-filters { flex-direction: column; width: 100%; }
+  .lss-policy-filters input, .lss-policy-filters select { width: 100%; min-width: 0; }
+  .lss-policy-form-grid, .lss-policy-cancellation-fields { grid-template-columns: 1fr; }
+  .lss-policy-cancellation-fields, .lss-policy-full { grid-column: auto; }
+  .lss-policy-card { grid-template-columns: 1fr; }
+  .lss-policy-card-actions { justify-content: flex-end; }
+}

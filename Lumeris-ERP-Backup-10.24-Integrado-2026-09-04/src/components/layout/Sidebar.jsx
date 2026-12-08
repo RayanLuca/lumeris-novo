@@ -49,6 +49,9 @@ export default function Sidebar() {
           <button className={"nav-item"} data-view={"crm"} data-short={"CR"} type={"button"}>
             {"CRM"}
           </button>
+          <button className={"nav-item"} data-view={"lss"} data-short={"LSS"} type={"button"}>
+            {"Seguros LSS"}
+          </button>
           <button className={"nav-item"} data-view={"rankvendas"} data-short={"RK"} type={"button"}>
             {"Rank Vendas"}
           </button>

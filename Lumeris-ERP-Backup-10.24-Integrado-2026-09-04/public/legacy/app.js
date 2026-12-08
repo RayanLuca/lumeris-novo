@@ -199,16 +199,16 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
- comercial: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- vendas: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit"],
+ financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro", "lss"],
+ comercial: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss"],
+ vendas: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss"],
+ projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss"],
  instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
  presencas: ["presencas"],
- engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss"],
  estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto"],
  protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusentregakit"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -218,6 +218,7 @@ const SAVE_SCOPE_FIELDS = {
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
  estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests"],
  projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests"],
+ lss: ["lssPolicies"],
  presencas: ["attendanceEmployees", "attendanceRecords", "employeeAllocations"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
@@ -2171,6 +2172,15 @@ function bindEvents() {
  });
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
+ document.querySelector("#newLssPolicyBtn")?.addEventListener("click", () => openLssPolicyEditor());
+ document.querySelector("#closeLssPolicyEditorBtn")?.addEventListener("click", closeLssPolicyEditor);
+ document.querySelector("#cancelLssPolicyEditBtn")?.addEventListener("click", closeLssPolicyEditor);
+ document.querySelector("#lssPolicyForm")?.addEventListener("submit", saveLssPolicy);
+ document.querySelector("#lssPolicyList")?.addEventListener("click", handleLssPolicyAction);
+ document.querySelector("#lssPolicyCancelled")?.addEventListener("change", updateLssPolicyCancellationFields);
+ document.querySelector("#lssPolicyOpportunity")?.addEventListener("change", linkLssPolicyOpportunity);
+ document.querySelector("#lssPolicySearch")?.addEventListener("input", renderLssPolicies);
+ document.querySelector("#lssPolicyStatusFilter")?.addEventListener("change", renderLssPolicies);
  document.querySelectorAll("[data-wizard-opportunity-type]").forEach((button) => button.addEventListener("click", async () => {
   const type = normalizedProposalType(button.dataset.wizardOpportunityType) || "LE";
   document.querySelectorAll("[data-wizard-opportunity-type]").forEach((card) => card.classList.toggle("is-selected", card === button));
@@ -2724,6 +2734,7 @@ function loadState() {
   crmPipelines: [],
   opportunityStages: [],
   opportunities: [],
+  lssPolicies: [],
   opportunityHistory: [],
   projects: [],
   costCenters: [],
@@ -2786,6 +2797,7 @@ function normalizeState(data) {
   crmPipelines: Array.isArray(data.crmPipelines) ? data.crmPipelines : [],
   opportunityStages: Array.isArray(data.opportunityStages) ? data.opportunityStages : [],
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
+  lssPolicies: Array.isArray(data.lssPolicies) ? data.lssPolicies : [],
   opportunityHistory: Array.isArray(data.opportunityHistory) ? data.opportunityHistory : [],
   projects: Array.isArray(data.projects) ? data.projects : [],
   attendanceEmployees: Array.isArray(data.attendanceEmployees) ? data.attendanceEmployees : [],
@@ -6917,6 +6929,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("opcoes do CRM", hydrateCrmOptions);
    safeRender("CRM", renderCrm);
   },
+  lss: () => safeRender("seguros LSS", renderLssPolicies),
   clientes: () => safeRender("clientes", renderClients),
   contasfinanceiras: () => safeRender("contas a receber e pagar", renderTransactionTables),
   receber: () => safeRender("contas a receber", () => renderTransactionTable("receber")),
@@ -6950,6 +6963,259 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   relatorios: () => safeRender("relatorios", renderReports),
  };
  (renderers[view] || renderers.dashboard)();
+}
+
+function lssPolicyPeople() {
+ return (Array.isArray(state.people) ? state.people : []).filter((person) => String(person?.type || "").toLowerCase() === "cliente");
+}
+
+function lssPolicyOpportunities() {
+ return (Array.isArray(state.opportunities) ? state.opportunities : []).filter((opportunity) => {
+  const proposal = opportunity?.proposal || {};
+  const values = [proposal.templateType, proposal.template, proposal.type, opportunity.proposalType, opportunity.type, opportunity.projectCode, opportunity.number];
+  return values.some((value) => normalizedProposalType(value) === "LSS" || /^LSS(?:-|$)/i.test(String(value || "").trim()));
+ });
+}
+
+function lssPolicyProjectLabel(project) {
+ return String(project?.name || project?.projectName || project?.code || project?.projectCode || project?.number || project?.id || "Projeto sem nome");
+}
+
+function lssPolicyOpportunityLabel(opportunity) {
+ return String(opportunity?.number || opportunity?.title || opportunity?.projectCode || opportunity?.id || "Oportunidade LSS");
+}
+
+function populateLssPolicySelect(select, options, selectedId, emptyLabel, labelForOption, fallbackLabel) {
+ if (!select) return;
+ const selected = String(selectedId || "");
+ const rows = [`<option value="">${escapeHtml(emptyLabel)}</option>`];
+ options.forEach((item) => {
+  const id = String(item?.id || "");
+  if (!id) return;
+  rows.push(`<option value="${escapeHtml(id)}"${id === selected ? " selected" : ""}>${escapeHtml(labelForOption(item))}</option>`);
+ });
+ if (selected && !options.some((item) => String(item?.id || "") === selected)) {
+  rows.push(`<option value="${escapeHtml(selected)}" selected>${escapeHtml(fallbackLabel || "Vínculo existente")}</option>`);
+ }
+ select.innerHTML = rows.join("");
+}
+
+function populateLssPolicyFormOptions(policy = {}) {
+ const people = lssPolicyPeople();
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const opportunities = lssPolicyOpportunities();
+ const person = people.find((item) => String(item.id) === String(policy.personId || ""));
+ const project = projects.find((item) => String(item.id) === String(policy.projectId || ""));
+ const opportunity = opportunities.find((item) => String(item.id) === String(policy.opportunityId || ""));
+ populateLssPolicySelect(document.querySelector("#lssPolicyPerson"), people, policy.personId, "Selecione o cliente", (item) => item.name || item.id, policy.personName || "Cliente vinculado anteriormente");
+ populateLssPolicySelect(document.querySelector("#lssPolicyProject"), projects, policy.projectId, "Sem projeto vinculado", lssPolicyProjectLabel, policy.projectName || "Projeto vinculado anteriormente");
+ populateLssPolicySelect(document.querySelector("#lssPolicyOpportunity"), opportunities, policy.opportunityId, "Sem oportunidade vinculada", lssPolicyOpportunityLabel, policy.opportunityNumber || "Oportunidade vinculada anteriormente");
+ return { person, project, opportunity };
+}
+
+function localLssPolicyDate(date = new Date()) {
+ const year = date.getFullYear();
+ const month = String(date.getMonth() + 1).padStart(2, "0");
+ const day = String(date.getDate()).padStart(2, "0");
+ return `${year}-${month}-${day}`;
+}
+
+function openLssPolicyEditor(policy = null) {
+ const form = document.querySelector("#lssPolicyForm");
+ const editor = document.querySelector("#lssPolicyEditor");
+ if (!form || !editor) return;
+ form.reset();
+ document.querySelector("#lssPolicyId").value = policy?.id || "";
+ populateLssPolicyFormOptions(policy || {});
+ document.querySelector("#lssPolicyInsurer").value = policy?.insurer || "";
+ document.querySelector("#lssPolicyNumber").value = policy?.policyNumber || "";
+ document.querySelector("#lssPolicyPremium").value = policy?.premiumAmount ?? "";
+ document.querySelector("#lssPolicyStartDate").value = policy?.startDate || "";
+ document.querySelector("#lssPolicyEndDate").value = policy?.endDate || "";
+ document.querySelector("#lssPolicyContact").value = policy?.contact || "";
+ document.querySelector("#lssPolicyNotes").value = policy?.notes || "";
+ document.querySelector("#lssPolicyCancelled").checked = Boolean(policy?.cancelledAt);
+ document.querySelector("#lssPolicyCancelledAt").value = policy?.cancelledAt || "";
+ document.querySelector("#lssPolicyCancellationReason").value = policy?.cancellationReason || "";
+ document.querySelector("#lssPolicyFormTitle").textContent = policy ? "Editar apólice" : "Cadastrar apólice";
+ updateLssPolicyCancellationFields();
+ editor.hidden = false;
+ editor.scrollIntoView({ behavior: "smooth", block: "start" });
+ document.querySelector("#lssPolicyInsurer").focus({ preventScroll: true });
+}
+
+function closeLssPolicyEditor() {
+ const form = document.querySelector("#lssPolicyForm");
+ const editor = document.querySelector("#lssPolicyEditor");
+ form?.reset();
+ if (editor) editor.hidden = true;
+ updateLssPolicyCancellationFields();
+}
+
+function updateLssPolicyCancellationFields() {
+ const cancelled = Boolean(document.querySelector("#lssPolicyCancelled")?.checked);
+ const fields = document.querySelector("#lssPolicyCancellationFields");
+ const date = document.querySelector("#lssPolicyCancelledAt");
+ if (fields) fields.hidden = !cancelled;
+ if (date) {
+  date.required = cancelled;
+  if (cancelled && !date.value) date.value = localLssPolicyDate();
+  if (!cancelled) date.value = "";
+ }
+}
+
+function linkLssPolicyOpportunity() {
+ const opportunityId = String(document.querySelector("#lssPolicyOpportunity")?.value || "");
+ const opportunity = lssPolicyOpportunities().find((item) => String(item.id) === opportunityId);
+ if (!opportunity) return;
+ const person = document.querySelector("#lssPolicyPerson");
+ const project = document.querySelector("#lssPolicyProject");
+ if (person && opportunity.personId && [...person.options].some((option) => option.value === String(opportunity.personId))) person.value = String(opportunity.personId);
+ if (project && opportunity.projectId && [...project.options].some((option) => option.value === String(opportunity.projectId))) project.value = String(opportunity.projectId);
+}
+
+function formatLssPolicyDate(value) {
+ if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return "Não informado";
+ const [year, month, day] = value.split("-").map(Number);
+ return new Date(year, month - 1, day).toLocaleDateString("pt-BR");
+}
+
+function renderLssPolicies() {
+ const list = document.querySelector("#lssPolicyList");
+ const stats = document.querySelector("#lssPolicyStats");
+ if (!list || !stats) return;
+ const policies = Array.isArray(state.lssPolicies) ? state.lssPolicies : [];
+ const today = localLssPolicyDate();
+ const statuses = policies.map((policy) => LumerisLssInsurance.getPolicyStatus(policy, today));
+ const counts = {
+  active: statuses.filter((status) => status.key === "active" || status.key === "expiring").length,
+  expiring: statuses.filter((status) => status.key === "expiring").length,
+  expired: statuses.filter((status) => status.key === "expired").length,
+  cancelled: statuses.filter((status) => status.key === "cancelled").length,
+ };
+ stats.innerHTML = [
+  ["Ativas", counts.active, "Inclui apólices próximas do vencimento", "active"],
+  ["Vencem em até 30 dias", counts.expiring, "Acompanhe para renovar a tempo", "expiring"],
+  ["Vencidas", counts.expired, "Precisam de renovação ou encerramento", "expired"],
+  ["Canceladas", counts.cancelled, "Mantidas no histórico", "cancelled"],
+ ].map(([label, count, detail, key]) => `<article class="lss-policy-stat is-${key}"><span>${label}</span><strong>${count}</strong><small>${detail}</small></article>`).join("");
+
+ const query = String(document.querySelector("#lssPolicySearch")?.value || "").trim().toLocaleLowerCase("pt-BR");
+ const filter = String(document.querySelector("#lssPolicyStatusFilter")?.value || "todas");
+ const rows = policies.map((policy) => ({ policy, status: LumerisLssInsurance.getPolicyStatus(policy, today) }))
+  .filter(({ policy, status }) => {
+   const matchesFilter = filter === "todas" || (filter === "active" ? status.key === "active" || status.key === "expiring" : status.key === filter);
+   const text = [policy.personName, personName(policy.personId), policy.insurer, policy.policyNumber, policy.projectName, policy.opportunityNumber, policy.contact].join(" ").toLocaleLowerCase("pt-BR");
+   return matchesFilter && (!query || text.includes(query));
+  })
+  .sort((a, b) => String(a.policy.endDate || "9999-12-31").localeCompare(String(b.policy.endDate || "9999-12-31")));
+ if (!rows.length) {
+  list.innerHTML = `<div class="lss-policy-empty">${policies.length ? "Nenhuma apólice corresponde aos filtros." : "Nenhuma apólice cadastrada. Use “Nova apólice” para começar."}</div>`;
+  return;
+ }
+ list.innerHTML = rows.map(({ policy, status }) => {
+  const personLabel = policy.personName || personName(policy.personId) || "Segurado sem vínculo";
+  const projectLabel = policy.projectName || (policy.projectId ? projectName(policy.projectId) : "");
+  const amount = Number(policy.premiumAmount);
+  const premium = Number.isFinite(amount) && amount > 0 ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount) : "";
+  const details = [
+   `<span>Seguradora <strong>${escapeHtml(policy.insurer || "Não informada")}</strong></span>`,
+   `<span>Vigência <strong>${formatLssPolicyDate(policy.startDate)} – ${formatLssPolicyDate(policy.endDate)}</strong></span>`,
+   projectLabel ? `<span>Projeto <strong>${escapeHtml(projectLabel)}</strong></span>` : "",
+   premium ? `<span>Prêmio <strong>${premium}</strong></span>` : "",
+   policy.contact ? `<span>Contato <strong>${escapeHtml(policy.contact)}</strong></span>` : "",
+   status.key === "cancelled" && policy.cancelledAt ? `<span>Cancelada em <strong>${formatLssPolicyDate(policy.cancelledAt)}</strong></span>` : "",
+  ].filter(Boolean).join("");
+  const canCancel = status.key !== "cancelled" && status.key !== "expired" && status.key !== "incomplete";
+  return `<article class="lss-policy-card" data-policy-status="${status.key}">
+   <div class="lss-policy-card-main">
+    <div class="lss-policy-card-title"><h4>${escapeHtml(personLabel)}</h4><span class="lss-policy-badge ${status.key}">${escapeHtml(status.label)}</span></div>
+    <span class="lss-policy-number">Apólice ${escapeHtml(policy.policyNumber || "Sem número")}${policy.opportunityNumber ? ` · Oportunidade ${escapeHtml(policy.opportunityNumber)}` : ""}</span>
+    <div class="lss-policy-card-details">${details}</div>
+    ${policy.cancellationReason ? `<p class="lss-policy-card-notes"><strong>Motivo do cancelamento:</strong> ${escapeHtml(policy.cancellationReason)}</p>` : ""}
+    ${policy.notes ? `<p class="lss-policy-card-notes">${escapeHtml(policy.notes)}</p>` : ""}
+   </div>
+   <div class="lss-policy-card-actions">
+    <button class="secondary-btn" type="button" data-lss-policy-action="edit" data-lss-policy-id="${escapeHtml(policy.id)}">Editar</button>
+    ${canCancel ? `<button class="danger-btn" type="button" data-lss-policy-action="cancel" data-lss-policy-id="${escapeHtml(policy.id)}">Cancelar apólice</button>` : ""}
+   </div>
+  </article>`;
+ }).join("");
+}
+
+function saveLssPolicy(event) {
+ event.preventDefault();
+ const form = event.currentTarget;
+ if (!form.reportValidity()) return;
+ const startDate = document.querySelector("#lssPolicyStartDate").value;
+ const endDateInput = document.querySelector("#lssPolicyEndDate");
+ const endDate = endDateInput.value;
+ if (endDate < startDate) {
+  endDateInput.setCustomValidity("O fim da vigência deve ser igual ou posterior ao início.");
+  endDateInput.reportValidity();
+  endDateInput.setCustomValidity("");
+  return;
+ }
+ const policyId = String(document.querySelector("#lssPolicyId").value || "");
+ const existing = (state.lssPolicies || []).find((item) => String(item.id) === policyId);
+ const personId = document.querySelector("#lssPolicyPerson").value;
+ const projectId = document.querySelector("#lssPolicyProject").value;
+ const opportunityId = document.querySelector("#lssPolicyOpportunity").value;
+ const person = lssPolicyPeople().find((item) => String(item.id) === personId);
+ const project = (state.projects || []).find((item) => String(item.id) === projectId);
+ const opportunity = lssPolicyOpportunities().find((item) => String(item.id) === opportunityId);
+ const cancelled = document.querySelector("#lssPolicyCancelled").checked;
+ const next = {
+  ...(existing || {}),
+  id: policyId || crypto.randomUUID(),
+  personId,
+  personName: person?.name || existing?.personName || "",
+  projectId,
+  projectName: project ? lssPolicyProjectLabel(project) : existing?.projectName || "",
+  opportunityId,
+  opportunityNumber: opportunity ? lssPolicyOpportunityLabel(opportunity) : existing?.opportunityNumber || "",
+  insurer: document.querySelector("#lssPolicyInsurer").value.trim(),
+  policyNumber: document.querySelector("#lssPolicyNumber").value.trim(),
+  premiumAmount: document.querySelector("#lssPolicyPremium").value === "" ? null : Number(document.querySelector("#lssPolicyPremium").value),
+  startDate,
+  endDate,
+  contact: document.querySelector("#lssPolicyContact").value.trim(),
+  notes: document.querySelector("#lssPolicyNotes").value.trim(),
+  cancelledAt: cancelled ? document.querySelector("#lssPolicyCancelledAt").value : "",
+  cancellationReason: cancelled ? document.querySelector("#lssPolicyCancellationReason").value.trim() : "",
+  createdAt: existing?.createdAt || new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+ };
+ const previous = state.lssPolicies;
+ state.lssPolicies = [...(Array.isArray(previous) ? previous : []).filter((item) => String(item.id) !== next.id), next];
+ if (!persist("lss")) {
+  state.lssPolicies = previous;
+  return;
+ }
+ closeLssPolicyEditor();
+ renderAll();
+ toast(existing ? "Apólice atualizada." : "Apólice cadastrada.");
+}
+
+function handleLssPolicyAction(event) {
+ const button = event.target.closest("[data-lss-policy-action]");
+ if (!button) return;
+ const policy = (state.lssPolicies || []).find((item) => String(item.id) === String(button.dataset.lssPolicyId || ""));
+ if (!policy) return;
+ if (button.dataset.lssPolicyAction === "edit") {
+  openLssPolicyEditor(policy);
+  return;
+ }
+ if (button.dataset.lssPolicyAction === "cancel" && window.confirm(`Confirmar o cancelamento da apólice ${policy.policyNumber || ""}?`)) {
+  const previous = state.lssPolicies;
+  state.lssPolicies = previous.map((item) => String(item.id) === String(policy.id) ? { ...item, cancelledAt: localLssPolicyDate(), updatedAt: new Date().toISOString() } : item);
+  if (!persist("lss")) {
+   state.lssPolicies = previous;
+   return;
+  }
+  renderAll();
+  toast("Apólice cancelada.");
+ }
 }
 
 // `boot()` é chamado antes desta seção durante o carregamento do bundle;
