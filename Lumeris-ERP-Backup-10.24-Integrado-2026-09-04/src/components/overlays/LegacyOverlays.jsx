@@ -422,17 +422,27 @@ export default function LegacyOverlays() {
           </div>
           <input type={"hidden"} id={"opportunityId"} />
           <input id={"opportunityValue"} type={"hidden"} defaultValue={"0"} />
+          <div className={"opportunity-wizard-shell"}>
+          <aside className={"opportunity-flow-summary"} role={"navigation"} aria-label={"Etapas do preenchimento da oportunidade"}>
+            <button type={"button"} data-opportunity-flow-step={"1"} data-wizard-status={"required"}><span>1</span><strong>Tipo do projeto</strong><small>Selecionar operação</small></button>
+            <button type={"button"} data-opportunity-flow-step={"2"} data-wizard-status={"incomplete"}><span>2</span><strong>Dados do cliente</strong><small>Identificação</small></button>
+            <button type={"button"} data-opportunity-flow-step={"3"} data-wizard-status={"incomplete"}><span>3</span><strong>Projeto</strong><small>Vínculo e local</small></button>
+            <button type={"button"} data-opportunity-flow-step={"4"} data-wizard-status={"incomplete"}><span>4</span><strong>Dados da proposta</strong><small>Detalhes do modelo</small></button>
+            <button type={"button"} data-opportunity-flow-step={"5"} data-wizard-status={"optional"}><span>5</span><strong>Anexos</strong><small>Arquivos e links</small></button>
+            <button type={"button"} data-opportunity-flow-step={"6"} data-wizard-status={"incomplete"}><span>6</span><strong>Revisão</strong><small>Salvar oportunidade</small></button>
+          </aside>
+          <div className={"opportunity-wizard-content"}>
 
-          <div className={"opportunity-flow-summary"} role={"navigation"} aria-label={"Etapas do preenchimento da oportunidade"}>
-            <button type={"button"} data-opportunity-flow-step={"1"}><span>1</span><strong>Cliente</strong><small>Identificação</small></button>
-            <button type={"button"} data-opportunity-flow-step={"2"}><span>2</span><strong>Projeto</strong><small>Vínculo e local</small></button>
-            <button type={"button"} data-opportunity-flow-step={"3"}><span>3</span><strong>Modelo</strong><small>LE / LSS / LMN</small></button>
-            <button type={"button"} data-opportunity-flow-step={"4"}><span>4</span><strong>Dados</strong><small>Preenchimento</small></button>
-            <button type={"button"} data-opportunity-flow-step={"5"}><span>5</span><strong>Arquivos</strong><small>Anexos</small></button>
-            <button type={"button"} data-opportunity-flow-step={"6"}><span>6</span><strong>Salvar</strong><small>Confirmar</small></button>
-          </div>
+          <section className={"opportunity-wizard-type opportunity-wizard-panel"} data-opportunity-wizard-panel={"1"} id={"opportunitySectionType"}>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 1 de 6</span><h3>Escolha o tipo do projeto</h3><p>Esta seleção define o modelo e os campos da proposta.</p></div>
+            <div className={"opportunity-wizard-type-options"}>
+              <button type={"button"} data-wizard-opportunity-type={"LMN"}><span className={"opportunity-wizard-type-icon"}>MN</span><strong>LMN</strong><small>Manutenção e serviços</small></button>
+              <button type={"button"} data-wizard-opportunity-type={"LE"}><span className={"opportunity-wizard-type-icon"}>☀</span><strong>LE</strong><small>Energia fotovoltaica</small></button>
+              <button type={"button"} data-wizard-opportunity-type={"LSS"}><span className={"opportunity-wizard-type-icon"}>S</span><strong>LSS</strong><small>Seguro e monitoramento</small></button>
+            </div>
+          </section>
 
-          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"1"} id={"opportunitySectionClient"} open>
+          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"2"} id={"opportunitySectionClient"} open>
             <summary><span className={"section-number"}>1</span><div><strong>Cliente e oportunidade</strong><small>Comece por quem é o cliente e pelo cadastro comercial.</small></div></summary>
             <div className={"form-grid"}>
               <label>
@@ -457,7 +467,7 @@ export default function LegacyOverlays() {
             </div>
           </details>
 
-          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"2"} id={"opportunitySectionProject"} open>
+          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"3"} id={"opportunitySectionProject"} open>
             <summary><span className={"section-number"}>2</span><div><strong>Projeto, local e acompanhamento</strong><small>Vincule o projeto primeiro; depois confira localização e próximos passos.</small></div></summary>
             <div className={"form-grid"}>
               <label className={"full opportunity-primary-field"}>{"Projeto vinculado "}<select id={"opportunityProject"}></select><small>Este é o vínculo que conecta a oportunidade ao projeto financeiro/operacional.</small></label>
@@ -468,7 +478,7 @@ export default function LegacyOverlays() {
             </div>
           </details>
 
-          <section className={"panel embedded-panel opportunity-proposal-panel opportunity-wizard-panel"} data-opportunity-wizard-panel={"3"} id={"opportunityProposalPanel"}>
+          <section className={"panel embedded-panel opportunity-proposal-panel opportunity-wizard-panel"} data-opportunity-wizard-panel={"4"} id={"opportunityProposalPanel"}>
             <div className={"opportunity-model-step"} id={"opportunityModelStep"}>
               <span className={"opportunity-model-eyebrow"}>Modelo da proposta</span>
               <div className={"opportunity-model-card"}>
@@ -636,7 +646,7 @@ export default function LegacyOverlays() {
             </section>
           </details>
 
-          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"6"} id={"opportunitySectionHistory"}>
+          <details className={"opportunity-section opportunity-wizard-panel opportunity-wizard-hidden"} id={"opportunitySectionHistory"}>
             <summary><span className={"section-number"}>5</span><div><strong>Histórico</strong><small>Use para acompanhar o que já aconteceu com a oportunidade.</small></div></summary>
             <div id={"opportunityHistory"} className={"report-list"}></div>
           </details>
@@ -648,6 +658,9 @@ export default function LegacyOverlays() {
             </div>
             <div className={"opportunity-review-grid"} id={"opportunityReviewGrid"}></div>
           </section>
+
+          </div>
+          </div>
 
           <menu className={"modal-actions opportunity-modal-actions"}>
             <button className={"danger-btn modal-delete-action"} id={"deleteOpportunityBtn"} type={"button"} hidden>{"Excluir proposta"}</button>

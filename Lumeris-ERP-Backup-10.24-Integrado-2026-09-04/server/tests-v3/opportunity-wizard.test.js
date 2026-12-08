@@ -17,9 +17,14 @@ test("nova oportunidade usa assistente visual em etapas", () => {
   assert.match(overlay, /opportunityWizardNext/);
   assert.match(overlay, /opportunityModelStep/);
   assert.match(overlay, /opportunityReviewStep/);
+  assert.match(overlay, /opportunity-wizard-shell/);
+  assert.match(overlay, /data-wizard-opportunity-type/);
+  assert.match(overlay, /Escolha o tipo do projeto/);
   assert.match(app, /function navigateOpportunityFlowStep/);
   assert.match(app, /opportunity-wizard-hidden/);
   assert.match(app, /refreshOpportunityWizardReview/);
+  assert.match(app, /refreshOpportunityWizardStatus/);
+  assert.match(app, /is-complete/);
   assert.match(css, /\.opportunity-flow-summary/);
   assert.match(css, /\.opportunity-model-card/);
   assert.match(css, /\.opportunity-review-grid/);

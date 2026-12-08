@@ -2171,6 +2171,22 @@ function bindEvents() {
  });
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
+ document.querySelectorAll("[data-wizard-opportunity-type]").forEach((button) => button.addEventListener("click", async () => {
+  const type = normalizedProposalType(button.dataset.wizardOpportunityType) || "LE";
+  document.querySelectorAll("[data-wizard-opportunity-type]").forEach((card) => card.classList.toggle("is-selected", card === button));
+  selectedProposalTemplate = type;
+  syncOpportunityProposalUi();
+  try {
+   const generated = await allocateNextProposalNumber(type);
+   if (els.opportunityNumber) els.opportunityNumber.value = generated.number;
+   if (els.proposalCode) els.proposalCode.value = generated.proposalCode;
+  } catch (error) {
+   if (els.opportunityNumber) els.opportunityNumber.value = rePrefixProjectNumber("", type);
+   if (els.proposalCode) els.proposalCode.value = rePrefixProjectNumber("", type);
+  }
+  refreshOpportunityWizardStatus();
+  navigateOpportunityFlowStep("2");
+ }));
  document.querySelector("#opportunityWizardBack")?.addEventListener("click", () => navigateOpportunityFlowStep(String(Math.max(1, opportunityWizardStep - 1))));
  document.querySelector("#opportunityWizardNext")?.addEventListener("click", () => {
   if (opportunityWizardStep >= 6) {
@@ -2181,6 +2197,8 @@ function bindEvents() {
  });
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
+ els.opportunityForm?.addEventListener("input", refreshOpportunityWizardStatus);
+ els.opportunityForm?.addEventListener("change", refreshOpportunityWizardStatus);
  const lmnCostInputSelector = '[id^="proposalLmnService"][id$="Quantity"], [id^="proposalLmnService"][id$="Value"], [id^="proposalLmnMaterial"][id$="Quantity"], [id^="proposalLmnMaterial"][id$="Value"], #proposalLmnDistanceKm, #proposalLmnTollQuantity, #proposalLmnTollValue, #proposalLmnDiscount';
  els.opportunityForm?.addEventListener("input", (event) => {
   if (event.target?.matches?.(lmnCostInputSelector) || event.target?.matches?.("#proposalLmnPayment1, #proposalLmnPayment2")) updateLmnTotalAndPayment();
@@ -9870,7 +9888,13 @@ function currentOpportunityDraftFromForm() {
 }
 
 function syncOpportunityProposalUi({ notify = false } = {}) {
- const type = normalizedProposalType(selectedProposalTemplate) || "LE";
+ const type = normalizedProposalType(selectedProposalTemplate);
+ if (!type) {
+  const dialog = document.querySelector("#opportunityDialog");
+  if (dialog) dialog.dataset.opportunityType = "";
+  refreshOpportunityWizardStatus();
+  return;
+ }
  selectedProposalTemplate = type;
  const modelInfo={LE:["Energia fotovoltaica","Dados técnicos, geração, equipamentos e precificação do sistema fotovoltaico."],LSS:["Seguro e monitoramento","Preços de planos, prazos e condições do modelo LSS."],LMN:["Manutenção e serviços","Serviços, materiais, deslocamento, pagamentos e condições da manutenção."]};
  const [modelTitle,modelDescription]=modelInfo[type]||modelInfo.LE;
@@ -9934,6 +9958,32 @@ function refreshOpportunityWizardReview() {
  if (grid) grid.innerHTML = rows.map(([label,value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
 }
 
+function refreshOpportunityWizardStatus() {
+ const type = normalizedProposalType(selectedProposalTemplate);
+ const personFilled = Boolean(String(els.opportunityPerson?.value || "").trim());
+ const projectFilled = Boolean(String(els.opportunityProject?.value || els.opportunityProjectCode?.value || els.opportunityAddress?.value || "").trim());
+ let proposalFilled = Boolean(type);
+ if (type === "LE") proposalFilled = proposalFilled && Number(els.opportunityInvestment?.value || 0) > 0;
+ if (type === "LSS") proposalFilled = proposalFilled && [els.proposalLssPrice1Year?.value, els.proposalLssPrice2Years?.value, els.proposalLssPrice3Years?.value].some((value) => Number(value || 0) > 0);
+ if (type === "LMN") proposalFilled = proposalFilled && [1,2,3,4,5,6].some((n) => String(document.querySelector(`#proposalLmnService${n}Description`)?.value || "").trim());
+ const attachmentsOptional = true;
+ const states = {
+  "1": type ? "complete" : "incomplete",
+  "2": personFilled ? "complete" : "incomplete",
+  "3": projectFilled ? "complete" : "incomplete",
+  "4": proposalFilled ? "complete" : "incomplete",
+  "5": attachmentsOptional ? "optional" : "incomplete",
+  "6": type && personFilled ? "complete" : "incomplete",
+ };
+ document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => {
+  const state = states[button.dataset.opportunityFlowStep] || "incomplete";
+  button.classList.toggle("is-complete", state === "complete");
+  button.classList.toggle("is-incomplete", state === "incomplete");
+  button.classList.toggle("is-optional", state === "optional");
+  button.dataset.status = state;
+ });
+}
+
 function navigateOpportunityFlowStep(step) {
  const normalized = String(step || "").trim();
  if (!["1","2","3","4","5","6"].includes(normalized)) return;
@@ -9943,11 +9993,9 @@ function navigateOpportunityFlowStep(step) {
  });
  const proposalPanel = document.querySelector("#opportunityProposalPanel");
  if (proposalPanel) {
-  const showProposal = normalized === "3" || normalized === "4";
+  const showProposal = normalized === "4";
   proposalPanel.classList.toggle("opportunity-wizard-hidden", !showProposal);
-  proposalPanel.querySelector("#opportunityModelStep")?.toggleAttribute("hidden", normalized !== "3");
-  proposalPanel.querySelector(".opportunity-proposal-heading")?.toggleAttribute("hidden", normalized !== "3");
-  proposalPanel.querySelectorAll(".proposal-section-block").forEach((block) => block.classList.toggle("opportunity-wizard-hidden", normalized !== "4"));
+  proposalPanel.querySelectorAll(".proposal-section-block").forEach((block) => block.classList.toggle("opportunity-wizard-hidden", false));
  }
  const historyPanel = document.querySelector("#opportunitySectionHistory");
  if (historyPanel) historyPanel.classList.toggle("opportunity-wizard-hidden", true);
@@ -9963,6 +10011,7 @@ function navigateOpportunityFlowStep(step) {
   next.textContent = opportunityWizardStep === 6 ? "Salvar oportunidade" : "Continuar →";
   next.classList.toggle("opportunity-wizard-save", opportunityWizardStep === 6);
  }
+ refreshOpportunityWizardStatus();
 }
 
 function selectProposalTemplate(type, button) {
@@ -23468,9 +23517,7 @@ function releaseOpportunityEnterpriseLock(id) {
 }
 
 async function openOpportunityTypeDialog() {
- const dialog = document.querySelector("#opportunityTypeDialog");
- if (!dialog) { await openOpportunityDialog(null, "LE"); return; }
- if (!dialog.open) dialog.showModal();
+ await openOpportunityDialog(null, "");
 }
 
 document.querySelectorAll("[data-create-opportunity-type]").forEach((button) => {
@@ -23495,7 +23542,7 @@ function syncOpportunityClosureFields(opportunity = null) {
 
 async function openOpportunityDialog(item = null, initialType = "LE") {
  const opportunity = item || {};
- const initialProposalType=normalizedProposalType(initialType)||"LE";
+ const initialProposalType=normalizedProposalType(initialType)||"";
  await refreshGlobalProposalPricingConfig();
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
@@ -23507,11 +23554,11 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  els.opportunityPerson.value = opportunity.personId || els.opportunityPerson.value;
  els.opportunityCompany.value = opportunity.company || "";
  let generatedProposalNumber = null;
- if (!item) {
+ if (!item && initialProposalType) {
   try { generatedProposalNumber = await allocateNextProposalNumber(initialProposalType); }
   catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
  }
- els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber();
+ els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || (initialProposalType ? nextOpportunityNumber() : "");
  if (els.opportunityProjectCode) els.opportunityProjectCode.value = opportunity.projectCode || "";
  els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
@@ -23534,9 +23581,9 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- if (!item && els.proposalCode) els.proposalCode.value = (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || els.opportunityNumber.value);
+ if (!item && els.proposalCode) els.proposalCode.value = initialProposalType ? (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || els.opportunityNumber.value) : "";
  if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || els.opportunityNumber.value;
- selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : normalizedProposalType(initialType) || "LE");
+ selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : initialProposalType);
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
  if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";
  if (els.proposalCity && !els.proposalCity.value && opportunity.cityState) els.proposalCity.value = opportunity.cityState;
