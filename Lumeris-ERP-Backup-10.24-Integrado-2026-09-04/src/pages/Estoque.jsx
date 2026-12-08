@@ -67,9 +67,6 @@ export default function EstoquePage() {
         <button type={"button"} className={"chip-tab"} data-stock-tab={"compras"}>
           {"Necessidade de Compra"}
         </button>
-        <button type={"button"} className={"chip-tab"} data-stock-tab={"compras-controle"}>
-          {"Pedidos e teto mensal"}
-        </button>
         <button type={"button"} className={"chip-tab"} data-stock-tab={"solicitacoes"}>
           {"Verificar solicitações de materiais"}
         </button>
@@ -514,12 +511,6 @@ export default function EstoquePage() {
               <select id={"stockEntryTransaction"}></select>
             </label>
             <label>
-              {"Pedido de compra aprovado "}
-              <select id={"stockEntryPurchaseRequest"}>
-                <option value={""}>Entrada sem pedido</option>
-              </select>
-            </label>
-            <label>
               {"Projeto vinculado "}
               <select id={"stockEntryProject"}></select>
             </label>
@@ -615,18 +606,6 @@ export default function EstoquePage() {
                 </button>
               </div>
             </label>
-            <label id={"stockExitCostCenterWrap"} className={"hidden"}>
-              {"Centro de custo interno "}
-              <input id={"stockExitCostCenter"} list={"stockInternalCostCenterOptions"} maxLength={"100"} autoComplete={"off"} placeholder={"Obrigatório para consumo interno"} />
-              <datalist id={"stockInternalCostCenterOptions"}></datalist>
-            </label>
-            <label id={"stockExitBusinessUnitWrap"} className={"hidden"}>
-              {"Empresa do custo interno "}
-              <select id={"stockExitBusinessUnit"}>
-                <option value={"lumeris"}>Lumeris</option>
-                <option value={"iluminar"}>Iluminar</option>
-              </select>
-            </label>
             <label>
               {"Funcionário/equipe que recebeu "}
               <input id={"stockExitRecipient"} maxLength={"120"} />
@@ -669,57 +648,6 @@ export default function EstoquePage() {
           <table className={"stock-legacy-hidden"} aria-hidden={"true"}>
             <tbody id={"stockPurchaseNeedTable"}></tbody>
           </table>
-        </section>
-      </div>
-      <div className={"stock-panel hidden"} data-stock-panel={"compras-controle"}>
-        <section className={"panel"}>
-          <div className={"panel-head"}>
-            <div>
-              <h2>Pedidos e teto mensal de compras</h2>
-              <small className={"muted"}>Pedidos dentro do limite são aprovados automaticamente. Excedentes aguardam liberação do administrador.</small>
-            </div>
-          </div>
-          <div id={"stockPurchaseBudgetSummary"} className={"kpi-grid"}></div>
-          <form id={"stockPurchasePolicyForm"} className={"form-grid hidden"}>
-            <label>
-              {"Teto mensal de compras (R$) "}
-              <input id={"stockPurchaseMonthlyLimit"} type={"number"} min={"0"} step={"0.01"} required />
-            </label>
-            <div className={"form-actions"}>
-              <button className={"primary-btn"} type={"submit"}>Salvar teto mensal</button>
-            </div>
-            <small className={"muted full"}>Informe 0 para desativar o teto. Quando ativo, entradas de compra devem estar vinculadas a um pedido aprovado.</small>
-          </form>
-          <form id={"stockPurchaseRequestForm"} className={"form-grid"}>
-            <label>
-              {"Mês da compra "}
-              <input id={"stockPurchaseRequestMonth"} type={"month"} required />
-            </label>
-            <label>
-              {"Material "}
-              <select id={"stockPurchaseRequestItem"} required></select>
-            </label>
-            <label>
-              {"Quantidade "}
-              <input id={"stockPurchaseRequestQuantity"} type={"number"} min={"0.001"} step={"0.001"} required />
-            </label>
-            <label>
-              {"Custo unitário previsto (R$) "}
-              <input id={"stockPurchaseRequestUnitCost"} type={"number"} min={"0.01"} step={"0.01"} required />
-            </label>
-            <label>
-              {"Fornecedor previsto "}
-              <input id={"stockPurchaseRequestSupplier"} maxLength={"120"} />
-            </label>
-            <label className={"full"}>
-              {"Motivo / observações "}
-              <input id={"stockPurchaseRequestNotes"} maxLength={"300"} required />
-            </label>
-            <div className={"form-actions full"}>
-              <button className={"primary-btn"} type={"submit"}>Solicitar compra</button>
-            </div>
-          </form>
-          <div id={"stockPurchaseRequestList"} className={"report-list"}></div>
         </section>
       </div>
       <div className={"stock-panel hidden"} data-stock-panel={"solicitacoes"}>

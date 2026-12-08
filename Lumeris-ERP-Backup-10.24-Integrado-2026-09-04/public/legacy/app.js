@@ -216,7 +216,7 @@ const SAVE_SCOPE_FIELDS = {
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests", "stockPurchasePolicy", "stockPurchaseRequests"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests"],
  projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests"],
  presencas: ["attendanceEmployees", "attendanceRecords", "employeeAllocations"],
  config: ["users", "maintenance", "proposalPricingConfig"],
@@ -712,21 +712,9 @@ const els = {
  stockEntryInvoiceNumber: document.querySelector("#stockEntryInvoiceNumber"),
  stockEntryInvoice: document.querySelector("#stockEntryInvoice"),
  stockEntryTransaction: document.querySelector("#stockEntryTransaction"),
- stockEntryPurchaseRequest: document.querySelector("#stockEntryPurchaseRequest"),
  stockEntryProject: document.querySelector("#stockEntryProject"),
  stockEntryNotes: document.querySelector("#stockEntryNotes"),
  stockEntryList: document.querySelector("#stockEntryList"),
- stockPurchasePolicyForm: document.querySelector("#stockPurchasePolicyForm"),
- stockPurchaseMonthlyLimit: document.querySelector("#stockPurchaseMonthlyLimit"),
- stockPurchaseBudgetSummary: document.querySelector("#stockPurchaseBudgetSummary"),
- stockPurchaseRequestForm: document.querySelector("#stockPurchaseRequestForm"),
- stockPurchaseRequestMonth: document.querySelector("#stockPurchaseRequestMonth"),
- stockPurchaseRequestItem: document.querySelector("#stockPurchaseRequestItem"),
- stockPurchaseRequestQuantity: document.querySelector("#stockPurchaseRequestQuantity"),
- stockPurchaseRequestUnitCost: document.querySelector("#stockPurchaseRequestUnitCost"),
- stockPurchaseRequestSupplier: document.querySelector("#stockPurchaseRequestSupplier"),
- stockPurchaseRequestNotes: document.querySelector("#stockPurchaseRequestNotes"),
- stockPurchaseRequestList: document.querySelector("#stockPurchaseRequestList"),
  stockExitForm: document.querySelector("#stockExitForm"),
  stockExitDate: document.querySelector("#stockExitDate"),
  stockExitItem: document.querySelector("#stockExitItem"),
@@ -736,10 +724,6 @@ const els = {
  stockExitType: document.querySelector("#stockExitType"),
  stockExitProjectWrap: document.querySelector("#stockExitProjectWrap"),
  stockExitProject: document.querySelector("#stockExitProject"),
- stockExitCostCenterWrap: document.querySelector("#stockExitCostCenterWrap"),
- stockExitCostCenter: document.querySelector("#stockExitCostCenter"),
- stockExitBusinessUnitWrap: document.querySelector("#stockExitBusinessUnitWrap"),
- stockExitBusinessUnit: document.querySelector("#stockExitBusinessUnit"),
  newStockExitProjectBtn: document.querySelector("#newStockExitProjectBtn"),
  stockExitRecipient: document.querySelector("#stockExitRecipient"),
  stockExitReason: document.querySelector("#stockExitReason"),
@@ -1878,10 +1862,6 @@ function bindEvents() {
   });
  });
  els.stockEntryForm.addEventListener("submit", saveStockEntry);
- els.stockPurchasePolicyForm?.addEventListener("submit", saveStockPurchasePolicy);
- els.stockPurchaseRequestForm?.addEventListener("submit", submitStockPurchaseRequest);
- els.stockPurchaseRequestList?.addEventListener("click", handleStockPurchaseRequestAction);
- els.stockEntryPurchaseRequest?.addEventListener("change", () => {});
  document.querySelector("#newStockEntryItemBtn")?.addEventListener("click", () => openStockEntryNewItemDialog(els.stockEntryItem));
  document.querySelector("#stockEntryNewItemForm")?.addEventListener("submit", saveStockEntryNewItem);
  document.querySelector("#stockEntryNewItemDialog")?.addEventListener("close", () => { stockEntryNewItemTargetSelect = null; });
@@ -1935,7 +1915,6 @@ function bindEvents() {
  els.stockEntryItem?.addEventListener("change", () => {
   // Mantém a seleção explícita do usuário; não troca o item ao interagir com outros campos.
   updateStockEntryTotalCost();
-  renderStockPurchaseControl();
  });
  els.stockExitForm.addEventListener("submit", saveStockExit);
  document.querySelector("#addStockExitLineBtn")?.addEventListener("click", addStockExitExtraLine);
@@ -2702,8 +2681,6 @@ function loadState() {
   stockItems: [],
   stockMovements: [],
   stockLocations: [],
-  stockPurchasePolicy: { monthlyLimit: 0 },
-  stockPurchaseRequests: [],
   stockBaselineVersion: "",
   stockManualImportAt: "",
   stockManualImportSource: "",
@@ -2769,10 +2746,6 @@ function normalizeState(data) {
   stockItems: Array.isArray(data.stockItems) ? data.stockItems : [],
   stockMovements: Array.isArray(data.stockMovements) ? data.stockMovements : [],
   stockLocations: Array.isArray(data.stockLocations) ? data.stockLocations : [],
-  stockPurchasePolicy: data.stockPurchasePolicy && typeof data.stockPurchasePolicy === "object"
-   ? { monthlyLimit: Math.max(0, Number(data.stockPurchasePolicy.monthlyLimit) || 0), updatedAt: String(data.stockPurchasePolicy.updatedAt || ""), updatedBy: String(data.stockPurchasePolicy.updatedBy || "") }
-   : { monthlyLimit: 0 },
-  stockPurchaseRequests: Array.isArray(data.stockPurchaseRequests) ? data.stockPurchaseRequests : [],
   stockBaselineVersion: data.stockBaselineVersion || "",
   stockManualImportAt: data.stockManualImportAt || "",
   stockManualImportSource: data.stockManualImportSource || "",
@@ -22219,36 +22192,47 @@ async function saveStockEntry(event) {
   toast("Um dos materiais selecionados não foi localizado no estoque. Atualize a tela e tente novamente.");
   return;
  }
- const requestPayload = {
-  date:els.stockEntryDate.value||todayIso,
-  projectId:els.stockEntryProject.value,
-  supplierId:els.stockEntrySupplier.value,
-  invoiceId:els.stockEntryInvoice.value,
-  invoiceNumber:els.stockEntryInvoiceNumber.value.trim(),
-  transactionId:els.stockEntryTransaction.value,
-  purchaseRequestId:els.stockEntryPurchaseRequest?.value||"",
-  notes:els.stockEntryNotes.value.trim(),
-  items:resolvedLines.map(({item,quantity,unitCost})=>({itemId:String(item.id),quantity,unitCost})),
+ const previousState = normalizeState(cloneStateValue(state));
+ const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
+ const shared = {
+  date: els.stockEntryDate.value || todayIso,
+  projectId: els.stockEntryProject.value,
+  supplierId: els.stockEntrySupplier.value,
+  invoiceId: els.stockEntryInvoice.value,
+  invoiceNumber: els.stockEntryInvoiceNumber.value.trim(),
+  transactionId: els.stockEntryTransaction.value,
+  notes: els.stockEntryNotes.value.trim(),
  };
- const form = els.stockEntryForm;
- const fingerprint = JSON.stringify(requestPayload);
- if (form.dataset.stockEntryFingerprint !== fingerprint) {
-  form.dataset.stockEntryFingerprint = fingerprint;
-  form.dataset.stockEntryMutationId = `stock-entry-${crypto.randomUUID()}`;
-  form.dataset.stockEntryBatchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
- }
- const submitButton = form.querySelector('button[type="submit"]');
- if (submitButton?.disabled) return;
- if (submitButton) submitButton.disabled = true;
- try {
-  await commitWorkflowApi("/api/stock/entry", {
-   ...requestPayload,
-   mutationId:form.dataset.stockEntryMutationId,
-   batchId:form.dataset.stockEntryBatchId,
+ resolvedLines.forEach(({ item, quantity, unitCost }) => {
+  const balanceBefore = Number(item.quantity || 0);
+  const newQuantity = roundCurrency(balanceBefore + quantity);
+  const currentAverage = Number(item.averageCost || 0);
+  const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * currentAverage + quantity * unitCost) / newQuantity) : 0;
+  item.quantity = newQuantity;
+  item.averageCost = newAverageCost;
+  item.lastPurchaseCost = unitCost;
+  item.updatedAt = new Date().toISOString();
+  appendStockMovement({
+   itemId: item.id,
+   type: "entrada",
+   date: shared.date,
+   quantity,
+   unitCost,
+   totalCost: roundCurrency(quantity * unitCost),
+   balanceBefore,
+   balanceAfter: newQuantity,
+   projectId: shared.projectId,
+   supplierId: shared.supplierId,
+   invoiceId: shared.invoiceId,
+   invoiceNumber: shared.invoiceNumber,
+   transactionId: shared.transactionId,
+   notes: shared.notes,
+   batchId,
   });
-  delete form.dataset.stockEntryFingerprint;
-  delete form.dataset.stockEntryMutationId;
-  delete form.dataset.stockEntryBatchId;
+ });
+ renderAll();
+ try {
+  await persistAndConfirm("estoque");
   const firstItem = resolvedLines[0]?.item;
   if (firstItem && els.stockFilterItem) {
    els.stockFilterItem.value = firstItem.id;
@@ -22259,15 +22243,9 @@ async function saveStockEntry(event) {
   toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "item registrado" : "itens registrados"} na mesma entrada e sincronizados. Custo médio recalculado.`);
  } catch (error) {
   console.error("Falha ao registrar entrada de estoque", error);
-  if (error.code === "material_not_found") toast("Um dos materiais foi removido do estoque; atualize a tela e tente novamente.");
-  else if (error.code === "stock_item_inactive") toast("Um dos materiais está inativo e não pode receber entrada.");
-  else if (error.code === "stock_purchase_request_required") toast("O teto mensal está ativo: selecione um pedido de compra aprovado antes de registrar a entrada.");
-  else if (error.code === "stock_purchase_request_not_approved") toast("O pedido selecionado ainda não foi aprovado ou já foi recebido.");
-  else if (error.code === "stock_purchase_request_quantity_exceeded") toast("A quantidade recebida ultrapassa o saldo ainda autorizado do pedido.");
-  else if (error.code === "stock_purchase_request_item_mismatch") toast("Os materiais desta entrada não correspondem ao pedido de compra selecionado.");
-  else toast("Não foi possível confirmar a entrada. Confira a lista antes de reenviar; a repetição deste mesmo formulário não duplica o lançamento.");
- } finally {
-  if (submitButton) submitButton.disabled = false;
+  Object.assign(state, previousState);
+  renderAll();
+  toast("A entrada não foi confirmada no servidor e foi revertida.");
  }
 }
 
@@ -22295,20 +22273,7 @@ function renderStockEntryList() {
 }
 
 function updateStockExitTypeUi() {
- const exitType = els.stockExitType.value;
- els.stockExitProjectWrap.classList.toggle("hidden", exitType !== "consumo_projeto");
- const usesCostCenter = ["uso_interno", "perda", "avaria", "descarte"].includes(exitType);
- els.stockExitCostCenterWrap.classList.toggle("hidden", !usesCostCenter);
- els.stockExitBusinessUnitWrap.classList.toggle("hidden", !usesCostCenter);
- if (els.stockExitCostCenter) {
-  els.stockExitCostCenter.required = exitType === "uso_interno";
-  const internalCostCenters = [...new Set(state.costCenters
-   .filter((center) => center?.internalStock === true && center.active !== false)
-   .map((center) => String(center.name || "").trim())
-   .filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const options = document.querySelector("#stockInternalCostCenterOptions");
-  if (options) options.innerHTML = internalCostCenters.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
- }
+ els.stockExitProjectWrap.classList.toggle("hidden", els.stockExitType.value !== "consumo_projeto");
 }
 
 function stockItemUnitCost(item) {
@@ -22433,8 +22398,6 @@ async function saveStockExit(event) {
  const exitType = els.stockExitType.value;
  const projectId = exitType === "consumo_projeto" ? els.stockExitProject.value : "";
  if (exitType === "consumo_projeto" && !projectId) { toast("Selecione ou cadastre o projeto de destino."); return; }
- const costCenterName = ["uso_interno", "perda", "avaria", "descarte"].includes(exitType) ? String(els.stockExitCostCenter?.value || "").trim() : "";
- if (exitType === "uso_interno" && !costCenterName) { toast("Informe o centro de custo interno para lançar o consumo na DRE."); els.stockExitCostCenter?.focus(); return; }
  const exitDate = els.stockExitDate.value || todayIso;
  const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
  const reason = els.stockExitReason.value.trim();
@@ -22442,8 +22405,7 @@ async function saveStockExit(event) {
  const notes = els.stockExitNotes.value.trim();
  try {
   const result = await commitWorkflowApi("/api/stock/exit", {
-   mutationId:`stock-exit-${crypto.randomUUID()}`, date:exitDate, exitType, projectId, costCenterName,
-   businessUnit:costCenterName ? els.stockExitBusinessUnit?.value : "",
+   mutationId:`stock-exit-${crypto.randomUUID()}`, date:exitDate, exitType, projectId,
    reason, recipientName, notes, batchId,
    items:resolvedLines.map(({item,quantity})=>({itemId:String(item.id),quantity}))
   });
@@ -22460,12 +22422,11 @@ async function saveStockExit(event) {
   invalidateProjectAllocationIndex();
   renderAll();
   resetStockExitForm();
-  toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "saída registrada" : "saídas registradas"} e sincronizadas com o estoque${["consumo_projeto", "uso_interno", "perda", "avaria", "descarte"].includes(exitType) ? " e o financeiro" : ""}.`);
+  toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "saída registrada" : "saídas registradas"} e sincronizadas com o estoque${exitType === "consumo_projeto" ? " e os custos do projeto" : ""}.`);
  } catch (error) {
   console.error("Falha ao registrar saída de estoque", error);
   if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para registrar esta saída.");
   else if (error.code === "stock_item_cost_missing") toast("A saída não foi registrada porque o material não tem custo cadastrado.");
-  else if (error.code === "cost_center_required") toast("Informe um centro de custo interno válido para classificar esta saída.");
   else if (error.code === "scope_forbidden") toast("Seu usuário precisa ter acesso ao Estoque para registrar saídas.");
   else toast("Não foi possível registrar a saída no servidor. Nenhuma baixa foi confirmada.");
  }
@@ -23027,140 +22988,6 @@ function applyStockStatusFilter(status) {
  }
 }
 
-function renderStockPurchaseControl() {
- const monthInput = els.stockPurchaseRequestMonth;
- const month = monthInput?.value || todayIso.slice(0, 7);
- if (monthInput && !monthInput.value) monthInput.value = todayIso.slice(0, 7);
- const monthlyLimit = Math.max(0, Number(state.stockPurchasePolicy?.monthlyLimit || 0));
- if (els.stockPurchaseMonthlyLimit && document.activeElement !== els.stockPurchaseMonthlyLimit) {
-  els.stockPurchaseMonthlyLimit.value = monthlyLimit.toFixed(2);
- }
- if (els.stockPurchasePolicyForm) els.stockPurchasePolicyForm.classList.toggle("hidden", !isAdministrator());
- const monthlyMovements = state.stockMovements.filter((movement) =>
-  movement.type === "entrada" && String(movement.date || "").slice(0, 7) === month
- );
- const spent = roundCurrency(monthlyMovements.reduce((sum, movement) => sum + Number(movement.totalCost || 0), 0));
- const reserved = roundCurrency(state.stockPurchaseRequests
-  .filter((request) => request.month === month && ["aprovada", "parcialmente_recebida"].includes(String(request.status || "")))
-  .reduce((sum, request) => sum + Math.max(Number(request.amount || 0) - Number(request.receivedAmount || 0), 0), 0));
- const available = monthlyLimit > 0 ? Math.max(0, roundCurrency(monthlyLimit - spent - reserved)) : null;
- if (els.stockPurchaseBudgetSummary) {
-  els.stockPurchaseBudgetSummary.innerHTML = `
-   <article class="kpi"><span>Teto mensal</span><strong>${monthlyLimit > 0 ? money(monthlyLimit) : "Sem limite"}</strong></article>
-   <article class="kpi"><span>Compras recebidas em ${escapeHtml(month)}</span><strong>${money(spent)}</strong></article>
-   <article class="kpi"><span>Pedidos aprovados a receber</span><strong>${money(reserved)}</strong></article>
-   <article class="kpi"><span>Disponível para novos pedidos</span><strong>${available === null ? "—" : money(available)}</strong></article>`;
- }
- if (els.stockPurchaseRequestItem) {
-  const selectedItem = els.stockPurchaseRequestItem.value;
-  const options = state.stockItems.filter((item) => item.active !== false)
-   .sort((a, b) => stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"))
-   .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(stockItemLabel(item))}</option>`).join("");
-  els.stockPurchaseRequestItem.innerHTML = `<option value="">Selecione um material</option>${options}`;
-  if ([...els.stockPurchaseRequestItem.options].some((option) => option.value === selectedItem)) els.stockPurchaseRequestItem.value = selectedItem;
- }
- if (els.stockEntryPurchaseRequest) {
-  const selectedRequest = els.stockEntryPurchaseRequest.value;
-  const entryItemId = String(els.stockEntryItem?.value || "");
-  const requests = state.stockPurchaseRequests.filter((request) =>
-   ["aprovada", "parcialmente_recebida"].includes(String(request.status || "")) &&
-   (!entryItemId || String(request.itemId || "") === entryItemId) &&
-   Number(request.quantity || 0) > Number(request.receivedQuantity || 0)
-  );
-  els.stockEntryPurchaseRequest.innerHTML = `<option value="">Entrada sem pedido</option>${requests.map((request) => {
-   const remaining = Math.max(0, Number(request.quantity || 0) - Number(request.receivedQuantity || 0));
-   return `<option value="${escapeHtml(request.id)}">${escapeHtml(request.itemName)} · ${formatQuantity(remaining)} ${escapeHtml(request.unit || "")} · ${escapeHtml(request.month)}</option>`;
-  }).join("")}`;
-  if ([...els.stockEntryPurchaseRequest.options].some((option) => option.value === selectedRequest)) els.stockEntryPurchaseRequest.value = selectedRequest;
- }
- if (!els.stockPurchaseRequestList) return;
- const statusLabels = {
-  aprovada: "Aprovado — aguardando recebimento",
-  pendente_aprovacao: "Aguardando liberação do administrador",
-  parcialmente_recebida: "Recebido parcialmente",
-  recebida: "Recebido",
-  recusada: "Recusado",
- };
- const rows = state.stockPurchaseRequests.slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
- els.stockPurchaseRequestList.innerHTML = rows.length ? rows.map((request) => {
-  const pending = request.status === "pendente_aprovacao";
-  const actions = pending && isAdministrator()
-   ? `<div class="row-actions"><button class="primary-btn" type="button" data-stock-purchase-decision="aprovada" data-stock-purchase-request-id="${escapeHtml(request.id)}">Aprovar liberação</button><button class="secondary-btn" type="button" data-stock-purchase-decision="recusada" data-stock-purchase-request-id="${escapeHtml(request.id)}">Recusar</button></div>`
-   : "";
-  const received = Number(request.receivedQuantity || 0);
-  return `<article class="report-item"><strong><span>${escapeHtml(request.itemName)} · ${money(request.amount)}</span><span>${escapeHtml(statusLabels[request.status] || request.status)}</span></strong><span class="muted">${escapeHtml(request.month)} · ${formatQuantity(request.quantity)} ${escapeHtml(request.unit || "")} × ${money(request.unitCost)} · ${escapeHtml(request.supplierName || "Fornecedor não informado")}</span><small>${received ? `Recebido: ${formatQuantity(received)} de ${formatQuantity(request.quantity)}. ` : ""}${escapeHtml(request.notes || "")}${request.requestedBy ? ` · Solicitado por ${escapeHtml(request.requestedBy)}` : ""}</small>${actions}</article>`;
- }).join("") : emptyMessage("Nenhum pedido de compra registrado.");
-}
-
-async function saveStockPurchasePolicy(event) {
- event.preventDefault();
- if (!isAdministrator()) return toast("Somente o administrador pode alterar o teto mensal de compras.");
- const monthlyLimit = Number(els.stockPurchaseMonthlyLimit?.value || 0);
- if (!Number.isFinite(monthlyLimit) || monthlyLimit < 0) return toast("Informe um teto mensal válido, maior ou igual a zero.");
- try {
-  await commitWorkflowApi("/api/stock/purchase-policy", {
-   mutationId:`stock-purchase-policy-${crypto.randomUUID()}`,
-   monthlyLimit,
-  });
-  toast("Teto mensal de compras salvo e sincronizado.");
- } catch (error) {
-  console.error("Falha ao salvar teto mensal de compras", error);
-  toast("Não foi possível salvar o teto mensal no servidor.");
- }
-}
-
-async function submitStockPurchaseRequest(event) {
- event.preventDefault();
- const submit = els.stockPurchaseRequestForm?.querySelector('[type="submit"]');
- if (submit?.disabled) return;
- if (submit) submit.disabled = true;
- try {
-  const result = await commitWorkflowApi("/api/stock/purchase-requests", {
-   mutationId:`stock-purchase-request-${crypto.randomUUID()}`,
-   month:els.stockPurchaseRequestMonth.value||todayIso.slice(0,7),
-   itemId:els.stockPurchaseRequestItem.value,
-   quantity:Number(els.stockPurchaseRequestQuantity.value),
-   unitCost:Number(els.stockPurchaseRequestUnitCost.value),
-   supplierName:els.stockPurchaseRequestSupplier.value.trim(),
-   notes:els.stockPurchaseRequestNotes.value.trim(),
-  });
-  const created = result.data?.stockPurchaseRequests?.find((row) => row.mutationId === result.mutationId);
-  els.stockPurchaseRequestForm.reset();
-  els.stockPurchaseRequestMonth.value = todayIso.slice(0, 7);
-  renderStockPurchaseControl();
-  toast(created?.status === "pendente_aprovacao"
-   ? "Pedido acima do teto mensal enviado ao administrador para liberação."
-   : "Pedido de compra registrado e aprovado dentro do teto mensal.");
- } catch (error) {
-  console.error("Falha ao registrar pedido de compra", error);
-  toast("Não foi possível registrar o pedido de compra. Verifique o material, a quantidade e o custo.");
- } finally {
-  if (submit) submit.disabled = false;
- }
-}
-
-async function handleStockPurchaseRequestAction(event) {
- const button = event.target.closest("[data-stock-purchase-decision]");
- if (!button) return;
- if (!isAdministrator()) return toast("Somente o administrador pode liberar ou recusar este pedido.");
- const decision = button.dataset.stockPurchaseDecision;
- const requestId = button.dataset.stockPurchaseRequestId;
- if (!requestId || !["aprovada", "recusada"].includes(decision)) return;
- button.disabled = true;
- try {
-  await commitWorkflowApi(`/api/stock/purchase-requests/${encodeURIComponent(requestId)}/decision`, {
-   mutationId:`stock-purchase-decision-${requestId}-${crypto.randomUUID()}`,
-   decision,
-  });
-  toast(decision === "aprovada" ? "Liberação de compra aprovada." : "Pedido de compra recusado.");
- } catch (error) {
-  console.error("Falha ao decidir pedido de compra", error);
-  toast("Não foi possível atualizar o pedido. Atualize os dados e tente novamente.");
- } finally {
-  button.disabled = false;
- }
-}
-
 function renderStockPurchaseCategoryCards() {
  const container = document.querySelector("#stockPurchaseCategoryCards");
  if (!container) return;
@@ -23348,7 +23175,6 @@ function renderStock() {
  renderStockAlerts();
  renderStockPurchaseNeed();
  renderStockPurchaseCategoryCards();
- renderStockPurchaseControl();
  renderStockMaterialRequests();
 }
 
