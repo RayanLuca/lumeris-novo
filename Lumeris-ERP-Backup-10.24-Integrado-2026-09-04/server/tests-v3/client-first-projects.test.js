@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const identity = require("../person-identity");
-const { assignClientCode, assignClientCodes, formatClientCode } = require("../core/state-store");
+const { assignClientCode, assignClientCodes, formatClientCode, repairProjectCustomerLinks } = require("../core/state-store");
 
 const root = path.resolve(__dirname, "../..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -91,6 +91,40 @@ test("projetos exigem cliente cadastrado e a visão geral filtra pelo cliente se
   assert.match(app, /String\(project\.customerId \|\| ""\) === selectedCustomerId/);
   assert.match(app, /customer\.clientCode \? `\$\{customer\.clientCode\} · \$\{customer\.name\}`/);
   assert.match(app, /Projetos antigos sem cliente cadastrado/);
+});
+
+test("reconcilia projetos antigos com clientes por vínculos e identidade inequívoca", () => {
+  const people = [
+    { id: "client-1", type: "cliente", name: "Cliente Um", clientCode: "L01", mergedFromIds: ["old-client-id"] },
+    { id: "client-2", type: "cliente", name: "Cliente Dois", clientCode: "L02" },
+    { id: "client-3", type: "cliente", name: "Cliente Nome" },
+    { id: "client-4", type: "cliente", name: "Cliente Ambíguo" },
+    { id: "client-5", type: "cliente", name: "Cliente Ambíguo" },
+  ];
+  const result = repairProjectCustomerLinks([
+    { id: "project-opportunity", opportunityId: "opportunity-1" },
+    { id: "project-alias", customerId: "old-client-id" },
+    { id: "project-code", customerId: "L02" },
+    { id: "project-name", customerName: "Cliente Nome" },
+    { id: "project-title-only", name: "Cliente Nome" },
+    { id: "project-invoice" },
+    { id: "project-ambiguous", customerName: "Cliente Ambíguo" },
+    { id: "project-conflict", opportunityId: "opportunity-1", saleId: "sale-2" },
+  ], people, {
+    opportunities: [{ id: "opportunity-1", personId: "client-1" }],
+    sales: [{ id: "sale-2", projectId: "project-conflict", personId: "client-2" }],
+    invoices: [{ id: "invoice-1", projectId: "project-invoice", customerId: "client-3" }],
+  });
+
+  assert.equal(result.projects.find((project) => project.id === "project-opportunity").customerId, "client-1");
+  assert.equal(result.projects.find((project) => project.id === "project-alias").customerId, "client-1");
+  assert.equal(result.projects.find((project) => project.id === "project-code").customerId, "client-2");
+  assert.equal(result.projects.find((project) => project.id === "project-name").customerId, "client-3");
+  assert.equal(result.projects.find((project) => project.id === "project-title-only").customerId, undefined);
+  assert.equal(result.projects.find((project) => project.id === "project-invoice").customerId, "client-3");
+  assert.equal(result.projects.find((project) => project.id === "project-ambiguous").customerId, undefined);
+  assert.equal(result.projects.find((project) => project.id === "project-conflict").customerId, undefined);
+  assert.equal(result.changedCount, 5);
 });
 
 test("mesclagem de cadastros mantém telefone, CPF e CNPJ", () => {

@@ -7,6 +7,7 @@ const { insertNotifications, diffActivityChanges } = require("../enterprise/noti
 
 const PROTOCOL_VERSION = 24;
 let clientCodeMigrationPromise = null;
+let projectCustomerMigrationPromise = null;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
@@ -225,6 +226,223 @@ async function ensureClientCodes() {
     });
   }
   return clientCodeMigrationPromise;
+}
+
+function normalizeCustomerName(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function projectCustomerReferences(record) {
+  if (!record || typeof record !== "object") return [];
+  const values = [
+    record.customerId, record.customer_id, record.customerCode,
+    record.clientId, record.client_id, record.clientCode,
+    record.personId, record.person_id,
+  ];
+  for (const key of ["customer", "client", "person"]) {
+    const value = record[key];
+    if (typeof value === "string") values.push(value);
+    else if (value && typeof value === "object") values.push(value.id, value.personId, value.customerId);
+  }
+  return values.map((value) => String(value || "").trim()).filter(Boolean);
+}
+
+function projectCustomerNames(record) {
+  if (!record || typeof record !== "object") return [];
+  const values = [
+    record.customerName, record.customer_name,
+    record.clientName, record.client_name,
+    record.personName, record.person_name,
+  ];
+  for (const key of ["customer", "client", "person"]) {
+    const value = record[key];
+    if (typeof value === "string") values.push(value);
+    else if (value && typeof value === "object") values.push(value.name);
+  }
+  return values.map(normalizeCustomerName).filter(Boolean);
+}
+
+function repairProjectCustomerLinks(projects, people, relatedData = {}) {
+  const clientById = new Map();
+  const clientByCode = new Map();
+  const clientByAlias = new Map();
+  const clientIdsByName = new Map();
+  for (const person of Array.isArray(people) ? people : []) {
+    if (!isClientPerson(person) || !person.id) continue;
+    const id = String(person.id);
+    clientById.set(id, id);
+    if (person.clientCode) clientByCode.set(String(person.clientCode).trim().toUpperCase(), id);
+    const aliases = [
+      ...(Array.isArray(person.mergedFromIds) ? person.mergedFromIds : []),
+      ...(Array.isArray(person.mergedRecords) ? person.mergedRecords.map((item) => item?.id) : []),
+    ];
+    for (const alias of aliases) {
+      if (alias) clientByAlias.set(String(alias), id);
+    }
+    const names = [person.name, ...(Array.isArray(person.mergedRecords) ? person.mergedRecords.map((item) => item?.name) : [])];
+    for (const name of names) {
+      const normalized = normalizeCustomerName(name);
+      if (!normalized) continue;
+      if (!clientIdsByName.has(normalized)) clientIdsByName.set(normalized, new Set());
+      clientIdsByName.get(normalized).add(id);
+    }
+  }
+
+  const resolveClientId = (value) => {
+    const reference = String(value || "").trim();
+    if (!reference) return "";
+    return clientById.get(reference)
+      || clientByAlias.get(reference)
+      || clientByCode.get(reference.toUpperCase())
+      || "";
+  };
+  const collections = {
+    opportunities: Array.isArray(relatedData.opportunities) ? relatedData.opportunities : [],
+    sales: Array.isArray(relatedData.sales) ? relatedData.sales : [],
+    protocols: Array.isArray(relatedData.protocols) ? relatedData.protocols : [],
+    installations: Array.isArray(relatedData.installations) ? relatedData.installations : [],
+    transactions: Array.isArray(relatedData.transactions) ? relatedData.transactions : [],
+    invoices: Array.isArray(relatedData.invoices) ? relatedData.invoices : [],
+    salesRankingEntries: Array.isArray(relatedData.salesRankingEntries) ? relatedData.salesRankingEntries : [],
+  };
+  const source = Array.isArray(projects) ? projects : [];
+  let changedCount = 0;
+  const repaired = source.map((original) => {
+    const project = clone(original || {});
+    const existing = resolveClientId(project.customerId);
+    if (existing) {
+      if (String(project.customerId || "") !== existing) {
+        project.customerId = existing;
+        changedCount += 1;
+      }
+      return project;
+    }
+
+    const projectId = String(project.id || "");
+    const processId = String(project.processId || "");
+    const opportunityRows = collections.opportunities.filter((row) =>
+      (project.opportunityId && String(row?.id || "") === String(project.opportunityId))
+      || (projectId && String(row?.projectId || "") === projectId)
+      || (processId && String(row?.processId || "") === processId));
+    const opportunityIds = new Set(opportunityRows.map((row) => String(row?.id || "")).filter(Boolean));
+    const saleRows = collections.sales.filter((row) =>
+      (project.saleId && String(row?.id || "") === String(project.saleId))
+      || (projectId && String(row?.projectId || "") === projectId)
+      || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+      || (processId && String(row?.processId || "") === processId));
+    const saleIds = new Set(saleRows.map((row) => String(row?.id || "")).filter(Boolean));
+    const relatedRows = [
+      ...opportunityRows,
+      ...saleRows,
+      ...collections.protocols.filter((row) =>
+        (project.protocolId && String(row?.id || "") === String(project.protocolId))
+        || (projectId && String(row?.projectId || "") === projectId)
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.installations.filter((row) =>
+        (project.installationId && String(row?.id || "") === String(project.installationId))
+        || (projectId && String(row?.projectId || "") === projectId)
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.transactions.filter((row) =>
+        (projectId && String(row?.projectId || "") === projectId)
+        || (Array.isArray(row?.allocations) && row.allocations.some((allocation) => String(allocation?.projectId || "") === projectId))
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.invoices.filter((row) =>
+        (projectId && String(row?.projectId || "") === projectId)
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.salesRankingEntries.filter((row) =>
+        (projectId && String(row?.projectId || "") === projectId)
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))),
+    ];
+
+    const candidateIds = new Set();
+    const candidateNames = new Set(projectCustomerNames(project));
+    for (const record of [project, ...relatedRows]) {
+      for (const reference of projectCustomerReferences(record)) {
+        const clientId = resolveClientId(reference);
+        if (clientId) candidateIds.add(clientId);
+      }
+      projectCustomerNames(record).forEach((name) => candidateNames.add(name));
+    }
+    for (const name of candidateNames) {
+      const matches = clientIdsByName.get(name);
+      if (matches) matches.forEach((id) => candidateIds.add(id));
+    }
+    if (candidateIds.size !== 1) return project;
+    project.customerId = [...candidateIds][0];
+    changedCount += 1;
+    return project;
+  });
+  return { projects: repaired, changedCount };
+}
+
+async function ensureProjectCustomerLinks() {
+  if (!projectCustomerMigrationPromise) {
+    projectCustomerMigrationPromise = (async () => {
+      await migrate();
+      return transaction(async (client) => {
+        await acquireWriteLock(client);
+        const currentMeta = await meta(client);
+        const rows = await client.query(
+          `select field,data from ${T.fields}
+           where field=any($1::text[]) or field like $2`,
+          [["people", "projects", "sales", "protocols", "installations", "transactions", "invoices", "salesRankingEntries", "opportunities"], "crm_user:%:opportunities"]
+        );
+        const currentState = {};
+        const opportunityRows = [];
+        for (const row of rows.rows) {
+          if (row.field === "opportunities" || row.field.endsWith(":opportunities")) {
+            if (Array.isArray(row.data)) opportunityRows.push(...row.data);
+          } else currentState[row.field] = row.data;
+        }
+        const currentProjects = Array.isArray(currentState.projects) ? currentState.projects : [];
+        const result = repairProjectCustomerLinks(currentProjects, currentState.people, {
+          ...currentState,
+          opportunities: opportunityRows,
+        });
+        if (!result.changedCount) return { ok: true, changed: false, ...currentMeta };
+        const revision = currentMeta.revision + 1;
+        const mutationId = `project-customer-migration-${crypto.randomUUID()}`;
+        const scopes = ["projetos"];
+        await client.query(
+          `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())
+           on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,
+          ["projects", JSON.stringify(result.projects), revision]
+        );
+        await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, "projects"]);
+        await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+        await client.query(
+          `insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields)
+           values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,
+          [mutationId, revision, "project-customer-migration", "", "Sistema", "", JSON.stringify(scopes), JSON.stringify(["projects"])]
+        );
+        const finalMeta = await meta(client);
+        await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
+          type: "state:changed", mutationId, scopes, changedFields: ["projects"], actorId: "", actorName: "Sistema",
+          actorUsername: "", view: "projetos", operationCount: result.changedCount, ...finalMeta,
+        })]);
+        return { ok: true, changed: true, linkedProjects: result.changedCount, ...finalMeta };
+      });
+    })().catch((error) => {
+      projectCustomerMigrationPromise = null;
+      throw error;
+    });
+  }
+  return projectCustomerMigrationPromise;
 }
 
 async function migrateFinancePayablesV23() {
@@ -1813,6 +2031,21 @@ async function importFullBackup(payload = {}, actor = {}) {
       await advanceClientCodeSequence(client, [...currentPeople, ...importedPeople]);
       prepared.fields.set("people", await assignClientCodes(importedPeople, currentPeople, client, { preserveIncomingCodes: true }));
     }
+    if (prepared.fields.has("projects")) {
+      const importedOpportunities = [...prepared.fields.entries()]
+        .filter(([field]) => field === "opportunities" || /:opportunities$/.test(field))
+        .flatMap(([, value]) => Array.isArray(value) ? value : []);
+      const repaired = repairProjectCustomerLinks(prepared.fields.get("projects"), prepared.fields.get("people"), {
+        sales: prepared.fields.get("sales"),
+        protocols: prepared.fields.get("protocols"),
+        installations: prepared.fields.get("installations"),
+        transactions: prepared.fields.get("transactions"),
+        invoices: prepared.fields.get("invoices"),
+        salesRankingEntries: prepared.fields.get("salesRankingEntries"),
+        opportunities: importedOpportunities,
+      });
+      prepared.fields.set("projects", repaired.projects);
+    }
     const nextRevision = previousRevision + 1;
     const physicalFields = [...prepared.fields.keys()];
     await client.query(`delete from ${T.fields}`);
@@ -1983,4 +2216,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,ensureClientCodes,formatClientCode,assignClientCode,assignClientCodes,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,ensureClientCodes,ensureProjectCustomerLinks,repairProjectCustomerLinks,formatClientCode,assignClientCode,assignClientCodes,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

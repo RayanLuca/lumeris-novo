@@ -74,7 +74,7 @@ app.post("/api/auth/login",loginRateLimit,auth.login);
 app.post("/api/auth/logout",auth.logout);
 app.use("/api",auth.middleware);
 app.use("/api",async(_req,_res,next)=>{
- try{await store.ensureClientCodes();next();}
+ try{await store.ensureClientCodes();await store.ensureProjectCustomerLinks();next();}
  catch(error){next(error);}
 });
 app.get("/api/auth/session",auth.session);
@@ -308,6 +308,7 @@ async function initialize(){
  if (!initializePromise) initializePromise = (async()=>{
   await migrate();
   await store.ensureClientCodes();
+  await store.ensureProjectCustomerLinks();
   // Restauracoes exigem procedimento operacional explicito e backup externo.
   // A inicializacao nunca pode importar um snapshot embarcado no repositório.
   return true;
