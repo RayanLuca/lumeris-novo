@@ -43,6 +43,9 @@ export default function Sidebar() {
           <span className={"nav-group-title"}>
             {"Vendas"}
           </span>
+          <button className={"nav-item"} data-view={"clientes"} data-short={"CL"} type={"button"}>
+            {"Clientes"}
+          </button>
           <button className={"nav-item"} data-view={"crm"} data-short={"CR"} type={"button"}>
             {"CRM"}
           </button>
@@ -73,7 +76,7 @@ export default function Sidebar() {
             {"Contas a pagar"}
           </button>
 <button className={"nav-item"} data-view={"pessoas"} data-short={"PF"} type={"button"}>
-            {"Clientes e fornecedores"}
+            {"Fornecedores"}
           </button>
           <button className={"nav-item"} data-view={"banco"} data-short={"BC"} type={"button"}>
             {"Bancos"}

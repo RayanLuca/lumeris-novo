@@ -9,16 +9,23 @@ const identity = require("../person-identity");
 const root = path.resolve(__dirname, "../..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
-test("cadastro de cliente permite editar dados, mas exibe o ID como somente leitura", () => {
-  const peoplePage = read("src/pages/Pessoas.jsx");
+test("clientes têm tela própria acima do CRM e ID somente leitura", () => {
+  const clientPage = read("src/pages/Clientes.jsx");
+  const supplierPage = read("src/pages/Pessoas.jsx");
+  const sidebar = read("src/components/layout/Sidebar.jsx");
+  const layout = read("src/components/layout/AppLayout.jsx");
   const app = read("public/legacy/app.js");
 
-  assert.match(peoplePage, /id=\{"personPublicId"\} readOnly/);
-  for (const field of ["personName", "personPhone", "personCpf", "personCnpj"]) {
-    assert.match(peoplePage, new RegExp(`id=\\{"${field}"\\}`));
+  assert.match(clientPage, /id=\{"clientPublicId"\} readOnly/);
+  for (const field of ["clientName", "clientPhone", "clientCpf", "clientCnpj"]) {
+    assert.match(clientPage, new RegExp(`id=\\{"${field}"\\}`));
   }
-  assert.match(app, /id:editingId\|\|crypto\.randomUUID\(\)/);
-  assert.match(app, /els\.personPublicId\.value = person\.id/);
+  assert.match(supplierPage, /id=\{"personType"\} value=\{"fornecedor"\}/);
+  assert.doesNotMatch(supplierPage, /<option value=\{"cliente"\}/);
+  assert.ok(sidebar.indexOf('data-view={"clientes"}') < sidebar.indexOf('data-view={"crm"}'));
+  assert.match(layout, /<ClientesPage \/>/);
+  assert.match(app, /id: editingId \|\| crypto\.randomUUID\(\)/);
+  assert.match(app, /fields\.publicId\.value = person\.id/);
 });
 
 test("projetos exigem cliente cadastrado e a visão geral filtra pelo cliente selecionado", () => {

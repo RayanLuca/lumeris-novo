@@ -199,16 +199,16 @@ const MOCK_DESCRIPTIONS = {
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
- comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
+ financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
+ comercial: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
+ vendas: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
  projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit"],
  instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
  presencas: ["presencas"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit"],
  estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto"],
  protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusentregakit"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1272,6 +1272,17 @@ const els = {
  projectOverviewFullStatus: document.querySelector("#projectOverviewFullStatus"),
  projectOverviewFullContent: document.querySelector("#projectOverviewFullContent"),
  projectOverviewFullBack: document.querySelector("#projectOverviewFullBack"),
+ clientForm: document.querySelector("#clientForm"),
+ clientId: document.querySelector("#clientId"),
+ clientPublicId: document.querySelector("#clientPublicId"),
+ clientName: document.querySelector("#clientName"),
+ clientPhone: document.querySelector("#clientPhone"),
+ clientCpf: document.querySelector("#clientCpf"),
+ clientCnpj: document.querySelector("#clientCnpj"),
+ clientDocument: document.querySelector("#clientDocument"),
+ clientContact: document.querySelector("#clientContact"),
+ clientFormTitle: document.querySelector("#clientFormTitle"),
+ clientSaveButton: document.querySelector("#clientSaveButton"),
  toast: document.querySelector("#toast"),
 };
 
@@ -1304,7 +1315,8 @@ const viewNames = {
  notasfiscais: "Notas Fiscais",
  estoque: "Estoque",
  crm: "CRM",
- pessoas: "Clientes e fornecedores",
+ clientes: "Clientes",
+ pessoas: "Fornecedores",
  relatorios: "Relatórios financeiros",
  configpropostas: "Configuração de propostas",
  usuarios: "Usuários",
@@ -2251,6 +2263,7 @@ function bindEvents() {
   "#bankMonthFilter",
   "#bankYearFilter",
   "#peopleSearch",
+  "#clientSearch",
   "#categoryReportType",
   "#reportStart",
   "#reportEnd",
@@ -2610,6 +2623,10 @@ function bindEvents() {
  els.personForm.addEventListener("submit", (event) => {
   event.preventDefault();
   savePerson();
+ });
+ els.clientForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveClient();
  });
  els.quickPersonForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -4238,7 +4255,7 @@ function inferPersistScopes() {
  const view = document.body.dataset.view || "";
  if (view === "crm") return ["crm"];
  if (view === "vendas") return ["vendas"];
- if (["financeirogeral", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "detalhecustoprojeto"].includes(view)) return ["financeiro"];
+ if (["financeirogeral", "receber", "pagar", "pessoas", "clientes", "banco", "apisbancarias", "notasfiscais", "relatorios", "detalhecustoprojeto"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
  if (view === "presencas") return ["presencas"];
@@ -6871,6 +6888,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("opcoes do CRM", hydrateCrmOptions);
    safeRender("CRM", renderCrm);
   },
+  clientes: () => safeRender("clientes", renderClients),
   contasfinanceiras: () => safeRender("contas a receber e pagar", renderTransactionTables),
   receber: () => safeRender("contas a receber", () => renderTransactionTable("receber")),
   pagar: () => safeRender("contas a pagar", () => renderTransactionTable("pagar")),
@@ -6896,7 +6914,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   },
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
-  pessoas: () => safeRender("cadastros", renderPeople),
+  pessoas: () => safeRender("fornecedores", renderPeople),
   configpropostas: () => safeRender("configuração de propostas", renderProposalSettings),
   usuarios: () => safeRender("usuarios", renderUsers),
   presencas: () => safeRender("presenças e alocação", renderAttendancePage),
@@ -27289,27 +27307,39 @@ function saveInvoiceLink() {
 }
 
 function renderPeople() {
- const search = document.querySelector("#peopleSearch").value.toLowerCase().trim();
+ renderPersonDirectory("fornecedor", "#peopleSearch", "#peopleList");
+}
+
+function renderClients() {
+ renderPersonDirectory("cliente", "#clientSearch", "#clientList");
+}
+
+function renderPersonDirectory(category, searchSelector, listSelector) {
+ const search = document.querySelector(searchSelector)?.value.toLowerCase().trim() || "";
+ const list = document.querySelector(listSelector);
+ if (!list) return;
+ const matchesCategory = category === "cliente"
+  ? (person) => person.type === "cliente" || person.type === "ambos"
+  : (person) => person.type === "fornecedor" || person.type === "ambos";
  const people = state.people
-  .filter((person) => `${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
+  .filter((person) => matchesCategory(person)
+   && `${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
- document.querySelector("#peopleList").innerHTML = people.length ?
-   people.map((person) => `
-   <article class="person-item">
-    <strong><span>${escapeHtml(person.name)}</span><span>${personTypeLabel(person.type)}</span></strong>
-    <span class="muted">ID único: ${escapeHtml(person.id)}</span>
-    <span class="muted">${escapeHtml(person.phone || personPhoneForOpportunity(person) || "Sem telefone")} · CPF: ${escapeHtml(person.cpf || "não informado")} · CNPJ: ${escapeHtml(person.cnpj || "não informado")}</span>
-    <span class="muted">${escapeHtml(person.document || "Sem documento")} - ${escapeHtml(person.contact || "Sem contato")}</span>
-    <div class="row-actions">
-     <button type="button" data-person-action="edit" data-id="${person.id}">Editar</button>
-     <button type="button" data-person-action="delete" data-id="${person.id}">Excluir</button>
-    </div>
-   </article>`).join("")
-  : emptyMessage("Nenhum cadastro encontrado.");
+ list.innerHTML = people.length ? people.map((person) => `
+  <article class="person-item">
+   <strong><span>${escapeHtml(person.name)}</span><span>${personTypeLabel(person.type)}</span></strong>
+   <span class="muted">ID único: ${escapeHtml(person.id)}</span>
+   <span class="muted">${escapeHtml(person.phone || personPhoneForOpportunity(person) || "Sem telefone")} · CPF: ${escapeHtml(person.cpf || "não informado")} · CNPJ: ${escapeHtml(person.cnpj || "não informado")}</span>
+   <span class="muted">${escapeHtml(person.document || "Sem documento")} - ${escapeHtml(person.contact || "Sem contato")}</span>
+   <div class="row-actions">
+    <button type="button" data-person-action="edit" data-id="${escapeHtml(person.id)}">Editar</button>
+    <button type="button" data-person-action="delete" data-id="${escapeHtml(person.id)}">Excluir</button>
+   </div>
+  </article>`).join("") : emptyMessage(category === "cliente" ? "Nenhum cliente cadastrado." : "Nenhum fornecedor cadastrado.");
 
- document.querySelectorAll("[data-person-action]").forEach((button) => {
-  button.addEventListener("click", () => handlePersonAction(button.dataset.personAction, button.dataset.id));
+ list.querySelectorAll("[data-person-action]").forEach((button) => {
+  button.addEventListener("click", () => handlePersonAction(button.dataset.personAction, button.dataset.id, category));
  });
 }
 
@@ -27346,65 +27376,119 @@ async function persistPersonDirectly(person) {
  return result;
 }
 
-async function savePerson() {
- const editingId=els.personId.value;
- const data={
-  id:editingId||crypto.randomUUID(),
-  type:els.personType.value,
-  name:els.personName.value.trim(),
-  phone:els.personPhone.value.trim(),
-  cpf:els.personCpf.value.trim(),
-  cnpj:els.personCnpj.value.trim(),
-  document:els.personCnpj.value.trim()||els.personCpf.value.trim()||els.personDocument.value.trim(),
-  contact:els.personContact.value.trim(),
+function savePerson() {
+ return savePersonRecord({
+  form: els.personForm,
+  id: els.personId,
+  publicId: els.personPublicId,
+  type: els.personType,
+  name: els.personName,
+  phone: els.personPhone,
+  cpf: els.personCpf,
+  cnpj: els.personCnpj,
+  document: els.personDocument,
+  contact: els.personContact,
+  title: document.querySelector("#personFormTitle"),
+  saveButton: document.querySelector("#personSaveButton"),
+ }, "fornecedor");
+}
+
+function saveClient() {
+ return savePersonRecord({
+  form: els.clientForm,
+  id: els.clientId,
+  publicId: els.clientPublicId,
+  name: els.clientName,
+  phone: els.clientPhone,
+  cpf: els.clientCpf,
+  cnpj: els.clientCnpj,
+  document: els.clientDocument,
+  contact: els.clientContact,
+  title: els.clientFormTitle,
+  saveButton: els.clientSaveButton,
+ }, "cliente");
+}
+
+async function savePersonRecord(fields, category) {
+ if (!guardViewAccess(category === "cliente" ? "clientes" : "pessoas")) return;
+ const editingId = fields.id.value;
+ const existingPerson = editingId ? state.people.find((person) => String(person.id) === String(editingId)) : null;
+ if (editingId && !existingPerson) {
+  toast("Este cadastro não está mais disponível. Atualize a tela e tente novamente.");
+  return;
+ }
+ const data = {
+  id: editingId || crypto.randomUUID(),
+  type: existingPerson?.type || fields.type?.value || category,
+  name: fields.name.value.trim(),
+  phone: fields.phone.value.trim(),
+  cpf: fields.cpf.value.trim(),
+  cnpj: fields.cnpj.value.trim(),
+  document: fields.cnpj.value.trim() || fields.cpf.value.trim() || fields.document.value.trim(),
+  contact: fields.contact.value.trim(),
  };
- const previousState=normalizeState(cloneStateValue(state));
+ const previousState = normalizeState(cloneStateValue(state));
  if (editingId) {
   const duplicate = window.LumerisPersonIdentity.findMatchingPerson(state.people, data, { excludeId: editingId });
   if (duplicate.person) {
-   toast("Este cliente já corresponde a outro cadastro. O ID atual não foi alterado.");
+   toast(`Este ${category === "cliente" ? "cliente" : "fornecedor"} já corresponde a outro cadastro. O ID atual não foi alterado.`);
    return;
   }
  }
- const result=upsertUniquePersonInState(state,data,{replaceExisting:Boolean(editingId)});
- if(!result.ok){toast(personIdentityConflictMessage(result));return;}
- const savedPerson=result.person;
+ const result = upsertUniquePersonInState(state, data, { replaceExisting: Boolean(editingId) });
+ if (!result.ok) {
+  toast(personIdentityConflictMessage(result));
+  return;
+ }
+ const savedPerson = result.person;
  renderAll();
- try{
-  const confirmed=await persistPersonDirectly(savedPerson);
-  els.personForm.reset();
-  els.personId.value="";
-  document.querySelector("#personFormTitle").textContent="Novo cliente ou fornecedor";
-  document.querySelector("#personSaveButton").textContent="Salvar cadastro";
+ try {
+  const confirmed = await persistPersonDirectly(savedPerson);
+  fields.form.reset();
+  fields.id.value = "";
+  fields.title.textContent = category === "cliente" ? "Novo cliente" : "Novo fornecedor";
+  fields.saveButton.textContent = category === "cliente" ? "Salvar cliente" : "Salvar fornecedor";
   renderAll();
-  setSyncStatus(`Gravado na nuvem · revisão ${confirmed.revision}`,"ok");
-  toast(result.reused?"Cadastro existente atualizado e confirmado no servidor.":"Cadastro salvo e confirmado no servidor.");
- }catch(error){
-  console.error("Falha ao confirmar cadastro no servidor",error);
-  Object.assign(state,previousState);
+  setSyncStatus(`Gravado na nuvem · revisão ${confirmed.revision}`, "ok");
+  toast(result.reused ? "Cadastro existente atualizado e confirmado no servidor." : "Cadastro salvo e confirmado no servidor.");
+ } catch (error) {
+  console.error("Falha ao confirmar cadastro no servidor", error);
+  Object.assign(state, previousState);
   renderAll();
-  setSyncStatus("Falha ao salvar cadastro no servidor","error");
+  setSyncStatus("Falha ao salvar cadastro no servidor", "error");
   toast("Não foi possível salvar o cadastro no servidor. A alteração foi revertida para evitar dados somente neste navegador.");
  }
 }
 
-async function handlePersonAction(action, id) {
- const person = state.people.find((item) => item.id === id);
+async function handlePersonAction(action, id, category = "fornecedor") {
+ const isClient = category === "cliente";
+ if (!guardViewAccess(isClient ? "clientes" : "pessoas")) return;
+ const person = state.people.find((item) => String(item.id) === String(id)
+  && (isClient ? item.type === "cliente" || item.type === "ambos" : item.type === "fornecedor" || item.type === "ambos"));
  if (!person) return;
 
  if (action === "edit") {
-  els.personId.value = person.id;
-  els.personPublicId.value = person.id;
-  document.querySelector("#personFormTitle").textContent = "Editar cliente ou fornecedor";
-  document.querySelector("#personSaveButton").textContent = "Salvar alterações";
-  els.personType.value = person.type;
-  els.personName.value = person.name;
+  const fields = isClient ? {
+   id: els.clientId, publicId: els.clientPublicId, name: els.clientName, phone: els.clientPhone,
+   cpf: els.clientCpf, cnpj: els.clientCnpj, document: els.clientDocument, contact: els.clientContact,
+   title: els.clientFormTitle, saveButton: els.clientSaveButton,
+  } : {
+   id: els.personId, publicId: els.personPublicId, type: els.personType, name: els.personName, phone: els.personPhone,
+   cpf: els.personCpf, cnpj: els.personCnpj, document: els.personDocument, contact: els.personContact,
+   title: document.querySelector("#personFormTitle"), saveButton: document.querySelector("#personSaveButton"),
+  };
+  fields.id.value = person.id;
+  fields.publicId.value = person.id;
+  if (fields.type) fields.type.value = person.type;
+  fields.title.textContent = `Editar ${isClient ? "cliente" : "fornecedor"}`;
+  fields.saveButton.textContent = "Salvar alterações";
+  fields.name.value = person.name;
   const legacyDocumentDigits = String(person.document || "").replace(/\D/g, "");
-  els.personPhone.value = person.phone || personPhoneForOpportunity(person);
-  els.personCpf.value = person.cpf || (legacyDocumentDigits.length === 11 ? person.document : "");
-  els.personCnpj.value = person.cnpj || (legacyDocumentDigits.length === 14 ? person.document : "");
-  els.personDocument.value = person.document;
-  els.personContact.value = person.contact;
+  fields.phone.value = person.phone || personPhoneForOpportunity(person);
+  fields.cpf.value = person.cpf || (legacyDocumentDigits.length === 11 ? person.document : "");
+  fields.cnpj.value = person.cnpj || (legacyDocumentDigits.length === 14 ? person.document : "");
+  fields.document.value = person.document;
+  fields.contact.value = person.contact;
   return;
  }
 

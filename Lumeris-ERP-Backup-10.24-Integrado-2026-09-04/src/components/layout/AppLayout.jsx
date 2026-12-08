@@ -3,6 +3,7 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import DashboardPage from '../../pages/Dashboard';
 import CrmPage from '../../pages/Crm';
+import ClientesPage from '../../pages/Clientes';
 import ReceberPage from '../../pages/Receber';
 import PagarPage from '../../pages/Pagar';
 import VendasPage from '../../pages/Vendas';
@@ -49,6 +50,7 @@ export default function AppLayout() {
       <main className="main">
         <Topbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
         <DashboardPage />
+        <ClientesPage />
         <CrmPage />
         <FinanceiroGeralPage />
         <DetalheCustosProjetoPage />

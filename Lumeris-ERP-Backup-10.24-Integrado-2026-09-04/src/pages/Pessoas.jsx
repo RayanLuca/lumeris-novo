@@ -6,27 +6,12 @@ export default function PessoasPage() {
     <section className={"view"} id={"pessoas"}>
       <div className={"split"}>
         <form className={"panel form-panel"} id={"personForm"}>
-          <h2 id={"personFormTitle"}>
-            {"Novo cliente ou fornecedor"}
-          </h2>
+          <h2 id={"personFormTitle"}>{"Novo fornecedor"}</h2>
           <input type={"hidden"} id={"personId"} />
+          <input type={"hidden"} id={"personType"} value={"fornecedor"} />
           <label>
             {"ID único "}
             <input id={"personPublicId"} readOnly placeholder={"Gerado automaticamente ao salvar"} />
-          </label>
-          <label>
-            {"Tipo "}
-            <select id={"personType"} required>
-              <option value={"cliente"}>
-                {"Cliente"}
-              </option>
-              <option value={"fornecedor"}>
-                {"Fornecedor"}
-              </option>
-              <option value={"ambos"}>
-                {"Cliente e fornecedor"}
-              </option>
-            </select>
           </label>
           <label>
             {"Nome "}
@@ -53,15 +38,15 @@ export default function PessoasPage() {
             <input id={"personContact"} maxLength={"80"} placeholder={"E-mail ou outro contato"} />
           </label>
           <button className={"primary-btn"} id={"personSaveButton"} type={"submit"}>
-            {"Salvar cadastro"}
+            {"Salvar fornecedor"}
           </button>
         </form>
         <section className={"panel"}>
           <div className={"panel-head"}>
             <h2>
-              {"Clientes e fornecedores"}
+              {"Fornecedores"}
             </h2>
-            <input id={"peopleSearch"} type={"search"} placeholder={"Buscar nome, ID, telefone, CPF ou CNPJ"} />
+            <input id={"peopleSearch"} type={"search"} placeholder={"Buscar fornecedor, ID, telefone ou documento"} />
           </div>
           <div className={"people-list"} id={"peopleList"}></div>
         </section>
