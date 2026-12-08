@@ -1,5 +1,9 @@
 .lss-insurance-page { display: grid; gap: 18px; }
 .lss-page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.lss-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lss-policy-import-status { margin: -8px 0 0; padding: 11px 14px; border: 1px solid #b8e4d8; border-radius: 10px; background: #effaf6; color: #176b58; font-size: .8rem; white-space: pre-line; }
+.lss-policy-import-status[hidden] { display: none; }
+.lss-policy-import-status.is-error { border-color: #efc3bf; background: #fff5f4; color: #a52b23; }
 .lss-page-heading h2 { margin: 4px 0; font-size: clamp(1.45rem, 2.4vw, 2rem); }
 .lss-page-heading p { margin: 0; color: var(--muted, #667085); }
 .lss-page-eyebrow { color: #0f766e; font-size: .68rem; font-weight: 850; letter-spacing: .13em; }
@@ -61,7 +65,8 @@
 }
 @media (max-width: 640px) {
   .lss-page-heading { align-items: stretch; flex-direction: column; }
-  .lss-page-heading > button { width: 100%; }
+  .lss-page-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .lss-page-actions > button { width: 100%; }
   .lss-policy-stats { gap: 8px; }
   .lss-policy-stat { padding: 12px; }
   .lss-policy-list-heading { align-items: stretch; }
@@ -72,3 +77,5 @@
   .lss-policy-card { grid-template-columns: 1fr; }
   .lss-policy-card-actions { justify-content: flex-end; }
 }
+:root[data-theme="dark"] .lss-policy-import-status { border-color: #285d50; background: #172a26; color: #9cddc9; }
+:root[data-theme="dark"] .lss-policy-import-status.is-error { border-color: #69413e; background: #2a2020; color: #ffaaa3; }

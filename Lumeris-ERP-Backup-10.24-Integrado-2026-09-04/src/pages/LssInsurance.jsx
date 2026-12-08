@@ -10,8 +10,13 @@ export default function LssInsurancePage() {
           <h2>Seguros LSS</h2>
           <p>Controle apólices, vigências e renovações em um só lugar.</p>
         </div>
-        <button className="primary-btn" id="newLssPolicyBtn" type="button">+ Nova apólice</button>
+        <div className="lss-page-actions">
+          <input id="lssPolicyImportFile" type="file" accept=".xlsx" hidden />
+          <button className="secondary-btn" id="importLssPoliciesBtn" type="button">Importar planilha</button>
+          <button className="primary-btn" id="newLssPolicyBtn" type="button">+ Nova apólice</button>
+        </div>
       </header>
+      <p className="lss-policy-import-status" id="lssPolicyImportStatus" role="status" aria-live="polite" hidden></p>
 
       <div className="lss-policy-stats" id="lssPolicyStats" aria-live="polite"></div>
 
@@ -28,7 +33,11 @@ export default function LssInsurancePage() {
           <div className="lss-policy-form-grid">
             <label>
               Cliente / segurado
-              <select id="lssPolicyPerson" required></select>
+              <input id="lssPolicyPerson" required maxLength="160" placeholder="Nome do cliente ou segurado" />
+            </label>
+            <label>
+              Vincular cliente cadastrado (opcional)
+              <select id="lssPolicyPersonLink"></select>
             </label>
             <label>
               Projeto vinculado
@@ -40,23 +49,51 @@ export default function LssInsurancePage() {
             </label>
             <label>
               Seguradora
-              <input id="lssPolicyInsurer" required maxLength="120" placeholder="Nome da seguradora" />
+              <input id="lssPolicyInsurer" maxLength="120" placeholder="Nome da seguradora" />
             </label>
             <label>
               Número da apólice / contrato
-              <input id="lssPolicyNumber" required maxLength="80" placeholder="Identificação do seguro" />
+              <input id="lssPolicyNumber" maxLength="80" placeholder="Identificação do seguro" />
+            </label>
+            <label>
+              Nº OS
+              <input id="lssPolicyServiceOrder" maxLength="80" placeholder="Ordem de serviço" />
+            </label>
+            <label>
+              Cidade
+              <input id="lssPolicyCity" maxLength="120" placeholder="Cidade" />
+            </label>
+            <label>
+              Corretora
+              <input id="lssPolicyBrokerage" maxLength="160" placeholder="Corretora responsável" />
             </label>
             <label>
               Prêmio / valor (R$)
               <input id="lssPolicyPremium" type="number" min="0" step="0.01" placeholder="Opcional" />
             </label>
             <label>
+              Valor do seguro (antigo)
+              <input id="lssPolicyInsuranceValueOld" type="number" min="0" step="0.01" />
+            </label>
+            <label>
+              Valor do seguro (atual)
+              <input id="lssPolicyInsuranceValueNew" type="number" min="0" step="0.01" />
+            </label>
+            <label>
+              Valor de venda
+              <input id="lssPolicySaleValue" type="number" min="0" step="0.01" />
+            </label>
+            <label>
+              Lucro
+              <input id="lssPolicyProfitValue" type="number" step="0.01" />
+            </label>
+            <label>
               Início da vigência
-              <input id="lssPolicyStartDate" type="date" required />
+              <input id="lssPolicyStartDate" type="date" />
             </label>
             <label>
               Fim da vigência
-              <input id="lssPolicyEndDate" type="date" required />
+              <input id="lssPolicyEndDate" type="date" />
             </label>
             <label>
               Contato da seguradora / corretor
@@ -77,7 +114,7 @@ export default function LssInsurancePage() {
               </label>
             </div>
             <label className="lss-policy-full">
-              Observações
+              Observações do ERP
               <textarea id="lssPolicyNotes" rows="3" maxLength="1200" placeholder="Informações úteis para acompanhamento e renovação"></textarea>
             </label>
           </div>

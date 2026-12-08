@@ -2173,6 +2173,8 @@ function bindEvents() {
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
  document.querySelector("#newLssPolicyBtn")?.addEventListener("click", () => openLssPolicyEditor());
+ document.querySelector("#importLssPoliciesBtn")?.addEventListener("click", () => document.querySelector("#lssPolicyImportFile")?.click());
+ document.querySelector("#lssPolicyImportFile")?.addEventListener("change", importLssPoliciesFromFile);
  document.querySelector("#closeLssPolicyEditorBtn")?.addEventListener("click", closeLssPolicyEditor);
  document.querySelector("#cancelLssPolicyEditBtn")?.addEventListener("click", closeLssPolicyEditor);
  document.querySelector("#lssPolicyForm")?.addEventListener("submit", saveLssPolicy);
@@ -7007,7 +7009,7 @@ function populateLssPolicyFormOptions(policy = {}) {
  const person = people.find((item) => String(item.id) === String(policy.personId || ""));
  const project = projects.find((item) => String(item.id) === String(policy.projectId || ""));
  const opportunity = opportunities.find((item) => String(item.id) === String(policy.opportunityId || ""));
- populateLssPolicySelect(document.querySelector("#lssPolicyPerson"), people, policy.personId, "Selecione o cliente", (item) => item.name || item.id, policy.personName || "Cliente vinculado anteriormente");
+ populateLssPolicySelect(document.querySelector("#lssPolicyPersonLink"), people, policy.personId, "Sem vínculo com cadastro", (item) => item.name || item.id, policy.personName || "Cliente vinculado anteriormente");
  populateLssPolicySelect(document.querySelector("#lssPolicyProject"), projects, policy.projectId, "Sem projeto vinculado", lssPolicyProjectLabel, policy.projectName || "Projeto vinculado anteriormente");
  populateLssPolicySelect(document.querySelector("#lssPolicyOpportunity"), opportunities, policy.opportunityId, "Sem oportunidade vinculada", lssPolicyOpportunityLabel, policy.opportunityNumber || "Oportunidade vinculada anteriormente");
  return { person, project, opportunity };
@@ -7026,10 +7028,18 @@ function openLssPolicyEditor(policy = null) {
  if (!form || !editor) return;
  form.reset();
  document.querySelector("#lssPolicyId").value = policy?.id || "";
- populateLssPolicyFormOptions(policy || {});
+ const links = populateLssPolicyFormOptions(policy || {});
+ document.querySelector("#lssPolicyPerson").value = policy?.personName || links.person?.name || "";
  document.querySelector("#lssPolicyInsurer").value = policy?.insurer || "";
  document.querySelector("#lssPolicyNumber").value = policy?.policyNumber || "";
+ document.querySelector("#lssPolicyServiceOrder").value = policy?.serviceOrder || "";
+ document.querySelector("#lssPolicyCity").value = policy?.city || "";
+ document.querySelector("#lssPolicyBrokerage").value = policy?.brokerage || "";
  document.querySelector("#lssPolicyPremium").value = policy?.premiumAmount ?? "";
+ document.querySelector("#lssPolicyInsuranceValueOld").value = policy?.insuranceValueOld ?? "";
+ document.querySelector("#lssPolicyInsuranceValueNew").value = policy?.insuranceValueNew ?? "";
+ document.querySelector("#lssPolicySaleValue").value = policy?.saleValue ?? "";
+ document.querySelector("#lssPolicyProfitValue").value = policy?.profitValue ?? "";
  document.querySelector("#lssPolicyStartDate").value = policy?.startDate || "";
  document.querySelector("#lssPolicyEndDate").value = policy?.endDate || "";
  document.querySelector("#lssPolicyContact").value = policy?.contact || "";
@@ -7041,7 +7051,7 @@ function openLssPolicyEditor(policy = null) {
  updateLssPolicyCancellationFields();
  editor.hidden = false;
  editor.scrollIntoView({ behavior: "smooth", block: "start" });
- document.querySelector("#lssPolicyInsurer").focus({ preventScroll: true });
+ document.querySelector("#lssPolicyPerson").focus({ preventScroll: true });
 }
 
 function closeLssPolicyEditor() {
@@ -7068,10 +7078,13 @@ function linkLssPolicyOpportunity() {
  const opportunityId = String(document.querySelector("#lssPolicyOpportunity")?.value || "");
  const opportunity = lssPolicyOpportunities().find((item) => String(item.id) === opportunityId);
  if (!opportunity) return;
- const person = document.querySelector("#lssPolicyPerson");
+ const person = document.querySelector("#lssPolicyPersonLink");
  const project = document.querySelector("#lssPolicyProject");
  if (person && opportunity.personId && [...person.options].some((option) => option.value === String(opportunity.personId))) person.value = String(opportunity.personId);
  if (project && opportunity.projectId && [...project.options].some((option) => option.value === String(opportunity.projectId))) project.value = String(opportunity.projectId);
+ const name = document.querySelector("#lssPolicyPerson");
+ const linkedPerson = lssPolicyPeople().find((item) => String(item.id) === String(opportunity.personId || ""));
+ if (name && !name.value.trim() && linkedPerson) name.value = linkedPerson.name || "";
 }
 
 function formatLssPolicyDate(value) {
@@ -7105,7 +7118,7 @@ function renderLssPolicies() {
  const rows = policies.map((policy) => ({ policy, status: LumerisLssInsurance.getPolicyStatus(policy, today) }))
   .filter(({ policy, status }) => {
    const matchesFilter = filter === "todas" || (filter === "active" ? status.key === "active" || status.key === "expiring" : status.key === filter);
-   const text = [policy.personName, personName(policy.personId), policy.insurer, policy.policyNumber, policy.projectName, policy.opportunityNumber, policy.contact].join(" ").toLocaleLowerCase("pt-BR");
+    const text = [policy.personName, personName(policy.personId), policy.insurer, policy.policyNumber, policy.serviceOrder, policy.city, policy.brokerage, policy.projectName, policy.opportunityNumber, policy.contact, policy.spreadsheetNotes].join(" ").toLocaleLowerCase("pt-BR");
    return matchesFilter && (!query || text.includes(query));
   })
   .sort((a, b) => String(a.policy.endDate || "9999-12-31").localeCompare(String(b.policy.endDate || "9999-12-31")));
@@ -7118,11 +7131,19 @@ function renderLssPolicies() {
   const projectLabel = policy.projectName || (policy.projectId ? projectName(policy.projectId) : "");
   const amount = Number(policy.premiumAmount);
   const premium = Number.isFinite(amount) && amount > 0 ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount) : "";
+  const currency = (value) => value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? "" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value));
   const details = [
    `<span>Seguradora <strong>${escapeHtml(policy.insurer || "Não informada")}</strong></span>`,
    `<span>Vigência <strong>${formatLssPolicyDate(policy.startDate)} – ${formatLssPolicyDate(policy.endDate)}</strong></span>`,
+   policy.serviceOrder ? `<span>Nº OS <strong>${escapeHtml(policy.serviceOrder)}</strong></span>` : "",
+   policy.city ? `<span>Cidade <strong>${escapeHtml(policy.city)}</strong></span>` : "",
+   policy.brokerage ? `<span>Corretora <strong>${escapeHtml(policy.brokerage)}</strong></span>` : "",
    projectLabel ? `<span>Projeto <strong>${escapeHtml(projectLabel)}</strong></span>` : "",
    premium ? `<span>Prêmio <strong>${premium}</strong></span>` : "",
+   currency(policy.insuranceValueOld) ? `<span>Seguro antigo <strong>${currency(policy.insuranceValueOld)}</strong></span>` : "",
+   currency(policy.insuranceValueNew) ? `<span>Seguro atual <strong>${currency(policy.insuranceValueNew)}</strong></span>` : "",
+   currency(policy.saleValue) ? `<span>Venda <strong>${currency(policy.saleValue)}</strong></span>` : "",
+   currency(policy.profitValue) ? `<span>Lucro <strong>${currency(policy.profitValue)}</strong></span>` : "",
    policy.contact ? `<span>Contato <strong>${escapeHtml(policy.contact)}</strong></span>` : "",
    status.key === "cancelled" && policy.cancelledAt ? `<span>Cancelada em <strong>${formatLssPolicyDate(policy.cancelledAt)}</strong></span>` : "",
   ].filter(Boolean).join("");
@@ -7134,6 +7155,7 @@ function renderLssPolicies() {
     <div class="lss-policy-card-details">${details}</div>
     ${policy.cancellationReason ? `<p class="lss-policy-card-notes"><strong>Motivo do cancelamento:</strong> ${escapeHtml(policy.cancellationReason)}</p>` : ""}
     ${policy.notes ? `<p class="lss-policy-card-notes">${escapeHtml(policy.notes)}</p>` : ""}
+    ${policy.spreadsheetNotes ? `<p class="lss-policy-card-notes"><strong>OBS da planilha:</strong> ${escapeHtml(policy.spreadsheetNotes)}</p>` : ""}
    </div>
    <div class="lss-policy-card-actions">
     <button class="secondary-btn" type="button" data-lss-policy-action="edit" data-lss-policy-id="${escapeHtml(policy.id)}">Editar</button>
@@ -7150,7 +7172,7 @@ function saveLssPolicy(event) {
  const startDate = document.querySelector("#lssPolicyStartDate").value;
  const endDateInput = document.querySelector("#lssPolicyEndDate");
  const endDate = endDateInput.value;
- if (endDate < startDate) {
+ if (startDate && endDate && endDate < startDate) {
   endDateInput.setCustomValidity("O fim da vigência deve ser igual ou posterior ao início.");
   endDateInput.reportValidity();
   endDateInput.setCustomValidity("");
@@ -7158,10 +7180,9 @@ function saveLssPolicy(event) {
  }
  const policyId = String(document.querySelector("#lssPolicyId").value || "");
  const existing = (state.lssPolicies || []).find((item) => String(item.id) === policyId);
- const personId = document.querySelector("#lssPolicyPerson").value;
+ const personId = document.querySelector("#lssPolicyPersonLink").value;
  const projectId = document.querySelector("#lssPolicyProject").value;
  const opportunityId = document.querySelector("#lssPolicyOpportunity").value;
- const person = lssPolicyPeople().find((item) => String(item.id) === personId);
  const project = (state.projects || []).find((item) => String(item.id) === projectId);
  const opportunity = lssPolicyOpportunities().find((item) => String(item.id) === opportunityId);
  const cancelled = document.querySelector("#lssPolicyCancelled").checked;
@@ -7169,14 +7190,21 @@ function saveLssPolicy(event) {
   ...(existing || {}),
   id: policyId || crypto.randomUUID(),
   personId,
-  personName: person?.name || existing?.personName || "",
+  personName: document.querySelector("#lssPolicyPerson").value.trim(),
   projectId,
   projectName: project ? lssPolicyProjectLabel(project) : existing?.projectName || "",
   opportunityId,
   opportunityNumber: opportunity ? lssPolicyOpportunityLabel(opportunity) : existing?.opportunityNumber || "",
   insurer: document.querySelector("#lssPolicyInsurer").value.trim(),
   policyNumber: document.querySelector("#lssPolicyNumber").value.trim(),
+  serviceOrder: document.querySelector("#lssPolicyServiceOrder").value.trim(),
+  city: document.querySelector("#lssPolicyCity").value.trim(),
+  brokerage: document.querySelector("#lssPolicyBrokerage").value.trim(),
   premiumAmount: document.querySelector("#lssPolicyPremium").value === "" ? null : Number(document.querySelector("#lssPolicyPremium").value),
+  insuranceValueOld: document.querySelector("#lssPolicyInsuranceValueOld").value === "" ? null : Number(document.querySelector("#lssPolicyInsuranceValueOld").value),
+  insuranceValueNew: document.querySelector("#lssPolicyInsuranceValueNew").value === "" ? null : Number(document.querySelector("#lssPolicyInsuranceValueNew").value),
+  saleValue: document.querySelector("#lssPolicySaleValue").value === "" ? null : Number(document.querySelector("#lssPolicySaleValue").value),
+  profitValue: document.querySelector("#lssPolicyProfitValue").value === "" ? null : Number(document.querySelector("#lssPolicyProfitValue").value),
   startDate,
   endDate,
   contact: document.querySelector("#lssPolicyContact").value.trim(),
@@ -7195,6 +7223,66 @@ function saveLssPolicy(event) {
  closeLssPolicyEditor();
  renderAll();
  toast(existing ? "Apólice atualizada." : "Apólice cadastrada.");
+}
+
+function setLssPolicyImportStatus(message, isError = false) {
+ const status = document.querySelector("#lssPolicyImportStatus");
+ if (!status) return;
+ status.textContent = message;
+ status.classList.toggle("is-error", isError);
+ status.hidden = !message;
+}
+
+async function importLssPoliciesFromFile(event) {
+ const input = event.currentTarget;
+ const file = input.files?.[0];
+ if (!file) return;
+ const button = document.querySelector("#importLssPoliciesBtn");
+ if (button) button.disabled = true;
+ setLssPolicyImportStatus("Lendo a aba Seguros...");
+ try {
+  if (!/\.xlsx$/i.test(file.name)) throw new Error("Selecione uma planilha no formato .xlsx.");
+  if (file.size > 10 * 1024 * 1024) throw new Error("A planilha excede o limite de 10 MB.");
+  if (!window.LumerisReadXlsxFile) throw new Error("O leitor de planilhas não foi carregado. Atualize a página e tente novamente.");
+  let rows;
+  try {
+   rows = await window.LumerisReadXlsxFile(file, { sheet: "🛡️ Seguros" });
+  } catch (sheetError) {
+   try {
+    rows = await window.LumerisReadXlsxFile(file, { sheet: "Seguros" });
+   } catch (fallbackError) {
+    throw new Error("Não foi possível abrir a aba “🛡️ Seguros”. Confira o nome da aba e tente novamente.");
+   }
+  }
+  const parsed = LumerisLssInsurance.parseInsuranceRows(rows);
+  if (!parsed.records.length) {
+   const detail = parsed.issues[0] ? ` ${parsed.issues[0]}` : "";
+   throw new Error(`Nenhuma linha válida para importar.${detail}`);
+  }
+  const previous = state.lssPolicies;
+  const result = LumerisLssInsurance.mergeImportedPolicies(
+   previous,
+   parsed.records,
+   lssPolicyPeople(),
+   () => crypto.randomUUID(),
+  );
+  state.lssPolicies = result.policies;
+  if (!persist("lss")) {
+   state.lssPolicies = previous;
+   throw new Error("A planilha foi lida, mas não foi possível salvar as apólices. Verifique sua conexão e permissão.");
+  }
+  renderAll();
+  const summary = `Planilha: ${parsed.nonEmptyRows} linhas; ${result.added} adicionadas; ${result.updated} atualizadas; ${parsed.ignoredRows} ignoradas.`;
+  const issueSummary = parsed.issues.length ? `\n${parsed.issues.slice(0, 4).join("\n")}${parsed.issues.length > 4 ? `\n...e mais ${parsed.issues.length - 4} linha(s) ignorada(s).` : ""}` : "";
+  setLssPolicyImportStatus(summary + issueSummary);
+  toast(`${result.added} apólice(s) adicionada(s), ${result.updated} atualizada(s).`);
+ } catch (error) {
+  console.error("Falha ao importar planilha de seguros LSS:", error);
+  setLssPolicyImportStatus(error.message || "Falha ao importar a planilha.", true);
+ } finally {
+  input.value = "";
+  if (button) button.disabled = false;
+ }
 }
 
 function handleLssPolicyAction(event) {

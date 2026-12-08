@@ -45,3 +45,52 @@ test("status da apólice respeita início, vencimento, janela de 30 dias e cance
   assert.deepEqual(status({ startDate: "2026-01-01", endDate: "2027-01-01", cancelledAt: "2026-12-01" }), { key: "cancelled", label: "Cancelada", days: null });
   assert.deepEqual(status({ startDate: "2026-02-31", endDate: "2027-01-01" }), { key: "incomplete", label: "Vigência incompleta", days: null });
 });
+
+test("importação da aba Seguros reconhece cabeçalhos, converte datas e valores e ignora linhas vazias/inválidas", () => {
+  const parsed = lssInsurance.parseInsuranceRows([
+    ["Relatório de apólices"],
+    ["Nº OS", "Cliente", "Cidade", "Nº Apólice", "Data Início", "Data Venc.", "Corretora", "Valor do Seguro Old", "Valor do Seguro New", "Valor Venda", "Lucro", "OBS"],
+    ["OS-001", "Cliente Exemplo", "São Paulo", "POL-01", "01/02/2026", "01/02/2027", "Corretora A", "R$ 1.234,50", "2.000,00", "3.500,00", "500,00", "Renovar em janeiro"],
+    ["OS-003", "Cliente sem vigência", "Rio de Janeiro", "POL-03", "", "", "", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", "", "", "", "", ""],
+    ["OS-002", "", "", "", "", "", "", "", "", "", "", ""],
+  ]);
+
+  assert.equal(parsed.nonEmptyRows, 3);
+  assert.equal(parsed.ignoredRows, 1);
+  assert.equal(parsed.records.length, 2);
+  assert.equal(parsed.records[0].startDate, "2026-02-01");
+  assert.equal(parsed.records[0].endDate, "2027-02-01");
+  assert.equal(parsed.records[0].insuranceValueOld, 1234.5);
+  assert.equal(parsed.records[0].insuranceValueNew, 2000);
+  assert.equal(parsed.records[0].spreadsheetNotes, "Renovar em janeiro");
+  assert.equal(lssInsurance.getPolicyStatus(parsed.records[0], "2026-12-08").key, "active");
+  assert.equal(parsed.records[1].startDate, "");
+  assert.equal(lssInsurance.getPolicyStatus(parsed.records[1], "2026-12-08").key, "incomplete");
+});
+
+test("mesclagem repetível diferencia apólices de OS distintas e preserva vínculo e observações existentes", () => {
+  const existing = [{
+    id: "legacy",
+    personId: "crm-client",
+    personName: "Cliente Exemplo",
+    policyNumber: "POL-01",
+    notes: "Nota registrada no ERP",
+  }];
+  const records = [
+    { personName: "Cliente Exemplo", serviceOrder: "OS-001", policyNumber: "POL-01", endDate: "2027-01-01", spreadsheetNotes: "Planilha A" },
+    { personName: "Cliente Exemplo", serviceOrder: "OS-002", policyNumber: "POL-01", endDate: "2027-02-01", spreadsheetNotes: "Planilha B" },
+  ];
+  let nextId = 0;
+  const people = [{ id: "crm-client", name: "Cliente Exemplo" }];
+  const first = lssInsurance.mergeImportedPolicies(existing, records, people, () => `new-${++nextId}`, "2026-12-08T12:00:00.000Z");
+  const second = lssInsurance.mergeImportedPolicies(first.policies, records, people, () => `new-${++nextId}`, "2026-12-09T12:00:00.000Z");
+
+  assert.equal(first.added, 1);
+  assert.equal(first.updated, 1);
+  assert.equal(second.added, 0);
+  assert.equal(second.updated, 2);
+  assert.equal(second.policies.length, 2);
+  assert.equal(second.policies.find((policy) => policy.serviceOrder === "OS-001").personId, "crm-client");
+  assert.equal(second.policies.find((policy) => policy.serviceOrder === "OS-001").notes, "Nota registrada no ERP");
+});
