@@ -9987,6 +9987,11 @@ function refreshOpportunityWizardStatus() {
 function navigateOpportunityFlowStep(step) {
  const normalized = String(step || "").trim();
  if (!["1","2","3","4","5","6"].includes(normalized)) return;
+ if (Number(normalized) > 1 && !normalizedProposalType(selectedProposalTemplate)) {
+  toast("Selecione primeiro LMN, LE ou LSS.");
+  navigateOpportunityFlowStep("1");
+  return;
+ }
  opportunityWizardStep = Number(normalized);
  document.querySelectorAll("[data-opportunity-wizard-panel]").forEach((panel) => {
   panel.classList.toggle("opportunity-wizard-hidden", panel.dataset.opportunityWizardPanel !== normalized);
@@ -9995,6 +10000,8 @@ function navigateOpportunityFlowStep(step) {
  if (proposalPanel) {
   const showProposal = normalized === "4";
   proposalPanel.classList.toggle("opportunity-wizard-hidden", !showProposal);
+  proposalPanel.querySelector("#opportunityModelStep")?.toggleAttribute("hidden", true);
+  proposalPanel.querySelector(".opportunity-proposal-heading")?.toggleAttribute("hidden", true);
   proposalPanel.querySelectorAll(".proposal-section-block").forEach((block) => block.classList.toggle("opportunity-wizard-hidden", false));
  }
  const historyPanel = document.querySelector("#opportunitySectionHistory");

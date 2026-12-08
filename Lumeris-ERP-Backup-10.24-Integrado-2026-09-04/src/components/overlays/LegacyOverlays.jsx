@@ -443,6 +443,7 @@ export default function LegacyOverlays() {
           </section>
 
           <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"2"} id={"opportunitySectionClient"} open>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 2 de 6</span><h3>Dados do cliente</h3><p>Identifique o cliente e preencha os dados comerciais básicos.</p></div>
             <summary><span className={"section-number"}>1</span><div><strong>Cliente e oportunidade</strong><small>Comece por quem é o cliente e pelo cadastro comercial.</small></div></summary>
             <div className={"form-grid"}>
               <label>
@@ -468,6 +469,7 @@ export default function LegacyOverlays() {
           </details>
 
           <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"3"} id={"opportunitySectionProject"} open>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 3 de 6</span><h3>Projeto e localização</h3><p>Vincule o projeto, informe o local e registre os próximos passos.</p></div>
             <summary><span className={"section-number"}>2</span><div><strong>Projeto, local e acompanhamento</strong><small>Vincule o projeto primeiro; depois confira localização e próximos passos.</small></div></summary>
             <div className={"form-grid"}>
               <label className={"full opportunity-primary-field"}>{"Projeto vinculado "}<select id={"opportunityProject"}></select><small>Este é o vínculo que conecta a oportunidade ao projeto financeiro/operacional.</small></label>
@@ -479,6 +481,7 @@ export default function LegacyOverlays() {
           </details>
 
           <section className={"panel embedded-panel opportunity-proposal-panel opportunity-wizard-panel"} data-opportunity-wizard-panel={"4"} id={"opportunityProposalPanel"}>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 4 de 6</span><h3>Dados da proposta</h3><p>Preencha somente os dados do modelo selecionado.</p></div>
             <div className={"opportunity-model-step"} id={"opportunityModelStep"}>
               <span className={"opportunity-model-eyebrow"}>Modelo da proposta</span>
               <div className={"opportunity-model-card"}>
@@ -628,6 +631,7 @@ export default function LegacyOverlays() {
           </section>
 
           <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"5"} id={"opportunitySectionAttachments"}>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 5 de 6</span><h3>Anexos e arquivos</h3><p>Inclua documentos, fotos ou links relacionados à oportunidade.</p></div>
             <summary><span className={"section-number"}>4</span><div><strong>Anexos e mídia</strong><small>Centralize documentos, fotos e links da oportunidade.</small></div></summary>
             <section className={"panel embedded-panel"}>
               <div className={"panel-head"}>

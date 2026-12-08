@@ -25,6 +25,8 @@ test("nova oportunidade usa assistente visual em etapas", () => {
   assert.match(app, /refreshOpportunityWizardReview/);
   assert.match(app, /refreshOpportunityWizardStatus/);
   assert.match(app, /is-complete/);
+  assert.match(app, /Selecione primeiro LMN, LE ou LSS/);
+  assert.match(app, /opportunityModelStep.*toggleAttribute/);
   assert.match(css, /\.opportunity-flow-summary/);
   assert.match(css, /\.opportunity-model-card/);
   assert.match(css, /\.opportunity-review-grid/);
