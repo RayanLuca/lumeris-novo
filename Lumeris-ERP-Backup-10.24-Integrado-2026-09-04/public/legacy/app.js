@@ -7824,7 +7824,7 @@ function renderProjectOverview() {
    : String(project.customerId || "") === selectedCustomerId)
   .filter((project) => projectNameMatchesSearch(project, search))
   .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
- const options = customers.map((customer)=>`<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join("")
+ const options = customers.map((customer)=>`<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.clientCode ? `${customer.clientCode} · ${customer.name}` : customer.name)}</option>`).join("")
   + (hasUnassignedProjects ? `<option value="${unassignedCustomerFilter}">Projetos antigos sem cliente cadastrado</option>` : "");
  if (els.projectOverviewSelect) {
   const current = selectedCustomerId;
@@ -13841,11 +13841,11 @@ function hydrateProjectOptions() {
  refreshSearchableSelect(document.querySelector("#opportunityProject"));
  refreshSearchableSelect(document.querySelector("#protocolProject"));
  els.installationCustomer.innerHTML = `<option value="">Sem cliente vinculado</option>${sortedCustomers
-  .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
+  .map((person) => `<option value="${person.id}">${escapeHtml(person.clientCode ? `${person.clientCode} · ${person.name}` : person.name)}</option>`)
   .join("")}`;
  refreshSearchableSelect(els.installationCustomer);
  const customerOptions = `<option value="">Selecione um cliente</option>${sortedCustomers
-  .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
+  .map((person) => `<option value="${person.id}">${escapeHtml(person.clientCode ? `${person.clientCode} · ${person.name}` : person.name)}</option>`)
   .join("")}`;
  els.projectCustomer.innerHTML = customerOptions;
  els.quickProjectCustomer.innerHTML = customerOptions;
@@ -27323,13 +27323,13 @@ function renderPersonDirectory(category, searchSelector, listSelector) {
   : (person) => person.type === "fornecedor" || person.type === "ambos";
  const people = state.people
   .filter((person) => matchesCategory(person)
-   && `${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
+   && `${person.clientCode || ""} ${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
  list.innerHTML = people.length ? people.map((person) => `
   <article class="person-item">
    <strong><span>${escapeHtml(person.name)}</span><span>${personTypeLabel(person.type)}</span></strong>
-   <span class="muted">ID único: ${escapeHtml(person.id)}</span>
+   <span class="muted">${category === "cliente" ? "Código do cliente" : "ID único"}: ${escapeHtml(category === "cliente" ? person.clientCode || "" : person.id)}</span>
    <span class="muted">${escapeHtml(person.phone || personPhoneForOpportunity(person) || "Sem telefone")} · CPF: ${escapeHtml(person.cpf || "não informado")} · CNPJ: ${escapeHtml(person.cnpj || "não informado")}</span>
    <span class="muted">${escapeHtml(person.document || "Sem documento")} - ${escapeHtml(person.contact || "Sem contato")}</span>
    <div class="row-actions">
@@ -27478,7 +27478,7 @@ async function handlePersonAction(action, id, category = "fornecedor") {
    title: document.querySelector("#personFormTitle"), saveButton: document.querySelector("#personSaveButton"),
   };
   fields.id.value = person.id;
-  fields.publicId.value = person.id;
+  fields.publicId.value = isClient ? person.clientCode || "" : person.id;
   if (fields.type) fields.type.value = person.type;
   fields.title.textContent = `Editar ${isClient ? "cliente" : "fornecedor"}`;
   fields.saveButton.textContent = "Salvar alterações";

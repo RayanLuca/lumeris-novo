@@ -5,6 +5,7 @@ const DB_SCHEMA = "lumeris_realtime_v2";
 const T = Object.freeze({
   meta: `${DB_SCHEMA}.app_meta`,
   fields: `${DB_SCHEMA}.app_state_fields`,
+  clientCodeSequence: `${DB_SCHEMA}.client_code_sequence`,
   mutations: `${DB_SCHEMA}.app_mutations`,
   changes: `${DB_SCHEMA}.app_field_changes`,
   backups: `${DB_SCHEMA}.app_backups`,
@@ -106,9 +107,13 @@ async function migrate() {
       to_regclass($3) is not null as has_mutations,
       to_regclass($4) is not null as has_changes,
       to_regclass($5) is not null as has_notifications,
-      to_regclass($6) is not null as has_chat_messages
-  `, [T.meta, T.fields, T.mutations, T.changes, `${DB_SCHEMA}.app_notifications`, `${DB_SCHEMA}.chat_messages`]);
+      to_regclass($6) is not null as has_chat_messages,
+      to_regclass($7) is not null as has_client_code_sequence
+  `, [T.meta, T.fields, T.mutations, T.changes, `${DB_SCHEMA}.app_notifications`, `${DB_SCHEMA}.chat_messages`, T.clientCodeSequence]);
   if (ready.rows[0]?.has_meta && ready.rows[0]?.has_fields && ready.rows[0]?.has_mutations && ready.rows[0]?.has_changes && ready.rows[0]?.has_notifications && ready.rows[0]?.has_chat_messages) {
+    if (!ready.rows[0]?.has_client_code_sequence) {
+      await db().query(`create sequence if not exists ${T.clientCodeSequence} start 1`);
+    }
     schemaReady = true;
     return;
   }
@@ -130,6 +135,7 @@ async function migrate() {
         revision bigint not null default 0,
         updated_at timestamptz not null default now()
       );
+      create sequence if not exists ${T.clientCodeSequence} start 1;
 
       create table if not exists ${T.mutations} (
         mutation_id text primary key,

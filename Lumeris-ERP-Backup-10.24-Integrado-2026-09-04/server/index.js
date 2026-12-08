@@ -73,6 +73,10 @@ app.use("/api/public/technical-inspections",technicalInspections.publicRouter);
 app.post("/api/auth/login",loginRateLimit,auth.login);
 app.post("/api/auth/logout",auth.logout);
 app.use("/api",auth.middleware);
+app.use("/api",async(_req,_res,next)=>{
+ try{await store.ensureClientCodes();next();}
+ catch(error){next(error);}
+});
 app.get("/api/auth/session",auth.session);
 app.use("/api",apiRateLimit);
 app.use("/api/collaboration",collaborationRouter);
@@ -303,6 +307,7 @@ let initializePromise = null;
 async function initialize(){
  if (!initializePromise) initializePromise = (async()=>{
   await migrate();
+  await store.ensureClientCodes();
   // Restauracoes exigem procedimento operacional explicito e backup externo.
   // A inicializacao nunca pode importar um snapshot embarcado no repositório.
   return true;

@@ -9,7 +9,7 @@ export default function ClientesPage() {
           <h2 id={"clientFormTitle"}>{"Novo cliente"}</h2>
           <input type={"hidden"} id={"clientId"} />
           <label>
-            {"ID único "}
+            {"Código do cliente "}
             <input id={"clientPublicId"} readOnly placeholder={"Gerado automaticamente ao salvar"} />
           </label>
           <label>

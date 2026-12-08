@@ -6,6 +6,7 @@ const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
 const { insertNotifications, diffActivityChanges } = require("../enterprise/notifications");
 
 const PROTOCOL_VERSION = 24;
+let clientCodeMigrationPromise = null;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
@@ -108,6 +109,122 @@ async function seedIfEmpty() {
     await client.query(`update ${T.meta} set revision=1,updated_at=now() where id=1`);
   });
   return true;
+}
+
+function isClientPerson(person) {
+  return person?.type === "cliente" || person?.type === "ambos";
+}
+
+function clientCodeNumber(value) {
+  const match = String(value || "").match(/^L(\d+)$/i);
+  return match ? Number(match[1]) : 0;
+}
+
+function formatClientCode(value) {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid_client_code_sequence");
+  return `L${String(number).padStart(2, "0")}`;
+}
+
+async function advanceClientCodeSequence(client, people) {
+  const maxExistingCode = (Array.isArray(people) ? people : [])
+    .reduce((max, person) => Math.max(max, clientCodeNumber(person?.clientCode)), 0);
+  if (!maxExistingCode) return;
+  const sequence = await client.query(`select last_value,is_called from ${T.clientCodeSequence}`);
+  const lastValue = Number(sequence.rows[0]?.last_value || 0);
+  if (maxExistingCode > lastValue || (!sequence.rows[0]?.is_called && maxExistingCode === lastValue)) {
+    await client.query(`select setval($1::regclass,$2::bigint,true)`, [T.clientCodeSequence, maxExistingCode]);
+  }
+}
+
+async function nextClientCode(client) {
+  const result = await client.query(`select nextval($1::regclass)::bigint as value`, [T.clientCodeSequence]);
+  return formatClientCode(result.rows[0]?.value);
+}
+
+async function assignClientCode(record, existing, client, { preserveIncomingCode = false, reservedCodes = new Set() } = {}) {
+  const next = clone(record || {});
+  const immutableCode = String(existing?.clientCode || "").trim().toUpperCase();
+  if (immutableCode) {
+    next.clientCode = immutableCode;
+    return next;
+  }
+  if (!isClientPerson(next)) {
+    delete next.clientCode;
+    return next;
+  }
+  const incomingCode = preserveIncomingCode ? String(next.clientCode || "").trim().toUpperCase() : "";
+  if (/^L\d+$/.test(incomingCode) && !reservedCodes.has(incomingCode)) {
+    next.clientCode = incomingCode;
+    return next;
+  }
+  next.clientCode = await nextClientCode(client);
+  while (reservedCodes.has(next.clientCode)) next.clientCode = await nextClientCode(client);
+  return next;
+}
+
+async function assignClientCodes(people, existingPeople, client, { preserveIncomingCodes = false } = {}) {
+  const current = Array.isArray(existingPeople) ? existingPeople : [];
+  const currentById = new Map(current.map((person) => [String(person?.id || ""), person]));
+  const reservedCodes = new Set(current.map((person) => String(person?.clientCode || "").trim().toUpperCase()).filter(Boolean));
+  const assignedCodes = new Set();
+  const incoming = Array.isArray(people) ? people : [];
+  await advanceClientCodeSequence(client, preserveIncomingCodes ? [...current, ...incoming] : current);
+  const result = [];
+  for (const person of incoming) {
+    const previous = currentById.get(String(person?.id || ""));
+    const code = String(previous?.clientCode || "").trim().toUpperCase();
+    const allowedIncoming = preserveIncomingCodes && !reservedCodes.has(String(person?.clientCode || "").trim().toUpperCase());
+    const next = await assignClientCode(person, previous, client, {
+      preserveIncomingCode: allowedIncoming,
+      reservedCodes: assignedCodes,
+    });
+    const selectedCode = String(next.clientCode || "").trim().toUpperCase();
+    if (selectedCode && assignedCodes.has(selectedCode)) {
+      next.clientCode = await nextClientCode(client);
+      while (assignedCodes.has(next.clientCode) || reservedCodes.has(next.clientCode)) next.clientCode = await nextClientCode(client);
+    }
+    if (next.clientCode) assignedCodes.add(String(next.clientCode).toUpperCase());
+    if (code && next.clientCode !== code) next.clientCode = code;
+    result.push(next);
+  }
+  return result;
+}
+
+async function ensureClientCodes() {
+  if (!clientCodeMigrationPromise) {
+    clientCodeMigrationPromise = (async () => {
+      await migrate();
+      return transaction(async (client) => {
+        await acquireWriteLock(client);
+        const currentMeta = await meta(client);
+        const row = await client.query(`select data from ${T.fields} where field='people'`);
+        const people = Array.isArray(row.rows[0]?.data) ? clone(row.rows[0].data) : [];
+        await advanceClientCodeSequence(client, people);
+        const updatedPeople = await assignClientCodes(people, people, client);
+        if (canon(people) === canon(updatedPeople)) return { ok: true, changed: false, ...currentMeta };
+        const revision = currentMeta.revision + 1;
+        const mutationId = `client-code-backfill-${crypto.randomUUID()}`;
+        const scopes = ["crm", "financeiro", "projetos", "protocolo"];
+        await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, ["people", JSON.stringify(updatedPeople), revision]);
+        await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, "people"]);
+        await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+        await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [
+          mutationId, revision, "client-code-migration", "", "Sistema", "", JSON.stringify(scopes), JSON.stringify(["people"]),
+        ]);
+        const finalMeta = await meta(client);
+        await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
+          type: "state:changed", mutationId, scopes, changedFields: ["people"], actorId: "", actorName: "Sistema",
+          actorUsername: "", view: "clientes", operationCount: updatedPeople.length, ...finalMeta,
+        })]);
+        return { ok: true, changed: true, ...finalMeta };
+      });
+    })().catch((error) => {
+      clientCodeMigrationPromise = null;
+      throw error;
+    });
+  }
+  return clientCodeMigrationPromise;
 }
 
 async function migrateFinancePayablesV23() {
@@ -656,6 +773,7 @@ async function applyPatch(payload){
         if(op.baseChecksum&&currentChecksum!==String(op.baseChecksum)&&isPlainObject(op.value)&&isPlainObject(holder.value)) {
           next=mergeConcurrentRecord(op.baseValue||{},op.value,holder.value).value;
         }
+        if(field==="people"&&Array.isArray(next)) next=await assignClientCodes(next,holder.value,client);
         if(canon(holder.value)!==canon(next)){ holder.value=next; changedLogical.add(field); changedPhysical.add(holder.key); }
         continue;
       }
@@ -680,6 +798,7 @@ async function applyPatch(payload){
           const baseMatches = !op.baseChecksum || recordChecksum(field,current)===String(op.baseChecksum);
           if(!baseMatches || !op.baseExists) next=mergeConcurrentRecord(op.baseValue||{},next,current).value;
           if(field==="users") next=preserveUserSecrets(current,next);
+          if(field==="people") next=await assignClientCode(next,current,client);
           if(canon(current)===canon(next)) continue;
           holder.value[index]=next;
         } else {
@@ -687,6 +806,7 @@ async function applyPatch(payload){
           // editou explicitamente, a gravacao mais recente o recria. Isso evita
           // bloquear a fila inteira por um conflito delete-vs-edit.
           if(field==="users") next=preserveUserSecrets(current,next);
+          if(field==="people") next=await assignClientCode(next,null,client);
           holder.value.push(next);
         }
         changedLogical.add(field); changedPhysical.add(holder.key);
@@ -1409,9 +1529,10 @@ async function upsertSharedPerson(person, actor={}) {
       return response;
     }
     const basePerson=actor.basePerson&&typeof actor.basePerson==="object"?actor.basePerson:{};
-    const confirmed=index>=0
+    let confirmed=index>=0
       ? {...mergeConcurrentRecord(basePerson,incoming,people[index]).value,id:people[index].id}
       : clone(incoming);
+    confirmed=await assignClientCode(confirmed,index>=0?people[index]:null,client);
     const changed=index<0||canon(people[index])!==canon(confirmed);
     if(!changed){
       await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
@@ -1686,6 +1807,12 @@ async function importFullBackup(payload = {}, actor = {}) {
     await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb)`, [previousRevision, JSON.stringify(currentPhysical)]);
 
     const prepared = prepareImportedPhysicalState(payload, currentPhysical);
+    if (Array.isArray(prepared.fields.get("people"))) {
+      const currentPeople = Array.isArray(currentPhysical.people) ? currentPhysical.people : [];
+      const importedPeople = prepared.fields.get("people");
+      await advanceClientCodeSequence(client, [...currentPeople, ...importedPeople]);
+      prepared.fields.set("people", await assignClientCodes(importedPeople, currentPeople, client, { preserveIncomingCodes: true }));
+    }
     const nextRevision = previousRevision + 1;
     const physicalFields = [...prepared.fields.keys()];
     await client.query(`delete from ${T.fields}`);
@@ -1856,4 +1983,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,ensureClientCodes,formatClientCode,assignClientCode,assignClientCodes,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
