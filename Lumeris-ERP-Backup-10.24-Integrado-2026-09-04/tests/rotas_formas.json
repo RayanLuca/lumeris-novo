@@ -1,0 +1,1344 @@
+[
+ [
+  "GET / {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota inválida."
+  ]
+ ],
+ [
+  "GET /ping {}",
+  [
+   "dict",
+   [
+    "app",
+    "ok",
+    "versao"
+   ]
+  ]
+ ],
+ [
+  "GET /params {}",
+  [
+   "dict",
+   [
+    "_pis",
+    "_regras_com",
+    "_simples",
+    "ano",
+    "auto_comissao",
+    "auto_iss",
+    "auto_kit",
+    "auto_seguradora",
+    "bonus_anual_pct",
+    "bonus_decendio_valor",
+    "bonus_mensal_pct",
+    "bonus_parcial_fator",
+    "bonus_parcial_minimo",
+    "bonus_semente_v1",
+    "bonus_semestre_pct",
+    "bonus_trimestre_pct",
+    "colaboradores",
+    "comissao_aliquota",
+    "custo_interno_modulo",
+    "empresa",
+    "empresa_conta_azul",
+    "empresa_padrao_abas",
+    "estoque_inicial",
+    "fluxo_reserva_meses",
+    "folha_adicional_domingo_pct",
+    "folha_adicional_extra_clt_pct",
+    "folha_adicional_extra_pct",
+    "folha_dia_adiantamento",
+    "folha_dia_cooperados",
+    "folha_dia_encargos",
+    "folha_dia_fechamento_flash",
+    "folha_dia_saldo",
+    "folha_dia_util_salario",
+    "folha_fgts_pct",
+    "folha_horas_mes",
+    "folha_inss_iluminar_pct",
+    "folha_inss_lumeris_pct",
+    "folha_jornada_horas",
+    "folha_meio_periodo_horas",
+    "folha_provisoes",
+    "folha_tolerancia_atraso_min",
+    "impostos_reais_desde",
+    "inadimplencia_dias",
+    "iss_aliquota",
+    "lr_depreciacao_mensal",
+    "lr_prejuizo_desde",
+    "lr_prejuizo_saldo",
+    "margem_minima",
+    "mes_fechamento",
+    "meta_vendas_mes",
+    "modelo_custos_semeado",
+    "modelo_inicio",
+    "participacao_fora_dre_v1",
+    "pdd_dias",
+    "pis_cofins_modo",
+    "prejuizo_contador_2611",
+    "regime",
+    "regras_comerciais_v1",
+    "saldo_inicial_caixa",
+    "saldo_inicial_iluminar",
+    "saldo_inicial_lumeris",
+    "schema_invest_transf",
+    "schema_v2",
+    "schema_v3",
+    "schema_v4_forma_pagto",
+    "schema_v5_vigencia",
+    "subcategorias_v1",
+    "tolerancia_dias",
+    "valor_modulo_terceirizado",
+    "vendedores",
+    "vendedores_rh_v1",
+    "vendedores_sem_bonus",
+    "vinculo_clientes_v1",
+    "wp_modulo"
+   ]
+  ]
+ ],
+ [
+  "PUT /params {}",
+  [
+   "dict",
+   [
+    "_pis",
+    "_regras_com",
+    "_simples",
+    "ano",
+    "auto_comissao",
+    "auto_iss",
+    "auto_kit",
+    "auto_seguradora",
+    "bonus_anual_pct",
+    "bonus_decendio_valor",
+    "bonus_mensal_pct",
+    "bonus_parcial_fator",
+    "bonus_parcial_minimo",
+    "bonus_semente_v1",
+    "bonus_semestre_pct",
+    "bonus_trimestre_pct",
+    "colaboradores",
+    "comissao_aliquota",
+    "custo_interno_modulo",
+    "empresa",
+    "empresa_conta_azul",
+    "empresa_padrao_abas",
+    "estoque_inicial",
+    "fluxo_reserva_meses",
+    "folha_adicional_domingo_pct",
+    "folha_adicional_extra_clt_pct",
+    "folha_adicional_extra_pct",
+    "folha_dia_adiantamento",
+    "folha_dia_cooperados",
+    "folha_dia_encargos",
+    "folha_dia_fechamento_flash",
+    "folha_dia_saldo",
+    "folha_dia_util_salario",
+    "folha_fgts_pct",
+    "folha_horas_mes",
+    "folha_inss_iluminar_pct",
+    "folha_inss_lumeris_pct",
+    "folha_jornada_horas",
+    "folha_meio_periodo_horas",
+    "folha_provisoes",
+    "folha_tolerancia_atraso_min",
+    "impostos_reais_desde",
+    "inadimplencia_dias",
+    "iss_aliquota",
+    "lr_depreciacao_mensal",
+    "lr_prejuizo_desde",
+    "lr_prejuizo_saldo",
+    "margem_minima",
+    "mes_fechamento",
+    "meta_vendas_mes",
+    "modelo_custos_semeado",
+    "modelo_inicio",
+    "participacao_fora_dre_v1",
+    "pdd_dias",
+    "pis_cofins_modo",
+    "prejuizo_contador_2611",
+    "regime",
+    "regras_comerciais_v1",
+    "saldo_inicial_caixa",
+    "saldo_inicial_iluminar",
+    "saldo_inicial_lumeris",
+    "schema_invest_transf",
+    "schema_v2",
+    "schema_v3",
+    "schema_v4_forma_pagto",
+    "schema_v5_vigencia",
+    "subcategorias_v1",
+    "tolerancia_dias",
+    "valor_modulo_terceirizado",
+    "vendedores",
+    "vendedores_rh_v1",
+    "vendedores_sem_bonus",
+    "vinculo_clientes_v1",
+    "wp_modulo"
+   ]
+  ]
+ ],
+ [
+  "GET /dados-mensais {}",
+  [
+   "dict",
+   [
+    "ano",
+    "dados",
+    "indicadores"
+   ]
+  ]
+ ],
+ [
+  "PUT /dados-mensais {}",
+  [
+   "dict",
+   [
+    "ano",
+    "dados",
+    "indicadores"
+   ]
+  ]
+ ],
+ [
+  "GET /dados-mensais {\"ano\": \"2025\"}",
+  [
+   "dict",
+   [
+    "ano",
+    "dados",
+    "indicadores"
+   ]
+  ]
+ ],
+ [
+  "GET /relatorio {}",
+  [
+   "dict",
+   [
+    "caixa",
+    "contas",
+    "entradas",
+    "fim",
+    "grupos_disponiveis",
+    "inicio",
+    "projetos",
+    "saidas",
+    "saldo_anterior",
+    "saldo_anterior_origem",
+    "saldo_atual",
+    "tem_extrato",
+    "variacao_caixa",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /relatorio {\"modo\": \"mes\"}",
+  [
+   "dict",
+   [
+    "caixa",
+    "contas",
+    "entradas",
+    "fim",
+    "grupos_disponiveis",
+    "inicio",
+    "projetos",
+    "saidas",
+    "saldo_anterior",
+    "saldo_anterior_origem",
+    "saldo_atual",
+    "tem_extrato",
+    "variacao_caixa",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /relatorio {\"fim\": \"2026-01-31\", \"inicio\": \"2026-01-01\"}",
+  [
+   "dict",
+   [
+    "caixa",
+    "contas",
+    "entradas",
+    "fim",
+    "grupos_disponiveis",
+    "inicio",
+    "projetos",
+    "saidas",
+    "saldo_anterior",
+    "saldo_anterior_origem",
+    "saldo_atual",
+    "tem_extrato",
+    "variacao_caixa",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /relatorio {\"fim\": \"2026-01-01\", \"inicio\": \"2026-01-31\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Período inválido."
+  ]
+ ],
+ [
+  "GET /relatorio {\"fim\": \"y\", \"inicio\": \"x\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Período inválido."
+  ]
+ ],
+ [
+  "PUT /relatorio {}",
+  [
+   "dict",
+   [
+    "caixa",
+    "contas",
+    "entradas",
+    "fim",
+    "grupos_disponiveis",
+    "inicio",
+    "projetos",
+    "saidas",
+    "saldo_anterior",
+    "saldo_anterior_origem",
+    "saldo_atual",
+    "tem_extrato",
+    "variacao_caixa",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "PUT /relatorio {}",
+  [
+   "dict",
+   [
+    "caixa",
+    "contas",
+    "entradas",
+    "fim",
+    "grupos_disponiveis",
+    "inicio",
+    "projetos",
+    "saidas",
+    "saldo_anterior",
+    "saldo_anterior_origem",
+    "saldo_atual",
+    "tem_extrato",
+    "variacao_caixa",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /contas {}",
+  [
+   "dict",
+   [
+    "bancos",
+    "boleto_empresas",
+    "contas_fin",
+    "formas",
+    "hoje",
+    "itens"
+   ]
+  ]
+ ],
+ [
+  "GET /contas/qualquer-coisa {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "POST /contas/baixar {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Item inválido."
+  ]
+ ],
+ [
+  "POST /contas/editar-parcela {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Só parcelas de projetos (instalação, manutenção, ISS/IMS) podem ser editadas aqui."
+  ]
+ ],
+ [
+  "POST /contas/nova {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Tipo inválido."
+  ]
+ ],
+ [
+  "POST /contas/editar {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Este item vem de um cadastro de projeto: edite lá ou use a programação de parcelas."
+  ]
+ ],
+ [
+  "POST /contas/excluir {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Só lançamentos a pagar (Custos) e avulsos podem ser excluídos aqui."
+  ]
+ ],
+ [
+  "POST /contas/baixar-lote {}",
+  [
+   "dict",
+   [
+    "bancos",
+    "boleto_empresas",
+    "contas_fin",
+    "formas",
+    "hoje",
+    "itens"
+   ]
+  ]
+ ],
+ [
+  "POST /contas/contrato-continuo {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Informe cliente, valor da parcela e primeiro vencimento."
+  ]
+ ],
+ [
+  "PUT /contas {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Item inválido."
+  ]
+ ],
+ [
+  "GET /acesso {}",
+  [
+   "dict",
+   [
+    "ativo",
+    "digital",
+    "enderecos",
+    "master_trocar",
+    "operador_trocar",
+    "rodando_em_rede",
+    "senha_min",
+    "tem_senha",
+    "tem_senha_master"
+   ]
+  ]
+ ],
+ [
+  "PUT /acesso {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Use senhas com pelo menos # caracteres."
+  ]
+ ],
+ [
+  "PUT /acesso {}",
+  [
+   "dict",
+   [
+    "ativo",
+    "digital",
+    "enderecos",
+    "master_trocar",
+    "operador_trocar",
+    "rodando_em_rede",
+    "senha_min",
+    "tem_senha",
+    "tem_senha_master"
+   ]
+  ]
+ ],
+ [
+  "PUT /acesso {}",
+  [
+   "dict",
+   [
+    "ativo",
+    "digital",
+    "enderecos",
+    "master_trocar",
+    "operador_trocar",
+    "rodando_em_rede",
+    "senha_min",
+    "tem_senha",
+    "tem_senha_master"
+   ]
+  ]
+ ],
+ [
+  "GET /fiscal {}",
+  [
+   "dict",
+   [
+    "contagem",
+    "empresas",
+    "mes",
+    "projetos_sem_nf",
+    "recebidas_pendentes",
+    "recebidas_sem_conta",
+    "ultimas"
+   ]
+  ]
+ ],
+ [
+  "GET /fiscal/nao-existe {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota fiscal não encontrada."
+  ]
+ ],
+ [
+  "GET /pessoas/nao-existe {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota de Pessoas não encontrada."
+  ]
+ ],
+ [
+  "GET /estoque/itens {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "GET /estoque/nao-existe {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota do Estoque não encontrada."
+  ]
+ ],
+ [
+  "GET /agenda/nao-existe {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota da Agenda não encontrada."
+  ]
+ ],
+ [
+  "GET /forma-pagamento/instalacao/1 {}",
+  [
+   "dict",
+   [
+    "contas",
+    "formas",
+    "nao_programado",
+    "origem",
+    "parcelas",
+    "programado_aberto",
+    "recebido",
+    "recebido_antigo",
+    "ref",
+    "venda"
+   ]
+  ]
+ ],
+ [
+  "GET /forma-pagamento/instalacao/abc {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Cadastro não encontrado."
+  ]
+ ],
+ [
+  "GET /forma-pagamento/instalacao {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "PUT /forma-pagamento/instalacao/1 {}",
+  [
+   "dict",
+   [
+    "contas",
+    "formas",
+    "nao_programado",
+    "origem",
+    "parcelas",
+    "programado_aberto",
+    "recebido",
+    "recebido_antigo",
+    "ref",
+    "venda"
+   ]
+  ]
+ ],
+ [
+  "PUT /forma-pagamento/nada/1 {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Cadastro sem forma de pagamento por parcelas."
+  ]
+ ],
+ [
+  "PUT /forma-pagamento/instalacao/abc {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Cadastro não encontrado."
+  ]
+ ],
+ [
+  "GET /meta {}",
+  [
+   "dict",
+   [
+    "banco",
+    "categoria_codigo",
+    "categorias",
+    "empresas",
+    "params",
+    "pasta_backup",
+    "plano",
+    "subcategorias",
+    "versao"
+   ]
+  ]
+ ],
+ [
+  "GET /resumo {}",
+  [
+   "dict",
+   [
+    "a_faturar_qtd",
+    "a_faturar_valor",
+    "acum",
+    "ano",
+    "avisos",
+    "caixa_origem",
+    "cards",
+    "mensal",
+    "mes_fechamento",
+    "mes_nome",
+    "obras_mes",
+    "obras_mes_instalacao",
+    "obras_mes_manutencao",
+    "receber_detalhe",
+    "sem_nf_qtd",
+    "sem_nf_valor",
+    "vendas_mes",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /resumo {\"visao\": \"nada\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Visão inválida."
+  ]
+ ],
+ [
+  "GET /dre {\"ano\": \"2026\", \"visao\": \"iluminar\"}",
+  [
+   "dict",
+   [
+    "ano",
+    "avisos",
+    "eliminado_intragrupo",
+    "linhas",
+    "mes_fechamento",
+    "series",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /kpis {}",
+  [
+   "dict",
+   [
+    "ano",
+    "extras",
+    "itens",
+    "mes_fechamento",
+    "notas",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "PUT /kpis/metas {}",
+  [
+   "dict",
+   [
+    "ok"
+   ]
+  ]
+ ],
+ [
+  "PUT /kpis/metas {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Meta inválida em “receita_bruta”: use só números (ex.: ####.##)."
+  ]
+ ],
+ [
+  "GET /painel/composicao {\"mes\": \"3\"}",
+  [
+   "dict",
+   [
+    "ano",
+    "gerais",
+    "mes",
+    "projetos",
+    "totais",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /painel/composicao {\"mes\": \"13\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Mês inválido."
+  ]
+ ],
+ [
+  "GET /painel/outro {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "GET /projeto-dre {\"id\": \"1\", \"tab\": \"instalacao\"}",
+  [
+   "dict",
+   [
+    "equipe_propria_custo",
+    "imposto_venda",
+    "info",
+    "linhas",
+    "margem",
+    "margem_cadastro",
+    "margem_rl",
+    "planilha",
+    "resultado_dre"
+   ]
+  ]
+ ],
+ [
+  "GET /projeto-dre {\"id\": \"1\", \"tab\": \"nada\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Tipo de projeto inválido."
+  ]
+ ],
+ [
+  "GET /fluxo {\"dias\": \"30\"}",
+  [
+   "dict",
+   [
+    "atrasados_qtd",
+    "atrasados_total",
+    "burn_liquido",
+    "clientes_incluidos",
+    "clientes_sem_previsao",
+    "entrada_media_3m",
+    "fora_periodo_qtd",
+    "fora_periodo_total",
+    "hoje",
+    "horizonte_dias",
+    "menor_saldo",
+    "meses",
+    "pagar_sem_previsao",
+    "possiveis_duplicados",
+    "previsto_entradas",
+    "previsto_saidas",
+    "runway_meses",
+    "saida_media_3m",
+    "saldo_atual",
+    "semanas",
+    "tem_extrato",
+    "visao"
+   ]
+  ]
+ ],
+ [
+  "GET /fluxo {\"visao\": \"nada\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Visão inválida."
+  ]
+ ],
+ [
+  "PUT /plano/3101 {}",
+  [
+   "dict",
+   [
+    "ok"
+   ]
+  ]
+ ],
+ [
+  "PUT /plano/xyz {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "GET /plano/3101 {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "PUT /empresas {}",
+  [
+   "dict",
+   [
+    "ok"
+   ]
+  ]
+ ],
+ [
+  "GET /empresas {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "GET /categorias {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /categorias {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /categorias {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Informe o nome da subcategoria."
+  ]
+ ],
+ [
+  "DELETE /categorias/Categoria Teste {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "GET /depara {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /depara {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "DELETE /depara/1 {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "DELETE /depara/abc {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "GET /conciliacao/painel {}",
+  [
+   "dict",
+   [
+    "bancos",
+    "conferencia",
+    "extrato",
+    "lancamentos",
+    "periodo"
+   ]
+  ]
+ ],
+ [
+  "GET /conciliacao/lancamentos {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "GET /conciliacao/extrato {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /conciliacao/aplicar {}",
+  [
+   "dict",
+   [
+    "conciliadas",
+    "puladas"
+   ]
+  ]
+ ],
+ [
+  "GET /conciliacao/outra {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Esta rota foi substituída: use Banco > Conciliação bancária."
+  ]
+ ],
+ [
+  "GET /banco/contas {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "GET /banco/nao-existe {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota do Banco não encontrada."
+  ]
+ ],
+ [
+  "GET /custos/preparar-mes {\"ano\": \"2026\", \"mes\": \"2\"}",
+  [
+   "dict",
+   [
+    "a_criar",
+    "destino",
+    "modelo"
+   ]
+  ]
+ ],
+ [
+  "GET /custos/preparar-mes {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Informe ano e mês."
+  ]
+ ],
+ [
+  "POST /custos/preparar-mes {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Informe ano e mês."
+  ]
+ ],
+ [
+  "POST /custos/preparar-mes {}",
+  [
+   "dict",
+   [
+    "criados",
+    "destino"
+   ]
+  ]
+ ],
+ [
+  "PUT /custos/preparar-mes {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "GET /export/relatorio.xlsx {}",
+  [
+   "arquivo",
+   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   true
+  ]
+ ],
+ [
+  "GET /export/projeto-dre.xlsx {\"id\": \"1\", \"tab\": \"instalacao\"}",
+  [
+   "arquivo",
+   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   true
+  ]
+ ],
+ [
+  "GET /export/projeto-dre.xlsx {\"tab\": \"nada\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Tipo de projeto inválido."
+  ]
+ ],
+ [
+  "GET /export/dados.xlsx {}",
+  [
+   "arquivo",
+   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   true
+  ]
+ ],
+ [
+  "GET /export/conciliacao.xlsx {}",
+  [
+   "arquivo",
+   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   true
+  ]
+ ],
+ [
+  "GET /export/outro {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Exportação inválida."
+  ]
+ ],
+ [
+  "GET /export/relatorio.xlsx {\"visao\": \"nada\"}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Visão inválida."
+  ]
+ ],
+ [
+  "POST /importar/dre {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Selecione um arquivo."
+  ]
+ ],
+ [
+  "POST /importar/dre {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Não foi possível ler a planilha: File is not a zip file"
+  ]
+ ],
+ [
+  "POST /importar/estoque {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Não foi possível ler a planilha: File is not a zip file"
+  ]
+ ],
+ [
+  "POST /importar/custos {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Não foi possível ler a planilha: File is not a zip file"
+  ]
+ ],
+ [
+  "POST /importar/conciliacao {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Não foi possível ler a planilha: File is not a zip file"
+  ]
+ ],
+ [
+  "POST /importar/dre {}",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Selecione um arquivo."
+  ]
+ ],
+ [
+  "POST /importar/outro {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Tipo de importação inválido."
+  ]
+ ],
+ [
+  "POST /importar {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Tipo de importação inválido."
+  ]
+ ],
+ [
+  "GET /export {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Exportação inválida."
+  ]
+ ],
+ [
+  "GET /importar/dre {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "POST /backup {}",
+  [
+   "dict",
+   [
+    "arquivo",
+    "pasta"
+   ]
+  ]
+ ],
+ [
+  "GET /backup {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /backup/restaurar {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Backup não encontrado."
+  ]
+ ],
+ [
+  "POST /backup/restaurar {}",
+  [
+   "dict",
+   [
+    "ok"
+   ]
+  ]
+ ],
+ [
+  "POST /backup/outro {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "GET /instalacao {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "GET /lancamentos {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /operacional {}",
+  [
+   "dict",
+   [
+    "id"
+   ]
+  ]
+ ],
+ [
+  "POST /operacional {}",
+  [
+   "dict",
+   [
+    "id"
+   ]
+  ]
+ ],
+ [
+  "GET /operacional {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "POST /custos {}",
+  [
+   "dict",
+   [
+    "id"
+   ]
+  ]
+ ],
+ [
+  "PUT /custos/1 {}",
+  [
+   "dict",
+   [
+    "ok"
+   ]
+  ]
+ ],
+ [
+  "DELETE /custos/1 {}",
+  [
+   "dict",
+   [
+    "ok"
+   ]
+  ]
+ ],
+ [
+  "GET /custos/1 {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "PATCH /custos {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "PUT /custos/abc {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ],
+ [
+  "POST /seguros {}",
+  [
+   "dict",
+   [
+    "id"
+   ]
+  ]
+ ],
+ [
+  "GET /seguros {}",
+  [
+   "list"
+  ]
+ ],
+ [
+  "GET /nao-existe {}",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota não encontrada."
+  ]
+ ]
+]
