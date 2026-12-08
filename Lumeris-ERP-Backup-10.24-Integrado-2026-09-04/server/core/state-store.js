@@ -1973,11 +1973,13 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
 
 function proposalSequenceFromOpportunity(value) {
   const raw = String(value?.number || value?.title || value?.proposal?.code || "");
-  const match = raw.match(/(?:^|-)OP-(?:1-)?(\d{4})(?:-|$)/i);
-  return match ? Number(match[1]) : 0;
+  const match = raw.match(/(?:^|[^A-Z0-9])(OP-|LE-|LMN-|LSS-)(?:1-)?(\d{4})(?:-|$)/i);
+  return match ? Number(match[2]) : 0;
 }
 
-async function allocateProposalNumber() {
+async function allocateProposalNumber(value={}, actor={}) {
+  const typeMap={LE:"LE",LMN:"LMN",MN:"LMN",LSS:"LSS",IE:"LE",IEV:"LE",IEP:"LSS",LMS:"LMN"};
+  const prefix=typeMap[String(value?.type||value?.proposalType||"LE").trim().toUpperCase()]||"LE";
   return transaction(async(client)=>{
     await acquireWriteLock(client);
     const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence' for update`);
@@ -1990,8 +1992,8 @@ async function allocateProposalNumber() {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", month: "2-digit", year: "2-digit" }).formatToParts(new Date());
     const month = parts.find((part)=>part.type === "month")?.value || "01";
     const year = parts.find((part)=>part.type === "year")?.value || "00";
-    const number = `OP-1-${String(next).padStart(4, "0")}-${month}-${year}`;
-    const proposalCode = `LE-${number}`;
+    const number = `${prefix}-1-${String(next).padStart(4, "0")}-${month}-${year}`;
+    const proposalCode = number;
     const revision = (await meta(client)).revision;
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequence',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify({next: next + 1}), revision]);
     return {ok:true,number,proposalCode};

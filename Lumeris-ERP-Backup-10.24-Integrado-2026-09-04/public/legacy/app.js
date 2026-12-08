@@ -9929,6 +9929,12 @@ function navigateOpportunityFlowStep(step) {
 
 function selectProposalTemplate(type, button) {
  selectedProposalTemplate = normalizedProposalType(type) || "LE";
+ if (els?.opportunityNumber) {
+  els.opportunityNumber.value=rePrefixProjectNumber(els.opportunityNumber.value,selectedProposalTemplate);
+ }
+ if (els?.proposalCode) {
+  els.proposalCode.value=rePrefixProjectNumber(els.proposalCode.value,selectedProposalTemplate);
+ }
  syncOpportunityProposalUi({ notify: true });
  if (button) button.focus();
 }
@@ -10409,11 +10415,21 @@ function normalizeTags(value) {
 }
 
 function nextOpportunityNumber() {
- return `OP-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+ const type=normalizedProposalType(selectedProposalTemplate)||"LE";
+ return `${type}-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
 }
 
-async function allocateNextProposalNumber() {
- const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 12000);
+function rePrefixProjectNumber(number, type) {
+ const prefix=normalizedProposalType(type)||"LE";
+ const raw=String(number||"").trim();
+ const match=raw.match(/^(?:OP-|LE-|LMN-|LSS-)(?:1-)?(.+)$/i);
+ if(match) return `${prefix}-${match[1]}`;
+ const suffix=raw.replace(/^[-\s]+/, "").trim();
+ return suffix ? `${prefix}-${suffix}` : `${prefix}-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+}
+
+async function allocateNextProposalNumber(type = "LE") {
+ const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }, 12000);
  const result = await response.json().catch(() => ({}));
  if (!response.ok || !result?.ok || !result.number || !result.proposalCode) throw new Error(result?.error || "proposal_number_unavailable");
  return { number: String(result.number), proposalCode: String(result.proposalCode) };
@@ -23440,6 +23456,7 @@ function syncOpportunityClosureFields(opportunity = null) {
 
 async function openOpportunityDialog(item = null, initialType = "LE") {
  const opportunity = item || {};
+ const initialProposalType=normalizedProposalType(initialType)||"LE";
  await refreshGlobalProposalPricingConfig();
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
@@ -23452,7 +23469,7 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  els.opportunityCompany.value = opportunity.company || "";
  let generatedProposalNumber = null;
  if (!item) {
-  try { generatedProposalNumber = await allocateNextProposalNumber(); }
+  try { generatedProposalNumber = await allocateNextProposalNumber(initialProposalType); }
   catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
  }
  els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber();
@@ -23478,8 +23495,8 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- if (!item && els.proposalCode) els.proposalCode.value = (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || `LE-${els.opportunityNumber.value}`);
- if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || `LE-${els.opportunityNumber.value}`;
+ if (!item && els.proposalCode) els.proposalCode.value = (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || els.opportunityNumber.value);
+ if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || els.opportunityNumber.value;
  selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : normalizedProposalType(initialType) || "LE");
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
  if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";
