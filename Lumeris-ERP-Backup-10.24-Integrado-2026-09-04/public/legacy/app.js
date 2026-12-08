@@ -385,6 +385,7 @@ let currentCrmView = "kanban";
 let pendingOpportunityConversion = null;
 let pendingWonOpportunity = null;
 let selectedProposalTemplate = "";
+let opportunityWizardStep = 1;
 let technicalReportDraftPhotos = [];
 let opportunityAttachmentsDraft = [];
 let driveAutomationCapability = null;
@@ -2170,6 +2171,14 @@ function bindEvents() {
  });
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
+ document.querySelector("#opportunityWizardBack")?.addEventListener("click", () => navigateOpportunityFlowStep(String(Math.max(1, opportunityWizardStep - 1))));
+ document.querySelector("#opportunityWizardNext")?.addEventListener("click", () => {
+  if (opportunityWizardStep >= 6) {
+   els.opportunityForm?.requestSubmit();
+  } else {
+   navigateOpportunityFlowStep(String(opportunityWizardStep + 1));
+  }
+ });
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  const lmnCostInputSelector = '[id^="proposalLmnService"][id$="Quantity"], [id^="proposalLmnService"][id$="Value"], [id^="proposalLmnMaterial"][id$="Quantity"], [id^="proposalLmnMaterial"][id$="Value"], #proposalLmnDistanceKm, #proposalLmnTollQuantity, #proposalLmnTollValue, #proposalLmnDiscount';
@@ -9863,6 +9872,14 @@ function currentOpportunityDraftFromForm() {
 function syncOpportunityProposalUi({ notify = false } = {}) {
  const type = normalizedProposalType(selectedProposalTemplate) || "LE";
  selectedProposalTemplate = type;
+ const modelInfo={LE:["Energia fotovoltaica","Dados técnicos, geração, equipamentos e precificação do sistema fotovoltaico."],LSS:["Seguro e monitoramento","Preços de planos, prazos e condições do modelo LSS."],LMN:["Manutenção e serviços","Serviços, materiais, deslocamento, pagamentos e condições da manutenção."]};
+ const [modelTitle,modelDescription]=modelInfo[type]||modelInfo.LE;
+ const badge=document.querySelector("#opportunityModelBadge");
+ const title=document.querySelector("#opportunityModelTitle");
+ const description=document.querySelector("#opportunityModelDescription");
+ if(badge)badge.textContent=type;
+ if(title)title.textContent=modelTitle;
+ if(description)description.textContent=modelDescription;
  const selectedOperation = document.querySelector("#proposalSelectedOperation");
  if (selectedOperation) selectedOperation.textContent = type;
  document.querySelectorAll("[data-proposal-model]").forEach((panel) => {
@@ -9899,32 +9916,53 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
  if (notify) toast(`Template ${type} selecionado. Confira os campos liberados e salve a oportunidade.`);
 }
 
+function refreshOpportunityWizardReview() {
+ const person = els.opportunityPerson?.selectedOptions?.[0]?.textContent?.trim() || "Não informado";
+ const project = els.opportunityProject?.selectedOptions?.[0]?.textContent?.trim() || "Sem projeto vinculado";
+ const type = normalizedProposalType(selectedProposalTemplate) || "LE";
+ const investment = Number(els.opportunityInvestment?.value || 0);
+ const rows = [
+  ["Cliente", person],
+  ["Número", els.opportunityNumber?.value || "Gerado automaticamente"],
+  ["Modelo", type],
+  ["Projeto", project],
+  ["Valor da proposta", investment > 0 ? investment.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) : "Não informado"],
+  ["Pagamento", els.proposalPaymentTerms?.value || "Não informado"],
+  ["Prazo", els.proposalDeliveryDeadline?.value || "Não informado"],
+ ];
+ const grid = document.querySelector("#opportunityReviewGrid");
+ if (grid) grid.innerHTML = rows.map(([label,value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+}
+
 function navigateOpportunityFlowStep(step) {
  const normalized = String(step || "").trim();
- const targets = {
-  "1": "#opportunitySectionClient",
-  "2": "#opportunitySectionProject",
-  "3": "#opportunityProposalPanel",
-  "4": "#proposalDataSection",
-  "5": "#opportunitySectionAttachments",
-  "6": ".opportunity-modal-actions",
- };
- const target = document.querySelector(targets[normalized] || "");
- if (!target) return;
- const details = target.closest("details.opportunity-section");
- if (details) details.open = true;
- if (normalized === "3" || normalized === "4") {
-  const proposal = document.querySelector("#opportunityProposalPanel");
-  if (proposal) proposal.scrollIntoView({ behavior: "smooth", block: "start" });
-  if (normalized === "4") {
-   const dataSection = document.querySelector("#proposalDataSection");
-   dataSection?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
- } else {
-  target.scrollIntoView({ behavior: "smooth", block: "start" });
+ if (!["1","2","3","4","5","6"].includes(normalized)) return;
+ opportunityWizardStep = Number(normalized);
+ document.querySelectorAll("[data-opportunity-wizard-panel]").forEach((panel) => {
+  panel.classList.toggle("opportunity-wizard-hidden", panel.dataset.opportunityWizardPanel !== normalized);
+ });
+ const proposalPanel = document.querySelector("#opportunityProposalPanel");
+ if (proposalPanel) {
+  const showProposal = normalized === "3" || normalized === "4";
+  proposalPanel.classList.toggle("opportunity-wizard-hidden", !showProposal);
+  proposalPanel.querySelector("#opportunityModelStep")?.toggleAttribute("hidden", normalized !== "3");
+  proposalPanel.querySelector(".opportunity-proposal-heading")?.toggleAttribute("hidden", normalized !== "3");
+  proposalPanel.querySelectorAll(".proposal-section-block").forEach((block) => block.classList.toggle("opportunity-wizard-hidden", normalized !== "4"));
  }
- target.querySelector?.("input,select,textarea,button")?.focus?.({ preventScroll: true });
+ const historyPanel = document.querySelector("#opportunitySectionHistory");
+ if (historyPanel) historyPanel.classList.toggle("opportunity-wizard-hidden", true);
+ if (normalized === "6") refreshOpportunityWizardReview();
+ const activePanel = document.querySelector(`[data-opportunity-wizard-panel="${normalized}"]`);
+ if (activePanel?.tagName === "DETAILS") activePanel.open = true;
+ activePanel?.scrollIntoView({ behavior:"smooth", block:"start" });
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((item) => item.classList.toggle("is-active", item.dataset.opportunityFlowStep === normalized));
+ const back = document.querySelector("#opportunityWizardBack");
+ const next = document.querySelector("#opportunityWizardNext");
+ if (back) back.disabled = opportunityWizardStep === 1;
+ if (next) {
+  next.textContent = opportunityWizardStep === 6 ? "Salvar oportunidade" : "Continuar →";
+  next.classList.toggle("opportunity-wizard-save", opportunityWizardStep === 6);
+ }
 }
 
 function selectProposalTemplate(type, button) {
@@ -10199,6 +10237,7 @@ function openOpportunityDialogLegacyUnused(item = null) {
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  renderOpportunityHistory(item.id || "");
  els.opportunityDialog.showModal();
+ navigateOpportunityFlowStep("1");
 }
 
 function saveOpportunityLegacyUnused() {
@@ -23527,6 +23566,7 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
 }
  renderOpportunityHistory(opportunity.id || "");
  els.opportunityDialog.showModal();
+ navigateOpportunityFlowStep("1");
 }
 
 async function saveOpportunity(submitButton = null) {
