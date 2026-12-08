@@ -507,6 +507,10 @@ export default function EstoquePage() {
               <select id={"stockEntryInvoice"}></select>
             </label>
             <label>
+              {"Pedido de compra "}
+              <select id={"stockEntryPurchaseRequest"}></select>
+            </label>
+            <label>
               {"Conta a pagar vinculada "}
               <select id={"stockEntryTransaction"}></select>
             </label>
@@ -606,6 +610,10 @@ export default function EstoquePage() {
                 </button>
               </div>
             </label>
+            <label id={"stockExitCostCenterWrap"}>
+              {"Centro de custo interno "}
+              <input id={"stockExitCostCenter"} maxLength={"120"} placeholder={"Ex.: Operação interna"} />
+            </label>
             <label>
               {"Funcionário/equipe que recebeu "}
               <input id={"stockExitRecipient"} maxLength={"120"} />
@@ -634,6 +642,10 @@ export default function EstoquePage() {
       </div>
       <div className={"stock-panel hidden"} data-stock-panel={"compras"}>
         <section className={"stock-purchase-cards-section"}>
+          <div className={"panel"} style={{ marginBottom: 12 }}>
+            <div className={"panel-head"}><div><h2>Pedidos e teto mensal de compras</h2><small className={"muted"}>Solicite reposições, respeite o teto aprovado e registre o recebimento contra o pedido.</small></div></div>
+            <div id={"stockPurchaseRequests"} className={"report-list"}></div>
+          </div>
           <div className={"stock-category-section-head"}>
             <div>
               <span className={"stock-section-label"}>Compra urgente</span>

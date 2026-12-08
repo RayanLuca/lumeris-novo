@@ -1484,6 +1484,116 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
 }
 
 
+async function setStockPurchasePolicy(payload={}, actor={}) {
+  if(String(actor.actorRole||"")!=="administrador") throw Object.assign(new Error("forbidden"),{code:"forbidden",statusCode:403});
+  const monthlyLimit=Number(payload.monthlyLimit||0);
+  if(!Number.isFinite(monthlyLimit)||monthlyLimit<0) throw businessValidationError("invalid_stock_purchase_limit");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-policy-${crypto.randomUUID()}`),actor,scopes:["estoque","financeiro"],fields:["stockPurchasePolicy"],mutate:async(current)=>{
+    current.stockPurchasePolicy={monthlyLimit:Math.round(monthlyLimit*100)/100,updatedAt:new Date().toISOString(),updatedById:String(actor.actorId||""),updatedBy:String(actor.actorName||actor.actorUsername||"")};
+    return current;
+  }});
+}
+
+async function createStockPurchaseRequest(payload={}, actor={}) {
+  const month=String(payload.month||"").match(/^\d{4}-\d{2}$/)?String(payload.month):new Date().toISOString().slice(0,7);
+  const itemId=String(payload.itemId||"").trim();
+  const quantity=Number(payload.quantity||0);
+  const unitCost=Number(payload.unitCost||0);
+  const mutationId=String(payload.mutationId||`stock-purchase-${crypto.randomUUID()}`);
+  if(!itemId) throw businessValidationError("stock_movement_item_required");
+  if(!(quantity>0)) throw businessValidationError("invalid_stock_movement_quantity");
+  if(!Number.isFinite(unitCost)||unitCost<0) throw businessValidationError("invalid_stock_cost");
+  return commitWorkflowMutation({mutationId,actor,scopes:["estoque","financeiro"],fields:["stockItems","stockPurchasePolicy","stockPurchaseRequests"],mutate:async(current)=>{
+    const items=Array.isArray(current.stockItems)?current.stockItems:[];
+    if(!items.some((item)=>String(item?.id||"")===itemId)) throw businessValidationError("material_not_found");
+    const policy=current.stockPurchasePolicy&&typeof current.stockPurchasePolicy==="object"?current.stockPurchasePolicy:{monthlyLimit:0};
+    const limit=Number(policy.monthlyLimit||0);
+    const requestedAmount=Math.round(quantity*unitCost*100)/100;
+    const requests=Array.isArray(current.stockPurchaseRequests)?current.stockPurchaseRequests:[];
+    const monthCommitted=requests.filter((row)=>String(row?.month||"")===month&&["aprovada","parcialmente_recebida","recebida"].includes(String(row?.status||""))).reduce((sum,row)=>sum+Number(row.approvedAmount||row.requestedAmount||0),0);
+    const status=limit>0&&monthCommitted+requestedAmount>limit?"pendente_aprovacao":"aprovada";
+    const now=new Date().toISOString();
+    const request={id:crypto.randomUUID(),mutationId,month,itemId,quantity,unitCost:Math.round(unitCost*100)/100,requestedAmount,approvedAmount:status==="aprovada"?requestedAmount:0,receivedQuantity:0,receivedAmount:0,status,notes:String(payload.notes||"").slice(0,600),createdAt:now,updatedAt:now,requestedById:String(actor.actorId||""),requestedBy:String(actor.actorName||actor.actorUsername||"")};
+    requests.push(request); current.stockPurchaseRequests=requests; return current;
+  }});
+}
+
+async function decideStockPurchaseRequest(payload={}, actor={}) {
+  if(String(actor.actorRole||"")!=="administrador") throw Object.assign(new Error("forbidden"),{code:"forbidden",statusCode:403});
+  const requestId=String(payload.requestId||"").trim();
+  const decision=String(payload.decision||"");
+  if(!requestId) throw businessValidationError("stock_purchase_request_required");
+  if(!["aprovada","rejeitada","cancelada"].includes(decision)) throw businessValidationError("invalid_stock_purchase_decision");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-purchase-decision-${crypto.randomUUID()}`),actor,scopes:["estoque","financeiro"],fields:["stockPurchaseRequests"],mutate:async(current)=>{
+    const requests=Array.isArray(current.stockPurchaseRequests)?current.stockPurchaseRequests:[];
+    const index=requests.findIndex((row)=>String(row?.id||"")===requestId);
+    if(index<0) throw Object.assign(new Error("stock_purchase_request_not_found"),{code:"stock_purchase_request_not_found",statusCode:404});
+    const row=requests[index];
+    const approvedAmount=decision==="aprovada"?Math.round(Number(row.requestedAmount||0)*100)/100:Number(row.approvedAmount||0);
+    requests[index]={...row,status:decision,approvedAmount,updatedAt:new Date().toISOString(),decidedById:String(actor.actorId||""),decidedBy:String(actor.actorName||actor.actorUsername||""),decisionNote:String(payload.notes||"").slice(0,300)};
+    current.stockPurchaseRequests=requests; return current;
+  }});
+}
+
+async function recordStockEntry(payload={}, actor={}) {
+  const date=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
+  if(!isIsoDate(date)) throw businessValidationError("invalid_stock_movement_date");
+  const lines=(Array.isArray(payload.items)?payload.items:[]).map((row)=>({itemId:String(row?.itemId||"").trim(),quantity:Number(row?.quantity||0),unitCost:Number(row?.unitCost||0)})).filter((row)=>row.itemId&&Number.isFinite(row.quantity)&&row.quantity>0&&Number.isFinite(row.unitCost)&&row.unitCost>=0);
+  if(!lines.length) throw businessValidationError("stock_entry_items_required");
+  const purchaseRequestId=String(payload.purchaseRequestId||"").trim();
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-entry-${crypto.randomUUID()}`),actor,scopes:["estoque","financeiro"],fields:["stockItems","stockMovements","stockPurchaseRequests","transactions"],mutate:async(current)=>{
+    const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
+    const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const requests=Array.isArray(current.stockPurchaseRequests)?current.stockPurchaseRequests:[];
+    const transactions=Array.isArray(current.transactions)?current.transactions:[];
+    let purchaseRequest=null;
+    if(purchaseRequestId){
+      purchaseRequest=requests.find((row)=>String(row?.id||"")===purchaseRequestId);
+      if(!purchaseRequest) throw Object.assign(new Error("stock_purchase_request_not_found"),{code:"stock_purchase_request_not_found",statusCode:404});
+      if(String(purchaseRequest.status||"")!=="aprovada"&&String(purchaseRequest.status||"")!=="parcialmente_recebida") throw businessValidationError("stock_purchase_request_not_approved");
+    }
+    const totals=new Map();
+    for(const line of lines) totals.set(line.itemId,(totals.get(line.itemId)||0)+line.quantity);
+    for(const [itemId,quantity] of totals){
+      const item=stockItems.find((row)=>String(row?.id||"")===itemId);
+      if(!item) throw businessValidationError("material_not_found");
+      if(purchaseRequest){
+        const remaining=Number(purchaseRequest.quantity||0)-Number(purchaseRequest.receivedQuantity||0);
+        if(quantity>remaining+0.000001) throw businessValidationError("stock_purchase_request_quantity_exceeded");
+        const lineCost=lines.filter((row)=>row.itemId===itemId).reduce((sum,row)=>sum+row.quantity*row.unitCost,0);
+        if(purchaseRequest.receivedAmount+lineCost>Number(purchaseRequest.approvedAmount||0)+0.01) throw businessValidationError("stock_purchase_request_amount_exceeded");
+      }
+    }
+    const now=new Date().toISOString();
+    const batchId=String(payload.batchId||payload.invoiceId||payload.mutationId||crypto.randomUUID());
+    let receivedQuantity=0,receivedAmount=0;
+    for(const line of lines){
+      const item=stockItems.find((row)=>String(row?.id||"")===line.itemId);
+      const before=Number(item.quantity||0);
+      const quantity=line.quantity;
+      const unitCost=Math.round(line.unitCost*100)/100;
+      const after=Math.round((before+quantity)*1000000)/1000000;
+      const previousCost=before>0?Number(item.averageCost||item.lastPurchaseCost||item.unitCost||0)*before:0;
+      const averageCost=after>0?Math.round(((previousCost+quantity*unitCost)/after)*100)/100:unitCost;
+      item.quantity=after;
+      item.averageCost=averageCost;
+      item.lastPurchaseCost=unitCost;
+      item.updatedAt=now;
+      movements.push({id:crypto.randomUUID(),itemId:item.id,itemName:String(item.name||item.description||item.id),type:"entrada",date,quantity,unitCost,totalCost:Math.round(quantity*unitCost*100)/100,balanceBefore:before,balanceAfter:after,batchId,supplierId:String(payload.supplierId||""),invoiceId:String(payload.invoiceId||""),invoiceNumber:String(payload.invoiceNumber||""),transactionId:String(payload.transactionId||""),purchaseRequestId,notes:String(payload.notes||"").slice(0,300),responsibleUserId:String(actor.actorId||""),createdAt:now});
+      receivedQuantity+=quantity;receivedAmount+=Math.round(quantity*unitCost*100)/100;
+    }
+    if(purchaseRequest){
+      const index=requests.findIndex((row)=>String(row?.id||"")===purchaseRequestId);
+      const nextReceivedQuantity=Number(purchaseRequest.receivedQuantity||0)+receivedQuantity;
+      const nextReceivedAmount=Math.round((Number(purchaseRequest.receivedAmount||0)+receivedAmount)*100)/100;
+      const fully=nextReceivedQuantity>=Number(purchaseRequest.quantity||0)-0.000001||nextReceivedAmount>=Number(purchaseRequest.approvedAmount||0)-0.01;
+      requests[index]={...purchaseRequest,receivedQuantity:nextReceivedQuantity,receivedAmount:nextReceivedAmount,status:fully?"recebida":"parcialmente_recebida",updatedAt:now};
+    }
+    current.stockItems=stockItems;current.stockMovements=movements;current.stockPurchaseRequests=requests;current.transactions=transactions;
+    return current;
+  }});
+}
+
 async function recordStockExit(payload={}, actor={}) {
   const lines=(Array.isArray(payload.items)?payload.items:[]).map((row)=>({itemId:String(row?.itemId||'').trim(),quantity:Number(row?.quantity||0)})).filter((row)=>row.itemId&&Number.isFinite(row.quantity)&&row.quantity>0);
   if(!lines.length) throw businessValidationError('stock_exit_items_required');
@@ -1492,14 +1602,25 @@ async function recordStockExit(payload={}, actor={}) {
   const exitType=String(payload.exitType||'consumo_interno');
   const projectId=exitType==='consumo_projeto'?String(payload.projectId||'').trim():'';
   if(exitType==='consumo_projeto'&&!projectId) throw businessValidationError('project_required');
+  const costCenterName=exitType==='uso_interno'?String(payload.costCenterName||payload.reason||'').trim(): '';
+  if(exitType==='uso_interno'&&!costCenterName) throw businessValidationError('cost_center_required');
   const createdTransactions=[];
-  const result=await commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-exit-${crypto.randomUUID()}`),actor,scopes:['estoque','financeiro','projetos'],fields:['stockItems','stockMovements','transactions','projects'],mutate:async(current)=>{
+  const result=await commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-exit-${crypto.randomUUID()}`),actor,scopes:['estoque','financeiro','projetos'],fields:['stockItems','stockMovements','transactions','projects','costCenters'],mutate:async(current)=>{
     const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
     const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
     const transactions=Array.isArray(current.transactions)?current.transactions:[];
     const projects=Array.isArray(current.projects)?current.projects:[];
+    const costCenters=Array.isArray(current.costCenters)?current.costCenters:[];
     const project=projectId?projects.find((row)=>String(row?.id||'')===projectId):null;
     if(projectId&&!project) throw Object.assign(new Error('project_not_found'),{code:'project_not_found',statusCode:404});
+    let costCenter=null;
+    if(costCenterName){
+      costCenter=costCenters.find((row)=>String(row?.name||'').trim().toLowerCase()===costCenterName.toLowerCase());
+      if(!costCenter){
+        costCenter={id:crypto.randomUUID(),name:costCenterName,businessUnit:String(payload.businessUnit||'lumeris'),active:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+        costCenters.push(costCenter);
+      }
+    }
     const totals=new Map(); for(const line of lines) totals.set(line.itemId,(totals.get(line.itemId)||0)+line.quantity);
     for(const [itemId,qty] of totals){const item=stockItems.find((row)=>String(row?.id||'')===itemId); if(!item) throw businessValidationError('material_not_found'); if(qty>Number(item.quantity||0)+0.000001) throw Object.assign(new Error('insufficient_stock'),{code:'insufficient_stock',statusCode:409,details:{itemId,available:Number(item.quantity||0),requested:qty}});}
     const now=new Date().toISOString();
@@ -1517,10 +1638,15 @@ async function recordStockExit(payload={}, actor={}) {
         const tx={id:transactionId,type:'pagar',personId:'',description:`Consumo de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||'unidade')})`,category:String(item.category||'Material de estoque'),dreGroup:'despesas_operacionais',dueDate:date,amount:totalCost,status:'pago',paidDate:'',notes:'Gerado automaticamente pela saída de estoque para projeto.',source:'stock_exit',directProjectCost:true,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,projectId,allocations:[{projectId,amount:totalCost}],processId:String(project.processId||''),opportunityId:String(project.opportunityId||''),contractId:String(project.contractId||''),protocolId:String(project.protocolId||''),installationId:String(project.installationId||''),saleId:String(project.saleId||''),installmentNumber:'',installmentTotal:'',bankMovementId:'',invoiceId:'',createdAt:now,updatedAt:now};
         transactions.push(tx); createdTransactions.push(tx);
       }
+      if(costCenter&&totalCost>0){
+        transactionId=crypto.randomUUID();
+        const tx={id:transactionId,type:'pagar',personId:'',description:`Consumo interno de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||'unidade')})`,category:String(item.category||'Material de estoque'),dreGroup:'despesas_operacionais',dueDate:date,amount:totalCost,status:'pago',paidDate:date,notes:'Gerado automaticamente pela saída de estoque para uso interno.',source:'stock_exit_internal',directProjectCost:false,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,costCenterId:String(costCenter.id),businessUnit:String(payload.businessUnit||costCenter.businessUnit||'lumeris'),allocations:[{costCenterId:String(costCenter.id),amount:totalCost}],installmentNumber:'',installmentTotal:'',bankMovementId:'',invoiceId:'',createdAt:now,updatedAt:now};
+        transactions.push(tx); createdTransactions.push(tx);
+      }
       movements.push({id:crypto.randomUUID(),itemId:item.id,itemName:String(item.name||item.description||item.id),type:'saida',date,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,exitType,reason:String(payload.reason||''),recipientName:String(payload.recipientName||''),transactionId,notes:String(payload.notes||'').slice(0,300),batchId:String(payload.batchId||''),responsibleUserId:String(actor.actorId||''),createdAt:now});
     }
     if(project){project.stockEnabled=true;project.stockCostRealized=Math.round(transactions.filter((tx)=>tx.type==='pagar'&&tx.directProjectCost&&String(tx.projectId||'')===projectId).reduce((sum,tx)=>sum+Number(tx.amount||0),0)*100)/100;project.updatedAt=now;}
-    current.stockItems=stockItems; current.stockMovements=movements; current.transactions=transactions; current.projects=projects; return current;
+    current.stockItems=stockItems; current.stockMovements=movements; current.transactions=transactions; current.projects=projects; current.costCenters=costCenters; return current;
   }});
   if(result?.data&&typeof result.data==='object') delete result.data.transactions;
   result.createdTransactions=createdTransactions;
@@ -2216,4 +2342,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,ensureClientCodes,ensureProjectCustomerLinks,repairProjectCustomerLinks,formatClientCode,assignClientCode,assignClientCodes,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,ensureClientCodes,ensureProjectCustomerLinks,repairProjectCustomerLinks,formatClientCode,assignClientCode,assignClientCodes,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,setStockPurchasePolicy,createStockPurchaseRequest,decideStockPurchaseRequest,recordStockEntry,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

@@ -127,7 +127,7 @@ test("stock receipt commits inventory movement atomically and is idempotent", as
   assert.equal(internalExit.createdTransactions[0].status, "pago");
   assert.equal(internalExit.createdTransactions[0].businessUnit, "lumeris");
 
-  await store.setStockPurchasePolicy({ monthlyLimit: 50 }, { actorId: "admin-1", actorRole: "administrador" });
+  await store.setStockPurchasePolicy({ monthlyLimit: 10 }, { actorId: "admin-1", actorRole: "administrador" });
   const firstRequest = await store.createStockPurchaseRequest({
     month: "2026-12",
     itemId: "item-1",

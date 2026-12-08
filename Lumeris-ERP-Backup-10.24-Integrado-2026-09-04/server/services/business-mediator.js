@@ -106,8 +106,8 @@ function createBusinessMediator({ store, auth }) {
   });
 
   mediator.register("materials.fulfill", async (payload, context) => {
-    // Reutiliza o escopo efetivo do módulo Estoque para autorizar a baixa.
-    if(!auth.canScope(context.auth, "estoque")) throw businessError("scope_forbidden",403);
+    // Atendimento é exclusivo do setor Estoque/administrador.
+    if(!hasSector(context.auth,["estoque","diretoria"])) throw businessError("scope_forbidden",403);
     return store.fulfillMaterialRequest(payload,{clientId:String(payload.clientId||""),actorId:String(context.auth?.sub||""),actorName:String(context.auth?.name||""),actorUsername:String(context.auth?.username||""),actorRole:String(context.auth?.role||""),view:String(payload.view||"")});
   });
 

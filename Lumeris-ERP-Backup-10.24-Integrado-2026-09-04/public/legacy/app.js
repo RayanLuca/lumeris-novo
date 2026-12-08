@@ -15,8 +15,8 @@ const SYNC_DEBOUNCE_MS = 450;
 const SYNC_TIMEOUT_MS = 45000;
 // A implantação Vercel limita a execução da função a 60 s. Termine a requisição
 // no cliente antes desse limite para permitir retries idempotentes sem resposta 504.
-const SYNC_WRITE_TIMEOUT_MS = 55000;
-const STOCK_IMPORT_TIMEOUT_MS = 55000;
+const SYNC_WRITE_TIMEOUT_MS = 90000;
+const STOCK_IMPORT_TIMEOUT_MS = 120000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const PROJECT_OVERVIEW_LIVE_REFRESH_MS = 3000;
@@ -713,6 +713,7 @@ const els = {
  stockEntryInvoice: document.querySelector("#stockEntryInvoice"),
  stockEntryTransaction: document.querySelector("#stockEntryTransaction"),
  stockEntryProject: document.querySelector("#stockEntryProject"),
+ stockEntryPurchaseRequest: document.querySelector("#stockEntryPurchaseRequest"),
  stockEntryNotes: document.querySelector("#stockEntryNotes"),
  stockEntryList: document.querySelector("#stockEntryList"),
  stockExitForm: document.querySelector("#stockExitForm"),
@@ -724,6 +725,7 @@ const els = {
  stockExitType: document.querySelector("#stockExitType"),
  stockExitProjectWrap: document.querySelector("#stockExitProjectWrap"),
  stockExitProject: document.querySelector("#stockExitProject"),
+ stockExitCostCenter: document.querySelector("#stockExitCostCenter"),
  newStockExitProjectBtn: document.querySelector("#newStockExitProjectBtn"),
  stockExitRecipient: document.querySelector("#stockExitRecipient"),
  stockExitReason: document.querySelector("#stockExitReason"),
@@ -22239,7 +22241,6 @@ async function saveStockEntry(event) {
   toast("Um dos materiais selecionados não foi localizado no estoque. Atualize a tela e tente novamente.");
   return;
  }
- const previousState = normalizeState(cloneStateValue(state));
  const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
  const shared = {
   date: els.stockEntryDate.value || todayIso,
@@ -22250,36 +22251,26 @@ async function saveStockEntry(event) {
   transactionId: els.stockEntryTransaction.value,
   notes: els.stockEntryNotes.value.trim(),
  };
- resolvedLines.forEach(({ item, quantity, unitCost }) => {
-  const balanceBefore = Number(item.quantity || 0);
-  const newQuantity = roundCurrency(balanceBefore + quantity);
-  const currentAverage = Number(item.averageCost || 0);
-  const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * currentAverage + quantity * unitCost) / newQuantity) : 0;
-  item.quantity = newQuantity;
-  item.averageCost = newAverageCost;
-  item.lastPurchaseCost = unitCost;
-  item.updatedAt = new Date().toISOString();
-  appendStockMovement({
-   itemId: item.id,
-   type: "entrada",
-   date: shared.date,
-   quantity,
-   unitCost,
-   totalCost: roundCurrency(quantity * unitCost),
-   balanceBefore,
-   balanceAfter: newQuantity,
-   projectId: shared.projectId,
-   supplierId: shared.supplierId,
-   invoiceId: shared.invoiceId,
-   invoiceNumber: shared.invoiceNumber,
-   transactionId: shared.transactionId,
-   notes: shared.notes,
-   batchId,
-  });
- });
- renderAll();
+ const stockEntryFingerprint = JSON.stringify({ shared, items: resolvedLines.map(({ item, quantity, unitCost }) => ({ itemId: item.id, quantity, unitCost })) });
+ const stockEntryMutationId = `stock-entry:${stockEntryFingerprint}`;
  try {
-  await persistAndConfirm("estoque");
+  const result = await commitWorkflowApi("/api/stock/entry", {
+  mutationId: stockEntryMutationId,
+  date: shared.date,
+  batchId,
+  supplierId: shared.supplierId,
+  invoiceId: shared.invoiceId,
+  invoiceNumber: shared.invoiceNumber,
+  transactionId: shared.transactionId,
+  projectId: shared.projectId,
+  purchaseRequestId:els.stockEntryPurchaseRequest?.value || "",
+  notes: shared.notes,
+  items: resolvedLines.map(({ item, quantity, unitCost }) => ({ itemId: item.id, quantity, unitCost })),
+  });
+  const existingRow = (state.stockPurchaseRequests || []).find((row) => row.mutationId === result.mutationId);
+  if (existingRow) existingRow.receivedAt = new Date().toISOString();
+  invalidateProjectAllocationIndex();
+  renderAll();
   const firstItem = resolvedLines[0]?.item;
   if (firstItem && els.stockFilterItem) {
    els.stockFilterItem.value = firstItem.id;
@@ -22290,7 +22281,7 @@ async function saveStockEntry(event) {
   toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "item registrado" : "itens registrados"} na mesma entrada e sincronizados. Custo médio recalculado.`);
  } catch (error) {
   console.error("Falha ao registrar entrada de estoque", error);
-  Object.assign(state, previousState);
+  await refreshAuthoritativeStateForView({ partial: true }).catch(() => {});
   renderAll();
   toast("A entrada não foi confirmada no servidor e foi revertida.");
  }
@@ -22321,6 +22312,7 @@ function renderStockEntryList() {
 
 function updateStockExitTypeUi() {
  els.stockExitProjectWrap.classList.toggle("hidden", els.stockExitType.value !== "consumo_projeto");
+ els.stockExitCostCenterWrap?.classList.toggle("hidden", els.stockExitType.value !== "uso_interno");
 }
 
 function stockItemUnitCost(item) {
@@ -22453,6 +22445,7 @@ async function saveStockExit(event) {
  try {
   const result = await commitWorkflowApi("/api/stock/exit", {
    mutationId:`stock-exit-${crypto.randomUUID()}`, date:exitDate, exitType, projectId,
+   costCenterName:els.stockExitCostCenter?.value || "",
    reason, recipientName, notes, batchId,
    items:resolvedLines.map(({item,quantity})=>({itemId:String(item.id),quantity}))
   });
