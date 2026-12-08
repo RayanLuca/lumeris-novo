@@ -30,7 +30,9 @@ test("nova oportunidade usa assistente visual em etapas", () => {
   assert.match(app, /Selecione primeiro LMN, LE ou LSS/);
   assert.match(app, /opportunityModelStep.*toggleAttribute/);
   assert.match(css, /\.opportunity-wizard-hidden\s*\{\s*display:\s*none\s*!important;/);
-  assert.match(css, /\.opportunity-wizard-shell\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*238px/);
+  assert.match(css, /\.opportunity-wizard-shell\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*238px\)/);
+  assert.match(css, /#opportunityDialog\s*\{\s*box-sizing:\s*border-box;\s*width:\s*min\(1180px,\s*calc\(100vw - 32px\)\)/);
+  assert.match(css, /#opportunityDialog \.opportunity-modal\s*\{\s*box-sizing:\s*border-box;\s*width:\s*100%;\s*min-width:\s*0;/);
   assert.match(css, /button\[data-wizard-opportunity-type="LE"\]\s*\{\s*--project-type-accent:\s*#a87400;/);
   assert.match(css, /\.opportunity-flow-summary/);
   assert.match(css, /\.opportunity-model-card/);
