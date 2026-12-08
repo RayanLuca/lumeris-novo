@@ -291,12 +291,24 @@ export default function LegacyOverlays() {
               <input id={"quickPersonName"} required maxLength={"80"} />
             </label>
             <label>
+              {"Telefone "}
+              <input id={"quickPersonPhone"} type={"tel"} maxLength={"30"} />
+            </label>
+            <label>
+              {"CPF "}
+              <input id={"quickPersonCpf"} inputMode={"numeric"} maxLength={"14"} />
+            </label>
+            <label>
+              {"CNPJ "}
+              <input id={"quickPersonCnpj"} inputMode={"numeric"} maxLength={"18"} />
+            </label>
+            <label>
               {"Documento "}
               <input id={"quickPersonDocument"} maxLength={"30"} placeholder={"CPF, CNPJ ou identificação"} />
             </label>
             <label>
               {"Contato "}
-              <input id={"quickPersonContact"} maxLength={"80"} placeholder={"Telefone ou e-mail"} />
+              <input id={"quickPersonContact"} maxLength={"80"} placeholder={"E-mail ou outro contato"} />
             </label>
           </div>
           <menu className={"modal-actions"}>
@@ -328,9 +340,9 @@ export default function LegacyOverlays() {
             <label className={"full"}>
               {"Cliente "}
               <div className={"inline-control"}>
-                <select id={"quickProjectCustomer"}></select>
+                <select id={"quickProjectCustomer"} required></select>
                 <button className={"secondary-btn"} id={"newQuickProjectCustomerBtn"} type={"button"}>
-                  {"Novo cliente"}
+                  {"Cadastrar cliente"}
                 </button>
               </div>
             </label>

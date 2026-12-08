@@ -72,6 +72,9 @@
   merged.name = current?.name || candidate.name || "";
   merged.document = current?.document || candidate.document || "";
   merged.contact = current?.contact || candidate.contact || "";
+  merged.phone = current?.phone || candidate.phone || "";
+  merged.cpf = current?.cpf || candidate.cpf || "";
+  merged.cnpj = current?.cnpj || candidate.cnpj || "";
   merged.createdAt = current?.createdAt || candidate.createdAt || "";
   merged.updatedAt = [current?.updatedAt, candidate.updatedAt].filter(Boolean).sort().pop() || "";
   merged.importSource = current?.importSource || candidate.importSource || "";

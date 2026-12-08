@@ -11,17 +11,17 @@ export default function ProjetosPage() {
           </h2>
           <input type={"hidden"} id={"projectId"} />
           <label>
-            {"Nome do projeto "}
-            <input id={"projectName"} required maxLength={"200"} />
-          </label>
-          <label>
-            {"Cliente "}
+            {"Cliente cadastrado "}
             <div className={"inline-control"}>
-              <select id={"projectCustomer"}></select>
+              <select id={"projectCustomer"} required></select>
               <button className={"secondary-btn"} id={"newProjectCustomerBtn"} type={"button"}>
-                {"Novo cliente"}
+                {"Cadastrar cliente"}
               </button>
             </div>
+          </label>
+          <label>
+            {"Nome do projeto "}
+            <input id={"projectName"} required maxLength={"200"} />
           </label>
           <label>
             {"Status "}

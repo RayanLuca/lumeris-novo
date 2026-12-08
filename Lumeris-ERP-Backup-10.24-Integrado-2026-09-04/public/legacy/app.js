@@ -1224,14 +1224,21 @@ const els = {
  installationListSummary: document.querySelector("#installationListSummary"),
  personForm: document.querySelector("#personForm"),
  personId: document.querySelector("#personId"),
+ personPublicId: document.querySelector("#personPublicId"),
  personType: document.querySelector("#personType"),
  personName: document.querySelector("#personName"),
+ personPhone: document.querySelector("#personPhone"),
+ personCpf: document.querySelector("#personCpf"),
+ personCnpj: document.querySelector("#personCnpj"),
  personDocument: document.querySelector("#personDocument"),
  personContact: document.querySelector("#personContact"),
  quickPersonDialog: document.querySelector("#quickPersonDialog"),
  quickPersonForm: document.querySelector("#quickPersonForm"),
  quickPersonType: document.querySelector("#quickPersonType"),
  quickPersonName: document.querySelector("#quickPersonName"),
+ quickPersonPhone: document.querySelector("#quickPersonPhone"),
+ quickPersonCpf: document.querySelector("#quickPersonCpf"),
+ quickPersonCnpj: document.querySelector("#quickPersonCnpj"),
  quickPersonDocument: document.querySelector("#quickPersonDocument"),
  quickPersonContact: document.querySelector("#quickPersonContact"),
  financeControlPeriod: document.querySelector("#financeControlPeriod"),
@@ -1695,7 +1702,7 @@ function bindEvents() {
  enhanceSearchableSelect(els.invoicePerson, { placeholder: "Digite o nome completo do cliente" });
  enhanceSearchableSelect(els.transactionProject, { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(els.projectReportSelect, { placeholder: "Digite o nome completo do projeto" });
- enhanceSearchableSelect(document.querySelector("#projectOverviewSelect"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#projectOverviewSelect"), { placeholder: "Buscar cliente" });
  enhanceSearchableSelect(document.querySelector("#projectCostViewerProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#financeControlProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#projectCostFinanceProject"), { placeholder: "Digite o nome completo do projeto" });
@@ -2555,8 +2562,10 @@ function bindEvents() {
  document.querySelectorAll("[data-close-workflow-status]").forEach((button)=>button.addEventListener("click", closeWorkflowStatusDialog));
  document.getElementById("financialProjectMetadataForm")?.addEventListener("submit", saveFinancialProjectMetadata);
  document.querySelectorAll("[data-close-financial-project-metadata]").forEach((button) => button.addEventListener("click", closeFinancialProjectMetadataDialog));
- els.projectOverviewSelect?.addEventListener("change", () => { const id = els.projectOverviewSelect.value; if (id) openProjectOverviewFullDetail(id); });
- els.projectOverviewSearch?.addEventListener("input", renderProjectOverview);
+ document.querySelectorAll("#projectOverviewSearch, #projectOverviewSelect").forEach((field) => {
+  field.addEventListener("input", renderProjectOverview);
+  field.addEventListener("change", renderProjectOverview);
+ });
  els.projectOverviewFullBack?.addEventListener("click", closeProjectOverviewFullDetail);
  els.projectOverviewFullDelete?.addEventListener("click", deleteProjectFromOverview);
 
@@ -7784,13 +7793,24 @@ function projectOverviewProtocolBadge(project) {
 function renderProjectOverview() {
  if (!els.projectOverviewList) return;
  const search = normalizeText(els.projectOverviewSearch?.value || "");
+ const selectedCustomerId = els.projectOverviewSelect?.value || "";
+ const unassignedCustomerFilter = "__unassigned_projects__";
+ const customers = state.people
+  .filter((person) => person.type === "cliente" || person.type === "ambos")
+  .sort((a,b)=>(a.name || "").localeCompare(b.name || "", "pt-BR", { sensitivity: "base" }));
+ const customerIds = new Set(customers.map((customer) => String(customer.id)));
+ const hasUnassignedProjects = state.projects.some((project) => !customerIds.has(String(project.customerId || "")));
  const projects = state.projects
+  .filter((project) => selectedCustomerId === unassignedCustomerFilter
+   ? !customerIds.has(String(project.customerId || ""))
+   : String(project.customerId || "") === selectedCustomerId)
   .filter((project) => projectNameMatchesSearch(project, search))
   .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
- const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("");
+ const options = customers.map((customer)=>`<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join("")
+  + (hasUnassignedProjects ? `<option value="${unassignedCustomerFilter}">Projetos antigos sem cliente cadastrado</option>` : "");
  if (els.projectOverviewSelect) {
-  const current = selectedProjectOverviewId || els.projectOverviewSelect.value;
-  els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
+  const current = selectedCustomerId;
+  els.projectOverviewSelect.innerHTML = `<option value="">Selecione um cliente</option>${options}`;
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
   refreshSearchableSelect(els.projectOverviewSelect);
  }
@@ -7800,7 +7820,9 @@ function renderProjectOverview() {
   ${costCritical?`<strong class="project-overview-cost-alert">${escapeHtml(costLabel)}</strong>`:""}
   <small class="project-overview-open-hint">Abrir status e informações completas</small>
   ${isAdmin()?`<span class="project-overview-card-actions"><button type="button" class="danger-btn project-overview-delete-btn" data-project-overview-delete="${escapeHtml(project.id)}" aria-label="Excluir ${escapeHtml(projectLabel(project))}">Excluir projeto</button></span>`:""}
- </div>`; }).join("") : emptyMessage("Nenhum projeto encontrado.");
+ </div>`; }).join("") : emptyMessage(selectedCustomerId === unassignedCustomerFilter
+  ? "Nenhum projeto antigo sem cliente corresponde à busca."
+  : selectedCustomerId ? "Este cliente ainda não possui projetos ou nenhum projeto corresponde à busca." : "Selecione um cliente para visualizar os projetos.");
  els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((card)=>{
   card.addEventListener("click",(event)=>{
     if (event.target.closest("[data-project-overview-delete]")) return;
@@ -9993,7 +10015,7 @@ async function generateOpportunityProposalPdf() {
   value: opportunity.value || proposal.investment || 0,
   clientName: proposal.clientName || clientContext.clientName || person.name || personName(opportunity.personId) || "",
   document: proposal.clientDocument || clientContext.document || person.document || "",
-  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
+  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.phone || person.contact || "",
   address: proposal.clientAddress || proposal.installationAddress || "",
   cityState: proposal.clientCityState || proposal.cityState || "",
   sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
@@ -10049,7 +10071,7 @@ async function generateOpportunityProposalExcel(type, button = null) {
   value: opportunity.value || proposal.investment || 0,
   clientName: proposal.clientName || clientContext.clientName || person.name || personName(opportunity.personId) || "",
   document: proposal.clientDocument || clientContext.document || person.document || "",
-  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
+  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.phone || person.contact || "",
   address: proposal.clientAddress || proposal.installationAddress || "",
   cityState: proposal.clientCityState || proposal.cityState || "",
   sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
@@ -13607,6 +13629,13 @@ async function saveProject() {
   els.projectName.focus();
   return null;
  }
+ const customerId = String(els.projectCustomer.value || "");
+ const customer = state.people.find((person) => String(person.id) === customerId && (person.type === "cliente" || person.type === "ambos"));
+ if (!customer) {
+  toast("Selecione um cliente cadastrado antes de salvar o projeto.");
+  els.projectCustomer.focus();
+  return null;
+ }
  const previousState = normalizeState(cloneStateValue(state));
  const id = els.projectId.value || crypto.randomUUID();
  const existing = state.projects.find((project) => project.id === id);
@@ -13617,7 +13646,7 @@ async function saveProject() {
   id,
   code: existing?.code || "",
   name: projectNameValue,
-  customerId: els.projectCustomer.value,
+  customerId,
   status: els.projectStatus.value,
   startDate: els.projectStartDate.value,
   endDate: els.projectEndDate.value,
@@ -13797,7 +13826,7 @@ function hydrateProjectOptions() {
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("")}`;
  refreshSearchableSelect(els.installationCustomer);
- const customerOptions = `<option value="">Sem cliente vinculado</option>${sortedCustomers
+ const customerOptions = `<option value="">Selecione um cliente</option>${sortedCustomers
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("")}`;
  els.projectCustomer.innerHTML = customerOptions;
@@ -24492,7 +24521,7 @@ function contractDraftPayload(opportunity, settings = {}) {
    id: person.id || opportunity.personId,
    name: person.name || opportunity.company || "",
    document: person.document || "",
-   contact: person.contact || opportunity.phone || "",
+   contact: person.contact || person.phone || opportunity.phone || "",
    email: opportunity.email || person.email || "",
    address: opportunity.location?.address || person.address || "",
   },
@@ -27262,13 +27291,15 @@ function saveInvoiceLink() {
 function renderPeople() {
  const search = document.querySelector("#peopleSearch").value.toLowerCase().trim();
  const people = state.people
-  .filter((person) => `${person.name} ${person.document} ${person.contact}`.toLowerCase().includes(search))
+  .filter((person) => `${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
  document.querySelector("#peopleList").innerHTML = people.length ?
    people.map((person) => `
    <article class="person-item">
     <strong><span>${escapeHtml(person.name)}</span><span>${personTypeLabel(person.type)}</span></strong>
+    <span class="muted">ID único: ${escapeHtml(person.id)}</span>
+    <span class="muted">${escapeHtml(person.phone || personPhoneForOpportunity(person) || "Sem telefone")} · CPF: ${escapeHtml(person.cpf || "não informado")} · CNPJ: ${escapeHtml(person.cnpj || "não informado")}</span>
     <span class="muted">${escapeHtml(person.document || "Sem documento")} - ${escapeHtml(person.contact || "Sem contato")}</span>
     <div class="row-actions">
      <button type="button" data-person-action="edit" data-id="${person.id}">Editar</button>
@@ -27321,10 +27352,20 @@ async function savePerson() {
   id:editingId||crypto.randomUUID(),
   type:els.personType.value,
   name:els.personName.value.trim(),
-  document:els.personDocument.value.trim(),
+  phone:els.personPhone.value.trim(),
+  cpf:els.personCpf.value.trim(),
+  cnpj:els.personCnpj.value.trim(),
+  document:els.personCnpj.value.trim()||els.personCpf.value.trim()||els.personDocument.value.trim(),
   contact:els.personContact.value.trim(),
  };
  const previousState=normalizeState(cloneStateValue(state));
+ if (editingId) {
+  const duplicate = window.LumerisPersonIdentity.findMatchingPerson(state.people, data, { excludeId: editingId });
+  if (duplicate.person) {
+   toast("Este cliente já corresponde a outro cadastro. O ID atual não foi alterado.");
+   return;
+  }
+ }
  const result=upsertUniquePersonInState(state,data,{replaceExisting:Boolean(editingId)});
  if(!result.ok){toast(personIdentityConflictMessage(result));return;}
  const savedPerson=result.person;
@@ -27333,6 +27374,8 @@ async function savePerson() {
   const confirmed=await persistPersonDirectly(savedPerson);
   els.personForm.reset();
   els.personId.value="";
+  document.querySelector("#personFormTitle").textContent="Novo cliente ou fornecedor";
+  document.querySelector("#personSaveButton").textContent="Salvar cadastro";
   renderAll();
   setSyncStatus(`Gravado na nuvem · revisão ${confirmed.revision}`,"ok");
   toast(result.reused?"Cadastro existente atualizado e confirmado no servidor.":"Cadastro salvo e confirmado no servidor.");
@@ -27351,8 +27394,15 @@ async function handlePersonAction(action, id) {
 
  if (action === "edit") {
   els.personId.value = person.id;
+  els.personPublicId.value = person.id;
+  document.querySelector("#personFormTitle").textContent = "Editar cliente ou fornecedor";
+  document.querySelector("#personSaveButton").textContent = "Salvar alterações";
   els.personType.value = person.type;
   els.personName.value = person.name;
+  const legacyDocumentDigits = String(person.document || "").replace(/\D/g, "");
+  els.personPhone.value = person.phone || personPhoneForOpportunity(person);
+  els.personCpf.value = person.cpf || (legacyDocumentDigits.length === 11 ? person.document : "");
+  els.personCnpj.value = person.cnpj || (legacyDocumentDigits.length === 14 ? person.document : "");
   els.personDocument.value = person.document;
   els.personContact.value = person.contact;
   return;
@@ -27730,7 +27780,10 @@ async function saveQuickPersonFromTransaction() {
   id: crypto.randomUUID(),
   type: els.quickPersonType.value,
   name: els.quickPersonName.value.trim(),
-  document: els.quickPersonDocument.value.trim(),
+  phone: els.quickPersonPhone.value.trim(),
+  cpf: els.quickPersonCpf.value.trim(),
+  cnpj: els.quickPersonCnpj.value.trim(),
+  document: els.quickPersonCnpj.value.trim()||els.quickPersonCpf.value.trim()||els.quickPersonDocument.value.trim(),
   contact: els.quickPersonContact.value.trim(),
  };
  const result = upsertUniquePersonInState(state, candidate);
@@ -27806,12 +27859,19 @@ function createProjectFromTransactionDialog() {
 }
 
 function saveQuickProjectFromTransaction() {
+ const customerId = String(els.quickProjectCustomer.value || "");
+ const customer = state.people.find((person) => String(person.id) === customerId && (person.type === "cliente" || person.type === "ambos"));
+ if (!customer) {
+  toast("Selecione um cliente cadastrado antes de salvar o projeto.");
+  els.quickProjectCustomer.focus();
+  return;
+ }
  const id = crypto.randomUUID();
  const project = {
   id,
   code: "",
   name: els.quickProjectName.value.trim(),
-  customerId: els.quickProjectCustomer.value,
+  customerId,
   status: els.quickProjectStatus.value,
   startDate: els.quickProjectStartDate.value,
   endDate: els.quickProjectEndDate.value,
