@@ -22,6 +22,7 @@ test("tela LSS cobre vínculo, vigência, status e ações de acompanhamento", (
   const root = path.resolve(__dirname, "../..");
   const page = fs.readFileSync(path.join(root, "src/pages/LssInsurance.jsx"), "utf8");
   const app = fs.readFileSync(path.join(root, "public/legacy/app.js"), "utf8");
+  const bootstrap = fs.readFileSync(path.join(root, "src/App.jsx"), "utf8");
   const sidebar = fs.readFileSync(path.join(root, "src/components/layout/Sidebar.jsx"), "utf8");
 
   assert.match(sidebar, /data-view=\{"lss"\}/);
@@ -33,6 +34,8 @@ test("tela LSS cobre vínculo, vigência, status e ações de acompanhamento", (
   assert.match(app, /LumerisLssInsurance\.getPolicyStatus/);
   assert.match(app, /function saveLssPolicy/);
   assert.match(app, /persist\("lss"\)/);
+  assert.match(bootstrap, /import \{ readSheet \} from 'read-excel-file\/browser'/);
+  assert.match(bootstrap, /readSheet\(file, sheet, readOptions\)/);
 });
 
 test("status da apólice respeita início, vencimento, janela de 30 dias e cancelamento", () => {
@@ -67,6 +70,18 @@ test("importação da aba Seguros reconhece cabeçalhos, converte datas e valore
   assert.equal(lssInsurance.getPolicyStatus(parsed.records[0], "2026-12-08").key, "active");
   assert.equal(parsed.records[1].startDate, "");
   assert.equal(lssInsurance.getPolicyStatus(parsed.records[1], "2026-12-08").key, "incomplete");
+});
+
+test("importação localiza cabeçalhos abaixo das primeiras linhas e reconhece variações de nome", () => {
+  const rows = Array.from({ length: 24 }, () => ["Título"]);
+  rows[22] = ["Nº da OS", "Cliente/Segurado", "Nº da Apólice"];
+  rows[23] = ["OS-101", "Cliente Exemplo", "POL-101"];
+
+  const parsed = lssInsurance.parseInsuranceRows(rows);
+
+  assert.equal(parsed.records.length, 1);
+  assert.equal(parsed.records[0].serviceOrder, "OS-101");
+  assert.equal(parsed.records[0].policyNumber, "POL-101");
 });
 
 test("mesclagem repetível diferencia apólices de OS distintas e preserva vínculo e observações existentes", () => {

@@ -7244,17 +7244,25 @@ async function importLssPoliciesFromFile(event) {
   if (!/\.xlsx$/i.test(file.name)) throw new Error("Selecione uma planilha no formato .xlsx.");
   if (file.size > 10 * 1024 * 1024) throw new Error("A planilha excede o limite de 10 MB.");
   if (!window.LumerisReadXlsxFile) throw new Error("O leitor de planilhas não foi carregado. Atualize a página e tente novamente.");
-  let rows;
-  try {
-   rows = await window.LumerisReadXlsxFile(file, { sheet: "🛡️ Seguros" });
-  } catch (sheetError) {
+  let parsed = null;
+  let lastSheetError = null;
+  for (const sheet of ["🛡️ Seguros", "Seguros"]) {
    try {
-    rows = await window.LumerisReadXlsxFile(file, { sheet: "Seguros" });
-   } catch (fallbackError) {
-    throw new Error("Não foi possível abrir a aba “🛡️ Seguros”. Confira o nome da aba e tente novamente.");
+    const rows = await window.LumerisReadXlsxFile(file, { sheet });
+    const result = LumerisLssInsurance.parseInsuranceRows(rows);
+    parsed = result;
+    if (result.records.length) {
+     break;
+    }
+    lastSheetError = new Error("A aba não contém registros válidos de seguros.");
+   } catch (error) {
+    lastSheetError = error;
    }
   }
-  const parsed = LumerisLssInsurance.parseInsuranceRows(rows);
+  if (!parsed) {
+   if (lastSheetError?.message?.includes("cabeçalhos")) throw lastSheetError;
+   throw new Error("Não foi possível localizar registros na aba “🛡️ Seguros”. Confira o nome da aba e as colunas Cliente, Nº OS e Nº Apólice.");
+  }
   if (!parsed.records.length) {
    const detail = parsed.issues[0] ? ` ${parsed.issues[0]}` : "";
    throw new Error(`Nenhuma linha válida para importar.${detail}`);

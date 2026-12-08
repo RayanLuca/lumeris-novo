@@ -88,9 +88,9 @@
  }
 
  const HEADER_ALIASES = Object.freeze({
-  serviceOrder: ["nos", "numeroos", "ordemdeservico", "numerodaos"],
-  personName: ["cliente", "segurado", "nomecliente", "clientenome"],
-  policyNumber: ["napolice", "numeroapolice", "apolice", "numeroapolicecontrato"],
+  serviceOrder: ["nos", "nros", "noos", "ndaos", "numeros", "numeroos", "nordemdeservico", "ordemdeservico", "ordemservico", "numerodaos"],
+  personName: ["cliente", "clientesegurado", "segurado", "nomecliente", "clientenome", "customer"],
+  policyNumber: ["napolice", "ndapolice", "ndaapolice", "noapolice", "nroapolice", "nrodaapolice", "numerodaapolice", "numeroapolice", "apolice", "apoliceno", "apolicen", "numeroapolicecontrato"],
   city: ["cidade", "municipio"],
   insurer: ["seguradora"],
   startDate: ["datainicio", "iniciovigencia", "vigenciainicio"],
@@ -104,8 +104,7 @@
  });
 
  function findHeaderRow(rows) {
-  const limit = Math.min(rows.length, 20);
-  for (let rowIndex = 0; rowIndex < limit; rowIndex += 1) {
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
    const headers = (Array.isArray(rows[rowIndex]) ? rows[rowIndex] : []).map((value) => normalizedText(cellText(value)));
    const indexes = {};
    Object.entries(HEADER_ALIASES).forEach(([field, aliases]) => {
