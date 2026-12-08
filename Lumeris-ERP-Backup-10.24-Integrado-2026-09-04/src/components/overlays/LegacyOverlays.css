@@ -1,0 +1,58 @@
+
+.transaction-category-control { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.transaction-category-control input, .transaction-category-control select { flex: 1 1 auto; min-width: 0; width: 100%; }
+.transaction-category-control button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 560px) {
+  .transaction-category-control { flex-wrap: wrap; }
+  .transaction-category-control button { width: 100%; }
+}
+
+/* Seleção inicial do tipo de oportunidade — cards compactos e objetivos */
+.opportunity-type-dialog { width: min(620px, calc(100vw - 32px)); max-width: 620px; border: 1px solid var(--border, #d8dce3); border-radius: 20px; padding: 0; background: var(--surface, #fff); color: var(--text, #20242b); box-shadow: 0 28px 90px rgba(0,0,0,.30); }
+.opportunity-type-dialog::backdrop { background: rgba(10,15,25,.66); backdrop-filter: blur(5px); }
+.opportunity-type-modal { width: 100%; max-width: none; padding: 24px 26px 26px; }
+.opportunity-type-modal .modal-head { align-items: flex-start; padding: 0 0 8px; border: 0; }
+.opportunity-type-modal .modal-head h2 { margin: 5px 0 0; font-size: clamp(1.2rem, 2vw, 1.55rem); font-weight: 700; letter-spacing: -.035em; }
+.opportunity-type-modal .modal-head p { display: none; }
+.opportunity-type-modal .opportunity-modal-kicker { color: #b58d00; font-size: .68rem; font-weight: 800; letter-spacing: .14em; }
+.opportunity-type-modal .icon-btn { width: 36px; height: 36px; border-radius: 10px; background: var(--card, #f1f2f4); }
+.opportunity-type-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 0 0; }
+.opportunity-type-option { display: grid; place-items: center; min-height: 88px; padding: 18px 12px; border: 1px solid #d5aa16; border-radius: 13px; background: linear-gradient(145deg, #f7d65b 0%, #e8bd27 100%); color: #242424; text-align: center; cursor: pointer; box-shadow: 0 3px 0 rgba(145,108,0,.18), 0 7px 18px rgba(0,0,0,.08); transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
+.opportunity-type-option:hover { transform: translateY(-3px); filter: brightness(1.035); box-shadow: 0 5px 0 rgba(145,108,0,.18), 0 12px 24px rgba(0,0,0,.14); }
+.opportunity-type-option:focus-visible { outline: 3px solid #292929; outline-offset: 3px; }
+.opportunity-type-option strong { font-size: 1.28rem; line-height: 1; font-weight: 800; letter-spacing: .09em; }
+:root[data-theme="dark"] .opportunity-type-dialog { background: #202327; border-color: #3a3e43; color: #f4f4f4; }
+:root[data-theme="dark"] .opportunity-type-modal .icon-btn { background: #30353a; color: #fff; }
+#opportunityDialog.is-new-opportunity .proposal-model-selector { display: none; }
+#opportunityDialog[data-opportunity-type="LE"] [data-proposal-model="LSS"],
+#opportunityDialog[data-opportunity-type="LE"] [data-proposal-model="LMN"],
+#opportunityDialog[data-opportunity-type="LSS"] [data-proposal-model="LE"],
+#opportunityDialog[data-opportunity-type="LSS"] [data-proposal-model="LMN"],
+#opportunityDialog[data-opportunity-type="LMN"] [data-proposal-model="LE"],
+#opportunityDialog[data-opportunity-type="LMN"] [data-proposal-model="LSS"] { display: none !important; }
+@media (max-width: 640px) { .opportunity-type-options { grid-template-columns: 1fr; } .opportunity-type-option { min-height: 0; } }
+/* Reduz os campos compartilhados que não pertencem ao tipo escolhido. */
+#opportunityDialog[data-opportunity-type="LSS"] .proposal-section-block:not(#proposalDataSection):not(.proposal-model-data) { display: none !important; }
+#opportunityDialog[data-opportunity-type="LSS"] .proposal-section-block.proposal-model-data > .proposal-subhead { display: none; }
+#opportunityDialog[data-opportunity-type="LE"] label:has(#proposalServiceDescription),
+#opportunityDialog[data-opportunity-type="LE"] label:has(#proposalMaterialDescription),
+#opportunityDialog[data-opportunity-type="LE"] label:has(#proposalMaterialQuantity),
+#opportunityDialog[data-opportunity-type="LSS"] label:has(#proposalServiceDescription),
+#opportunityDialog[data-opportunity-type="LSS"] label:has(#proposalMaterialDescription),
+#opportunityDialog[data-opportunity-type="LSS"] label:has(#proposalMaterialQuantity),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalServiceEntrance),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalLatitude),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalServiceEntranceNotes),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalInverterPower),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalAvailability),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalInstallationScope),
+#opportunityDialog[data-opportunity-type="LMN"] label:has(#proposalNotIncluded),
+#opportunityDialog[data-opportunity-type="LMN"] .proposal-extra-equipment { display: none !important; }
+
+/* Proposta: exibe apenas a operação já escolhida na abertura da oportunidade. */
+.opportunity-proposal-heading { align-items: center; justify-content: space-between; gap: 16px; }
+.proposal-selected-operation { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 38px; padding: 7px 16px; border: 1px solid #d6ad19; border-radius: 10px; background: linear-gradient(145deg, #ffe27a 0%, #e8bd27 100%); color: #252525; font-size: 1rem; font-weight: 850; letter-spacing: .08em; box-shadow: 0 3px 10px rgba(181,137,0,.16); }
+.opportunity-generate-proposal-btn { white-space: nowrap; }
+.opportunity-modal-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 640px) { .opportunity-modal-actions .opportunity-generate-proposal-btn, .opportunity-modal-actions > .primary-btn { flex: 1 1 100%; } }
+:root[data-theme="dark"] .proposal-selected-operation { background: #e8bd27; color: #171717; border-color: #f2d15c; }

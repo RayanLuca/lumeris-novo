@@ -1,0 +1,404 @@
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1b1b;
+  --surface: #282828;
+  --surface-soft: #303030;
+  --surface-strong: #303030;
+  --ink: #fff;
+  --muted: #fff;
+  --line: #414141;
+  --primary: #f5c400;
+  --primary-strong: #f5c400;
+  --primary-soft: #303030;
+  --accent: #f5c400;
+  --accent-deep: #1b1b1b;
+  --shadow: none;
+  --shadow-hover: none;
+  --dark-input: #282828;
+  --dark-hover: #383838;
+  --panel-bg: #282828;
+  --panel-subtle: #303030;
+  --panel-border: #414141;
+  --border-color: #414141;
+  --border: #414141;
+  --text-color: #fff;
+  --muted-text: #fff;
+  --soft: #303030;
+  --card-bg: #282828;
+}
+
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] #root,
+:root[data-theme="dark"] #legacy-react-root,
+:root[data-theme="dark"] #appShell:not(.hidden),
+:root[data-theme="dark"] #appShell:not(.hidden) *,
+:root[data-theme="dark"] #appShell:not(.hidden) *::before,
+:root[data-theme="dark"] #appShell:not(.hidden) *::after,
+:root[data-theme="dark"] dialog,
+:root[data-theme="dark"] dialog *,
+:root[data-theme="dark"] .modal,
+:root[data-theme="dark"] .modal *,
+:root[data-theme="dark"] .overlay,
+:root[data-theme="dark"] .overlay * {
+  color: #fff !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: #414141 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+:root[data-theme="dark"] html,
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] #root,
+:root[data-theme="dark"] #legacy-react-root,
+:root[data-theme="dark"] #appShell:not(.hidden),
+:root[data-theme="dark"] #appShell:not(.hidden) .sidebar,
+:root[data-theme="dark"] #appShell:not(.hidden) .main,
+:root[data-theme="dark"] #appShell:not(.hidden) .topbar,
+:root[data-theme="dark"] dialog,
+:root[data-theme="dark"] .modal,
+:root[data-theme="dark"] .overlay {
+  background: #1b1b1b !important;
+}
+
+:root[data-theme="dark"] body {
+  background-image: none !important;
+}
+
+/* Preserve the yellow accent and flatten other page-specific colors. */
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .eyebrow, #currentPeriod, .stock-eyebrow, .stock-section-label,
+  .project-cost-eyebrow, .chat-message-author, .chat-share-open,
+  .notification-sector, .financial-project-open, a, .link-button
+) {
+  color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .nav-item.active, .chip-tab.active, .tab-btn.active, [role="tab"].active,
+  .communication-filter.active, .topbar .topbar-communication-btn.active,
+  .primary-btn, .login-submit, .topbar-icon-badge, .topbar-avatar,
+  .lumerinho-fab
+) {
+  color: #111 !important;
+  background-color: #f5c400 !important;
+  border-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .management-area, .stock-page-header, .stock-section-intro,
+  .stock-category-section-head, .project-cost-category-row
+) {
+  border-top-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) .estoque-page .stock-page-header {
+  background:
+    linear-gradient(90deg, rgba(10,12,16,.98) 0%, rgba(12,14,18,.94) 47%, rgba(12,14,18,.46) 100%),
+    url('/assets/estoque-banner.jpg') center 57% / cover no-repeat,
+    #101216 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) .main .topbar {
+  background:
+    linear-gradient(90deg, rgba(7,8,11,.96) 0%, rgba(7,8,11,.88) 58%, rgba(7,8,11,.62) 100%),
+    url('/assets/navbarbg.jpg') center 53% / cover no-repeat !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .stock-alert-kpis .kpi::before, .management-area::before,
+  .management-progress i, .bar-out, .project-bar-track i,
+  .financial-budget-meter div, .project-cost-progress i,
+  .stock-level-track i, .management-status-track i
+) {
+  background-color: #f5c400 !important;
+}
+
+/* Shared gray surface for cards, dialogs, tables and nested panels. */
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .panel, .table-card, .kpi, .management-area, .management-inner-panel,
+  .management-cashflow-panel, .crm-summary-card, .kanban-column,
+  .person-item, .report-item, .mini-item, .financial-project-card,
+  .stock-material-card, .stock-category-card, .opportunity-card, .kanban-card,
+  .project-overview-card, .project-overview-section, .project-cost-card,
+  .project-cost-detail-panel, .project-cost-expense-panel, .workflow-status-card,
+  .installation-stock-card, .material-request-card, .technical-report-card,
+  .notification-item, .chat-layout, .chat-main, .new-chat-panel,
+  .communication-empty-state, .stock-card, .stock-panel, .management-flow,
+  .management-seller-table, .financial-account-panel, .financial-projects-table-wrap,
+  .stock-tabs-shell, .stock-period-filter, .stock-quick-search,
+  .stock-category-section, .stock-category-detail, .stock-filter-panel,
+  .stock-filter-toolbar, .stock-category-filter-panel, .stock-item-form-panel,
+  .project-filters, .crm-panel, .table-wrap, .table-responsive,
+  .project-flow-box, .project-financial-box, .project-overview-expand-card,
+  .chat-sidebar, .chat-message-list, .chat-conversation-list,
+  .chat-participant-list, .chat-search, [class$="-card"], [class$="-panel"],
+  .project-material-checklist-head, .financial-cash-bar
+) {
+  color: #fff !important;
+  background-color: #282828 !important;
+  background-image: none !important;
+  border-color: #414141 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .panel-head, .kanban-head, .toolbar, .filter-toolbar,
+  .management-period, .financial-control-count, .table thead,
+  .financial-project-values div, .project-cost-card-metrics div,
+  .financial-cash-summary article:not(.balance), .financial-budget-badge,
+  .project-mini-kpi, .stock-filter-kpi, .installation-kpi,
+  .management-kpi, .financial-kpi, .chat-project-facts > div
+) {
+  color: #fff !important;
+  background-color: #303030 !important;
+  border-color: #414141 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  input, select, textarea
+),
+:root[data-theme="dark"] dialog :is(input, select, textarea) {
+  color: #fff !important;
+  background-color: #282828 !important;
+  border-color: #414141 !important;
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(input, textarea)::placeholder,
+:root[data-theme="dark"] dialog :is(input, textarea)::placeholder {
+  color: #fff !important;
+  opacity: .7 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(input, select, textarea):focus,
+:root[data-theme="dark"] dialog :is(input, select, textarea):focus {
+  outline: 1px solid #f5c400 !important;
+  outline-offset: 1px;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .secondary-btn, .ghost-btn, .icon-btn, .communication-filter,
+  .chat-close-btn, .notification-mark-read, .row-actions button,
+  .table-wrap td > button, .topbar-actions button:not(.primary-btn),
+  .sidebar-toggle-outside
+) {
+  color: #fff !important;
+  background-color: #282828 !important;
+  border-color: #414141 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .secondary-btn:hover, .ghost-btn:hover, .icon-btn:hover,
+  .communication-filter:hover, .chat-close-btn:hover,
+  .notification-mark-read:hover, .row-actions button:hover,
+  .topbar-actions button:not(.primary-btn):hover, .sidebar-toggle-outside:hover
+) {
+  color: #f5c400 !important;
+  background-color: #303030 !important;
+  border-color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .status, .status-pill, .project-badge, .badge, .tag, .pill,
+  .financial-alert, .attention-row span, .health-warning, .health-urgent,
+  .status.aberto, .status.baixado, .status.vencido, .status.neutro,
+  .project-badge.ok, .project-badge.warn, .project-badge.danger,
+  .project-badge.neutral, .positive, .received, .danger, .warn, .warning
+) {
+  color: #fff !important;
+  background-color: #303030 !important;
+  border-color: #414141 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) :is(
+  .topbar-communication-btn, .topbar-theme-toggle, .topbar-print-btn,
+  .logout-topbar-btn
+):hover {
+  color: #f5c400 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) svg,
+:root[data-theme="dark"] #appShell:not(.hidden) svg * {
+  color: #fff !important;
+  fill: #fff !important;
+  stroke: #fff !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) .nav-item.active::before,
+:root[data-theme="dark"] #appShell:not(.hidden) .nav-item.active::after {
+  color: #111 !important;
+}
+
+:root[data-theme="dark"] dialog::backdrop {
+  background: rgba(0, 0, 0, .8) !important;
+}
+
+@media print {
+  :root[data-theme="dark"] body,
+  :root[data-theme="dark"] #appShell,
+  :root[data-theme="dark"] #appShell .main {
+    color: #111 !important;
+    background: #fff !important;
+  }
+}
+
+
+/* Correção de superfícies de seleção e menus no modo escuro.
+   O reset global de dialogs/overlays deixa os descendentes transparentes;
+   estes componentes precisam recuperar uma superfície opaca para leitura. */
+:root[data-theme="dark"] #appShell:not(.hidden) .searchable-select-options,
+:root[data-theme="dark"] dialog .searchable-select-options,
+:root[data-theme="dark"] .modal .searchable-select-options,
+:root[data-theme="dark"] .overlay .searchable-select-options,
+:root[data-theme="dark"] [role="listbox"],
+:root[data-theme="dark"] dialog [role="listbox"],
+:root[data-theme="dark"] .modal [role="listbox"],
+:root[data-theme="dark"] .overlay [role="listbox"],
+:root[data-theme="dark"] .dropdown-menu,
+:root[data-theme="dark"] dialog .dropdown-menu,
+:root[data-theme="dark"] .modal .dropdown-menu,
+:root[data-theme="dark"] .overlay .dropdown-menu,
+:root[data-theme="dark"] .autocomplete-options,
+:root[data-theme="dark"] .autocomplete-list {
+  color: #f5f5f5 !important;
+  background: #242424 !important;
+  background-color: #242424 !important;
+  background-image: none !important;
+  border: 1px solid #505050 !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .55) !important;
+  opacity: 1 !important;
+  z-index: 10050 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) .searchable-select-option,
+:root[data-theme="dark"] dialog .searchable-select-option,
+:root[data-theme="dark"] .modal .searchable-select-option,
+:root[data-theme="dark"] .overlay .searchable-select-option,
+:root[data-theme="dark"] [role="option"],
+:root[data-theme="dark"] dialog [role="option"],
+:root[data-theme="dark"] .modal [role="option"],
+:root[data-theme="dark"] .overlay [role="option"] {
+  color: #f5f5f5 !important;
+  background: #242424 !important;
+  background-color: #242424 !important;
+  opacity: 1 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) .searchable-select-option:hover,
+:root[data-theme="dark"] #appShell:not(.hidden) .searchable-select-option.active,
+:root[data-theme="dark"] dialog .searchable-select-option:hover,
+:root[data-theme="dark"] dialog .searchable-select-option.active,
+:root[data-theme="dark"] [role="option"]:hover,
+:root[data-theme="dark"] [role="option"][aria-selected="true"] {
+  color: #fff !important;
+  background: #3a3a3a !important;
+  background-color: #3a3a3a !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) select option,
+:root[data-theme="dark"] dialog select option,
+:root[data-theme="dark"] .modal select option,
+:root[data-theme="dark"] .overlay select option {
+  color: #f5f5f5 !important;
+  background: #282828 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-wrap,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table {
+  color: #f3f4f6 !important;
+  background-color: #1b1b1b !important;
+  border-color: #505050 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table thead th,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody th,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td {
+  color: #f3f4f6 !important;
+  background-color: #282828 !important;
+  border-color: #505050 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-day.weekend,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table td.attendance-history-cell.weekend {
+  background-color: #303030 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.present,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.present {
+  color: #dcfce7 !important;
+  background-color: #14532d !important;
+  border-color: #22c55e !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.absent,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.absent {
+  color: #fee2e2 !important;
+  background-color: #7f1d1d !important;
+  border-color: #f87171 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.early,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.early {
+  color: #fef3c7 !important;
+  background-color: #713f12 !important;
+  border-color: #eab308 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table td.attendance-history-cell span {
+  color: inherit !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-legend,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-legend span,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-month-picker {
+  color: #e5e7eb !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.present,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.present {
+  color: #dcfce7 !important;
+  background-color: #14532d !important;
+  border-color: #22c55e !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.absent,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.absent {
+  color: #fee2e2 !important;
+  background-color: #7f1d1d !important;
+  border-color: #f87171 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.early,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.early {
+  color: #fef3c7 !important;
+  background-color: #713f12 !important;
+  border-color: #eab308 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas #attendanceHistoryEmployeeSearch {
+  color: #fff !important;
+  background-color: #282828 !important;
+  border-color: #505050 !important;
+}
+
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody td.attendance-history-cell.justified,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table tbody tr:hover td.attendance-history-cell.justified,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-summary-card.justified,
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-table .history-count.justified {
+  color:#fce7f3 !important;
+  background-color:#831843 !important;
+  border-color:#db2777 !important;
+}
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-history-cell.justified span {
+  color:#fce7f3 !important;
+  background-color:#831843 !important;
+  border-color:#db2777 !important;
+}
+:root[data-theme="dark"] #appShell:not(.hidden) #presencas .attendance-status button[aria-pressed=true][data-attendance-status=falta_justificada] {
+  color:#fce7f3 !important;
+  background:#831843 !important;
+  border-color:#db2777 !important;
+}
