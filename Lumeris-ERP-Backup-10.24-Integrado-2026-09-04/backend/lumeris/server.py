@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import fiscal, acesso, acesso_usuarios, config, db, modelo_mes, tables, trilha
 
-VERSION = "4.0.0"    # manter igual a VERSAO_TELA em frontend/src/App.jsx
+VERSION = "4.0.1"    # manter igual a VERSAO_TELA em frontend/src/App.jsx
 MAX_BODY = 80 * 1024 * 1024           # só para as rotas que recebem arquivo (ROTAS_ARQUIVO)
 MAX_BODY_JSON = 25 * 1024 * 1024      # demais rotas: formulários e listas (auditoria 18/11/2026, B3)
 MAX_BODY_WEBHOOK = 2 * 1024 * 1024
