@@ -1,0 +1,611 @@
+[
+ [
+  "preparar",
+  [
+   "dict",
+   [
+    "pid",
+    "pid2"
+   ]
+  ]
+ ],
+ [
+  "feriados 2026",
+  [
+   "list",
+   14
+  ]
+ ],
+ [
+  "salvar feriado",
+  [
+   "list",
+   15
+  ]
+ ],
+ [
+  "salvar feriado sem data",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Data inválida."
+  ]
+ ],
+ [
+  "excluir feriado",
+  [
+   "list",
+   14
+  ]
+ ],
+ [
+  "funcionário CLT obra",
+  [
+   "int",
+   1
+  ]
+ ],
+ [
+  "funcionário cooperado por dia",
+  [
+   "int",
+   2
+  ]
+ ],
+ [
+  "funcionário CLT escritório",
+  [
+   "int",
+   3
+  ]
+ ],
+ [
+  "eletricista por dia",
+  [
+   "int",
+   4
+  ]
+ ],
+ [
+  "mensalista com diária de obra",
+  [
+   "int",
+   5
+  ]
+ ],
+ [
+  "funcionário sem nome",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Informe o nome do funcionário."
+  ]
+ ],
+ [
+  "funcionário tipo ruim",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Tipo inválido."
+  ]
+ ],
+ [
+  "editar funcionário",
+  [
+   "list",
+   5
+  ]
+ ],
+ [
+  "funcionário temporário",
+  [
+   "int",
+   6
+  ]
+ ],
+ [
+  "excluir funcionário sem presença",
+  [
+   "list",
+   5
+  ]
+ ],
+ [
+  "locais possíveis",
+  [
+   "list",
+   3
+  ]
+ ],
+ [
+  "regras da folha",
+  [
+   "dict",
+   [
+    "adicional",
+    "adicional_100",
+    "adicional_clt",
+    "contribuicao",
+    "horas_mes",
+    "inss_faixas",
+    "jornada",
+    "meio",
+    "tolerancia_atraso",
+    "vt_desconto"
+   ]
+  ]
+ ],
+ [
+  "Marcos 10 dias na obra",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Marcos 10 dias no escritório",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Marcos dia 3 meio a meio",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Marcos falta dia 24",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Renan 3 dias",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Renato 2 dias",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "situação ruim",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Situação inválida."
+  ]
+ ],
+ [
+  "local ruim",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Local inválido."
+  ]
+ ],
+ [
+  "horas extras demais",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Horas extras inválidas."
+  ]
+ ],
+ [
+  "alocar eletricista",
+  [
+   "dict",
+   [
+    "marcados"
+   ]
+  ]
+ ],
+ [
+  "eletricista sábado",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "eletricista meio período",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "eletricista 2h extras",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Renam obra e sábado",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "Renam meio período",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "alocar de novo (não sobrescreve)",
+  [
+   "dict",
+   [
+    "marcados"
+   ]
+  ]
+ ],
+ [
+  "escala do Renato",
+  [
+   "list",
+   2
+  ]
+ ],
+ [
+  "escala destino ruim",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Escolha o projeto ou local."
+  ]
+ ],
+ [
+  "grade do mês",
+  [
+   "dict",
+   [
+    "ano",
+    "destinos",
+    "dias",
+    "escala",
+    "funcionarios",
+    "marcacoes",
+    "mes",
+    "previstos",
+    "regras",
+    "situacoes"
+   ]
+  ]
+ ],
+ [
+  "confirmar previstos",
+  [
+   "dict",
+   [
+    "confirmados"
+   ]
+  ]
+ ],
+ [
+  "lista da escala",
+  [
+   "list",
+   2
+  ]
+ ],
+ [
+  "excluir escala",
+  [
+   "list",
+   1
+  ]
+ ],
+ [
+  "folha de novembro",
+  [
+   "dict",
+   [
+    "ano",
+    "contas_geradas",
+    "contas_pagas",
+    "linhas",
+    "mes",
+    "regras",
+    "total_custo",
+    "total_pagar"
+   ]
+  ]
+ ],
+ [
+  "folha da tela",
+  [
+   "dict",
+   [
+    "ano",
+    "contas_geradas",
+    "contas_pagas",
+    "ferias",
+    "linhas",
+    "mes",
+    "regras",
+    "total_custo",
+    "total_pagar"
+   ]
+  ]
+ ],
+ [
+  "ajuste manual do saldo",
+  [
+   "dict",
+   [
+    "ano",
+    "contas_geradas",
+    "contas_pagas",
+    "ferias",
+    "linhas",
+    "mes",
+    "regras",
+    "total_custo",
+    "total_pagar"
+   ]
+  ]
+ ],
+ [
+  "ajuste campo ruim",
+  [
+   "erro",
+   "ValueError",
+   null,
+   "Campo inválido."
+  ]
+ ],
+ [
+  "rateio",
+  [
+   "list",
+   6
+  ]
+ ],
+ [
+  "mão de obra por projeto",
+  [
+   "dict",
+   [
+    "('instalacao', 1)",
+    "('instalacao', 2)"
+   ]
+  ]
+ ],
+ [
+  "contas da folha (simular)",
+  [
+   "dict",
+   [
+    "contas",
+    "total"
+   ]
+  ]
+ ],
+ [
+  "contas da folha (gerar)",
+  [
+   "dict",
+   [
+    "criadas",
+    "mantidas_pagas",
+    "puladas",
+    "total"
+   ]
+  ]
+ ],
+ [
+  "pagar o adiantamento",
+  [
+   "str",
+   "ok"
+  ]
+ ],
+ [
+  "contas da folha (gerar de novo)",
+  [
+   "dict",
+   [
+    "criadas",
+    "mantidas_pagas",
+    "puladas",
+    "total"
+   ]
+  ]
+ ],
+ [
+  "contas da folha só algumas",
+  [
+   "erro",
+   "ValueError",
+   null,
+   "Presença incompleta: marque no Controle de presença os dias úteis que faltam antes de gerar Renato (## dia(s))."
+  ]
+ ],
+ [
+  "contas da folha de outubro (vazia)",
+  [
+   "dict",
+   [
+    "contas",
+    "total"
+   ]
+  ]
+ ],
+ [
+  "excluir funcionário com presença",
+  [
+   "erro",
+   "ApiError",
+   400,
+   "Funcionário com presença lançada não pode ser excluído: informe a data de desligamento ou desative."
+  ]
+ ],
+ [
+  "rota inexistente",
+  [
+   "erro",
+   "ApiError",
+   404,
+   "Rota de Pessoas não encontrada."
+  ]
+ ],
+ [
+  "tabelas no fim",
+  [
+   "dict",
+   [
+    "custos",
+    "escala",
+    "feriados",
+    "folha_ajustes",
+    "funcionarios",
+    "presenca",
+    "presenca_locais",
+    "projetos"
+   ]
+  ]
+ ]
+]

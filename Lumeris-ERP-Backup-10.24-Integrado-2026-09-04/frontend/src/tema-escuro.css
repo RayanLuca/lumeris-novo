@@ -1,0 +1,224 @@
+/* =====================================================================================================================
+   TEMA ESCURO — igual ao do ERP oficial (dark-theme.css do lumeris-novo), 8/12/2026
+   Liga pelo botão lua/sol do topo (App.jsx) e fica lembrado neste computador (localStorage "lumeris-theme").
+   Mesmo método do oficial: tudo vira carvão (#1b1b1b), blocos cinza (#282828), cabeçalhos #303030, linhas #414141,
+   texto branco e o amarelo #f5c400 só nos destaques. Diferenças de propósito em relação ao oficial (num ERP financeiro
+   a cor é informação): negativo continua vermelho, situações (pago, atrasado, falta, férias…) continuam com cor em
+   tom escuro, as cores das empresas no Fiscal e as cores dos gráficos continuam.
+
+   Seções:  1 cores  ·  2 limpeza geral  ·  3 fundos e blocos  ·  4 menu e topo  ·  5 amarelo  ·  6 campos e botões
+            7 tabelas  ·  8 cores com significado  ·  9 fiscal  ·  10 gráficos e ícones  ·  11 casos pontuais  ·  12 impressão
+   ===================================================================================================================== */
+
+/* ---------- 1. cores ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1b1b1b;
+  --card: #282828;
+  --surface-soft: #303030;
+  --surface-strong: #303030;
+  --ink: #fff;
+  --ink-2: #f0f0f0;
+  --muted: #c4c4c4;
+  --line: #414141;
+  --line-2: #363636;
+  --borda-bloco: #414141;
+  --gold: #f5c400;
+  --gold-forte: #f5c400;
+  --gold-deep: #f5c400;
+  --gold-soft: #3a3320;
+  --side: #1b1b1b;
+  --slate: #7fb0d6;
+  --ok: #4ade80;   --ok-bg: #14532d;
+  --bad: #ff7b72;  --bad-bg: #7f1d1d;
+  --warn: #fbbf24; --warn-bg: #713f12;
+}
+
+/* ---------- 2. limpeza geral (como no oficial: tira fundo, sombra e cor de tudo que é tela) ---------- */
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *)),
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *))::before,
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *))::after {
+  border-color: #414141 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+/* texto branco, menos o que tem cor escolhida na própria tela (var(--bad), var(--muted)…, já ajustadas no item 1) */
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *, [style*="color: var("])),
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *))::before,
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *))::after {
+  color: #fff !important;
+}
+/* fundo: menos os que vêm da própria tela (bolinhas e barras com a cor da empresa, do local etc.) */
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *, [style*="background"])),
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *))::before,
+:root[data-theme="dark"] :where(.app, .overlay, .imp-escolha) :where(*:not(svg, svg *))::after {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* ---------- 3. fundos e blocos ---------- */
+:root[data-theme="dark"], :root[data-theme="dark"] body, :root[data-theme="dark"] #root,
+:root[data-theme="dark"] .app, :root[data-theme="dark"] .main, :root[data-theme="dark"] .content { background: #1b1b1b !important; }
+:root[data-theme="dark"] .overlay, :root[data-theme="dark"] .imp-escolha { background: rgba(0, 0, 0, .8) !important; }
+/* blocos cinza: cartões, listas, janelas, colunas do quadro, painéis */
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) :is(
+  .card, .tablewrap, .kpi, .modal, .hero, .tabs, .seg, .kcard, .banco-card, .lanc-card, .cartoes .cartao, .cartao,
+  .op-sec, .op-menu, .op-tipo, .op-bloco, .op-arq, .op-conv-dir, .op-etapa, .obra-card, .rbox, .dia-card, .dia-resumo,
+  .ag-cal, .ag-sem, .fp-gerar, .emi-sec, .emi-mod, .fis-novas, .sino-painel, .sino-pop, .pop, .fpop, .chart-tip, .gaveta,
+  .cartao-venda, .sefaz-cel, .toast, .drop, .rel-conta, .sitb, .imp-op, .note, .err,
+  [class$="-card"], [class$="-panel"], [class$="-painel"]
+) {
+  background-color: #282828 !important;
+  border-color: #414141 !important;
+}
+/* faixas internas e cabeçalhos: um tom acima */
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) :is(
+  .kcol, .modal footer, .gaveta header, .field .calcv, .t td.calc, .dre tr.secao td, .badge, .chip, .cc-selo, .op-n,
+  .op-chip, .pf-chip, .sino-trava, .rtit, .ctl-sit, .cv-qtd, .lp-list label.on, tr.sel td, .t tr.sel td, .t tr.aberto td,
+  .dre tr.total td, .dre td.cur, .dre th.cur, .prev tr.first td, .seg button:hover, .tabs button:hover
+) {
+  background-color: #303030 !important;
+}
+:root[data-theme="dark"] .modal { border-top: 3px solid #f5c400 !important; }
+:root[data-theme="dark"] :is(.sino-painel, .sino-pop) { border-top: 3px solid #f5c400 !important; }
+:root[data-theme="dark"] .toast { border-left: 4px solid #f5c400 !important; }
+
+/* ---------- 4. menu e topo ---------- */
+:root[data-theme="dark"] .app .side { background: #1b1b1b !important; border-right: 1px solid #414141 !important; }
+:root[data-theme="dark"] .app :is(.side a:not(.on), .tabs button:not(.on), .seg button:not(.on), .op-menu > button:not(.btn):not(.on)) { border-color: transparent !important; }
+:root[data-theme="dark"] .app .side a:not(.on):hover { background-color: #282828 !important; }
+:root[data-theme="dark"] .app .side .grp, :root[data-theme="dark"] .app .side .sessao-info small { color: #9a9a9a !important; }
+:root[data-theme="dark"] .app .side .brand .gest { color: #f5c400 !important; }
+:root[data-theme="dark"] .app .main .top {
+  background:
+    linear-gradient(90deg, rgba(7, 8, 11, .96) 0%, rgba(7, 8, 11, .88) 58%, rgba(7, 8, 11, .62) 100%),
+    url('./tema/topo-solar.jpg') center 53% / cover no-repeat !important;
+  border-bottom: 1px solid #414141 !important;
+}
+:root[data-theme="dark"] .app :is(.top-icone, .top .sino-btn, .top-sair, .top-recolher, .side .sessao-btn, .top .seg) {
+  background-color: #282828 !important; border-color: #414141 !important;
+}
+:root[data-theme="dark"] .app :is(.top-icone, .top .sino-btn, .top-sair, .top-recolher, .side .sessao-btn):hover,
+:root[data-theme="dark"] .app :is(.top-icone, .top .sino-btn, .top-sair, .top-recolher, .side .sessao-btn):hover * {
+  color: #f5c400 !important; border-color: #f5c400 !important; background-color: #303030 !important;
+}
+:root[data-theme="dark"] .app .top-tema { font-size: 18px; }
+
+/* ---------- 5. amarelo: item do menu, aba e botão principal, avatar e contador do sino ---------- */
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) :is(
+  .side a.on, .btn.pri, .btn.gold, .tabs button.on, .seg button.on, .mini-tabs button.on, .chip.on, .op-chip.on,
+  .op-etapa.on, .op-menu > button.on .op-n, .top-avatar, .sino-n:not(.bad), .entrada-btn
+),
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) :is(.side a.on, .btn.pri, .btn.gold, .tabs button.on, .seg button.on) * {
+  color: #111 !important;
+}
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) :is(
+  .side a.on, .btn.pri, .btn.gold, .tabs button.on, .seg button.on, .mini-tabs button.on, .chip.on, .op-chip.on,
+  .op-etapa.on, .op-menu > button.on .op-n, .top-avatar, .sino-n:not(.bad)
+) {
+  background-color: #f5c400 !important; border-color: #f5c400 !important;
+}
+:root[data-theme="dark"] .app .op-menu > button.on { background-color: #303030 !important; border-left: 3px solid #f5c400 !important; }
+:root[data-theme="dark"] .app .op-etapa.passou { background-color: #3a3320 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.link, a:not(.side a), .top-periodo, .fgrp h4, .pop h5, .eyebrow, .cv-pct, .pc-he) { color: #f5c400 !important; }
+/* barrinha lateral dos indicadores e marcas amarelas */
+:root[data-theme="dark"] .app .kpi::before { background-color: #f5c400 !important; }
+:root[data-theme="dark"] .app .kpi:has(.val.neg)::before { background-color: #ff7b72 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.op-tipo.on, .op-bloco.destaque, .cartao.on, .cartao-venda.on, .imp-op:has(input:checked), .drop.over, .kcard:hover, td.pc.ext) {
+  border-color: #f5c400 !important;
+}
+:root[data-theme="dark"] :is(.app, .overlay) :is(.cartao, .cartao-venda, .note, .rbox) { border-left-color: #f5c400 !important; }
+
+/* ---------- 6. campos e botões ---------- */
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) :is(input, select, textarea):not([type=checkbox]):not([type=radio]) {
+  color: #fff !important; background-color: #282828 !important; border-color: #414141 !important; color-scheme: dark;
+}
+:root[data-theme="dark"] :is(.app, .overlay) :is(input, textarea)::placeholder { color: #fff !important; opacity: .7 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(input, select, textarea):focus { outline: 1px solid #f5c400 !important; outline-offset: 1px; }
+:root[data-theme="dark"] :is(.app, .overlay) select option { color: #f5f5f5 !important; background: #282828 !important; }
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) .btn:not(.pri):not(.gold):not(.on) { background-color: #282828 !important; border-color: #414141 !important; }
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) .btn:not(.pri):not(.gold):not(.on):hover,
+:root[data-theme="dark"] :is(.app, .overlay, .imp-escolha) .btn:not(.pri):not(.gold):not(.on):hover * {
+  color: #f5c400 !important; background-color: #303030 !important; border-color: #f5c400 !important;
+}
+:root[data-theme="dark"] :is(.app, .overlay) .btn.on { background-color: #f5c400 !important; border-color: #f5c400 !important; color: #111 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) .btn.danger, :root[data-theme="dark"] :is(.app, .overlay) .btn.danger * { color: #ff7b72 !important; }
+
+/* ---------- 7. tabelas ---------- */
+:root[data-theme="dark"] :is(.app, .overlay) :is(.t th, .t th.sticky, .t tfoot td, .prev th, .group-row th) { background-color: #303030 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) .t .sticky { background-color: #282828 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) .group-row th { color: #f5c400 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.t tbody tr:hover td, .t tr.click:hover td) { background-color: #383838 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) .t th { color: #d0d0d0 !important; }
+
+/* ---------- 8. cores com significado (em tom escuro) ---------- */
+:root[data-theme="dark"] :is(.app, .overlay) :is(.neg, .val.neg, b.neg, td.neg, .cc-valor.neg, .hint.neg, .sino-pop-s .neg, .fer-dot) { color: #ff7b72 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.pos, b.pos, td.pos, .cc-valor.pos, .hint.pos, .pc-ok) { color: #4ade80 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.warn-t, td.inv) { color: #fbbf24 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.badge.ok, .chip.ok, .ctl-sit.ok, td.pc.meio) { color: #dcfce7 !important; background-color: #14532d !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.badge.bad, .chip.bad, .ctl-sit.bad, .chip-sit.falta, td.pc.falta, .sino-n.bad) { color: #fee2e2 !important; background-color: #7f1d1d !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.badge.warn, .ctl-sit.warn, .chip-sit.atestado, td.pc.atestado, td.pc.pend) { color: #fef3c7 !important; background-color: #713f12 !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.badge.info, .chip-sit.ferias, td.pc.ferias, .chip.cc) { color: #dbeafe !important; background-color: #1e3a5f !important; }
+:root[data-theme="dark"] :is(.app, .overlay) :is(.chip-sit.folga, td.pc.folga, .chip.emp, .chip.bco) { background-color: #3a3a3a !important; }
+:root[data-theme="dark"] .app td.pc.fora { background-color: #232323 !important; }
+:root[data-theme="dark"] .app .sitb.on.s-P { background-color: #14532d !important; border-color: #22c55e !important; }
+:root[data-theme="dark"] .app .sitb.on.s-M { background-color: #1f4d33 !important; border-color: #5fa477 !important; }
+:root[data-theme="dark"] .app .sitb.on.s-F { background-color: #7f1d1d !important; border-color: #f87171 !important; }
+:root[data-theme="dark"] .app .sitb.on.s-A { background-color: #713f12 !important; border-color: #eab308 !important; }
+:root[data-theme="dark"] .app :is(.sitb.on.s-FE, .sitb.on.s-FO) { background-color: #1e3a5f !important; border-color: #7fb0d6 !important; }
+:root[data-theme="dark"] .app .dia-card.s-P, :root[data-theme="dark"] .app .cartao.ok, :root[data-theme="dark"] .app .cartoes-plan .cartao-venda.ok { border-left-color: #4ade80 !important; }
+:root[data-theme="dark"] .app .dia-card.s-F, :root[data-theme="dark"] .app .cartao.bad, :root[data-theme="dark"] .app .cartoes-plan .cartao-venda.mal, :root[data-theme="dark"] .app .err { border-left-color: #ff7b72 !important; }
+:root[data-theme="dark"] .app .dia-card.s-A { border-left-color: #eab308 !important; }
+:root[data-theme="dark"] .app :is(.dia-card.s-FE, .dia-card.s-FO, .cartao.info, .note.info) { border-left-color: #7fb0d6 !important; }
+:root[data-theme="dark"] .app .note.ok { border-left-color: #4ade80 !important; }
+:root[data-theme="dark"] .app .err, :root[data-theme="dark"] .app .err * { color: #ffb4ae !important; }
+:root[data-theme="dark"] .app .sino-it.atrasada, :root[data-theme="dark"] .app .op-tarefa.atrasada { background-color: #3b2222 !important; }
+:root[data-theme="dark"] .app .kcard .kdot.verde { background-color: #22c55e !important; }
+:root[data-theme="dark"] .app .kcard .kdot.amarelo { background-color: #eab308 !important; }
+:root[data-theme="dark"] .app .kcard .kdot.vermelho { background-color: #ef4444 !important; }
+:root[data-theme="dark"] .app :is(.pc-obs) { border-top-color: #ff7b72 !important; border-left-color: transparent !important; }
+:root[data-theme="dark"] .app :is(.pc-at) { background-color: #ff7b72 !important; }
+
+/* ---------- 9. fiscal: cada empresa mantém a sua cor (Iluminar azul, Lumeris verde-água) ---------- */
+:root[data-theme="dark"] .app :is(.emi-mod.nota-cor, .selo-nota, .emi-quem-emp) { border-color: var(--c-line) !important; }
+:root[data-theme="dark"] .app :is(.selo-nota, .emi-quem-emp, .emi-mod.nota-cor .emi-mod-t, .emi-mod.nota-cor small) { color: var(--c-line) !important; }
+:root[data-theme="dark"] .app .emi-mod.nota-cor.on { border: 3px solid var(--c-line) !important; background-color: #303030 !important; }
+:root[data-theme="dark"] .app .emi-top.nota-cor { background-color: var(--c-band) !important; border-bottom-color: var(--c-line) !important; }
+:root[data-theme="dark"] .app .emi-mod .emi-ok { background-color: var(--c-line, #f5c400) !important; }
+:root[data-theme="dark"] .app .selo-iss.retido { color: #fef3c7 !important; background-color: #713f12 !important; }
+:root[data-theme="dark"] .app .selo-iss.nao { background-color: #3a3a3a !important; }
+
+/* ---------- 10. gráficos e ícones ---------- */
+:root[data-theme="dark"] .app :is(.side, .top, .btn, .modal header, .tabs, .op-menu) svg:not(.recharts-surface) { color: #fff !important; }
+:root[data-theme="dark"] .app :is(.side a.on, .btn.pri, .btn.gold) svg { color: #111 !important; }
+:root[data-theme="dark"] .app .side a:hover svg { color: #f5c400 !important; }
+/* linhas e textos dos gráficos que eram escuros ou claros demais para o fundo carvão */
+:root[data-theme="dark"] .app svg [stroke="#0D0C0A"], :root[data-theme="dark"] .app svg [stroke="#14130F"], :root[data-theme="dark"] .app svg [stroke="#14130f"] { stroke: #f0f0f0; }
+:root[data-theme="dark"] .app svg [fill="#0D0C0A"], :root[data-theme="dark"] .app svg [fill="#14130F"], :root[data-theme="dark"] .app svg [fill="#14130f"] { fill: #f0f0f0; }
+:root[data-theme="dark"] .app svg :is([stroke="#E6E7E0"], [stroke="#E6E5DE"], [stroke="#e6e7e0"], [stroke="#b9bab0"]) { stroke: #414141; }
+:root[data-theme="dark"] .app svg [fill="#fff"] { fill: #282828; }
+:root[data-theme="dark"] .app :is(.recharts-cartesian-axis-tick-value, .recharts-text, .recharts-label) { fill: #d0d0d0; }
+:root[data-theme="dark"] .app .recharts-cartesian-grid line { stroke: #414141; }
+:root[data-theme="dark"] .app .recharts-tooltip-cursor { fill: rgba(255, 255, 255, .06); }
+:root[data-theme="dark"] .app svg text { fill: #d0d0d0; }
+
+/* ---------- 11. casos pontuais (fundos claros escritos direto na tela) ---------- */
+:root[data-theme="dark"] .app :is([style*="rgb(239, 239, 232)"], [style*="rgb(227, 233, 243)"], [style*="rgb(243, 228, 218)"],
+  [style*="background: rgb(255, 255, 255)"], [style*="background: var(--paper)"], [style*="background: var(--card"]) {
+  background: #303030 !important;
+}
+:root[data-theme="dark"] .app [style*="background: var(--gold-soft)"], :root[data-theme="dark"] .app [style*="rgba(251, 191, 7, 0.1)"] { background: #3a3320 !important; }
+:root[data-theme="dark"] .app .ctl-md h2, :root[data-theme="dark"] .app .ctl-md h3 { background-color: #303030 !important; border-left: 6px solid #f5c400 !important; }
+:root[data-theme="dark"] .app .ctl-tab thead th { background-color: #303030 !important; border-bottom: 3px solid #f5c400 !important; }
+:root[data-theme="dark"] .app .op-dia-h { background-color: #282828 !important; }
+:root[data-theme="dark"] .app .op-ev > i { box-shadow: 0 0 0 3px #282828 !important; }
+:root[data-theme="dark"] .app .cv-barra { background-color: #3a3a3a !important; }
+:root[data-theme="dark"] .app .cv-barra > * { background-color: #f5c400 !important; }
+
+/* ---------- 12. impressão: sempre clara, como no oficial ---------- */
+@media print {
+  :root[data-theme="dark"] body, :root[data-theme="dark"] .app, :root[data-theme="dark"] .main, :root[data-theme="dark"] .content { color: #111 !important; background: #fff !important; }
+  :root[data-theme="dark"] .app *:not(svg):not(svg *) { color: #111 !important; background-color: transparent !important; border-color: #d5d6cd !important; }
+  :root[data-theme="dark"] .app :is(.t th, .t tfoot td, .dre tr.secao td) { background-color: #f3f3f3 !important; }
+  :root[data-theme="dark"] .app svg text { fill: #333; }
+}
