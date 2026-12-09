@@ -28,6 +28,30 @@ public final class SqlTrad {
     private static final Pattern ROUND = Pattern.compile("\\bROUND\\s*\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern PRIMEIRA = Pattern.compile("^\\s*(\\w+)");
 
+    private static final Pattern NOCASE_PAREN = Pattern.compile("\\)\\s+COLLATE\\s+NOCASE\\b", Pattern.CASE_INSENSITIVE);
+
+    /** "func(a, b) COLLATE NOCASE" -> "lower(func(a, b))": a expressão vai até o parêntese que abre (e o nome da função). */
+    static String nocaseExpressao(String t) {
+        Matcher m = NOCASE_PAREN.matcher(t);
+        while (m.find()) {
+            int fecha = m.start(), nivel = 0, abre = -1;
+            for (int i = fecha; i >= 0; i--) {
+                char c = t.charAt(i);
+                if (c == ')') nivel++;
+                else if (c == '(' && --nivel == 0) {
+                    abre = i;
+                    break;
+                }
+            }
+            if (abre < 0) break;
+            int ini = abre;
+            while (ini > 0 && (Character.isLetterOrDigit(t.charAt(ini - 1)) || t.charAt(ini - 1) == '_' || t.charAt(ini - 1) == '.')) ini--;
+            t = t.substring(0, ini) + "lower(" + t.substring(ini, fecha + 1) + ")" + t.substring(m.end());
+            m = NOCASE_PAREN.matcher(t);
+        }
+        return t;
+    }
+
     public static Traducao traduzir(String sql) {
         String s = sql.strip();
         Matcher m = PRAGMA_INFO.matcher(s);
@@ -53,6 +77,7 @@ public final class SqlTrad {
             String texto = p[0];
             if (p[1] == null) {
                 texto = LIKE.matcher(texto).replaceAll("ILIKE");
+                texto = nocaseExpressao(texto);
                 texto = NOCASE.matcher(texto).replaceAll("lower($1)");
                 if (ROUND.matcher(texto).find()) texto = roundNumeric(texto);
             }

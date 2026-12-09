@@ -125,6 +125,14 @@ public final class Conexao implements AutoCloseable {
         }
     }
 
+    /** Nomes das colunas de uma tabela (o PRAGMA table_info do Python). */
+    public java.util.Set<String> colunas(String tabela) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (Row r : execute("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? "
+                + "ORDER BY ordinal_position", tabela.toLowerCase(Locale.ROOT)).linhas) out.add(String.valueOf(r.get(0)));
+        return out;
+    }
+
     /** execute com lista de parâmetros (quando o Python monta a tupla numa variável). */
     public Cur executeL(String sql, Collection<?> params) {
         return execute(sql, params.toArray());
