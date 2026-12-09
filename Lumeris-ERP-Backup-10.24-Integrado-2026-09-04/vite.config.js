@@ -3,11 +3,9 @@ const react = require('@vitejs/plugin-react');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { generateProposalWorkbook } = require('./server/services/proposal-generator');
-const { generateLevProposalPdf } = require('./server/services/proposal-pdf');
-const { generateLmnProposalPdf, generateLssProposalPdf } = require('./server/services/proposal-pdf-lmn-lss');
 
 const packageInfo = require('./package.json');
+
 function legacyBuildFingerprint() {
   const files = [
     'public/legacy/app.js',
@@ -26,12 +24,27 @@ function legacyBuildFingerprint() {
   }
   return `${packageInfo.version}-${hash.digest('hex').slice(0, 12)}`;
 }
+
 const LEGACY_BUILD_FINGERPRINT = legacyBuildFingerprint();
 
 function proposalDevRoute() {
   return {
     name: 'lumeris-proposal-dev-route',
     configureServer(server) {
+      // Lazy-load proposal modules only in dev — avoids breaking `vite build` on Vercel
+      // when server-side PDF/Excel helpers or templates are heavy or path-sensitive.
+      let generateProposalWorkbook;
+      let generateLevProposalPdf;
+      let generateLmnProposalPdf;
+      let generateLssProposalPdf;
+
+      function loadProposalModules() {
+        if (generateProposalWorkbook) return;
+        ({ generateProposalWorkbook } = require('./server/services/proposal-generator'));
+        ({ generateLevProposalPdf } = require('./server/services/proposal-pdf'));
+        ({ generateLmnProposalPdf, generateLssProposalPdf } = require('./server/services/proposal-pdf-lmn-lss'));
+      }
+
       server.middlewares.use('/api/proposals/generate', (req, res, next) => {
         if (req.method !== 'POST') {
           if (req.method === 'GET') {
@@ -54,6 +67,7 @@ function proposalDevRoute() {
         });
         req.on('end', async () => {
           try {
+            loadProposalModules();
             const body = raw ? JSON.parse(raw) : {};
             const result = generateProposalWorkbook(body.type, body);
             const wantsPdf = String(body.output || body.format || '').toLowerCase() === 'pdf';
@@ -80,12 +94,16 @@ function proposalDevRoute() {
             console.error('Falha ao gerar proposta Excel no Vite:', error);
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, error: error.code || error.message || 'proposal_generation_failed', details: Array.isArray(error.details) ? error.details : [] }));
+            res.end(JSON.stringify({
+              ok: false,
+              error: error.code || error.message || 'proposal_generation_failed',
+              details: Array.isArray(error.details) ? error.details : [],
+            }));
           }
         });
         req.on('error', next);
       });
-    }
+    },
   };
 }
 
@@ -96,8 +114,13 @@ module.exports = defineConfig({
     port: 5173,
     proxy: {
       '/api/': { target: 'http://localhost:8787', changeOrigin: true },
-      '/health': { target: 'http://localhost:8787', changeOrigin: true }
-    }
+      '/health': { target: 'http://localhost:8787', changeOrigin: true },
+    },
   },
-  build: { outDir: 'dist' }
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 2000,
+  },
+  publicDir: 'public',
 });
