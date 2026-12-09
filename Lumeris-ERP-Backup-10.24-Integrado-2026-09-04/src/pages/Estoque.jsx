@@ -32,6 +32,44 @@ function printStockPurchaseList() {
   window.print();
 }
 
+function printStockFullReport() {
+  const report = window.__lumerisStockPrintData;
+  if (!report) {
+    window.alert('Os dados do estoque ainda não estão disponíveis.');
+    return;
+  }
+  const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+  const table = (headers, rows) => `<table><thead><tr>${headers.map((header) => `<th>${escape(header)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const itemRows = report.items.map((item) => `<tr><td>${escape(item.code)}</td><td><strong>${escape(item.name)}</strong><small>${escape(item.description || '')}</small></td><td>${escape(item.category)}</td><td>${escape(item.unit)}</td><td>${escape(item.quantity)}</td><td>${escape(item.minQuantity)}</td><td>${escape(item.maxQuantity)}</td><td>${escape(item.averageCost)}</td><td>${escape(item.totalValue)}</td><td>${escape(item.status)}</td></tr>`);
+  const entryRows = report.movements.filter((movement) => movement.type === 'entrada').map((movement) => `<tr><td>${escape(movement.date)}</td><td>${escape(movement.itemName)}</td><td>${escape(movement.quantity)} ${escape(movement.unit)}</td><td>${escape(movement.unitCost)}</td><td>${escape(movement.totalCost)}</td><td>${escape(movement.reference)}</td><td>${escape(movement.context)}</td><td>${escape(movement.responsible)}</td></tr>`);
+  const exitRows = report.movements.filter((movement) => movement.type === 'saida').map((movement) => `<tr><td>${escape(movement.date)}</td><td>${escape(movement.itemName)}</td><td>${escape(movement.quantity)} ${escape(movement.unit)}</td><td>${escape(movement.unitCost)}</td><td>${escape(movement.totalCost)}</td><td>${escape(movement.reference)}</td><td>${escape(movement.context)}</td><td>${escape(movement.responsible)}</td></tr>`);
+  const purchaseRows = report.purchase.map((item) => `<tr><td>${escape(item.code)}</td><td><strong>${escape(item.name)}</strong></td><td>${escape(item.category)}</td><td>${escape(item.quantity)}</td><td>${escape(item.minQuantity)}</td><td>${escape(item.suggestion)}</td><td>${escape(item.averageCost)}</td><td>${escape(item.suggestedValue)}</td></tr>`);
+  const section = (title, html) => `<section class="print-section"><h2>${escape(title)}</h2>${html}</section>`;
+  const root = document.createElement('div');
+  root.id = 'stockFullPrintRoot';
+  root.innerHTML = `<header><h1>Relatório completo do estoque</h1><p>Emitido em ${escape(report.emittedAt)} · Período das movimentações: ${escape(report.period)}</p></header>
+    ${section(`Resumo geral`, table(['Indicador', 'Valor'], [
+      `<tr><td>Valor total em estoque</td><td>${escape(report.summary.totalValue)}</td></tr>`,
+      `<tr><td>Itens ativos</td><td>${escape(report.summary.activeItems)}</td></tr>`,
+      `<tr><td>Itens a comprar</td><td>${escape(report.summary.purchaseItems)}</td></tr>`,
+      `<tr><td>Itens abaixo do mínimo</td><td>${escape(report.summary.belowMin)}</td></tr>`,
+      `<tr><td>Itens zerados</td><td>${escape(report.summary.zero)}</td></tr>`,
+      `<tr><td>Itens acima do máximo</td><td>${escape(report.summary.aboveMax)}</td></tr>`,
+      `<tr><td>Entradas no período</td><td>${escape(report.summary.entries)}</td></tr>`,
+      `<tr><td>Saídas no período</td><td>${escape(report.summary.exits)}</td></tr>`
+    ]))}
+    ${section(`Todos os materiais em estoque`, table(['Código', 'Material', 'Categoria', 'Unidade', 'Saldo', 'Mínimo', 'Máximo', 'Custo médio', 'Valor total', 'Situação'], itemRows))}
+    ${section(`Todas as entradas (${entryRows.length})`, entryRows.length ? table(['Data', 'Material', 'Quantidade', 'Custo unit.', 'Valor total', 'Fornecedor / NF', 'Projeto', 'Responsável'], entryRows) : '<p>Nenhuma entrada registrada.</p>')}
+    ${section(`Todas as saídas (${exitRows.length})`, exitRows.length ? table(['Data', 'Material', 'Quantidade', 'Custo unit.', 'Valor total', 'Tipo / destino', 'Projeto / motivo', 'Responsável'], exitRows) : '<p>Nenhuma saída registrada.</p>')}
+    ${section(`Lista completa para compra (${purchaseRows.length})`, purchaseRows.length ? table(['Código', 'Material', 'Categoria', 'Saldo', 'Mínimo', 'Qtd. sugerida', 'Custo médio', 'Valor sugerido'], purchaseRows) : '<p>Não há itens críticos para compra no momento.</p>')}`;
+  document.body.appendChild(root);
+  const cleanup = () => { root.remove(); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+}
+
 export default function EstoquePage() {
   return (
     <section className={"view estoque-page"} id={"estoque"}>
@@ -42,6 +80,10 @@ export default function EstoquePage() {
           <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
         </div>
         <div className={"stock-header-actions"}>
+          <button className={"secondary-btn stock-import-btn stock-header-action"} type={"button"} onClick={printStockFullReport}>
+            <span aria-hidden={"true"}>▤</span>
+            {"Imprimir relatório completo"}
+          </button>
           <button className={"primary-btn stock-import-btn stock-header-action"} id={"addStockSpreadsheetBtn"} type={"button"}>
             <span aria-hidden={"true"}>＋</span>
             {"Adicionar planilha de estoque"}

@@ -1053,6 +1053,7 @@
 /* Impressão compacta da necessidade de compra */
 .stock-print-purchase-btn { flex: 0 0 auto; white-space: nowrap; }
 #stockPurchasePrintRoot { display: none; }
+#stockFullPrintRoot { display: none; }
 @media print {
   @page { size: A4 portrait; margin: 10mm; }
   body:has(#stockPurchasePrintRoot) > *:not(#stockPurchasePrintRoot) { display: none !important; }
@@ -1081,6 +1082,27 @@
   #stockPurchasePrintRoot .check { height: 22px; }
   #stockPurchasePrintRoot thead { display: table-header-group; }
   #stockPurchasePrintRoot tr { break-inside: avoid; }
+  body:has(#stockFullPrintRoot) > *:not(#stockFullPrintRoot) { display: none !important; }
+  #stockFullPrintRoot {
+    display: block !important;
+    position: static;
+    width: 100%;
+    color: #111;
+    background: #fff;
+    font: 8pt/1.2 Arial, sans-serif;
+  }
+  #stockFullPrintRoot header { margin-bottom: 10px; border-bottom: 1.5px solid #222; padding-bottom: 6px; }
+  #stockFullPrintRoot h1 { margin: 0 0 3px; font-size: 15pt; }
+  #stockFullPrintRoot header p { margin: 0; color: #555; }
+  #stockFullPrintRoot .print-section { margin: 0 0 12px; }
+  #stockFullPrintRoot .print-section h2 { margin: 0 0 5px; border-bottom: 1px solid #aaa; padding-bottom: 3px; font-size: 10pt; }
+  #stockFullPrintRoot table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  #stockFullPrintRoot th, #stockFullPrintRoot td { border: 1px solid #bbb; padding: 3px 4px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  #stockFullPrintRoot th { background: #eee; font-size: 7pt; }
+  #stockFullPrintRoot td { font-size: 7.5pt; }
+  #stockFullPrintRoot td small { display: block; color: #666; }
+  #stockFullPrintRoot thead { display: table-header-group; }
+  #stockFullPrintRoot tr { break-inside: avoid; }
 }
 
 

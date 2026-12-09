@@ -23689,6 +23689,87 @@ function renderStock() {
  renderStockPurchaseNeed();
  renderStockPurchaseCategoryCards();
  renderStockMaterialRequests();
+ const period = getStockMovementPeriod();
+ const periodValid = Boolean(period.start && period.end && period.start <= period.end);
+ const periodMovements = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .filter((movement) => periodValid && isInPeriod(movement.date, period.start, period.end))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const activeItems = state.stockItems.filter(isStockItemActive);
+ const purchaseItems = activeItems
+  .filter((item) => Number(item.quantity || 0) < Number(item.minQuantity || 0))
+  .map((item) => {
+   const quantity = Number(item.quantity || 0);
+   const minQuantity = Number(item.minQuantity || 0);
+   const maxQuantity = Number(item.maxQuantity || 0);
+   const suggestion = Math.max(0, (maxQuantity || minQuantity) - quantity);
+   return {
+    code: item.internalCode || item.barcode || "",
+    name: stockItemLabel(item),
+    category: item.categoryName || item.category || "Sem categoria",
+    quantity: formatQuantity(quantity),
+    minQuantity: formatQuantity(minQuantity),
+    suggestion: formatQuantity(suggestion),
+    averageCost: money(Number(item.averageCost || 0)),
+    suggestedValue: money(suggestion * Number(item.averageCost || 0))
+   };
+  });
+ const items = state.stockItems.map((item) => ({
+  code: item.internalCode || item.barcode || "",
+  name: stockItemLabel(item),
+  description: item.description || item.notes || "",
+  category: item.categoryName || item.category || "Sem categoria",
+  unit: STOCK_UNIT_LABELS[item.unit] || item.unit || "",
+  quantity: formatQuantity(Number(item.quantity || 0)),
+  minQuantity: formatQuantity(Number(item.minQuantity || 0)),
+  maxQuantity: formatQuantity(Number(item.maxQuantity || 0)),
+  averageCost: money(Number(item.averageCost || 0)),
+  totalValue: money(Number(item.quantity || 0) * Number(item.averageCost || 0)),
+  status: !isStockItemActive(item) ? "Inativo" : Number(item.quantity || 0) <= 0 ? "Zerado" : Number(item.quantity || 0) < Number(item.minQuantity || 0) ? "Abaixo do mínimo" : Number(item.maxQuantity || 0) > 0 && Number(item.quantity || 0) > Number(item.maxQuantity || 0) ? "Acima do máximo" : "Estoque saudável"
+ }));
+ const allMovements = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const movements = allMovements.map((movement) => {
+  const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+  const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+  const reference = movement.type === "entrada"
+   ? [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ")
+   : [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
+  return {
+   type: movement.type,
+   date: formatDate(movement.date),
+   itemName,
+   quantity: formatQuantity(Number(movement.quantity || 0)),
+   unit: item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || ""),
+   unitCost: money(Number(movement.unitCost || 0)),
+   totalCost: money(Number(movement.totalCost || 0)),
+   reference,
+   context: movement.projectId ? projectName(movement.projectId) : (movement.type === "entrada" ? "Entrada sem projeto" : (movement.reason || "Sem projeto")),
+   responsible: stockUserName(movement.responsibleUserId)
+  };
+ });
+ const entries = movements.filter((movement) => movement.type === "entrada");
+ const exits = movements.filter((movement) => movement.type === "saida");
+ window.__lumerisStockPrintData = {
+  emittedAt: new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date()),
+  period: period.label || "período selecionado",
+  items,
+  movements,
+  purchase: purchaseItems,
+  summary: {
+   totalValue: money(activeItems.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.averageCost || 0), 0)),
+   activeItems: activeItems.length,
+   purchaseItems: purchaseItems.length,
+   belowMin: activeItems.filter((item) => Number(item.quantity || 0) > 0 && Number(item.quantity || 0) < Number(item.minQuantity || 0)).length,
+   zero: activeItems.filter((item) => Number(item.quantity || 0) <= 0).length,
+   aboveMax: activeItems.filter((item) => Number(item.maxQuantity || 0) > 0 && Number(item.quantity || 0) > Number(item.maxQuantity || 0)).length,
+   entries: `${entries.length} movimentações · ${money(periodMovements.filter((movement) => movement.type === "entrada").reduce((total, movement) => total + Number(movement.totalCost || 0), 0))}`,
+   exits: `${exits.length} movimentações · ${money(periodMovements.filter((movement) => movement.type === "saida").reduce((total, movement) => total + Number(movement.totalCost || 0), 0))}`
+  }
+ };
 }
 
 function ensureIluminarStockLoaded() {
