@@ -1082,8 +1082,10 @@
   #stockPurchasePrintRoot .check { height: 22px; }
   #stockPurchasePrintRoot thead { display: table-header-group; }
   #stockPurchasePrintRoot tr { break-inside: avoid; }
+  @page stock-full-report { size: A4 landscape; margin: 10mm; }
   body:has(#stockFullPrintRoot) > *:not(#stockFullPrintRoot) { display: none !important; }
   #stockFullPrintRoot {
+    page: stock-full-report;
     display: block !important;
     position: static;
     width: 100%;
@@ -1095,8 +1097,8 @@
   #stockFullPrintRoot h1 { margin: 0 0 3px; font-size: 15pt; }
   #stockFullPrintRoot header p { margin: 0; color: #555; }
   #stockFullPrintRoot .print-section { margin: 0 0 12px; }
-  #stockFullPrintRoot .print-section h2 { margin: 0 0 5px; border-bottom: 1px solid #aaa; padding-bottom: 3px; font-size: 10pt; }
-  #stockFullPrintRoot table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  #stockFullPrintRoot .print-section h2 { margin: 0 0 5px; border-bottom: 1px solid #aaa; padding-bottom: 3px; font-size: 10pt; break-after: avoid; }
+  #stockFullPrintRoot table { width: 100%; border-collapse: collapse; table-layout: auto; }
   #stockFullPrintRoot th, #stockFullPrintRoot td { border: 1px solid #bbb; padding: 3px 4px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   #stockFullPrintRoot th { background: #eee; font-size: 7pt; }
   #stockFullPrintRoot td { font-size: 7.5pt; }

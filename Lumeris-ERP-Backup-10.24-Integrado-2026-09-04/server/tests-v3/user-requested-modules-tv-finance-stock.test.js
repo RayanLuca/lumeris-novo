@@ -95,3 +95,20 @@ test("stock form clears stale values and regenerates automatic internal codes", 
   assert.match(app, /const duplicateName = !isEditingExistingItem/);
   assert.match(stock, /autoComplete=\{"off"\}/);
 });
+
+test("stock page prints the current inventory, complete movement history, and items to replenish", () => {
+  const app = read("public/legacy/app.js");
+  const stock = read("src/pages/Estoque.jsx");
+  const css = read("src/pages/Estoque.css");
+  const report = app.match(/function printStockFullReport\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(stock, /Imprimir relatório completo/);
+  assert.match(stock, /lumeris:print-stock-report/);
+  assert.match(app, /document\.addEventListener\("lumeris:print-stock-report", printStockFullReport\)/);
+  assert.match(report, /Posição completa dos materiais/);
+  assert.match(report, /Entradas \(\$\{entries\.length\}\)/);
+  assert.match(report, /Saídas \(\$\{exits\.length\}\)/);
+  assert.match(report, /Itens em falta ou abaixo do mínimo/);
+  assert.match(report, /Number\(item\.quantity \|\| 0\) <= 0 \|\| Number\(item\.quantity \|\| 0\) < Number\(item\.minQuantity \|\| 0\)/);
+  assert.match(report, /\.filter\(\(movement\) => !isOperationalTestStockMovement\(movement\)\)/);
+  assert.match(css, /#stockFullPrintRoot/);
+});

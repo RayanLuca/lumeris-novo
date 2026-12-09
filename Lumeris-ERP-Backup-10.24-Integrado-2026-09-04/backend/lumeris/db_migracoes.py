@@ -16,12 +16,6 @@ from .db_esquema import (CATEGORIAS_CONTA_AZUL, CONTAS_FIN_PADRAO, DIRECAO_KPI, 
 def init_db(con: sqlite3.Connection) -> None:
     with WRITE_LOCK:
         con.executescript(SCHEMA)
-        from . import vendas_crm                  # ERP único (7/12/2026): CRM, vendas, obras, protocolos e avisos
-        vendas_crm.garantir(con)
-        from . import acesso_usuarios, agenda    # agenda de cada login (8/12/2026): dono e trava
-        acesso_usuarios.tabela(con)
-        agenda.garantir(con)
-        con.commit()
         cur = con.cursor()
         cols = {r[1] for r in cur.execute("PRAGMA table_info(instalacao)")}
         if "total_recebido_planilha" not in cols:          # migração de bancos criados em versões anteriores
