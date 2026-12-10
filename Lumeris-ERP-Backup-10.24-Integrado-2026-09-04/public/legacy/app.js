@@ -14350,6 +14350,88 @@ function projectNameMatchesSearch(project, search) {
  return !normalizedSearch || projectSearchHaystack(project).includes(normalizedSearch);
 }
 
+window.addEventListener("lumeris:search-client-projects", (event) => {
+ const query = String(event.detail?.query || "").trim();
+ const normalizedQuery = normalizeText(query);
+ const results = [];
+ const hasProjectAccess = canAccessView("projetos") || canAccessView("visualizacaoprojeto");
+ if (normalizedQuery && hasProjectAccess) {
+  const projectCountByCustomer = new Map();
+  state.projects.forEach((project) => {
+   const customerId = String(project.customerId || "");
+   if (customerId) projectCountByCustomer.set(customerId, (projectCountByCustomer.get(customerId) || 0) + 1);
+  });
+  const clients = state.people
+   .filter((person) => person.type === "cliente" || person.type === "ambos")
+   .filter((person) => projectCountByCustomer.has(String(person.id)))
+   .filter((person) => normalizeText([person.name, person.clientCode, person.code, person.document, person.phone, person.email].filter(Boolean).join(" ")).includes(normalizedQuery))
+   .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"))
+   .slice(0, 5);
+  clients.forEach((person) => {
+   results.push({
+    kind: "client",
+    id: String(person.id),
+    label: person.name || "Cliente sem nome",
+    description: `${projectCountByCustomer.get(String(person.id))} projeto(s) · Abrir projetos do cliente`,
+   });
+  });
+  state.projects
+   .filter((project) => projectSearchHaystack(project).includes(normalizedQuery))
+   .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "pt-BR"))
+   .slice(0, 7)
+   .forEach((project) => {
+    results.push({
+     kind: "project",
+     id: String(project.id),
+     label: projectLabel(project),
+     description: `${personName(project.customerId)} · ${projectStatusLabel(project.status)}`,
+    });
+   });
+ }
+ window.dispatchEvent(new CustomEvent("lumeris:client-project-search-results", { detail: { query, results } }));
+});
+
+window.addEventListener("lumeris:open-client-project-search-result", (event) => {
+ const result = event.detail || {};
+ if (result.kind === "client") {
+  const customer = state.people.find((person) => String(person.id) === String(result.id));
+  if (!customer) return toast("Cliente não encontrado.");
+  if (canAccessView("projetos")) {
+   const search = document.querySelector("#projectSearch");
+   if (search) search.value = customer.name || "";
+   setView("projetos");
+   renderProjects();
+   return;
+  }
+  if (canAccessView("visualizacaoprojeto")) {
+   setView("visualizacaoprojeto");
+   requestAnimationFrame(() => requestAnimationFrame(() => {
+    renderProjectOverview();
+    if (els.projectOverviewSelect) els.projectOverviewSelect.value = String(customer.id);
+    renderProjectOverview();
+   }));
+   return;
+  }
+  return toast("Seu usuário não tem acesso à visualização de projetos.");
+ }
+ if (result.kind === "project") {
+  const project = state.projects.find((item) => String(item.id) === String(result.id));
+  if (!project) return toast("Projeto não encontrado.");
+  if (canAccessView("detalhevisualizacaoprojeto")) {
+   openProjectOverviewFullDetail(project.id);
+   return;
+  }
+  if (canAccessView("projetos")) {
+   const search = document.querySelector("#projectSearch");
+   if (search) search.value = projectLabel(project);
+   setView("projetos");
+   renderProjects();
+   return;
+  }
+  return toast("Seu usuário não tem acesso aos detalhes do projeto.");
+ }
+});
+
 function projectStatusLabel(status) {
  const labels = {
   ativo: "Ativo",

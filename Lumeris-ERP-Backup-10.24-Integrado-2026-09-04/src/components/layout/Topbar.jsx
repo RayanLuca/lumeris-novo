@@ -1,11 +1,44 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
   const [communicationCounts, setCommunicationCounts] = useState({ notifications: 0, conversations: 0 });
+  const [clientProjectQuery, setClientProjectQuery] = useState('');
+  const [clientProjectResults, setClientProjectResults] = useState([]);
+  const [clientProjectSearchOpen, setClientProjectSearchOpen] = useState(false);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || localStorage.getItem('lumeris-theme') || 'light');
   const [currentUser, setCurrentUser] = useState('');
   const [currentRole, setCurrentRole] = useState('');
   const [currentUserAvatar, setCurrentUserAvatar] = useState('');
+  const clientProjectSearchRef = useRef(null);
+
+  const searchClientProjects = (query) => {
+    window.dispatchEvent(new CustomEvent('lumeris:search-client-projects', { detail: { query } }));
+  };
+
+  const openClientProjectResult = (result) => {
+    window.dispatchEvent(new CustomEvent('lumeris:open-client-project-search-result', { detail: result }));
+    setClientProjectQuery('');
+    setClientProjectResults([]);
+    setClientProjectSearchOpen(false);
+    clientProjectSearchRef.current?.querySelector('input')?.blur();
+  };
+
+  useEffect(() => {
+    const handleResults = (event) => {
+      if (event.detail?.query !== clientProjectQuery.trim()) return;
+      setClientProjectResults(Array.isArray(event.detail?.results) ? event.detail.results : []);
+    };
+    const handleOutsideClick = (event) => {
+      if (!clientProjectSearchRef.current?.contains(event.target)) setClientProjectSearchOpen(false);
+    };
+    window.addEventListener('lumeris:client-project-search-results', handleResults);
+    document.addEventListener('pointerdown', handleOutsideClick);
+    searchClientProjects(clientProjectQuery.trim());
+    return () => {
+      window.removeEventListener('lumeris:client-project-search-results', handleResults);
+      document.removeEventListener('pointerdown', handleOutsideClick);
+    };
+  }, [clientProjectQuery]);
 
   useEffect(() => {
     let mounted = true;
@@ -80,6 +113,58 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
         </div>
       </div>
       <div className={"topbar-actions"}>
+        <div className="topbar-client-search" ref={clientProjectSearchRef}>
+          <label className="topbar-client-search-sr-only" htmlFor="topbarClientProjectSearch">Buscar cliente ou projeto</label>
+          <input
+            id="topbarClientProjectSearch"
+            type="search"
+            value={clientProjectQuery}
+            placeholder="Buscar por cliente ou projeto..."
+            autoComplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={clientProjectSearchOpen && Boolean(clientProjectQuery.trim())}
+            aria-controls="topbarClientProjectResults"
+            onFocus={() => {
+              setClientProjectSearchOpen(true);
+            }}
+            onChange={(event) => {
+              setClientProjectQuery(event.target.value);
+              setClientProjectSearchOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setClientProjectSearchOpen(false);
+                event.currentTarget.blur();
+              } else if (event.key === 'Enter' && clientProjectResults.length) {
+                event.preventDefault();
+                openClientProjectResult(clientProjectResults[0]);
+              }
+            }}
+          />
+          {clientProjectSearchOpen && clientProjectQuery.trim() && (
+            <div className="topbar-client-search-results" id="topbarClientProjectResults" role="listbox" aria-label="Clientes e projetos encontrados">
+              {clientProjectResults.length ? clientProjectResults.map((result) => (
+                <button
+                  type="button"
+                  className="topbar-client-search-result"
+                  key={`${result.kind}:${result.id}`}
+                  role="option"
+                  aria-selected="false"
+                  onClick={() => openClientProjectResult(result)}
+                >
+                  <span className="topbar-client-search-result-kind">{result.kind === 'client' ? 'Cliente' : 'Projeto'}</span>
+                  <span className="topbar-client-search-result-copy">
+                    <strong>{result.label}</strong>
+                    <small>{result.description}</small>
+                  </span>
+                </button>
+              )) : (
+                <p className="topbar-client-search-empty">Nenhum cliente ou projeto encontrado.</p>
+              )}
+            </div>
+          )}
+        </div>
         <button className="nav-item topbar-communication-btn" data-view="notificacoes" data-short="NT" type="button" aria-label="Abrir notificações" title="Notificações">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
           <span className="topbar-icon-sr-only">Notificações</span>

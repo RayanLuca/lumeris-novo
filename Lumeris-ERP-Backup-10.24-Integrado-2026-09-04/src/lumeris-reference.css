@@ -343,6 +343,80 @@ button, input, select, textarea { font-family: inherit !important; }
   gap: 8px !important;
   min-width: 0;
 }
+.topbar-client-search {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 190px;
+  max-width: 340px;
+}
+.topbar-client-search-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.topbar-client-search > input {
+  width: 100%;
+  min-height: 40px !important;
+  padding: 8px 12px !important;
+  border: 1px solid rgba(255,255,255,.32) !important;
+  border-radius: 10px !important;
+  color: #fff !important;
+  background: rgba(15,18,23,.66) !important;
+  font-size: 11px !important;
+}
+.topbar-client-search > input::placeholder { color: rgba(255,255,255,.72); }
+.topbar-client-search-results {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(65vh, 430px);
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid #dfe4eb;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 14px 36px rgba(0,0,0,.2);
+}
+.topbar-actions .topbar-client-search-result {
+  display: grid !important;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  width: 100% !important;
+  min-height: 48px !important;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  color: #202a36 !important;
+  background: transparent !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+.topbar-actions .topbar-client-search-result:hover,
+.topbar-actions .topbar-client-search-result:focus-visible { background: #f0f3f7 !important; }
+.topbar-client-search-result-kind {
+  color: #6b7480;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.topbar-client-search-result-copy { display: grid; min-width: 0; gap: 2px; }
+.topbar-client-search-result-copy strong,
+.topbar-client-search-result-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-client-search-result-copy strong { color: #202a36; font-size: 11px; }
+.topbar-client-search-result-copy small { color: #6b7480; font-size: 9px; }
+.topbar-client-search-empty { margin: 0; padding: 13px 10px; color: #667184; font-size: 11px; }
+.topbar-client-search-results[hidden] { display: none; }
+.topbar-client-search-results button::before,
+.topbar-client-search-results button::after { display: none !important; content: none !important; }
 .topbar-actions .topbar-communication-btn {
   position: relative;
   display: grid !important;
@@ -820,6 +894,14 @@ dialog::backdrop { background: rgba(8,12,20,.56); backdrop-filter: blur(3px); }
 :root[data-theme="dark"] body { color: var(--ink) !important; background: #111720 !important; }
 :root[data-theme="dark"] .main { color: var(--ink) !important; background: transparent !important; }
 :root[data-theme="dark"] .topbar { background: rgba(23,31,42,.96) !important; border-bottom-color: #354253 !important; }
+:root[data-theme="dark"] .topbar-client-search-results { border-color: #3c495b; background: #202b39; }
+:root[data-theme="dark"] .topbar-actions .topbar-client-search-result { color: #e7edf5 !important; }
+:root[data-theme="dark"] .topbar-actions .topbar-client-search-result:hover,
+:root[data-theme="dark"] .topbar-actions .topbar-client-search-result:focus-visible { background: #2b394a !important; }
+:root[data-theme="dark"] .topbar-client-search-result-copy strong,
+:root[data-theme="dark"] .topbar-client-search-empty { color: #e7edf5; }
+:root[data-theme="dark"] .topbar-client-search-result-kind,
+:root[data-theme="dark"] .topbar-client-search-result-copy small { color: #aab6c5; }
 :root[data-theme="dark"] .topbar h1,
 :root[data-theme="dark"] .topbar-user-copy strong,
 :root[data-theme="dark"] .panel h2,
@@ -889,6 +971,8 @@ dialog::backdrop { background: rgba(8,12,20,.56); backdrop-filter: blur(3px); }
   .nav-list { gap: 7px !important; }
   .nav-group + .nav-group { padding-top: 6px !important; }
   .topbar { gap: 10px; }
+  .topbar-client-search { flex-basis: 210px; min-width: 170px; }
+  .topbar-actions { flex-wrap: wrap !important; }
   .topbar-user-copy, .sync-status { display: none !important; }
   .topbar-user { padding-left: 7px; }
   .kpi-grid, .dashboard-kpis, .financial-control-kpis, .management-kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
@@ -919,6 +1003,7 @@ dialog::backdrop { background: rgba(8,12,20,.56); backdrop-filter: blur(3px); }
   .main { width: 100%; max-width: 100vw; padding: 0 12px 20px !important; }
   .topbar { position: relative !important; top: auto; flex-direction: column; align-items: stretch !important; gap: 9px; min-height: 0 !important; margin: 0 -12px 14px !important; padding: 12px !important; }
   .topbar-actions { flex-wrap: wrap !important; justify-content: flex-start !important; }
+  .topbar-client-search { flex: 1 1 100%; max-width: none; }
   .topbar-actions .topbar-communication-btn, .topbar-theme-toggle, .topbar-print-btn { flex-basis: 36px; width: 36px !important; min-width: 36px !important; min-height: 36px !important; }
   .topbar-user { margin-left: auto; }
   .stock-page-header { align-items: flex-start !important; flex-direction: column; }
