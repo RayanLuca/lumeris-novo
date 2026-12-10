@@ -20887,25 +20887,44 @@ function reconcileStockBalancesFromMovements(targetState = state) {
 
  targetState.stockItems.forEach((item) => {
   const snapshotTime = Date.parse(item.inventorySnapshotAt || "") || 0;
-  const movements = (movementsByItem.get(item.id) || []).filter((movement) => {
-   if (!snapshotTime) return true;
-   const movementTime = Date.parse(stockMovementStamp(movement) || "") || 0;
-   return movementTime > snapshotTime;
-  });
-  if (!movements?.length) return;
-  const latest = movements
-   .filter((movement) => Number.isFinite(Number(movement.balanceAfter)))
-   .sort((a, b) => {
-    const timeA = Date.parse(stockMovementStamp(a) || "") || 0;
-    const timeB = Date.parse(stockMovementStamp(b) || "") || 0;
-    return timeA - timeB || String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+  const movements = (movementsByItem.get(item.id) || [])
+   .map((movement, index) => ({ movement, index }))
+   .filter(({ movement }) => {
+    if (!snapshotTime) return true;
+    const movementTime = Date.parse(stockMovementStamp(movement) || "") || 0;
+    return movementTime > snapshotTime;
    })
-   .at(-1);
-  if (!latest) return;
-  item.quantity = roundCurrency(Number(latest.balanceAfter || 0));
-  if (latest.type === "entrada" && Number(latest.unitCost || 0) > 0) {
-   item.lastPurchaseCost = Number(latest.unitCost || 0);
-  }
+   .sort((a, b) => {
+    const timeA = Date.parse(stockMovementStamp(a.movement) || "") || 0;
+    const timeB = Date.parse(stockMovementStamp(b.movement) || "") || 0;
+    return timeA - timeB || a.index - b.index;
+   });
+  if (!movements.length) return;
+
+  const firstMovement = movements[0]?.movement;
+  const firstBalanceBefore = firstMovement && Number.isFinite(Number(firstMovement.balanceBefore))
+   ? roundCurrency(Number(firstMovement.balanceBefore || 0))
+   : null;
+  let balance = firstBalanceBefore !== null
+   ? firstBalanceBefore
+   : snapshotTime
+    ? roundCurrency(Number(item.quantity || 0))
+    : 0;
+  let latestPricedEntry = null;
+  movements.forEach(({ movement }) => {
+   const quantity = roundCurrency(Number(movement.quantity || 0));
+   if (movement.type === "entrada") {
+    balance = roundCurrency(balance + quantity);
+    if (Number(movement.unitCost || 0) > 0) latestPricedEntry = movement;
+   } else if (movement.type === "saida") {
+    balance = roundCurrency(Math.max(0, balance - quantity));
+   } else if (movement.type === "ajuste" && Number.isFinite(Number(movement.balanceAfter))) {
+    balance = roundCurrency(Math.max(0, Number(movement.balanceAfter || 0)));
+   }
+  });
+
+  item.quantity = balance;
+  if (latestPricedEntry) item.lastPurchaseCost = Number(latestPricedEntry.unitCost || 0);
  });
 }
 
