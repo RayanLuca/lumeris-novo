@@ -1145,3 +1145,33 @@
   justify-self: start;
   margin-bottom: 8px;
 }
+
+/* Busca dentro do diálogo de Entradas/Saídas do mês. */
+.stock-monthly-movements-search { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 16px; padding: 12px; border: 1px solid var(--stock-border); border-radius: 12px; background: var(--stock-surface-soft); }
+.stock-monthly-movements-search label { font-size: .76rem; font-weight: 800; color: var(--stock-muted); }
+.stock-monthly-movements-search input { flex: 1 1 260px; min-width: 220px; padding: 9px 12px; border: 1px solid var(--stock-border); border-radius: 10px; font-size: .9rem; background: var(--stock-surface); color: var(--stock-text); }
+.stock-monthly-movements-search small { flex-basis: 100%; color: var(--stock-muted); font-size: .74rem; }
+
+/* Linhas clicáveis que abrem o detalhe do item. */
+.stock-clickable-row { cursor: pointer; }
+.stock-clickable-row:hover { background: var(--stock-surface-soft); }
+.stock-clickable-row:focus-visible { outline: 2px solid var(--stock-accent, #0f766e); outline-offset: -2px; }
+.stock-material-footer span { display: inline-flex; gap: 10px; align-items: center; }
+.stock-material-footer span button { border: 0; background: none; color: #0f766e; font-weight: 800; cursor: pointer; }
+
+/* Diálogo de detalhe completo do item (somente leitura). */
+.stock-item-detail-dialog { width: min(1100px, calc(100vw - 28px)); max-width: 1100px; max-height: min(92vh, 980px); padding: 0; border: 1px solid var(--stock-border, #dedede); border-radius: 18px; color: var(--stock-text, #222); background: var(--stock-surface, #fff); box-shadow: 0 24px 80px rgba(0,0,0,.28); }
+.stock-item-detail-dialog::backdrop { background: rgba(8, 12, 20, .62); }
+.stock-item-detail-modal { max-height: min(88vh, 940px); overflow: auto; }
+.stock-item-detail-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stock-item-detail-summary article small { display: block; margin-top: 4px; color: var(--stock-muted); font-size: .72rem; }
+.stock-item-detail-body { display: grid; gap: 18px; }
+.stock-item-detail-section h3 { margin: 0 0 10px; font-size: 1rem; }
+.stock-item-detail-section .table-wrap { overflow: auto; border: 1px solid var(--stock-border); border-radius: 12px; }
+.stock-item-detail-table { min-width: 1100px; }
+.stock-item-detail-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .84rem; }
+:root[data-theme="dark"] .stock-item-detail-dialog { background: #171717; color: #f4f4f4; border-color: #404040; }
+:root[data-theme="dark"] .stock-item-detail-summary article { background: #262626; }
+@media (max-width: 620px) {
+  .stock-item-detail-summary { grid-template-columns: 1fr; }
+}

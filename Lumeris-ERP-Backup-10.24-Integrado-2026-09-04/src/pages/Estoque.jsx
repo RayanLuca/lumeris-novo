@@ -733,8 +733,24 @@ export default function EstoquePage() {
             <div><span className={"stock-section-label"}>Resumo mensal</span><h2 id={"stockMonthlyMovementsTitle"}>Movimentações do mês</h2><p id={"stockMonthlyMovementsSubtitle"}>Todas as movimentações do mês atual.</p></div>
             <button id={"closeStockMonthlyMovementsDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
           </div>
+          <div id={"stockMonthlyMovementsSearchWrap"} className={"stock-monthly-movements-search"}>
+            <label htmlFor={"stockMonthlyMovementsSearch"}>Buscar dentro desta lista</label>
+            <input id={"stockMonthlyMovementsSearch"} type={"search"} placeholder={"Buscar bateria, código, material, projeto, fornecedor, NF..."} autoComplete={"off"} />
+            <button id={"stockMonthlyMovementsSearchClear"} className={"secondary-btn"} type={"button"}>Limpar busca</button>
+            <small>Pesquise por nome, código, categoria, marca, modelo, projeto, fornecedor ou número da nota. Os totais abaixo são recalculados para o resultado da busca.</small>
+          </div>
           <div id={"stockMonthlyMovementsSummary"} className={"stock-monthly-movements-summary"}></div>
           <div id={"stockMonthlyMovementsList"} className={"stock-monthly-movements-list"}></div>
+        </div>
+      </dialog>
+      <dialog id={"stockItemDetailDialog"} className={"stock-item-detail-dialog"}>
+        <div className={"stock-monthly-movements-modal stock-item-detail-modal"}>
+          <div className={"stock-monthly-movements-head"}>
+            <div><span className={"stock-section-label"}>Detalhe do item</span><h2 id={"stockItemDetailTitle"}>Item do estoque</h2><p id={"stockItemDetailSubtitle"}>Todas as informações da aplicação sobre este item.</p></div>
+            <button id={"closeStockItemDetailDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
+          </div>
+          <div id={"stockItemDetailSummary"} className={"stock-monthly-movements-summary stock-item-detail-summary"}></div>
+          <div id={"stockItemDetailBody"} className={"stock-item-detail-body"}></div>
         </div>
       </dialog>
     </section>

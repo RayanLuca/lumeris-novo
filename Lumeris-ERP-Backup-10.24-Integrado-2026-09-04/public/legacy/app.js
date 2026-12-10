@@ -249,6 +249,8 @@ const DEFAULT_USER_SECTORS = Object.keys(SECTOR_ALLOWED_VIEWS);
 const DEFAULT_ENABLED_USER_SECTORS = DEFAULT_USER_SECTORS.filter((sector) => sector !== "presencas");
 let currentStockTab = "itens";
 let selectedStockCategoryCard = "";
+let stockMonthlyMovementsType = "entrada";
+let stockMonthlyMovementsSearch = "";
 let installationStockMaterialDraft = [];
 let pendingWorkflowStatusChange = null;
 let selectedProjectOverviewId = "";
@@ -1800,7 +1802,27 @@ function bindEvents() {
    return;
   }
   if (event.target.closest("#closeStockMonthlyMovementsDialog")) {
+   stockMonthlyMovementsSearch = "";
+   const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+   if (monthlySearchInput) monthlySearchInput.value = "";
    document.querySelector("#stockMonthlyMovementsDialog")?.close();
+   return;
+  }
+  if (event.target.closest("#closeStockItemDetailDialog")) {
+   document.querySelector("#stockItemDetailDialog")?.close();
+   return;
+  }
+  const stockItemDetailButton = event.target.closest("[data-stock-item-detail]");
+  if (stockItemDetailButton) {
+   event.preventDefault();
+   openStockItemDetail(stockItemDetailButton.dataset.stockItemDetail);
+   return;
+  }
+  if (event.target.closest("#stockMonthlyMovementsSearchClear")) {
+   stockMonthlyMovementsSearch = "";
+   const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+   if (monthlySearchInput) { monthlySearchInput.value = ""; monthlySearchInput.focus(); }
+   renderStockMonthlyMovementsList();
    return;
   }
   const stockActionButton = event.target.closest("[data-stock-item-action]");
@@ -1827,6 +1849,12 @@ function bindEvents() {
   if (event.target.closest("[data-fulfill-material-request]")) handleStockMaterialRequestAction(event);
  });
  document.addEventListener("keydown", (event) => {
+  const stockDetailTarget = event.target?.closest?.("[data-stock-item-detail]");
+  if (stockDetailTarget && stockDetailTarget.tagName !== "BUTTON" && ["Enter", " "].includes(event.key) && event.target === stockDetailTarget) {
+   event.preventDefault();
+   openStockItemDetail(stockDetailTarget.dataset.stockItemDetail);
+   return;
+  }
   const purchaseTarget = event.target?.closest?.("[data-stock-purchase-details]");
   if (purchaseTarget && ["Enter", " "].includes(event.key)) {
    event.preventDefault();
@@ -1853,6 +1881,12 @@ function bindEvents() {
  document.addEventListener("input", (event) => {
   if (event.target?.id !== "stockQuickSearch") return;
   handleStockQuickSearchInput();
+ });
+ // Busca dentro do diálogo de Entradas/Saídas do mês: refiltra só a lista do diálogo.
+ document.addEventListener("input", (event) => {
+  if (event.target?.id !== "stockMonthlyMovementsSearch") return;
+  stockMonthlyMovementsSearch = event.target.value || "";
+  renderStockMonthlyMovementsList();
  });
  if (els.addStockSpreadsheetBtn && els.stockSpreadsheetFileInput) {
   els.addStockSpreadsheetBtn.addEventListener("click", () => els.stockSpreadsheetFileInput.click());
@@ -20771,7 +20805,7 @@ function renderStockCategoryDetail() {
    <p>${escapeHtml([item.brand,item.model,item.subcategory].filter(Boolean).join(" · ") || item.description || "Material cadastrado")}</p>
    <div class="stock-material-quantity"><strong>${formatQuantity(item.quantity)} ${escapeHtml(unit)}</strong><span>Mín. ${formatQuantity(item.minQuantity)} · Máx. ${formatQuantity(item.maxQuantity)}</span></div>
    <div class="stock-level-track"><span style="width:${pct}%"></span></div>
-   <div class="stock-material-footer"><span>${money(Number(item.averageCost || 0))}/un</span><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></div>
+   <div class="stock-material-footer"><span>${money(Number(item.averageCost || 0))}/un</span><span><button type="button" data-stock-item-detail="${escapeHtml(item.id)}">Ver detalhe</button><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></span></div>
   </article>`;
  }).join("") || emptyMessage(search ? "Nenhuma peça encontrada para essa pesquisa." : "Nenhum material nesta categoria.");
  const close = document.querySelector("#closeStockCategoryDetail");
@@ -22414,9 +22448,9 @@ function renderStockQuickSearchResults() {
   </div>
   ${items.length ? `<div class="table-wrap stock-search-results-table-wrap"><table class="stock-search-results-table">
    <thead><tr><th>Código</th><th>Peça</th><th>Categoria</th><th class="money">Saldo atual</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Status</th></tr></thead>
-   <tbody>${items.map((item) => `<tr>
+   <tbody>${items.map((item) => `<tr class="stock-clickable-row" data-stock-item-detail="${escapeHtml(item.id)}" tabindex="0" title="Clique para ver todas as informações deste item">
     <td>${escapeHtml(item.internalCode || "—")}</td>
-    <td><strong>${escapeHtml(item.name || item.description || "Sem nome")}</strong>${item.description && item.description !== item.name ? `<small class="muted block">${escapeHtml(item.description)}</small>` : ""}</td>
+    <td><strong>${escapeHtml(item.name || item.description || "Sem nome")}</strong>${item.description && item.description !== item.name ? `<small class="muted block">${escapeHtml(item.description)}</small>` : ""}<small class="muted block">Clique para ver o detalhe completo</small></td>
     <td>${escapeHtml(item.category || "Sem categoria")}</td>
     <td class="money">${formatQuantity(item.quantity)}</td>
     <td class="money">${money(item.averageCost)}</td>
@@ -22472,6 +22506,7 @@ function stockItemRow(item) {
    <td>${isStockItemActive(item) ? `<span class="status baixado">Ativo</span>` : `<span class="status vencido">Inativo</span>`}</td>
    <td>
     <div class="row-actions">
+     <button type="button" data-stock-item-detail="${item.id}">Detalhe</button>
      <button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar</button>
      <button type="button" data-stock-item-action="toggle-active" data-id="${item.id}">${isStockItemActive(item) ? "Inativar" : "Ativar"}</button>
      <button type="button" data-stock-item-action="delete" data-id="${item.id}">Excluir</button>
@@ -23050,6 +23085,131 @@ function renderStockExitList() {
  });
 }
 
+function openStockItemDetail(itemId) {
+ const item = (state.stockItems || []).find((entry) => String(entry.id) === String(itemId || ""));
+ if (!item) { toast("Não foi possível localizar o item selecionado. Atualize a tela e tente novamente."); return; }
+ const dialog = document.querySelector("#stockItemDetailDialog");
+ const title = document.querySelector("#stockItemDetailTitle");
+ const subtitle = document.querySelector("#stockItemDetailSubtitle");
+ const summary = document.querySelector("#stockItemDetailSummary");
+ const body = document.querySelector("#stockItemDetailBody");
+ if (!dialog || !title || !summary || !body) return;
+ const movements = (state.stockMovements || [])
+  .filter((movement) => String(movement.itemId || "") === String(item.id))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || b.timestamp || "").localeCompare(String(a.createdAt || a.timestamp || "")));
+ const entries = movements.filter((movement) => movement.type === "entrada");
+ const exits = movements.filter((movement) => movement.type === "saida");
+ const adjustments = movements.filter((movement) => movement.type !== "entrada" && movement.type !== "saida");
+ const sumQty = (rows) => rows.reduce((total, movement) => total + Number(movement.quantity || 0), 0);
+ const sumValue = (rows) => roundCurrency(rows.reduce((total, movement) => total + Number(movement.totalCost || 0), 0));
+ const lastMovement = movements[0] || null;
+ const unitLabel = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+ const location = (state.stockLocations || []).find((entry) => String(entry.id) === String(item.locationId || ""));
+ const primarySupplier = item.primarySupplierId ? (state.people || []).find((entry) => String(entry.id) === String(item.primarySupplierId)) : null;
+ const projectIds = [...new Set(movements.map((movement) => String(movement.projectId || "")).filter(Boolean))];
+ const supplierIds = [...new Set([...movements.map((movement) => String(movement.supplierId || "")).filter(Boolean), item.primarySupplierId ? String(item.primarySupplierId) : ""].filter(Boolean))];
+ const movementIds = new Set(movements.map((movement) => String(movement.id)));
+ // Checklists de material: linhas gravadas para o item, mais as linhas derivadas
+ // das saídas para projeto (projectMaterialChecklistRows), sem duplicar.
+ const storedChecklists = (state.projectMaterialChecklists || []).filter((row) => String(row.itemId || "") === String(item.id) || movementIds.has(String(row.stockMovementId || "")));
+ const checklistByMovement = new Map();
+ storedChecklists.forEach((row) => checklistByMovement.set(String(row.stockMovementId || row.id), row));
+ projectIds.forEach((projectId) => {
+  const project = (state.projects || []).find((entry) => String(entry.id) === String(projectId));
+  if (!project) return;
+  projectMaterialChecklistRows(project)
+   .filter((row) => String(row.itemId || "") === String(item.id))
+   .forEach((row) => {
+    const key = String(row.stockMovementId || row.id);
+    if (!checklistByMovement.has(key)) checklistByMovement.set(key, row);
+   });
+ });
+ const checklists = [...checklistByMovement.values()];
+ const requests = (state.materialRequests || []).filter((request) => (request.items || []).some((entry) => String(entry.itemId || "") === String(item.id)));
+ const requestInstallationIds = new Set(requests.map((request) => String(request.installationId || "")).filter(Boolean));
+ const installations = (state.installations || []).filter((installation) =>
+  (installation.stockMaterials || []).some((entry) => String(entry.itemId || "") === String(item.id)) ||
+  requestInstallationIds.has(String(installation.id)));
+ const invoiceIds = new Set(movements.map((movement) => String(movement.invoiceId || "")).filter(Boolean));
+ const invoiceNumbers = new Set(movements.map((movement) => String(movement.invoiceNumber || "")).filter(Boolean));
+ const invoices = (state.invoices || []).filter((invoice) => invoiceIds.has(String(invoice.id)) || invoiceNumbers.has(String(invoice.number || "")));
+ const transactionIds = new Set(movements.map((movement) => String(movement.transactionId || "")).filter(Boolean));
+ const transactions = (state.transactions || []).filter((transaction) => transactionIds.has(String(transaction.id)) || String(transaction.stockItemId || "") === String(item.id));
+ const movementRow = (movement) => {
+  const project = movement.projectId ? (state.projects || []).find((entry) => String(entry.id) === String(movement.projectId)) : null;
+  const typeLabel = movement.type === "entrada" ? "Entrada" : movement.type === "saida" ? `Saída · ${STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || ""}` : "Ajuste";
+  return `<tr><td>${formatDate(movement.date)}</td><td>${escapeHtml(typeLabel)}</td><td class="money">${formatQuantity(movement.quantity)} ${escapeHtml(unitLabel)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td class="money">${formatQuantity(movement.balanceBefore)}</td><td class="money">${formatQuantity(movement.balanceAfter)}</td><td>${escapeHtml(project ? projectLabel(project) : "Sem projeto")}</td><td>${escapeHtml(movement.supplierId ? personName(movement.supplierId) : (movement.recipientName || "—"))}</td><td>${escapeHtml(movement.invoiceNumber || "—")}</td><td>${escapeHtml(stockUserName(movement.responsibleUserId))}</td><td>${escapeHtml(movement.returnForStockMovementId ? "Devolução de saída" : (movement.reason === "ajuste_manual_cadastro" ? "Ajuste manual pelo cadastro do item" : (movement.reason || "—")))}${movement.notes ? `<small class="muted block">${escapeHtml(movement.notes)}</small>` : ""}</td><td><button type="button" class="secondary-btn" data-stock-item-detail-movement="${escapeHtml(movement.id)}">Ver lançamento</button></td></tr>`;
+ };
+ const section = (heading, inner) => `<section class="stock-item-detail-section"><h3>${escapeHtml(heading)}</h3>${inner}</section>`;
+ const empty = (text) => `<p class="muted">${escapeHtml(text)}</p>`;
+ title.textContent = stockItemLabel(item);
+ subtitle.textContent = `${item.internalCode ? `Código ${item.internalCode} · ` : ""}${item.category || "Sem categoria"}${item.subcategory ? ` · ${item.subcategory}` : ""} · ${isStockItemActive(item) ? "Ativo" : "Inativo"}`;
+ summary.innerHTML = [
+  `<article><span>Entradas (todas)</span><strong>${formatQuantity(sumQty(entries))} ${escapeHtml(unitLabel)}</strong><small>${entries.length} lançamento(s) · ${money(sumValue(entries))}</small></article>`,
+  `<article><span>Saídas (todas)</span><strong>${formatQuantity(sumQty(exits))} ${escapeHtml(unitLabel)}</strong><small>${exits.length} lançamento(s) · ${money(sumValue(exits))}</small></article>`,
+  `<article><span>Ajustes</span><strong>${adjustments.length}</strong><small>${formatQuantity(sumQty(adjustments))} ${escapeHtml(unitLabel)}</small></article>`,
+  `<article><span>Saldo atual</span><strong>${formatQuantity(item.quantity)} ${escapeHtml(unitLabel)}</strong><small>Valor total ${money(Number(item.quantity || 0) * Number(item.averageCost || 0))}</small></article>`,
+  `<article><span>Último movimento</span><strong>${lastMovement ? formatDate(lastMovement.date) : "—"}</strong><small>${lastMovement ? (lastMovement.type === "entrada" ? "Entrada" : lastMovement.type === "saida" ? "Saída" : "Ajuste") : "Sem movimentações"}</small></article>`,
+  `<article><span>Projetos · Fornecedores</span><strong>${projectIds.length} · ${supplierIds.length}</strong><small>${checklists.length} checklist(s) · ${requests.length} solicitação(ões)</small></article>`,
+ ].join("");
+ body.innerHTML = [
+  section("Cadastro", `<div class="detail-grid">${[
+   detailItem("Nome", item.name || "Sem nome"),
+   detailItem("Código interno", item.internalCode || "—"),
+   detailItem("Código de barras", item.barcode || "—"),
+   detailItem("Descrição", item.description || "—", true),
+   detailItem("Categoria", item.category || "Sem categoria"),
+   detailItem("Subcategoria", item.subcategory || "—"),
+   detailItem("Marca", item.brand || "—"),
+   detailItem("Modelo", item.model || "—"),
+   detailItem("Unidade", unitLabel),
+   detailItem("Localização", location ? location.name : "—"),
+   detailItem("Fornecedor principal", primarySupplier ? primarySupplier.name : "—"),
+   detailItem("Custo médio", money(item.averageCost || 0)),
+   detailItem("Último custo de compra", money(item.lastPurchaseCost || 0)),
+   detailItem("Valor total em estoque", money(Number(item.quantity || 0) * Number(item.averageCost || 0))),
+   detailItem("Estoque mínimo", formatQuantity(item.minQuantity)),
+   detailItem("Estoque máximo", formatQuantity(item.maxQuantity)),
+   detailItem("Status", isStockItemActive(item) ? "Ativo" : "Inativo"),
+   detailItem("Situação", stockHealthLabel(stockInventoryHealth(item))),
+   detailItem("Observações", item.notes || "Sem observações", true),
+   detailItem("Cadastrado em", item.createdAt ? formatDate(String(item.createdAt).slice(0, 10)) : "—"),
+   detailItem("Última atualização", item.updatedAt ? formatDate(String(item.updatedAt).slice(0, 10)) : "—"),
+  ].join("")}</div>`),
+  section(`Todas as movimentações (${movements.length})`, movements.length ? `<div class="table-wrap"><table class="stock-monthly-movements-table stock-item-detail-table"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th class="money">Custo unit.</th><th class="money">Valor total</th><th>Saldo antes</th><th>Saldo depois</th><th>Projeto</th><th>Fornecedor / Recebeu</th><th>NF</th><th>Responsável</th><th>Motivo</th><th></th></tr></thead><tbody>${movements.map(movementRow).join("")}</tbody></table></div><p class="muted"><small>Entradas: ${entries.length} · Saídas: ${exits.length} · Ajustes: ${adjustments.length} · Valor total de entradas ${money(sumValue(entries))} · Valor total de saídas ${money(sumValue(exits))}.</small></p>` : empty("Nenhuma movimentação registrada para este item.")),
+  section(`Onde o item foi usado — projetos e instalações (${projectIds.length} projeto(s))`, projectIds.length ? `<ul class="stock-item-detail-list">${projectIds.map((projectId) => {
+   const project = (state.projects || []).find((entry) => String(entry.id) === String(projectId));
+   const projectMovements = movements.filter((movement) => String(movement.projectId || "") === String(projectId));
+   const projectInstallations = installations.filter((installation) => String(installation.projectId || "") === String(projectId));
+   return `<li><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong> — ${projectMovements.filter((m) => m.type === "entrada").length} entrada(s), ${projectMovements.filter((m) => m.type === "saida").length} saída(s)${projectInstallations.length ? ` · instalação(ões): ${projectInstallations.map((installation) => `${escapeHtml(installationTypeLabel(installation.serviceType))} (${escapeHtml(installation.status || "")})`).join(", ")}` : ""}</li>`;
+  }).join("")}</ul>` : empty("O item não foi vinculado a nenhum projeto.")),
+  section(`Checklists de material de projeto (${checklists.length})`, checklists.length ? `<div class="table-wrap"><table class="stock-monthly-movements-table"><thead><tr><th>Projeto</th><th>Qtd.</th><th>Custo unit.</th><th>Uso</th><th>Devolução</th><th>Qtd. devolvida</th><th>Observação</th></tr></thead><tbody>${checklists.map((row) => `<tr><td>${escapeHtml(projectName(row.projectId))}</td><td class="money">${formatQuantity(row.quantity)}</td><td class="money">${money(row.unitCost || 0)}</td><td>${escapeHtml(row.usedStatus || "pendente")}</td><td>${escapeHtml(row.returnStatus || "pendente")}</td><td class="money">${formatQuantity(row.returnedQuantity)}</td><td>${escapeHtml(row.observation || row.description || "—")}</td></tr>`).join("")}</tbody></table></div>` : empty("O item não aparece em nenhum checklist de material de projeto.")),
+  section(`Solicitações de material (${requests.length})`, requests.length ? `<ul class="stock-item-detail-list">${requests.map((request) => {
+   const entry = (request.items || []).find((row) => String(row.itemId || "") === String(item.id));
+   const project = (state.projects || []).find((row) => String(row.id) === String(request.projectId || ""));
+   return `<li><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong> — ${formatQuantity(entry?.quantity)} ${escapeHtml(unitLabel)} solicitados · ${escapeHtml(request.status || "—")} · solicitada em ${escapeHtml(request.requestedAt ? String(request.requestedAt).slice(0, 10) : "—")}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}${request.status === "atendida" ? ` · atendida em ${escapeHtml(request.fulfilledAt ? String(request.fulfilledAt).slice(0, 10) : "—")}` : ""}</li>`;
+  }).join("")}</ul>` : empty("O item não foi solicitado pela equipe de instalação.")),
+  section(`Instalações com este material (${installations.length})`, installations.length ? `<ul class="stock-item-detail-list">${installations.map((installation) => {
+   const entry = (installation.stockMaterials || []).find((row) => String(row.itemId || "") === String(item.id));
+   return `<li><strong>${escapeHtml(installationTypeLabel(installation.serviceType))}</strong> — projeto ${escapeHtml(projectName(installation.projectId))} · status ${escapeHtml(installation.status || "—")}${entry ? ` · ${formatQuantity(entry.quantity)} ${escapeHtml(unitLabel)}` : ""}${installation.scheduledDate ? ` · agendada em ${formatDate(installation.scheduledDate)}` : ""}${installation.completedDate ? ` · concluída em ${formatDate(installation.completedDate)}` : ""}</li>`;
+  }).join("")}</ul>` : empty("O item não está listado no material de nenhuma instalação.")),
+  section(`Fornecedores (${supplierIds.length})`, supplierIds.length ? `<ul class="stock-item-detail-list">${supplierIds.map((supplierId) => {
+   const supplier = (state.people || []).find((entry) => String(entry.id) === String(supplierId));
+   const count = movements.filter((movement) => String(movement.supplierId || "") === String(supplierId)).length;
+   return `<li><strong>${escapeHtml(supplier ? supplier.name : "Sem cadastro")}</strong>${supplierId === String(item.primarySupplierId || "") ? " · fornecedor principal" : ""}${count ? ` · ${count} entrada(s)` : ""}</li>`;
+  }).join("")}</ul>` : empty("Nenhum fornecedor vinculado a este item.")),
+  section(`Notas fiscais (${invoices.length})`, invoices.length ? `<ul class="stock-item-detail-list">${invoices.map((invoice) => `<li><strong>NF ${escapeHtml(invoice.number || "sem número")}</strong> — ${escapeHtml(invoice.kind || "")} · ${escapeHtml(invoice.status || "")} · ${escapeHtml(personName(invoice.personId))} · valor bruto ${money(invoice.grossAmount || 0)}${invoice.issueDate ? ` · emitida em ${formatDate(invoice.issueDate)}` : ""}</li>`).join("")}</ul>` : empty("Nenhuma nota fiscal vinculada às movimentações deste item.")),
+  section(`Contas vinculadas (${transactions.length})`, transactions.length ? `<ul class="stock-item-detail-list">${transactions.map((transaction) => `<li><strong>${escapeHtml(transaction.description || "Sem descrição")}</strong> — ${escapeHtml(transaction.type || "")} · ${money(transaction.amount || 0)} · ${escapeHtml(statusLabel(transaction.status))}${transaction.dueDate ? ` · vencimento ${formatDate(transaction.dueDate)}` : ""}${transaction.projectId ? ` · projeto ${escapeHtml(projectName(transaction.projectId))}` : ""}</li>`).join("")}</ul>` : empty("Nenhuma conta a pagar ou a receber vinculada às movimentações deste item.")),
+ ].join("");
+ body.querySelectorAll("[data-stock-item-detail-movement]").forEach((button) => button.addEventListener("click", () => {
+  const movementId = button.dataset.stockItemDetailMovement;
+  if (dialog.open) dialog.close();
+  openStockMovementDialog(movementId);
+ }));
+ if (!dialog.open) dialog.showModal();
+}
+
 function openStockMovementDialog(id) {
  const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
  if (!movement) return;
@@ -23408,6 +23568,13 @@ function openStockPurchaseItemsDialog() {
  const summary = document.querySelector("#stockMonthlyMovementsSummary");
  const list = document.querySelector("#stockMonthlyMovementsList");
  if (!dialog || !title || !summary || !list) return;
+ // Este diálogo reutiliza o mesmo <dialog> das movimentações do mês, mas mostra
+ // itens a comprar, não movimentações: a busca mensal não se aplica aqui.
+ stockMonthlyMovementsSearch = "";
+ const monthlySearchWrap = document.querySelector("#stockMonthlyMovementsSearchWrap");
+ if (monthlySearchWrap) monthlySearchWrap.classList.add("hidden");
+ const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+ if (monthlySearchInput) monthlySearchInput.value = "";
  const rows = state.stockItems
   .filter(isStockItemActive)
   .filter((item) => Number(item.quantity || 0) < Number(item.minQuantity || 0))
@@ -23427,8 +23594,52 @@ function openStockPurchaseItemsDialog() {
  if (!dialog.open) dialog.showModal();
 }
 
+// Texto pesquisável de uma movimentação do mês: item, projeto, fornecedor, NF e
+// motivo. "Bateria" também encontra itens BESS (e vice-versa), por nome ou categoria.
+function stockMonthlyMovementHaystack(movement) {
+ const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+ const parts = [
+  movement.itemName, movement.itemNameSnapshot, item?.name, item?.internalCode, item?.barcode,
+  item?.description, item?.category, item?.subcategory, item?.brand, item?.model,
+  movement.projectId ? projectName(movement.projectId) : "",
+  movement.projectId ? (state.projects.find((entry) => String(entry.id) === String(movement.projectId))?.code || "") : "",
+  movement.supplierId ? personName(movement.supplierId) : "",
+  movement.invoiceNumber, movement.invoiceId, movement.recipientName, movement.reason,
+  STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType, movement.notes,
+ ];
+ const haystack = normalizeStockCatalogText(parts.join(" "));
+ // Sinônimo bateria <-> BESS: o termo digitado casa com qualquer um dos dois.
+ if (/\b(BATERIA|BATERIAS|BESS)\b/.test(` ${haystack} `)) return `${haystack} BATERIA BATERIAS BESS`;
+ return haystack;
+}
+
+function stockMonthlyMovementMatchesSearch(movement, search) {
+ const query = normalizeStockCatalogText(search || "");
+ if (!query) return true;
+ const terms = query.split(/\s+/).filter(Boolean);
+ const haystack = stockMonthlyMovementHaystack(movement);
+ return terms.every((term) => haystack.includes(term));
+}
+
 function openStockMonthlyMovementsDialog(type) {
  const movementType = type === "entrada" ? "entrada" : "saida";
+ stockMonthlyMovementsType = movementType;
+ // A busca é limpa a cada abertura e ao trocar de tipo (entrada/saída).
+ stockMonthlyMovementsSearch = "";
+ const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+ if (monthlySearchInput) monthlySearchInput.value = "";
+ const monthlySearchWrap = document.querySelector("#stockMonthlyMovementsSearchWrap");
+ if (monthlySearchWrap) monthlySearchWrap.classList.remove("hidden");
+ renderStockMonthlyMovementsList();
+ const dialog = document.querySelector("#stockMonthlyMovementsDialog");
+ if (dialog && !dialog.open) dialog.showModal();
+}
+
+// Re-renderiza só o conteúdo do diálogo de Entradas/Saídas do mês, aplicando o
+// filtro de período, o tipo e a busca digitada. Os totais do resumo são
+// recalculados sobre as linhas filtradas, não sobre o mês inteiro.
+function renderStockMonthlyMovementsList() {
+ const movementType = stockMonthlyMovementsType === "entrada" ? "entrada" : "saida";
  const dialog = document.querySelector("#stockMonthlyMovementsDialog");
  const title = document.querySelector("#stockMonthlyMovementsTitle");
  const subtitle = document.querySelector("#stockMonthlyMovementsSubtitle");
@@ -23438,18 +23649,20 @@ function openStockMonthlyMovementsDialog(type) {
  const label = movementType === "entrada" ? "Entradas" : "Saídas";
  const period = getStockMovementPeriod();
  const periodValid = Boolean(period.start && period.end && period.start <= period.end);
- const rows = state.stockMovements
+ const allRows = state.stockMovements
   .filter((movement) => !isOperationalTestStockMovement(movement))
   .filter((movement) => movement.type === movementType)
   .filter((movement) => periodValid && isInPeriod(movement.date, period.start, period.end))
   .slice()
   .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const rows = allRows.filter((movement) => stockMonthlyMovementMatchesSearch(movement, stockMonthlyMovementsSearch));
  const total = roundCurrency(sum(rows.map((movement) => Number(movement.totalCost || 0))));
  const totalQuantity = sum(rows.map((movement) => Number(movement.quantity || 0)));
+ const searchActive = Boolean(String(stockMonthlyMovementsSearch || "").trim());
  title.textContent = `${label} · ${period.label}`;
- subtitle.textContent = periodValid ? `Movimentações de ${formatDate(period.start)} a ${formatDate(period.end)}.` : "Informe uma data inicial e final válidas para consultar as movimentações.";
- summary.innerHTML = `<article><span>Movimentações</span><strong>${rows.length}</strong></article><article><span>Valor total</span><strong>${money(total)}</strong></article><article><span>Quantidade movimentada</span><strong>${formatQuantity(totalQuantity)}</strong></article>`;
- list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Data</th><th>Material / referência</th><th>Quantidade</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Projeto / origem</th></tr></thead><tbody>${rows.map((movement) => {
+ subtitle.textContent = periodValid ? `Movimentações de ${formatDate(period.start)} a ${formatDate(period.end)}${searchActive ? ` · busca por “${stockMonthlyMovementsSearch.trim()}”: ${rows.length} de ${allRows.length} no período.` : "."}` : "Informe uma data inicial e final válidas para consultar as movimentações.";
+ summary.innerHTML = `<article><span>Movimentações${searchActive ? " (filtradas)" : ""}</span><strong>${rows.length}</strong></article><article><span>Valor total${searchActive ? " (filtrado)" : ""}</span><strong>${money(total)}</strong></article><article><span>Quantidade movimentada${searchActive ? " (filtrada)" : ""}</span><strong>${formatQuantity(totalQuantity)}</strong></article>`;
+ list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Data</th><th>Material / referência</th><th>Quantidade</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Projeto / origem</th><th>Ações</th></tr></thead><tbody>${rows.map((movement) => {
   const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
   const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
   const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
@@ -23457,14 +23670,13 @@ function openStockMonthlyMovementsDialog(type) {
    ? [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ")
    : [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
   const context = movement.projectId ? projectName(movement.projectId) : (movementType === "entrada" ? "Entrada sem projeto" : (movement.reason || "Sem projeto"));
-  return `<tr><td>${formatDate(movement.date)}</td><td><button type="button" class="stock-month-movement-open" data-stock-month-movement-id="${escapeHtml(movement.id)}"><span class="stock-monthly-movement-item">${escapeHtml(itemName)}</span><span class="stock-monthly-movement-meta">${escapeHtml(reference || "Sem referência")}</span></button></td><td>${formatQuantity(movement.quantity)} ${escapeHtml(unit)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td>${escapeHtml(context)}</td></tr>`;
- }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} registrada no período selecionado.</div>`;
+  return `<tr><td>${formatDate(movement.date)}</td><td><button type="button" class="stock-month-movement-open" data-stock-item-detail="${escapeHtml(movement.itemId || "")}" title="Clique para ver todas as informações deste item"><span class="stock-monthly-movement-item">${escapeHtml(itemName)}</span><span class="stock-monthly-movement-meta">${escapeHtml(reference || "Sem referência")}</span></button></td><td>${formatQuantity(movement.quantity)} ${escapeHtml(unit)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td>${escapeHtml(context)}</td><td><button type="button" class="secondary-btn" data-stock-month-movement-id="${escapeHtml(movement.id)}">Ver lançamento</button></td></tr>`;
+ }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">${searchActive ? `Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} encontrada para “${escapeHtml(String(stockMonthlyMovementsSearch).trim())}” no período selecionado.` : `Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} registrada no período selecionado.`}</div>`;
  list.querySelectorAll("[data-stock-month-movement-id]").forEach((button) => button.addEventListener("click", () => {
   const movementId = button.dataset.stockMonthMovementId;
   if (dialog.open) dialog.close();
   openStockMovementDialog(movementId);
  }));
- if (!dialog.open) dialog.showModal();
 }
 
 function getStockMovementPeriod() {
