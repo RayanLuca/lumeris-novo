@@ -685,9 +685,29 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.stock-report-format {
+  display: grid;
+  gap: 4px;
+  color: var(--stock-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.stock-report-format select {
+  min-width: 190px;
+  min-height: 40px;
+  border: 1px solid #d4dde8;
+  border-radius: 8px;
+  background: #fff;
+  color: #35455b;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
 .stock-header-actions .stock-import-btn { margin-left: 0; }
 @media (max-width: 760px) {
   .stock-header-actions { width: 100%; }
+  .stock-report-format { width: 100%; }
+  .stock-report-format select { width: 100%; }
   .stock-header-actions .stock-import-btn { flex: 1 1 100%; }
 }
 

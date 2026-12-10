@@ -23773,7 +23773,89 @@ function renderStock() {
  renderStockMaterialRequests();
 }
 
-function printStockFullReport() {
+function exportStockFullReportExcel() {
+ const activeItems = state.stockItems.filter(isStockItemActive);
+ const movements = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const entries = movements.filter((movement) => movement.type === "entrada");
+ const exits = movements.filter((movement) => movement.type === "saida");
+ const shortages = activeItems
+  .filter((item) => Number(item.quantity || 0) <= 0 || Number(item.quantity || 0) < Number(item.minQuantity || 0))
+  .slice()
+  .sort((a, b) => Number(a.quantity || 0) - Number(b.quantity || 0) || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"));
+ const totalValue = activeItems.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.averageCost || 0), 0);
+ const rows = [
+  ["Relatório completo do estoque"],
+  ["Emitido em", new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date())],
+  [],
+  ["Resumo geral"],
+  ["Indicador", "Quantidade / valor"],
+  ["Materiais ativos cadastrados", activeItems.length],
+  ["Materiais com saldo disponível", activeItems.filter((item) => Number(item.quantity || 0) > 0).length],
+  ["Valor total em estoque", money(totalValue)],
+  ["Itens zerados", activeItems.filter((item) => Number(item.quantity || 0) <= 0).length],
+  ["Itens abaixo do mínimo", shortages.length],
+  ["Entradas registradas", entries.length],
+  ["Saídas registradas", exits.length],
+  [],
+  ["Posição completa dos materiais"],
+  ["Código", "Material", "Descrição", "Categoria", "Unidade", "Saldo", "Mínimo", "Máximo", "Custo médio", "Valor em estoque", "Situação"],
+  ...activeItems.slice().sort((a, b) =>
+   stockVisualGroup(a).localeCompare(stockVisualGroup(b), "pt-BR") || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR")
+  ).map((item) => {
+   const quantity = Number(item.quantity || 0);
+   const minimum = Number(item.minQuantity || 0);
+   const maximum = Number(item.maxQuantity || 0);
+   const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+   const status = quantity <= 0 ? "Zerado" : quantity < minimum ? "Abaixo do mínimo" : maximum > 0 && quantity > maximum ? "Acima do máximo" : "Estoque saudável";
+   return [item.internalCode || item.barcode || "", stockItemLabel(item), item.description || item.notes || "", stockVisualGroup(item) || "Sem categoria", unit, quantity, minimum, maximum, Number(item.averageCost || 0), quantity * Number(item.averageCost || 0), status];
+  }),
+  [],
+  ["Entradas"],
+  ["Data", "Material", "Quantidade", "Custo unitário", "Valor total", "Fornecedor / NF", "Projeto", "Responsável"],
+  ...entries.map((movement) => {
+   const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+   const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+   const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+   const reference = [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ");
+   const context = movement.projectId ? projectName(movement.projectId) : "Entrada sem projeto";
+   return [movement.date || "", itemName, Number(movement.quantity || 0), Number(movement.unitCost || 0), Number(movement.totalCost || 0), reference, context, stockUserName(movement.responsibleUserId), unit];
+  }),
+  [],
+  ["Saídas"],
+  ["Data", "Material", "Quantidade", "Custo unitário", "Valor total", "Tipo / destino", "Projeto / motivo", "Responsável"],
+  ...exits.map((movement) => {
+   const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+   const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+   const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+   const reference = [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
+   const context = movement.projectId ? projectName(movement.projectId) : (movement.reason || "Sem projeto");
+   return [movement.date || "", itemName, Number(movement.quantity || 0), Number(movement.unitCost || 0), Number(movement.totalCost || 0), reference, context, stockUserName(movement.responsibleUserId), unit];
+  }),
+  [],
+  ["Itens em falta ou abaixo do mínimo"],
+  ["Código", "Material", "Categoria", "Saldo atual", "Estoque mínimo", "Falta / reposição sugerida", "Situação"],
+  ...shortages.map((item) => {
+   const quantity = Number(item.quantity || 0);
+   const minimum = Number(item.minQuantity || 0);
+   const maximum = Number(item.maxQuantity || 0);
+   const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+   const target = maximum || minimum;
+   const missing = target > 0 ? Math.max(0, target - quantity) : "Definir mínimo";
+   return [item.internalCode || item.barcode || "", stockItemLabel(item), stockVisualGroup(item) || "Sem categoria", quantity, minimum, missing, quantity <= 0 ? "Zerado" : "Abaixo do mínimo"];
+  })
+ ];
+ downloadCsv(`relatorio-completo-estoque-${todayIso}.csv`, rows);
+ toast("Arquivo do relatório completo gerado para abrir no Excel.");
+}
+
+function printStockFullReport(event) {
+ if (event?.detail?.format === "excel") {
+  exportStockFullReportExcel();
+  return;
+ }
  const activeItems = state.stockItems.filter(isStockItemActive);
  const movements = state.stockMovements
   .filter((movement) => !isOperationalTestStockMovement(movement))
@@ -29234,7 +29316,7 @@ function exportReport(report) {
 
 function downloadCsv(filename, rows) {
  const csv = rows.map((row) => row.map(csvCell).join(";")).join("\n");
- download(filename, csv, "text/csv;charset=utf-8");
+ download(filename, "\ufeff" + csv, "text/csv;charset=utf-8");
 }
 
 function download(filename, content, type) {

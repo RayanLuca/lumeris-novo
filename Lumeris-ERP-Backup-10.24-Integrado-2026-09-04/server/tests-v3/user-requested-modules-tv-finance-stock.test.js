@@ -100,8 +100,10 @@ test("stock page prints the current inventory, complete movement history, and it
   const app = read("public/legacy/app.js");
   const stock = read("src/pages/Estoque.jsx");
   const css = read("src/pages/Estoque.css");
-  const report = app.match(/function printStockFullReport\(\) \{[\s\S]*?\n\}/)?.[0] || "";
-  assert.match(stock, /Imprimir relatório completo/);
+  const report = app.match(/function printStockFullReport\(event\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(stock, /Gerar relatório completo/);
+  assert.match(stock, /PDF para imprimir/);
+  assert.match(stock, /Excel para editar/);
   assert.match(stock, /lumeris:print-stock-report/);
   assert.match(app, /document\.addEventListener\("lumeris:print-stock-report", printStockFullReport\)/);
   assert.match(report, /Posição completa dos materiais/);

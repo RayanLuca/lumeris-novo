@@ -42,9 +42,23 @@ export default function EstoquePage() {
           <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
         </div>
         <div className={"stock-header-actions"}>
-          <button className={"secondary-btn stock-header-action"} type={"button"} onClick={() => document.dispatchEvent(new Event("lumeris:print-stock-report"))}>
+          <label className={"stock-report-format"} htmlFor={"stockReportFormat"}>
+            <span>Formato do relatório</span>
+            <select id={"stockReportFormat"} defaultValue={"pdf"}>
+              <option value={"pdf"}>PDF para imprimir</option>
+              <option value={"excel"}>Excel para editar (.csv)</option>
+            </select>
+          </label>
+          <button
+            className={"secondary-btn stock-header-action"}
+            type={"button"}
+            onClick={() => {
+              const format = document.querySelector("#stockReportFormat")?.value || "pdf";
+              document.dispatchEvent(new CustomEvent("lumeris:print-stock-report", { detail: { format } }));
+            }}
+          >
             <span aria-hidden={"true"}>▤</span>
-            {"Imprimir relatório completo"}
+            {"Gerar relatório completo"}
           </button>
           <button className={"primary-btn stock-import-btn stock-header-action"} id={"addStockSpreadsheetBtn"} type={"button"}>
             <span aria-hidden={"true"}>＋</span>
