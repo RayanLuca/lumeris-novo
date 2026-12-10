@@ -1,6 +1,0 @@
-# Ninguém baixa pelo site o banco, os arquivos enviados nem o código (só o app, que passa pelo passenger_wsgi.py)
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteRule ^(dados|__pycache__)(/|$) - [F,L]
-  RewriteRule \.(py|db|db-wal|db-shm|md)$ - [F,L]
-</IfModule>
