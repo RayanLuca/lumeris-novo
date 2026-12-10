@@ -1168,7 +1168,9 @@
 .stock-item-detail-body { display: grid; gap: 18px; }
 .stock-item-detail-section h3 { margin: 0 0 10px; font-size: 1rem; }
 .stock-item-detail-section .table-wrap { overflow: auto; border: 1px solid var(--stock-border); border-radius: 12px; }
-.stock-item-detail-table { min-width: 1100px; }
+.stock-item-detail-table { min-width: 1500px; width: 100%; }
+.stock-item-detail-table th,
+.stock-item-detail-table td { white-space: nowrap; }
 .stock-item-detail-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .84rem; }
 :root[data-theme="dark"] .stock-item-detail-dialog { background: #171717; color: #f4f4f4; border-color: #404040; }
 :root[data-theme="dark"] .stock-item-detail-summary article { background: #262626; }

@@ -20895,7 +20895,11 @@ function reconcileStockBalancesFromMovements(targetState = state) {
   if (!movements?.length) return;
   const latest = movements
    .filter((movement) => Number.isFinite(Number(movement.balanceAfter)))
-   .sort((a, b) => stockMovementStamp(a).localeCompare(stockMovementStamp(b)))
+   .sort((a, b) => {
+    const timeA = Date.parse(stockMovementStamp(a) || "") || 0;
+    const timeB = Date.parse(stockMovementStamp(b) || "") || 0;
+    return timeA - timeB || String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+   })
    .at(-1);
   if (!latest) return;
   item.quantity = roundCurrency(Number(latest.balanceAfter || 0));
