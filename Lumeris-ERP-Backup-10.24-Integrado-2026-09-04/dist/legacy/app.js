@@ -1725,7 +1725,7 @@ function bindEvents() {
  enhanceSearchableSelect(document.querySelector("#projectCostExpenseProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#stockFilterProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#stockEntryProject"), { placeholder: "Digite o nome completo do projeto" });
- enhanceSearchableSelect(document.querySelector("#stockExitProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#stockExitProject"), { placeholder: "Buscar cliente ou projeto" });
  enhanceSearchableSelect(document.querySelector("#crmProjectFilter"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#invoiceProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#invoiceLinkProject"), { placeholder: "Digite o nome completo do projeto" });
@@ -1960,7 +1960,7 @@ function bindEvents() {
  enhanceSearchableSelect(els.stockEntryItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockExitItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockEntryProject, { placeholder: "Buscar projeto" });
- enhanceSearchableSelect(els.stockExitProject, { placeholder: "Buscar projeto" });
+ enhanceSearchableSelect(els.stockExitProject, { placeholder: "Buscar cliente ou projeto" });
  enhanceSearchableSelect(els.stockFilterProject, { placeholder: "Todos os projetos" });
  enhanceSearchableSelect(els.stockFilterItem, { placeholder: "Todos os itens" });
  els.protocolProject?.addEventListener("change", fillProtocolFromSelectedProject);
@@ -14287,7 +14287,7 @@ function hydrateProjectOptions() {
  const currentStockExitProject = els.stockExitProject?.value || "";
  const openProjects = sortedProjects.filter(isOpenProjectForStockExit);
  const openProjectOptions = openProjects.length
-  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
+  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
   : `<option value="">Nenhum projeto em aberto cadastrado</option>`;
  els.stockExitProject.innerHTML = openProjectOptions;
  if (currentStockExitProject && openProjects.some((project)=>String(project.id)===String(currentStockExitProject))) {

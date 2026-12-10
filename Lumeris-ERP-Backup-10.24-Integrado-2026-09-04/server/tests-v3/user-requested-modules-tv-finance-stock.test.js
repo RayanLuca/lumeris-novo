@@ -126,3 +126,9 @@ test("topbar client search finds projects by linked customer and opens their pro
   assert.match(app, /openProjectOverviewFullDetail\(project\.id\)/);
   assert.match(styles, /\.topbar-client-search-results/);
 });
+
+test("stock destination project selector searches by linked client name", () => {
+  const app = read("public/legacy/app.js");
+  assert.match(app, /enhanceSearchableSelect\(document\.querySelector\("#stockExitProject"\), \{ placeholder: "Buscar cliente ou projeto" \}\)/);
+  assert.match(app, /openProjects\.map\(\(project\)=>`<option value="\$\{project\.id\}">\$\{escapeHtml\(projectLabel\(project\)\)\} · \$\{escapeHtml\(personName\(project\.customerId\)\)\} · \$\{escapeHtml\(projectStatusLabel\(project\.status\)\)\}<\/option>`\)/);
+});
