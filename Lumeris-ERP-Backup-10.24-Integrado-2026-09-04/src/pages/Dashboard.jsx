@@ -59,6 +59,21 @@ export default function DashboardPage() {
           </article>
           <div className={"management-decades"} id={"dashboardSalesDecades"}></div>
         </div>
+        <section className={"management-year-chart-panel"} aria-labelledby={"dashboardSalesYearTitle"}>
+          <div className={"management-year-chart-head"}>
+            <div>
+              <span className={"management-step"}>{"Visão anual"}</span>
+              <h3 id={"dashboardSalesYearTitle"}>{"Evolução das vendas no ano"}</h3>
+              <small className={"muted"} id={"dashboardSalesYearDescription"}>{"Faturamento mensal comparado à meta de cada mês."}</small>
+            </div>
+            <div className={"management-year-summary"} id={"dashboardSalesYearSummary"} aria-live={"polite"}></div>
+          </div>
+          <div className={"management-year-legend"} aria-label={"Legenda do gráfico"}>
+            <span><i className={"sales-legend-bar"}></i>{"Faturado"}</span>
+            <span><i className={"sales-legend-target"}></i>{"Meta do mês"}</span>
+          </div>
+          <div className={"management-year-chart"} id={"dashboardSalesYearChart"} role={"img"} aria-label={"Gráfico anual de faturamento por mês"}></div>
+        </section>
         <div className={"management-subhead"}>
           <div>
             <h3>

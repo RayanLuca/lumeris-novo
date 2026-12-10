@@ -239,6 +239,182 @@
   opacity: 0.76;
 }
 
+.management-year-chart-panel {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fbfdfc, #f4f8f6);
+}
+
+.management-year-chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.management-year-chart-head h3 {
+  margin: 3px 0 4px;
+  font-size: 18px;
+}
+
+.management-year-summary {
+  display: flex;
+  gap: 8px;
+}
+
+.management-year-summary > div {
+  display: grid;
+  gap: 2px;
+  min-width: 112px;
+  padding: 8px 10px;
+  border: 1px solid #d8e3dd;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.management-year-summary span,
+.management-year-summary small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.management-year-summary strong {
+  font-size: 15px;
+}
+
+.management-year-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.management-year-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.management-year-legend i {
+  display: inline-block;
+}
+
+.sales-legend-bar {
+  width: 14px;
+  height: 9px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1e8c79, var(--primary));
+}
+
+.sales-legend-target {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed #c39421;
+}
+
+.management-year-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(56px, 1fr));
+  align-items: end;
+  gap: 9px;
+  min-height: 212px;
+  margin-top: 10px;
+  padding: 16px 6px 0;
+  overflow-x: auto;
+}
+
+.management-year-month {
+  display: grid;
+  grid-template-rows: 32px 136px auto;
+  align-items: end;
+  min-width: 56px;
+  color: #516058;
+  text-align: center;
+}
+
+.management-year-value {
+  overflow: hidden;
+  color: #4b5d53;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.management-year-column {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 136px;
+  margin: 0 3px;
+  border-bottom: 1px solid #cdd8d2;
+  background: repeating-linear-gradient(to top, transparent 0, transparent 33px, rgba(125, 146, 134, .14) 34px);
+}
+
+.management-year-column::before {
+  position: absolute;
+  right: 0;
+  left: 0;
+  bottom: var(--target-ratio);
+  z-index: 1;
+  border-top: 2px dashed #c39421;
+  content: "";
+}
+
+.management-year-column.no-target::before {
+  display: none;
+}
+
+.management-year-column > i {
+  display: block;
+  width: min(30px, 62%);
+  height: max(3px, var(--sales-ratio));
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #20a086, var(--primary));
+  box-shadow: 0 4px 10px rgba(20, 108, 95, .18);
+}
+
+.management-year-month.current .management-year-column > i {
+  background: linear-gradient(180deg, #e4bd40, #b98515);
+}
+
+.management-year-month.current .management-year-value,
+.management-year-month.current > strong {
+  color: var(--primary-strong);
+}
+
+.management-year-month.future {
+  opacity: .46;
+}
+
+.management-year-month > strong {
+  padding-top: 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+@media (max-width: 900px) {
+  .management-year-chart-head { flex-direction: column; }
+  .management-year-summary { width: 100%; }
+  .management-year-summary > div { flex: 1; }
+}
+
+@media (max-width: 680px) {
+  .management-year-chart { grid-template-columns: repeat(12, 62px); padding-bottom: 2px; }
+  .management-year-summary { flex-wrap: wrap; }
+  .management-year-summary > div { min-width: calc(50% - 4px); }
+}
+
 .management-subhead {
   display: flex;
   align-items: flex-end;

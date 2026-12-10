@@ -11137,6 +11137,65 @@ function dashboardSellerName(sellerKey) {
  return user?.name || seller?.name || entry?.seller || marker?.seller || sellerKey;
 }
 
+function dashboardCompactMoney(value) {
+ const amount = Number(value || 0);
+ const abs = Math.abs(amount);
+ if (abs >= 1000000) return `R$ ${(amount / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
+ if (abs >= 1000) return `R$ ${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil`;
+ return money(amount);
+}
+
+function renderDashboardSalesYearChart(period) {
+ const chart = document.querySelector("#dashboardSalesYearChart");
+ const summary = document.querySelector("#dashboardSalesYearSummary");
+ const description = document.querySelector("#dashboardSalesYearDescription");
+ if (!chart || !summary || !description || !/^\d{4}-\d{2}$/.test(period)) return;
+
+ const year = Number(period.slice(0, 4));
+ const currentMonthIndex = Number(period.slice(5, 7)) - 1;
+ const months = Array.from({ length: 12 }, (_, index) => {
+  const month = String(index + 1).padStart(2, "0");
+  const monthPeriod = `${year}-${month}`;
+  const entries = state.salesRankingEntries.filter((item) => (
+   isActiveSalesRankEntry(item) && String(item.period || "").slice(0, 7) === monthPeriod
+  ));
+  return {
+   index,
+   period: monthPeriod,
+   label: new Date(year, index, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),
+   total: sum(entries.map((item) => Number(item.amount || 0))),
+   target: salesRankTargetForPeriod(monthPeriod),
+   count: entries.length,
+  };
+ });
+ const annualTotal = sum(months.map((month) => month.total));
+ const annualTarget = sum(months.map((month) => month.target));
+ const comparableMonths = months.filter((month) => month.index <= currentMonthIndex);
+ const comparableTotal = sum(comparableMonths.map((month) => month.total));
+ const comparableTarget = sum(comparableMonths.map((month) => month.target));
+ const maxValue = Math.max(1, ...months.flatMap((month) => [month.total, month.target]));
+ const currentMonth = months[currentMonthIndex];
+
+ description.textContent = `Faturamento de janeiro a dezembro de ${year}; o mês atual está destacado em dourado.`;
+ summary.innerHTML = `
+  <div><span>Acumulado do ano</span><strong>${money(annualTotal)}</strong><small>${annualTarget > 0 ? `${dashboardPercentage((annualTotal / annualTarget) * 100)} da meta anual` : "Sem meta anual cadastrada"}</small></div>
+  <div><span>Até ${currentMonth.label}</span><strong>${money(comparableTotal)}</strong><small>${comparableTarget > 0 ? `${dashboardPercentage((comparableTotal / comparableTarget) * 100)} da meta no período` : "Sem meta no período"}</small></div>`;
+ chart.setAttribute("aria-label", `Vendas de ${year}: acumulado ${money(annualTotal)}. ${monthLabel(period)}: ${money(currentMonth.total)}.`);
+ chart.innerHTML = months.map((month) => {
+  const salesRatio = Math.max(0, Math.min(100, (month.total / maxValue) * 100));
+  const targetRatio = Math.max(0, Math.min(100, (month.target / maxValue) * 100));
+  const isCurrent = month.index === currentMonthIndex;
+  const isFuture = month.index > currentMonthIndex;
+  const detail = `${monthLabel(month.period)}: faturado ${money(month.total)}${month.target > 0 ? ` de meta ${money(month.target)}` : ""} · ${month.count} venda${month.count === 1 ? "" : "s"}`;
+  return `
+   <article class="management-year-month${isCurrent ? " current" : ""}${isFuture ? " future" : ""}" title="${escapeHtml(detail)}" aria-label="${escapeHtml(detail)}">
+    <span class="management-year-value">${dashboardCompactMoney(month.total)}</span>
+    <div class="management-year-column${month.target > 0 ? "" : " no-target"}" style="--sales-ratio:${salesRatio.toFixed(2)}%;--target-ratio:${targetRatio.toFixed(2)}%"><i aria-hidden="true"></i></div>
+    <strong>${escapeHtml(month.label)}</strong>
+   </article>`;
+ }).join("");
+}
+
 function renderDashboardSalesManagement() {
  const period = todayIso.slice(0, 7);
  const monthlyTarget = salesRankTargetForPeriod(period);
@@ -11175,6 +11234,8 @@ function renderDashboardSalesManagement() {
  document.querySelector("#dashboardSalesGap").textContent = monthlyTarget > 0
   ? total >= monthlyTarget ? `${money(total - monthlyTarget)} acima da meta mensal.` : `Faltam ${money(monthlyTarget - total)} para atingir a meta mensal.`
   : "Defina a meta mensal no Rank Vendas.";
+
+ renderDashboardSalesYearChart(period);
 
  document.querySelector("#dashboardSalesDecades").innerHTML = decades.map((decade) => {
   const isCurrent = decade.number === currentDecade.number;
