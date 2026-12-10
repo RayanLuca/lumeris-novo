@@ -3,7 +3,7 @@
 Esta versão mantém o frontend e regras atuais e troca a execução de produção para Vercel Serverless, usando PostgreSQL/Neon como fonte de verdade.
 
 ## Vercel
-- Root Directory: `Lumeris-ERP-Backup-10.24-Integrado-2026-09-04` (se o repositório mantiver a pasta externa)
+- Root Directory: `Lumeris-ERP-Backup-10.24-Integrado-2026-09-04/modulo-oficial`
 - Framework: Vite
 - Build: `npm run build`
 - Output: `dist`

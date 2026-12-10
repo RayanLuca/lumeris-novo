@@ -2,12 +2,12 @@
 
 ## Correção aplicada
 
-O `package.json`, `vercel.json`, `api/`, `server/`, `src/` e `public/` estão **na raiz** do projeto.
-Não use Root Directory apontando para `Lumeris-ERP-Backup-...`.
+O ERP oficial agora está dentro de `Lumeris-ERP-Backup-10.24-Integrado-2026-09-04/modulo-oficial/`.
+Essa pasta contém `package.json`, `package-lock.json`, `vercel.json`, `api/`, `server/`, `src/` e `public/`.
 
 ## Na Vercel
 
-1. **Root Directory**: deixe **vazio** (raiz do repositório)
+1. **Root Directory**: `Lumeris-ERP-Backup-10.24-Integrado-2026-09-04/modulo-oficial`
 2. **Framework Preset**: Other (ou Vite)
 3. **Build Command**: `npm run build` (já no vercel.json)
 4. **Output Directory**: `dist`
@@ -40,7 +40,7 @@ A aplicação cria o schema automaticamente na primeira inicialização (`migrat
 ## Push para o GitHub
 
 ```bash
-# Na pasta deste projeto (raiz com package.json)
+# Na pasta modulo-oficial (raiz do ERP)
 git init
 git add .
 git commit -m "Lumeris ERP v3.5.0 - estrutura corrigida para Vercel"
