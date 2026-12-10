@@ -7,7 +7,7 @@
     "dev": "concurrently -n WEB,API -c blue,green \"vite --host 0.0.0.0\" \"node server/index.js\"",
     "dev:web": "vite --host 0.0.0.0",
     "dev:api": "node server/index.js",
-    "build": "vite build",
+    "build": "node ./node_modules/vite/bin/vite.js build",
     "start": "node server/index.js",
     "check": "node --check server/index.js && node --check server/core/database.js && node --check server/core/state-store.js && node --check server/core/auth.js && node --check server/core/mediator.js && node --check server/services/business-mediator.js && node --check server/integrations/google-drive-script.js && node --check server/api/technical-inspections.js && node --check server/api/collaboration.js && node --check server/enterprise/notifications.js && node --check public/entrega-tecnica.js && node --check public/legacy/app.js && node --check vite.config.js",
     "test:stability": "node --test server/tests-v3/*.test.js",
