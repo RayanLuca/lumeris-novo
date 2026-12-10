@@ -1,0 +1,364 @@
+{
+ "grupos": [
+  "Principal",
+  "Vendas",
+  "Projetos",
+  "Financeiro",
+  "Bancos",
+  "Fiscal",
+  "Pessoas",
+  "Configurações"
+ ],
+ "itens": [
+  {
+   "grupo": "Principal",
+   "rotulo": "Dashboard",
+   "modulo": "oficial",
+   "destino": "dashboard",
+   "id": "oficial-dashboard"
+  },
+  {
+   "grupo": "Principal",
+   "rotulo": "Visualização Geral do Projeto",
+   "modulo": "oficial",
+   "destino": "visualizacaoprojeto",
+   "id": "oficial-visualizacaoprojeto"
+  },
+  {
+   "grupo": "Vendas",
+   "rotulo": "Clientes",
+   "modulo": "oficial",
+   "destino": "clientes",
+   "id": "oficial-clientes"
+  },
+  {
+   "grupo": "Vendas",
+   "rotulo": "CRM",
+   "modulo": "oficial",
+   "destino": "crm",
+   "id": "oficial-crm"
+  },
+  {
+   "grupo": "Vendas",
+   "rotulo": "Seguros LSS",
+   "modulo": "oficial",
+   "destino": "lss",
+   "id": "oficial-lss"
+  },
+  {
+   "grupo": "Vendas",
+   "rotulo": "Rank Vendas",
+   "modulo": "oficial",
+   "destino": "rankvendas",
+   "id": "oficial-rankvendas"
+  },
+  {
+   "grupo": "Vendas",
+   "rotulo": "Vendas",
+   "modulo": "oficial",
+   "destino": "vendas",
+   "id": "oficial-vendas"
+  },
+  {
+   "grupo": "Vendas",
+   "rotulo": "Status Vendas",
+   "modulo": "oficial",
+   "destino": "statusvendas",
+   "id": "oficial-statusvendas"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Projetos",
+   "modulo": "oficial",
+   "destino": "projetos",
+   "id": "oficial-projetos"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Visualizar custos do projeto",
+   "modulo": "oficial",
+   "destino": "visualizarcustosprojeto",
+   "id": "oficial-visualizarcustosprojeto"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Central de Protocolos",
+   "modulo": "oficial",
+   "destino": "protocolos",
+   "id": "oficial-protocolos"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Status Protocolos",
+   "modulo": "oficial",
+   "destino": "statusprotocolos",
+   "id": "oficial-statusprotocolos"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Instalações",
+   "modulo": "oficial",
+   "destino": "instalacoes",
+   "id": "oficial-instalacoes"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Presenças e equipe",
+   "modulo": "oficial",
+   "destino": "presencas",
+   "id": "oficial-presencas"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Status Instalação",
+   "modulo": "oficial",
+   "destino": "statusinstalacao",
+   "id": "oficial-statusinstalacao"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Status Entrega do Kit",
+   "modulo": "oficial",
+   "destino": "statusentregakit",
+   "id": "oficial-statusentregakit"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Estoque",
+   "modulo": "oficial",
+   "destino": "estoque",
+   "id": "oficial-estoque"
+  },
+  {
+   "grupo": "Projetos",
+   "rotulo": "Entrega técnica",
+   "modulo": "erp",
+   "destino": "entregas",
+   "aba": "entregas",
+   "id": "erp-entregas"
+  },
+  {
+   "grupo": "Financeiro",
+   "rotulo": "Projetos instalação",
+   "modulo": "erp",
+   "destino": "instalacao",
+   "aba": "instalacao",
+   "id": "erp-instalacao"
+  },
+  {
+   "grupo": "Financeiro",
+   "rotulo": "Projetos manutenção",
+   "modulo": "erp",
+   "destino": "manutencao",
+   "aba": "manutencao",
+   "id": "erp-manutencao"
+  },
+  {
+   "grupo": "Financeiro",
+   "rotulo": "Manutenção Preventiva",
+   "modulo": "erp",
+   "destino": "continua",
+   "aba": "continua",
+   "id": "erp-continua"
+  },
+  {
+   "grupo": "Financeiro",
+   "rotulo": "Seguro (ISS)",
+   "modulo": "erp",
+   "destino": "seguro",
+   "aba": "seguro",
+   "id": "erp-seguro"
+  },
+  {
+   "grupo": "Financeiro",
+   "rotulo": "Monitoramento (IMS)",
+   "modulo": "erp",
+   "destino": "monitoramento",
+   "aba": "monitoramento",
+   "id": "erp-monitoramento"
+  },
+  {
+   "grupo": "Financeiro",
+   "rotulo": "Relatórios financeiros",
+   "modulo": "erp",
+   "destino": "comercial",
+   "aba": "comercial",
+   "id": "erp-comercial"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Conciliação bancária",
+   "modulo": "erp",
+   "destino": "conciliacao",
+   "aba": "conciliacao",
+   "id": "erp-conciliacao"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Contas a pagar",
+   "modulo": "erp",
+   "destino": "pagar",
+   "aba": "pagar",
+   "id": "erp-pagar"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Contas a receber",
+   "modulo": "erp",
+   "destino": "receber",
+   "aba": "receber",
+   "id": "erp-receber"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Extrato de movimentações",
+   "modulo": "erp",
+   "destino": "extrato",
+   "aba": "extrato",
+   "id": "erp-extrato"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Contas fixas",
+   "modulo": "erp",
+   "destino": "custos",
+   "aba": "custos",
+   "id": "erp-custos"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Fluxo de caixa",
+   "modulo": "erp",
+   "destino": "fluxo",
+   "aba": "fluxo",
+   "id": "erp-fluxo"
+  },
+  {
+   "grupo": "Bancos",
+   "rotulo": "Configurações do banco",
+   "modulo": "erp",
+   "destino": "banco_config",
+   "id": "erp-banco_config",
+   "somenteAdmin": true
+  },
+  {
+   "grupo": "Fiscal",
+   "rotulo": "Painel fiscal",
+   "modulo": "erp",
+   "destino": "fiscal",
+   "aba": "fiscal",
+   "id": "erp-fiscal"
+  },
+  {
+   "grupo": "Fiscal",
+   "rotulo": "Notas emitidas",
+   "modulo": "erp",
+   "destino": "fiscal_emitidas",
+   "aba": "fiscal_emitidas",
+   "id": "erp-fiscal_emitidas"
+  },
+  {
+   "grupo": "Fiscal",
+   "rotulo": "Notas recebidas",
+   "modulo": "erp",
+   "destino": "fiscal_recebidas",
+   "aba": "fiscal_recebidas",
+   "id": "erp-fiscal_recebidas"
+  },
+  {
+   "grupo": "Fiscal",
+   "rotulo": "Configuração fiscal",
+   "modulo": "erp",
+   "destino": "fiscal_config",
+   "id": "erp-fiscal_config",
+   "somenteAdmin": true
+  },
+  {
+   "grupo": "Pessoas",
+   "rotulo": "RH e Pessoas",
+   "modulo": "erp",
+   "destino": "rh",
+   "id": "erp-rh",
+   "somenteAdmin": true
+  },
+  {
+   "grupo": "Pessoas",
+   "rotulo": "Folha de pagamento",
+   "modulo": "erp",
+   "destino": "folha",
+   "id": "erp-folha",
+   "somenteAdmin": true
+  },
+  {
+   "grupo": "Pessoas",
+   "rotulo": "Bonificação operacional",
+   "modulo": "erp",
+   "destino": "bonus",
+   "id": "erp-bonus",
+   "somenteAdmin": true
+  },
+  {
+   "grupo": "Configurações",
+   "rotulo": "Configuração de propostas",
+   "modulo": "oficial",
+   "destino": "configpropostas",
+   "id": "oficial-configpropostas"
+  },
+  {
+   "grupo": "Configurações",
+   "rotulo": "Usuários",
+   "modulo": "oficial",
+   "destino": "usuarios",
+   "id": "oficial-usuarios"
+  }
+ ],
+ "setorAbas": {
+  "financeiro": [
+   "comercial",
+   "pagar",
+   "receber",
+   "conciliacao",
+   "extrato",
+   "custos",
+   "fluxo",
+   "instalacao",
+   "manutencao",
+   "continua",
+   "seguro",
+   "monitoramento",
+   "fiscal",
+   "fiscal_emitidas",
+   "fiscal_recebidas"
+  ],
+  "diretoria": [
+   "comercial",
+   "pagar",
+   "receber",
+   "conciliacao",
+   "extrato",
+   "custos",
+   "fluxo",
+   "instalacao",
+   "manutencao",
+   "continua",
+   "seguro",
+   "monitoramento",
+   "fiscal",
+   "fiscal_emitidas",
+   "fiscal_recebidas",
+   "entregas"
+  ],
+  "projetos": [
+   "entregas"
+  ],
+  "engenharia": [
+   "entregas"
+  ],
+  "instaladores": [
+   "entregas"
+  ],
+  "estoque": [
+   "entregas"
+  ]
+ }
+}
