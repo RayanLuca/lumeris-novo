@@ -153,6 +153,7 @@ final class Juncao {
         br.com.lumeris.erp.relatorios.Ganchos.creditosIbsCbs = FiscalRecebidas::creditosIbsCbs;
         br.com.lumeris.erp.relatorios.Ganchos.notasFiscais = con -> Fiscal.notas(con, new LinkedHashMap<>());
         br.com.lumeris.erp.relatorios.Ganchos.operacaoDaNota = FiscalRegras::operacaoDaNota;
+        br.com.lumeris.erp.relatorios.Ganchos.claudeExe = br.com.lumeris.erp.fiscal.FiscalClaude::exe;   // controller_claude usa fiscal_claude.exe()
         br.com.lumeris.erp.banco.Ganchos.tomador = FiscalCadastros::tomadorBoleto;
         Terceiros.cnpjOk = FiscalRegras::cnpjOk;
         Terceiros.cpfOk = FiscalRegras::cpfOk;
