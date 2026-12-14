@@ -26,7 +26,8 @@ public final class Xml {
     private Xml() {}
 
     /** xml.etree.ElementTree.ParseError (no Python não é ValueError). */
-    public static class ParseError extends RuntimeException {
+    /** corrigido: no Python o XML malformado escapava do "except ValueError" e virava erro 500; aqui é erro de dado (400). */
+    public static class ParseError extends IllegalArgumentException {
         public ParseError(String m) {
             super(m);
         }

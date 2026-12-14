@@ -150,7 +150,7 @@ public final class FiscalEmitidasImport {
                 Map<String, Object> r = new LinkedHashMap<>(map("arquivo", nome));
                 r.putAll(registrarXml(con, xml, "importacao"));
                 res.add(r);
-            } catch (IllegalArgumentException | Xml.ParseError e) {
+            } catch (IllegalArgumentException e) {
                 String m = e.getMessage();
                 erros.add(map("arquivo", nome, "erro", m == null || m.isEmpty() ? "Arquivo inválido." : m));
             }

@@ -94,7 +94,7 @@ public final class FiscalRecebidas {
         for (Map<String, Object> a : F.lm(arquivos)) {
             try {
                 itens.add(importarXml(con, a.get("nome"), a.get("base64")));
-            } catch (IllegalArgumentException | Xml.ParseError e) {
+            } catch (IllegalArgumentException e) {
                 erros.add(map("nome", Py.or(a.get("nome"), "(sem nome)"), "erro", e.getMessage()));
             }
         }
@@ -319,7 +319,7 @@ public final class FiscalRecebidas {
                     for (String k : CAMPOS_CREDITO) d.put(k, n.get(k));
                     completar.add(new Object[]{F.js(d), r.get("id")});
                 } catch (RuntimeException e) {
-                    if (e instanceof Xml.ParseError) throw e;
+                    // corrigido: no Python um XML malformado derrubava a lista de créditos inteira (ParseError escapava)
                     continue;
                 }
             }

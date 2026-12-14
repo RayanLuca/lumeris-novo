@@ -635,7 +635,7 @@ public final class ControllerPacote {
                     double v = y.get(3 + i);
                     if (v != 0) ps.add(Math.abs(erros.get(i)) / Math.abs(v));
                 }
-                mape = mean(ps) * 100;
+                mape = ps.isEmpty() ? null : mean(ps) * 100;
             }
             List<Object> prox = new ArrayList<>();
             for (int h = 1; h <= 3; h++) {
@@ -982,7 +982,7 @@ public final class ControllerPacote {
         Row ult = con.execute("SELECT valor FROM params WHERE chave='modelo_ultimo_mes'").fetchone();
         String mesHoje = hoje.getYear() + "-" + U.txt2(hoje.getMonthValue());
         boolean aberto = false;
-        if (ult != null) {
+        if (ult != null && ult.get(0) != null) {
             String s = Py.str(ult.get(0));
             aberto = s.substring(0, Math.min(7, s.length())).compareTo(mesHoje) >= 0;
         }

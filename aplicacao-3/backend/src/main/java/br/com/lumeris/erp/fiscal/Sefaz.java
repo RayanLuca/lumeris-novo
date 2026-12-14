@@ -539,7 +539,7 @@ public final class Sefaz {
         Object[] c = credenciais(con, emp);
         String amb = ambiente(con, emp);
         String[] ev = tipo == null ? null : EVENTOS.get(tipo);
-        if (ev == null) throw new IllegalStateException("KeyError: '" + tipo + "'");
+        if (ev == null) throw new IllegalArgumentException("Tipo de manifestação inválido.");   // corrigido: no Python era KeyError (500)
         String tp = ev[0], desc = ev[1];
         Object ch = r.get("chave");
         String just = "nao_realizada".equals(tipo) ? "<xJust>" + esc(F.corta(Py.s(justificativa).strip(), 255)) + "</xJust>" : "";

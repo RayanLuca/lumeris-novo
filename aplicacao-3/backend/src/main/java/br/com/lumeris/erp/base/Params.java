@@ -13,7 +13,8 @@ import java.util.function.Function;
 public final class Params {
     private Params() {}
 
-    public static final List<String> CHAVES = List.of("empresa", "ano", "mes_fechamento", "regime", "margem_minima",
+    // Arrays.asList: contains(null) devolve false (List.of lançava NullPointerException)
+    public static final List<String> CHAVES = java.util.Collections.unmodifiableList(java.util.Arrays.asList("empresa", "ano", "mes_fechamento", "regime", "margem_minima",
             "custo_interno_modulo", "estoque_inicial", "valor_modulo_terceirizado", "wp_modulo", "empresa_conta_azul", "iss_aliquota",
             "colaboradores", "saldo_inicial_caixa", "tolerancia_dias", "empresa_padrao_abas", "pis_cofins_modo", "auto_kit", "auto_comissao",
             "auto_iss", "comissao_aliquota", "inadimplencia_dias", "pdd_dias", "folha_fgts_pct", "folha_jornada_horas",
@@ -23,11 +24,11 @@ public final class Params {
             "folha_dia_cooperados", "folha_dia_encargos", "saldo_inicial_iluminar", "saldo_inicial_lumeris", "auto_seguradora",
             "impostos_reais_desde", "vendedores", "fluxo_reserva_meses", "meta_vendas_mes", "bonus_decendio_valor", "bonus_mensal_pct",
             "bonus_trimestre_pct", "bonus_semestre_pct", "bonus_anual_pct", "bonus_parcial_minimo", "bonus_parcial_fator",
-            "vendedores_sem_bonus", "lr_depreciacao_mensal", "lr_prejuizo_saldo", "lr_prejuizo_desde");
+            "vendedores_sem_bonus", "lr_depreciacao_mensal", "lr_prejuizo_saldo", "lr_prejuizo_desde"));
 
-    static final List<String> NUM = List.of("margem_minima", "custo_interno_modulo", "estoque_inicial", "valor_modulo_terceirizado",
+    static final List<String> NUM = java.util.Collections.unmodifiableList(java.util.Arrays.asList("margem_minima", "custo_interno_modulo", "estoque_inicial", "valor_modulo_terceirizado",
             "wp_modulo", "iss_aliquota", "colaboradores", "saldo_inicial_caixa", "comissao_aliquota", "saldo_inicial_iluminar",
-            "saldo_inicial_lumeris", "inadimplencia_dias", "pdd_dias");
+            "saldo_inicial_lumeris", "inadimplencia_dias", "pdd_dias"));
 
     /** Indicadores mensais: chave, nome, unidade. */
     public static final List<String[]> INDICADORES_MENSAIS = List.of(
@@ -36,7 +37,7 @@ public final class Params {
             new String[]{"estoque_entradas", "Entradas de estoque no mês (compras)", "R$"},
             new String[]{"caixa_saldo", "Saldo de caixa e aplicações (fim do mês)", "R$"},
             new String[]{"headcount", "Colaboradores (headcount)", "nº"});
-    public static final List<String> INDICADORES_GERAIS = List.of("estoque_saldo", "estoque_saidas", "estoque_entradas");
+    public static final List<String> INDICADORES_GERAIS = java.util.Collections.unmodifiableList(java.util.Arrays.asList("estoque_saldo", "estoque_saidas", "estoque_entradas"));
 
     /** Ganchos: impostos reais por projeto (fiscal), regras comerciais com vigência, requisição do estoque por (ano, mês). */
     public static volatile Function<Conexao, Object> notasPorProjeto = con -> new LinkedHashMap<>();

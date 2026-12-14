@@ -549,7 +549,9 @@ public final class EntregaTecnica {
     // ------------------------------------------------------------------ o que o sistema junta sozinho
     public static List<Map<String, Object>> materiaisEstoque(Conexao con, String tab, long ref) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Row r : con.execute("SELECT i.id, i.nome, SUM(s.qtd) q FROM estoque_saidas s JOIN estoque_itens i ON i.id=s.item_id "
+        // corrigido: o Python somava as retiradas sem descontar as devoluções
+        for (Row r : con.execute("SELECT i.id, i.nome, SUM(s.qtd - COALESCE((SELECT SUM(d.qtd) FROM estoque_devolucoes d WHERE d.saida_id=s.id), 0)) q "
+                + "FROM estoque_saidas s JOIN estoque_itens i ON i.id=s.item_id "
                 + "WHERE s.vinc_tab=? AND s.vinc_ref=? GROUP BY i.id, i.nome ORDER BY i.nome", tab, ref)) {
             if (Py.num(r.get("q")) > 0) out.add(Py.map("item_id", r.get("id"), "nome", r.get("nome"), "qtd", Py.round(Py.num(r.get("q")), 3), "un", ""));
         }

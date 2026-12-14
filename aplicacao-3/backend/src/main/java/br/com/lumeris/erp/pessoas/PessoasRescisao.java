@@ -231,7 +231,7 @@ public final class PessoasRescisao {
                 adiant = 0.0;
             } else {
                 saldo = PessoasBase.nd(v, "salario_bruto", 0.0);
-                LocalDate diaAdiant = PessoasContas.diaFixo(saida.getYear(), saida.getMonthValue(), PessoasContas.par(p, "folha_dia_adiantamento", 20));
+                LocalDate diaAdiant = PessoasContas.diaFixo(saida.getYear(), saida.getMonthValue(), PessoasContas.par(p, "folha_dia_adiantamento", 15));
                 String ref = saida.getYear() + "-" + mm(saida.getMonthValue()) + ":" + f.get("id") + ":adiantamento";
                 Row g = con.execute("SELECT valor, status, data_pagamento FROM custos WHERE folha_ref=?", ref).fetchone();
                 boolean pago = g != null && (Py.truthy(g.get("data_pagamento")) || Py.s(g.get("status")).toUpperCase().equals("OK"));
@@ -440,7 +440,7 @@ public final class PessoasRescisao {
     static String avisoFolha(Conexao con, Map<String, Object> r) {
         LocalDate saida = LocalDate.parse(Py.str(r.get("data_saida")));
         String ref = saida.getYear() + "-" + mm(saida.getMonthValue()) + ":" + r.get("func_id") + ":%";
-        LocalDate diaAdiant = PessoasContas.diaFixo(saida.getYear(), saida.getMonthValue(), PessoasContas.par(Params.get(con), "folha_dia_adiantamento", 20));
+        LocalDate diaAdiant = PessoasContas.diaFixo(saida.getYear(), saida.getMonthValue(), PessoasContas.par(Params.get(con), "folha_dia_adiantamento", 15));
         String fica = !diaAdiant.isAfter(saida) ? "%:adiantamento" : "%:nenhuma";
         long n = Py.toInt(con.execute("SELECT COUNT(*) FROM custos WHERE folha_ref LIKE ? AND folha_ref NOT LIKE ? "
                 + "AND data_pagamento IS NULL AND UPPER(COALESCE(status,''))<>'OK'", ref, fica).escalar());

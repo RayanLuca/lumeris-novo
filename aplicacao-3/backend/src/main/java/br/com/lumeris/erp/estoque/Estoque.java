@@ -157,6 +157,16 @@ public final class Estoque {
         return o == null || (o instanceof Number n && n.longValue() == 0);
     }
 
+    /**
+     * Regra nova (pedido do usuário em 14/12/2026): retirada feita por pessoa (tela de retirada e retirada em lote) só com
+     * projeto vendido (instalação ou manutenção, qualquer status). Perda, venda por NF-e e ajuste de contagem não passam aqui.
+     */
+    public static void exigirProjeto(Conexao con, Object destino) {
+        if (EstoqueDestinos.destino(con, destino).tab() == null) {
+            throw new IllegalArgumentException("A retirada precisa ser vinculada a um projeto vendido (instalação ou manutenção).");
+        }
+    }
+
     public static long salvarSaida(Conexao con, Map<String, Object> d, Long sid0) {
         Long sid = sid0 != null && sid0 != 0 ? sid0 : null;
         long itemId = inteiro(d.get("item_id"));
@@ -504,9 +514,11 @@ public final class Estoque {
         return Db.transacaoImediata(con, () -> {
             Map<Long, Map<String, Object>> saldos = EstoqueBase.porId(EstoqueBase.itens(con));
             List<Object[]> ajustes = new ArrayList<>();
+            int contados = 0;
             for (Object o : Py.asList(d.get("itens"))) {
                 Map<String, Object> x = Py.asMap(o);
                 if (x.get("contado") == null || "".equals(x.get("contado"))) continue;
+                contados++;
                 Map<String, Object> it = saldos.get(inteiro(x.get("item_id")));
                 if (it == null) throw new IllegalArgumentException("Item não encontrado.");
                 double contado = Py.num(x.get("contado"));
@@ -514,6 +526,8 @@ public final class Estoque {
                 double dif = Py.round(contado - (Double) it.get("saldo"), 4);
                 if (Math.abs(dif) > 1e-6) ajustes.add(new Object[]{it, dif});
             }
+            // corrigido: no Python a contagem sem nenhum item respondia "tudo certo" (zerado)
+            if (contados == 0) throw new IllegalArgumentException("Informe a quantidade contada de pelo menos um item.");
             if (ajustes.isEmpty()) return Py.map("ajustados", 0, "sobras", 0, "faltas", 0, "valor", 0.0);
             Row r = con.execute("SELECT id FROM estoque_centros WHERE nome=?", AJUSTE).fetchone();
             long cid = r != null ? r.lng("id") : con.execute("INSERT INTO estoque_centros (nome, codigo_dre, empresa) VALUES (?,?,?)", AJUSTE, null, "ILUMINAR").lastrowid;

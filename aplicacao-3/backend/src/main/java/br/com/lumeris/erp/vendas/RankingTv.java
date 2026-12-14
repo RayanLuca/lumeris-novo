@@ -321,10 +321,10 @@ public final class RankingTv {
         int ano = Integer.parseInt(periodo.substring(0, 4)), mes = Integer.parseInt(periodo.substring(5, 7));
         List<Map<String, Object>> rk = VendasCrm.ranking(con, ano, mes);
         boolean equipe = VendasCrm.veEquipe();
-        // Python: compara a chave casefold daqui com a de comercial.chave (maiúsculas): mantido igual ao original.
+        // corrigido: o Python comparava a chave casefold daqui com a de comercial.chave (maiúsculas) e o vendedor via andamento vazio.
         Set<String> nomes = VendasCrm.nomesEquipe(con);
         List<Map<String, Object>> vendas = filtrar(Comercial.vendas(con, ano, null),
-                v -> Py.str(v.get("data")).startsWith(periodo) && (nomes == null || nomes.contains(chave(v.get("vendedor")))));
+                v -> Py.str(v.get("data")).startsWith(periodo) && (nomes == null || nomes.contains(VendasCrm.chave(v.get("vendedor")))));
         double m = meta(con, periodo);
         Map<String, Double> mv = metasVendedor(con, periodo);
         for (Map<String, Object> r : rk) {

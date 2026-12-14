@@ -462,6 +462,27 @@ public final class FiscalCadastros {
         return out;
     }
 
+    /** banco_itau: pagador do boleto (cliente do projeto ou cliente das notas com o mesmo nome). */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> tomadorBoleto(Conexao con, String origem, Object ref, Object cliente) {
+        if (F.lista("instalacao", "manutencao", "continua", "seguros").contains(origem)) {
+            Object t = clienteDoProjeto(con, origem, ref).get("tomador");
+            return t instanceof Map ? (Map<String, Object>) t : new LinkedHashMap<>();
+        }
+        Map<String, Object> tom = new LinkedHashMap<>();
+        tom.put("nome", cliente);
+        String chave = nomeChave(Py.s(cliente).replaceAll("\\s*\\([^)]*\\)\\s*$", ""));
+        for (Row t : con.execute("SELECT * FROM fiscal_tomadores ORDER BY atualizado_em DESC")) {
+            if (!chave.isEmpty() && nomeChave(t.get("nome")).equals(chave)) {
+                tom = new LinkedHashMap<>(Py.asMap(F.jl(t.get("dados"), new LinkedHashMap<>())));
+                tom.put("nome", t.get("nome"));
+                tom.put("cpf_cnpj", t.get("cpf_cnpj"));
+                break;
+            }
+        }
+        return tom;
+    }
+
     public static Map<String, Object> clienteDoProjeto(Conexao con, Object tab, Object ref) {
         String rs = Py.s(ref);
         if (!F.lista("instalacao", "manutencao", "continua", "seguros").contains(tab) || rs.isEmpty() || !rs.matches("\\d+"))
@@ -516,6 +537,9 @@ public final class FiscalCadastros {
         if (Py.s(tom.get("nome")).isEmpty()) throw new IllegalArgumentException("Informe o nome do cliente.");
         String doc = F.dig(tom.get("cpf_cnpj"));
         if (!doc.isEmpty() && doc.length() != 11 && doc.length() != 14) throw new IllegalArgumentException("CPF deve ter 11 dígitos e CNPJ 14.");
+        // corrigido: no Python só o tamanho era conferido ("11111111111" passava); os dígitos só eram vistos ao validar a nota
+        if (doc.length() == 11 && !FiscalRegras.cpfOk(doc)) throw new IllegalArgumentException("CPF inválido.");
+        if (doc.length() == 14 && !FiscalRegras.cnpjOk(doc)) throw new IllegalArgumentException("CNPJ inválido.");
         tom.put("cep", F.dig(tom.get("cep")));
         tom.put("uf", F.corta(F.up(Py.s(tom.get("uf"))), 2));
         Object cid0 = body.get("id");

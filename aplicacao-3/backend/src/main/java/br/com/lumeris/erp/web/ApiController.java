@@ -160,6 +160,8 @@ public class ApiController {
 
     static boolean envioIsento(String sub) {
         for (String p : ENVIO_ISENTOS) if (sub.equals(p) || sub.startsWith(p + "/")) return true;
+        // corrigido: respostas iguais da pesquisa de clima anônima (vários funcionários no mesmo aparelho) não são envio repetido
+        if (sub.startsWith("rh/clima/") && sub.endsWith("/responder")) return true;
         return sub.startsWith("banco/contas/") && sub.endsWith("/importar");
     }
 

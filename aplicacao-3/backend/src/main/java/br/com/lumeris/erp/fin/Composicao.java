@@ -61,7 +61,7 @@ public final class Composicao {
         for (Map<String, Object> c : plano) nome.put((int) Py.toInt(c.get("codigo")), c.get("nome"));
         Map<String, Object> vazio = new LinkedHashMap<>(data);
         for (String t : TABELAS) vazio.put(t, new ArrayList<>());
-        for (String t : List.of("estoque_internas", "nfe_vendas", "bonus_comercial")) vazio.put(t, new ArrayList<>());
+        for (String t : List.of("estoque_internas", "nfe_vendas", "bonus_comercial", "bonus_operacional", "creditos_ibs_cbs")) vazio.put(t, new ArrayList<>());
 
         List<Map<String, Object>> projetos = new ArrayList<>();
         Map<Integer, Double> soma = new HashMap<>();

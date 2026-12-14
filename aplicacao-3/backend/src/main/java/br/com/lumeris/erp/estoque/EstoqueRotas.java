@@ -104,7 +104,10 @@ public final class EstoqueRotas {
         if (sub.equals("reposicao")) return EstoqueRelatorios.reposicao(con, null);
         if (sub.equals("minmax") && method.equals("PUT")) return Estoque.aplicarMinmax(con, body.get("lista"));
         if (sub.equals("contagem") && method.equals("POST")) return Estoque.contagem(con, body);
-        if (sub.equals("lote-saidas") && method.equals("POST")) return Estoque.loteSaidas(con, body);
+        if (sub.equals("lote-saidas") && method.equals("POST")) {
+            Estoque.exigirProjeto(con, body.get("destino"));
+            return Estoque.loteSaidas(con, body);
+        }
         if (sub.equals("lote-entradas") && method.equals("POST")) return Estoque.loteEntradas(con, body);
         // ---- controle financeiro do estoque
         String acao = parts.size() > 2 ? parts.get(2) : "";
@@ -215,8 +218,12 @@ public final class EstoqueRotas {
                 }
                 return Estoque.entradas(con);
             case "saidas":
-                if (method.equals("POST")) return Py.map("id", Estoque.salvarSaida(con, body, null));
+                if (method.equals("POST")) {
+                    Estoque.exigirProjeto(con, body.get("destino"));
+                    return Py.map("id", Estoque.salvarSaida(con, body, null));
+                }
                 if (method.equals("PUT") && tem(rid)) {
+                    Estoque.exigirProjeto(con, body.get("destino"));
                     Estoque.salvarSaida(con, body, rid);
                     return ok();
                 }

@@ -455,6 +455,8 @@ public final class Banco {
             return Py.map("ok", true);
         }
         if (sub.equals("conciliar") && method.equals("POST")) {
+            // corrigido: no Python, sem mov_id dava erro 500
+            if (body.get("mov_id") == null || "".equals(body.get("mov_id"))) throw new IllegalArgumentException("Escolha o movimento do extrato.");
             try {
                 return BancoConciliacao.conciliar(con, BancoBase.intPy(body.get("mov_id")), Py.asList(Py.or(body.get("itens"), new ArrayList<>())),
                         Py.truthy(body.get("forcar")));

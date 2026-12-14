@@ -62,6 +62,10 @@ public final class PessoasCadastro {
         return Db.comTrava(() -> {
             Long id = fid0;
             if (id != null) {
+                // corrigido: no Python o PUT de um id inexistente respondia 200 sem mudar nada
+                if (con.execute("SELECT 1 FROM funcionarios WHERE id=?", id).fetchone() == null) {
+                    throw new br.com.lumeris.erp.base.ApiError("Funcionário não encontrado.", 404);
+                }
                 if (!vals.isEmpty()) {
                     List<String> sets = new ArrayList<>();
                     for (String k : vals.keySet()) sets.add(k + "=?");

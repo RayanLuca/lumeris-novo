@@ -53,7 +53,7 @@ public final class Danfse {
         Xml.El r = semNs(xml);
         Xml.El inf = r.find(".//infNFSe");
         Xml.El dps = r.find(".//infDPS");
-        if (inf == null) throw new IllegalStateException("'NoneType' object has no attribute 'find'");   // igual ao Python (AttributeError)
+        if (inf == null) throw new IllegalArgumentException("XML de NFS-e inválido: falta o grupo infNFSe.");   // corrigido: no Python era AttributeError (500)
         Xml.El emit = inf.find("emit"), toma = dps != null ? dps.find("toma") : null;
         Xml.El endE = emit != null ? emit.find("enderNac") : null, endT = toma != null ? toma.find("end") : null;
         String chave = Py.s(inf.get("Id"));

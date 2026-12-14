@@ -184,7 +184,8 @@ public final class PessoasContas {
         for (Row r : con.execute("SELECT ano, mes, codigo, empresa, descricao, valor FROM custos WHERE folha_ref IS NULL AND codigo IS NOT NULL")) {
             String k = r.get("ano") + "|" + r.get("mes") + "|" + r.get("codigo") + "|" + Py.normEmpresa(r.get("empresa"), "ILUMINAR");
             // o Python troca vírgula e ponto no TEXTO INTEIRO (descrição incluída), não só no valor
-            String t = (Py.str(r.get("descricao")) + " (R$ " + Py.fmtMilhar(Py.num(r.get("valor")), 2) + ")").replace(",", "X").replace(".", ",").replace("X", ".");
+            // corrigido: no Python a troca de vírgula por ponto pegava também a descrição
+            String t = Py.str(r.get("descricao")) + " (R$ " + Py.fmtMilhar(Py.num(r.get("valor")), 2).replace(",", "X").replace(".", ",").replace("X", ".") + ")";
             manuais.computeIfAbsent(k, z -> new ArrayList<>()).add(t);
         }
         for (Map<String, Object> c : contas) {

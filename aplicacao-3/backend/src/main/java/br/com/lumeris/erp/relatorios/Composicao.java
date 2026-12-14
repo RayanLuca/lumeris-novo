@@ -64,6 +64,9 @@ public final class Composicao {
         vazio.put("estoque_internas", new ArrayList<>());
         vazio.put("nfe_vendas", new ArrayList<>());
         vazio.put("bonus_comercial", new ArrayList<>());
+        // corrigido: no Python estes dois não eram zerados e cada projeto somava de novo ("nos projetos" em dobro)
+        vazio.put("bonus_operacional", new ArrayList<>());
+        vazio.put("creditos_ibs_cbs", new ArrayList<>());
         List<Map<String, Object>> projetos = new ArrayList<>();
         Map<Integer, Double> soma = new LinkedHashMap<>();
         for (Integer k : lines.keySet()) soma.put(k, 0.0);
