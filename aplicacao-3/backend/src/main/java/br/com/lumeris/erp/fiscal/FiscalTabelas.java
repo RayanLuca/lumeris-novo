@@ -32,8 +32,8 @@ import static br.com.lumeris.erp.base.Py.round;
 
 /**
  * fiscal_tabelas.py: tabelas oficiais da reforma (CST IBS/CBS, cClassTrib, NBS, NCM) em resources/fiscal/tabelas_rtc.json
- * e a conferência com a calculadora oficial da Receita rodando em 127.0.0.1. gerar() (que lê o SQLite da calculadora)
- * não foi portado: a tabela é gerada pelo sistema Python e copiada para cá.
+ * e a conferência com a calculadora oficial da Receita rodando em 127.0.0.1. gerar() lê o SQLite da calculadora (sqlite-jdbc)
+ * e grava o arquivo de arquivo(), que passa a valer no lugar do que vem no jar.
  */
 public final class FiscalTabelas {
     private FiscalTabelas() {}
@@ -41,26 +41,176 @@ public final class FiscalTabelas {
     public static final String URL_PADRAO = "http://127.0.0.1:8080/api/calculadora";
     public static final String PREFIXO = "Calculadora oficial da Receita";
     private static Map<String, Object> cache;
+    private static String cacheChave;
     private static final Map<String, Map<String, Object>> RESP = new HashMap<>();
 
-    /** Tabelas: arquivo LUMERIS_TABELAS_RTC (se existir) ou o do jar. */
+    /**
+     * Arquivo que gerar() grava e carregar() lê primeiro: LUMERIS_TABELAS_RTC, se definido; senão
+     * dados/fiscal/tabelas_rtc.json (no Python ficava ao lado do fiscal_tabelas.py; no Java o jar não pode ser regravado).
+     */
+    public static Path arquivo() {
+        String env = System.getenv("LUMERIS_TABELAS_RTC");
+        if (env != null && !env.isBlank()) return Path.of(env);
+        return Config.pastaDados().resolve("fiscal").resolve("tabelas_rtc.json");
+    }
+
+    /** Tabelas: o arquivo gerado (se existir) ou o que vem dentro do jar. Relê quando o arquivo muda (como o mtime do Python). */
     public static synchronized Map<String, Object> carregar() {
-        if (cache != null) return cache;
         try {
-            String env = System.getenv("LUMERIS_TABELAS_RTC");
+            Path arq = arquivo();
             byte[] b;
-            if (env != null && Files.exists(Path.of(env))) b = Files.readAllBytes(Path.of(env));
-            else {
+            String chave;
+            if (Files.exists(arq)) {
+                chave = arq + "|" + Files.getLastModifiedTime(arq).toMillis() + "|" + Files.size(arq);
+                if (cache != null && chave.equals(cacheChave)) return cache;
+                b = Files.readAllBytes(arq);
+            } else {
+                chave = "jar";
+                if (cache != null && chave.equals(cacheChave)) return cache;
                 try (InputStream in = FiscalTabelas.class.getResourceAsStream("/fiscal/tabelas_rtc.json")) {
                     if (in == null) return null;
                     b = in.readAllBytes();
                 }
             }
             cache = Py.asMap(Json.ler(new String(b, StandardCharsets.UTF_8)));
+            cacheChave = chave;
             return cache;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // ------------------------------------------------------------------ geração a partir do banco da calculadora
+    static Object valor(java.sql.ResultSet rs, String col) throws java.sql.SQLException {
+        Object o = rs.getObject(col);
+        if (o instanceof Integer i) return (long) i;
+        if (o instanceof Short s) return (long) s;
+        if (o instanceof Float f) return (double) f;
+        return o;
+    }
+
+    static List<Map<String, Object>> consulta(java.sql.Connection c, String sql, Object... params) throws java.sql.SQLException {
+        List<Map<String, Object>> out = new ArrayList<>();
+        try (java.sql.PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) ps.setObject(i + 1, params[i]);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                java.sql.ResultSetMetaData md = rs.getMetaData();
+                while (rs.next()) {
+                    Map<String, Object> r = new LinkedHashMap<>();
+                    for (int i = 1; i <= md.getColumnCount(); i++) r.put(md.getColumnLabel(i), valor(rs, md.getColumnLabel(i)));
+                    out.add(r);
+                }
+            }
+        }
+        return out;
+    }
+
+    static List<String> ordenada(List<Object> l) {
+        List<String> s = new ArrayList<>();
+        for (Object o : l) s.add(Py.str(o));
+        java.util.Collections.sort(s);
+        return s;
+    }
+
+    /**
+     * fiscal_tabelas.gerar: lê o SQLite da calculadora oficial (só leitura) e grava tabelas_rtc.json. Devolve as contagens.
+     * Tabelas: github.com/ReceitaFederal/calculadora-rtc-regime-regular, pasta flyway (IT 2025.002). destino nulo = arquivo().
+     */
+    public static Map<String, Object> gerar(Path origemDb, Path destino, LocalDate hoje0) {
+        String hoje = (hoje0 == null ? LocalDate.now() : hoje0).toString();
+        Path dest = destino == null ? arquivo() : destino;
+        org.sqlite.SQLiteConfig sc = new org.sqlite.SQLiteConfig();
+        sc.setReadOnly(true);
+        sc.setOpenMode(org.sqlite.SQLiteOpenMode.READONLY);
+        Map<String, Object> dados;
+        try (java.sql.Connection c = sc.createConnection("jdbc:sqlite:" + origemDb.toAbsolutePath())) {
+            List<Map<String, Object>> vs = consulta(c, "SELECT VRBD_VERSAO_BASE_DADO v, VRBD_DATA d, VRBD_DESCRICAO x FROM VERSAO_BASE_DADO "
+                    + "ORDER BY VRBD_ID DESC LIMIT 1");
+            if (vs.isEmpty()) throw new IllegalArgumentException("O banco da calculadora não tem VERSAO_BASE_DADO.");  // no Python: TypeError
+            Map<String, Object> versao = vs.get(0);
+            // CST que valem para IBS/CBS (a mesma tabela traz os do Imposto Seletivo, que não usamos)
+            Map<Object, java.util.Set<String>> trib = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT TRST_SITR_ID FROM TRIBUTO_SITUACAO_TRIBUTARIA"))
+                trib.put(r.get("TRST_SITR_ID"), new java.util.LinkedHashSet<>());
+            for (Map<String, Object> r : consulta(c, "SELECT TRST_SITR_ID s, TBTO_SIGLA t FROM TRIBUTO_SITUACAO_TRIBUTARIA JOIN TRIBUTO ON TRST_TBTO_ID=TBTO_ID"))
+                trib.get(r.get("s")).add(Py.str(r.get("t")));
+            java.util.Set<String> siglas = java.util.Set.of("CBS", "IBS", "IBSUF", "IBSMun", "IBS UF", "IBS Mun");
+            java.util.Set<Object> sitrIbs = new java.util.HashSet<>();
+            for (Map.Entry<Object, java.util.Set<String>> e : trib.entrySet()) {
+                boolean ok = false;
+                for (String t : e.getValue())
+                    if (siglas.contains(t) || t.toUpperCase().startsWith("CBS") || t.toUpperCase().startsWith("IBS")) ok = true;
+                if (ok) sitrIbs.add(e.getKey());
+            }
+            Map<String, Object> cst = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT * FROM SITUACAO_TRIBUTARIA"))
+                if (sitrIbs.contains(r.get("SITR_ID")))
+                    cst.put(Py.str(r.get("SITR_CD")), map("desc", r.get("SITR_DESCRICAO"), "ini", r.get("SITR_INICIO_VIGENCIA"), "fim", r.get("SITR_FIM_VIGENCIA")));
+            Map<Object, List<Object>> dfe = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT TDCL_CLTR_ID FROM TIPO_DFE_CLASSIFICACAO")) dfe.put(r.get("TDCL_CLTR_ID"), new ArrayList<>());
+            for (Map<String, Object> r : consulta(c, "SELECT TDCL_CLTR_ID i, TPDF_SIGLA s FROM TIPO_DFE_CLASSIFICACAO JOIN TIPO_DFE ON TDCL_TPDF_ID=TPDF_ID "
+                    + "WHERE TDCL_FIM_VIGENCIA IS NULL OR TDCL_FIM_VIGENCIA >= ?", hoje))
+                dfe.get(r.get("i")).add(r.get("s"));
+            Map<Object, List<Object>> ncmApl = new LinkedHashMap<>(), nbsApl = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT NCMA_CLTR_ID i, NCMA_NCM_CD n FROM NCM_APLICAVEL WHERE NCMA_FIM_VIGENCIA IS NULL OR NCMA_FIM_VIGENCIA >= ?", hoje))
+                ncmApl.computeIfAbsent(r.get("i"), k -> new ArrayList<>()).add(r.get("n"));
+            for (Map<String, Object> r : consulta(c, "SELECT NBSA_CLTR_ID i, NBSA_NBS_CD n FROM NBS_APLICAVEL WHERE NBSA_FIM_VIGENCIA IS NULL OR NBSA_FIM_VIGENCIA >= ?", hoje))
+                nbsApl.computeIfAbsent(r.get("i"), k -> new ArrayList<>()).add(r.get("n"));
+            Map<Object, Map<String, Object>> red = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT PERE_CLTR_ID i, TBTO_SIGLA t, PERE_VALOR v FROM PERCENTUAL_REDUCAO JOIN TRIBUTO ON PERE_TBTO_ID=TBTO_ID "
+                    + "WHERE PERE_FIM_VIGENCIA IS NULL OR PERE_FIM_VIGENCIA >= ?", hoje))
+                red.computeIfAbsent(r.get("i"), k -> new LinkedHashMap<>()).put(Py.str(r.get("t")), r.get("v"));
+            Map<Object, Object> sitrCd = new HashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT SITR_ID, SITR_CD FROM SITUACAO_TRIBUTARIA")) sitrCd.put(r.get("SITR_ID"), r.get("SITR_CD"));
+            Map<String, Object> cclass = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT * FROM CLASSIFICACAO_TRIBUTARIA ORDER BY CLTR_CD")) {
+                if (!sitrIbs.contains(r.get("CLTR_SITR_ID"))) continue;
+                Object id = r.get("CLTR_ID");
+                @SuppressWarnings("unchecked")
+                List<Object> regs = (List<Object>) cclass.computeIfAbsent(Py.str(r.get("CLTR_CD")), k -> new ArrayList<>());
+                regs.add(map("desc", r.get("CLTR_DESCRICAO"), "cst", sitrCd.get(r.get("CLTR_SITR_ID")), "tipo_aliq", r.get("CLTR_TIPO_ALIQUOTA"),
+                        "nomenclatura", r.get("CLTR_NOMENCLATURA"), "ini", r.get("CLTR_INICIO_VIGENCIA"), "fim", r.get("CLTR_FIM_VIGENCIA"),
+                        "dfe", ordenada(dfe.getOrDefault(id, new ArrayList<>())), "ncm", ordenada(ncmApl.getOrDefault(id, new ArrayList<>())),
+                        "nbs", ordenada(nbsApl.getOrDefault(id, new ArrayList<>())), "reducao", red.getOrDefault(id, new LinkedHashMap<>())));
+            }
+            Map<String, Object> nbs = new LinkedHashMap<>(), ncm = new LinkedHashMap<>();
+            for (Map<String, Object> r : consulta(c, "SELECT NBS_CD, NBS_DESCRICAO FROM NBS WHERE NBS_FIM_VIGENCIA IS NULL OR NBS_FIM_VIGENCIA >= ?", hoje))
+                nbs.put(Py.str(r.get("NBS_CD")), r.get("NBS_DESCRICAO"));
+            for (Map<String, Object> r : consulta(c, "SELECT NCM_CD, NCM_DESCRICAO FROM NCM WHERE length(NCM_CD)=8 AND (NCM_FIM_VIGENCIA IS NULL OR NCM_FIM_VIGENCIA >= ?)", hoje))
+                ncm.put(Py.str(r.get("NCM_CD")), r.get("NCM_DESCRICAO"));
+            dados = map("fonte", "github.com/ReceitaFederal/calculadora-rtc-regime-regular (banco gerado pelo flyway)",
+                    "versao", versao.get("v"), "data_base", F.corta(Py.str(versao.get("d")), 10), "descricao", versao.get("x"), "gerado_em", hoje,
+                    "cst", cst, "cclasstrib", cclass, "nbs", nbs, "ncm", ncm);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalArgumentException("Não consegui ler o banco da calculadora: " + e.getMessage());
+        }
+        try {
+            if (dest.getParent() != null) Files.createDirectories(dest.getParent());
+            Files.writeString(dest, Json.MAPPER.writeValueAsString(dados), StandardCharsets.UTF_8);   // compacto, sem escapar acentos
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        synchronized (FiscalTabelas.class) {
+            cache = null;
+            cacheChave = null;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String k : F.lista("cst", "cclasstrib", "nbs", "ncm")) out.put(k, (long) Py.asMap(dados.get(k)).size());
+        out.put("versao", dados.get("versao"));
+        return out;
+    }
+
+    /**
+     * Para atualizar as tabelas (como o "chame gerar()" do Python): com o servidor parado ou rodando,
+     * java -cp lumeris-erp.jar -Dloader.main=br.com.lumeris.erp.fiscal.FiscalTabelas org.springframework.boot.loader.launch.PropertiesLauncher
+     *   caminho\calculadora-pro.db [destino.json]
+     */
+    public static void main(String[] args) {
+        if (args.length < 1) {
+            System.out.println("Uso: FiscalTabelas <calculadora-pro.db> [destino tabelas_rtc.json]");
+            System.exit(2);
+        }
+        System.out.println(Json.dumps(gerar(Path.of(args[0]), args.length > 1 ? Path.of(args[1]) : null, null)));
     }
 
     public static Map<String, Object> info() {

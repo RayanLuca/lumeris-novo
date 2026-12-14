@@ -76,12 +76,9 @@ public final class BlocoFiscal {
                 r.put("calculadora", map("configurada", FiscalTabelas.ativa(), "no_ar", FiscalTabelas.noAr()));
                 return r;
             }
-            case "conferir-claude":
-                // fiscal_claude (agente fiscal-lumeris pelo Claude Code do computador principal) não foi portado.
-                if (method.equals("POST")) throw new IllegalArgumentException("O Claude Code não está instalado neste computador.");
-                if (Py.truthy(q.get("job")))
-                    throw new IllegalArgumentException("Conferência não encontrada (o sistema pode ter sido reiniciado). Clique de novo.");
-                return map("disponivel", false, "motivo", "O Claude Code não está instalado neste computador.");
+            case "conferir-claude":            // botão "Conferir com o Claude" (agente fiscal-lumeris; só no computador principal)
+                if (method.equals("POST")) return FiscalClaude.iniciar(con, body);
+                return Py.truthy(q.get("job")) ? FiscalClaude.situacao(q.get("job")) : FiscalClaude.disponivel();
             case "cliente-projeto":
                 return FiscalCadastros.clienteDoProjeto(con, q.get("tab"), q.get("ref"));
             default:
@@ -89,8 +86,12 @@ public final class BlocoFiscal {
         }
         if (sub.equals("validar") && method.equals("POST")) return Fiscal.validar(con, body);
         if (sub.equals("inutilizar") && method.equals("POST")) return Fiscal.inutilizar(con, body.get("empresa"), body);
-        if (F.lista("apuracao", "simular", "agenda").contains(sub))   // fiscal_reforma não foi portado
-            throw new ApiError("Esta parte do sistema ainda não foi passada para a Aplicação 3 (fiscal/" + sub + ").", 501);
+        if (sub.equals("apuracao")) {                      // IBS/CBS do mês por empresa (19/11/2026)
+            if (method.equals("PUT")) FiscalReforma.salvarApuracao(con, body);
+            return FiscalReforma.apuracaoIbsCbs(con, q.get("mes"));
+        }
+        if (sub.equals("simular") && method.equals("POST")) return FiscalReforma.simularProjeto(con, body);   // Lumeris x Iluminar separado x empreitada
+        if (sub.equals("agenda")) return FiscalReforma.agendaReforma(con, null);                              // prazos da reforma tributária
         if (sub.equals("planilha-notas")) {
             String mes = Py.truthy(q.get("mes")) ? q.get("mes") : F.corta(LocalDate.now().toString(), 7);
             return new Arquivo(Fiscal.planilhaNotas(con, mes, F.lista("admin", "master").contains(p.papel())), Arquivo.XLSX, "Notas_fiscais_" + mes + ".xlsx");

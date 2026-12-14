@@ -332,6 +332,132 @@ public final class NfseNacional {
         return map("ok", true);
     }
 
+    // ------------------------------------------------------------------ conferência pelos esquemas oficiais (.xsd)
+    /** Pasta dos esquemas do pacote nfse-esquemas_xsd do gov.br/nfse (dados/fiscal/xsd/nfse, como no Python). */
+    public static Path pastaXsd() {
+        return br.com.lumeris.erp.base.Config.pastaDados().resolve("fiscal").resolve("xsd").resolve("nfse");
+    }
+
+    static final Pattern RAIZ_XML = Pattern.compile("\\s*(?:<\\?xml[^>]*\\?>\\s*)?<(\\w+)");
+    static final Pattern DOCTYPE = Pattern.compile("<!DOCTYPE[^\\[>]*(?:\\[[\\s\\S]*?\\])?\\s*>");
+    static final Pattern PADRAO_XSD = Pattern.compile("(<(?:\\w+:)?pattern\\s+value\\s*=\\s*)([\"'])(.*?)\\2");
+
+    /**
+     * O esquema como o .NET do Python o lê: sem DOCTYPE (DtdProcessing.Ignore, o xmldsig-core-schema.xsd traz um DTD que
+     * apontaria para a internet) e com ^ e $ das facetas pattern tratados como âncoras (o .NET aceita; o validador do Java
+     * os leria como letras e recusaria a série da DPS, ver tests/test_nfse_leiaute_producao.py).
+     */
+    static String esquemaComoNet(String texto) {
+        String t = DOCTYPE.matcher(texto).replaceFirst("");
+        Matcher m = PADRAO_XSD.matcher(t);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String v = m.group(3);
+            if (v.startsWith("^")) v = v.substring(1);
+            if (v.endsWith("$") && !v.endsWith("\\$")) v = v.substring(0, v.length() - 1);
+            m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + m.group(2) + v + m.group(2)));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    static javax.xml.transform.stream.StreamSource fonteXsd(java.net.URI uri) throws java.io.IOException {
+        String texto = new String(java.nio.file.Files.readAllBytes(Path.of(uri)), StandardCharsets.UTF_8);
+        if (texto.startsWith("\uFEFF")) texto = texto.substring(1);
+        javax.xml.transform.stream.StreamSource s = new javax.xml.transform.stream.StreamSource(new java.io.StringReader(esquemaComoNet(texto)));
+        s.setSystemId(uri.toString());
+        return s;
+    }
+
+    /**
+     * nfse_nacional.validar_xsd: confere o XML contra os esquemas oficiais (.xsd) da pasta. Devolve a lista de erros
+     * (vazia = válido). O Python usava o .NET do Windows (PowerShell); aqui é o javax.xml.validation do próprio Java.
+     * As mensagens de erro saem no texto do validador do Java (não no do .NET).
+     */
+    public static List<String> validarXsd(String xml, Path pastaXsd) {
+        Matcher mr = RAIZ_XML.matcher(xml);
+        if (!mr.lookingAt()) throw new IllegalArgumentException("Não foi possível validar o XML: o texto não começa com uma tag XML.");
+        String raiz = mr.group(1);
+        List<String> erros = new ArrayList<>();
+        try {
+            Path principal = null;
+            try (java.util.stream.Stream<Path> st = java.nio.file.Files.list(pastaXsd)) {
+                List<Path> cands = new ArrayList<>();
+                for (Path p : (Iterable<Path>) st::iterator) {
+                    String n = p.getFileName().toString();
+                    if (n.startsWith(raiz + "_v") && n.toLowerCase().endsWith(".xsd")) cands.add(p);
+                }
+                cands.sort(java.util.Comparator.comparing(p -> p.getFileName().toString()));
+                if (!cands.isEmpty()) principal = cands.get(cands.size() - 1);
+            }
+            if (principal == null) throw new java.io.FileNotFoundException("nenhum esquema " + raiz + "_v*.xsd em " + pastaXsd);
+            javax.xml.validation.SchemaFactory sf = javax.xml.validation.SchemaFactory.newInstance(javax.xml.XMLConstants.W3C_XML_SCHEMA_NS_URI);
+            sf.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            sf.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "file");
+            // includes/imports dos .xsd passam pela mesma limpeza (DOCTYPE e âncoras)
+            sf.setResourceResolver((type, ns, publicId, systemId, baseUri) -> {
+                if (systemId == null) return null;
+                try {
+                    java.net.URI u = baseUri != null ? java.net.URI.create(baseUri).resolve(systemId) : java.net.URI.create(systemId);
+                    if (!"file".equalsIgnoreCase(u.getScheme())) return null;
+                    String texto = new String(java.nio.file.Files.readAllBytes(Path.of(u)), StandardCharsets.UTF_8);
+                    if (texto.startsWith("\uFEFF")) texto = texto.substring(1);
+                    return new EntradaXsd(publicId, u.toString(), baseUri, esquemaComoNet(texto));
+                } catch (Exception e) {
+                    return null;
+                }
+            });
+            javax.xml.validation.Schema schema = sf.newSchema(new javax.xml.transform.Source[]{
+                    fonteXsd(pastaXsd.resolve("xmldsig-core-schema.xsd").toUri()), fonteXsd(principal.toUri())});
+            javax.xml.validation.Validator v = schema.newValidator();
+            v.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            v.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            v.setErrorHandler(new org.xml.sax.ErrorHandler() {
+                @Override
+                public void warning(org.xml.sax.SAXParseException e) {
+                    // o .NET só avisa com ReportValidationWarnings, que o Python não liga
+                }
+
+                @Override
+                public void error(org.xml.sax.SAXParseException e) {
+                    erros.add(e.getMessage());
+                }
+
+                @Override
+                public void fatalError(org.xml.sax.SAXParseException e) throws org.xml.sax.SAXException {
+                    throw e;
+                }
+            });
+            v.validate(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(xml)));
+        } catch (Exception e) {
+            String msg = String.valueOf(e.getMessage() == null ? e.toString() : e.getMessage());
+            throw new IllegalArgumentException("Não foi possível validar o XML: " + msg.substring(Math.max(0, msg.length() - 300)));
+        }
+        List<String> out = new ArrayList<>();
+        for (String x : erros) if (x != null && !x.strip().isEmpty()) out.add(x);
+        return out;
+    }
+
+    /** LSInput com o texto do esquema já limpo. */
+    record EntradaXsd(String publicId, String systemId, String baseURI, String stringData) implements org.w3c.dom.ls.LSInput {
+        public java.io.Reader getCharacterStream() { return null; }
+        public void setCharacterStream(java.io.Reader r) {}
+        public java.io.InputStream getByteStream() { return null; }
+        public void setByteStream(java.io.InputStream b) {}
+        public String getStringData() { return stringData; }
+        public void setStringData(String s) {}
+        public String getSystemId() { return systemId; }
+        public void setSystemId(String s) {}
+        public String getPublicId() { return publicId; }
+        public void setPublicId(String s) {}
+        public String getBaseURI() { return baseURI; }
+        public void setBaseURI(String s) {}
+        public String getEncoding() { return null; }
+        public void setEncoding(String e) {}
+        public boolean getCertifiedText() { return false; }
+        public void setCertifiedText(boolean c) {}
+    }
+
     /** Provedor 'nacional' / 'sorocaba'. */
     public static class Adaptador extends FiscalProvedores.Adaptador {
         public Adaptador(Conexao con, String empresa, Map<String, Object> integracao) {
