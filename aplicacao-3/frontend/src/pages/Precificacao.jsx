@@ -2,7 +2,7 @@
 // teto pelo valor (payback do cliente) e 3 opções de proposta. O cálculo é do servidor (backend/lumeris/precificacao.py).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, brl, dateBR, dec, isNum, pct } from '../lib'
-import { Badge, Field, useToast } from '../components/ui'
+import { Badge, Field, Modal, useToast } from '../components/ui'
 
 const OPC = [['essencial', 'Essencial', 'Só o sistema'], ['completa', 'Completa', 'Sistema + monitoramento'], ['premium', 'Premium', 'Sistema + monitoramento + seguro + preventiva']]
 const ST = { ABERTO: 'Em negociação', FECHADO: 'Fechado', PERDIDO: 'Perdido' }
@@ -108,6 +108,40 @@ function Proposta({ p }) {
 
 // 7/12/2026: também abre dentro da OP do CRM (oportunidade): já vem com o cliente, a empresa e os módulos da OP, grava
 // a simulação ligada a ela e lista só as simulações dessa OP
+
+// Configuração de propostas (vinda da Aplicação 1, 14/12/2026): os valores que eram fixos no cálculo. Porcentagens na tela
+// em 0–100, no servidor 0–1. Mão de obra por placa, imposto, comissão e margem mínima continuam em Parâmetros e Regras comerciais.
+const PCT_CFG = new Set(['lucro_bloqueio', 'lucro_atencao', 'lucro_padrao'])
+function ConfigPropostas({ onClose, onSalvo }) {
+  const [d, setD] = useState(null), [v, setV] = useState(null), [erro, setErro] = useState(''), [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api('precificacao/config').then((x) => { setD(x); setV(Object.fromEntries(Object.entries(x.valores).map(([k, n]) => [k, PCT_CFG.has(k) ? p100(n) : String(n)]))) })
+      .catch((e) => setErro(e.message))
+  }, [])
+  const salvar = async () => {
+    setBusy(true); setErro('')
+    try {
+      await api('precificacao/config', { method: 'PUT', body: Object.fromEntries(Object.entries(v).map(([k, s]) => [k, PCT_CFG.has(k) ? p01(s) : n(s)])) })
+      onSalvo()
+    } catch (e) { setErro(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Configuração de propostas" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Fechar</button><button className="btn gold" onClick={salvar} disabled={busy || !v}>Salvar configurações</button></>}>
+      {erro && <div className="err">{erro}</div>}
+      {!d ? !erro && <div className="empty">Carregando…</div> : <>
+        <div className="sub" style={{ marginBottom: 10 }}>Valores usados em todo orçamento novo. Em branco volta ao padrão.</div>
+        <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          {Object.entries(d.campos).map(([k, c]) => (
+            <Field key={k} label={c.nome}><input type="number" step="0.01" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}
+              placeholder={'padrão ' + (PCT_CFG.has(k) ? p100(c.padrao) : c.padrao)} /></Field>))}
+        </div>
+        <div className="note info" style={{ marginTop: 12 }}>Ficam em outras telas: mão de obra por placa (própria {brl(d.outros.custo_interno_modulo)}, terceirizada {brl(d.outros.valor_modulo_terceirizado)})
+          e margem mínima ({pct(d.outros.margem_minima)}) em Parâmetros; ISS ({pct(d.outros.iss_aliquota)}) em Parâmetros; comissão de hoje ({pct(d.outros.comissao)}) em Regras comerciais.</div>
+      </>}
+    </Modal>
+  )
+}
+
 export default function Precificacao({ oportunidade = null }) {
   const daOp = (d) => (oportunidade ? { ...novo(d), cliente: oportunidade.cliente_nome || '', empresa: oportunidade.empresa || d.empresa, modulos: oportunidade.modulos ? String(oportunidade.modulos) : '' } : novo(d))
   const [b, setB] = useState(null), [f, setF] = useState(null), [r, setR] = useState(null), [erroCalc, setErroCalc] = useState('')
@@ -116,6 +150,7 @@ export default function Precificacao({ oportunidade = null }) {
   const [erro, setErro] = useState(''), [toast, setToast] = useToast()
   const [sujo, setSujo] = useState(false), [impr, setImpr] = useState(null)   // alterado depois de salvar · proposta a imprimir
   const topo = useRef(null)
+  const [cfg, setCfg] = useState(false)               // janela da Configuração de propostas
 
   // imprime depois que a proposta foi desenhada; o título vira o nome do PDF
   useEffect(() => {
@@ -174,6 +209,8 @@ export default function Precificacao({ oportunidade = null }) {
     <div className="grid" style={{ gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }} ref={topo}>
       {toast}
       {impr && <Proposta p={impr} />}
+      {!oportunidade && <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn" onClick={() => setCfg(true)}>Configuração de propostas</button></div>}
+      {cfg && <ConfigPropostas onClose={() => setCfg(false)} onSalvo={() => { setCfg(false); setToast('Configuração salva. Os próximos cálculos já usam os novos valores.'); carregar(); setF((x) => (x ? { ...x } : x)) }} />}
       <div className="grid pz-main">
         {/* ------------------------------------------------ entrada */}
         <div className="card">
@@ -195,7 +232,8 @@ export default function Precificacao({ oportunidade = null }) {
             <Field label="Material"><input type="number" value={f.material} onChange={u('material')} placeholder={r ? `auto (${r.material_faixa}): ${brl(r.custos.material)}` : 'auto pela faixa do inversor'} /></Field>
             <Field label="Material externo"><input type="number" value={f.material_externo} onChange={u('material_externo')} /></Field>
             <Field label="ART"><input type="number" value={f.art} onChange={u('art')} /></Field>
-            <Field label="Deslocamento"><input readOnly value={r ? brl(r.custos.deslocamento) : 'R$ 80 + R$ 0,95/km'} title="Fórmula da planilha: R$ 80 + R$ 0,95 por km" /></Field>
+            <Field label="Deslocamento"><input readOnly value={r ? brl(r.custos.deslocamento) : 'fixo + R$/km'} title="Fixo + valor por km (Configuração de propostas)" /></Field>
+            {r && isNum(r.custos.extras) && <Field label="Custos extras"><input readOnly value={brl(r.custos.extras)} title="Configuração de propostas" /></Field>}
           </div>
           <h3 className="pz-h">Porcentagens sobre a venda (%)</h3>
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>

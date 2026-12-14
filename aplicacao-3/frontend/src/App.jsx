@@ -42,10 +42,12 @@ import Instalacoes from './pages/Instalacoes'
 import RankVendas from './pages/RankVendas'
 import TvRanking from './pages/TvRanking'
 import Sino from './components/Sino'
+import Dashboard from './pages/Dashboard'
 
 const NAV = [
   // "Relatórios" (26/11/2026): Comercial, DRE Financeiro (DRE, Painel, Relatório semanal/mensal, KPIs), DRE Contábil e Fluxo de Planejamento: ver pages/Relatorios.jsx
-  ['Visão geral', [['comercial', 'Relatórios', 'kpi']]],
+  // 14/12/2026: Dashboard da Aplicação 1 (separado dos Relatórios); cada área só aparece com acesso à tela de origem
+  ['Visão geral', [['dashboard', 'Dashboard', 'kpi'], ['comercial', 'Relatórios', 'kpi']]],
   ['Rotina', [['agenda', 'Agenda e cronograma', 'cal'], ['avisos', 'Comunicação', 'nota']]],
   // ERP único, menu pedido pelo usuário em 7/12/2026: Comercial vende -> Projetos acompanha a obra -> Financeiro cuida do
   // dinheiro do projeto -> Banco paga e recebe. A venda registrada no CRM cai direto em Financeiro e Contas a receber.
@@ -69,7 +71,7 @@ const NAV = [
 ]
 // títulos das sub-rotas do menu (8/12/2026)
 const SUBTITULOS = { 'vendas/ranking': 'Rank de vendas', 'obras/vendas': 'Status Vendas', 'protocolos/novo': 'Novo protocolo', 'instalacoes/novo': 'Novo serviço / instalação' }
-const TITULOS = { crm: 'CRM · oportunidades', vendas: 'Vendas e ranking', obras: 'Status dos projetos', protocolos: 'Central de Protocolos', instalacoes: 'Instalações', avisos: 'Comunicação', clientes: 'Cadastro de clientes', comercial: 'Relatório comercial', dre_contabil: 'DRE contábil', planejamento: 'Fluxo de caixa de planejamento', controller: 'Análise Controller',fiscal: 'Painel fiscal', fiscal_emitidas: 'Notas fiscais emitidas', fiscal_recebidas: 'Notas fiscais recebidas', fiscal_config: 'Configuração fiscal', agenda: 'Agenda e cronograma', projeto360: 'Projeto 360°', precificacao: 'Precificação de instalação', painel: 'Painel executivo', relatorio: 'Relatório semanal / mensal', estoque: 'Estoque e Requisições', produtos: 'Produtos', fornecedores: 'Fornecedores', estoque_controle: 'Controle financeiro do estoque', entregas: 'Entrega técnica', presenca: 'Controle de presença', rh: 'RH e Pessoas', folha: 'Folha de pagamento', bonus: 'Bonificação operacional', dre: 'DRE gerencial', kpis: 'KPIs gerenciais', conciliacao: 'Conciliação bancária', banco_config: 'Banco · Configurações', pagar: 'Contas a pagar', receber: 'Contas a receber', extrato: 'Extrato de movimentações', fluxo: 'Fluxo de caixa', parametros: 'Parâmetros', dados: 'Dados e backup', ...Object.fromEntries(Object.entries(SCHEMAS).map(([k, v]) => [k, v.titulo])) }
+const TITULOS = { dashboard: 'Dashboard', crm: 'CRM · oportunidades', vendas: 'Vendas e ranking', obras: 'Status dos projetos', protocolos: 'Central de Protocolos', instalacoes: 'Instalações', avisos: 'Comunicação', clientes: 'Cadastro de clientes', comercial: 'Relatório comercial', dre_contabil: 'DRE contábil', planejamento: 'Fluxo de caixa de planejamento', controller: 'Análise Controller',fiscal: 'Painel fiscal', fiscal_emitidas: 'Notas fiscais emitidas', fiscal_recebidas: 'Notas fiscais recebidas', fiscal_config: 'Configuração fiscal', agenda: 'Agenda e cronograma', projeto360: 'Projeto 360°', precificacao: 'Precificação de instalação', painel: 'Painel executivo', relatorio: 'Relatório semanal / mensal', estoque: 'Estoque e Requisições', produtos: 'Produtos', fornecedores: 'Fornecedores', estoque_controle: 'Controle financeiro do estoque', entregas: 'Entrega técnica', presenca: 'Controle de presença', rh: 'RH e Pessoas', folha: 'Folha de pagamento', bonus: 'Bonificação operacional', dre: 'DRE gerencial', kpis: 'KPIs gerenciais', conciliacao: 'Conciliação bancária', banco_config: 'Banco · Configurações', pagar: 'Contas a pagar', receber: 'Contas a receber', extrato: 'Extrato de movimentações', fluxo: 'Fluxo de caixa', parametros: 'Parâmetros', dados: 'Dados e backup', ...Object.fromEntries(Object.entries(SCHEMAS).map(([k, v]) => [k, v.titulo])) }
 // versão da tela: se o servidor (janela preta) estiver com outra versão, ele foi aberto antes da atualização
 const VERSAO_TELA = '5.0.0'
 // acesso pela rede (senha): Estoque, Controle de presença
@@ -141,10 +143,10 @@ export default function App() {
   const pgBase = page.split('/')[0]                                    // #crm/op/12/conversas: página crm, OP 12 (8/12/2026)
   const pgPedida = pgBase === 'seguros' ? 'seguro' : pgBase            // ISS/IMS virou Seguro + Monitoramento (19/11/2026)
   const pg = operador ? (['estoque', 'produtos', 'fornecedores', 'entregas', 'presenca'].includes(pgPedida) ? pgPedida : 'estoque')
-    : liberadas ? (liberadas.has(pgPedida) ? pgPedida : NAV.flatMap(([, it]) => it.map(([k]) => k.split('/')[0])).concat([...EH_RELATORIO]).find((k) => liberadas.has(k)) || '')
+    : liberadas ? (liberadas.has(pgPedida) || pgPedida === 'dashboard' ? pgPedida : NAV.flatMap(([, it]) => it.map(([k]) => k.split('/')[0])).concat([...EH_RELATORIO]).find((k) => liberadas.has(k)) || '')
     : pgPedida in TITULOS && pgPedida !== 'seguros' ? pgPedida : 'painel'
   const navTela = operador ? NAV_OPERADOR : liberadas
-    ? NAV.map(([g, items]) => [g, items.filter(([k]) => (k === 'comercial' ? relLiberados.length > 0 : liberadas.has(k.split('/')[0])))
+    ? NAV.map(([g, items]) => [g, items.filter(([k]) => (k === 'dashboard' ? true : k === 'comercial' ? relLiberados.length > 0 : liberadas.has(k.split('/')[0])))
       .map((it) => (it[0] === 'comercial' ? [relLiberados.includes('comercial') ? 'comercial' : relLiberados[0], it[1], it[2]] : it))]).filter(([, items]) => items.length)
     : NAV
   // topo e rodapé do menu (visual do ERP oficial): bloco do menu da tela aberta, nome e nível de quem está logado
@@ -235,7 +237,7 @@ export default function App() {
               </div>)}
             {!pg && <div className="empty">Nenhuma tela foi liberada para o seu usuário. Fale com o responsável.</div>}
             {EH_RELATORIO.has(pg) && <AbasRelatorios atual={pg} permitidas={liberadas} admin={sessao?.papel === 'admin'} />}
-            {pg === 'crm' && <Crm podePrecificar={!liberadas || liberadas.has('precificacao')} rota={page} />}{pg === 'vendas' && (pg2 === 'vendas/ranking' ? <RankVendas /> : <Vendas podeCrm={!liberadas || liberadas.has('crm')} />)}{pg === 'obras' && (pg2 === 'obras/vendas' ? <Obras rota={page} /> : <StatusProjetos rota={page} />)}{pg === 'instalacoes' && <Instalacoes rota={page} />}{pg === 'protocolos' && <Protocolos rota={page} />}{pg === 'avisos' && <Avisos />}{pg === 'agenda' && <Agenda />}{pg === 'projeto360' && <Projeto360 />}{pg === 'precificacao' && <Precificacao />}{pg === 'painel' && <Painel />}{pg === 'relatorio' && <Relatorio />}{pg === 'dre' && <Dre />}{pg === 'kpis' && <Kpis />}{pg === 'fluxo' && <FluxoCaixa />}
+            {pg === 'dashboard' && <Dashboard />}{pg === 'crm' && <Crm podePrecificar={!liberadas || liberadas.has('precificacao')} rota={page} />}{pg === 'vendas' && (pg2 === 'vendas/ranking' ? <RankVendas /> : <Vendas podeCrm={!liberadas || liberadas.has('crm')} />)}{pg === 'obras' && (pg2 === 'obras/vendas' ? <Obras rota={page} /> : <StatusProjetos rota={page} />)}{pg === 'instalacoes' && <Instalacoes rota={page} />}{pg === 'protocolos' && <Protocolos rota={page} />}{pg === 'avisos' && <Avisos />}{pg === 'agenda' && <Agenda />}{pg === 'projeto360' && <Projeto360 />}{pg === 'precificacao' && <Precificacao />}{pg === 'painel' && <Painel />}{pg === 'relatorio' && <Relatorio />}{pg === 'dre' && <Dre />}{pg === 'kpis' && <Kpis />}{pg === 'fluxo' && <FluxoCaixa />}
             {pg === 'pagar' && <ContasLista tipo="pagar" />}{pg === 'receber' && <ContasLista tipo="receber" />}{pg === 'extrato' && <Extrato />}{pg === 'conciliacao' && <Conciliacao />}{pg === 'banco_config' && <BancoConfig />}{pg === 'parametros' && <Parametros />}{pg === 'entregas' && <Entregas />}{pg === 'estoque' && <Estoque />}{pg === 'produtos' && <Produtos />}{pg === 'fornecedores' && <Fornecedores />}{pg === 'estoque_controle' && <EstoqueRelatorio />}{pg === 'presenca' && <Presenca />}{pg === 'rh' && <Rh />}{pg === 'folha' && <FolhaPagamento />}{pg === 'bonus' && <BonusOperacional />}{pg === 'fiscal' && <FiscalPainel />}{pg === 'fiscal_emitidas' && <FiscalEmitidas />}{pg === 'fiscal_recebidas' && <FiscalRecebidas />}{pg === 'fiscal_config' && <FiscalConfig />}{pg === 'dados' && <Dados />}{pg === 'clientes' && <Clientes />}{pg === 'comercial' && <Comercial />}{pg === 'dre_contabil' && <DreContabil />}{pg === 'planejamento' && <Planejamento />}{pg === 'controller' && (sessao?.papel === 'admin' ? <Controller /> : <div className="err">A Análise Controller só pode ser usada pelo administrador.</div>)}
             {pg === 'custos' && <CustosBanner />}
             {SCHEMAS[pg] && pg !== 'lancamentos' && <CrudPage key={pg} tabela={SCHEMAS[pg].tabela || pg} schema={SCHEMAS[pg]} defaults={dataCrud[pg]} extraBar={pg === 'custos' ? (

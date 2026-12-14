@@ -249,7 +249,7 @@ public final class Precificacao {
             Map<String, Object> a = Py.asMap(Py.or(adicUlt.get(k), new LinkedHashMap<>()));
             adic.put(k, Py.map("venda", Py.num(a.get("venda")), "custo", Py.num(a.get("custo"))));
         }
-        Object lucro = ult.get("lucro_pct") != null && !"".equals(ult.get("lucro_pct")) ? (Object) Py.num(ult.get("lucro_pct")) : LUCRO_PADRAO;
+        Object lucro = ult.get("lucro_pct") != null && !"".equals(ult.get("lucro_pct")) ? (Object) Py.num(ult.get("lucro_pct")) : (Object) cfg("lucro_padrao", LUCRO_PADRAO);
         double tarifa = Py.num(ult.get("tarifa"));
         double payback = Py.num(ult.get("payback_max"));
         double validade = Py.num(ult.get("validade_dias"));
@@ -263,7 +263,7 @@ public final class Precificacao {
         return Py.map("empresas", List.of(Py.EMPRESAS),
                 "empresa", Fin.em(List.of(Py.EMPRESAS), empUlt) ? empUlt : Py.EMPRESAS[Py.EMPRESAS.length - 1],
                 "fixo", fixoTrimestral(p, data, null), "formas", FORMAS,
-                "travas", Py.map("bloqueio", LUCRO_BLOQUEIO, "atencao", LUCRO_ATENCAO),
+                "travas", Py.map("bloqueio", cfg("lucro_bloqueio", LUCRO_BLOQUEIO), "atencao", cfg("lucro_atencao", LUCRO_ATENCAO)),
                 "padrao", Py.map("wp", Py.num(p.get("wp_modulo")), "equipe", Py.or(ult.get("equipe"), "Terceirizada"), "lucro_pct", lucro,
                         "tarifa", tarifa != 0 ? tarifa : 0.95, "payback_max", payback != 0 ? (Object) payback : (Object) 5L,
                         "taxa_cartao", Py.num(ult.get("taxa_cartao")), "validade_dias", validade != 0 ? (long) validade : VALIDADE_PADRAO, "adicionais", adic),
@@ -285,10 +285,17 @@ public final class Precificacao {
         return Py.map("simples", smp, "iss", iss, "venda", venda, "total", iss + venda);
     }
 
+    // 14/12/2026: valores da Configuração de propostas (padrão = os fixos de antes)
+    static final ThreadLocal<Map<String, Double>> CFG = ThreadLocal.withInitial(() -> null);
+    static double cfg(String k, double padrao) {
+        Map<String, Double> c = CFG.get();
+        return c != null && c.get(k) != null ? c.get(k) : padrao;
+    }
+
     static Object[] materialFaixa(double inversorKw) {
-        if (inversorKw < 8) return new Object[]{550.0, "P"};
-        if (inversorKw < 26) return new Object[]{1455.0, "M"};
-        return new Object[]{6100.0, "G"};
+        if (inversorKw < 8) return new Object[]{cfg("material_p", 550.0), "P"};
+        if (inversorKw < 26) return new Object[]{cfg("material_m", 1455.0), "M"};
+        return new Object[]{cfg("material_g", 6100.0), "G"};
     }
 
     // ---------------------------------------------------------------- cálculo
@@ -300,7 +307,7 @@ public final class Precificacao {
 
     static String trava(Double lucro) {
         if (lucro == null) return "";
-        return lucro < LUCRO_BLOQUEIO - 1e-6 ? "BLOQUEADO" : lucro < LUCRO_ATENCAO - 1e-6 ? "ATENCAO" : "OK";
+        return lucro < cfg("lucro_bloqueio", LUCRO_BLOQUEIO) - 1e-6 ? "BLOQUEADO" : lucro < cfg("lucro_atencao", LUCRO_ATENCAO) - 1e-6 ? "ATENCAO" : "OK";
     }
 
     static Map<String, Object> resultado(double P, double D, double K, double c, double t, double fixo) {
@@ -344,7 +351,8 @@ public final class Precificacao {
         custos.put("material", material == null ? matAuto : material);
         custos.put("material_externo", Py.num(e.get("material_externo")));
         custos.put("art", Py.num(e.get("art")));
-        custos.put("deslocamento", DESLOC_FIXO + DESLOC_KM * km);
+        custos.put("deslocamento", cfg("desloc_fixo", DESLOC_FIXO) + cfg("desloc_km", DESLOC_KM) * km);
+        if (cfg("custos_extras", 0.0) > 0) custos.put("extras", cfg("custos_extras", 0.0));
         double D = 0;
         for (double v : custos.values()) if (v < 0) throw new IllegalArgumentException("Custo não pode ser negativo.");
         for (double v : custos.values()) D += v;
@@ -355,7 +363,7 @@ public final class Precificacao {
         double c = e.get("comissao_pct") != null && !"".equals(e.get("comissao_pct")) ? Py.num(e.get("comissao_pct")) : padraoCom;
         Map<String, Object> fx = fixoTrimestral(p, data, hoje);
         double fixo = (double) fx.get("pct");
-        double lucro = e.get("lucro_pct") != null && !"".equals(e.get("lucro_pct")) ? Py.num(e.get("lucro_pct")) : LUCRO_PADRAO;
+        double lucro = e.get("lucro_pct") != null && !"".equals(e.get("lucro_pct")) ? Py.num(e.get("lucro_pct")) : cfg("lucro_padrao", LUCRO_PADRAO);
         double mm = Py.num(p.get("margem_minima"));
         for (Object[] nv : new Object[][]{{"Comissão", c}, {"Lucro", lucro}}) {
             double v = (double) nv[1];
@@ -365,7 +373,7 @@ public final class Precificacao {
         double taxaCartao = forma.equals("cartao") ? Py.num(e.get("taxa_cartao")) : 0.0;
         if (!(0 <= taxaCartao && taxaCartao < 0.5)) throw new IllegalArgumentException("Taxa do cartão: informe uma porcentagem entre 0 e 50.");
 
-        double margemPiso = Math.max(mm, fixo + LUCRO_BLOQUEIO);
+        double margemPiso = Math.max(mm, fixo + cfg("lucro_bloqueio", LUCRO_BLOQUEIO));
         Double pPiso = precoPara(margemPiso, D, kit, c, t);
         Double pAlvo = precoPara(fixo + lucro, D, kit, c, t);
         if (pPiso == null || pAlvo == null) {
@@ -375,7 +383,7 @@ public final class Precificacao {
         double tc = taxaCartao, dD = D, kitF = kit, cF = c, tF = t, fixoF = fixo, modWp = mod * wp;
         java.util.function.DoubleUnaryOperator noCartao = P -> !forma.equals("cartao") || tc == 0 ? Py.round(P, 2) : Py.round(P * (1 - tF) / (1 - tc - tF), 2);
 
-        double geracao = kwp * GERACAO_KWH_KWP_MES;
+        double geracao = kwp * cfg("fator_geracao", GERACAO_KWH_KWP_MES);
         double tarifa = Py.num(e.get("tarifa"));
         if (tarifa == 0) tarifa = 0.95;
         double econAno = geracao * tarifa * 12;
@@ -440,14 +448,14 @@ public final class Precificacao {
         out.put("lucro_pct", lucro);
         out.put("margem_minima", mm);
         out.put("margem_piso", margemPiso);
-        out.put("travas", Py.map("bloqueio", LUCRO_BLOQUEIO, "atencao", LUCRO_ATENCAO));
+        out.put("travas", Py.map("bloqueio", cfg("lucro_bloqueio", LUCRO_BLOQUEIO), "atencao", cfg("lucro_atencao", LUCRO_ATENCAO)));
         out.put("forma", forma);
         out.put("taxa_cartao", taxaCartao);
         out.put("piso", ref.apply(pPiso));
         out.put("alvo", ref.apply(pAlvo));
         out.put("sugerido", ref.apply(sugerido));
         out.put("mercado", mercado);
-        out.put("valor", Py.map("geracao_mes", Py.round(geracao), "fator", (long) GERACAO_KWH_KWP_MES, "economia_ano", Py.round(econAno, 2), "tarifa", tarifa,
+        out.put("valor", Py.map("geracao_mes", Py.round(geracao), "fator", Py.round(cfg("fator_geracao", GERACAO_KWH_KWP_MES), 2), "economia_ano", Py.round(econAno, 2), "tarifa", tarifa,
                 "payback_max", paybackMax, "teto", Py.round(teto, 2)));
         out.put("acima_do_teto", sugerido > teto && teto > 0);
         out.put("desconto", Py.map("um_pct_reais", Py.round(umPct, 2), "um_pct_do_lucro", Py.safeDiv(umPct, (Double) baseSis.get("lucro_reais")), "maximo", descontoMax));
@@ -535,7 +543,7 @@ public final class Precificacao {
         validade(e);
         Map<String, Object> op = (Map<String, Object>) ((Map<String, Object>) res.get("opcoes")).get(opcao);
         if ("BLOQUEADO".equals(op.get("trava")) && !status.equals("PERDIDO") && obs.length() < 10) {
-            throw new IllegalArgumentException("Lucro líquido abaixo de " + Py.fmt(LUCRO_BLOQUEIO * 100, 0) + "% (bloqueado): escreva na observação o motivo "
+            throw new IllegalArgumentException("Lucro líquido abaixo de " + Py.fmt(cfg("lucro_bloqueio", LUCRO_BLOQUEIO) * 100, 0) + "% (bloqueado): escreva na observação o motivo "
                     + "dessa exceção para salvar.");
         }
         Object[] vals = {cliente, res.get("empresa"), Json.dumps(e), Json.dumps(res), opcao, op.get("preco"), op.get("margem"), status, pid, obs, Py.agoraTxt()};
@@ -624,6 +632,23 @@ public final class Precificacao {
     public static Object rota(Pedido p) {
         Conexao con = p.con();
         String m = p.method(), sub = p.parte(1);
+        if (sub.equals("config")) {                    // Configuração de propostas (14/12/2026)
+            if (m.equals("GET")) return PropostaConfig.ler(con, br.com.lumeris.erp.base.Params.get(con));
+            if (m.equals("PUT")) {
+                if (!br.com.lumeris.erp.base.Trilha.chefe()) throw new ApiError("Só o administrador ou quem tem acesso total altera a configuração de propostas.", 403);
+                return Db.comTrava(() -> PropostaConfig.salvar(con, p.corpo()));
+            }
+            throw new ApiError("Rota da Precificação não encontrada.", 404);
+        }
+        CFG.set(PropostaConfig.valores(con));
+        try {
+            return rotaCalc(p, con, m, sub);
+        } finally {
+            CFG.remove();
+        }
+    }
+
+    static Object rotaCalc(Pedido p, Conexao con, String m, String sub) {
         Long oid = p.n() > 2 ? ApiError.idDaRota(p.parte(2), "Orçamento não encontrado.") : null;
         if (sub.isEmpty() && m.equals("GET")) return base(con);
         if (sub.equals("calcular") && m.equals("POST")) return calcular(con, p.corpo());
