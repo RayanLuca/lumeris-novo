@@ -6,6 +6,8 @@ import br.com.lumeris.erp.doc.Pdf;
 import br.com.lumeris.erp.doc.PdfRico;
 import br.com.lumeris.erp.doc.PdfRico.Imagem;
 import br.com.lumeris.erp.doc.PdfRico.PaginaRica;
+import br.com.lumeris.erp.doc.PptxDoc;
+import br.com.lumeris.erp.doc.PptxDoc.PaginaPPT;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -46,8 +48,8 @@ public final class EntregaPdf {
         byte[] monta(Conexao con, Map<String, Object> tudo, Function<Object, Path> fotoFn);
     }
 
-    /** pptxdoc + entrega_pdf.montar(..., "pptx"): PowerPoint ainda não passado para a Aplicação 3. Padrão: nenhum (null). */
-    public static volatile Pptx montarPptx = (con, tudo, f) -> null;
+    /** pptxdoc + entrega_pdf.montar(..., "pptx") (30/11/2026): o mesmo relatório em PowerPoint, para ajustes. */
+    public static volatile Pptx montarPptx = (con, tudo, f) -> montar(con, tudo, f, "pptx");
 
     public interface PaginasNota {
         List<? extends Pdf.Pagina> paginas(String tipo, String xml);
@@ -116,6 +118,16 @@ public final class EntregaPdf {
         double hsp, pr;
         List<String> checklist;
         int n = 0;
+        /** formato "pptx": PaginaPPT no lugar da PaginaRica (ctx["pagina"] do Python). */
+        boolean ppt;
+
+        PaginaRica nova() {
+            return ppt ? new PaginaPPT() : new PaginaRica();
+        }
+
+        PaginaRica nova(double[] tamanho) {
+            return ppt ? new PaginaPPT(tamanho) : new PaginaRica(tamanho);
+        }
     }
 
     // ------------------------------------------------------------------ peças comuns
@@ -134,7 +146,7 @@ public final class EntregaPdf {
     }
 
     static PaginaRica pagina(String titulo, Ctx ctx, String sub) {
-        PaginaRica p = new PaginaRica();
+        PaginaRica p = ctx.nova();
         p.caixa(X0, 0, 64, 5, AM);
         marca(p, X1 - 120, 40, 120, 30, ctx.empresa, "claro", "d", ctx.empresaNome);
         p.caixa(X0, 47, 5, 27, AM);
@@ -185,7 +197,7 @@ public final class EntregaPdf {
         boolean escura = m == null || (Boolean) m[2];
         String fundo = escura ? PRETO : BRANCO, txt = escura ? BRANCO : PRETO, dest = escura ? AM : AM_TXT, rotulo = escura ? "#9A9A92" : CINZA,
                 orbita2 = escura ? "#3A3A36" : LINHA;
-        PaginaRica p = new PaginaRica();
+        PaginaRica p = ctx.nova();
         p.caixa(0, 0, W, H, fundo);
         p.curva(new double[]{500, 40, 930, 0, 960, 600, 540, 560}, AM, 16);
         p.curva(new double[]{560, 90, 870, 70, 880, 520, 590, 500}, orbita2, 3);
@@ -403,9 +415,17 @@ public final class EntregaPdf {
     static List<Pdf.Pagina> fiscais(Ctx ctx, List<Map<String, Object>> notas, List<Object> anexas, Function<Object, Path> fotoFn, Map<?, ?> xmls) {
         List<Pdf.Pagina> paginas = new ArrayList<>();
         List<String> lista = new ArrayList<>();
+        boolean soNoPdf = false;
         for (Map<String, Object> n : notas) {
             Object xp = xmls.get(n.get("id"));
             if (Boolean.TRUE.equals(n.get("tem_xml")) && Py.truthy(xp)) {
+                if (ctx.ppt) {                          // DANFE/DANFSe é desenho de PDF: no PPT a nota só aparece na lista
+                    if (arquivoExiste(Py.str(xp))) {
+                        lista.add(Py.str(n.get("rotulo")));
+                        soNoPdf = true;
+                    }
+                    continue;
+                }
                 try {
                     String xml = Files.readString(Path.of(Py.str(xp)));
                     List<? extends Pdf.Pagina> pgs = paginasNota.paginas(Py.str(n.get("tipo")), xml);
@@ -436,13 +456,15 @@ public final class EntregaPdf {
                     throw new java.io.UncheckedIOException(e);
                 }
                 boolean retrato = img.h >= img.w;
-                PaginaRica pg = new PaginaRica(retrato ? new double[]{PdfRico.PAISAGEM[1], PdfRico.PAISAGEM[0]} : PdfRico.PAISAGEM);
+                // no PPT todos os slides têm o mesmo tamanho (paisagem): a nota em pé fica inteira, centralizada
+                PaginaRica pg = ctx.nova(retrato && !ctx.ppt ? new double[]{PdfRico.PAISAGEM[1], PdfRico.PAISAGEM[0]} : PdfRico.PAISAGEM);
                 pg.imagem(img, 18, 18, pg.tamanho[0] - 36, pg.tamanho[1] - 36, false, null);
                 paginas.add(pg);
             }
         }
         if (paginas.isEmpty() && lista.isEmpty()) return List.of();
-        PaginaRica capa = pagina("Documentos fiscais", ctx, "As notas fiscais do seu projeto, nas próximas páginas");
+        PaginaRica capa = pagina("Documentos fiscais", ctx, soNoPdf ? "As notas fiscais do seu projeto, na versão em PDF desta entrega"
+                : "As notas fiscais do seu projeto, nas próximas páginas");
         for (int k = 0; k < lista.size(); k++) {
             double y = Y0 + 10 + k * 46;
             capa.caixa(X0, y, 360, 36, CLARO);
@@ -453,6 +475,15 @@ public final class EntregaPdf {
         out.add(capa);
         out.addAll(paginas);
         return out;
+    }
+
+    /** Path(x).is_file() do Python: caminho inválido conta como inexistente. */
+    static boolean arquivoExiste(String caminho) {
+        try {
+            return Files.isRegularFile(Path.of(caminho));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     static Imagem imagemArquivo(Function<Object, Path> fotoFn, Object nome) {
@@ -535,7 +566,7 @@ public final class EntregaPdf {
     }
 
     static PaginaRica obrigado(Ctx ctx, Map<String, Object> contato) {
-        PaginaRica p = new PaginaRica();
+        PaginaRica p = ctx.nova();
         p.caixa(0, 0, W, H, PRETO);
         p.curva(new double[]{480, 30, 900, -10, 930, 620, 520, 580}, AM, 12);
         p.curva(new double[]{540, 80, 850, 60, 870, 540, 570, 520}, "#3A3A36", 3);
@@ -574,11 +605,18 @@ public final class EntregaPdf {
 
     // ------------------------------------------------------------------ montagem
     public static byte[] montar(Conexao con, Map<String, Object> tudo, Function<Object, Path> fotoFn) {
+        return montar(con, tudo, fotoFn, "pdf");
+    }
+
+    /** formato "pdf" ou "pptx" (30/11/2026): o mesmo desenho; no PPT os textos ficam editáveis e as notas do XML só na lista. */
+    public static byte[] montar(Conexao con, Map<String, Object> tudo, Function<Object, Path> fotoFn, String formato) {
+        boolean ppt = "pptx".equals(formato);
         Map<String, Object> d = Py.asMap(tudo.get("dados")), proj = Py.asMap(tudo.get("projeto")), contato = Py.asMap(tudo.get("contato"));
         Map<String, Object> resumoD = Py.asMap(d.get("resumo"));
         Map<String, Object> res = EntregaTecnica.resumoCalculado(resumoD);
         Map<String, Object> est = Py.asMap(tudo.get("estimativa"));
         Ctx ctx = new Ctx();
+        ctx.ppt = ppt;
         ctx.codigo = Py.s(proj.get("codigo"));
         ctx.cliente = Py.s(proj.get("cliente"));
         ctx.empresa = Py.s(proj.get("empresa"));
@@ -629,6 +667,7 @@ public final class EntregaPdf {
         paginas.addAll(conclusao(ctx, d, fotoFn));
         paginas.addAll(aceite(ctx, d, fotoFn));
         paginas.add(obrigado(ctx, contato));
-        return PdfRico.montar(paginas, "Entrega Técnica " + proj.get("codigo") + " - " + proj.get("cliente"));
+        String titulo = "Entrega Técnica " + proj.get("codigo") + " - " + proj.get("cliente");
+        return ppt ? PptxDoc.montar(paginas, titulo) : PdfRico.montar(paginas, titulo);
     }
 }
