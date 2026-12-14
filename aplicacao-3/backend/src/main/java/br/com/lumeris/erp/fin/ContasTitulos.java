@@ -94,6 +94,11 @@ public final class ContasTitulos {
         Map<String, Object> data;
     }
 
+    /** contas_titulos._montar(con, hoje)[0]: os títulos montados (para o Banco). */
+    public static List<Map<String, Object>> titulos(Conexao con, LocalDate hoje) {
+        return montar(con, hoje).out;
+    }
+
     static Montagem montar(Conexao con, LocalDate hoje) {
         Montagem mt = new Montagem();
         Map<String, Object> p = Params.get(con);
