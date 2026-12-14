@@ -674,7 +674,7 @@ public final class EntregaTecnica {
         tudo.put("notas_xml", xmls);
         java.util.function.Function<Object, Path> fotos = nome -> caminhoFoto(tab, ref, nome);
         byte[] pdf = EntregaPdf.montar(con, tudo, fotos);
-        byte[] ppt = EntregaPdf.montarPptx.monta(con, tudo, fotos);      // sem gerador de PowerPoint: null
+        byte[] ppt = EntregaPdf.montarPptx.monta(con, tudo, fotos);      // 30/11/2026: o mesmo relatório em PowerPoint, para ajustes
         Map<String, Object> p = Py.asMap(tudo.get("projeto"));
         String nome = nomePdf(p);
         String nomePpt = nome.substring(0, nome.length() - 4) + ".pptx";
