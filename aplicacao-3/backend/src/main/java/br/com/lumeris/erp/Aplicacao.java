@@ -18,6 +18,7 @@ public class Aplicacao {
         this.dataSource = dataSource;
         Db.ligar(dataSource);
         br.com.lumeris.erp.vendas.BlocoVendas.ligar();
+        br.com.lumeris.erp.pessoas.BlocoPessoas.ligar();
     }
 
     public static void main(String[] args) {
