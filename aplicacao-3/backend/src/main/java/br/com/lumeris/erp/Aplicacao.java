@@ -20,6 +20,9 @@ public class Aplicacao {
         br.com.lumeris.erp.vendas.BlocoVendas.ligar();
         br.com.lumeris.erp.fin.BlocoFinanceiro.ligar();
         br.com.lumeris.erp.pessoas.BlocoPessoas.ligar();
+        br.com.lumeris.erp.banco.BlocoBanco.ligar();
+        br.com.lumeris.erp.relatorios.BlocoRelatorios.ligar();
+        br.com.lumeris.erp.estoque.BlocoEstoque.ligar();
     }
 
     public static void main(String[] args) {
