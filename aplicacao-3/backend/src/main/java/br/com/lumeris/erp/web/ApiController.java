@@ -118,7 +118,10 @@ public class ApiController {
         String host = h.replace("[", "").replace("]", "").toLowerCase();
         Set<String> nomes = new LinkedHashSet<>(List.of("localhost", "127.0.0.1", "::1"));
         boolean rede = Acesso.redeAtiva();
-        if (rede) nomes.addAll(Acesso.ipsLocais());
+        if (rede) {
+            nomes.addAll(Acesso.ipsLocais());
+            nomes.addAll(Acesso.hostsServidor());
+        }
         if (!nomes.contains(host)) return false;
         if (!local(req) && !rede) return false;
         String origin = req.getHeader("Origin");

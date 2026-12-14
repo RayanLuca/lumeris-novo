@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * Arquivos (server_rotas._rota_arquivos): GET /api/export/&lt;planilha&gt;.xlsx, POST /api/importar/&lt;tipo&gt; e /api/backup.
- * O backup ainda não existe no PostgreSQL: responde erro claro (501).
+ * Backup: BackupPg (pg_dump, só leitura do banco).
  */
 public final class Arquivos {
     private Arquivos() {}
@@ -75,11 +75,13 @@ public final class Arquivos {
             }
             throw new ApiError("Tipo de importação inválido.", 404);
         }
-        // backup (criar, restaurar, listar): no PostgreSQL ainda não existe
+        // backup: cópia com o pg_dump (só lê o banco); restaurar fica fora do sistema (pg_restore no servidor)
         String m = pd.method();
         int n = pd.n();
-        if ((m.equals("POST") && n == 1) || (m.equals("POST") && pd.parte(1).equals("restaurar")) || (m.equals("GET") && n == 1)) {
-            throw new ApiError("backup do PostgreSQL ainda não implementado", 501);
+        if (m.equals("GET") && n == 1) return BackupPg.listar();
+        if (m.equals("POST") && n == 1) return BackupPg.criar();
+        if (m.equals("POST") && pd.parte(1).equals("restaurar")) {
+            throw new ApiError("Restaurar substitui o banco inteiro: por segurança é feito no servidor, com o pg_restore (veja o LEIA-ME).", 400);
         }
         throw new ApiError("Rota não encontrada.", 404);
     }

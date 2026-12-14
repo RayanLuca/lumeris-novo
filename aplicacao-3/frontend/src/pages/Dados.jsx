@@ -43,10 +43,6 @@ export default function Dados() {
   const load = () => api('backup').then(setBks)
   useEffect(() => { load() }, [refreshKey])
   async function criar() { const r = await api('backup', { method: 'POST', body: {} }); setToast('Cópia criada: ' + r.arquivo); load() }
-  async function restaurar(a) {
-    if (!window.confirm(`Restaurar o banco a partir de “${a}”? Os dados atuais serão substituídos (uma cópia do estado atual é criada antes).`)) return
-    await api('backup/restaurar', { method: 'POST', body: { arquivo: a } }); setToast('Backup restaurado.'); bump()
-  }
   return (
     <div className="grid" style={{ gap: 16 }}>
       <div className="grid g2">
@@ -78,11 +74,11 @@ export default function Dados() {
         </div>
       </div>
       <div className="card">
-        <div className="row"><div><h2>Cópias de segurança</h2><div className="sub">Criadas automaticamente ao abrir, ao fechar e a cada 15 minutos com alterações. Ficam em: <code>{meta.pasta_backup}</code></div></div><span className="spacer" /><button className="btn pri" onClick={criar}>Criar cópia agora</button></div>
+        <div className="row"><div><h2>Cópias de segurança</h2><div className="sub">Cópia completa do banco PostgreSQL, feita com o pg_dump. Só lê o banco, não altera nada. Ficam em: <code>{meta.pasta_backup}</code>. Para restaurar, veja o LEIA-ME (é feito no servidor).</div></div><span className="spacer" /><button className="btn pri" onClick={criar}>Criar cópia agora</button></div>
         <div className="note info" style={{ marginBottom: 10 }}>Banco de dados em uso: <code>{meta.banco}</code></div>
-        <div className="tablewrap" style={{ maxHeight: 320 }}><table className="t"><thead><tr><th>Arquivo</th><th>Data</th><th className="num">Tamanho</th><th /></tr></thead><tbody>
-          {bks.map((b) => <tr key={b.arquivo}><td>{b.arquivo}</td><td>{dateBR(b.data.slice(0, 10))} {b.data.slice(11, 16)}</td><td className="num">{(b.tamanho / 1024).toFixed(0)} KB</td><td><button className="btn sm" onClick={() => restaurar(b.arquivo)}>Restaurar</button></td></tr>)}
-          {bks.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--muted)' }}>Nenhuma cópia ainda.</td></tr>}
+        <div className="tablewrap" style={{ maxHeight: 320 }}><table className="t"><thead><tr><th>Arquivo</th><th>Data</th><th className="num">Tamanho</th></tr></thead><tbody>
+          {bks.map((b) => <tr key={b.arquivo}><td>{b.arquivo}</td><td>{dateBR(b.data.slice(0, 10))} {b.data.slice(11, 16)}</td><td className="num">{(b.tamanho / 1024).toFixed(0)} KB</td></tr>)}
+          {bks.length === 0 && <tr><td colSpan={3} style={{ color: 'var(--muted)' }}>Nenhuma cópia ainda.</td></tr>}
         </tbody></table></div>
       </div>
       <div className="card"><h2>Sobre</h2><div className="sub" style={{ margin: 0 }}>Lumeris Financeiro {meta.versao} · roda 100% neste computador, sem internet. Seus dados não saem desta máquina.</div></div>

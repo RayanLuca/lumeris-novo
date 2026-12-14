@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { api, MESES, MESES_LONGOS, useApp } from '../lib'
 import { Field, Tabs, useToast } from '../components/ui'
 import { FeriadosParam, FolhaParam, FuncionariosParam } from '../components/PessoasParam'
-import AcessoRede from '../components/AcessoRede'
 import AcessoFuncionarios from '../components/AcessoFuncionarios'
 
 const simples = (e) => String(e.regime || '').trim().toLowerCase().startsWith('simples')
@@ -107,11 +106,10 @@ export default function Parametros() {
   return (
     <div>
       {/* 2/12/2026: Plano de contas, Modelo do mês e Categorias/de-para foram para Banco › Configurações */}
-      <Tabs value={tab} onChange={setTab} tabs={[['gerais', 'Parâmetros gerais'], ['mensais', 'Dados mensais (estoque, caixa, equipe)'], ['func', 'Funcionários'], ['feriados', 'Feriados'], ['folha', 'Regras da folha'], ['rede', 'Acesso pela rede']]} />
+      <Tabs value={tab} onChange={setTab} tabs={[['gerais', 'Parâmetros gerais'], ['mensais', 'Dados mensais (estoque, caixa, equipe)'], ['func', 'Funcionários'], ['feriados', 'Feriados'], ['folha', 'Regras da folha'], ['rede', 'Acessos dos funcionários']]} />
       {tab === 'gerais' && <Gerais />}{tab === 'mensais' && <Mensais />}{tab === 'func' && <FuncionariosParam />}{tab === 'feriados' && <FeriadosParam />}{tab === 'folha' && <FolhaParam />}{tab === 'rede' && (meta.papel === 'master'
-        ? <><div className="card"><h2>Acesso pela rede (Wi-Fi)</h2><div className="sub">As senhas gerais e a liberação do acesso pela rede só podem ser alteradas no computador principal.</div></div>
-          {meta.usuario && <AcessoFuncionarios admin={false} />}</>
-        : <><AcessoRede /><AcessoFuncionarios admin /></>)}
+        ? <>{meta.usuario && <AcessoFuncionarios admin={false} />}</>
+        : <AcessoFuncionarios admin />)}
     </div>
   )
 }

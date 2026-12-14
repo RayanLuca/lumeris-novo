@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bouncycastle.crypto.generators.SCrypt;
@@ -46,8 +47,20 @@ public final class Acesso {
     private static final SecureRandom RND = new SecureRandom();
     private static final DateTimeFormatter ISO_S = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
 
+    /** Acesso de outros aparelhos: ligado pela configuração do servidor (LUMERIS_ACESSO_REDE=1, ou acesso_rede no
+     *  configuracao.json). Não há mais tela para isso. */
     public static boolean redeAtiva() {
+        String e = System.getenv("LUMERIS_ACESSO_REDE");
+        if (e != null && !e.isBlank()) return Set.of("1", "true", "sim", "s").contains(e.strip().toLowerCase());
         return Py.truthy(Config.settings().get("acesso_rede"));
+    }
+
+    /** Nomes pelos quais o servidor é acessado de fora (ex.: erp.empresa.com.br), separados por vírgula: LUMERIS_HOSTS. */
+    public static List<String> hostsServidor() {
+        String e = System.getenv("LUMERIS_HOSTS");
+        List<String> out = new ArrayList<>();
+        if (e != null) for (String h : e.split(",")) if (!h.isBlank()) out.add(h.strip().toLowerCase());
+        return out;
     }
 
     // ------------------------------------------------------------------ senhas

@@ -101,10 +101,8 @@ public final class Rotas {
                 }
                 throw new ApiError("Rota não encontrada.", 404);
             }
-            if (!papel.equals("admin")) {
-                throw new ApiError("A configuração do acesso pela rede só pode ser alterada no computador principal.", 403);
-            }
-            return chamar("acesso-rede", p);
+            // a tela "Acesso pela rede" saiu (14/12/2026): o acesso de fora é ligado na configuração do servidor
+            throw new ApiError("O acesso de outros aparelhos é ligado na configuração do servidor (LUMERIS_ACESSO_REDE e LUMERIS_HOSTS).", 404);
         }
 
         if (head.equals("fiscal")) {
