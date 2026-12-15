@@ -1,0 +1,28 @@
+{
+  "name": "lumeris-erp-realtime-v2",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "dev:web": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "start": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/montserrat": "5.1.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "recharts": "2.15.0",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.3.4",
+    "vite": "5.4.11"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "description": "Lumeris ERP - Aplicação 2 reestruturada com a mesma estrutura de pastas da Aplicação 1 para deploy na Vercel"
+}

@@ -1,9 +1,11 @@
 FROM node:22-alpine AS front
-WORKDIR /app/frontend
-COPY frontend/package.json frontend/package-lock.json ./
+WORKDIR /app
+COPY package.json package-lock.json ./
 RUN npm ci --include=dev
-COPY frontend/ ./
-RUN mkdir -p /app/backend/src/main/resources/static && npm run build
+COPY index.html vite.config.js ./
+COPY public ./public
+COPY src ./src
+RUN mkdir -p /app/backend/src/main/resources/static && npm run build && cp -r dist/* /app/backend/src/main/resources/static/
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app/backend

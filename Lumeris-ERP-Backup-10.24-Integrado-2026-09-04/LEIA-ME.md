@@ -1,57 +1,61 @@
-# Aplicação 3 — ERP Lumeris em Java + React + PostgreSQL
+# Aplicação 2 — ERP Lumeris (estrutura alinhada à Aplicação 1)
 
-- `backend/` — servidor Java (Spring Boot 3, Java 21). Atende `/api/...` e entrega as telas.
-- `frontend/` — telas em React (Vite), as mesmas do ERP "visual oficial". O `npm run build` grava o resultado em
-  `backend/src/main/resources/static`, que vai dentro do `.jar`: no uso normal basta o Java.
+Estrutura reorganizada para ficar igual à Aplicação 1 e permitir deploy na Vercel no lugar dela.
 
-## Rodar neste computador
+- **Raiz** — frontend React (Vite): `index.html`, `package.json`, `vite.config.js`, `src/`, `public/`, `vercel.json`
+- `backend/` — servidor Java (Spring Boot 3, Java 21). Atende `/api/...` e pode entregar as telas quando empacotado via Docker.
 
-Precisa de: Java 21, Maven e PostgreSQL (o de teste está na porta 5433).
+## Deploy na Vercel (no lugar da Aplicação 1)
 
-1. Compilar as telas (só quando mudar algo em `frontend/`):
+1. Faça o deploy desta pasta na Vercel (mesmo projeto ou substituindo o da Aplicação 1).
+2. O `vercel.json` já está configurado:
+   - Build: `npm run build` → gera `dist/`
+   - SPA rewrite para `index.html`
+   - `/api/*` é redirecionado para o backend Java em `https://lumeris-erp-backend.onrender.com`
+3. Se o backend Java estiver em outra URL, altere apenas a linha do `destination` no `vercel.json`.
 
-       cd frontend
-       npm install
-       npm run build
+## Rodar neste computador (desenvolvimento)
 
-2. Compilar o servidor:
+Precisa de: Node 22, Java 21, Maven e PostgreSQL (o de teste está na porta 5433).
 
-       cd backend
-       mvn -q package -DskipTests
+### Frontend (raiz)
 
-3. Abrir: `INICIAR.bat` (pede a senha do PostgreSQL na hora; ela não fica gravada em arquivo).
-   O sistema abre em http://localhost:8790.
+    npm install
+    npm run dev
+
+Abre em http://localhost:5173 e o `/api` é proxy para o Java na porta 8790.
+
+### Backend Java
+
+    cd backend
+    mvn -q package -DskipTests
+
+Depois use o `INICIAR.bat` (pede a senha do PostgreSQL na hora).
+O sistema Java abre em http://localhost:8790.
 
 Variáveis aceitas pelo servidor: `LUMERIS_DB_URL`, `LUMERIS_DB_USUARIO`, `LUMERIS_DB_SENHA`, `LUMERIS_PORTA`,
 `LUMERIS_DADOS` (pasta dos arquivos: anexos, XML, fotos), `LUMERIS_ACESSO_REDE`, `LUMERIS_HOSTS`, `LUMERIS_PG_DUMP`,
-`LUMERIS_BACKUP` e `LUMERIS_CLAUDE_CLI` (veja abaixo).
+`LUMERIS_BACKUP` e `LUMERIS_CLAUDE_CLI`.
 
-## Mexer nas telas com recarga automática
+## Docker (stack completa: frontend embutido no .jar Java)
 
-Com o servidor Java rodando na 8790: `cd frontend` e `npm run dev` (abre em http://localhost:5173, e o `/api` vai para a 8790).
+    docker build -t lumeris-erp .
+    docker run -p 10000:10000 ... lumeris-erp
+
+O Dockerfile compila o frontend na raiz, copia o `dist/` para dentro do backend e gera o `.jar`.
 
 ## Acesso de outros aparelhos (servidor)
 
-Não há mais tela "Acesso pela rede". No notebook o sistema só aceita o próprio computador. No servidor, ligue:
-
-- `LUMERIS_ACESSO_REDE=1`: aceita acesso de outros aparelhos (cada pessoa entra com o próprio login);
-- `LUMERIS_HOSTS=erp.suaempresa.com.br`: nomes pelos quais o sistema é aberto (separe vários com vírgula).
-
-O HTTPS fica com o servidor (proxy na frente do Java). Quem pode o quê continua em Parâmetros › Acessos dos funcionários:
-o administrador libera telas (ver ou editar), funções e acesso total; só o administrador cria quem tem acesso total.
+- `LUMERIS_ACESSO_REDE=1`: aceita acesso de outros aparelhos
+- `LUMERIS_HOSTS=erp.suaempresa.com.br`: nomes pelos quais o sistema é aberto
 
 ## Cópias de segurança (backup)
 
-O botão "Criar cópia agora" (Dados e backup) roda o `pg_dump` oficial e grava um arquivo `.dump`. Ele só lê o banco
-(funciona com o PostgreSQL local ou com o Neon).
+O botão "Criar cópia agora" (Dados e backup) roda o `pg_dump` e grava um arquivo `.dump`.
 
-- `LUMERIS_PG_DUMP`: caminho do pg_dump, se não estiver no PATH (versão igual ou mais nova que a do banco);
-- `LUMERIS_BACKUP`: pasta das cópias (padrão: `backups` ao lado do sistema; fica fora do git).
+- `LUMERIS_PG_DUMP`: caminho do pg_dump
+- `LUMERIS_BACKUP`: pasta das cópias (padrão: `backups`)
 
-Restaurar substitui o banco inteiro, então não é feito pelo sistema. No servidor, num banco vazio:
+Restaurar (banco vazio):
 
     pg_restore --no-owner --dbname=<banco> arquivo.dump
-
-## O que ainda não foi passado para o Java
-
-Tudo foi passado. A validação do XML pelos XSD da NFS-e precisa dos arquivos oficiais em `dados/fiscal/xsd/nfse`.

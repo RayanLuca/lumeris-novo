@@ -1,9 +1,9 @@
-target/
 node_modules/
 dist/
-.env
-.env.*
+backend/target/
+.DS_Store
 *.log
-dados/
+.env
+.env.local
 backups/
-*.dump
+dados/
