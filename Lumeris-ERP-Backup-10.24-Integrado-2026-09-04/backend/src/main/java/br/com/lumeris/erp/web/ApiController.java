@@ -132,7 +132,7 @@ public class ApiController {
             } catch (RuntimeException e) {
                 o = "";
             }
-            if (!o.equals(host) && !(local(req) && Set.of("localhost", "127.0.0.1", "::1").contains(o))) return false;
+            if (!o.equals(host) && !(local(req) && Set.of("localhost", "127.0.0.1", "::1").contains(o)) && !(rede && Acesso.hostsServidor().contains(o))) return false;
         }
         return true;
     }
