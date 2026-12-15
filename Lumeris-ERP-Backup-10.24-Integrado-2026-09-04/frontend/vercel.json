@@ -1,0 +1,10 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://lumeris-erp-backend.onrender.com/api/:path*" }
+  ]
+}
+
+
+
+
+
