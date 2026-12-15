@@ -88,8 +88,8 @@ public final class ModeloMes {
         int pa = mes > 1 ? ano : ano - 1, pm = mes > 1 ? mes - 1 : 12;
         List<Map<String, Object>> modelo = Row.dicts(con.execute("SELECT * FROM custos_modelo WHERE COALESCE(ativo,1)=1 ORDER BY ordem, id").fetchall());
         Set<Object> ja = new HashSet<>();
-        for (Row r : con.execute("SELECT modelo_id FROM custos WHERE ano=? AND mes=? AND modelo_id IS NOT NULL", ano, mes)) ja.add(r.get(0));
-        List<Map<String, Object>> anteriores = Row.dicts(con.execute("SELECT * FROM custos WHERE ano=? AND mes=? ORDER BY id", pa, pm).fetchall());
+        for (Row r : con.execute("SELECT modelo_id FROM custos WHERE ano=?::bigint AND mes=?::bigint AND modelo_id IS NOT NULL", ano, mes)) ja.add(r.get(0));
+        List<Map<String, Object>> anteriores = Row.dicts(con.execute("SELECT * FROM custos WHERE ano=?::bigint AND mes=?::bigint ORDER BY id", pa, pm).fetchall());
         Set<Object> usados = new HashSet<>();
         List<Object[]> criar = new ArrayList<>();
         for (Map<String, Object> t : modelo) {
