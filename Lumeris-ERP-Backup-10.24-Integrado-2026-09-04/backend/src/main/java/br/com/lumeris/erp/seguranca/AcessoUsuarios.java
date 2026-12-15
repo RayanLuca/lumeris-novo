@@ -501,7 +501,7 @@ public final class AcessoUsuarios {
     }
 
     public static Map<String, Object> obter(Conexao con, Object uid) {
-        return Db.comTrava(() -> linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?", uid).fetchone()));
+        return Db.comTrava(() -> linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?::bigint", uid).fetchone()));
     }
 
     public static Map<String, Object> usuarioValido(Conexao con, Object uid) {
@@ -803,7 +803,7 @@ public final class AcessoUsuarios {
     @SuppressWarnings("unchecked")
     public static Map<String, Object> alterar(Conexao con, long uid, Map<String, Object> dados, boolean quemAdmin) {
         return Db.comTrava(() -> {
-            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?", uid).fetchone());
+            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?::bigint", uid).fetchone());
             if (u == null) throw new java.util.NoSuchElementException("Usuário não encontrado.");
             podeGerir(quemAdmin, Py.s(u.get("tipo")));
             String tipo = tipoDoNivel(dados, Py.s(u.get("tipo")));
@@ -834,7 +834,7 @@ public final class AcessoUsuarios {
     public static Map<String, Object> novaSenha(Conexao con, long uid, boolean quemAdmin) {
         String senha = gerarSenha();
         return Db.comTrava(() -> {
-            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?", uid).fetchone());
+            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?::bigint", uid).fetchone());
             if (u == null) throw new java.util.NoSuchElementException("Usuário não encontrado.");
             podeGerir(quemAdmin, Py.s(u.get("tipo")));
             con.execute("UPDATE acesso_usuarios SET senha_hash=?, trocar_senha=1, erros=0, bloqueado=0, atualizado=? WHERE id=?",
@@ -849,10 +849,10 @@ public final class AcessoUsuarios {
 
     public static Map<String, Object> remover(Conexao con, long uid, boolean quemAdmin) {
         return Db.comTrava(() -> {
-            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?", uid).fetchone());
+            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?::bigint", uid).fetchone());
             if (u == null) throw new java.util.NoSuchElementException("Usuário não encontrado.");
             podeGerir(quemAdmin, Py.s(u.get("tipo")));
-            con.execute("DELETE FROM acesso_usuarios WHERE id=?", uid);
+            con.execute("DELETE FROM acesso_usuarios WHERE id=?::bigint", uid);
             for (Row r : con.execute("SELECT id, equipe_mais, equipe_menos FROM acesso_usuarios WHERE gestor=1").fetchall()) {
                 List<Long> mais = new ArrayList<>(), menos = new ArrayList<>();
                 for (Long i : ids(r.get("equipe_mais"))) if (i != uid) mais.add(i);
@@ -869,7 +869,7 @@ public final class AcessoUsuarios {
     }
 
     static void encerrar(Conexao con, Object uid) {
-        con.execute("DELETE FROM sessoes WHERE usuario_id=?", uid);
+        con.execute("DELETE FROM sessoes WHERE usuario_id=?::bigint", uid);
     }
 
     // --------------------------------------------------------------------- login e troca de senha
@@ -891,8 +891,8 @@ public final class AcessoUsuarios {
                 ? LocalDateTime.now().plusMinutes(ADMIN_ESPERA_MIN).withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) : null;
         Row r = Db.comTrava(() -> {
             con.execute("UPDATE acesso_usuarios SET erros=erros+1, bloqueado=CASE WHEN erros+1>=? THEN 1 ELSE bloqueado END, "
-                    + "bloqueado_ate=CASE WHEN erros+1>=? THEN ? ELSE bloqueado_ate END WHERE id=?", ERROS_BLOQUEIO, ERROS_BLOQUEIO, ate, u.get("id"));
-            Row rr = con.execute("SELECT erros, bloqueado FROM acesso_usuarios WHERE id=?", u.get("id")).fetchone();
+                    + "bloqueado_ate=CASE WHEN erros+1>=? THEN ? ELSE bloqueado_ate END WHERE id=?::bigint", ERROS_BLOQUEIO, ERROS_BLOQUEIO, ate, u.get("id"));
+            Row rr = con.execute("SELECT erros, bloqueado FROM acesso_usuarios WHERE id=?::bigint", u.get("id")).fetchone();
             Trilha.registrar(con, "acesso: " + motivo + (Py.truthy(rr.get("bloqueado")) ? " (bloqueado)" : ""), "acesso_usuarios",
                     u.get("id"), null, Py.map("erros", rr.get("erros")));
             con.commit();
@@ -907,12 +907,12 @@ public final class AcessoUsuarios {
         String agora = agora();
         Db.comTrava(() -> {
             if (totpPasso != null) {
-                con.execute("UPDATE acesso_usuarios SET erros=0, bloqueado=0, bloqueado_ate=NULL, ultimo_acesso=?, totp_passo=? WHERE id=?",
+                con.execute("UPDATE acesso_usuarios SET erros=0, bloqueado=0, bloqueado_ate=NULL, ultimo_acesso=?, totp_passo=? WHERE id=?::bigint",
                         agora, totpPasso, u.get("id"));
             } else {
-                con.execute("UPDATE acesso_usuarios SET erros=0, bloqueado=0, bloqueado_ate=NULL, ultimo_acesso=? WHERE id=?", agora, u.get("id"));
+                con.execute("UPDATE acesso_usuarios SET erros=0, bloqueado=0, bloqueado_ate=NULL, ultimo_acesso=? WHERE id=?::bigint", agora, u.get("id"));
             }
-            con.execute("INSERT INTO sessoes (token_hash, papel, criado, ip, ultimo, usuario_id) VALUES (?,?,?,?,?,?)",
+            con.execute("INSERT INTO sessoes (token_hash, papel, criado, ip, ultimo, usuario_id) VALUES (?,?,?,?,?,?::bigint)",
                     Acesso.sha256hex(token), "usuario", agora, ip, agora, u.get("id"));
             Trilha.registrar(con, "acesso: entrou", "acesso_usuarios", u.get("id"));
             con.commit();
@@ -936,7 +936,7 @@ public final class AcessoUsuarios {
         try {
             if (Py.truthy(u.get("bloqueado")) && "admin".equals(u.get("tipo")) && Py.s(u.get("bloqueado_ate")).compareTo(agora()) <= 0) {
                 Db.comTrava(() -> {
-                    con.execute("UPDATE acesso_usuarios SET bloqueado=0, erros=0, bloqueado_ate=NULL WHERE id=?", u.get("id"));
+                    con.execute("UPDATE acesso_usuarios SET bloqueado=0, erros=0, bloqueado_ate=NULL WHERE id=?::bigint", u.get("id"));
                     con.commit();
                 });
                 u.put("bloqueado", 0L);
@@ -1095,7 +1095,7 @@ public final class AcessoUsuarios {
     public static Map<String, Object> trocarSenha(Conexao con, Object uid, Object atual0, Object nova0, String tokenHash) {
         String atual = Py.s(atual0).strip(), nova = Py.s(nova0).strip();
         return Db.comTrava(() -> {
-            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?", uid).fetchone());
+            Map<String, Object> u = linha(con.execute("SELECT * FROM acesso_usuarios WHERE id=?::bigint", uid).fetchone());
             if (u == null) throw new java.util.NoSuchElementException("Usuário não encontrado.");
             if (!Acesso.confere(atual, Py.s(u.get("senha_hash")))) throw new IllegalArgumentException("A senha atual não confere.");
             String msg = senhaFraca(nova);
@@ -1106,7 +1106,7 @@ public final class AcessoUsuarios {
             if (nova.equals(atual)) throw new IllegalArgumentException("A senha nova precisa ser diferente da atual.");
             con.execute("UPDATE acesso_usuarios SET senha_hash=?, trocar_senha=0, erros=0, atualizado=? WHERE id=?", Acesso.hash(nova), agora(), uid);
             Trilha.registrar(con, "acesso: trocou a senha", "acesso_usuarios", uid);
-            con.execute("DELETE FROM sessoes WHERE usuario_id=? AND token_hash<>?", uid, tokenHash == null ? "" : tokenHash);
+            con.execute("DELETE FROM sessoes WHERE usuario_id=?::bigint AND token_hash<>?", uid, tokenHash == null ? "" : tokenHash);
             con.commit();
             return Py.map("ok", true);
         });
