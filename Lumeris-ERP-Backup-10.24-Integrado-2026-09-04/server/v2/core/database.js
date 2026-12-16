@@ -30,6 +30,10 @@ function connectionString() {
 }
 
 let pool = null;
+// Pooler do Neon (host *-pooler*): modo transação, sem estado de sessão.
+// Sem pooler: search_path vai no pacote de abertura e cada consulta é
+// uma viagem só — bem mais rápido. Detectado pela própria string.
+const COM_POOLER = /-pooler\./i.test(String(process.env.DATABASE_URL || process.env.POSTGRES_URL || ""));
 function db() {
   if (!pool) {
     pool = new Pool({
@@ -43,19 +47,18 @@ function db() {
       statement_timeout: Math.max(5000, Number(process.env.PG_STATEMENT_TIMEOUT_MS || 30000)),
       query_timeout: Math.max(5000, Number(process.env.PG_QUERY_TIMEOUT_MS || 30000)),
       application_name: "lumeris-erp-v2",
-      // Sem `options: -c search_path=...`: o pooler do Neon rejeita
-      // search_path no pacote de abertura. O search_path é aplicado
-      // logo após conectar, abaixo.
+      // Com pooler, `options: -c search_path=...` é rejeitado na abertura;
+      // o search_path entra com SET LOCAL na transação (query/transacao).
+      // Sem pooler, vai na abertura e a consulta é direta.
+      ...(COM_POOLER ? {} : { options: `-c search_path=${SEARCH_PATH}` }),
     });
-    // Sem SET de sessão: no pooler do Neon (modo transação) a conexão
-    // troca por baixo e estado de sessão se perde/prende. O search_path
-    // é aplicado com SET LOCAL dentro de cada transação (query/transacao).
     pool.on("error", (err) => console.error("PostgreSQL pool error (v2):", err.message));
   }
   return pool;
 }
 
 async function query(text, params) {
+  if (!COM_POOLER) return db().query(text, params);
   const client = await db().connect();
   try {
     await client.query("BEGIN");
