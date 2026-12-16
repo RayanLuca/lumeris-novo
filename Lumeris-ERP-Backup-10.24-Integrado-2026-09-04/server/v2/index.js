@@ -101,19 +101,34 @@ function sessaoTela(usuario, local) {
 }
 
 // meta (Rotas.rotaConfig do Java, como no porte)
+let metaCache = null;
+let metaCacheEm = 0;
 async function rotaMeta() {
-  const cats = (await all("SELECT nome FROM categorias ORDER BY lower(nome)")).map((r) => r.nome);
-  return {
-    plano: await all("SELECT * FROM plano_contas ORDER BY codigo"),
-    empresas: await all("SELECT * FROM empresas"),
-    categorias: cats,
-    subcategorias: await all("SELECT nome, codigo FROM categorias WHERE codigo IS NOT NULL ORDER BY lower(nome)"),
-    params: await cadastros.paramsTela(),
+  // Meta muda pouco (plano/empresas/categorias/params): cache curto por
+  // instância + consultas em paralelo, para a tela abrir sem esperar
+  // seis viagens sequenciais ao banco.
+  if (metaCache && Date.now() - metaCacheEm < 20000) return metaCache;
+  const [plano, empresas, cats, subcategorias, params, categoria_codigo] = await Promise.all([
+    all("SELECT * FROM plano_contas ORDER BY codigo"),
+    all("SELECT * FROM empresas"),
+    all("SELECT nome FROM categorias ORDER BY lower(nome)"),
+    all("SELECT nome, codigo FROM categorias WHERE codigo IS NOT NULL ORDER BY lower(nome)"),
+    cadastros.paramsTela(),
+    cadastros.categoriaCodigo(),
+  ]);
+  metaCache = {
+    plano,
+    empresas,
+    categorias: cats.map((r) => r.nome),
+    subcategorias,
+    params,
     versao: VERSAO,
-    categoria_codigo: await cadastros.categoriaCodigo(),
+    categoria_codigo,
     banco: "PostgreSQL",
     pasta_backup: process.env.LUMERIS_BACKUP || path.join(process.env.LUMERIS_DADOS || "dados", "backup"),
   };
+  metaCacheEm = Date.now();
+  return metaCache;
 }
 
 // Espelho do usuário da App 1 em lumeris_v2.acesso_usuarios: os módulos

@@ -125,10 +125,19 @@ export default function V2App() {
     if (carregando.current) return
     carregando.current = true
     try {
-      const s = await api('sessao')
+      // Sessão e meta em paralelo: a meta não depende da sessão
+      // (o papel é mesclado depois), então não espera uma pela outra.
+      const [s, m] = await Promise.all([
+        api('sessao'),
+        api('meta').catch(() => null),
+      ])
       setSessao(s)
       papelRef.current = s?.papel || null
-      if (s && s.papel) { setErro(''); await reloadMeta() }
+      if (s && s.papel) {
+        setErro('')
+        if (m) setMeta({ ...m, papel: papelRef.current })
+        else await reloadMeta()
+      }
     } catch (e) {
       // sem login ainda (401) é o estado normal antes de entrar; o evento
       // lumeris:authenticated chama de novo. Outro erro aparece na tela.
