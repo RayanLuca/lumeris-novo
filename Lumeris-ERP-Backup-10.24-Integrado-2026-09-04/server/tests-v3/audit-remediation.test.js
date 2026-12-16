@@ -44,6 +44,19 @@ test("anexos do CRM passam pelo gateway autenticado do backend",()=>{
  assert.match(script,/MAX_UPLOAD_BYTES/);
 });
 
+test("anexos do CRM usam exclusivamente a pasta Oportunidades configurada",()=>{
+ const client=read("public/legacy/app.js");
+ const server=read("server/index.js");
+ const script=read("AppsScript_Code.gs");
+ assert.match(script,/LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID/);
+ assert.match(script,/crm_attachments_root_not_configured/);
+ assert.match(script,/isFolderInsideRoot_/);
+ assert.doesNotMatch(script,/function getTargetFolder\(/);
+ assert.doesNotMatch(script,/CRM_ATTACHMENTS_ROOT_NAME/);
+ assert.match(client,/result\.folderUrl\) els\.opportunityDriveFolder\.value/);
+ assert.match(server,/crm_attachments_root_not_accessible/);
+});
+
 test("sessao web nao grava JWT no navegador",()=>{
  const client=read("public/legacy/app.js");
  const app=read("src/App.jsx");
@@ -55,13 +68,16 @@ test("sessao web nao grava JWT no navegador",()=>{
  assert.match(auth,/setSessionCookie/);
 });
 
-test("restauracao de backup exige administrador e rollback se o COMMIT falhar",()=>{
+test("restauracao de backup exige administrador e so aplica o estado depois do COMMIT autoritativo",()=>{
  const client=read("public/legacy/app.js");
  const block=client.slice(client.indexOf("function importBackup(event)"),client.indexOf("function exportCsv(type)"));
  assert.match(block,/if \(!isAdmin\(\)\)/);
  assert.match(block,/pre-restauracao/);
- assert.match(block,/await persistAndConfirm\("all"\)/);
- assert.match(block,/Object\.assign\(state, previousState\)/);
+ assert.match(block,/fetchWithTimeout\("\/api\/admin\/import-backup"/);
+ assert.match(block,/result\.committed !== true/);
+ assert.match(block,/const authoritative = normalizeState\(result\.data \|\| normalizedData\)/);
+ assert.match(block,/A restauração é atômica no Neon/);
+ assert.doesNotMatch(block,/Object\.assign\(state, previousState\)/);
 });
 
 test("rotas de fluxo usam o Mediator",()=>{

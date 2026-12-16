@@ -15,8 +15,6 @@ export default function LoginScreen() {
           <img className="login-brand-art" src="/assets/login.png" alt="Lumeris Engenharia" />
           <div className="login-brand-caption">
             <span>GESTÃO OPERACIONAL</span>
-            <i />
-            <span>TECNOLOGIA • ENGENHARIA • RESULTADOS</span>
           </div>
         </div>
         <form className="login-form-panel" id="loginForm">

@@ -3,8 +3,11 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { db, migrate, transaction, T, DB_SCHEMA } = require("./database");
+const { insertNotifications, diffActivityChanges } = require("../enterprise/notifications");
 
 const PROTOCOL_VERSION = 24;
+let clientCodeMigrationPromise = null;
+let projectCustomerMigrationPromise = null;
 const CRM_PRIVATE_FIELDS = new Set(["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","interactions","tasks"]);
 const CRM_ADMIN_AGGREGATE_FIELDS = new Set(["opportunities"]);
 const SCOPE_FIELDS = {
@@ -12,8 +15,10 @@ const SCOPE_FIELDS = {
   vendas: ["sales","salesRankingEntries","salesTargets","sellers"],
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices","people","projectMaterialChecklists"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes","people"],
-  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","projectMaterialChecklists","materialRequests"],
+  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","stockManualImportAt","stockManualImportSource","stockCatalogMigrationVersion","projectMaterialChecklists","materialRequests"],
   projetos: ["projects","costCenters","installations","installationWorkers","people","projectMaterialChecklists","materialRequests"],
+  lss: ["lssPolicies"],
+  presencas: ["attendanceEmployees","attendanceRecords","employeeAllocations"],
   config: ["users","maintenance","proposalPricingConfig"],
 };
 const SHARED_FIELDS = new Set(["people"]);
@@ -106,6 +111,339 @@ async function seedIfEmpty() {
     await client.query(`update ${T.meta} set revision=1,updated_at=now() where id=1`);
   });
   return true;
+}
+
+function isClientPerson(person) {
+  return person?.type === "cliente" || person?.type === "ambos";
+}
+
+function clientCodeNumber(value) {
+  const match = String(value || "").match(/^L(\d+)$/i);
+  return match ? Number(match[1]) : 0;
+}
+
+function formatClientCode(value) {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid_client_code_sequence");
+  return `L${String(number).padStart(2, "0")}`;
+}
+
+async function advanceClientCodeSequence(client, people) {
+  const maxExistingCode = (Array.isArray(people) ? people : [])
+    .reduce((max, person) => Math.max(max, clientCodeNumber(person?.clientCode)), 0);
+  if (!maxExistingCode) return;
+  const sequence = await client.query(`select last_value,is_called from ${T.clientCodeSequence}`);
+  const lastValue = Number(sequence.rows[0]?.last_value || 0);
+  if (maxExistingCode > lastValue || (!sequence.rows[0]?.is_called && maxExistingCode === lastValue)) {
+    await client.query(`select setval($1::regclass,$2::bigint,true)`, [T.clientCodeSequence, maxExistingCode]);
+  }
+}
+
+async function nextClientCode(client) {
+  const result = await client.query(`select nextval($1::regclass)::bigint as value`, [T.clientCodeSequence]);
+  return formatClientCode(result.rows[0]?.value);
+}
+
+async function assignClientCode(record, existing, client, { preserveIncomingCode = false, reservedCodes = new Set() } = {}) {
+  const next = clone(record || {});
+  const immutableCode = String(existing?.clientCode || "").trim().toUpperCase();
+  if (immutableCode) {
+    next.clientCode = immutableCode;
+    return next;
+  }
+  if (!isClientPerson(next)) {
+    delete next.clientCode;
+    return next;
+  }
+  const incomingCode = preserveIncomingCode ? String(next.clientCode || "").trim().toUpperCase() : "";
+  if (/^L\d+$/.test(incomingCode) && !reservedCodes.has(incomingCode)) {
+    next.clientCode = incomingCode;
+    return next;
+  }
+  next.clientCode = await nextClientCode(client);
+  while (reservedCodes.has(next.clientCode)) next.clientCode = await nextClientCode(client);
+  return next;
+}
+
+async function assignClientCodes(people, existingPeople, client, { preserveIncomingCodes = false } = {}) {
+  const current = Array.isArray(existingPeople) ? existingPeople : [];
+  const currentById = new Map(current.map((person) => [String(person?.id || ""), person]));
+  const reservedCodes = new Set(current.map((person) => String(person?.clientCode || "").trim().toUpperCase()).filter(Boolean));
+  const assignedCodes = new Set();
+  const incoming = Array.isArray(people) ? people : [];
+  await advanceClientCodeSequence(client, preserveIncomingCodes ? [...current, ...incoming] : current);
+  const result = [];
+  for (const person of incoming) {
+    const previous = currentById.get(String(person?.id || ""));
+    const code = String(previous?.clientCode || "").trim().toUpperCase();
+    const allowedIncoming = preserveIncomingCodes && !reservedCodes.has(String(person?.clientCode || "").trim().toUpperCase());
+    const next = await assignClientCode(person, previous, client, {
+      preserveIncomingCode: allowedIncoming,
+      reservedCodes: assignedCodes,
+    });
+    const selectedCode = String(next.clientCode || "").trim().toUpperCase();
+    if (selectedCode && assignedCodes.has(selectedCode)) {
+      next.clientCode = await nextClientCode(client);
+      while (assignedCodes.has(next.clientCode) || reservedCodes.has(next.clientCode)) next.clientCode = await nextClientCode(client);
+    }
+    if (next.clientCode) assignedCodes.add(String(next.clientCode).toUpperCase());
+    if (code && next.clientCode !== code) next.clientCode = code;
+    result.push(next);
+  }
+  return result;
+}
+
+async function ensureClientCodes() {
+  if (!clientCodeMigrationPromise) {
+    clientCodeMigrationPromise = (async () => {
+      await migrate();
+      return transaction(async (client) => {
+        await acquireWriteLock(client);
+        const currentMeta = await meta(client);
+        const row = await client.query(`select data from ${T.fields} where field='people'`);
+        const people = Array.isArray(row.rows[0]?.data) ? clone(row.rows[0].data) : [];
+        await advanceClientCodeSequence(client, people);
+        const updatedPeople = await assignClientCodes(people, people, client);
+        if (canon(people) === canon(updatedPeople)) return { ok: true, changed: false, ...currentMeta };
+        const revision = currentMeta.revision + 1;
+        const mutationId = `client-code-backfill-${crypto.randomUUID()}`;
+        const scopes = ["crm", "financeiro", "projetos", "protocolo"];
+        await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, ["people", JSON.stringify(updatedPeople), revision]);
+        await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, "people"]);
+        await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+        await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [
+          mutationId, revision, "client-code-migration", "", "Sistema", "", JSON.stringify(scopes), JSON.stringify(["people"]),
+        ]);
+        const finalMeta = await meta(client);
+        await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
+          type: "state:changed", mutationId, scopes, changedFields: ["people"], actorId: "", actorName: "Sistema",
+          actorUsername: "", view: "clientes", operationCount: updatedPeople.length, ...finalMeta,
+        })]);
+        return { ok: true, changed: true, ...finalMeta };
+      });
+    })().catch((error) => {
+      clientCodeMigrationPromise = null;
+      throw error;
+    });
+  }
+  return clientCodeMigrationPromise;
+}
+
+function normalizeCustomerName(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function projectCustomerReferences(record) {
+  if (!record || typeof record !== "object") return [];
+  const values = [
+    record.customerId, record.customer_id, record.customerCode,
+    record.clientId, record.client_id, record.clientCode,
+    record.personId, record.person_id,
+  ];
+  for (const key of ["customer", "client", "person"]) {
+    const value = record[key];
+    if (typeof value === "string") values.push(value);
+    else if (value && typeof value === "object") values.push(value.id, value.personId, value.customerId);
+  }
+  return values.map((value) => String(value || "").trim()).filter(Boolean);
+}
+
+function projectCustomerNames(record) {
+  if (!record || typeof record !== "object") return [];
+  const values = [
+    record.customerName, record.customer_name,
+    record.clientName, record.client_name,
+    record.personName, record.person_name,
+  ];
+  for (const key of ["customer", "client", "person"]) {
+    const value = record[key];
+    if (typeof value === "string") values.push(value);
+    else if (value && typeof value === "object") values.push(value.name);
+  }
+  return values.map(normalizeCustomerName).filter(Boolean);
+}
+
+function repairProjectCustomerLinks(projects, people, relatedData = {}) {
+  const clientById = new Map();
+  const clientByCode = new Map();
+  const clientByAlias = new Map();
+  const clientIdsByName = new Map();
+  for (const person of Array.isArray(people) ? people : []) {
+    if (!isClientPerson(person) || !person.id) continue;
+    const id = String(person.id);
+    clientById.set(id, id);
+    if (person.clientCode) clientByCode.set(String(person.clientCode).trim().toUpperCase(), id);
+    const aliases = [
+      ...(Array.isArray(person.mergedFromIds) ? person.mergedFromIds : []),
+      ...(Array.isArray(person.mergedRecords) ? person.mergedRecords.map((item) => item?.id) : []),
+    ];
+    for (const alias of aliases) {
+      if (alias) clientByAlias.set(String(alias), id);
+    }
+    const names = [person.name, ...(Array.isArray(person.mergedRecords) ? person.mergedRecords.map((item) => item?.name) : [])];
+    for (const name of names) {
+      const normalized = normalizeCustomerName(name);
+      if (!normalized) continue;
+      if (!clientIdsByName.has(normalized)) clientIdsByName.set(normalized, new Set());
+      clientIdsByName.get(normalized).add(id);
+    }
+  }
+
+  const resolveClientId = (value) => {
+    const reference = String(value || "").trim();
+    if (!reference) return "";
+    return clientById.get(reference)
+      || clientByAlias.get(reference)
+      || clientByCode.get(reference.toUpperCase())
+      || "";
+  };
+  const collections = {
+    opportunities: Array.isArray(relatedData.opportunities) ? relatedData.opportunities : [],
+    sales: Array.isArray(relatedData.sales) ? relatedData.sales : [],
+    protocols: Array.isArray(relatedData.protocols) ? relatedData.protocols : [],
+    installations: Array.isArray(relatedData.installations) ? relatedData.installations : [],
+    transactions: Array.isArray(relatedData.transactions) ? relatedData.transactions : [],
+    invoices: Array.isArray(relatedData.invoices) ? relatedData.invoices : [],
+    salesRankingEntries: Array.isArray(relatedData.salesRankingEntries) ? relatedData.salesRankingEntries : [],
+  };
+  const source = Array.isArray(projects) ? projects : [];
+  let changedCount = 0;
+  const repaired = source.map((original) => {
+    const project = clone(original || {});
+    const existing = resolveClientId(project.customerId);
+    if (existing) {
+      if (String(project.customerId || "") !== existing) {
+        project.customerId = existing;
+        changedCount += 1;
+      }
+      return project;
+    }
+
+    const projectId = String(project.id || "");
+    const processId = String(project.processId || "");
+    const opportunityRows = collections.opportunities.filter((row) =>
+      (project.opportunityId && String(row?.id || "") === String(project.opportunityId))
+      || (projectId && String(row?.projectId || "") === projectId)
+      || (processId && String(row?.processId || "") === processId));
+    const opportunityIds = new Set(opportunityRows.map((row) => String(row?.id || "")).filter(Boolean));
+    const saleRows = collections.sales.filter((row) =>
+      (project.saleId && String(row?.id || "") === String(project.saleId))
+      || (projectId && String(row?.projectId || "") === projectId)
+      || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+      || (processId && String(row?.processId || "") === processId));
+    const saleIds = new Set(saleRows.map((row) => String(row?.id || "")).filter(Boolean));
+    const relatedRows = [
+      ...opportunityRows,
+      ...saleRows,
+      ...collections.protocols.filter((row) =>
+        (project.protocolId && String(row?.id || "") === String(project.protocolId))
+        || (projectId && String(row?.projectId || "") === projectId)
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.installations.filter((row) =>
+        (project.installationId && String(row?.id || "") === String(project.installationId))
+        || (projectId && String(row?.projectId || "") === projectId)
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.transactions.filter((row) =>
+        (projectId && String(row?.projectId || "") === projectId)
+        || (Array.isArray(row?.allocations) && row.allocations.some((allocation) => String(allocation?.projectId || "") === projectId))
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.invoices.filter((row) =>
+        (projectId && String(row?.projectId || "") === projectId)
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))
+        || (processId && String(row?.processId || "") === processId)),
+      ...collections.salesRankingEntries.filter((row) =>
+        (projectId && String(row?.projectId || "") === projectId)
+        || (row?.saleId && saleIds.has(String(row.saleId)))
+        || (row?.opportunityId && opportunityIds.has(String(row.opportunityId)))),
+    ];
+
+    const candidateIds = new Set();
+    const candidateNames = new Set(projectCustomerNames(project));
+    for (const record of [project, ...relatedRows]) {
+      for (const reference of projectCustomerReferences(record)) {
+        const clientId = resolveClientId(reference);
+        if (clientId) candidateIds.add(clientId);
+      }
+      projectCustomerNames(record).forEach((name) => candidateNames.add(name));
+    }
+    for (const name of candidateNames) {
+      const matches = clientIdsByName.get(name);
+      if (matches) matches.forEach((id) => candidateIds.add(id));
+    }
+    if (candidateIds.size !== 1) return project;
+    project.customerId = [...candidateIds][0];
+    changedCount += 1;
+    return project;
+  });
+  return { projects: repaired, changedCount };
+}
+
+async function ensureProjectCustomerLinks() {
+  if (!projectCustomerMigrationPromise) {
+    projectCustomerMigrationPromise = (async () => {
+      await migrate();
+      return transaction(async (client) => {
+        await acquireWriteLock(client);
+        const currentMeta = await meta(client);
+        const rows = await client.query(
+          `select field,data from ${T.fields}
+           where field=any($1::text[]) or field like $2`,
+          [["people", "projects", "sales", "protocols", "installations", "transactions", "invoices", "salesRankingEntries", "opportunities"], "crm_user:%:opportunities"]
+        );
+        const currentState = {};
+        const opportunityRows = [];
+        for (const row of rows.rows) {
+          if (row.field === "opportunities" || row.field.endsWith(":opportunities")) {
+            if (Array.isArray(row.data)) opportunityRows.push(...row.data);
+          } else currentState[row.field] = row.data;
+        }
+        const currentProjects = Array.isArray(currentState.projects) ? currentState.projects : [];
+        const result = repairProjectCustomerLinks(currentProjects, currentState.people, {
+          ...currentState,
+          opportunities: opportunityRows,
+        });
+        if (!result.changedCount) return { ok: true, changed: false, ...currentMeta };
+        const revision = currentMeta.revision + 1;
+        const mutationId = `project-customer-migration-${crypto.randomUUID()}`;
+        const scopes = ["projetos"];
+        await client.query(
+          `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())
+           on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,
+          ["projects", JSON.stringify(result.projects), revision]
+        );
+        await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, "projects"]);
+        await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+        await client.query(
+          `insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields)
+           values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,
+          [mutationId, revision, "project-customer-migration", "", "Sistema", "", JSON.stringify(scopes), JSON.stringify(["projects"])]
+        );
+        const finalMeta = await meta(client);
+        await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
+          type: "state:changed", mutationId, scopes, changedFields: ["projects"], actorId: "", actorName: "Sistema",
+          actorUsername: "", view: "projetos", operationCount: result.changedCount, ...finalMeta,
+        })]);
+        return { ok: true, changed: true, linkedProjects: result.changedCount, ...finalMeta };
+      });
+    })().catch((error) => {
+      projectCustomerMigrationPromise = null;
+      throw error;
+    });
+  }
+  return projectCustomerMigrationPromise;
 }
 
 async function migrateFinancePayablesV23() {
@@ -535,7 +873,14 @@ function isNonNegativeNumber(value) {
   return Number.isFinite(number)&&number>=0;
 }
 function isIsoDate(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value||""))&&Number.isFinite(Date.parse(`${value}T00:00:00Z`));
+  const match=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!match)return false;
+  const year=Number(match[1]);
+  const month=Number(match[2]);
+  const day=Number(match[3]);
+  const leapYear=year%4===0&&(year%100!==0||year%400===0);
+  const daysPerMonth=[31,leapYear?29:28,31,30,31,30,31,31,30,31,30,31];
+  return month>=1&&month<=12&&day>=1&&day<=daysPerMonth[month-1];
 }
 function validateTransaction(record) {
   if(!record||typeof record!=="object") throw businessValidationError("invalid_transaction");
@@ -639,7 +984,7 @@ async function applyPatch(payload){
       const field=String(op.field||"");
       if(op.type==="replace"||op.type==="upsert") validateDomainValue(field,op.value);
       const resolved=await holderForOperation(op,actorId,actorRole,client);
-      if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value)});
+      if(!byPhysical.has(resolved.key)) byPhysical.set(resolved.key,{...resolved,value:clone(resolved.value),originalValue:clone(resolved.value)});
       const holder=byPhysical.get(resolved.key);
       if(op.type==="replace"){
         let next=clone(op.value);
@@ -647,6 +992,7 @@ async function applyPatch(payload){
         if(op.baseChecksum&&currentChecksum!==String(op.baseChecksum)&&isPlainObject(op.value)&&isPlainObject(holder.value)) {
           next=mergeConcurrentRecord(op.baseValue||{},op.value,holder.value).value;
         }
+        if(field==="people"&&Array.isArray(next)) next=await assignClientCodes(next,holder.value,client);
         if(canon(holder.value)!==canon(next)){ holder.value=next; changedLogical.add(field); changedPhysical.add(holder.key); }
         continue;
       }
@@ -671,6 +1017,7 @@ async function applyPatch(payload){
           const baseMatches = !op.baseChecksum || recordChecksum(field,current)===String(op.baseChecksum);
           if(!baseMatches || !op.baseExists) next=mergeConcurrentRecord(op.baseValue||{},next,current).value;
           if(field==="users") next=preserveUserSecrets(current,next);
+          if(field==="people") next=await assignClientCode(next,current,client);
           if(canon(current)===canon(next)) continue;
           holder.value[index]=next;
         } else {
@@ -678,6 +1025,7 @@ async function applyPatch(payload){
           // editou explicitamente, a gravacao mais recente o recria. Isso evita
           // bloquear a fila inteira por um conflito delete-vs-edit.
           if(field==="users") next=preserveUserSecrets(current,next);
+          if(field==="people") next=await assignClientCode(next,null,client);
           holder.value.push(next);
         }
         changedLogical.add(field); changedPhysical.add(holder.key);
@@ -704,6 +1052,12 @@ async function applyPatch(payload){
     }
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[mutationId,revision,String(payload.clientId||""),actorId,String(payload.actorName||""),String(payload.actorUsername||""),JSON.stringify(scopes),JSON.stringify([...changedLogical])]);
+    const activityChanges=[];
+    for(const holder of byPhysical.values()){
+      if(!changedLogical.has(String(holder.logical||""))) continue;
+      activityChanges.push(...diffActivityChanges(String(holder.logical||""),holder.originalValue,holder.value));
+    }
+    await insertNotifications(client,{mutationId,actor:{actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||"")},events:activityChanges});
     const finalMeta=await meta(client);
     const privateOnly=[...changedLogical].length>0 && [...changedLogical].every(f=>CRM_PRIVATE_FIELDS.has(f));
     const event={type:"state:changed",mutationId,scopes,changedFields:[...changedLogical],actorId,actorName:String(payload.actorName||""),actorUsername:String(payload.actorUsername||""),view:String(payload.view||""),operationCount:operations.length,privateUserId:privateOnly?actorId:"",adminVisible:Boolean(privateOnly&&[...changedLogical].some(f=>CRM_ADMIN_AGGREGATE_FIELDS.has(f))),...finalMeta};
@@ -713,6 +1067,177 @@ async function applyPatch(payload){
     if(operationConfirmation) response.authoritativeOperations=await authoritativeOperationsForRequest(operations,actorId,actorRole,client);
     else response.data=await getStateForActor([...changedLogical],actorId,false,client,actorRole);
     return response;
+  });
+}
+
+
+function normalizeStockImportToken(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+function stockImportIdentity(item) {
+  return `${normalizeStockImportToken(item?.internalCode)}::${normalizeStockImportToken(item?.name || item?.description)}`;
+}
+
+/**
+ * Substitui o catálogo de estoque em uma única transação do banco.
+ * O navegador envia as linhas validadas da planilha, mas o servidor escolhe IDs
+ * definitivos e faz a correspondência com o catálogo que está efetivamente no banco.
+ */
+async function replaceStockCatalog(payload = {}, actor = {}) {
+  const sourceItems = Array.isArray(payload.items) ? payload.items : [];
+  const sourceFile = String(payload.sourceFile || "planilha de estoque").trim().slice(0, 180) || "planilha de estoque";
+  const baselineVersion = String(payload.baselineVersion || `manual-${sourceFile}-${Date.now()}`).slice(0, 240);
+  if (!sourceItems.length) throw businessValidationError("stock_import_empty");
+  if (sourceItems.length > 10000) throw businessValidationError("stock_import_too_many_items");
+
+  const cleanItems = [];
+  const seenKeys = new Set();
+  for (let index = 0; index < sourceItems.length; index += 1) {
+    const source = sourceItems[index] || {};
+    const internalCode = String(source.internalCode || source.code || "").trim();
+    const name = String(source.name || source.description || "").trim();
+    if (!internalCode || !name) throw businessValidationError(`stock_import_invalid_item_row_${source.sourceRow || index + 2}`);
+    const key = stockImportIdentity({ internalCode, name });
+    if (seenKeys.has(key)) throw businessValidationError(`stock_import_duplicate_item_${source.sourceRow || index + 2}`);
+    seenKeys.add(key);
+    const quantity = Number(source.quantity);
+    const minQuantity = Number(source.minQuantity ?? 0);
+    const maxQuantity = Number(source.maxQuantity ?? 0);
+    const averageCost = Number(source.averageCost ?? source.lastPurchaseCost ?? 0);
+    if (!Number.isFinite(quantity)) throw businessValidationError(`stock_import_invalid_quantity_row_${source.sourceRow || index + 2}`);
+    if (![minQuantity, maxQuantity, averageCost].every((value) => Number.isFinite(value) && value >= 0)) {
+      throw businessValidationError(`stock_import_invalid_numeric_row_${source.sourceRow || index + 2}`);
+    }
+    cleanItems.push({
+      internalCode, name, description: String(source.description || name).trim(),
+      category: String(source.category || "SEM CATEGORIA").trim() || "SEM CATEGORIA",
+      unit: String(source.unit || "unidade"), quantity, minQuantity, maxQuantity,
+      averageCost, lastPurchaseCost: Number(source.lastPurchaseCost ?? averageCost),
+      sourceRow: source.sourceRow || index + 2,
+    });
+  }
+
+  const mutationId = String(payload.mutationId || `stock-import-${crypto.randomUUID()}`);
+  return transaction(async (client) => {
+    await acquireWriteLock(client);
+    const currentMeta = await meta(client);
+    const duplicate = await client.query(`select revision from ${T.mutations} where mutation_id=$1 limit 1`, [mutationId]);
+    const fieldsToRead = ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion"];
+    // A resposta da importação precisa conter apenas os campos necessários para
+    // confirmar o catálogo. Devolver a base inteira do ERP aqui aumenta muito a
+    // resposta e pode fazer o navegador abortar antes de receber a confirmação.
+    const responseFields = fieldsToRead.filter((field) => field !== "stockMovements");
+    const rows = await client.query(`select field,data from ${T.fields} where field=any($1::text[])`, [fieldsToRead]);
+    const current = Object.fromEntries(rows.rows.map((row) => [row.field, row.data]));
+    const previousItems = Array.isArray(current.stockItems) ? clone(current.stockItems) : [];
+    const previousLocations = Array.isArray(current.stockLocations) ? clone(current.stockLocations) : [];
+
+    if (duplicate.rowCount) {
+      return {
+        ok: true, committed: true, duplicate: true, mutationId,
+        importedCount: cleanItems.length, updatedCount: 0,
+        removedCount: 0, total: previousItems.length,
+        preservedMovements: Array.isArray(current.stockMovements) ? current.stockMovements.length : 0,
+        data: await getStateForActor(responseFields, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
+        ...currentMeta,
+      };
+    }
+
+    const now = new Date().toISOString();
+    let locations = previousLocations;
+    let mainLocation = locations.find((location) => normalizeStockImportToken(location?.name) === "ESTOQUE PRINCIPAL");
+    let createdLocation = false;
+    if (!mainLocation) {
+      mainLocation = { id: crypto.randomUUID(), name: "Estoque principal", description: "Local criado pela importação da planilha de estoque.", active: true, createdAt: now };
+      locations = [...locations, mainLocation];
+      createdLocation = true;
+    }
+
+    const existingByKey = new Map();
+    previousItems.forEach((item) => {
+      const key = stockImportIdentity(item);
+      if (!existingByKey.has(key)) existingByKey.set(key, []);
+      existingByKey.get(key).push(item);
+    });
+    const usedIds = new Set();
+    let updatedCount = 0;
+    const replacementItems = cleanItems.map((source) => {
+      const candidates = existingByKey.get(stockImportIdentity(source)) || [];
+      const existing = candidates.find((item) => item?.id && !usedIds.has(String(item.id))) || null;
+      const id = String(existing?.id || crypto.randomUUID());
+      if (existing) { usedIds.add(id); updatedCount += 1; }
+      const record = {
+        ...(existing || {}),
+        id,
+        internalCode: source.internalCode,
+        barcode: existing?.barcode || "",
+        name: source.name,
+        description: source.description,
+        category: source.category,
+        subcategory: existing?.subcategory || "",
+        brand: existing?.brand || "",
+        model: existing?.model || "",
+        unit: source.unit || existing?.unit || "unidade",
+        primarySupplierId: existing?.primarySupplierId || "",
+        locationId: existing?.locationId || mainLocation.id,
+        quantity: source.quantity,
+        minQuantity: source.minQuantity,
+        maxQuantity: source.maxQuantity,
+        averageCost: source.averageCost,
+        lastPurchaseCost: source.lastPurchaseCost,
+        active: true,
+        notes: `Importado da planilha ${sourceFile}.`,
+        source: sourceFile,
+        sourceRow: source.sourceRow,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+        inventorySnapshotAt: now,
+      };
+      validateStockItem(record, { allowNegativeQuantity: true });
+      return record;
+    });
+
+    const nextValues = new Map([
+      ["stockItems", replacementItems],
+      ["stockLocations", locations],
+      ["stockBaselineVersion", baselineVersion],
+      ["stockManualImportAt", now],
+      ["stockManualImportSource", sourceFile],
+    ]);
+    if (payload.migrationVersion) nextValues.set("stockCatalogMigrationVersion", String(payload.migrationVersion).slice(0, 240));
+    const changedFields = [];
+    for (const [field, value] of nextValues) {
+      if (canon(current[field]) !== canon(value)) changedFields.push(field);
+    }
+    if (!changedFields.length) changedFields.push("stockManualImportAt");
+    const revision = currentMeta.revision + 1;
+    for (const field of changedFields) {
+      const value = nextValues.get(field);
+      await client.query(
+        `insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,
+        [field, JSON.stringify(value), revision]
+      );
+      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [revision, field]);
+    }
+    await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [revision]);
+    await client.query(
+      `insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,
+      [mutationId, revision, String(actor.clientId || ""), String(actor.actorId || ""), String(actor.actorName || ""), String(actor.actorUsername || ""), JSON.stringify(["estoque"]), JSON.stringify(changedFields)]
+    );
+    await insertNotifications(client,{mutationId,actor,events:diffActivityChanges("stockItems",previousItems,replacementItems)});
+    const finalMeta = await meta(client);
+    const event = { type: "state:changed", mutationId, scopes: ["estoque"], changedFields, actorId: String(actor.actorId || ""), actorName: String(actor.actorName || ""), actorUsername: String(actor.actorUsername || ""), view: "stock.import", operationCount: replacementItems.length };
+    await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify(event)]);
+    return {
+      ok: true, committed: true, mutationId,
+      importedCount: Math.max(0, replacementItems.length - updatedCount), updatedCount,
+      removedCount: Math.max(0, previousItems.length - updatedCount), total: replacementItems.length,
+      previousTotal: previousItems.length,
+      preservedMovements: Array.isArray(current.stockMovements) ? current.stockMovements.length : 0,
+      createdLocation,
+      data: await getStateForActor(responseFields, String(actor.actorId || ""), false, client, String(actor.actorRole || "")),
+      ...finalMeta,
+    };
   });
 }
 
@@ -752,6 +1277,8 @@ async function commitWorkflowMutation({ mutationId, actor = {}, scopes = [], fie
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`, [
       id,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(scopes),JSON.stringify(changedFields)
     ]);
+    const activityChanges=changedFields.flatMap((field)=>diffActivityChanges(field,current[field],next[field]));
+    await insertNotifications(client,{mutationId:id,actor,events:activityChanges});
     const finalMeta = await meta(client);
     await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify({
       type:"state:changed",mutationId:id,scopes,changedFields,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:String(actor.view||""),operationCount:changedFields.length,...finalMeta
@@ -816,11 +1343,10 @@ async function updateProjectSectorStatus(payload={}, actor={}) {
   const description=String(payload.description||"").trim().slice(0,700);
   if(!projectId) throw businessValidationError("project_required");
   if(!sector||!stage) throw businessValidationError("sector_stage_required");
-  if(!description) throw businessValidationError("status_description_required");
-  const expectedDate=String(payload.expectedDate||"").slice(0,10);
-  const actualDate=String(payload.actualDate||"").slice(0,10);
-  if(expectedDate&&!isIsoDate(expectedDate)) throw businessValidationError("invalid_expected_date");
-  if(actualDate&&!isIsoDate(actualDate)) throw businessValidationError("invalid_actual_date");
+  const expectedDateValue=String(payload.expectedDate||"").trim();
+  const actualDateValue=String(payload.actualDate||"").trim();
+  const expectedDate=isIsoDate(expectedDateValue)?expectedDateValue:"";
+  const actualDate=isIsoDate(actualDateValue)?actualDateValue:"";
   return commitWorkflowMutation({mutationId:String(payload.mutationId||`project-status-${crypto.randomUUID()}`),actor,scopes:[`status:${sector}`],fields:["projectSectorStatuses"],mutate:async(current,client)=>{
     const projectRow=await client.query(`select data from ${T.fields} where field='projects'`);
     const projects=Array.isArray(projectRow.rows[0]?.data)?projectRow.rows[0].data:[];
@@ -875,14 +1401,22 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
   if(!requestId) throw businessValidationError("material_request_required");
   const movementDate=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
   if(!isIsoDate(movementDate)) throw businessValidationError("invalid_stock_movement_date");
-  return commitWorkflowMutation({mutationId:String(payload.mutationId||`material-fulfill-${crypto.randomUUID()}`),actor,scopes:["estoque","material-request"],fields:["materialRequests","stockItems","stockMovements"],mutate:async(current)=>{
+  const createdTransactions=[];
+  const result=await commitWorkflowMutation({mutationId:String(payload.mutationId||`material-fulfill-${crypto.randomUUID()}`),actor,scopes:["estoque","material-request","financeiro","projetos"],fields:["materialRequests","stockItems","stockMovements","transactions","projects"],mutate:async(current)=>{
     const requests=Array.isArray(current.materialRequests)?current.materialRequests:[];
     const index=requests.findIndex((item)=>String(item?.id||"")===requestId);
     if(index<0) throw Object.assign(new Error("material_request_not_found"),{code:"material_request_not_found",statusCode:404});
     const request=requests[index];
     if(String(request.status||"")==="atendida") return current;
+    const projectId=String(request.projectId||"");
+    const projects=Array.isArray(current.projects)?current.projects:[];
+    const project=projects.find((row)=>String(row?.id||"")===projectId);
+    if(!projectId || !project) throw businessValidationError("project_not_found");
+    const opportunities=Array.isArray(current.opportunities)?current.opportunities:[];
+    const opportunity=opportunities.find((row)=>String(row?.id||"")===String(project.opportunityId||"")||String(row?.projectId||"")===projectId);
     const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
     const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const transactions=Array.isArray(current.transactions)?current.transactions:[];
     const movementIds=[];
     for(const requested of Array.isArray(request.items)?request.items:[]){
       const item=stockItems.find((row)=>String(row?.id||"")===String(requested?.itemId||""));
@@ -892,14 +1426,232 @@ async function fulfillMaterialRequest(payload={}, actor={}) {
       const before=Number(item.quantity||0);
       if(qty>before+0.000001) throw Object.assign(new Error(`insufficient_stock:${item.name||item.id}`),{code:"insufficient_stock",statusCode:409,details:{itemId:item.id,available:before,requested:qty}});
       const after=Math.round((before-qty)*1000000)/1000000;
+      // O custo unitário da planilha pode estar salvo em campos diferentes conforme
+      // a versão do cadastro. Use a mesma prioridade do fluxo de saída manual e,
+      // se o cadastro não tiver custo médio, recupere a última entrada valorizada.
+      const itemCostCandidates=[item.averageCost,item.lastPurchaseCost,item.unitCost,item.cost,item.unitValue,item.value];
+      let unitCost=0;
+      for(const candidate of itemCostCandidates){
+        const numeric=Number(candidate);
+        if(Number.isFinite(numeric)&&numeric>0){unitCost=numeric;break;}
+      }
+      if(!(unitCost>0)){
+        const lastPricedMovement=movements.filter((movement)=>String(movement?.itemId||"")===String(item.id||"")&&Number(movement?.unitCost||0)>0).sort((a,b)=>String(b.date||b.createdAt||"").localeCompare(String(a.date||a.createdAt||"")))[0];
+        if(lastPricedMovement) unitCost=Number(lastPricedMovement.unitCost||0);
+      }
+      unitCost=Math.max(0,Number.isFinite(unitCost)?unitCost:0);
+      if(!(unitCost>0)) throw businessValidationError("stock_item_cost_missing");
+      const totalCost=Math.round(qty*unitCost*100)/100;
       item.quantity=after; item.updatedAt=new Date().toISOString();
       const movementId=crypto.randomUUID(); movementIds.push(movementId);
-      movements.push({id:movementId,itemId:item.id,type:"saida",date:movementDate,quantity:qty,unitCost:Number(item.averageCost||0),totalCost:Math.round(qty*Number(item.averageCost||0)*100)/100,balanceBefore:before,balanceAfter:after,projectId:String(request.projectId||""),installationId:String(request.installationId||""),materialRequestId:requestId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
+      let transactionId="";
+      // O custo entra no Controle Financeiro do projeto como no fluxo manual de saída.
+      // Itens sem custo médio geram movimento de estoque, mas não uma conta financeira de valor zero.
+      if(totalCost>0){
+        transactionId=crypto.randomUUID();
+        const now=new Date().toISOString();
+        const transaction={
+          id:transactionId,type:"pagar",personId:"",
+          description:`Consumo de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||"unidade")})`,
+          category:String(item.category||"Material de estoque"),dreGroup:"despesas_operacionais",
+          dueDate:movementDate,amount:totalCost,status:"pago",paidDate:"",
+          notes:"Gerado automaticamente pela saída de estoque para projeto via solicitação de materiais.",
+          source:"stock_exit",directProjectCost:true,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,
+          businessUnit:String(project.businessUnit||project.companyBrand||opportunity?.businessUnit||opportunity?.postWinSettings?.businessUnit||"lumeris"),
+          projectId,allocations:[{projectId,amount:totalCost}],
+          processId:String(project.processId||opportunity?.processId||""),opportunityId:String(opportunity?.id||project.opportunityId||""),
+          contractId:String(project.contractId||opportunity?.contractId||""),protocolId:String(project.protocolId||""),
+          installationId:String(request.installationId||project.installationId||""),saleId:String(project.saleId||opportunity?.saleId||""),
+          installmentNumber:"",installmentTotal:"",bankMovementId:"",invoiceId:"",createdAt:now,updatedAt:now,
+        };
+        transactions.push(transaction);
+        createdTransactions.push(transaction);
+      }
+      movements.push({id:movementId,itemId:item.id,itemName:String(item.name||item.description||item.id),type:"saida",date:movementDate,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,installationId:String(request.installationId||""),materialRequestId:requestId,transactionId,exitType:"consumo_projeto",reason:"Atendimento de solicitação de materiais",recipientName:String(payload.recipientName||""),notes:String(payload.notes||"Solicitação atendida pelo estoque.").slice(0,300),createdAt:new Date().toISOString()});
     }
-    requests[index]={...request,status:"atendida",fulfilledAt:new Date().toISOString(),fulfilledBy:String(actor.actorName||actor.actorUsername||""),fulfilledById:String(actor.actorId||""),stockMovementIds:movementIds,updatedAt:new Date().toISOString()};
-    current.materialRequests=requests; current.stockItems=stockItems; current.stockMovements=movements;
+    const fulfilledAt=new Date().toISOString();
+    requests[index]={...request,status:"atendida",fulfilledAt,fulfilledBy:String(actor.actorName||actor.actorUsername||""),fulfilledById:String(actor.actorId||""),stockMovementIds:movementIds,updatedAt:fulfilledAt};
+    project.stockEnabled=true;
+    project.stockCostRealized=Math.round(transactions.filter((entry)=>entry.type==="pagar"&&entry.directProjectCost&&String(entry.projectId||"")===projectId).reduce((total,entry)=>total+Number(entry.amount||0),0)*100)/100;
+    project.updatedAt=fulfilledAt;
+    current.materialRequests=requests; current.stockItems=stockItems; current.stockMovements=movements; current.transactions=transactions; current.projects=projects;
     return current;
   }});
+  // Não retornar a carteira financeira inteira para o usuário do Estoque. A resposta
+  // traz somente as novas transações desta baixa; o servidor já grava a carteira completa.
+  if(result?.data && typeof result.data==="object") delete result.data.transactions;
+  result.createdTransactions=createdTransactions;
+  return result;
+}
+
+
+async function setStockPurchasePolicy(payload={}, actor={}) {
+  if(String(actor.actorRole||"")!=="administrador") throw Object.assign(new Error("forbidden"),{code:"forbidden",statusCode:403});
+  const monthlyLimit=Number(payload.monthlyLimit||0);
+  if(!Number.isFinite(monthlyLimit)||monthlyLimit<0) throw businessValidationError("invalid_stock_purchase_limit");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-policy-${crypto.randomUUID()}`),actor,scopes:["estoque","financeiro"],fields:["stockPurchasePolicy"],mutate:async(current)=>{
+    current.stockPurchasePolicy={monthlyLimit:Math.round(monthlyLimit*100)/100,updatedAt:new Date().toISOString(),updatedById:String(actor.actorId||""),updatedBy:String(actor.actorName||actor.actorUsername||"")};
+    return current;
+  }});
+}
+
+async function createStockPurchaseRequest(payload={}, actor={}) {
+  const month=String(payload.month||"").match(/^\d{4}-\d{2}$/)?String(payload.month):new Date().toISOString().slice(0,7);
+  const itemId=String(payload.itemId||"").trim();
+  const quantity=Number(payload.quantity||0);
+  const unitCost=Number(payload.unitCost||0);
+  const mutationId=String(payload.mutationId||`stock-purchase-${crypto.randomUUID()}`);
+  if(!itemId) throw businessValidationError("stock_movement_item_required");
+  if(!(quantity>0)) throw businessValidationError("invalid_stock_movement_quantity");
+  if(!Number.isFinite(unitCost)||unitCost<0) throw businessValidationError("invalid_stock_cost");
+  return commitWorkflowMutation({mutationId,actor,scopes:["estoque","financeiro"],fields:["stockItems","stockPurchasePolicy","stockPurchaseRequests"],mutate:async(current)=>{
+    const items=Array.isArray(current.stockItems)?current.stockItems:[];
+    if(!items.some((item)=>String(item?.id||"")===itemId)) throw businessValidationError("material_not_found");
+    const policy=current.stockPurchasePolicy&&typeof current.stockPurchasePolicy==="object"?current.stockPurchasePolicy:{monthlyLimit:0};
+    const limit=Number(policy.monthlyLimit||0);
+    const requestedAmount=Math.round(quantity*unitCost*100)/100;
+    const requests=Array.isArray(current.stockPurchaseRequests)?current.stockPurchaseRequests:[];
+    const monthCommitted=requests.filter((row)=>String(row?.month||"")===month&&["aprovada","parcialmente_recebida","recebida"].includes(String(row?.status||""))).reduce((sum,row)=>sum+Number(row.approvedAmount||row.requestedAmount||0),0);
+    const status=limit>0&&monthCommitted+requestedAmount>limit?"pendente_aprovacao":"aprovada";
+    const now=new Date().toISOString();
+    const request={id:crypto.randomUUID(),mutationId,month,itemId,quantity,unitCost:Math.round(unitCost*100)/100,requestedAmount,approvedAmount:status==="aprovada"?requestedAmount:0,receivedQuantity:0,receivedAmount:0,status,notes:String(payload.notes||"").slice(0,600),createdAt:now,updatedAt:now,requestedById:String(actor.actorId||""),requestedBy:String(actor.actorName||actor.actorUsername||"")};
+    requests.push(request); current.stockPurchaseRequests=requests; return current;
+  }});
+}
+
+async function decideStockPurchaseRequest(payload={}, actor={}) {
+  if(String(actor.actorRole||"")!=="administrador") throw Object.assign(new Error("forbidden"),{code:"forbidden",statusCode:403});
+  const requestId=String(payload.requestId||"").trim();
+  const decision=String(payload.decision||"");
+  if(!requestId) throw businessValidationError("stock_purchase_request_required");
+  if(!["aprovada","rejeitada","cancelada"].includes(decision)) throw businessValidationError("invalid_stock_purchase_decision");
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-purchase-decision-${crypto.randomUUID()}`),actor,scopes:["estoque","financeiro"],fields:["stockPurchaseRequests"],mutate:async(current)=>{
+    const requests=Array.isArray(current.stockPurchaseRequests)?current.stockPurchaseRequests:[];
+    const index=requests.findIndex((row)=>String(row?.id||"")===requestId);
+    if(index<0) throw Object.assign(new Error("stock_purchase_request_not_found"),{code:"stock_purchase_request_not_found",statusCode:404});
+    const row=requests[index];
+    const approvedAmount=decision==="aprovada"?Math.round(Number(row.requestedAmount||0)*100)/100:Number(row.approvedAmount||0);
+    requests[index]={...row,status:decision,approvedAmount,updatedAt:new Date().toISOString(),decidedById:String(actor.actorId||""),decidedBy:String(actor.actorName||actor.actorUsername||""),decisionNote:String(payload.notes||"").slice(0,300)};
+    current.stockPurchaseRequests=requests; return current;
+  }});
+}
+
+async function recordStockEntry(payload={}, actor={}) {
+  const date=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
+  if(!isIsoDate(date)) throw businessValidationError("invalid_stock_movement_date");
+  const lines=(Array.isArray(payload.items)?payload.items:[]).map((row)=>({itemId:String(row?.itemId||"").trim(),quantity:Number(row?.quantity||0),unitCost:Number(row?.unitCost||0)})).filter((row)=>row.itemId&&Number.isFinite(row.quantity)&&row.quantity>0&&Number.isFinite(row.unitCost)&&row.unitCost>=0);
+  if(!lines.length) throw businessValidationError("stock_entry_items_required");
+  const purchaseRequestId=String(payload.purchaseRequestId||"").trim();
+  return commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-entry-${crypto.randomUUID()}`),actor,scopes:["estoque","financeiro"],fields:["stockItems","stockMovements","stockPurchaseRequests","transactions"],mutate:async(current)=>{
+    const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
+    const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const requests=Array.isArray(current.stockPurchaseRequests)?current.stockPurchaseRequests:[];
+    const transactions=Array.isArray(current.transactions)?current.transactions:[];
+    let purchaseRequest=null;
+    if(purchaseRequestId){
+      purchaseRequest=requests.find((row)=>String(row?.id||"")===purchaseRequestId);
+      if(!purchaseRequest) throw Object.assign(new Error("stock_purchase_request_not_found"),{code:"stock_purchase_request_not_found",statusCode:404});
+      if(String(purchaseRequest.status||"")!=="aprovada"&&String(purchaseRequest.status||"")!=="parcialmente_recebida") throw businessValidationError("stock_purchase_request_not_approved");
+    }
+    const totals=new Map();
+    for(const line of lines) totals.set(line.itemId,(totals.get(line.itemId)||0)+line.quantity);
+    for(const [itemId,quantity] of totals){
+      const item=stockItems.find((row)=>String(row?.id||"")===itemId);
+      if(!item) throw businessValidationError("material_not_found");
+      if(purchaseRequest){
+        const remaining=Number(purchaseRequest.quantity||0)-Number(purchaseRequest.receivedQuantity||0);
+        if(quantity>remaining+0.000001) throw businessValidationError("stock_purchase_request_quantity_exceeded");
+        const lineCost=lines.filter((row)=>row.itemId===itemId).reduce((sum,row)=>sum+row.quantity*row.unitCost,0);
+        if(purchaseRequest.receivedAmount+lineCost>Number(purchaseRequest.approvedAmount||0)+0.01) throw businessValidationError("stock_purchase_request_amount_exceeded");
+      }
+    }
+    const now=new Date().toISOString();
+    const batchId=String(payload.batchId||payload.invoiceId||payload.mutationId||crypto.randomUUID());
+    let receivedQuantity=0,receivedAmount=0;
+    for(const line of lines){
+      const item=stockItems.find((row)=>String(row?.id||"")===line.itemId);
+      const before=Number(item.quantity||0);
+      const quantity=line.quantity;
+      const unitCost=Math.round(line.unitCost*100)/100;
+      const after=Math.round((before+quantity)*1000000)/1000000;
+      const previousCost=before>0?Number(item.averageCost||item.lastPurchaseCost||item.unitCost||0)*before:0;
+      const averageCost=after>0?Math.round(((previousCost+quantity*unitCost)/after)*100)/100:unitCost;
+      item.quantity=after;
+      item.averageCost=averageCost;
+      item.lastPurchaseCost=unitCost;
+      item.updatedAt=now;
+      movements.push({id:crypto.randomUUID(),itemId:item.id,itemName:String(item.name||item.description||item.id),type:"entrada",date,quantity,unitCost,totalCost:Math.round(quantity*unitCost*100)/100,balanceBefore:before,balanceAfter:after,batchId,supplierId:String(payload.supplierId||""),invoiceId:String(payload.invoiceId||""),invoiceNumber:String(payload.invoiceNumber||""),transactionId:String(payload.transactionId||""),purchaseRequestId,notes:String(payload.notes||"").slice(0,300),responsibleUserId:String(actor.actorId||""),createdAt:now});
+      receivedQuantity+=quantity;receivedAmount+=Math.round(quantity*unitCost*100)/100;
+    }
+    if(purchaseRequest){
+      const index=requests.findIndex((row)=>String(row?.id||"")===purchaseRequestId);
+      const nextReceivedQuantity=Number(purchaseRequest.receivedQuantity||0)+receivedQuantity;
+      const nextReceivedAmount=Math.round((Number(purchaseRequest.receivedAmount||0)+receivedAmount)*100)/100;
+      const fully=nextReceivedQuantity>=Number(purchaseRequest.quantity||0)-0.000001||nextReceivedAmount>=Number(purchaseRequest.approvedAmount||0)-0.01;
+      requests[index]={...purchaseRequest,receivedQuantity:nextReceivedQuantity,receivedAmount:nextReceivedAmount,status:fully?"recebida":"parcialmente_recebida",updatedAt:now};
+    }
+    current.stockItems=stockItems;current.stockMovements=movements;current.stockPurchaseRequests=requests;current.transactions=transactions;
+    return current;
+  }});
+}
+
+async function recordStockExit(payload={}, actor={}) {
+  const lines=(Array.isArray(payload.items)?payload.items:[]).map((row)=>({itemId:String(row?.itemId||'').trim(),quantity:Number(row?.quantity||0)})).filter((row)=>row.itemId&&Number.isFinite(row.quantity)&&row.quantity>0);
+  if(!lines.length) throw businessValidationError('stock_exit_items_required');
+  const date=String(payload.date||new Date().toISOString().slice(0,10)).slice(0,10);
+  if(!isIsoDate(date)) throw businessValidationError('invalid_stock_movement_date');
+  const exitType=String(payload.exitType||'consumo_interno');
+  const projectId=exitType==='consumo_projeto'?String(payload.projectId||'').trim():'';
+  if(exitType==='consumo_projeto'&&!projectId) throw businessValidationError('project_required');
+  const costCenterName=exitType==='uso_interno'?String(payload.costCenterName||payload.reason||'').trim(): '';
+  if(exitType==='uso_interno'&&!costCenterName) throw businessValidationError('cost_center_required');
+  const createdTransactions=[];
+  const result=await commitWorkflowMutation({mutationId:String(payload.mutationId||`stock-exit-${crypto.randomUUID()}`),actor,scopes:['estoque','financeiro','projetos'],fields:['stockItems','stockMovements','transactions','projects','costCenters'],mutate:async(current)=>{
+    const stockItems=Array.isArray(current.stockItems)?current.stockItems:[];
+    const movements=Array.isArray(current.stockMovements)?current.stockMovements:[];
+    const transactions=Array.isArray(current.transactions)?current.transactions:[];
+    const projects=Array.isArray(current.projects)?current.projects:[];
+    const costCenters=Array.isArray(current.costCenters)?current.costCenters:[];
+    const project=projectId?projects.find((row)=>String(row?.id||'')===projectId):null;
+    if(projectId&&!project) throw Object.assign(new Error('project_not_found'),{code:'project_not_found',statusCode:404});
+    let costCenter=null;
+    if(costCenterName){
+      costCenter=costCenters.find((row)=>String(row?.name||'').trim().toLowerCase()===costCenterName.toLowerCase());
+      if(!costCenter){
+        costCenter={id:crypto.randomUUID(),name:costCenterName,businessUnit:String(payload.businessUnit||'lumeris'),active:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+        costCenters.push(costCenter);
+      }
+    }
+    const totals=new Map(); for(const line of lines) totals.set(line.itemId,(totals.get(line.itemId)||0)+line.quantity);
+    for(const [itemId,qty] of totals){const item=stockItems.find((row)=>String(row?.id||'')===itemId); if(!item) throw businessValidationError('material_not_found'); if(qty>Number(item.quantity||0)+0.000001) throw Object.assign(new Error('insufficient_stock'),{code:'insufficient_stock',statusCode:409,details:{itemId,available:Number(item.quantity||0),requested:qty}});}
+    const now=new Date().toISOString();
+    for(const line of lines){
+      const item=stockItems.find((row)=>String(row?.id||'')===line.itemId);
+      const before=Number(item.quantity||0), qty=line.quantity, after=Math.round((before-qty)*1000000)/1000000;
+      const candidates=[item.averageCost,item.lastPurchaseCost,item.unitCost,item.cost,item.unitValue,item.value]; let unitCost=0;
+      for(const candidate of candidates){const n=Number(candidate);if(Number.isFinite(n)&&n>0){unitCost=n;break;}}
+      if(!(unitCost>0)){const last=movements.filter((m)=>String(m?.itemId||'')===String(item.id||'')&&Number(m?.unitCost||0)>0).sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||'')))[0];if(last)unitCost=Number(last.unitCost||0);}
+      unitCost=Math.max(0,Number.isFinite(unitCost)?unitCost:0); const totalCost=Math.round(qty*unitCost*100)/100;
+      item.quantity=after; item.updatedAt=now;
+      let transactionId='';
+      if(project&&totalCost>0){
+        transactionId=crypto.randomUUID();
+        const tx={id:transactionId,type:'pagar',personId:'',description:`Consumo de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||'unidade')})`,category:String(item.category||'Material de estoque'),dreGroup:'despesas_operacionais',dueDate:date,amount:totalCost,status:'pago',paidDate:'',notes:'Gerado automaticamente pela saída de estoque para projeto.',source:'stock_exit',directProjectCost:true,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,projectId,allocations:[{projectId,amount:totalCost}],processId:String(project.processId||''),opportunityId:String(project.opportunityId||''),contractId:String(project.contractId||''),protocolId:String(project.protocolId||''),installationId:String(project.installationId||''),saleId:String(project.saleId||''),installmentNumber:'',installmentTotal:'',bankMovementId:'',invoiceId:'',createdAt:now,updatedAt:now};
+        transactions.push(tx); createdTransactions.push(tx);
+      }
+      if(costCenter&&totalCost>0){
+        transactionId=crypto.randomUUID();
+        const tx={id:transactionId,type:'pagar',personId:'',description:`Consumo interno de estoque: ${String(item.name||item.description||item.id)} (${qty} ${String(item.unit||'unidade')})`,category:String(item.category||'Material de estoque'),dreGroup:'despesas_operacionais',dueDate:date,amount:totalCost,status:'pago',paidDate:date,notes:'Gerado automaticamente pela saída de estoque para uso interno.',source:'stock_exit_internal',directProjectCost:false,stockItemId:String(item.id),stockQuantity:qty,stockUnitCost:unitCost,costCenterId:String(costCenter.id),businessUnit:String(payload.businessUnit||costCenter.businessUnit||'lumeris'),allocations:[{costCenterId:String(costCenter.id),amount:totalCost}],installmentNumber:'',installmentTotal:'',bankMovementId:'',invoiceId:'',createdAt:now,updatedAt:now};
+        transactions.push(tx); createdTransactions.push(tx);
+      }
+      movements.push({id:crypto.randomUUID(),itemId:item.id,itemName:String(item.name||item.description||item.id),type:'saida',date,quantity:qty,unitCost,totalCost,balanceBefore:before,balanceAfter:after,projectId,exitType,reason:String(payload.reason||''),recipientName:String(payload.recipientName||''),transactionId,notes:String(payload.notes||'').slice(0,300),batchId:String(payload.batchId||''),responsibleUserId:String(actor.actorId||''),createdAt:now});
+    }
+    if(project){project.stockEnabled=true;project.stockCostRealized=Math.round(transactions.filter((tx)=>tx.type==='pagar'&&tx.directProjectCost&&String(tx.projectId||'')===projectId).reduce((sum,tx)=>sum+Number(tx.amount||0),0)*100)/100;project.updatedAt=now;}
+    current.stockItems=stockItems; current.stockMovements=movements; current.transactions=transactions; current.projects=projects; current.costCenters=costCenters; return current;
+  }});
+  if(result?.data&&typeof result.data==='object') delete result.data.transactions;
+  result.createdTransactions=createdTransactions;
+  return result;
 }
 
 async function merge(payload){
@@ -985,6 +1737,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   const changedPhysical=[];
   const changedFields=[];
   const authoritativeOperations=[];
+  const activityChanges=[];
 
   // Uma venda/pós-venda só pode alterar os registros ligados ao seu próprio fluxo.
   // Para cada coleção, preserve registros de outros projetos e também registros
@@ -1029,6 +1782,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(merged),currentMeta.revision+1]);
     changedPhysical.push(physical);
     changedFields.push(field);
+    activityChanges.push(...diffActivityChanges(field,currentRows,merged));
    }
    const finalById=new Map(finalRelevant.map((row,index)=>[String(row?.id||`@${index}`),row]));
    const idsForReceipt=new Set([...incomingById.keys(),...baseById.keys()]);
@@ -1054,6 +1808,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`,[physical,JSON.stringify(opportunities),currentMeta.revision+1]);
     changedPhysical.push(physical);
     changedFields.push("opportunities");
+    activityChanges.push(...diffActivityChanges("opportunities",current?[current]:[],[next]));
    }
    authoritativeOperations.push({field:"opportunities",type:"upsert",id:String(opportunity.id),value:clone(next)});
   }
@@ -1083,6 +1838,7 @@ async function commitRegisteredSaleFlow(payload={}, actor={}) {
   await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,[
    mutationId,revision,String(actor.clientId||""),String(actor.actorId||""),String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["vendas","financeiro","projetos","protocolo","crm"]),JSON.stringify(uniqueChanged)
   ]);
+  await insertNotifications(client,{mutationId,actor,events:activityChanges});
   const finalMeta=await meta(client);
   const event={type:"state:changed",mutationId,scopes:["vendas","financeiro","projetos","protocolo","crm"],changedFields:uniqueChanged,actorId:String(actor.actorId||""),actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"vendas",operationCount:authoritativeOperations.length,adminVisible:Boolean(opportunity),...finalMeta};
   await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1110,6 +1866,7 @@ async function upsertSharedPerson(person, actor={}) {
     const current=await readLogicalField("people",actorId,client);
     const people=Array.isArray(current.value)?clone(current.value):[];
     const index=people.findIndex((item)=>String(item?.id||"")===String(incoming.id));
+    const previousPerson=index>=0?clone(people[index]):null;
     if(duplicate.rows[0]){
       const confirmed=index>=0?clone(people[index]):clone(incoming);
       const response={ok:true,committed:true,duplicate:true,mutationId,person:confirmed,authoritativeOperations:[{field:"people",type:index>=0?"upsert":"delete",id:String(incoming.id),...(index>=0?{value:confirmed}:{})}],...currentMeta};
@@ -1117,9 +1874,10 @@ async function upsertSharedPerson(person, actor={}) {
       return response;
     }
     const basePerson=actor.basePerson&&typeof actor.basePerson==="object"?actor.basePerson:{};
-    const confirmed=index>=0
+    let confirmed=index>=0
       ? {...mergeConcurrentRecord(basePerson,incoming,people[index]).value,id:people[index].id}
       : clone(incoming);
+    confirmed=await assignClientCode(confirmed,index>=0?people[index]:null,client);
     const changed=index<0||canon(people[index])!==canon(confirmed);
     if(!changed){
       await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
@@ -1137,6 +1895,7 @@ async function upsertSharedPerson(person, actor={}) {
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
       mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["financeiro"]),JSON.stringify(["people"])
     ]);
+    await insertNotifications(client,{mutationId,actor,events:diffActivityChanges("people",previousPerson?[previousPerson]:[],[confirmed])});
     const finalMeta=await meta(client);
     const event={type:"state:changed",mutationId,scopes:["financeiro"],changedFields:["people"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"pessoas",operationCount:1,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1177,6 +1936,7 @@ async function setProposalPricingConfig(value, actor={}) {
     await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`,[revision,"proposalPricingConfig"]);
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`,[revision]);
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["config"]),JSON.stringify(["proposalPricingConfig"])]);
+    await insertNotifications(client,{mutationId,actor,events:diffActivityChanges("proposalPricingConfig",current.value,nextValue)});
     const finalMeta = await meta(client);
     const event={type:"state:changed",mutationId,scopes:["config"],changedFields:["proposalPricingConfig"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"configpropostas",operationCount:1,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1214,11 +1974,13 @@ async function appendProposalGenerationEvent(opportunityId, value={}, actor={}) 
 
 function proposalSequenceFromOpportunity(value) {
   const raw = String(value?.number || value?.title || value?.proposal?.code || "");
-  const match = raw.match(/(?:^|-)OP-(?:1-)?(\d{4})(?:-|$)/i);
-  return match ? Number(match[1]) : 0;
+  const match = raw.match(/(?:^|[^A-Z0-9])(OP-|LE-|LMN-|LSS-)(?:1-)?(\d{4})(?:-|$)/i);
+  return match ? Number(match[2]) : 0;
 }
 
-async function allocateProposalNumber() {
+async function allocateProposalNumber(value={}, actor={}) {
+  const typeMap={LE:"LE",LMN:"LMN",MN:"LMN",LSS:"LSS",IE:"LE",IEV:"LE",IEP:"LSS",LMS:"LMN"};
+  const prefix=typeMap[String(value?.type||value?.proposalType||"LE").trim().toUpperCase()]||"LE";
   return transaction(async(client)=>{
     await acquireWriteLock(client);
     const sequenceRow = await client.query(`select data from ${T.fields} where field='proposalNumberSequence' for update`);
@@ -1231,8 +1993,8 @@ async function allocateProposalNumber() {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", month: "2-digit", year: "2-digit" }).formatToParts(new Date());
     const month = parts.find((part)=>part.type === "month")?.value || "01";
     const year = parts.find((part)=>part.type === "year")?.value || "00";
-    const number = `OP-1-${String(next).padStart(4, "0")}-${month}-${year}`;
-    const proposalCode = `LE-${number}`;
+    const number = `${prefix}-1-${String(next).padStart(4, "0")}-${month}-${year}`;
+    const proposalCode = number;
     const revision = (await meta(client)).revision;
     await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values('proposalNumberSequence',$1::jsonb,$2,now()) on conflict(field) do update set data=excluded.data,revision=excluded.revision,updated_at=now()`, [JSON.stringify({next: next + 1}), revision]);
     return {ok:true,number,proposalCode};
@@ -1392,6 +2154,27 @@ async function importFullBackup(payload = {}, actor = {}) {
     await client.query(`insert into ${T.backups}(revision,data) values($1,$2::jsonb)`, [previousRevision, JSON.stringify(currentPhysical)]);
 
     const prepared = prepareImportedPhysicalState(payload, currentPhysical);
+    if (Array.isArray(prepared.fields.get("people"))) {
+      const currentPeople = Array.isArray(currentPhysical.people) ? currentPhysical.people : [];
+      const importedPeople = prepared.fields.get("people");
+      await advanceClientCodeSequence(client, [...currentPeople, ...importedPeople]);
+      prepared.fields.set("people", await assignClientCodes(importedPeople, currentPeople, client, { preserveIncomingCodes: true }));
+    }
+    if (prepared.fields.has("projects")) {
+      const importedOpportunities = [...prepared.fields.entries()]
+        .filter(([field]) => field === "opportunities" || /:opportunities$/.test(field))
+        .flatMap(([, value]) => Array.isArray(value) ? value : []);
+      const repaired = repairProjectCustomerLinks(prepared.fields.get("projects"), prepared.fields.get("people"), {
+        sales: prepared.fields.get("sales"),
+        protocols: prepared.fields.get("protocols"),
+        installations: prepared.fields.get("installations"),
+        transactions: prepared.fields.get("transactions"),
+        invoices: prepared.fields.get("invoices"),
+        salesRankingEntries: prepared.fields.get("salesRankingEntries"),
+        opportunities: importedOpportunities,
+      });
+      prepared.fields.set("projects", repaired.projects);
+    }
     const nextRevision = previousRevision + 1;
     const physicalFields = [...prepared.fields.keys()];
     await client.query(`delete from ${T.fields}`);
@@ -1438,7 +2221,7 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
   const id=String(opportunityId||"").trim();
   const stage=String(newStage||"").trim();
   if(!id) throw Object.assign(new Error("opportunity_id_required"),{statusCode:400});
-  if(!["prospeccao","triagem","contato","diagnostico","qualificacao","proposta","negociacao","ganho","perdido"].includes(stage)) {
+  if(!["prospeccao","triagem","contato","diagnostico","qualificacao","proposta","negociacao","negociacao_futura","ganho","perdido"].includes(stage)) {
     throw Object.assign(new Error("invalid_opportunity_stage"),{statusCode:400});
   }
   const actorId=String(actor.actorId||"");
@@ -1521,6 +2304,7 @@ async function setOpportunityStageAtomic(opportunityId,newStage,actor={}) {
     await client.query(`insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) on conflict(mutation_id) do nothing`,[
       mutationId,revision,String(actor.clientId||""),actorId,String(actor.actorName||""),String(actor.actorUsername||""),JSON.stringify(["crm"]),JSON.stringify(["opportunities","opportunityHistory"])
     ]);
+    await insertNotifications(client,{mutationId,actor,events:[{field:"opportunities",action:"updated",before:previousCanonical,after:canonical,entityId:id,eventKeySuffix:`opportunity-stage:${id}`} ]});
     const finalMeta=await meta(client);
     const event={type:"state:changed",mutationId,scopes:["crm"],changedFields:["opportunities","opportunityHistory"],actorId,actorName:String(actor.actorName||""),actorUsername:String(actor.actorUsername||""),view:"crm",operationCount:matches.reduce((n,m)=>n+m.indexes.length,0)+historyWrites.length,adminVisible:true,...finalMeta};
     await client.query("select pg_notify('lumeris_state_changed',$1)",[JSON.stringify(event)]);
@@ -1561,4 +2345,4 @@ async function getWonOpportunitiesForSales(client=db()) {
     .sort((a,b) => recordFreshness(b) - recordFreshness(a));
 }
 
-module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,seedIfEmpty,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};
+module.exports={PROTOCOL_VERSION,SCOPE_FIELDS,CRM_PRIVATE_FIELDS,CRM_ADMIN_AGGREGATE_FIELDS,fieldsForScopes,replaceStockCatalog,seedIfEmpty,ensureClientCodes,ensureProjectCustomerLinks,repairProjectCustomerLinks,formatClientCode,assignClientCode,assignClientCodes,migrateFinancePayablesV23,migrateBackupSnapshotV243,migrateBundledBackupV321,meta,getState,getStateForActor,changedFieldsSince,applyPatch,merge,bootstrap,setProposalPricingConfig,commitRegisteredSaleFlow,upsertSharedPerson,upgradeUserPasswordHash,backup,getWonOpportunitiesForSales,getOpportunityByIdForActor,setOpportunityStageAtomic,appendProposalGenerationEvent,allocateProposalNumber,proposalGenerationStats,mergeConcurrentRecord,validateDomainValue,isIsoDate,getProjectOverviewSnapshot,deleteProject,updateProjectSectorStatus,createMaterialRequest,fulfillMaterialRequest,setStockPurchasePolicy,createStockPurchaseRequest,decideStockPurchaseRequest,recordStockEntry,recordStockExit,normalizeImportedBackupPayload,prepareImportedPhysicalState,importFullBackup};

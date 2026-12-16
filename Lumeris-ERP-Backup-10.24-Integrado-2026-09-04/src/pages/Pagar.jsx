@@ -15,6 +15,11 @@ export default function PagarPage() {
       </section>
       <div className={"toolbar"}>
         <input id={"pagarSearch"} type={"search"} placeholder={"Buscar fornecedor, descrição, categoria"} />
+        <select id={"pagarCompanyFilter"} aria-label={"Empresa das contas a pagar"} defaultValue={"todos"}>
+          <option value={"todos"}>Todas as empresas</option>
+          <option value={"lumeris"}>Somente Lumeris</option>
+          <option value={"iluminar"}>Somente Iluminar</option>
+        </select>
         <select id={"pagarStatus"}>
           <option value={"todos"}>
             {"Todos os status"}

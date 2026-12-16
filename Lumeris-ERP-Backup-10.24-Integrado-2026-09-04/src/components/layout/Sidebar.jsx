@@ -1,146 +1,112 @@
 import React, { useEffect, useState } from 'react';
 
+
+// [grupo, [[view, rótulo, data-short, id?], ...]] — ordem da especificação.
+const MENU_UNIFICADO = [
+  ["Principal", [
+    ["dashboard", "Dashboard", "DB"],
+    ["visualizacaoprojeto", "Visualização Geral", "VG"],
+  ]],
+  ["Vendas", [
+    ["clientes", "Clientes", "CL"],
+    ["crm", "CRM", "CR"],
+    ["lss", "Seguro LSS", "LSS"],
+    ["rankvendas", "Rank de vendas", "RK"],
+    ["statusvendas", "Status Vendas", "SV"],
+    ["v2-precificacao", "Precificação", "PC"],
+  ]],
+  ["Rotina", [
+    ["v2-agenda", "Agenda", "AG"],
+    ["v2-avisos", "Comunicação", "CM"],
+  ]],
+  ["Instalação", [
+    ["v2-instalacoes", "Instalação", "IN"],
+    ["v2-estoque", "Estoque", "ES"],
+    ["v2-produtos", "Produtos", "PD"],
+    ["v2-fornecedores", "Fornecedores", "FO"],
+    ["v2-entregas", "Entrega técnica", "ET"],
+    ["v2-presenca", "Presenças", "PE"],
+  ]],
+  ["Financeiro", [
+    ["v2-projeto360", "Custo do projeto", "C360"],
+    ["v2-instalacao", "Projetos instalação", "PI"],
+    ["v2-manutencao", "Projetos manutenção", "PM"],
+    ["v2-seguro", "Seguro", "SG"],
+    ["v2-monitoramento", "Monitoramento", "MO"],
+  ]],
+  ["Banco", [
+    ["v2-conciliacao", "Conciliação", "CB"],
+    ["v2-pagar", "Contas a pagar", "CP"],
+    ["v2-receber", "Contas a receber", "CR"],
+    ["v2-extrato", "Extrato", "EX"],
+    ["v2-custos", "Contas fixas", "CF"],
+    ["v2-fluxo", "Fluxo de caixa", "FC"],
+    ["v2-banco-config", "Configurações", "BC"],
+  ]],
+  ["Fiscal", [
+    ["v2-fiscal", "Painel fiscal", "PF"],
+    ["v2-fiscal-emitidas", "Notas emitidas", "NE"],
+    ["v2-fiscal-recebidas", "Notas recebidas", "NR"],
+    ["v2-fiscal-config", "Configuração fiscal", "CFG"],
+  ]],
+  ["Pessoas", [
+    ["v2-rh", "RH e Pessoas", "RH"],
+    ["v2-folha", "Folha de pagamento", "FP"],
+  ]],
+  ["Configurações", [
+    ["configpropostas", "Configuração de propostas", "CP", "navProposalSettings"],
+    ["usuarios", "Usuários", "US", "navUsuarios"],
+  ]],
+];
+
 export default function Sidebar() {
-  const [collapsed, setCollapsed] = useState(false);
   const [darkTheme, setDarkTheme] = useState(() => localStorage.getItem('lumeris-theme') === 'dark');
 
   useEffect(() => {
-    document.documentElement.dataset.theme = darkTheme ? 'dark' : 'light';
-    localStorage.setItem('lumeris-theme', darkTheme ? 'dark' : 'light');
+    const theme = darkTheme ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('lumeris-theme', theme);
+    window.dispatchEvent(new CustomEvent('lumeris:theme-changed', { detail: { theme } }));
   }, [darkTheme]);
 
-  function toggleSidebar() {
-    setCollapsed((value) => {
-      const nextValue = !value;
-      document.getElementById('appShell')?.classList.toggle('sidebar-collapsed', nextValue);
-      return nextValue;
-    });
-  }
-//teste.
+  useEffect(() => {
+    const toggleTheme = () => setDarkTheme((value) => !value);
+    window.addEventListener('lumeris:toggle-theme', toggleTheme);
+    return () => window.removeEventListener('lumeris:toggle-theme', toggleTheme);
+  }, []);
+// Mantém os pontos de integração legados da sessão e do logout.
   return (
     <aside className={"sidebar"} aria-label={"Navegação principal"}>
-      <div className={"sidebar-controls"}>
-        <button className={"sidebar-toggle ghost-btn"} type={"button"} onClick={toggleSidebar} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} aria-expanded={!collapsed} title={collapsed ? "Expandir menu" : "Recolher menu"}>
-          {collapsed ? ">" : "<"}
-        </button>
-        <button className={"theme-toggle ghost-btn"} type={"button"} onClick={() => setDarkTheme((value) => !value)} aria-label={darkTheme ? "Ativar tema claro" : "Ativar tema escuro"} title={darkTheme ? "Tema claro" : "Tema escuro"}>
-          {darkTheme ? "☀" : "☾"}
-        </button>
-      </div>
+      <div className={"sidebar-controls"} aria-hidden={"true"}></div>
       <div className={"brand"}>
-        <img className={"brand-logo"} src={"/assets/ENGENHARIA.png"} alt={"Lumeris Engenharia"} />
+        <img className={"brand-logo"} src={"/assets/ENGENHARIAbg.png"} alt={"Lumeris Engenharia"} />
         <div>
-          <strong>
-            {"CRM LUMERIS ENGENHARIA"}
-
-            
-          </strong>
-          <small className={"brand-version"}>
-            {"24.4"}
-          </small>
-          
-            
-         
+          <strong>{"ERP INTEGRADO"}</strong>
+          <small className={"brand-version"}>{"GESTÃO OPERACIONAL"}</small>
+          <small className={"brand-version"}>{"VERSÃO 25.5"}</small>
         </div>
       </div>
       <nav className={"nav-list"}>
-        <div className={"nav-group"}>
-          <span className={"nav-group-title"}>
-            {"Principal"}
-          </span>
-          <button className={"nav-item active"} data-view={"dashboard"} data-short={"DB"} type={"button"}>
-            {"Dashboard"}
-          </button>
-          <button className={"nav-item"} data-view={"visualizacaoprojeto"} data-short={"VG"} type={"button"}>
-            {"Visualização Geral do Projeto"}
-          </button>
-        </div>
-        <div className={"nav-group"}>
-          <span className={"nav-group-title"}>
-            {"Vendas"}
-          </span>
-          <button className={"nav-item"} data-view={"crm"} data-short={"CR"} type={"button"}>
-            {"CRM"}
-          </button>
-          <button className={"nav-item"} data-view={"rankvendas"} data-short={"RK"} type={"button"}>
-            {"Rank Vendas"}
-          </button>
-          <button className={"nav-item"} data-view={"vendas"} data-short={"VD"} type={"button"}>
-            {"Vendas"}
-          </button>
-          <button className={"nav-item"} data-view={"statusvendas"} data-short={"SV"} type={"button"}>
-            {"Status Vendas"}
-          </button>
-        </div>
-        <div className={"nav-group"}>
-          <span className={"nav-group-title"}>
-            {"Financeiro"}
-          </span>
-          <button className={"nav-item"} data-view={"financeirogeral"} data-short={"FG"} type={"button"}>
-            {"Controle Financeiro e Custos"}
-          </button>
-          <button className={"nav-item"} data-view={"statusfinanceiro"} data-short={"SF"} type={"button"}>
-            {"Status Financeiro"}
-          </button>
-          <button className={"nav-item"} data-view={"receber"} data-short={"CR"} type={"button"}>
-            {"Contas a receber"}
-          </button>
-          <button className={"nav-item"} data-view={"pagar"} data-short={"CP"} type={"button"}>
-            {"Contas a pagar"}
-          </button>
-<button className={"nav-item"} data-view={"pessoas"} data-short={"PF"} type={"button"}>
-            {"Clientes e fornecedores"}
-          </button>
-          <button className={"nav-item"} data-view={"banco"} data-short={"BC"} type={"button"}>
-            {"Bancos"}
-          </button>
-          <button className={"nav-item"} data-view={"apisbancarias"} data-short={"API"} type={"button"}>
-            {"APIs Bancárias"}
-          </button>
-          <button className={"nav-item"} data-view={"notasfiscais"} data-short={"NF"} type={"button"}>
-            {"Notas Fiscais"}
-          </button>
-          <button className={"nav-item"} data-view={"relatorios"} data-short={"RL"} type={"button"}>
-            {"Relatórios"}
-          </button>
-        </div>
-        <div className={"nav-group"}>
-          <span className={"nav-group-title"}>
-            {"Projetos"}
-          </span>
-          <button className={"nav-item"} data-view={"projetos"} data-short={"PJ"} type={"button"}>
-            {"Projetos"}
-          </button>
-          <button className={"nav-item"} data-view={"visualizarcustosprojeto"} data-short={"VC"} type={"button"}>
-            {"Visualizar custos do projeto"}
-          </button>
-          <button className={"nav-item"} data-view={"protocolos"} data-short={"PR"} type={"button"}>
-            {"Central de Protocolos"}
-          </button>
-          <button className={"nav-item"} data-view={"statusprotocolos"} data-short={"SP"} type={"button"}>
-            {"Status Protocolos"}
-          </button>
-          <button className={"nav-item"} data-view={"instalacoes"} data-short={"IN"} type={"button"}>
-            {"Instalações"}
-          </button>
-          <button className={"nav-item"} data-view={"statusinstalacao"} data-short={"SI"} type={"button"}>
-            {"Status Instalação"}
-          </button>
-          <button className={"nav-item"} data-view={"estoque"} data-short={"ES"} type={"button"}>
-            {"Estoque"}
-          </button>
-        </div>
-        <div className={"nav-group"}>
-          <span className={"nav-group-title"}>
-            {"Configurações"}
-          </span>
-          <button className={"nav-item hidden"} data-view={"configpropostas"} data-short={"CP"} id={"navProposalSettings"} type={"button"}>
-            {"Configuração de propostas"}
-          </button>
-          <button className={"nav-item hidden"} data-view={"usuarios"} data-short={"US"} id={"navUsuarios"} type={"button"}>
-            {"Usuários"}
-          </button>
-        </div>
+        {/* Menu único da versão unificada (grupos da especificação): telas da
+            Aplicação 1 + telas da Aplicação 2 (views v2-*). As telas antigas
+            substituídas saíram do menu; os componentes/legacy delas ficam. */}
+        {MENU_UNIFICADO.map(([grupo, itens]) => (
+          <div className={"nav-group"} key={grupo}>
+            <span className={"nav-group-title"}>{grupo}</span>
+            {itens.map(([view, rotulo, curto, id]) => (
+              <button
+                key={view}
+                className={"nav-item" + (view === "dashboard" ? " active" : "") + (id ? " hidden" : "")}
+                data-view={view}
+                data-short={curto}
+                id={id}
+                type={"button"}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        ))}
       </nav>
       <div className={"sidebar-actions"}>
         <button className={"ghost-btn maintenance-toggle-btn hidden"} id={"maintenanceToggleBtn"} type={"button"}>
@@ -154,7 +120,7 @@ export default function Sidebar() {
         </label>
         <input id={"importJson"} type={"file"} accept={"application/json"} />
       </div>
-      <div className={"session-box"} id={"sessionBox"}>
+      <div className={"session-box legacy-session-hooks"} id={"sessionBox"}>
         <div className={"session-info"}>
           <strong id={"sessionUserName"}></strong>
           <small id={"sessionUserRole"}></small>
@@ -166,3 +132,4 @@ export default function Sidebar() {
     </aside>
   );
 }
+// teste

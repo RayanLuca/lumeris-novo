@@ -61,6 +61,13 @@ export default function LegacyOverlays() {
               </select>
             </label>
             <label>
+              {"Empresa do lançamento "}
+              <select id={"transactionBusinessUnit"} required>
+                <option value={"lumeris"}>Lumeris</option>
+                <option value={"iluminar"}>Iluminar</option>
+              </select>
+            </label>
+            <label>
               {"Cliente/Fornecedor "}
               <div className={"inline-control"}>
                 <select id={"transactionPerson"} required></select>
@@ -75,7 +82,12 @@ export default function LegacyOverlays() {
             </label>
             <label>
               {"Categoria "}
-              <input id={"transactionCategory"} required maxLength={"60"} list={"categorySuggestions"} />
+              <div className={"inline-control transaction-category-control"}>
+                <select id={"transactionCategory"} required><option value={""}>Selecione uma categoria</option></select>
+                <button className={"secondary-btn"} id={"newTransactionCategoryBtn"} type={"button"}>
+                  {"Nova categoria"}
+                </button>
+              </div>
             </label>
             <label>
               {"Grupo DRE "}
@@ -152,6 +164,28 @@ export default function LegacyOverlays() {
                   {"Novo projeto"}
                 </button>
               </div>
+            </label>
+            <label id={"transactionProjectClassWrap"}>
+              {"Classe do projeto "}
+              <select id={"transactionProjectClass"}>
+                <option value={""}>Manter classificação atual</option>
+                <option value={"LE"}>LE</option>
+                <option value={"IE"}>IE</option>
+                <option value={"LMN"}>LMN / MN</option>
+                <option value={"LSS"}>LSS</option>
+                <option value={"none"}>Sem classificação</option>
+              </select>
+              <small className={"muted-text"}>A classificação fica salva no projeto e aparece nos demais módulos do ERP.</small>
+            </label>
+            <label id={"transactionProjectFinancialStatusWrap"} className={"hidden"}>
+              {"Status financeiro do projeto "}
+              <select id={"transactionProjectFinancialStatus"}>
+                <option value={""}>Manter status atual</option>
+                <option value={"aberto"}>Em aberto</option>
+                <option value={"novo"}>Novo</option>
+                <option value={"encerrado"}>Encerrado</option>
+              </select>
+              <small className={"muted-text"}>Este status é independente de marcar a conta como paga ou em aberto.</small>
             </label>
             <label className={"checkbox-line"}>
               <input id={"transactionDirectProjectCost"} type={"checkbox"} />
@@ -257,12 +291,24 @@ export default function LegacyOverlays() {
               <input id={"quickPersonName"} required maxLength={"80"} />
             </label>
             <label>
+              {"Telefone "}
+              <input id={"quickPersonPhone"} type={"tel"} maxLength={"30"} />
+            </label>
+            <label>
+              {"CPF "}
+              <input id={"quickPersonCpf"} inputMode={"numeric"} maxLength={"14"} />
+            </label>
+            <label>
+              {"CNPJ "}
+              <input id={"quickPersonCnpj"} inputMode={"numeric"} maxLength={"18"} />
+            </label>
+            <label>
               {"Documento "}
               <input id={"quickPersonDocument"} maxLength={"30"} placeholder={"CPF, CNPJ ou identificação"} />
             </label>
             <label>
               {"Contato "}
-              <input id={"quickPersonContact"} maxLength={"80"} placeholder={"Telefone ou e-mail"} />
+              <input id={"quickPersonContact"} maxLength={"80"} placeholder={"E-mail ou outro contato"} />
             </label>
           </div>
           <menu className={"modal-actions"}>
@@ -294,9 +340,9 @@ export default function LegacyOverlays() {
             <label className={"full"}>
               {"Cliente "}
               <div className={"inline-control"}>
-                <select id={"quickProjectCustomer"}></select>
+                <select id={"quickProjectCustomer"} required></select>
                 <button className={"secondary-btn"} id={"newQuickProjectCustomerBtn"} type={"button"}>
-                  {"Novo cliente"}
+                  {"Cadastrar cliente"}
                 </button>
               </div>
             </label>
@@ -351,6 +397,19 @@ export default function LegacyOverlays() {
           </menu>
         </form>
       </dialog>
+      <dialog id={"opportunityTypeDialog"} className={"opportunity-type-dialog"}>
+        <form method={"dialog"} className={"modal opportunity-type-modal"}>
+          <div className={"modal-head"}>
+            <div><div className={"opportunity-modal-kicker"}>CRM · NOVA OPORTUNIDADE</div><h2>Qual operação deseja cadastrar?</h2><p className={"muted"}>Selecione o tipo para abrir somente os campos específicos dessa operação.</p></div>
+            <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"}>×</button>
+          </div>
+          <div className={"opportunity-type-options"}>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><span className={"opportunity-type-icon"}>MN</span><strong>LMN</strong><small>Manutenção e serviços</small><span className={"opportunity-type-arrow"}>→</span></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LE"}><span className={"opportunity-type-icon"}>☀</span><strong>LE</strong><small>Energia fotovoltaica</small><span className={"opportunity-type-arrow"}>→</span></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LSS"}><span className={"opportunity-type-icon"}>S</span><strong>LSS</strong><small>Seguro e monitoramento</small><span className={"opportunity-type-arrow"}>→</span></button>
+          </div>
+        </form>
+      </dialog>
       <dialog id={"opportunityDialog"}>
         <form method={"dialog"} className={"modal large-modal opportunity-modal"} id={"opportunityForm"}>
           <div className={"modal-head opportunity-modal-head"}>
@@ -363,17 +422,28 @@ export default function LegacyOverlays() {
           </div>
           <input type={"hidden"} id={"opportunityId"} />
           <input id={"opportunityValue"} type={"hidden"} defaultValue={"0"} />
+          <div className={"opportunity-wizard-shell"}>
+          <aside className={"opportunity-flow-summary"} role={"navigation"} aria-label={"Etapas do preenchimento da oportunidade"}>
+            <button type={"button"} data-opportunity-flow-step={"1"} data-wizard-status={"required"}><span>1</span><strong>Tipo do projeto</strong><small>Selecionar operação</small></button>
+            <button type={"button"} data-opportunity-flow-step={"2"} data-wizard-status={"incomplete"}><span>2</span><strong>Dados do cliente</strong><small>Identificação</small></button>
+            <button type={"button"} data-opportunity-flow-step={"3"} data-wizard-status={"incomplete"}><span>3</span><strong>Projeto</strong><small>Vínculo e local</small></button>
+            <button type={"button"} data-opportunity-flow-step={"4"} data-wizard-status={"incomplete"}><span>4</span><strong>Dados da proposta</strong><small>Detalhes do modelo</small></button>
+            <button type={"button"} data-opportunity-flow-step={"5"} data-wizard-status={"optional"}><span>5</span><strong>Anexos</strong><small>Arquivos e links</small></button>
+            <button type={"button"} data-opportunity-flow-step={"6"} data-wizard-status={"incomplete"}><span>6</span><strong>Revisão</strong><small>Salvar oportunidade</small></button>
+          </aside>
+          <div className={"opportunity-wizard-content"}>
 
-          <div className={"opportunity-flow-summary"} role={"navigation"} aria-label={"Etapas do preenchimento da oportunidade"}>
-            <button type={"button"} data-opportunity-flow-step={"1"}><span>1</span><strong>Cliente</strong><small>Identificação</small></button>
-            <button type={"button"} data-opportunity-flow-step={"2"}><span>2</span><strong>Projeto</strong><small>Vínculo e local</small></button>
-            <button type={"button"} data-opportunity-flow-step={"3"}><span>3</span><strong>Modelo</strong><small>LE / LSS / LMN</small></button>
-            <button type={"button"} data-opportunity-flow-step={"4"}><span>4</span><strong>Dados</strong><small>Preenchimento</small></button>
-            <button type={"button"} data-opportunity-flow-step={"5"}><span>5</span><strong>Arquivos</strong><small>Anexos</small></button>
-            <button type={"button"} data-opportunity-flow-step={"6"}><span>6</span><strong>Salvar</strong><small>Confirmar</small></button>
-          </div>
+          <section className={"opportunity-wizard-type opportunity-wizard-panel"} data-opportunity-wizard-panel={"1"} id={"opportunitySectionType"}>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 1 de 6</span><h3>Escolha o tipo do projeto</h3><p>Esta seleção define o modelo e os campos da proposta.</p></div>
+            <div className={"opportunity-wizard-type-options"}>
+              <button type={"button"} data-wizard-opportunity-type={"LMN"}><span className={"opportunity-wizard-type-icon"}>MN</span><strong>LMN</strong><small>Manutenção e serviços</small></button>
+              <button type={"button"} data-wizard-opportunity-type={"LE"}><span className={"opportunity-wizard-type-icon"}>☀</span><strong>LE</strong><small>Energia fotovoltaica</small></button>
+              <button type={"button"} data-wizard-opportunity-type={"LSS"}><span className={"opportunity-wizard-type-icon"}>S</span><strong>LSS</strong><small>Seguro e monitoramento</small></button>
+            </div>
+          </section>
 
-          <details className={"opportunity-section"} id={"opportunitySectionClient"} open>
+          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"2"} id={"opportunitySectionClient"} open>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 2 de 6</span><h3>Dados do cliente</h3><p>Identifique o cliente e preencha os dados comerciais básicos.</p></div>
             <summary><span className={"section-number"}>1</span><div><strong>Cliente e oportunidade</strong><small>Comece por quem é o cliente e pelo cadastro comercial.</small></div></summary>
             <div className={"form-grid"}>
               <label>
@@ -384,11 +454,13 @@ export default function LegacyOverlays() {
                 </div>
               </label>
               <label>{"Empresa "}<input id={"opportunityCompany"} maxLength={"120"} placeholder={"Opcional"} /></label>
-              <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+              <label>{"Número da oportunidade "}<input id={"opportunityNumber"} maxLength={"40"} placeholder={"LE-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+              <label>{"Código do projeto (manual) "}<input id={"opportunityProjectCode"} maxLength={"40"} placeholder={"Ex.: LE-12345"} title={"Informe o código LE manualmente enquanto a numeração automática não estiver implantada por completo."} /></label>
               <label>{"Unidade "}<select id={"opportunityUnit"}></select></label>
               <label>{"Pipeline "}<select id={"opportunityPipeline"}></select></label>
               <label>{"Etapa "}<select id={"opportunityStage"}></select></label>
-              <label>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
+              <label>{"Data de criação "}<input id={"opportunityCreatedDate"} type={"date"} readOnly title={"Data registrada automaticamente na criação da oportunidade."} /></label>
+              <label id={"opportunityClosedDateField"} hidden>{"Data de fechamento "}<input id={"opportunityClosedDate"} type={"date"} /></label>
               <label>{"Responsável "}<select id={"opportunityOwner"}></select></label>
               <label>{"Telefone "}<input id={"opportunityPhone"} maxLength={"40"} placeholder={"(DDD) 99999-9999"} /></label>
               <label>{"E-mail "}<input id={"opportunityEmail"} type={"email"} maxLength={"120"} placeholder={"cliente@empresa.com"} /></label>
@@ -396,7 +468,8 @@ export default function LegacyOverlays() {
             </div>
           </details>
 
-          <details className={"opportunity-section"} id={"opportunitySectionProject"} open>
+          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"3"} id={"opportunitySectionProject"} open>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 3 de 6</span><h3>Projeto e localização</h3><p>Vincule o projeto, informe o local e registre os próximos passos.</p></div>
             <summary><span className={"section-number"}>2</span><div><strong>Projeto, local e acompanhamento</strong><small>Vincule o projeto primeiro; depois confira localização e próximos passos.</small></div></summary>
             <div className={"form-grid"}>
               <label className={"full opportunity-primary-field"}>{"Projeto vinculado "}<select id={"opportunityProject"}></select><small>Este é o vínculo que conecta a oportunidade ao projeto financeiro/operacional.</small></label>
@@ -407,27 +480,25 @@ export default function LegacyOverlays() {
             </div>
           </details>
 
-          <section className={"panel embedded-panel opportunity-proposal-panel"} id={"opportunityProposalPanel"}>
-            <div className={"opportunity-section-title"}>
-              <div><span className={"section-number"}>3</span><div><strong>Proposta</strong><small>Escolha o template antes de preencher os detalhes.</small></div></div>
-              <button className={"secondary-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>{"Gerar / visualizar proposta"}</button>
+          <section className={"panel embedded-panel opportunity-proposal-panel opportunity-wizard-panel"} data-opportunity-wizard-panel={"4"} id={"opportunityProposalPanel"}>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 4 de 6</span><h3>Dados da proposta</h3><p>Preencha somente os dados do modelo selecionado.</p></div>
+            <div className={"opportunity-model-step"} id={"opportunityModelStep"}>
+              <span className={"opportunity-model-eyebrow"}>Modelo da proposta</span>
+              <div className={"opportunity-model-card"}>
+                <span className={"opportunity-model-badge"} id={"opportunityModelBadge"}>LE</span>
+                <div><h3 id={"opportunityModelTitle"}>Energia fotovoltaica</h3><p id={"opportunityModelDescription"}>Dados técnicos, geração, equipamentos e precificação do sistema fotovoltaico.</p></div>
+              </div>
             </div>
-            <div className={"proposal-model-selector"} role={"group"} aria-label={"Modelo da proposta"}>
-              <button className={"proposal-model-card"} data-proposal-template={"LE"} type={"button"}><strong>LE</strong><span>Fotovoltaico</span><small>Consumo, geração, módulos, inversor, telhado e preço.</small></button>
-              <button className={"proposal-model-card"} data-proposal-template={"LSS"} type={"button"}><strong>LSS</strong><span>Seguro</span><small>Preços oficiais de 1, 2 e 3 anos.</small></button>
-              <button className={"proposal-model-card"} data-proposal-template={"LMN"} type={"button"}><strong>LMN</strong><span>Manutenção</span><small>Serviços, materiais, deslocamento e pagamentos.</small></button>
+            <div className={"opportunity-section-title opportunity-proposal-heading"}>
+              <div><span className={"section-number"}>3</span><div><strong>Proposta</strong><small>Operação selecionada para esta oportunidade.</small></div></div>
+              <span className={"proposal-selected-operation"} id={"proposalSelectedOperation"}>LE</span>
             </div>
-            <div className={"proposal-selection-status"} id={"proposalSelectionStatus"}>Escolha um modelo para liberar os campos específicos.</div>
             <div className={"proposal-validation-summary"} id={"proposalValidationSummary"} role={"alert"} hidden></div>
-            <div className={"proposal-template-map"} id={"proposalTemplateMappingStatus"}>
-              <strong>Como os dados serão usados</strong>
-              <span>Os dados comerciais e técnicos relevantes são gravados na oportunidade e preenchidos no template oficial correspondente. Dados internos do CRM (pipeline, etapa e observações internas) continuam no CRM e não são impressos para o cliente.</span>
-            </div>
 
             <div className={"proposal-section-block"} id={"proposalDataSection"}>
               <div className={"proposal-subhead"}><div><strong>Identificação da proposta</strong><small>Cliente, vendedor e localidade são preenchidos automaticamente a partir da oportunidade sempre que possível. Só altere aqui quando a proposta precisar de um dado diferente.</small></div></div>
               <div className={"form-grid"}>
-                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-OP-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
+                <label>{"Código da proposta "}<input id={"proposalCode"} maxLength={"40"} placeholder={"LE-1-0001-10-26"} readOnly title={"Gerado automaticamente pelo sistema"} /></label>
                 <label>{"Data da proposta "}<input id={"proposalDate"} type={"date"} /></label>
                 <label>{"Validade "}<input id={"proposalValidity"} maxLength={"80"} placeholder={"Ex.: 3 dias"} /></label>
                 <label>{"Cidade "}<input id={"proposalCity"} maxLength={"120"} placeholder={"Ex.: Sorocaba"} /></label>
@@ -448,6 +519,7 @@ export default function LegacyOverlays() {
                 <label>{"Consumo médio (kWh/mês) "}<input id={"proposalConsumption"} type={"number"} min={"0"} step={"0.01"} /><button className={"secondary-btn compact-btn"} id={"applyProposalConsumptionAverageBtn"} type={"button"}>{"Aplicar nos 12 meses"}</button></label>
                 <label>{"Potência indicada (kWp) "}<input id={"proposalRecommendedPower"} type={"number"} readOnly /><button className={"secondary-btn compact-btn"} id={"applyProposalRecommendedPowerBtn"} type={"button"}>{"Usar potência indicada"}</button></label>
                 <label>{"Geração estimada (kWh/mês) "}<input id={"proposalGeneration"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Perda de geração (%) "}<input id={"proposalGenerationLossPercent"} type={"number"} min={"0"} max={"100"} step={"0.1"} defaultValue={"0"} /><small>Use 0% normalmente. Em locais com sombra, informe a perda estimada; o fator de geração padrão de 105 será mantido antes do desconto.</small></label>
                 <section className={"full proposal-month-grid"}>
                   <div className={"panel-head tight"}><h3>{"Consumo e geração mês a mês"}</h3><small>{"Revise os 12 meses antes de gerar a proposta."}</small></div>
                   <div className={"proposal-month-table"} id={"proposalMonthlyRows"}></div>
@@ -474,9 +546,6 @@ export default function LegacyOverlays() {
                 <label className={"full"}>{"Endereço da instalação "}<input id={"proposalInstallationAddress"} maxLength={"220"} placeholder={"Rua, número, bairro"} /></label>
                 <label>{"Cidade / UF "}<input id={"proposalCityState"} maxLength={"120"} placeholder={"Ex.: Sorocaba-SP"} /></label>
                 <label>{"Padrão necessário "}<input id={"proposalElectricalStandard"} maxLength={"80"} placeholder={"Ex.: 2X63A / 3X63A"} /></label>
-                <label>{"Descrição do serviço (MN) "}<input id={"proposalServiceDescription"} maxLength={"220"} placeholder={"Usado pelo LMN legado/compatibilidade"} /></label>
-                <label>{"Material (MN) "}<input id={"proposalMaterialDescription"} maxLength={"180"} placeholder={"Ex.: Módulo fotovoltaico 550W"} /></label>
-                <label>{"Quantidade do material (MN) "}<input id={"proposalMaterialQuantity"} type={"number"} min={"0"} step={"1"} /></label>
               </div>
             </div>
 
@@ -502,19 +571,27 @@ export default function LegacyOverlays() {
               <section className={"full panel embedded-panel"} data-proposal-model={"LMN"}>
                 <div className={"panel-head tight"}><div><h3>{"LMN · Manutenção"}</h3><small>{"Cadastre primeiro os serviços, depois os materiais e por fim deslocamento/pagamentos."}</small></div></div>
                 <h4>{"Serviços"}</h4>
-                <div className={"form-grid"}>{[1,2,3,4,5,6].map((n)=><React.Fragment key={`service-${n}`}><label className={"full"}>{`Serviço ${n} `}<input id={`proposalLmnService${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnService${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor (R$) "}<input id={`proposalLmnService${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
+                <div className={"form-grid"}>{[1,2,3,4,5,6].map((n)=><React.Fragment key={`service-${n}`}><label className={"full"}>{`Serviço ${n} `}<input id={`proposalLmnService${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnService${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor unitário (R$) "}<input id={`proposalLmnService${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
                 <h4>{"Materiais"}</h4>
-                <div className={"form-grid"}>{[1,2,3,4,5,6,7].map((n)=><React.Fragment key={`material-${n}`}><label className={"full"}>{`Material ${n} `}<input id={`proposalLmnMaterial${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnMaterial${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor (R$) "}<input id={`proposalLmnMaterial${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
+                <div className={"form-grid"}>{[1,2,3,4,5,6,7].map((n)=><React.Fragment key={`material-${n}`}><label className={"full"}>{`Material ${n} `}<input id={`proposalLmnMaterial${n}Description`} maxLength={"220"} /></label><label>{"Quantidade "}<input id={`proposalLmnMaterial${n}Quantity`} type={"number"} min={"0"} step={"1"} /></label><label>{"Valor unitário (R$) "}<input id={`proposalLmnMaterial${n}Value`} type={"number"} min={"0"} step={"0.01"} /></label></React.Fragment>)}</div>
                 <div className={"form-grid"}>
                   <label>{"Distância (km) "}<input id={"proposalLmnDistanceKm"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Quantidade de pedágios "}<input id={"proposalLmnTollQuantity"} type={"number"} min={"0"} step={"1"} /></label>
                   <label>{"Valor dos pedágios (R$) "}<input id={"proposalLmnTollValue"} type={"number"} min={"0"} step={"0.01"} /></label>
+                  <label className={"full"}>{"Condição de pagamento LMN "}<select id={"proposalLmnPaymentMode"}><option value={"manual"}>{"Valores personalizados"}</option><option value={"single_payment"}>{"1x / À vista (somente 1º pagamento)"}</option><option value={"half_entry_half_final"}>{"50% de entrada + 50% após finalizar"}</option><option value={"full_after_finalize"}>{"100% após finalizar"}</option></select></label>
                   <label>{"1º pagamento (R$) "}<input id={"proposalLmnPayment1"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Descrição 1º pagamento "}<input id={"proposalLmnPayment1Label"} maxLength={"120"} defaultValue={"NO ACEITE DA PROPOSTA"} /></label>
                   <label>{"2º pagamento (R$) "}<input id={"proposalLmnPayment2"} type={"number"} min={"0"} step={"0.01"} /></label>
                   <label>{"Descrição 2º pagamento "}<input id={"proposalLmnPayment2Label"} maxLength={"120"} defaultValue={"APÓS FINALIZAR"} /></label>
                   <label className={"full"}>{"Observações LMN "}<textarea id={"proposalLmnNotes"} rows={"3"}></textarea></label>
                 </div>
+                <section className={"full proposal-pricing-grid proposal-lmn-total-panel"} id={"proposalLmnTotalPanel"} aria-live={"polite"}>
+                  <div className={"panel-head tight"}><div><h3>{"Valor total da MN"}</h3><small>{"Soma automática de serviços e materiais (quantidade × valor unitário), deslocamento e pedágios."}</small></div><output id={"proposalLmnTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
+                  <div className={"form-grid proposal-lmn-discount-grid"}>
+                    <div className={"proposal-lmn-net-total"}><span>{"Total após desconto"}</span><output id={"proposalLmnNetTotalValue"} className={"proposal-lmn-total-value"}>{"R$ 0,00"}</output></div>
+                  </div>
+                  <p id={"proposalLmnPaymentValidation"} className={"proposal-lmn-payment-validation"} role={"status"} aria-live={"polite"}></p>
+                </section>
               </section>
             </div>
 
@@ -524,6 +601,7 @@ export default function LegacyOverlays() {
                 <label>{"Forma de pagamento "}<input id={"proposalPaymentTerms"} maxLength={"160"} placeholder={"Ex.: 50% + 50% / entrada + parcelas"} /></label>
                 <label>{"Prazo de entrega "}<input id={"proposalDeliveryDeadline"} maxLength={"160"} placeholder={"Ex.: até 20 dias úteis"} /></label>
                 <label>{"Investimento "}<input id={"proposalInvestment"} type={"number"} min={"0"} step={"0.01"} /></label>
+                <label>{"Desconto aplicado (R$) "}<input id={"proposalLmnDiscount"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} /></label>
               </div>
               <section className={"full proposal-pricing-grid"} id={"proposalPricingPanel"} data-proposal-pricing-model={"LE"}>
                 <div className={"panel-head tight"}><div><h3 id={"proposalPricingTitle"}>{"Precificação da proposta"}</h3><small id={"proposalPricingDescription"}>{"Informe kit, distância e custos. O sistema calcula preço mínimo e sugerido."}</small></div></div>
@@ -552,11 +630,12 @@ export default function LegacyOverlays() {
             </div>
           </section>
 
-          <details className={"opportunity-section"} id={"opportunitySectionAttachments"}>
+          <details className={"opportunity-section opportunity-wizard-panel"} data-opportunity-wizard-panel={"5"} id={"opportunitySectionAttachments"}>
+            <div className={"opportunity-wizard-page-head"}><span>Etapa 5 de 6</span><h3>Anexos e arquivos</h3><p>Inclua documentos, fotos ou links relacionados à oportunidade.</p></div>
             <summary><span className={"section-number"}>4</span><div><strong>Anexos e mídia</strong><small>Centralize documentos, fotos e links da oportunidade.</small></div></summary>
             <section className={"panel embedded-panel"}>
               <div className={"panel-head"}>
-                <div><h2>{"Arquivos e links"}</h2><small>{"Os arquivos serão enviados para Financeiro/Dados Oportunidades, em uma pasta com o cliente e o número da oportunidade."}</small></div>
+                <div><h2>{"Arquivos e links"}</h2><small>{"Os arquivos serão enviados para a pasta oficial Oportunidades do Google Drive, em uma subpasta com o cliente e o número da oportunidade."}</small></div>
                 <div className={"row-actions"}>
                   <button className={"secondary-btn"} id={"createOpportunityDriveFolderBtn"} type={"button"}>{"Criar pasta"}</button>
                   <button className={"secondary-btn"} id={"pickOpportunityFilesBtn"} type={"button"}>{"Selecionar arquivos"}</button>
@@ -571,14 +650,28 @@ export default function LegacyOverlays() {
             </section>
           </details>
 
-          <details className={"opportunity-section"}>
+          <details className={"opportunity-section opportunity-wizard-panel opportunity-wizard-hidden"} id={"opportunitySectionHistory"}>
             <summary><span className={"section-number"}>5</span><div><strong>Histórico</strong><small>Use para acompanhar o que já aconteceu com a oportunidade.</small></div></summary>
             <div id={"opportunityHistory"} className={"report-list"}></div>
           </details>
 
+          <section className={"opportunity-review opportunity-wizard-panel"} data-opportunity-wizard-panel={"6"} id={"opportunityReviewStep"}>
+            <div className={"opportunity-review-head"}>
+              <span className={"section-number"}>6</span>
+              <div><strong>Revisão e confirmação</strong><small>Confira os principais dados antes de salvar.</small></div>
+            </div>
+            <div className={"opportunity-review-grid"} id={"opportunityReviewGrid"}></div>
+          </section>
+
+          </div>
+          </div>
+
           <menu className={"modal-actions opportunity-modal-actions"}>
             <button className={"danger-btn modal-delete-action"} id={"deleteOpportunityBtn"} type={"button"} hidden>{"Excluir proposta"}</button>
+            <button className={"secondary-btn opportunity-wizard-back"} id={"opportunityWizardBack"} type={"button"}>{"← Voltar"}</button>
+            <button className={"primary-btn opportunity-wizard-next"} id={"opportunityWizardNext"} type={"button"}>{"Continuar →"}</button>
             <button className={"secondary-btn"} value={"cancel"} type={"submit"} formnovalidate={""}>{"Fechar sem salvar"}</button>
+            <button className={"secondary-btn opportunity-generate-proposal-btn"} id={"generateOpportunityProposalBtn"} type={"button"}>{"Gerar / visualizar proposta"}</button>
             <button className={"primary-btn"} value={"default"} type={"submit"}>{"Salvar oportunidade e proposta"}</button>
           </menu>
         </form>
@@ -1334,6 +1427,15 @@ export default function LegacyOverlays() {
               <select id={"protocolProject"}></select>
             </label>
             <label>
+              {"Condição "}
+              <select id={"protocolCondition"}>
+                <option value={"aberto"}>{"Aberto"}</option>
+                <option value={"atrasado"}>{"Em atraso"}</option>
+                <option value={"cancelado"}>{"Cancelado"}</option>
+                <option value={"fechado"}>{"Fechado"}</option>
+              </select>
+            </label>
+            <label>
               {"Status "}
               <select id={"protocolStatus"}></select>
             </label>
@@ -1509,6 +1611,13 @@ export default function LegacyOverlays() {
               <input id={"opportunityWonClosedDate"} type={"date"} required />
             </label>
             <label>
+              {"Empresa responsável pela proposta / projeto "}
+              <select id={"opportunityWonBusinessUnit"} defaultValue={"lumeris"}>
+                <option value={"lumeris"}>Lumeris (padrão)</option>
+                <option value={"iluminar"}>Iluminar</option>
+              </select>
+            </label>
+            <label>
               {"Tipo de serviço para instalações "}
               <select id={"opportunityWonServiceType"}>
                 <option value={"instalacao_projeto"}>
@@ -1528,6 +1637,12 @@ export default function LegacyOverlays() {
                 </option>
                 <option value={"pos_venda"}>
                   {"Pós venda"}
+                </option>
+                <option value={"modificacao_sistema"}>
+                  {"Modificação de sistema"}
+                </option>
+                <option value={"projeto"}>
+                  {"Projeto"}
                 </option>
               </select>
             </label>
@@ -1610,6 +1725,42 @@ export default function LegacyOverlays() {
               {"Adicionar vendedor"}
             </button>
           </menu>
+        </form>
+      </dialog>
+      <dialog id={"financialProjectMetadataDialog"} className={"workflow-status-dialog financial-project-metadata-dialog"}>
+        <form className={"modal"} id={"financialProjectMetadataForm"}>
+          <input type={"hidden"} id={"financialProjectMetadataId"} />
+          <div className={"modal-head"}>
+            <div>
+              <h2>{"Classificação do projeto"}</h2>
+              <small id={"financialProjectMetadataSubtitle"} className={"muted"}></small>
+            </div>
+            <button className={"icon-btn"} type={"button"} data-close-financial-project-metadata aria-label={"Fechar"}>{"×"}</button>
+          </div>
+          <div className={"workflow-dialog-grid financial-project-metadata-grid"}>
+            <label>
+              {"Status do projeto"}
+              <select id={"financialProjectMetadataStatus"} required>
+                <option value={"aberto"}>{"Em aberto"}</option>
+                <option value={"novo"}>{"Novo"}</option>
+                <option value={"encerrado"}>{"Encerrado"}</option>
+              </select>
+            </label>
+            <label>
+              {"Classe do projeto"}
+              <select id={"financialProjectMetadataClass"} required>
+                <option value={""}>{"Não classificado"}</option>
+                <option value={"LMN"}>{"LMN"}</option>
+                <option value={"LSS"}>{"LSS"}</option>
+                <option value={"LE"}>{"LE"}</option>
+                <option value={"IE"}>{"IE (cadastro legado)"}</option>
+              </select>
+            </label>
+          </div>
+          <div className={"dialog-actions"}>
+            <button className={"secondary-btn"} type={"button"} data-close-financial-project-metadata>{"Cancelar"}</button>
+            <button className={"primary-btn"} type={"submit"}>{"Salvar classificação"}</button>
+          </div>
         </form>
       </dialog>
       <datalist id={"categorySuggestions"}>

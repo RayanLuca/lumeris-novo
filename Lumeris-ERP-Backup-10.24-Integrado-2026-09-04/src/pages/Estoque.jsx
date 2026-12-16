@@ -1,6 +1,37 @@
 import React from 'react';
 import './Estoque.css';
 
+function printStockPurchaseList() {
+  const source = document.querySelector('#stockPurchaseCategoryCards');
+  if (!source) return;
+  const categories = [...source.querySelectorAll('.stock-purchase-category-card')];
+  if (!categories.length) {
+    window.alert('Não há materiais críticos para imprimir.');
+    return;
+  }
+  const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+  const content = categories.map((card) => {
+    const category = card.querySelector('.stock-purchase-category-head h3')?.textContent?.trim() || 'Sem categoria';
+    const items = [...card.querySelectorAll('.stock-purchase-critical-item')].map((item) => {
+      const name = item.querySelector('strong')?.textContent?.trim() || '';
+      const detail = item.querySelector(':scope > div:first-child span')?.textContent?.trim() || '';
+      const quantities = [...item.querySelectorAll('.stock-purchase-critical-qty span')].map((span) => span.textContent.trim());
+      const value = (prefix) => quantities.find((entry) => entry.toLowerCase().startsWith(prefix))?.split(':').slice(1).join(':').trim() || '—';
+      return `<tr><td><strong>${escape(name)}</strong><small>${escape(detail)}</small></td><td>${escape(value('saldo'))}</td><td>${escape(value('mín.'))}</td><td>${escape(value('sugestão'))}</td><td class="check"></td></tr>`;
+    }).join('');
+    return `<section class="print-category"><h2>${escape(category)}</h2><table><thead><tr><th>Material / código / unidade</th><th>Saldo</th><th>Mínimo</th><th>Qtd. sugerida</th><th>Conferido</th></tr></thead><tbody>${items}</tbody></table></section>`;
+  }).join('');
+  const root = document.createElement('div');
+  root.id = 'stockPurchasePrintRoot';
+  root.innerHTML = `<header><h1>Necessidade de Compra</h1><p>Materiais críticos para reposição · Emitido em ${new Date().toLocaleDateString('pt-BR')}</p></header>${content}`;
+  document.body.appendChild(root);
+  const cleanup = () => { root.remove(); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+}
+
 export default function EstoquePage() {
   return (
     <section className={"view estoque-page"} id={"estoque"}>
@@ -11,6 +42,24 @@ export default function EstoquePage() {
           <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
         </div>
         <div className={"stock-header-actions"}>
+          <label className={"stock-report-format"} htmlFor={"stockReportFormat"}>
+            <span>Formato do relatório</span>
+            <select id={"stockReportFormat"} defaultValue={"pdf"}>
+              <option value={"pdf"}>PDF para imprimir</option>
+              <option value={"excel"}>Excel para editar (.csv)</option>
+            </select>
+          </label>
+          <button
+            className={"secondary-btn stock-header-action"}
+            type={"button"}
+            onClick={() => {
+              const format = document.querySelector("#stockReportFormat")?.value || "pdf";
+              document.dispatchEvent(new CustomEvent("lumeris:print-stock-report", { detail: { format } }));
+            }}
+          >
+            <span aria-hidden={"true"}>▤</span>
+            {"Gerar relatório completo"}
+          </button>
           <button className={"primary-btn stock-import-btn stock-header-action"} id={"addStockSpreadsheetBtn"} type={"button"}>
             <span aria-hidden={"true"}>＋</span>
             {"Adicionar planilha de estoque"}
@@ -19,7 +68,7 @@ export default function EstoquePage() {
             <span aria-hidden={"true"}>↻</span>
             {"Atualizar planilha Lumeris"}
           </button>
-          <input id={"stockSpreadsheetFileInput"} className={"hidden"} type={"file"} accept={".xlsx,.xls,.csv,text/csv"} />
+          <input id={"stockSpreadsheetFileInput"} className={"hidden"} type={"file"} accept={".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"} />
         </div>
       </header>
       <nav className={"stock-tabs-shell"} aria-label={"Seções do estoque"}>
@@ -49,6 +98,21 @@ export default function EstoquePage() {
           <h2>Resumo do estoque</h2>
         </div>
       </div>
+      <div className={"stock-period-filter"} aria-label={"Período das movimentações do estoque"}>
+        <label htmlFor={"stockMovementPeriodMode"}>Período das movimentações</label>
+        <select id={"stockMovementPeriodMode"}>
+          <option value={"month"}>Por mês</option>
+          <option value={"custom"}>Período personalizado</option>
+        </select>
+        <input id={"stockMovementPeriodMonth"} type={"month"} aria-label={"Mês das movimentações"} />
+        <div id={"stockMovementCustomRange"} className={"stock-period-custom-range hidden"}>
+          <label htmlFor={"stockMovementPeriodStart"}>De</label>
+          <input id={"stockMovementPeriodStart"} type={"date"} />
+          <label htmlFor={"stockMovementPeriodEnd"}>Até</label>
+          <input id={"stockMovementPeriodEnd"} type={"date"} />
+        </div>
+        <small id={"stockMovementPeriodCaption"}>Valores de entradas e saídas no mês selecionado.</small>
+      </div>
       <div className={"kpi-grid stock-alert-kpis"}>
         <article className={"kpi"}>
           <span>
@@ -58,13 +122,14 @@ export default function EstoquePage() {
             {"R$ 0,00"}
           </strong>
         </article>
-        <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"comprar"} role={"button"} tabIndex={"0"}>
+        <article className={"kpi stock-filter-kpi stock-month-detail-kpi"} data-stock-purchase-details="true" role={"button"} tabIndex={0} aria-label={"Abrir lista de itens a comprar"}>
           <span>
             {"Itens a comprar"}
           </span>
           <strong id={"stockPurchaseCount"}>
             {"0"}
           </strong>
+          <small> Clique para ver os materiais</small>
         </article>
         <article className={"kpi stock-filter-kpi"} data-stock-status-filter={"abaixo_minimo"} role={"button"} tabIndex={"0"}>
           <span>
@@ -90,24 +155,26 @@ export default function EstoquePage() {
             {"0"}
           </strong>
         </article>
-        <article className={"kpi"}>
-          <span>
+        <article className={"kpi stock-month-detail-kpi"} role={"button"} tabIndex={0} data-stock-month-details={"entrada"} aria-label={"Abrir lista de entradas do mês"}>
+          <span id={"stockMonthEntryLabel"}>
             {"Entradas no mês"}
           </span>
           <strong id={"stockMonthEntryTotal"}>
             {"R$ 0,00"}
           </strong>
+          <small> Clique para ver as movimentações</small>
         </article>
-        <article className={"kpi"}>
-          <span>
+        <article className={"kpi stock-month-detail-kpi"} role={"button"} tabIndex={0} data-stock-month-details={"saida"} aria-label={"Abrir lista de saídas do mês"}>
+          <span id={"stockMonthExitLabel"}>
             {"Saídas no mês"}
           </span>
           <strong id={"stockMonthExitTotal"}>
             {"R$ 0,00"}
           </strong>
+          <small> Clique para ver as movimentações</small>
         </article>
         <article className={"kpi"}>
-          <span>
+          <span id={"stockMonthResultLabel"}>
             {"Resultado do mês"}
           </span>
           <strong id={"stockMonthResultTotal"}>
@@ -115,6 +182,18 @@ export default function EstoquePage() {
           </strong>
         </article>
       </div>
+      <div className={"stock-quick-search"} role={"search"} aria-label={"Pesquisar peças no estoque"}>
+        <label htmlFor={"stockQuickSearch"}>Buscar peça por nome ou código</label>
+        <input
+          id={"stockQuickSearch"}
+          type={"search"}
+          placeholder={"Digite o nome, código ou descrição da peça..."}
+          autoComplete={"off"}
+          aria-describedby={"stockQuickSearchHelp"}
+        />
+        <small id={"stockQuickSearchHelp"}>A pesquisa localiza peças em todas as categorias, sem precisar abrir cada categoria.</small>
+      </div>
+      <section id={"stockQuickSearchResults"} className={"stock-quick-search-results hidden"} aria-live={"polite"} aria-label={"Resultados da pesquisa de peças"}></section>
       <section className={"stock-category-section"} aria-labelledby={"stockCategoryHeading"}>
         <div className={"stock-category-section-head"}>
           <div>
@@ -268,6 +347,7 @@ export default function EstoquePage() {
             </div>
           </section>
           <form className={"panel form-panel stock-item-form-panel"} id={"stockItemForm"}>
+            <button className={"secondary-btn stock-edit-back-btn hidden"} id={"backToStockItemsBtn"} type={"button"}>← Voltar para o estoque</button>
             <h2 id={"stockItemFormTitle"}>
               {"Novo item"}
             </h2>
@@ -282,7 +362,7 @@ export default function EstoquePage() {
             </label>
             <label className={"full"}>
               {"Nome do item "}
-              <input id={"stockName"} required maxLength={"120"} />
+              <input id={"stockName"} required maxLength={"120"} autoComplete={"off"} />
             </label>
             <label className={"full"}>
               {"Descrição "}
@@ -352,6 +432,11 @@ export default function EstoquePage() {
               <select id={"stockLocation"}></select>
             </label>
             <label>
+              {"Quantidade atual "}
+              <input id={"stockQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} required />
+              <small id={"stockQuantityEditHint"} className={"muted hidden"}>O saldo não pode ser alterado na edição do item. Registre uma entrada ou saída de material.</small>
+            </label>
+            <label>
               {"Estoque mínimo "}
               <input id={"stockMinQuantity"} type={"number"} min={"0"} step={"0.01"} defaultValue={"0"} />
             </label>
@@ -401,22 +486,36 @@ export default function EstoquePage() {
                 </button>
               </div>
             </label>
-            <label className={"full"}>
+            <label className={"full stock-entry-first-item-field"}>
               {"Item "}
-              <select id={"stockEntryItem"} required></select>
+              <div className={"inline-control stock-entry-item-picker"}>
+                <select id={"stockEntryItem"} required></select>
+                <button className={"secondary-btn"} id={"newStockEntryItemBtn"} type={"button"}>＋ Novo item</button>
+              </div>
             </label>
-            <label>
-              {"Quantidade "}
-              <input id={"stockEntryQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
-            </label>
-            <label>
-              {"Valor unitário "}
-              <input id={"stockEntryUnitCost"} type={"number"} min={"0"} step={"0.01"} required />
-            </label>
-            <label>
-              {"Valor total "}
-              <input id={"stockEntryTotalCost"} type={"number"} step={"0.01"} disabled />
-            </label>
+            <div className={"stock-entry-first-line full"}>
+              <label>
+                {"Quantidade "}
+                <input id={"stockEntryQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+              </label>
+              <label>
+                {"Valor unitário "}
+                <input id={"stockEntryUnitCost"} type={"number"} min={"0"} step={"0.01"} required />
+                <button className={"secondary-btn stock-average-cost-btn"} id={"replicateStockAverageCostBtn"} type={"button"}>Replicar valor médio do estoque</button>
+              </label>
+              <label>
+                {"Valor total "}
+                <input id={"stockEntryTotalCost"} type={"number"} step={"0.01"} disabled />
+              </label>
+            </div>
+            <div className={"stock-entry-batch-tools full"}>
+              <span>Adicione vários materiais no mesmo recebimento, mantendo a mesma data e os mesmos dados da nota.</span>
+              <strong className={"stock-entry-batch-total"}>Total da entrada: <span id={"stockEntryBatchTotal"}>R$ 0,00</span></strong>
+            </div>
+            <div className={"stock-entry-extra-rows full"} id={"stockEntryExtraRows"}></div>
+            <div className={"stock-entry-add-line-footer full"}>
+              <button className={"secondary-btn"} id={"addStockEntryLineBtn"} type={"button"}>＋ Adicionar item</button>
+            </div>
             <label>
               {"Número da NF "}
               <input id={"stockEntryInvoiceNumber"} maxLength={"40"} />
@@ -424,6 +523,10 @@ export default function EstoquePage() {
             <label>
               {"NF de despesa vinculada "}
               <select id={"stockEntryInvoice"}></select>
+            </label>
+            <label>
+              {"Pedido de compra "}
+              <select id={"stockEntryPurchaseRequest"}></select>
             </label>
             <label>
               {"Conta a pagar vinculada "}
@@ -461,14 +564,32 @@ export default function EstoquePage() {
               {"Data da saída "}
               <input id={"stockExitDate"} type={"date"} required />
             </label>
-            <label className={"full"}>
+            <label className={"full stock-exit-item-field"}>
               {"Item "}
               <select id={"stockExitItem"} required></select>
             </label>
-            <label>
-              {"Quantidade "}
-              <input id={"stockExitQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
-            </label>
+            <div className={"stock-exit-cost-grid full"}>
+              <label>
+                {"Quantidade "}
+                <input id={"stockExitQuantity"} type={"number"} min={"0.01"} step={"0.01"} required />
+              </label>
+              <label>
+                {"Custo unitário (R$) "}
+                <input id={"stockExitUnitCost"} type={"text"} readOnly value={"R$ 0,00"} aria-live={"polite"} />
+              </label>
+              <label className={"stock-exit-total-field"}>
+                {"Valor total (R$) "}
+                <input id={"stockExitTotalCost"} type={"text"} readOnly value={"R$ 0,00"} aria-live={"polite"} />
+              </label>
+            </div>
+            <div className={"stock-entry-batch-tools full stock-exit-batch-tools"}>
+              <span>Adicione várias saídas no mesmo lançamento. Data, tipo, projeto e observações serão aplicados a todos os itens.</span>
+              <strong className={"stock-entry-batch-total"}>Total das saídas: <span id={"stockExitBatchTotal"}>R$ 0,00</span></strong>
+            </div>
+            <div className={"stock-entry-extra-rows full"} id={"stockExitExtraRows"}></div>
+            <div className={"stock-entry-add-line-footer full"}>
+              <button className={"secondary-btn stock-exit-add-line-btn"} id={"addStockExitLineBtn"} type={"button"}>＋ Adicionar item</button>
+            </div>
             <label>
               {"Tipo de saída "}
               <select id={"stockExitType"}>
@@ -507,6 +628,10 @@ export default function EstoquePage() {
                 </button>
               </div>
             </label>
+            <label id={"stockExitCostCenterWrap"}>
+              {"Centro de custo interno "}
+              <input id={"stockExitCostCenter"} maxLength={"120"} placeholder={"Ex.: Operação interna"} />
+            </label>
             <label>
               {"Funcionário/equipe que recebeu "}
               <input id={"stockExitRecipient"} maxLength={"120"} />
@@ -535,12 +660,19 @@ export default function EstoquePage() {
       </div>
       <div className={"stock-panel hidden"} data-stock-panel={"compras"}>
         <section className={"stock-purchase-cards-section"}>
+          <div className={"panel"} style={{ marginBottom: 12 }}>
+            <div className={"panel-head"}><div><h2>Pedidos e teto mensal de compras</h2><small className={"muted"}>Solicite reposições, respeite o teto aprovado e registre o recebimento contra o pedido.</small></div></div>
+            <div id={"stockPurchaseRequests"} className={"report-list"}></div>
+          </div>
           <div className={"stock-category-section-head"}>
             <div>
               <span className={"stock-section-label"}>Compra urgente</span>
               <h2>Materiais críticos por categoria</h2>
               <p>São exibidos somente os materiais em vermelho, que exigem reposição urgente.</p>
             </div>
+            <button className={"secondary-btn stock-print-purchase-btn"} type={"button"} onClick={printStockPurchaseList}>
+              <span aria-hidden={"true"}>▤</span> Imprimir lista
+            </button>
           </div>
           <div className={"stock-purchase-category-grid"} id={"stockPurchaseCategoryCards"}></div>
           <table className={"stock-legacy-hidden"} aria-hidden={"true"}>
@@ -555,6 +687,72 @@ export default function EstoquePage() {
           <div id={"stockMaterialRequestList"} className={"report-list"}></div>
         </section>
       </div>
+      <dialog id={"stockEntryNewItemDialog"} className={"stock-entry-new-item-dialog"}>
+        <form id={"stockEntryNewItemForm"} className={"stock-entry-new-item-form"}>
+          <div className={"stock-entry-new-item-head"}>
+            <div>
+              <span className={"stock-section-label"}>Entrada de material</span>
+              <h2>Cadastrar novo item</h2>
+              <p>O item será cadastrado no estoque e selecionado nesta entrada. Informe a quantidade e o custo logo após.</p>
+            </div>
+            <button id={"closeStockEntryNewItemDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
+          </div>
+          <div className={"form-grid"}>
+            <label className={"full"}>Nome do item<input id={"stockEntryNewItemName"} maxLength={"120"} required autoComplete={"off"} /></label>
+            <label>Código interno<input id={"stockEntryNewItemCode"} maxLength={"40"} placeholder={"Gerado automaticamente se vazio"} /></label>
+            <label>Categoria
+              <select id={"stockEntryNewItemCategory"} required>
+                <option value={""}>Selecione uma categoria</option>
+              </select>
+            </label>
+            <label>Unidade de medida
+              <select id={"stockEntryNewItemUnit"} required>
+                <option value={"unidade"}>Unidade</option>
+                <option value={"peca"}>Peça</option>
+                <option value={"metro"}>Metro</option>
+                <option value={"metro_quadrado"}>Metro quadrado</option>
+                <option value={"metro_cubico"}>Metro cúbico</option>
+                <option value={"quilo"}>Quilo</option>
+                <option value={"litro"}>Litro</option>
+                <option value={"caixa"}>Caixa</option>
+                <option value={"pacote"}>Pacote</option>
+                <option value={"rolo"}>Rolo</option>
+              </select>
+            </label>
+            <label className={"full"}>Descrição<input id={"stockEntryNewItemDescription"} maxLength={"200"} /></label>
+          </div>
+          <div className={"stock-entry-new-item-actions"}>
+            <button id={"cancelStockEntryNewItemBtn"} className={"secondary-btn"} type={"button"}>Cancelar</button>
+            <button className={"primary-btn"} type={"submit"}>Cadastrar e selecionar item</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id={"stockMonthlyMovementsDialog"} className={"stock-monthly-movements-dialog"}>
+        <div className={"stock-monthly-movements-modal"}>
+          <div className={"stock-monthly-movements-head"}>
+            <div><span className={"stock-section-label"}>Resumo mensal</span><h2 id={"stockMonthlyMovementsTitle"}>Movimentações do mês</h2><p id={"stockMonthlyMovementsSubtitle"}>Todas as movimentações do mês atual.</p></div>
+            <button id={"closeStockMonthlyMovementsDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
+          </div>
+          <div id={"stockMonthlyMovementsSearchWrap"} className={"stock-monthly-movements-search"}>
+            <label htmlFor={"stockMonthlyMovementsSearch"}>Buscar dentro desta lista</label>
+            <input id={"stockMonthlyMovementsSearch"} type={"search"} placeholder={"Buscar bateria, código, material, projeto, fornecedor, NF..."} autoComplete={"off"} />
+            <button id={"stockMonthlyMovementsSearchClear"} className={"secondary-btn"} type={"button"}>Limpar busca</button>
+            <small>Pesquise por nome, código, categoria, marca, modelo, projeto, fornecedor ou número da nota. Os totais abaixo são recalculados para o resultado da busca.</small>
+          </div>
+          <div id={"stockMonthlyMovementsSummary"} className={"stock-monthly-movements-summary"}></div>
+          <div id={"stockMonthlyMovementsList"} className={"stock-monthly-movements-list"}></div>
+        </div>
+      </dialog>
+      <dialog id={"stockItemDetailDialog"} className={"stock-item-detail-dialog"}>
+        <div className={"stock-monthly-movements-modal stock-item-detail-modal"}>
+          <div className={"stock-monthly-movements-head"}>
+            <div><span className={"stock-section-label"}>Detalhe do item</span><h2 id={"stockItemDetailTitle"}>Item do estoque</h2><p id={"stockItemDetailSubtitle"}>Todas as informações da aplicação sobre este item.</p></div>
+            <button id={"closeStockItemDetailDialog"} className={"secondary-btn"} type={"button"}>Fechar</button>
+          </div>
+          <div id={"stockItemDetailSummary"} className={"stock-monthly-movements-summary stock-item-detail-summary"}></div>
+          <div id={"stockItemDetailBody"} className={"stock-item-detail-body"}></div>
+        </div>
+      </dialog>
     </section>
   );
 }

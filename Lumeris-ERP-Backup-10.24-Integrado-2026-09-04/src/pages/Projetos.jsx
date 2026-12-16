@@ -6,22 +6,22 @@ export default function ProjetosPage() {
     <section className={"view"} id={"projetos"}>
       <div className={"project-layout"}>
         <form className={"panel form-panel"} id={"projectForm"}>
-          <h2>
+          <h2 id={"projectFormTitle"}>
             {"Novo projeto"}
           </h2>
           <input type={"hidden"} id={"projectId"} />
           <label>
-            {"Nome do projeto "}
-            <input id={"projectName"} required maxLength={"200"} />
-          </label>
-          <label>
-            {"Cliente "}
+            {"Cliente cadastrado "}
             <div className={"inline-control"}>
-              <select id={"projectCustomer"}></select>
+              <select id={"projectCustomer"} required></select>
               <button className={"secondary-btn"} id={"newProjectCustomerBtn"} type={"button"}>
-                {"Novo cliente"}
+                {"Cadastrar cliente"}
               </button>
             </div>
+          </label>
+          <label>
+            {"Nome do projeto "}
+            <input id={"projectName"} required maxLength={"200"} />
           </label>
           <label>
             {"Status "}
@@ -66,7 +66,7 @@ export default function ProjetosPage() {
             {"Observações "}
             <textarea id={"projectNotes"} rows={"3"} maxLength={"300"}></textarea>
           </label>
-          <button className={"primary-btn"} type={"submit"}>
+          <button className={"primary-btn"} id={"projectSaveButton"} type={"submit"}>
             {"Salvar projeto"}
           </button>
         </form>

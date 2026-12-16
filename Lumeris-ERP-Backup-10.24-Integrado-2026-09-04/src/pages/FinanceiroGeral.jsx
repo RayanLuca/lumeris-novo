@@ -13,6 +13,14 @@ export default function FinanceiroGeralPage() {
         </div>
         <div className="financial-control-filters">
           <label>
+            Empresa
+            <select id="financeControlCompany" defaultValue="todos" aria-label="Filtrar controle financeiro por empresa">
+              <option value="todos">Lumeris + Iluminar</option>
+              <option value="lumeris">Somente Lumeris</option>
+              <option value="iluminar">Somente Iluminar</option>
+            </select>
+          </label>
+          <label>
             Período
             <select id="financeControlPeriod" defaultValue="mes_atual">
               <option value="mes_atual">Mês atual</option>

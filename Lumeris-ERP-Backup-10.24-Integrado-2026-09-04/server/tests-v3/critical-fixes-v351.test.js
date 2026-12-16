@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
+const { isIsoDate } = require("../core/state-store");
 
 const root = path.resolve(__dirname, "../..");
 const client = fs.readFileSync(path.join(root, "public/legacy/app.js"), "utf8");
@@ -24,11 +25,11 @@ test("exclusão de projeto é protegida no servidor e não usa snapshot all", ()
   assert.match(client, /fetchWithTimeout\(`\/api\/projects\/\$\{encodeURIComponent\(id\)\}`/);
 });
 
-test("contas a pagar/receber possuem ação direta para vincular ou abrir extrato", () => {
+test("contas a pagar/receber abrem o extrato conciliado do projeto vinculado", () => {
   assert.match(client, /data-action="reconcile-bank"/);
   assert.match(client, /function openBankReconciliationForTransaction\(transactionId\)/);
-  assert.match(client, /const expectedType = transaction\.type === "receber" \? "entrada" : "saida"/);
-  assert.match(client, /openBankDialog\(movement\)/);
+  assert.match(client, /renderProjectBankReconciledDialog\(projectId, transaction\.type === "receber" \? "entrada" : "saida"\)/);
+  assert.match(client, /button\.dataset\.action === "reconcile-bank"/);
 });
 
 test("seletores de projeto usam busca por nome completo, inclusive rateio bancário", () => {
@@ -36,4 +37,21 @@ test("seletores de projeto usam busca por nome completo, inclusive rateio bancá
   assert.match(client, /enhanceSearchableSelect\(document\.querySelector\("#projectOverviewSelect"\)/);
   assert.match(client, /enhanceSearchableSelect\(projectSelect, \{ placeholder: "Digite o nome completo do projeto" \}\);/);
   assert.match(client, /enhanceSearchableSelect\(els\.projectReportSelect, \{ placeholder: "Digite o nome completo do projeto" \}\)/);
+});
+
+test("mudança de status permite observação vazia e ignora datas opcionais inválidas", () => {
+  assert.doesNotMatch(store, /if\(!description\) throw businessValidationError\("status_description_required"\)/);
+  assert.match(store, /const expectedDate=isIsoDate\(expectedDateValue\)\?expectedDateValue:"";/);
+  assert.match(store, /const actualDate=isIsoDate\(actualDateValue\)\?actualDateValue:"";/);
+  assert.match(client, /els\.workflowStatusActualDate\.value = "";/);
+  assert.match(client, /const actualDate = els\.workflowStatusActualDate\.value;/);
+  assert.equal(isIsoDate("2024-02-29"), true);
+  assert.equal(isIsoDate("2026-02-31"), false);
+  assert.equal(isIsoDate("2026-13-01"), false);
+});
+
+test("confirma etapa setorial pela resposta do commit sem depender da leitura de projeto", () => {
+  assert.match(client, /const result = await commitWorkflowApi\(`\/api\/project-status/);
+  assert.match(client, /result\.data\?\.projectSectorStatuses/);
+  assert.doesNotMatch(client, /const confirmed = await refreshProjectOverviewAuthoritative\(pending\.recordId/);
 });

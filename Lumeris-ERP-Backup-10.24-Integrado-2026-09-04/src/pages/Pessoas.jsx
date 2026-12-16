@@ -6,27 +6,28 @@ export default function PessoasPage() {
     <section className={"view"} id={"pessoas"}>
       <div className={"split"}>
         <form className={"panel form-panel"} id={"personForm"}>
-          <h2>
-            {"Novo cadastro"}
-          </h2>
+          <h2 id={"personFormTitle"}>{"Novo fornecedor"}</h2>
           <input type={"hidden"} id={"personId"} />
+          <input type={"hidden"} id={"personType"} value={"fornecedor"} />
           <label>
-            {"Tipo "}
-            <select id={"personType"} required>
-              <option value={"cliente"}>
-                {"Cliente"}
-              </option>
-              <option value={"fornecedor"}>
-                {"Fornecedor"}
-              </option>
-              <option value={"ambos"}>
-                {"Cliente e fornecedor"}
-              </option>
-            </select>
+            {"ID único "}
+            <input id={"personPublicId"} readOnly placeholder={"Gerado automaticamente ao salvar"} />
           </label>
           <label>
             {"Nome "}
             <input id={"personName"} required maxLength={"80"} />
+          </label>
+          <label>
+            {"Telefone "}
+            <input id={"personPhone"} type={"tel"} maxLength={"30"} />
+          </label>
+          <label>
+            {"CPF "}
+            <input id={"personCpf"} inputMode={"numeric"} maxLength={"14"} />
+          </label>
+          <label>
+            {"CNPJ "}
+            <input id={"personCnpj"} inputMode={"numeric"} maxLength={"18"} />
           </label>
           <label>
             {"Documento "}
@@ -34,18 +35,18 @@ export default function PessoasPage() {
           </label>
           <label>
             {"Contato "}
-            <input id={"personContact"} maxLength={"80"} placeholder={"Telefone ou e-mail"} />
+            <input id={"personContact"} maxLength={"80"} placeholder={"E-mail ou outro contato"} />
           </label>
-          <button className={"primary-btn"} type={"submit"}>
-            {"Salvar cadastro"}
+          <button className={"primary-btn"} id={"personSaveButton"} type={"submit"}>
+            {"Salvar fornecedor"}
           </button>
         </form>
         <section className={"panel"}>
           <div className={"panel-head"}>
             <h2>
-              {"Cadastros"}
+              {"Fornecedores"}
             </h2>
-            <input id={"peopleSearch"} type={"search"} placeholder={"Buscar nome, documento ou contato"} />
+            <input id={"peopleSearch"} type={"search"} placeholder={"Buscar fornecedor, ID, telefone ou documento"} />
           </div>
           <div className={"people-list"} id={"peopleList"}></div>
         </section>

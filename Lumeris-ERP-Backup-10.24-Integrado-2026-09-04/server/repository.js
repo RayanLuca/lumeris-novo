@@ -8,7 +8,7 @@ const audit = require("./enterprise/audit");
 const ARRAY_FIELDS_WITH_IDS = new Set([
   "sales","tasks","users","people","sellers","crmUnits","invoices","projects","protocols","stockItems","costCenters",
   "bankAccounts","crmPipelines","interactions","transactions","bankMovements","installations","opportunities","bankApiConfigs","stockLocations",
-  "stockMovements","protocolHistory","utilityCompanies","opportunityStages","opportunityHistory","installationWorkers","salesRankingEntries","salesTargets",
+  "stockMovements","protocolHistory","utilityCompanies","opportunityStages","opportunityHistory","installationWorkers","salesRankingEntries","salesTargets","lssPolicies",
   "protocolActivityTypes"
 ]);
 
@@ -16,8 +16,9 @@ const SERVER_SCOPE_FIELDS = {
   crm: ["crmUnits","crmPipelines","opportunityStages","opportunities","opportunityHistory","sales","salesRankingEntries","salesTargets","sellers","interactions","tasks"],
   financeiro: ["transactions","bankAccounts","bankMovements","bankApiConfigs","invoices"],
   protocolo: ["protocols","protocolHistory","utilityCompanies","protocolActivityTypes"],
-  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion"],
+  estoque: ["stockItems","stockMovements","stockLocations","stockBaselineVersion","stockManualImportAt","stockManualImportSource","stockCatalogMigrationVersion"],
   projetos: ["projects","costCenters","installations","installationWorkers"],
+  lss: ["lssPolicies"],
   config: ["users","maintenance","proposalPricingConfig"],
 };
 const SERVER_SHARED_FIELDS = ["people"];

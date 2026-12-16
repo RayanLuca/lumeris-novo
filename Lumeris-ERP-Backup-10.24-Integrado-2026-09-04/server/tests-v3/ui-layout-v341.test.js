@@ -14,23 +14,20 @@ test('modal de status fica oculto quando fechado e usa .modal no formulario', ()
 });
 
 test('visualizacao geral fica junto do Dashboard e status ficam junto dos setores', () => {
+  // Menu unificado (fase 1, especificação): itens [view, rótulo, curto] em
+  // MENU_UNIFICADO; telas antigas substituídas (financeiro geral, status
+  // financeiro/protocolos/instalação) saíram do menu.
   const sidebar = read('src/components/layout/Sidebar.jsx');
-  const dashboard = sidebar.indexOf('data-view={"dashboard"}');
-  const overview = sidebar.indexOf('data-view={"visualizacaoprojeto"}');
-  const vendas = sidebar.indexOf('data-view={"vendas"}');
-  const statusVendas = sidebar.indexOf('data-view={"statusvendas"}');
-  const financeiro = sidebar.indexOf('data-view={"financeirogeral"}');
-  const statusFinanceiro = sidebar.indexOf('data-view={"statusfinanceiro"}');
-  const protocolos = sidebar.indexOf('data-view={"protocolos"}');
-  const statusProtocolos = sidebar.indexOf('data-view={"statusprotocolos"}');
-  const instalacoes = sidebar.indexOf('data-view={"instalacoes"}');
-  const statusInstalacao = sidebar.indexOf('data-view={"statusinstalacao"}');
-  for (const pos of [dashboard, overview, vendas, statusVendas, financeiro, statusFinanceiro, protocolos, statusProtocolos, instalacoes, statusInstalacao]) assert.ok(pos >= 0);
+  const dashboard = sidebar.indexOf('["dashboard"');
+  const overview = sidebar.indexOf('["visualizacaoprojeto"');
+  const rankVendas = sidebar.indexOf('["rankvendas"');
+  const statusVendas = sidebar.indexOf('["statusvendas"');
+  for (const pos of [dashboard, overview, rankVendas, statusVendas]) assert.ok(pos >= 0);
   assert.ok(dashboard < overview);
-  assert.ok(vendas < statusVendas);
-  assert.ok(financeiro < statusFinanceiro);
-  assert.ok(protocolos < statusProtocolos);
-  assert.ok(instalacoes < statusInstalacao);
+  assert.ok(rankVendas < statusVendas);
+  for (const fora of ['["financeirogeral"', '["statusfinanceiro"', '["statusprotocolos"', '["statusinstalacao"']) {
+    assert.equal(sidebar.indexOf(fora), -1, `${fora} fora do menu unificado`);
+  }
   assert.doesNotMatch(sidebar, /Status por setor/);
 });
 

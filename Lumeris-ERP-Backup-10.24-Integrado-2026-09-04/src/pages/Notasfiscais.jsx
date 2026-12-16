@@ -22,6 +22,33 @@ export default function NotasfiscaisPage() {
         </label>
         <input id={"invoiceXmlFile"} type={"file"} accept={".xml,text/xml,application/xml"} />
       </div>
+      <div className={"invoice-filter-toolbar"} data-invoice-panel={"filters"}>
+        <label>
+          {"Empresa"}
+          <select id={"invoiceCompanyFilter"} defaultValue={"todos"} aria-label={"Filtrar notas fiscais por empresa"}>
+            <option value={"todos"}>{"Lumeris + Iluminar"}</option>
+            <option value={"lumeris"}>{"Somente Lumeris"}</option>
+            <option value={"iluminar"}>{"Somente Iluminar"}</option>
+          </select>
+        </label>
+        <label>
+          {"Período da emissão"}
+          <select id={"invoicePeriodFilter"} defaultValue={"todos"} aria-label={"Filtrar notas fiscais por período"}>
+            <option value={"semana"}>{"Esta semana"}</option>
+            <option value={"mes"}>{"Este mês"}</option>
+            <option value={"ano"}>{"Este ano"}</option>
+            <option value={"especifico"}>{"Período específico"}</option>
+          </select>
+        </label>
+        <label id={"invoicePeriodStartWrap"} className={"hidden"}>
+          {"Data inicial"}
+          <input id={"invoicePeriodStart"} type={"date"} />
+        </label>
+        <label id={"invoicePeriodEndWrap"} className={"hidden"}>
+          {"Data final"}
+          <input id={"invoicePeriodEnd"} type={"date"} />
+        </label>
+      </div>
       <div className={"split invoice-layout"} data-invoice-panel={"form"}>
         <form className={"panel form-panel"} id={"invoiceForm"}>
           <h2 id={"invoiceFormTitle"}>
@@ -53,6 +80,13 @@ export default function NotasfiscaisPage() {
           <label>
             {"Data de emissão "}
             <input id={"invoiceIssueDate"} type={"date"} required />
+          </label>
+          <label>
+            {"Empresa responsável pela NF "}
+            <select id={"invoiceBusinessUnit"} defaultValue={"lumeris"} required>
+              <option value={"lumeris"}>{"Lumeris"}</option>
+              <option value={"iluminar"}>{"Iluminar"}</option>
+            </select>
           </label>
           <label id={"invoiceCompetenceWrap"}>
             {"Data de competência "}

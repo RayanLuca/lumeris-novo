@@ -30,10 +30,17 @@ app.post("/convert", express.raw({ type: "*/*", limit: "30mb" }), async (req, re
     try {
       fs.writeFileSync(xlsxPath, req.body);
       const soffice = process.env.LIBREOFFICE_BIN || "soffice";
-      await execFileAsync(soffice, ["--headless", "--convert-to", "pdf", "--outdir", tempDir, xlsxPath], { timeout: 120000 });
+      const profileDir = path.join(tempDir, "lo-profile");
+      fs.mkdirSync(profileDir, { recursive: true });
+      await execFileAsync(soffice, [
+        "--headless", "--norestore", "--nodefault", "--nolockcheck",
+        `-env:UserInstallation=${`file://${profileDir}`}`,
+        "--convert-to", "pdf:calc_pdf_Export", "--outdir", tempDir, xlsxPath,
+      ], { timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
       const pdfPath = path.join(tempDir, `${path.basename(filename, ".xlsx")}.pdf`);
       if (!fs.existsSync(pdfPath)) throw new Error("pdf_not_generated");
       const pdf = fs.readFileSync(pdfPath);
+      if (pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("invalid_pdf_output");
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Length", String(pdf.length));
       return res.status(200).send(pdf);

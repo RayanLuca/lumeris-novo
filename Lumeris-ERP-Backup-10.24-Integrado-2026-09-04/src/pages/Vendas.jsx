@@ -166,13 +166,14 @@ export default function VendasPage() {
               <div className={"panel-head"}>
                 <div>
                   <h3>{"Dados manuais para TV mês / TV ano"}</h3>
-                  <small>{"Preencha manualmente os indicadores que deseja exibir na televisão."}</small>
+                  <small>{"TV Mês: cadastre os indicadores por faixa de dias para preencher cada card. TV Ano: cadastre o acumulado anual por vendedor."}</small>
                 </div>
               </div>
               <form className={"form-grid"} id={"salesRankTvMetricsForm"}>
                 <input id={"salesRankTvMetricId"} type={"hidden"} />
                 <label>{"Visualização "}<select id={"salesRankTvMetricMode"}><option value={"month"}>{"TV mês"}</option><option value={"year"}>{"TV ano"}</option></select></label>
                 <label>{"Período "}<input id={"salesRankTvMetricPeriod"} type={"month"} required /></label>
+                <label id={"salesRankTvMetricDecadeField"}>{"Faixa de dias (TV mês) "}<select id={"salesRankTvMetricDecade"} defaultValue={"1-10"}><option value={"1-10"}>{"Dias 1 a 10"}</option><option value={"11-20"}>{"Dias 11 a 20"}</option><option value={"21-31"}>{"Dias 21 a 31"}</option><option value={"all"}>{"Mês completo (somente totais gerais)"}</option></select></label>
                 <label>{"Vendedor "}<select id={"salesRankTvMetricSeller"} required><option value={""}>{"Selecione o vendedor"}</option></select></label>
                 <label>{"Propostas geradas "}<input id={"salesRankTvMetricProposals"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>
                 <label>{"Vendas fechadas "}<input id={"salesRankTvMetricSales"} type={"number"} min={"0"} step={"1"} placeholder={"0"} /></label>

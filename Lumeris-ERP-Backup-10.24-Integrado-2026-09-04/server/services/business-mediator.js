@@ -87,9 +87,9 @@ function createBusinessMediator({ store, auth }) {
     instalacao:["instaladores","projetos","engenharia","diretoria"],
   };
   const statusSectorStages = {
-    vendas:new Set(["pendente_envio_documentos","documentos_enviados","aguardando_status_homologacao"]),
-    financeiro:new Set(["status_pagamento","pagamento_pendente","pagamento_recebido"]),
-    instalacao:new Set(["aguardando_compra_kit","aguardando_entrega_kit","entrega_kit_realizada","aguardando_instalacao","instalacao_em_andamento","instalacao_concluida","aguardando_entrega_tecnica","entrega_tecnica_realizada"]),
+    vendas:new Set(["pendente_envio_documentos","documentos_enviados","aguardando_status_homologacao","concluido"]),
+    financeiro:new Set(["aberto","encerrado","novo","status_pagamento","pagamento_pendente","pagamento_recebido","concluido"]),
+    instalacao:new Set(["aguardando_compra_kit","compra_kit_feita","aguardando_entrega_kit","entrega_kit_realizada","aguardando_instalacao","instalacao_em_andamento","instalacao_concluida","aguardando_entrega_tecnica","entrega_tecnica_realizada","concluido"]),
   };
 
   mediator.register("project-status.update", async (payload, context) => {
@@ -106,6 +106,7 @@ function createBusinessMediator({ store, auth }) {
   });
 
   mediator.register("materials.fulfill", async (payload, context) => {
+    // Atendimento é exclusivo do setor Estoque/administrador.
     if(!hasSector(context.auth,["estoque","diretoria"])) throw businessError("scope_forbidden",403);
     return store.fulfillMaterialRequest(payload,{clientId:String(payload.clientId||""),actorId:String(context.auth?.sub||""),actorName:String(context.auth?.name||""),actorUsername:String(context.auth?.username||""),actorRole:String(context.auth?.role||""),view:String(payload.view||"")});
   });

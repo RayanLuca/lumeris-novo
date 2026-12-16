@@ -53,13 +53,18 @@
 .row-actions {
   display: flex;
   gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .row-actions button {
   min-height: 34px;
   border-radius: 7px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface, #fff);
+  color: var(--text, inherit);
+  white-space: normal;
+  max-width: 100%;
 }
 
 .table-wrap {
@@ -68,4 +73,16 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: var(--shadow);
+}
+
+@media (max-width: 900px) { .row-actions { gap: 5px; } .row-actions button { min-height: 32px; padding: 5px 8px; } }
+
+/* Filtro de empresa nas contas a pagar */
+#pagarCompanyFilter {
+  min-width: 155px;
+  max-width: 190px;
+}
+
+@media (max-width: 560px) {
+  #pagarCompanyFilter { width: 100%; max-width: none; }
 }

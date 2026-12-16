@@ -88,6 +88,10 @@ export default function UsuariosPage() {
               {" Instaladores "}
             </label>
             <label className={"checkbox-line"}>
+              <input type={"checkbox"} data-user-sector={"presencas"} />
+              {" Presença de equipe "}
+            </label>
+            <label className={"checkbox-line"}>
               <input type={"checkbox"} data-user-sector={"engenharia"} defaultChecked />
               {" Engenharia "}
             </label>
