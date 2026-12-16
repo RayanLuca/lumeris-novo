@@ -330,3 +330,30 @@
 #financeirogeral .financial-control-hero :is(h1, h2, h3, p, span, strong, small) {
  color: inherit !important;
 }
+
+
+/* ===== Performance: feedback ao trocar de tela ===== */
+body.view-switching {
+  cursor: progress;
+}
+body.view-switching .view.active.view-rendering {
+  position: relative;
+  min-height: 120px;
+}
+body.view-switching .view.active.view-rendering::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  border-top-color: var(--accent, #f5a623);
+  border-radius: 50%;
+  animation: lumeris-view-spin 0.7s linear infinite;
+  z-index: 5;
+  pointer-events: none;
+}
+@keyframes lumeris-view-spin {
+  to { transform: rotate(360deg); }
+}

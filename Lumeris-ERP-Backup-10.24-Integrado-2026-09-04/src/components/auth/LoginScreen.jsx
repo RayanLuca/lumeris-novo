@@ -10,9 +10,11 @@ export default function LoginScreen() {
           src="/assets/logo-login-canto.png"
           alt=""
           aria-hidden="true"
+          decoding="async"
+          fetchPriority="low"
         />
         <div className="login-brand-panel" aria-label="Lumeris Engenharia">
-          <img className="login-brand-art" src="/assets/login.png" alt="Lumeris Engenharia" />
+          <img className="login-brand-art" src="/assets/login.png" alt="Lumeris Engenharia" decoding="async" fetchPriority="high" />
           <div className="login-brand-caption">
             <span>GESTÃO OPERACIONAL</span>
           </div>

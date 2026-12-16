@@ -6972,14 +6972,28 @@ function setView(view) {
  const signature=navigationDataSignature(),renderKey=String(view);
  if(navigationRenderCache.get(renderKey)!==signature){
   if(pendingNavigationFrame)cancelAnimationFrame(pendingNavigationFrame);
+  // Feedback visual imediato: o usuário vê a tela trocar e um indicador de carga
+  // enquanto o render pesado (kanban, tabelas) ainda não terminou.
+  const activeSection = document.getElementById(activeView);
+  if (activeSection) activeSection.classList.add("view-rendering");
+  document.body.classList.add("view-switching");
   pendingNavigationFrame=requestAnimationFrame(()=>{
    pendingNavigationFrame=0;
    // Deixa o navegador pintar a nova tela antes de executar renderizações pesadas.
    // Isso elimina a sensação de que o clique "travou" durante cálculos/tabelas grandes.
    setTimeout(()=>{
-    if(currentRequestedView()!==view && document.body.dataset.view!==activeView)return;
-    renderCurrentView(view);
-    navigationRenderCache.set(renderKey,navigationDataSignature());
+    if(currentRequestedView()!==view && document.body.dataset.view!==activeView){
+     document.body.classList.remove("view-switching");
+     activeSection?.classList.remove("view-rendering");
+     return;
+    }
+    try {
+     renderCurrentView(view);
+     navigationRenderCache.set(renderKey,navigationDataSignature());
+    } finally {
+     document.body.classList.remove("view-switching");
+     activeSection?.classList.remove("view-rendering");
+    }
    },0);
   });
  }
@@ -10543,11 +10557,18 @@ async function renderCrmProposalStats(force=false){
  }
 }
 
-async function generateOpportunityProposalPdf() {
+async async function generateOpportunityProposalPdf() {
  const initialOpportunity = currentOpportunityDraftFromForm();
  if (!initialOpportunity.id || !state.opportunities.some((item) => item.id === initialOpportunity.id)) {
   toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
   return;
+ }
+ // Garante pdf-lib + proposal-pdf (carregados em paralelo/background no boot)
+ if (typeof window.LumerisEnsureProposalPdf === "function") {
+  try { await window.LumerisEnsureProposalPdf(); } catch (e) {
+   toast("Não foi possível carregar o gerador de PDF. Tente novamente.");
+   return;
+  }
  }
  const printWindow = window.open("", "_blank");
  if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");

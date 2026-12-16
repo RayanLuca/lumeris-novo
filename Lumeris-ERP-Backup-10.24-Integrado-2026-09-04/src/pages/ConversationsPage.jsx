@@ -213,12 +213,14 @@ export default function ConversationsPage() {
     return () => { alive = false; };
   }, [isActive, loadConversations]);
 
+  // Polling só enquanto a tela de conversas estiver ativa
   useEffect(() => {
+    if (!isActive) return undefined;
     const timer = window.setInterval(() => loadConversations(true), 12000);
     const onFocus = () => loadConversations(true);
     window.addEventListener('focus', onFocus);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
-  }, [loadConversations]);
+  }, [isActive, loadConversations]);
 
   useEffect(() => {
     const node = document.getElementById('conversas');

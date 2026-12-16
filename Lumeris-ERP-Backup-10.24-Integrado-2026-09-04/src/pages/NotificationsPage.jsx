@@ -39,12 +39,49 @@ export default function NotificationsPage() {
     }
   }, []);
 
+  // Só busca dados quando a tela de notificações está ativa — evita carga
+  // desnecessária no boot e em todas as outras telas.
   useEffect(() => {
-    load();
-    const timer = window.setInterval(() => load(true), 15000);
-    const onFocus = () => load(true);
+    let timer = 0;
+    let active = false;
+
+    const isThisView = () => {
+      const view = document.body?.dataset?.view || '';
+      return view === 'notificacoes' || document.querySelector('#notificacoes.view.active');
+    };
+
+    const activate = () => {
+      if (active) return;
+      active = true;
+      load();
+      timer = window.setInterval(() => { if (isThisView()) load(true); }, 15000);
+    };
+
+    const deactivate = () => {
+      active = false;
+      if (timer) { window.clearInterval(timer); timer = 0; }
+    };
+
+    const onView = () => { if (isThisView()) activate(); else deactivate(); };
+    const onFocus = () => { if (active && isThisView()) load(true); };
+
+    onView();
+    window.addEventListener('lumeris:v2-view', onView);
     window.addEventListener('focus', onFocus);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+    // Fallback: observe class changes on the section
+    const section = document.getElementById('notificacoes');
+    let observer;
+    if (section && typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(onView);
+      observer.observe(section, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    return () => {
+      deactivate();
+      window.removeEventListener('lumeris:v2-view', onView);
+      window.removeEventListener('focus', onFocus);
+      if (observer) observer.disconnect();
+    };
   }, [load]);
 
   const unreadCount = useMemo(() => notifications.filter((item) => !item.read).length, [notifications]);
