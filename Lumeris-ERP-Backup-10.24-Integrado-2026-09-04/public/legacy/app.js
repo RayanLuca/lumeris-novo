@@ -10557,7 +10557,7 @@ async function renderCrmProposalStats(force=false){
  }
 }
 
-async async function generateOpportunityProposalPdf() {
+async function generateOpportunityProposalPdf() {
  const initialOpportunity = currentOpportunityDraftFromForm();
  if (!initialOpportunity.id || !state.opportunities.some((item) => item.id === initialOpportunity.id)) {
   toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
