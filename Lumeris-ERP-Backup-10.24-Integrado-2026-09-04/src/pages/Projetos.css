@@ -1,0 +1,97 @@
+/* Projetos Page Styles */
+/* Estilos específicos para a tela de Projetos */
+
+.project-toolbar {
+  align-items: end;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.project-toolbar label {
+  width: min(360px, 100%);
+}
+
+.project-kpis {
+  margin-top: 18px;
+}
+
+.project-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+
+.project-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfb;
+}
+
+.project-filters button {
+  min-height: 42px;
+}
+
+.project-dashboard-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.project-mini-kpi {
+  display: grid;
+  gap: 8px;
+  min-height: 108px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.project-mini-kpi strong {
+  font-size: 22px;
+  letter-spacing: 0;
+}
+
+.project-mini-kpi span,
+.project-mini-kpi small {
+  color: var(--muted);
+}
+
+.project-mini-kpi.ok {
+  border-color: #b9dbc9;
+  background: #f4fbf7;
+}
+
+.project-mini-kpi.warn {
+  border-color: #ead69f;
+  background: #fffaf0;
+}
+
+.project-mini-kpi.danger {
+  border-color: #efb2b2;
+  background: #fff6f6;
+}
+
+
+/* v2.7.2 — planejamento operacional ligado ao financeiro */
+.project-flow-planning { margin: 18px 0; }
+.project-flow-selector { display:grid; grid-template-columns:minmax(260px,420px) 1fr; gap:16px; align-items:end; margin-bottom:16px; }
+.project-flow-summary { display:grid; gap:3px; padding:12px 14px; border-radius:12px; background:#f8fafc; }
+.project-flow-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.project-flow-box { display:grid; gap:11px; align-content:start; padding:16px; border:1px solid #dbe5e1; border-radius:14px; background:#fbfdfc; }
+.project-flow-box h3 { margin:0 0 4px; }
+.project-material-plan-list { display:grid; gap:9px; margin-top:16px; }
+.project-material-row { display:flex; justify-content:space-between; gap:14px; align-items:center; border:1px solid #d9e3df; border-left:5px solid #16a34a; border-radius:12px; padding:12px 14px; background:#fff; }
+.project-material-row.comprar { border-left-color:#dc2626; background:#fffafa; }
+.project-material-row > div:first-child { display:grid; gap:3px; }
+.project-material-row > div:first-child span { color:#64748b; font-size:.86rem; }
+.project-material-source { display:flex; gap:7px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+@media(max-width:850px){.project-flow-grid,.project-flow-selector{grid-template-columns:1fr}.project-material-row{align-items:flex-start;flex-direction:column}.project-material-source{justify-content:flex-start}}

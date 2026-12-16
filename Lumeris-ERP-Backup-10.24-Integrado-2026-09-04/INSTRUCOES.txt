@@ -1,0 +1,23 @@
+LUMERIS UNIFICADO v4.0
+======================
+
+Este pacote contém a camada de unificação:
+  - CRM + Protocolos (da App 1)
+  - integrados sobre a base da App 2 (Lumeris Financeiro)
+
+COMO USAR
+---------
+1. Extraia o ZIP completo da App 2: "erp financeiro inteiro.zip"
+2. Copie os arquivos deste pacote para dentro de lumeris-financeiro:
+     backend/lumeris/crm.py
+     backend/lumeris/protocolos.py
+     backend/lumeris/crm_protocolos_schema.py
+     frontend/src/pages/Crm.jsx
+     frontend/src/pages/Protocolos.jsx
+3. Siga o guia: docs/COMO-INTEGRAR.md
+
+FLUXO REAL
+----------
+Oportunidade (CRM) → Projeto → Protocolos → Estoque → Financeiro/Fiscal → Entrega
+
+Documentação completa em docs/

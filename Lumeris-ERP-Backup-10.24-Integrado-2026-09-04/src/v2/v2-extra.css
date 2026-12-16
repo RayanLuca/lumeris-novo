@@ -1,0 +1,15 @@
+/* Ajustes da versão unificada sobre o CSS da Aplicação 2 (escopo .v2-app).
+   Carregado depois de styles/tema-oficial/modulos-oficial/tema-escuro. */
+
+/* A seção .view da Aplicação 1 já fica dentro do .main com respiro próprio;
+   o .content da Aplicação 2 não precisa do padding/overflow dela aqui. */
+.v2-app .content { padding: 0; overflow: visible; flex: none; }
+/* Fundo: quem pinta é o .main da Aplicação 1 (claro e escuro). */
+section.v2-app { background: transparent; }
+/* Barra de filtro (visão/ano/fechamento) que na Aplicação 2 ficava no topo. */
+.v2-app .v2-filtro { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.v2-app .v2-filtro .ctl { display: flex; align-items: center; gap: 8px; }
+/* DRE do projeto (portal): na impressão o .v2-app da tela some, o portal fica. */
+@media print {
+  body.print-proj .v2-portal { display: block !important; }
+}

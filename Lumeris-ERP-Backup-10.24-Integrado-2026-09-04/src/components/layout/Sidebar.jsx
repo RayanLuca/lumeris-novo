@@ -1,0 +1,135 @@
+import React, { useEffect, useState } from 'react';
+
+
+// [grupo, [[view, rótulo, data-short, id?], ...]] — ordem da especificação.
+const MENU_UNIFICADO = [
+  ["Principal", [
+    ["dashboard", "Dashboard", "DB"],
+    ["visualizacaoprojeto", "Visualização Geral", "VG"],
+  ]],
+  ["Vendas", [
+    ["clientes", "Clientes", "CL"],
+    ["crm", "CRM", "CR"],
+    ["lss", "Seguro LSS", "LSS"],
+    ["rankvendas", "Rank de vendas", "RK"],
+    ["statusvendas", "Status Vendas", "SV"],
+    ["v2-precificacao", "Precificação", "PC"],
+  ]],
+  ["Rotina", [
+    ["v2-agenda", "Agenda", "AG"],
+    ["v2-avisos", "Comunicação", "CM"],
+  ]],
+  ["Instalação", [
+    ["v2-instalacoes", "Instalação", "IN"],
+    ["v2-estoque", "Estoque", "ES"],
+    ["v2-produtos", "Produtos", "PD"],
+    ["v2-fornecedores", "Fornecedores", "FO"],
+    ["v2-entregas", "Entrega técnica", "ET"],
+    ["v2-presenca", "Presenças", "PE"],
+  ]],
+  ["Financeiro", [
+    ["v2-projeto360", "Custo do projeto", "C360"],
+    ["v2-instalacao", "Projetos instalação", "PI"],
+    ["v2-manutencao", "Projetos manutenção", "PM"],
+    ["v2-seguro", "Seguro", "SG"],
+    ["v2-monitoramento", "Monitoramento", "MO"],
+  ]],
+  ["Banco", [
+    ["v2-conciliacao", "Conciliação", "CB"],
+    ["v2-pagar", "Contas a pagar", "CP"],
+    ["v2-receber", "Contas a receber", "CR"],
+    ["v2-extrato", "Extrato", "EX"],
+    ["v2-custos", "Contas fixas", "CF"],
+    ["v2-fluxo", "Fluxo de caixa", "FC"],
+    ["v2-banco-config", "Configurações", "BC"],
+  ]],
+  ["Fiscal", [
+    ["v2-fiscal", "Painel fiscal", "PF"],
+    ["v2-fiscal-emitidas", "Notas emitidas", "NE"],
+    ["v2-fiscal-recebidas", "Notas recebidas", "NR"],
+    ["v2-fiscal-config", "Configuração fiscal", "CFG"],
+  ]],
+  ["Pessoas", [
+    ["v2-rh", "RH e Pessoas", "RH"],
+    ["v2-folha", "Folha de pagamento", "FP"],
+  ]],
+  ["Configurações", [
+    ["configpropostas", "Configuração de propostas", "CP", "navProposalSettings"],
+    ["usuarios", "Usuários", "US", "navUsuarios"],
+  ]],
+];
+
+export default function Sidebar() {
+  const [darkTheme, setDarkTheme] = useState(() => localStorage.getItem('lumeris-theme') === 'dark');
+
+  useEffect(() => {
+    const theme = darkTheme ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('lumeris-theme', theme);
+    window.dispatchEvent(new CustomEvent('lumeris:theme-changed', { detail: { theme } }));
+  }, [darkTheme]);
+
+  useEffect(() => {
+    const toggleTheme = () => setDarkTheme((value) => !value);
+    window.addEventListener('lumeris:toggle-theme', toggleTheme);
+    return () => window.removeEventListener('lumeris:toggle-theme', toggleTheme);
+  }, []);
+// Mantém os pontos de integração legados da sessão e do logout.
+  return (
+    <aside className={"sidebar"} aria-label={"Navegação principal"}>
+      <div className={"sidebar-controls"} aria-hidden={"true"}></div>
+      <div className={"brand"}>
+        <img className={"brand-logo"} src={"/assets/ENGENHARIAbg.png"} alt={"Lumeris Engenharia"} />
+        <div>
+          <strong>{"ERP INTEGRADO"}</strong>
+          <small className={"brand-version"}>{"GESTÃO OPERACIONAL"}</small>
+          <small className={"brand-version"}>{"VERSÃO 25.5"}</small>
+        </div>
+      </div>
+      <nav className={"nav-list"}>
+        {/* Menu único da versão unificada (grupos da especificação): telas da
+            Aplicação 1 + telas da Aplicação 2 (views v2-*). As telas antigas
+            substituídas saíram do menu; os componentes/legacy delas ficam. */}
+        {MENU_UNIFICADO.map(([grupo, itens]) => (
+          <div className={"nav-group"} key={grupo}>
+            <span className={"nav-group-title"}>{grupo}</span>
+            {itens.map(([view, rotulo, curto, id]) => (
+              <button
+                key={view}
+                className={"nav-item" + (view === "dashboard" ? " active" : "") + (id ? " hidden" : "")}
+                data-view={view}
+                data-short={curto}
+                id={id}
+                type={"button"}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className={"sidebar-actions"}>
+        <button className={"ghost-btn maintenance-toggle-btn hidden"} id={"maintenanceToggleBtn"} type={"button"}>
+          {"Ativar manutenção"}
+        </button>
+        <button className={"ghost-btn"} id={"exportJson"} type={"button"}>
+          {"Exportar backup"}
+        </button>
+        <label className={"ghost-btn file-btn"} htmlFor={"importJson"}>
+          {"Importar backup"}
+        </label>
+        <input id={"importJson"} type={"file"} accept={"application/json"} />
+      </div>
+      <div className={"session-box legacy-session-hooks"} id={"sessionBox"}>
+        <div className={"session-info"}>
+          <strong id={"sessionUserName"}></strong>
+          <small id={"sessionUserRole"}></small>
+        </div>
+        <button className={"ghost-btn"} id={"logoutBtn"} type={"button"}>
+          {"Sair"}
+        </button>
+      </div>
+    </aside>
+  );
+}
+// teste

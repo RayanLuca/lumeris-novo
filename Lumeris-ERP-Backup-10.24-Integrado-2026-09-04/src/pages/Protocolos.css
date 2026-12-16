@@ -1,0 +1,96 @@
+/* Dashboard da Central de Protocolos: indicadores separados por condição e status. */
+.protocol-kpi-section {
+  margin-top: 14px;
+}
+
+.protocol-kpi-heading {
+  margin: 0 0 8px;
+}
+
+.protocol-kpi-heading h3 {
+  margin: 0;
+}
+
+#protocolConditionKpis.kpi-grid,
+#protocolStatusKpis.kpi-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  #protocolConditionKpis.kpi-grid,
+  #protocolStatusKpis.kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  #protocolConditionKpis.kpi-grid,
+  #protocolStatusKpis.kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Protocolos Page Styles */
+/* Estilos específicos para a tela de Protocolos */
+
+.toolbar {
+  margin-bottom: 14px;
+}
+
+.toolbar input {
+  max-width: 430px;
+}
+
+.toolbar select {
+  max-width: 190px;
+}
+
+.status {
+  display: inline-grid;
+  place-items: center;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.status.aberto {
+  color: var(--warn);
+  background: #fff3dd;
+}
+
+.status.baixado {
+  color: var(--ok);
+  background: #e6f4ed;
+}
+
+.status.vencido {
+  color: var(--danger);
+  background: #fdeaea;
+}
+
+.status.neutro {
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+
+.row-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.row-actions button {
+  min-height: 34px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}

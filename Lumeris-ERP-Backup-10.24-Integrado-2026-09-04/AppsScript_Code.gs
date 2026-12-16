@@ -1,0 +1,339 @@
+// Lumeris ERP - gateway mínimo para anexos do CRM no Google Drive.
+//
+// O estado do ERP NÃO é mais armazenado nem sincronizado pelo Apps Script.
+// A fonte de verdade é o backend Node/PostgreSQL. Este script aceita somente
+// operações de Drive encaminhadas pelo backend autenticado.
+//
+// Configuração obrigatória no Apps Script:
+// Projeto > Configurações > Propriedades do script
+//   LUMERIS_API_SHARED_SECRET = mesmo valor de APPS_SCRIPT_SHARED_SECRET no backend.
+//   LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID = ID da pasta "Oportunidades" dentro de
+//     "06- Sistema ERP" no Drive da conta lumeris.engenharia@gmail.com.
+//
+// A pasta precisa ser configurada por ID, e não por nome: um Web App do Apps
+// Script não possui uma "pasta atual" confiável e, sem esse vínculo, poderia
+// criar "Dados Oportunidades" na raiz de outro Drive.
+
+var API_SHARED_SECRET_PROPERTY = "LUMERIS_API_SHARED_SECRET";
+var CRM_ATTACHMENTS_ROOT_FOLDER_ID_PROPERTY = "LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID";
+var MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+function apiSharedSecret_() {
+  return String(PropertiesService.getScriptProperties().getProperty(API_SHARED_SECRET_PROPERTY) || "");
+}
+
+function requestToken_(e, body) {
+  if (body && body.authToken) return String(body.authToken || "");
+  if (e && e.parameter && e.parameter.authToken) return String(e.parameter.authToken || "");
+  return "";
+}
+
+function isAuthorizedRequest_(e, body) {
+  var expected = apiSharedSecret_();
+  var provided = requestToken_(e, body);
+  return Boolean(expected && provided && expected === provided);
+}
+
+function unauthorizedResponse_() {
+  return jsonResponse({
+    ok: false,
+    error: "unauthorized",
+    message: "Acesso não autorizado ao gateway do ERP."
+  });
+}
+
+function doGet(e) {
+  if (!isAuthorizedRequest_(e, null)) return unauthorizedResponse_();
+  return jsonResponse({
+    ok: false,
+    error: "method_not_allowed",
+    message: "Use POST pelo backend do ERP."
+  });
+}
+
+function doPost(e) {
+  var body = {};
+  try {
+    body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "invalid_json" });
+  }
+
+  if (!isAuthorizedRequest_(e, body)) return unauthorizedResponse_();
+
+  try {
+    if (body.action === "crm.capabilities") {
+      var root = getCrmAttachmentsRootFolder();
+      return jsonResponse({
+        ok: true,
+        capabilities: {
+          driveUploads: true,
+          authenticatedGateway: true,
+          version: "crm-drive-gateway-v3",
+          rootFolderId: root.getId(),
+          rootFolderName: root.getName(),
+          rootFolderUrl: root.getUrl()
+        }
+      });
+    }
+    if (body.action === "crm.createLeadFolder") return jsonResponse(createLeadFolder(body));
+    if (body.action === "crm.uploadLeadFile") return jsonResponse(uploadLeadFile(body));
+    if (body.action === "technical.createInspectionFolder") return jsonResponse(createTechnicalInspectionFolder(body));
+    if (body.action === "technical.uploadInspectionFile") return jsonResponse(uploadTechnicalInspectionFile(body));
+    if (body.action === "crm.readLeadFile") return jsonResponse(readLeadFile(body));
+    if (body.action === "crm.listAttachmentFolders") return jsonResponse(listAttachmentFolders());
+
+    return jsonResponse({
+      ok: false,
+      error: "unsupported_action",
+      message: "Ação não permitida neste gateway."
+    });
+  } catch (error) {
+    return jsonResponse({
+      ok: false,
+      error: String(error && error.code || "drive_operation_failed"),
+      message: String(error && error.message || "Não foi possível acessar a pasta configurada do Google Drive.")
+    });
+  }
+}
+
+function createLeadFolder(body) {
+  var root = getCrmAttachmentsRootFolder();
+  var folder = findOrCreateOpportunityFolder_(root, body);
+  return {
+    ok: true,
+    folderId: folder.getId(),
+    folderUrl: folder.getUrl(),
+    folderName: folder.getName()
+  };
+}
+
+function getOpportunityDriveFolderName(body) {
+  var clientName = String(body.clientName || "").trim();
+  var opportunityNumber = String(body.opportunityNumber || "").trim();
+  if (clientName && opportunityNumber) return sanitizeDriveName(clientName + " - " + opportunityNumber);
+  return sanitizeDriveName(body.folderName || clientName || opportunityNumber || "Oportunidade sem nome");
+}
+
+function uploadLeadFile(body) {
+  if (!body.base64) return { ok: false, error: "empty_file" };
+
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(body.base64);
+  } catch (_) {
+    return { ok: false, error: "invalid_base64" };
+  }
+  if (!bytes || !bytes.length) return { ok: false, error: "empty_file" };
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: "file_too_large" };
+
+  var root = getCrmAttachmentsRootFolder();
+  var folder = getFolderFromUrl(body.folderUrl);
+  // Uma oportunidade antiga pode carregar um link de pasta criado antes da
+  // configuração atual. Nunca use esse link se ele não estiver dentro da
+  // pasta raiz oficial de Oportunidades.
+  if (!folder || !isFolderInsideRoot_(folder, root.getId())) {
+    folder = findOrCreateOpportunityFolder_(root, body);
+  }
+
+  var fileName = sanitizeDriveName(body.fileName || "arquivo");
+  var mimeType = sanitizeMimeType(body.mimeType || "application/octet-stream");
+  var blob = Utilities.newBlob(bytes, mimeType, fileName);
+  var file = folder.createFile(blob);
+  return {
+    ok: true,
+    fileId: file.getId(),
+    fileUrl: file.getUrl(),
+    fileName: file.getName(),
+    folderId: folder.getId(),
+    folderUrl: folder.getUrl()
+  };
+}
+
+// O arquivo é devolvido somente ao backend autenticado. Assim, o ERP pode
+// exibi-lo aos seus usuários sem tornar a pasta ou os links do Drive públicos.
+function readLeadFile(body) {
+  var fileId = String(body.fileId || "").trim();
+  if (!/^[a-zA-Z0-9_-]{10,}$/.test(fileId)) return { ok: false, error: "invalid_file_id" };
+
+  var root = getCrmAttachmentsRootFolder();
+  var file;
+  try {
+    file = DriveApp.getFileById(fileId);
+  } catch (_) {
+    return { ok: false, error: "file_not_found" };
+  }
+  if (!isFileInsideRoot_(file, root.getId())) return { ok: false, error: "file_outside_crm_root" };
+
+  var blob = file.getBlob();
+  var bytes = blob.getBytes();
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: "file_too_large" };
+  return {
+    ok: true,
+    fileId: file.getId(),
+    fileName: file.getName(),
+    mimeType: blob.getContentType() || file.getMimeType() || "application/octet-stream",
+    base64: Utilities.base64Encode(bytes)
+  };
+}
+
+
+// Entregas técnicas usam a mesma raiz oficial do CRM, mas ficam em uma pasta
+// separada. Nenhum arquivo ou pasta é tornado público pelo Apps Script.
+function getTechnicalInspectionsRootFolder_() {
+  var crmRoot = getCrmAttachmentsRootFolder();
+  var folders = crmRoot.getFoldersByName("Entregas Técnicas");
+  return folders.hasNext() ? folders.next() : crmRoot.createFolder("Entregas Técnicas");
+}
+
+function createTechnicalInspectionFolder(body) {
+  var projectId = String(body.projectId || "").trim();
+  var inspectionId = String(body.inspectionId || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(projectId) || !/^[A-Za-z0-9_-]{8,100}$/.test(inspectionId)) {
+    throw new Error("Identificadores inválidos para a pasta de entrega técnica.");
+  }
+  var root = getTechnicalInspectionsRootFolder_();
+  var projectName = sanitizeDriveName((body.projectCode ? String(body.projectCode) + " - " : "") + (body.projectName || "Projeto") + " - " + projectId);
+  var projectFolder = findOrCreateChildFolder_(root, projectName);
+  var inspectionLabel = body.template === "before-after" ? "Antes e Depois" : "Inspeção Completa";
+  var inspectionFolder = projectFolder.createFolder(sanitizeDriveName(inspectionLabel + " - " + inspectionId));
+  return {
+    ok: true,
+    folderId: inspectionFolder.getId(),
+    folderUrl: inspectionFolder.getUrl(),
+    folderName: inspectionFolder.getName(),
+    projectFolderUrl: projectFolder.getUrl()
+  };
+}
+
+function uploadTechnicalInspectionFile(body) {
+  if (!body.base64) return { ok: false, error: "empty_file" };
+  var bytes;
+  try { bytes = Utilities.base64Decode(body.base64); }
+  catch (_) { return { ok: false, error: "invalid_base64" }; }
+  if (!bytes || !bytes.length) return { ok: false, error: "empty_file" };
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: "file_too_large" };
+
+  var root = getTechnicalInspectionsRootFolder_();
+  var folderId = String(body.folderId || "").trim();
+  var folder;
+  try { folder = DriveApp.getFolderById(folderId); }
+  catch (_) { return { ok: false, error: "inspection_folder_not_found" }; }
+  if (!isFolderInsideRoot_(folder, root.getId())) return { ok: false, error: "inspection_folder_outside_root" };
+
+  var mimeType = sanitizeMimeType(body.mimeType || "application/octet-stream");
+  if (!/^(image\/(jpeg|png|webp|heic|heif|gif)|video\/(mp4|quicktime|webm|3gpp|x-m4v)|application\/pdf)$/i.test(mimeType)) {
+    return { ok: false, error: "unsupported_file_type" };
+  }
+  var file = folder.createFile(Utilities.newBlob(bytes, mimeType, sanitizeDriveName(body.fileName || "evidencia")));
+  return {
+    ok: true,
+    fileId: file.getId(),
+    fileUrl: file.getUrl(),
+    fileName: file.getName(),
+    mimeType: file.getMimeType(),
+    folderId: folder.getId(),
+    folderUrl: folder.getUrl()
+  };
+}
+
+function findOrCreateChildFolder_(parent, name) {
+  var folders = parent.getFoldersByName(name);
+  return folders.hasNext() ? folders.next() : parent.createFolder(name);
+}
+
+function listAttachmentFolders() {
+  var root = getCrmAttachmentsRootFolder();
+  var result = [];
+  var folders = root.getFolders();
+  while (folders.hasNext()) {
+    var folder = folders.next();
+    var files = [];
+    var fileIterator = folder.getFiles();
+    while (fileIterator.hasNext()) {
+      var file = fileIterator.next();
+      files.push({
+        id: file.getId(),
+        url: file.getUrl(),
+        name: file.getName(),
+        mimeType: file.getMimeType(),
+        createdTime: file.getDateCreated().toISOString()
+      });
+    }
+    result.push({
+      folderId: folder.getId(),
+      folderUrl: folder.getUrl(),
+      folderName: folder.getName(),
+      files: files
+    });
+  }
+  return { ok: true, folders: result };
+}
+
+function getCrmAttachmentsRootFolder() {
+  var folderId = String(PropertiesService.getScriptProperties().getProperty(CRM_ATTACHMENTS_ROOT_FOLDER_ID_PROPERTY) || "").trim();
+  if (!folderId) {
+    var missing = new Error("Configure a propriedade LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID com o ID da pasta Oportunidades em 06- Sistema ERP.");
+    missing.code = "crm_attachments_root_not_configured";
+    throw missing;
+  }
+  try {
+    return DriveApp.getFolderById(folderId);
+  } catch (_) {
+    var inaccessible = new Error("A pasta configurada em LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID não foi encontrada ou não está compartilhada com a conta que executa o Apps Script.");
+    inaccessible.code = "crm_attachments_root_not_accessible";
+    throw inaccessible;
+  }
+}
+
+function findOrCreateOpportunityFolder_(root, body) {
+  var folderName = getOpportunityDriveFolderName(body);
+  var folders = root.getFoldersByName(folderName);
+  return folders.hasNext() ? folders.next() : root.createFolder(folderName);
+}
+
+function isFolderInsideRoot_(folder, rootId) {
+  var current = folder;
+  for (var depth = 0; current && depth < 20; depth += 1) {
+    if (String(current.getId()) === String(rootId)) return depth > 0;
+    var parents = current.getParents();
+    if (!parents.hasNext()) return false;
+    current = parents.next();
+  }
+  return false;
+}
+
+function isFileInsideRoot_(file, rootId) {
+  var parents = file.getParents();
+  while (parents.hasNext()) {
+    if (isFolderInsideRoot_(parents.next(), rootId)) return true;
+  }
+  return false;
+}
+
+function getFolderFromUrl(url) {
+  var id = extractDriveId(url);
+  if (!id) return null;
+  try { return DriveApp.getFolderById(id); }
+  catch (_) { return null; }
+}
+
+function extractDriveId(url) {
+  var text = String(url || "");
+  var match = text.match(/\/folders\/([a-zA-Z0-9_-]+)/) || text.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : "";
+}
+
+function sanitizeDriveName(name) {
+  return String(name || "Sem nome").replace(/[\\/:*?"<>|#%{}~&]/g, " ").replace(/\s+/g, " ").trim().substring(0, 140);
+}
+
+function sanitizeMimeType(value) {
+  var mime = String(value || "application/octet-stream").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mime)) return "application/octet-stream";
+  return mime;
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

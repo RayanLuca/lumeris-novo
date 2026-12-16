@@ -1,0 +1,115 @@
+/* Notasfiscais Page Styles */
+/* Estilos específicos para a tela de Notas Fiscais */
+
+.toolbar {
+  margin-bottom: 14px;
+}
+
+.toolbar input {
+  max-width: 430px;
+}
+
+.toolbar select {
+  max-width: 190px;
+}
+
+.invoice-xml-btn {
+  margin-left: auto;
+  cursor: pointer;
+}
+
+.invoice-divergence-row.mismatch td {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.invoice-kind-tabs {
+  margin-bottom: 18px;
+}
+
+.chip-tab {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.chip-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+}
+
+
+.invoice-filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: -4px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.invoice-filter-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 170px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.invoice-filter-toolbar select,
+.invoice-filter-toolbar input,
+#invoiceBusinessUnit {
+  min-height: 38px;
+  width: 100%;
+}
+
+.invoice-filter-toolbar label.hidden {
+  display: none;
+}
+
+#invoiceBusinessUnit {
+  padding: 0 10px;
+}
+
+@media (max-width: 760px) {
+  .invoice-filter-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+  }
+  .invoice-filter-toolbar label {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .invoice-filter-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

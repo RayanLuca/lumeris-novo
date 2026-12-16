@@ -1,22 +1,24 @@
-FROM node:22-alpine AS front
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --include=dev
-COPY index.html vite.config.js ./
+COPY package*.json ./
+RUN npm ci --include=dev --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+FROM node:22-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production
+ENV LIBREOFFICE_BIN=/usr/bin/soffice
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libreoffice-calc fonts-liberation2 fonts-dejavu-core postgresql-client \
+ && rm -rf /var/lib/apt/lists/*
+COPY package*.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY --from=build /app/dist ./dist
+COPY server ./server
 COPY public ./public
-COPY src ./src
-RUN mkdir -p /app/backend/src/main/resources/static && npm run build && cp -r dist/* /app/backend/src/main/resources/static/
-
-FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /app/backend
-COPY backend/pom.xml ./
-COPY backend/src ./src
-COPY --from=front /app/backend/src/main/resources/static ./src/main/resources/static
-RUN mvn -q -DskipTests package
-
-FROM eclipse-temurin:21-jre
-WORKDIR /app
-COPY --from=build /app/backend/target/*.jar app.jar
-ENV LUMERIS_PORTA=10000 JAVA_TOOL_OPTIONS="-Xmx384m"
-EXPOSE 10000
-CMD ["java", "-jar", "app.jar"]
+COPY scripts ./scripts
+COPY AppsScript_Code.gs ./AppsScript_Code.gs
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=6s --start-period=20s --retries=3 CMD ["node", "scripts/healthcheck.cjs"]
+CMD ["npm", "start"]

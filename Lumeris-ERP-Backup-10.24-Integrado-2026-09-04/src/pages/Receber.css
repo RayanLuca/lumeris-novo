@@ -1,0 +1,113 @@
+/* Receber Page Styles */
+/* Estilos específicos para a tela de Contas a Receber */
+
+#receberPeriodMode {
+  min-width: 170px;
+}
+
+.toolbar-period {
+  font-size: 12px;
+}
+
+.toolbar-date {
+  width: 150px;
+}
+
+.toolbar-total {
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.status {
+  display: inline-grid;
+  place-items: center;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.status.aberto {
+  color: var(--warn);
+  background: #fff3dd;
+}
+
+.status.baixado {
+  color: var(--ok);
+  background: #e6f4ed;
+}
+
+.status.vencido {
+  color: var(--danger);
+  background: #fdeaea;
+}
+
+.status.neutro {
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+
+.receivable-sale-group td {
+  padding: 12px;
+  border-top: 2px solid var(--primary);
+  background: #edf7f3;
+}
+
+.receivable-sale-group-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.receivable-sale-group-content > div {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.receivable-sale-group span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.row-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.row-actions button {
+  min-height: 34px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface, #fff);
+  color: var(--text, inherit);
+  white-space: normal;
+  max-width: 100%;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 900px) { .row-actions { gap: 5px; } .row-actions button { min-height: 32px; padding: 5px 8px; } }
+
+/* Filtro de empresa nas contas a receber */
+#receberCompanyFilter {
+  min-width: 155px;
+  max-width: 190px;
+}
+
+@media (max-width: 560px) {
+  #receberCompanyFilter { width: 100%; max-width: none; }
+}
