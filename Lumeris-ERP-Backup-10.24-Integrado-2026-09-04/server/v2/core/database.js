@@ -43,7 +43,14 @@ function db() {
       statement_timeout: Math.max(5000, Number(process.env.PG_STATEMENT_TIMEOUT_MS || 30000)),
       query_timeout: Math.max(5000, Number(process.env.PG_QUERY_TIMEOUT_MS || 30000)),
       application_name: "lumeris-erp-v2",
-      options: `-c search_path=${SEARCH_PATH}`,
+      // Sem `options: -c search_path=...`: o pooler do Neon rejeita
+      // search_path no pacote de abertura. O search_path é aplicado
+      // logo após conectar, abaixo.
+    });
+    pool.on("connect", (client) => {
+      client.query(`SET search_path TO ${SEARCH_PATH}`).catch((err) =>
+        console.error("PostgreSQL search_path (v2):", err.message)
+      );
     });
     pool.on("error", (err) => console.error("PostgreSQL pool error (v2):", err.message));
   }
