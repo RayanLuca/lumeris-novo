@@ -47,18 +47,28 @@ function db() {
       // search_path no pacote de abertura. O search_path é aplicado
       // logo após conectar, abaixo.
     });
-    pool.on("connect", (client) => {
-      client.query(`SET search_path TO ${SEARCH_PATH}`).catch((err) =>
-        console.error("PostgreSQL search_path (v2):", err.message)
-      );
-    });
+    // Sem SET de sessão: no pooler do Neon (modo transação) a conexão
+    // troca por baixo e estado de sessão se perde/prende. O search_path
+    // é aplicado com SET LOCAL dentro de cada transação (query/transacao).
     pool.on("error", (err) => console.error("PostgreSQL pool error (v2):", err.message));
   }
   return pool;
 }
 
 async function query(text, params) {
-  return db().query(text, params);
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`SET LOCAL search_path TO ${SEARCH_PATH}`);
+    const r = await client.query(text, params);
+    await client.query("COMMIT");
+    return r;
+  } catch (e) {
+    try { await client.query("ROLLBACK"); } catch { /* conexão caiu */ }
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 async function one(text, params) {
   const r = await query(text, params);
@@ -80,6 +90,7 @@ async function transacao(fn) {
   };
   try {
     await client.query("BEGIN");
+    await client.query(`SET LOCAL search_path TO ${SEARCH_PATH}`);
     const r = await fn(ctx);
     await client.query("COMMIT");
     return r;
@@ -116,9 +127,14 @@ async function migrate() {
     const arquivos = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
     const client = await db().connect();
     try {
-      await client.query("SELECT pg_advisory_lock($1)", [727273]);
+      // Tudo numa transação só, com trava transacional: no pooler do
+      // Neon (modo transação) trava/SET de sessão não se sustentam e
+      // já prenderam a migração (Query read timeout em 16/12/2026).
+      // Chave nova (727274) para não esperar a trava de sessão antiga.
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock($1)", [727274]);
       await client.query(`CREATE SCHEMA IF NOT EXISTS ${SCHEMA}`);
-      await client.query(`SET search_path TO ${SEARCH_PATH}`);
+      await client.query(`SET LOCAL search_path TO ${SEARCH_PATH}`);
       await client.query(
         "CREATE TABLE IF NOT EXISTS schema_migrations (nome text PRIMARY KEY, aplicada_em timestamptz NOT NULL DEFAULT now())"
       );
@@ -126,20 +142,19 @@ async function migrate() {
       for (const nome of arquivos) {
         if (feitas.has(nome)) continue;
         const sql = fs.readFileSync(path.join(dir, nome), "utf8");
-        await client.query("BEGIN");
         try {
-          await client.query(`SET LOCAL search_path TO ${SEARCH_PATH}`);
           await client.query(sql);
-          await client.query("INSERT INTO schema_migrations (nome) VALUES ($1)", [nome]);
-          await client.query("COMMIT");
-          console.log("Migração v2 aplicada:", nome);
         } catch (e) {
-          await client.query("ROLLBACK");
           throw new Error(`Migração v2 ${nome} falhou: ${e.message}`);
         }
+        await client.query("INSERT INTO schema_migrations (nome) VALUES ($1)", [nome]);
+        console.log("Migração v2 aplicada:", nome);
       }
+      await client.query("COMMIT");
+    } catch (e) {
+      try { await client.query("ROLLBACK"); } catch { /* conexão caiu */ }
+      throw e;
     } finally {
-      try { await client.query("SELECT pg_advisory_unlock($1)", [727273]); } catch { /* conexão caiu */ }
       client.release();
     }
   })().catch((e) => { migrando = null; throw e; });
