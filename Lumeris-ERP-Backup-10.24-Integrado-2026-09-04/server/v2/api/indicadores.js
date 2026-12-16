@@ -2021,4 +2021,9 @@ async function rotaIndicadores(method, sub, body, query, deps) {
 module.exports = {
   rotaIndicadores, loadAll, collect, consolidar, seriesFromLines,
   calcInstalacao, calcManutencao, calcContinua,
+  // Hub de Relatórios (relatorios.js): mesma DRE/KPIs/painel/fluxo,
+  // sem duplicar cálculo. Receita de instalação/manutenção já entra
+  // só no mês da entrega técnica (data_conclusao) em collect().
+  dreCompute, dreOrigem, computeKpis, resumo, fluxoCaixa, composicao,
+  dreProjeto, impostos, instalacaoEfetiva, comissaoEfetiva,
 };

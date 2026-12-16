@@ -46,7 +46,7 @@ Almoxarifado, Projetos e obras, RH) e os escopos `canScope` da App 1.
 
 | Setor (App 1) | Abas (App 2) | Funções |
 |---|---|---|
-| `financeiro` | financeiro, instalacao, manutencao, continua, seguro, monitoramento, projeto360, conciliacao, pagar, receber, extrato, custos, fluxo, fiscal, fiscal_emitidas, fiscal_recebidas, clientes, avisos | ver_salarios |
+| `financeiro` | financeiro, dre_contabil, planejamento, instalacao, manutencao, continua, seguro, monitoramento, projeto360, conciliacao, pagar, receber, extrato, custos, fluxo, fiscal, fiscal_emitidas, fiscal_recebidas, clientes, avisos | ver_salarios |
 | `comercial` | comercial, crm, vendas, precificacao, clientes, avisos | — |
 | `vendas` | crm, vendas, precificacao, clientes, avisos | — |
 | `projetos` | obras, protocolos, instalacoes, entregas, campo, projeto360, estoque, presenca, avisos | ver_agenda_todos |
@@ -56,6 +56,19 @@ Almoxarifado, Projetos e obras, RH) e os escopos `canScope` da App 1.
 | `estoque` | estoque (cobre Produtos e Fornecedores), entregas, campo, obras, avisos | — |
 | `protocolos` | protocolos, obras, avisos | — |
 | `diretoria` | todas | travar_agenda, ver_agenda_todos, ver_salarios |
+
+## Hub de Relatórios (`relatorios/*`)
+
+- Leitura **e** escrita de `relatorios/*` (comercial, leads, orçado,
+  metas/listas, DRE, painel, mensal, KPIs, DRE contábil, planejamento,
+  estoque, Projeto 360°, parâmetros e dados-mensais do hub) são só de
+  quem tem a aba `financeiro`: setor `financeiro`, setor `diretoria`
+  (todas as abas) e `administrador`. Comercial/vendas/projetos/estoque
+  recebem 403, mesmo nas rotas comerciais do hub.
+- A guarda é explícita em `podeOperacional` (`core/auth-util.js`),
+  antes do mapa genérico de prefixos; a rota direta `dados-mensais`
+  continua nas cabeças NUNCA (só admin) — a do hub é
+  `relatorios/dados-mensais`.
 
 Observações:
 

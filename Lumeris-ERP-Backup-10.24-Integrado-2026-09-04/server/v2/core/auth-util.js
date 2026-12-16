@@ -133,8 +133,8 @@ function masterPode(method, path) {
 const PREFIXOS_ABA = {
   crm: ["crm"], vendas: ["crm"], campo: ["campo", "entrega"], obras: ["obras", "crm"],
   instalacoes: ["obras"], protocolos: ["obras", "crm"], avisos: ["avisos", "crm"],
-  comercial: ["comercial", "operacional"], financeiro: ["dre", "resumo", "kpis", "painel", "relatorio", "fluxo", "export", "banco", "contas", "instalacao", "manutencao", "pontes"],
-  dre_contabil: ["dre-contabil"], planejamento: ["planejamento"],
+  comercial: ["comercial", "operacional"], financeiro: ["dre", "resumo", "kpis", "painel", "relatorio", "relatorios", "fluxo", "export", "banco", "contas", "instalacao", "manutencao", "pontes"],
+  dre_contabil: ["dre-contabil", "relatorios"], planejamento: ["planejamento", "relatorios"],
   projeto360: ["instalacao", "manutencao", "estoque", "pessoas", "projeto-dre", "export", "pontes"],
   precificacao: ["precificacao"], instalacao: ["instalacao", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
   manutencao: ["manutencao", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
@@ -256,6 +256,12 @@ async function podeOperacional(u, method, sub, body, query) {
     return todas.size > 0 && chaves.length > 0 && chaves.every((k) => PARAMS_TELA.includes(k));
   }
   if (NUNCA.includes(p.split("/")[0])) return false;
+  // Hub de Relatórios + Projeto 360° (relatorios/*): só quem tem a aba
+  // financeiro — na unificada, setor financeiro, diretoria (todas as
+  // abas) e administrador (que nem passa por aqui). Vale leitura e
+  // escrita (metas/orçado/leads/parâmetros/premissas/dados-mensais).
+  // A rota direta dados-mensais continua NUNCA; a do hub passa por aqui.
+  if (p === "relatorios" || p.startsWith("relatorios/")) return abas.has("financeiro");
   // Configuração fiscal é só do administrador, como no menu unificado
   // (canAccessView barra v2-fiscal-config para não-admin, inclusive
   // diretoria). Quem tem aba fiscal continua com painel/emitidas/

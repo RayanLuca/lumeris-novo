@@ -23,6 +23,7 @@ const comercial = require("./api/comercial");
 const obras = require("./api/obras");
 const agenda = require("./api/agenda");
 const precificacao = require("./api/precificacao");
+const relatorios = require("./api/relatorios"); // hub de Relatórios + Projeto 360° (migração 005)
 const pontes = require("./pontes"); // fase 4: pontes App 1<->v2, backup unificado, tabelas de projeto
 
 // Fase 3 (outra frente, em paralelo): entrega/fiscal/rh entram por
@@ -201,7 +202,7 @@ async function despachar(req, res) {
   if (sub === "meta" && method === "GET") return res.json(await rotaMeta());
   // Ponte App 1 -> v2 na leitura das telas relevantes (fase 4): só roda
   // se a revisão do estado da App 1 mudou; erro nunca derruba a leitura.
-  if (method === "GET" && /^(contas|instalacao|manutencao|continua|preventiva|seguros|fluxo|resumo|estoque\/opcoes|entrega\/projetos|obras\/projetos|crm\/oportunidades|pontes\/)/.test(sub)) {
+  if (method === "GET" && /^(contas|instalacao|manutencao|continua|preventiva|seguros|fluxo|resumo|relatorios(\/|$)|estoque\/opcoes|entrega\/projetos|obras\/projetos|crm\/oportunidades|pontes\/)/.test(sub)) {
     await pontes.sincronizarSeNecessario(`leitura:${sub.split("/")[0]}`);
   }
   // Rotina do mês do Java: toda escrita garante o mês corrente aberto.
@@ -219,6 +220,7 @@ async function despachar(req, res) {
     () => obras.rotaObras(method, sub, body, query, quem, ip, usuario),
     () => agenda.rotaAgenda(method, sub, body, query, quem, ip, usuario),
     () => precificacao.rotaPrecificacao(method, sub, body, query, quem, ip, usuario),
+    () => relatorios.rotaRelatorios(method, sub, body, query, quem, ip, usuario),
     () => pontes.rotaPontes(method, sub, body, query, quem, ip, usuario),
   ];
   const rotaEntrega = moduloOpcional("entrega", "rotaEntrega");

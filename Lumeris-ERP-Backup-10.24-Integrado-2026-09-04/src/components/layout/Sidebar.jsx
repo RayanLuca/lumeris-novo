@@ -6,6 +6,9 @@ const MENU_UNIFICADO = [
   ["Principal", [
     ["dashboard", "Dashboard", "DB"],
     ["visualizacaoprojeto", "Visualização Geral", "VG"],
+    // Relatórios no Principal (não no Financeiro): no Lumeris Financeiro é a
+    // tela de "Visão geral" — hub comercial/DRE/estoque, não só financeiro.
+    ["v2-relatorios", "Relatórios", "RE"],
   ]],
   ["Vendas", [
     ["clientes", "Clientes", "CL"],
@@ -28,11 +31,12 @@ const MENU_UNIFICADO = [
     ["v2-presenca", "Presenças", "PE"],
   ]],
   ["Financeiro", [
-    ["v2-projeto360", "Custo do projeto", "C360"],
+    ["v2-projeto360", "Projeto 360°", "P360"],
     ["v2-instalacao", "Projetos instalação", "PI"],
     ["v2-manutencao", "Projetos manutenção", "PM"],
     ["v2-seguro", "Seguro", "SG"],
     ["v2-monitoramento", "Monitoramento", "MO"],
+    ["v2-preventiva", "Manutenção preventiva", "MP"],
   ]],
   ["Banco", [
     ["v2-conciliacao", "Conciliação", "CB"],
@@ -48,14 +52,17 @@ const MENU_UNIFICADO = [
     ["v2-fiscal-emitidas", "Notas emitidas", "NE"],
     ["v2-fiscal-recebidas", "Notas recebidas", "NR"],
     ["v2-fiscal-config", "Configuração fiscal", "CFG"],
+    ["v2-clientes-fiscais", "Clientes fiscais", "CFI"],
   ]],
   ["Pessoas", [
     ["v2-rh", "RH e Pessoas", "RH"],
     ["v2-folha", "Folha de pagamento", "FP"],
+    ["v2-bonificacao", "Bonificação operacional", "BO"],
   ]],
   ["Configurações", [
     ["configpropostas", "Configuração de propostas", "CP", "navProposalSettings"],
     ["usuarios", "Usuários", "US", "navUsuarios"],
+    ["v2-parametros", "Parâmetros", "PA"],
   ]],
 ];
 

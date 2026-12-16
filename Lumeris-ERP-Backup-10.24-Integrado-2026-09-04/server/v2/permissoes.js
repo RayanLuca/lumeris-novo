@@ -28,7 +28,9 @@ const { CHAVES_ABAS, CHAVES_FUNCOES } = require("./core/auth-util");
 
 const SETOR_ABAS = {
   // Espelha o perfil-semente "Financeiro" da App 2 + painel fiscal.
-  financeiro: ["financeiro", "instalacao", "manutencao", "continua", "seguro",
+  // + abas do hub de Relatórios (comercial do hub fica em relatorios/*,
+  // cuja guarda é a aba financeiro — ver core/auth-util.js).
+  financeiro: ["financeiro", "dre_contabil", "planejamento", "instalacao", "manutencao", "continua", "seguro",
     "monitoramento", "projeto360", "conciliacao", "pagar", "receber", "extrato",
     "custos", "fluxo", "fiscal", "fiscal_emitidas", "fiscal_recebidas",
     "clientes", "avisos"],
