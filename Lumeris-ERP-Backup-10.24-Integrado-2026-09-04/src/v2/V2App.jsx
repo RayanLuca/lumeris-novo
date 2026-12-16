@@ -35,6 +35,10 @@ import BancoConfig from './pages/BancoConfig'
 import { FiscalConfig, FiscalEmitidas, FiscalPainel, FiscalRecebidas } from './pages/Fiscal'
 import Rh from './pages/Rh'
 import FolhaPagamento from './pages/FolhaPagamento'
+import Relatorios from './pages/Relatorios'
+import ClientesFiscais from './pages/Clientes'
+import Bonificacao from './pages/Bonificacao'
+import Parametros from './pages/Parametros'
 // fonte Montserrat embutida no build (mesma da Aplicação 2, funciona offline)
 import '@fontsource/montserrat/latin-400.css'
 import '@fontsource/montserrat/latin-ext-400.css'
@@ -70,6 +74,8 @@ export const V2_VIEWS = {
   manutencao: 'v2-manutencao',
   seguro: 'v2-seguro',
   monitoramento: 'v2-monitoramento',
+  continua: 'v2-preventiva',
+  clientes_fiscais: 'v2-clientes-fiscais',
   conciliacao: 'v2-conciliacao',
   pagar: 'v2-pagar',
   receber: 'v2-receber',
@@ -83,15 +89,18 @@ export const V2_VIEWS = {
   fiscal_config: 'v2-fiscal-config',
   rh: 'v2-rh',
   folha: 'v2-folha',
+  relatorios: 'v2-relatorios',
+  bonificacao: 'v2-bonificacao',
+  parametros: 'v2-parametros',
   // fora do menu, mas alcançável de dentro das telas (Estoque -> relatório)
   estoque_controle: 'v2-estoque-controle',
 }
 // páginas que na Aplicação 2 tinham o filtro de visão/ano/fechamento no topo
-const COM_FILTRO = new Set(['projeto360', 'instalacao', 'manutencao', 'seguro', 'monitoramento', 'custos', 'pagar', 'receber', 'conciliacao', 'extrato', 'fluxo'])
+const COM_FILTRO = new Set(['relatorios', 'projeto360', 'instalacao', 'manutencao', 'seguro', 'monitoramento', 'continua', 'custos', 'pagar', 'receber', 'conciliacao', 'extrato', 'fluxo'])
 // telas do bloco Banco: além de Total/Iluminar/Lumeris, têm "Sem empresa"
 const BANCO = new Set(['custos', 'pagar', 'receber', 'conciliacao', 'extrato', 'fluxo'])
 // aba liberada -> páginas dela (mesmo mapa do App.jsx da Aplicação 2)
-const PAGINAS_ABA = { financeiro: ['dre', 'painel', 'relatorio', 'kpis'], rh: ['rh', 'folha', 'bonus'], folha: ['folha', 'bonus'], estoque: ['estoque', 'produtos', 'fornecedores'], campo: ['entregas'] }
+const PAGINAS_ABA = { financeiro: ['dre', 'painel', 'relatorio', 'kpis', 'relatorios'], rh: ['rh', 'folha', 'bonus', 'bonificacao'], folha: ['folha', 'bonus', 'bonificacao'], estoque: ['estoque', 'produtos', 'fornecedores'], campo: ['entregas'], parametros: ['parametros'] }
 const soVer = (u, pg) => {
   if (!u || u.tipo !== 'operacional' || !(u.abas_ver || []).length) return false
   const donas = (u.abas || []).filter((a) => (PAGINAS_ABA[a] || [a]).includes(pg))
@@ -150,6 +159,8 @@ export default function V2App() {
   const go = useCallback((p) => {
     let pagina = String(p || '').split('/')[0]
     if (pagina === 'contas') pagina = 'receber'
+    if (['dre', 'painel', 'relatorio', 'kpis', 'comercial'].includes(pagina)) pagina = 'relatorios'
+    if (pagina === 'bonus') pagina = 'bonificacao'
     if (pagina === 'seguros') pagina = 'seguro'
     // telas que continuam sendo as da Aplicação 1
     const app1 = { dashboard: 'dashboard', crm: 'crm', clientes: 'clientes', resumo: 'dashboard' }
@@ -220,6 +231,8 @@ export default function V2App() {
     manutencao: crud('manutencao'),
     seguro: crud('seguro'),
     monitoramento: crud('monitoramento'),
+    continua: crud('continua'),
+    clientes_fiscais: <ClientesFiscais />,
     conciliacao: <Conciliacao />,
     pagar: <ContasLista tipo="pagar" />,
     receber: <ContasLista tipo="receber" />,
@@ -233,6 +246,9 @@ export default function V2App() {
     fiscal_config: <FiscalConfig />,
     rh: <Rh />,
     folha: <FolhaPagamento />,
+    relatorios: <Relatorios />,
+    bonificacao: <Bonificacao />,
+    parametros: <Parametros />,
     estoque_controle: <EstoqueRelatorio />,
   }
 
