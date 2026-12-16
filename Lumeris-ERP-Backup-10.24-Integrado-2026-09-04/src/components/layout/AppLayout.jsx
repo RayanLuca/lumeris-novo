@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import DashboardPage from '../../pages/Dashboard';
 import CrmPage from '../../pages/Crm';
+import ClientesPage from '../../pages/Clientes';
 import ReceberPage from '../../pages/Receber';
 import PagarPage from '../../pages/Pagar';
 import VendasPage from '../../pages/Vendas';
@@ -25,18 +26,35 @@ import StatusVendasPage from '../../pages/StatusVendas';
 import StatusFinanceiroPage from '../../pages/StatusFinanceiro';
 import StatusProtocolosPage from '../../pages/StatusProtocolos';
 import StatusInstalacaoPage from '../../pages/StatusInstalacao';
+import StatusEntregaKitPage from '../../pages/StatusEntregaKit';
 import VisualizacaoProjetoPage from '../../pages/VisualizacaoProjeto';
 import DetalheVisualizacaoProjetoPage from '../../pages/DetalheVisualizacaoProjeto';
 import WorkflowStatusDialog from '../overlays/WorkflowStatusDialog';
+import LumerinhoChatbot from '../overlays/LumerinhoChatbot';
+import NotificationsPage from '../../pages/NotificationsPage';
+import ConversationsPage from '../../pages/ConversationsPage';
+import PresencasPage from '../../pages/Presencas';
+import LssInsurancePage from '../../pages/LssInsurance';
+import V2App from '../../v2/V2App';
 
 export default function AppLayout() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  function toggleSidebar() {
+    const nextCollapsed = !sidebarCollapsed;
+    setSidebarCollapsed(nextCollapsed);
+    document.getElementById('appShell')?.classList.toggle('sidebar-collapsed', nextCollapsed);
+  }
+
   return (
     <div className="app-shell hidden" id="appShell">
       <Sidebar />
       <main className="main">
-        <Topbar />
+        <Topbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
         <DashboardPage />
+        <ClientesPage />
         <CrmPage />
+        <LssInsurancePage />
         <FinanceiroGeralPage />
         <DetalheCustosProjetoPage />
         <ReceberPage />
@@ -50,8 +68,10 @@ export default function AppLayout() {
         <StatusFinanceiroPage />
         <StatusProtocolosPage />
         <StatusInstalacaoPage />
+        <StatusEntregaKitPage />
         <ProtocolosPage />
         <InstalacoesPage />
+        <PresencasPage />
         <BancoPage />
         <ApisbancariasPage />
         <NotasfiscaisPage />
@@ -61,8 +81,13 @@ export default function AppLayout() {
         <ConfiguracaoPropostasPage />
         <UsuariosPage />
         <RelatoriosPage />
+        <NotificationsPage />
+        <ConversationsPage />
+        {/* Telas da Aplicação 2 (seções .view v2-*); as antigas substituídas seguem montadas, fora do menu. */}
+        <V2App />
         <WorkflowStatusDialog />
       </main>
+      <LumerinhoChatbot />
     </div>
   );
 }

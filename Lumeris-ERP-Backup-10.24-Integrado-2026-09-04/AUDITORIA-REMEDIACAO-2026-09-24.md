@@ -122,6 +122,7 @@ No Apps Script, em **Configurações > Propriedades do script**:
 
 ```text
 LUMERIS_API_SHARED_SECRET = o mesmo valor de APPS_SCRIPT_SHARED_SECRET
+LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID = ID da pasta Oportunidades em 06- Sistema ERP
 ```
 
 Depois, publique uma **nova implantação** do Apps Script usando o conteúdo atualizado de `AppsScript_Code.gs`.

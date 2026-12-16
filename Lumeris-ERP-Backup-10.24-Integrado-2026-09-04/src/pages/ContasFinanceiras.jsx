@@ -34,6 +34,11 @@ export default function ContasFinanceirasPage() {
           </div>
           <div className="financial-account-toolbar">
             <input id="receberSearch" type="search" placeholder="Cliente, descrição ou categoria" />
+            <select id="receberCompanyFilter" aria-label="Empresa das contas a receber">
+              <option value="todos">Todas as empresas</option>
+              <option value="lumeris">Lumeris</option>
+              <option value="iluminar">Iluminar</option>
+            </select>
             <select id="receberStatus">
               <option value="todos">Todos</option>
               <option value="aberto">Em aberto</option>
@@ -72,6 +77,11 @@ export default function ContasFinanceirasPage() {
           </div>
           <div className="financial-account-toolbar">
             <input id="pagarSearch" type="search" placeholder="Fornecedor, descrição ou categoria" />
+            <select id="pagarCompanyFilter" aria-label="Empresa das contas a pagar">
+              <option value="todos">Todas as empresas</option>
+              <option value="lumeris">Lumeris</option>
+              <option value="iluminar">Iluminar</option>
+            </select>
             <select id="pagarStatus">
               <option value="todos">Todos</option>
               <option value="aberto">Em aberto</option>

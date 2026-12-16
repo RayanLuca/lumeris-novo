@@ -12,7 +12,11 @@ const IS_DESKTOP_SANDBOX = APP_QUERY_PARAMS.get("desktoptest") === "1";
 const SHEETS_ENDPOINT = IS_LOCAL_TEST ? "" : "/api/sync";
 const ATTACHMENTS_ENDPOINT = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX ? "" : "/api/crm/drive";
 const SYNC_DEBOUNCE_MS = 450;
-const SYNC_TIMEOUT_MS = 25000;
+const SYNC_TIMEOUT_MS = 45000;
+// A implantação Vercel limita a execução da função a 60 s. Termine a requisição
+// no cliente antes desse limite para permitir retries idempotentes sem resposta 504.
+const SYNC_WRITE_TIMEOUT_MS = 90000;
+const STOCK_IMPORT_TIMEOUT_MS = 120000;
 const SYNC_SLOW_LOAD_NOTICE_MS = 8000;
 const SYNC_INIT_RETRY_DELAY_MS = 15000;
 const PROJECT_OVERVIEW_LIVE_REFRESH_MS = 3000;
@@ -194,16 +198,24 @@ const MOCK_DESCRIPTIONS = {
 // só acessam as views listadas aqui. Este é o único lugar que decide isso: setView() e
 // updateSessionUi() (menu) consultam a mesma função canAccessView(), então não existe
 // como uma tela ficar acessível por engano num lugar e bloqueada em outro.
+// Versão unificada: as views v2-* são as telas da Aplicação 2. Mapa setor -> telas v2:
+// agenda/comunicação para todos os setores (na Aplicação 2 todo login tinha agenda);
+// financeiro fica com financeiro/banco/fiscal/custo do projeto; comercial/vendas com
+// precificação; projetos/engenharia com instalação/estoque/entrega/presença/custo;
+// instaladores com instalação/entrega/presença; estoque com estoque/produtos/
+// fornecedores/entrega; RH e folha só diretoria (e
+// administrador); configurações de banco/fiscal só administrador (canAccessView).
 const SECTOR_ALLOWED_VIEWS = {
- financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro"],
- comercial: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- vendas: ["crm", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas"],
- projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
- instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao"],
- engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao"],
- estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto"],
- protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao"],
+ financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro", "lss","v2-agenda","v2-avisos","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-estoque-controle"],
+ comercial: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
+ vendas: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
+ projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360"],
+ instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao","v2-agenda","v2-avisos","v2-instalacoes","v2-entregas","v2-presenca"],
+ presencas: ["presencas","v2-agenda","v2-avisos","v2-presenca"],
+ engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-projeto360","v2-precificacao"],
+ estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto","v2-agenda","v2-avisos","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas"],
+ protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusentregakit","v2-agenda","v2-avisos"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-precificacao","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-rh","v2-folha","v2-estoque-controle"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -211,8 +223,10 @@ const SAVE_SCOPE_FIELDS = {
  vendas: ["sales", "salesRankingEntries", "salesTargets", "sellers"],
  financeiro: ["transactions", "bankAccounts", "bankMovements", "bankApiConfigs", "invoices", "projectMaterialChecklists"],
  protocolo: ["protocols", "protocolHistory", "utilityCompanies", "protocolActivityTypes"],
- estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "projectMaterialChecklists"],
- projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists"],
+ estoque: ["stockItems", "stockMovements", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion", "projectMaterialChecklists", "materialRequests"],
+ projetos: ["projects", "costCenters", "installations", "installationWorkers", "projectMaterialChecklists", "materialRequests"],
+ lss: ["lssPolicies"],
+ presencas: ["attendanceEmployees", "attendanceRecords", "employeeAllocations"],
  config: ["users", "maintenance", "proposalPricingConfig"],
 };
 
@@ -235,11 +249,15 @@ const SECTOR_LABELS = {
  estoque: "Estoque",
  protocolos: "Protocolos",
  diretoria: "Diretoria",
+ presencas: "Presença de equipe",
 };
 
 const DEFAULT_USER_SECTORS = Object.keys(SECTOR_ALLOWED_VIEWS);
+const DEFAULT_ENABLED_USER_SECTORS = DEFAULT_USER_SECTORS.filter((sector) => sector !== "presencas");
 let currentStockTab = "itens";
 let selectedStockCategoryCard = "";
+let stockMonthlyMovementsType = "entrada";
+let stockMonthlyMovementsSearch = "";
 let installationStockMaterialDraft = [];
 let pendingWorkflowStatusChange = null;
 let selectedProjectOverviewId = "";
@@ -281,6 +299,18 @@ const PROTOCOL_CHECKLIST_TEMPLATES = {
  homologacao: ["ART", "Projeto elétrico", "Procuração", "Documento do cliente", "Conta de energia", "Memorial descritivo", "Formulários da concessionária"],
 };
 
+const DEPRECATED_PROTOCOL_ACTIVITY_IDS = new Set([
+ "revisao_projeto", "migracao_tarifa", "migracao_tarifaria", "vistoria", "pendencia_documental", "analise_tecnica",
+]);
+const DEPRECATED_PROTOCOL_ACTIVITY_NAMES = new Set([
+ "revisao de projeto", "migracao de tarifa", "migracao tarifaria", "vistoria", "pendencia documental", "analise tecnica",
+]);
+function isDeprecatedProtocolActivityType(item) {
+ const id = String(item?.id || "").trim().toLowerCase();
+ const name = normalizeText(String(item?.name || ""));
+ return DEPRECATED_PROTOCOL_ACTIVITY_IDS.has(id) || DEPRECATED_PROTOCOL_ACTIVITY_NAMES.has(name);
+}
+
 const PROTOCOL_STATUSES = [
  { id: "nao_se_aplica", label: "Não se aplica", tone: "neutral" },
  { id: "novo", label: "Novo", tone: "neutral" },
@@ -296,11 +326,30 @@ const PROTOCOL_STATUSES = [
  { id: "instalacao_liberada", label: "Instalação liberada", tone: "ok" },
  { id: "concluido", label: "Concluído", tone: "ok" },
  { id: "cancelado", label: "Cancelado", tone: "danger" },
+ { id: "medidor_substituido", label: "Medidor substituído", tone: "ok" },
+ { id: "indeferido", label: "Indeferido", tone: "danger" },
+ { id: "inversao_fluxo", label: "Inversão de fluxo", tone: "warn" },
+ { id: "projeto_cancelado", label: "Projeto cancelado", tone: "danger" },
+ { id: "ligacao_concluida", label: "Ligação concluída", tone: "ok" },
+ { id: "cadastro_atualizado", label: "Cadastro atualizado", tone: "ok" },
 ];
 
-// Status que encerram o acompanhamento de prazo (não faz sentido mostrar "vencido"
-// para um ticket já concluído, cancelado, reprovado ou liberado).
-const PROTOCOL_CLOSED_STATUSES = ["nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido", "cancelado"];
+// Status que encerram o acompanhamento de prazo.
+const PROTOCOL_CLOSED_STATUSES = [
+ "nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido", "cancelado",
+ "medidor_substituido", "indeferido", "projeto_cancelado", "ligacao_concluida", "cadastro_atualizado",
+];
+const PROTOCOL_CONDITIONS = [
+ { id: "aberto", label: "Aberto", tone: "warn" },
+ { id: "atrasado", label: "Em atraso", tone: "danger" },
+ { id: "cancelado", label: "Cancelado", tone: "danger" },
+ { id: "fechado", label: "Fechado", tone: "ok" },
+];
+const PROTOCOL_CANCELLED_STATUSES = ["cancelado", "projeto_cancelado"];
+const PROTOCOL_FINISHED_CONDITION_STATUSES = [
+ "nao_se_aplica", "projeto_reprovado", "instalacao_liberada", "concluido",
+ "medidor_substituido", "indeferido", "ligacao_concluida", "cadastro_atualizado",
+];
 const PROTOCOL_RELEASE_STATUS = "instalacao_liberada";
 const PROJECT_STATUS_RELEASED_FOR_INSTALLATION = "liberado_instalacao";
 
@@ -346,15 +395,29 @@ let currentCrmView = "kanban";
 let pendingOpportunityConversion = null;
 let pendingWonOpportunity = null;
 let selectedProposalTemplate = "";
+let opportunityWizardStep = 1;
 let technicalReportDraftPhotos = [];
 let opportunityAttachmentsDraft = [];
 let driveAutomationCapability = null;
+let driveAutomationError = "";
+let driveAutomationMaxUploadBytes = 3 * 1024 * 1024;
 let showLostOpportunities = false;
 let rankingTvRefreshInFlight = false;
+let rankingTvRotationTimer = null;
+let rankingTvShowingCalendar = false;
+let rankingTvCalendarScrollOffset = 0;
+let rankingTvCalendarScrollFrame = 0;
+let rankingTvCalendarScrollLastTime = 0;
+let rankingTvCalendarBottomPauseUntil = 0;
+let installationScheduleSelection = null;
+let installationScheduleDraftDates = [];
 let rankingTvClockTimer = null;
 let rankingTvAutoRefreshTimer = null;
 let rankingTvOtherSellersTimer = null;
-let rankingTvDecadeSellerPagerTimer = null;
+let rankingTvDecadeSellerPagerTimer = null; // compatibilidade com versões anteriores
+let rankingTvSellerCarouselTimer = null;
+let rankingTvSellerCarouselIndex = 0;
+let rankingTvSellerCarouselResizeBound = false;
 let rankingTvLastDataRefreshAt = null;
 
 // Ordem do funil é usada tanto para renderizar as colunas quanto para calcular
@@ -370,6 +433,12 @@ const OPPORTUNITY_STAGES = [
  { key: "ganho", label: "Ganho" },
  { key: "perdido", label: "Perdido" },
 ];
+// Chaves validas usadas no funil atual. Os aliases antigos sao mantidos
+// apenas para que propostas legadas nao sejam descartadas ao editar registros.
+const OPPORTUNITY_STAGE_KEYS = new Set([
+ ...OPPORTUNITY_STAGES.map((stage) => stage.key),
+ "prospeccao", "qualificacao",
+]);
 
 
 const PROJECT_SECTOR_STAGES = {
@@ -380,15 +449,16 @@ const PROJECT_SECTOR_STAGES = {
   { id: "concluido", label: "Concluído" },
  ],
  financeiro: [
-  { id: "status_pagamento", label: "Status do pagamento" },
-  { id: "pagamento_pendente", label: "Pagamento pendente" },
-  { id: "pagamento_recebido", label: "Pagamento recebido" },
-  { id: "concluido", label: "Concluído" },
+  { id: "status_pagamento", label: "STATUS DO PAGAMENTO" },
+  { id: "pagamento_pendente", label: "PAGAMENTO PENDENTE" },
+  { id: "pagamento_recebido", label: "PAGAMENTO RECEBIDO" },
+  { id: "concluido", label: "CONCLUÍDO" },
  ],
  instalacao: [
   { id: "aguardando_compra_kit", label: "Aguardando compra do kit" },
-  { id: "aguardando_entrega_kit", label: "Aguardando entrega kit" },
-  { id: "entrega_kit_realizada", label: "Entrega do kit realizada" },
+  { id: "compra_kit_feita", label: "Compra do kit feita" },
+  { id: "aguardando_entrega_kit", label: "Aguardando entrega do kit" },
+  { id: "entrega_kit_realizada", label: "Entrega do kit feita" },
   { id: "aguardando_instalacao", label: "Aguardando instalação" },
   { id: "instalacao_em_andamento", label: "Instalação em andamento" },
   { id: "instalacao_concluida", label: "Instalação concluída" },
@@ -398,6 +468,25 @@ const PROJECT_SECTOR_STAGES = {
  ],
 };
 const PROJECT_SECTOR_LABELS = { vendas:"Vendas", financeiro:"Financeiro", instalacao:"Instalação" };
+
+/** Etapas exclusivas do fluxo de entrega do kit (tela dedicada). */
+const KIT_DELIVERY_STAGE_IDS = [
+ "aguardando_compra_kit",
+ "compra_kit_feita",
+ "aguardando_entrega_kit",
+ "entrega_kit_realizada",
+];
+const KIT_DELIVERY_STAGE_LABEL_OVERRIDES = Object.freeze({
+ aguardando_entrega_kit: "Não há kit",
+});
+const KIT_DELIVERY_STAGES = KIT_DELIVERY_STAGE_IDS.map((id) => {
+ const found = (PROJECT_SECTOR_STAGES.instalacao || []).find((s) => s.id === id);
+ return found
+  ? { ...found, label: KIT_DELIVERY_STAGE_LABEL_OVERRIDES[id] || found.label }
+  : { id, label: KIT_DELIVERY_STAGE_LABEL_OVERRIDES[id] || id };
+});
+const KIT_DELIVERY_STORAGE_SECTOR = "instalacao";
+
 
 const INSTALLATION_BACKLOG_SEED = [
  { code: "IEV 0183-05-26", client: "Suzy Yamamoto", date: "02062026", note: "PG" },
@@ -542,6 +631,13 @@ const els = {
  invoicePerson: document.querySelector("#invoicePerson"),
  invoiceDocument: document.querySelector("#invoiceDocument"),
  invoiceIssueDate: document.querySelector("#invoiceIssueDate"),
+ invoiceBusinessUnit: document.querySelector("#invoiceBusinessUnit"),
+ invoiceCompanyFilter: document.querySelector("#invoiceCompanyFilter"),
+ invoicePeriodFilter: document.querySelector("#invoicePeriodFilter"),
+ invoicePeriodStartWrap: document.querySelector("#invoicePeriodStartWrap"),
+ invoicePeriodEndWrap: document.querySelector("#invoicePeriodEndWrap"),
+ invoicePeriodStart: document.querySelector("#invoicePeriodStart"),
+ invoicePeriodEnd: document.querySelector("#invoicePeriodEnd"),
  invoiceCompetenceWrap: document.querySelector("#invoiceCompetenceWrap"),
  invoiceCompetenceDate: document.querySelector("#invoiceCompetenceDate"),
  invoiceDueDateWrap: document.querySelector("#invoiceDueDateWrap"),
@@ -573,6 +669,7 @@ const els = {
  stockItemFormTitle: document.querySelector("#stockItemFormTitle"),
  stockItemId: document.querySelector("#stockItemId"),
  cancelStockItemEditBtn: document.querySelector("#cancelStockItemEditBtn"),
+ backToStockItemsBtn: document.querySelector("#backToStockItemsBtn"),
  saveStockItemBtn: document.querySelector("#saveStockItemBtn"),
  stockInternalCode: document.querySelector("#stockInternalCode"),
  stockBarcode: document.querySelector("#stockBarcode"),
@@ -587,12 +684,15 @@ const els = {
  stockUnit: document.querySelector("#stockUnit"),
  stockSupplier: document.querySelector("#stockSupplier"),
  stockLocation: document.querySelector("#stockLocation"),
+ stockQuantity: document.querySelector("#stockQuantity"),
+ stockQuantityEditHint: document.querySelector("#stockQuantityEditHint"),
  stockMinQuantity: document.querySelector("#stockMinQuantity"),
  stockMaxQuantity: document.querySelector("#stockMaxQuantity"),
  stockAverageCost: document.querySelector("#stockAverageCost"),
  stockActive: document.querySelector("#stockActive"),
  stockNotes: document.querySelector("#stockNotes"),
  stockItemSearch: document.querySelector("#stockItemSearch"),
+ stockQuickSearch: document.querySelector("#stockQuickSearch"),
  stockItemCount: document.querySelector("#stockItemCount"),
  stockItemTable: document.querySelector("#stockItemTable"),
  addStockSpreadsheetBtn: document.querySelector("#addStockSpreadsheetBtn"),
@@ -624,15 +724,19 @@ const els = {
  stockEntryInvoice: document.querySelector("#stockEntryInvoice"),
  stockEntryTransaction: document.querySelector("#stockEntryTransaction"),
  stockEntryProject: document.querySelector("#stockEntryProject"),
+ stockEntryPurchaseRequest: document.querySelector("#stockEntryPurchaseRequest"),
  stockEntryNotes: document.querySelector("#stockEntryNotes"),
  stockEntryList: document.querySelector("#stockEntryList"),
  stockExitForm: document.querySelector("#stockExitForm"),
  stockExitDate: document.querySelector("#stockExitDate"),
  stockExitItem: document.querySelector("#stockExitItem"),
  stockExitQuantity: document.querySelector("#stockExitQuantity"),
+ stockExitUnitCost: document.querySelector("#stockExitUnitCost"),
+ stockExitTotalCost: document.querySelector("#stockExitTotalCost"),
  stockExitType: document.querySelector("#stockExitType"),
  stockExitProjectWrap: document.querySelector("#stockExitProjectWrap"),
  stockExitProject: document.querySelector("#stockExitProject"),
+ stockExitCostCenter: document.querySelector("#stockExitCostCenter"),
  newStockExitProjectBtn: document.querySelector("#newStockExitProjectBtn"),
  stockExitRecipient: document.querySelector("#stockExitRecipient"),
  stockExitReason: document.querySelector("#stockExitReason"),
@@ -682,6 +786,7 @@ const els = {
  opportunityWonSummary: document.querySelector("#opportunityWonSummary"),
  opportunityWonClosedDate: document.querySelector("#opportunityWonClosedDate"),
  opportunityWonServiceType: document.querySelector("#opportunityWonServiceType"),
+ opportunityWonBusinessUnit: document.querySelector("#opportunityWonBusinessUnit"),
  opportunityWonCreateProject: document.querySelector("#opportunityWonCreateProject"),
  opportunityWonProtocolApplies: document.querySelector("#opportunityWonProtocolApplies"),
  opportunityWonEntryAmount: document.querySelector("#opportunityWonEntryAmount"),
@@ -737,6 +842,8 @@ const els = {
  salesRankTvMetricId: document.querySelector("#salesRankTvMetricId"),
  salesRankTvMetricMode: document.querySelector("#salesRankTvMetricMode"),
  salesRankTvMetricPeriod: document.querySelector("#salesRankTvMetricPeriod"),
+ salesRankTvMetricDecadeField: document.querySelector("#salesRankTvMetricDecadeField"),
+ salesRankTvMetricDecade: document.querySelector("#salesRankTvMetricDecade"),
  salesRankTvMetricSeller: document.querySelector("#salesRankTvMetricSeller"),
  salesRankTvMetricProposals: document.querySelector("#salesRankTvMetricProposals"),
  salesRankTvMetricSales: document.querySelector("#salesRankTvMetricSales"),
@@ -760,6 +867,7 @@ const els = {
  crmSearch: document.querySelector("#crmSearch"),
  crmMinValue: document.querySelector("#crmMinValue"),
  crmMaxValue: document.querySelector("#crmMaxValue"),
+ crmDateFilterMode: document.querySelector("#crmDateFilterMode"),
  crmCloseStart: document.querySelector("#crmCloseStart"),
  crmCloseEnd: document.querySelector("#crmCloseEnd"),
  crmPendingOnly: document.querySelector("#crmPendingOnly"),
@@ -773,6 +881,9 @@ const els = {
  newOpportunityPersonBtn: document.querySelector("#newOpportunityPersonBtn"),
  opportunityCompany: document.querySelector("#opportunityCompany"),
  opportunityNumber: document.querySelector("#opportunityNumber"),
+ opportunityProjectCode: document.querySelector("#opportunityProjectCode"),
+ opportunityCreatedDate: document.querySelector("#opportunityCreatedDate"),
+ opportunityClosedDateField: document.querySelector("#opportunityClosedDateField"),
  opportunityValue: document.querySelector("#opportunityValue"),
  opportunityUnit: document.querySelector("#opportunityUnit"),
  opportunityPipeline: document.querySelector("#opportunityPipeline"),
@@ -822,6 +933,7 @@ const els = {
  proposalRecommendedPower: document.querySelector("#proposalRecommendedPower"),
  applyProposalRecommendedPowerBtn: document.querySelector("#applyProposalRecommendedPowerBtn"),
  proposalGeneration: document.querySelector("#proposalGeneration"),
+ proposalGenerationLossPercent: document.querySelector("#proposalGenerationLossPercent"),
  proposalMonthlyRows: document.querySelector("#proposalMonthlyRows"),
  proposalPower: document.querySelector("#proposalPower"),
  proposalModuleQuantity: document.querySelector("#proposalModuleQuantity"),
@@ -876,6 +988,7 @@ const els = {
  transactionTitle: document.querySelector("#transactionTitle"),
  transactionId: document.querySelector("#transactionId"),
  transactionType: document.querySelector("#transactionType"),
+ transactionBusinessUnit: document.querySelector("#transactionBusinessUnit"),
  transactionPerson: document.querySelector("#transactionPerson"),
  newTransactionPersonBtn: document.querySelector("#newTransactionPersonBtn"),
  transactionDescription: document.querySelector("#transactionDescription"),
@@ -1030,6 +1143,9 @@ const els = {
  protocolFilterUtility: document.querySelector("#protocolFilterUtility"),
  protocolFilterActivityType: document.querySelector("#protocolFilterActivityType"),
  protocolFilterStatus: document.querySelector("#protocolFilterStatus"),
+ protocolFilterCondition: document.querySelector("#protocolFilterCondition"),
+ protocolFilterStartDate: document.querySelector("#protocolFilterStartDate"),
+ protocolFilterEndDate: document.querySelector("#protocolFilterEndDate"),
  protocolFilterResponsible: document.querySelector("#protocolFilterResponsible"),
  protocolFilterCity: document.querySelector("#protocolFilterCity"),
  protocolFilterProject: document.querySelector("#protocolFilterProject"),
@@ -1050,6 +1166,7 @@ const els = {
  protocolConsumerUnit: document.querySelector("#protocolConsumerUnit"),
  protocolProject: document.querySelector("#protocolProject"),
  protocolStatus: document.querySelector("#protocolStatus"),
+ protocolCondition: document.querySelector("#protocolCondition"),
  protocolResponsible: document.querySelector("#protocolResponsible"),
  protocolOpenedAt: document.querySelector("#protocolOpenedAt"),
  protocolDeadline: document.querySelector("#protocolDeadline"),
@@ -1067,8 +1184,10 @@ const els = {
  installationForm: document.querySelector("#installationForm"),
  installationId: document.querySelector("#installationId"),
  installationProject: document.querySelector("#installationProject"),
+ installationProposalReference: document.querySelector("#installationProposalReference"),
  installationCustomer: document.querySelector("#installationCustomer"),
  installationServiceType: document.querySelector("#installationServiceType"),
+ installationTeamType: document.querySelector("#installationTeamType"),
  installationStatus: document.querySelector("#installationStatus"),
  installationClosedDate: document.querySelector("#installationClosedDate"),
  installationPostSaleDueDate: document.querySelector("#installationPostSaleDueDate"),
@@ -1118,17 +1237,25 @@ const els = {
  installationListSummary: document.querySelector("#installationListSummary"),
  personForm: document.querySelector("#personForm"),
  personId: document.querySelector("#personId"),
+ personPublicId: document.querySelector("#personPublicId"),
  personType: document.querySelector("#personType"),
  personName: document.querySelector("#personName"),
+ personPhone: document.querySelector("#personPhone"),
+ personCpf: document.querySelector("#personCpf"),
+ personCnpj: document.querySelector("#personCnpj"),
  personDocument: document.querySelector("#personDocument"),
  personContact: document.querySelector("#personContact"),
  quickPersonDialog: document.querySelector("#quickPersonDialog"),
  quickPersonForm: document.querySelector("#quickPersonForm"),
  quickPersonType: document.querySelector("#quickPersonType"),
  quickPersonName: document.querySelector("#quickPersonName"),
+ quickPersonPhone: document.querySelector("#quickPersonPhone"),
+ quickPersonCpf: document.querySelector("#quickPersonCpf"),
+ quickPersonCnpj: document.querySelector("#quickPersonCnpj"),
  quickPersonDocument: document.querySelector("#quickPersonDocument"),
  quickPersonContact: document.querySelector("#quickPersonContact"),
  financeControlPeriod: document.querySelector("#financeControlPeriod"),
+ financeControlCompany: document.querySelector("#financeControlCompany"),
  financeControlProject: document.querySelector("#financeControlProject"),
  financeControlBudgetStatus: document.querySelector("#financeControlBudgetStatus"),
  financeControlKpis: document.querySelector("#financeControlKpis"),
@@ -1158,11 +1285,24 @@ const els = {
  projectOverviewFullStatus: document.querySelector("#projectOverviewFullStatus"),
  projectOverviewFullContent: document.querySelector("#projectOverviewFullContent"),
  projectOverviewFullBack: document.querySelector("#projectOverviewFullBack"),
+ clientForm: document.querySelector("#clientForm"),
+ clientId: document.querySelector("#clientId"),
+ clientPublicId: document.querySelector("#clientPublicId"),
+ clientName: document.querySelector("#clientName"),
+ clientPhone: document.querySelector("#clientPhone"),
+ clientCpf: document.querySelector("#clientCpf"),
+ clientCnpj: document.querySelector("#clientCnpj"),
+ clientDocument: document.querySelector("#clientDocument"),
+ clientContact: document.querySelector("#clientContact"),
+ clientFormTitle: document.querySelector("#clientFormTitle"),
+ clientSaveButton: document.querySelector("#clientSaveButton"),
  toast: document.querySelector("#toast"),
 };
 
 const viewNames = {
  dashboard: "Dashboard",
+ notificacoes: "Central de notificações",
+ conversas: "Conversas da equipe",
  financeirogeral: "Controle financeiro e custos",
  contasfinanceiras: "Contas a Receber / Pagar",
  visualizarcustosprojeto: "Visualizar custos do projeto",
@@ -1172,6 +1312,7 @@ const viewNames = {
  statusfinanceiro: "Status do setor — Financeiro",
  statusprotocolos: "Status do setor — Protocolos",
  statusinstalacao: "Status do setor — Instalação",
+ statusentregakit: "Status da Entrega do Kit",
  detalhecustoprojeto: "Detalhes do custo do projeto",
  crm: "Pipeline comercial",
  receber: "Contas a receber",
@@ -1181,15 +1322,47 @@ const viewNames = {
  projetos: "Projetos e centros de custo",
  protocolos: "Central de Protocolos",
  instalacoes: "Instalações",
+ presencas: "Presenças e alocação de equipe",
  banco: "Conciliação bancária",
  apisbancarias: "APIs bancárias",
  notasfiscais: "Notas Fiscais",
  estoque: "Estoque",
  crm: "CRM",
- pessoas: "Clientes e fornecedores",
+ clientes: "Clientes",
+ pessoas: "Fornecedores",
  relatorios: "Relatórios financeiros",
  configpropostas: "Configuração de propostas",
  usuarios: "Usuários",
+ lss: "Seguro LSS",
+ // telas da Aplicação 2 na versão unificada
+ "v2-agenda": "Agenda e cronograma",
+ "v2-avisos": "Comunicação",
+ "v2-precificacao": "Precificação de instalação",
+ "v2-instalacoes": "Instalações",
+ "v2-estoque": "Estoque e Requisições",
+ "v2-produtos": "Produtos",
+ "v2-fornecedores": "Fornecedores",
+ "v2-entregas": "Entrega técnica",
+ "v2-presenca": "Controle de presença",
+ "v2-projeto360": "Projeto 360° — custo do projeto",
+ "v2-instalacao": "Projetos instalação",
+ "v2-manutencao": "Projetos manutenção",
+ "v2-seguro": "Seguro",
+ "v2-monitoramento": "Monitoramento",
+ "v2-conciliacao": "Conciliação bancária",
+ "v2-pagar": "Contas a pagar",
+ "v2-receber": "Contas a receber",
+ "v2-extrato": "Extrato de movimentações",
+ "v2-custos": "Contas fixas",
+ "v2-fluxo": "Fluxo de caixa",
+ "v2-banco-config": "Banco · Configurações",
+ "v2-fiscal": "Painel fiscal",
+ "v2-fiscal-emitidas": "Notas fiscais emitidas",
+ "v2-fiscal-recebidas": "Notas fiscais recebidas",
+ "v2-fiscal-config": "Configuração fiscal",
+ "v2-rh": "RH e Pessoas",
+ "v2-folha": "Folha de pagamento",
+ "v2-estoque-controle": "Controle financeiro do estoque",
 };
 
 function getDefaultCrmStages() {
@@ -1422,23 +1595,28 @@ window.addEventListener("lumeris:realtime-status", (event) => {
 
 async function boot() {
  try {
-  bindEvents();
-  setDefaultReportPeriod();
+  // A TV é uma página independente: inicialize-a antes de vincular os formulários
+  // do ERP. Assim, um seletor ausente em uma tela administrativa nunca impede o
+  // ranking de renderizar e deixa de resultar em uma tela contendo apenas o fundo.
   if (isSalesRankingTvMode()) {
-   // v2.4: TV Mês/Ano deve usar exatamente a mesma fonte de verdade do Rank Vendas.
-   // O cache local empresarial é propositalmente compacto e não contém mais
-   // salesRankingEntries; por isso a TV ficava vazia mesmo com o ranking principal
-   // correto. Busque o snapshot atual do PostgreSQL antes de renderizar a TV.
+   // TV Mês/Ano usa a mesma fonte de verdade do ranking, carregada do servidor.
+   try {
+    Object.assign(state, loadState());
+   } catch (error) {
+    console.warn("Não foi possível carregar o cache local inicial da TV.", error);
+   }
    try {
     await loadSalesRankingTvStateFromServer();
    } catch (error) {
     console.warn("Não foi possível carregar o ranking da TV pelo servidor; usando cache disponível.", error);
-    Object.assign(state, loadState());
    }
    renderSalesRankingTvMode();
    startSalesRankingTvClock();
+   startSalesRankingTvAlternation();
    return;
   }
+  bindEvents();
+  setDefaultReportPeriod();
   // Nao tente gravar migracoes de compatibilidade antes de validar a sessao e
   // carregar a base do servidor. Fazer isso no boot anonimo criava POSTs 401 e
   // podia montar um diff sobre um snapshot local incompleto.
@@ -1477,8 +1655,10 @@ async function boot() {
     remoteRefreshOnNavigationEnabled = true;
    });
  } finally {
-  els.loginSubmit.disabled = false;
-  els.loginSubmit.textContent = "Entrar";
+  if (els.loginSubmit) {
+   els.loginSubmit.disabled = false;
+   els.loginSubmit.textContent = "Entrar";
+  }
  }
 }
 
@@ -1541,6 +1721,7 @@ function bindDialogEnterNavigation() {
 
 function bindEvents() {
  bindDialogEnterNavigation();
+ bindAttendanceEvents();
  ensureQuickProjectCustomerButton();
  els.loginForm.addEventListener("submit", handleLogin);
  els.logoutBtn.addEventListener("click", handleLogout);
@@ -1576,14 +1757,14 @@ function bindEvents() {
  enhanceSearchableSelect(els.invoicePerson, { placeholder: "Digite o nome completo do cliente" });
  enhanceSearchableSelect(els.transactionProject, { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(els.projectReportSelect, { placeholder: "Digite o nome completo do projeto" });
- enhanceSearchableSelect(document.querySelector("#projectOverviewSelect"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#projectOverviewSelect"), { placeholder: "Buscar cliente" });
  enhanceSearchableSelect(document.querySelector("#projectCostViewerProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#financeControlProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#projectCostFinanceProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#projectCostExpenseProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#stockFilterProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#stockEntryProject"), { placeholder: "Digite o nome completo do projeto" });
- enhanceSearchableSelect(document.querySelector("#stockExitProject"), { placeholder: "Digite o nome completo do projeto" });
+ enhanceSearchableSelect(document.querySelector("#stockExitProject"), { placeholder: "Buscar cliente ou projeto" });
  enhanceSearchableSelect(document.querySelector("#crmProjectFilter"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#invoiceProject"), { placeholder: "Digite o nome completo do projeto" });
  enhanceSearchableSelect(document.querySelector("#invoiceLinkProject"), { placeholder: "Digite o nome completo do projeto" });
@@ -1598,6 +1779,9 @@ function bindEvents() {
   saveInvoice();
  });
  els.invoiceSearch.addEventListener("input", renderInvoices);
+ els.invoiceCompanyFilter?.addEventListener("change", renderInvoices);
+ els.invoicePeriodFilter?.addEventListener("change", () => { updateInvoicePeriodControls(); renderInvoices(); });
+ [els.invoicePeriodStart, els.invoicePeriodEnd].filter(Boolean).forEach((field) => field.addEventListener("change", renderInvoices));
  els.invoiceGrossAmount.addEventListener("input", suggestInvoiceAccountingValue);
  els.invoiceTaxAmount.addEventListener("input", suggestInvoiceAccountingValue);
  els.invoiceXmlFile.addEventListener("change", importInvoiceXml);
@@ -1612,6 +1796,7 @@ function bindEvents() {
   }
   saveInvoiceLink();
  });
+ updateInvoicePeriodControls();
  updateInvoiceFormForKind(currentInvoiceKind);
  els.invoiceIssueDate.value = todayIso;
 
@@ -1637,10 +1822,61 @@ function bindEvents() {
  els.salesRankTvMetricPeriod?.addEventListener("change", () => { syncSalesRankingTvMetricConversion(); renderSalesRankingTvMetricsAdmin(); });
  els.salesRankTvMetricProposals?.addEventListener("input", syncSalesRankingTvMetricConversion);
  els.salesRankTvMetricSales?.addEventListener("input", syncSalesRankingTvMetricConversion);
- els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "manual"));
- els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "manual"));
+ els.openManualSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "unified"));
+ els.openManualSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "unified"));
 
  document.addEventListener("click", (event) => {
+  const stockPurchaseDetailsButton = event.target.closest("[data-stock-purchase-details]");
+  if (stockPurchaseDetailsButton) {
+   event.preventDefault();
+   openStockPurchaseItemsDialog();
+   return;
+  }
+  const stockMonthDetailButton = event.target.closest("[data-stock-month-details]");
+  if (stockMonthDetailButton) {
+   event.preventDefault();
+   openStockMonthlyMovementsDialog(stockMonthDetailButton.dataset.stockMonthDetails);
+   return;
+  }
+  if (event.target.closest("#closeStockMonthlyMovementsDialog")) {
+   stockMonthlyMovementsSearch = "";
+   const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+   if (monthlySearchInput) monthlySearchInput.value = "";
+   document.querySelector("#stockMonthlyMovementsDialog")?.close();
+   return;
+  }
+  if (event.target.closest("#closeStockItemDetailDialog")) {
+   document.querySelector("#stockItemDetailDialog")?.close();
+   return;
+  }
+  const stockItemDetailButton = event.target.closest("[data-stock-item-detail]");
+  if (stockItemDetailButton) {
+   event.preventDefault();
+   openStockItemDetail(stockItemDetailButton.dataset.stockItemDetail);
+   return;
+  }
+  if (event.target.closest("#stockMonthlyMovementsSearchClear")) {
+   stockMonthlyMovementsSearch = "";
+   const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+   if (monthlySearchInput) { monthlySearchInput.value = ""; monthlySearchInput.focus(); }
+   renderStockMonthlyMovementsList();
+   return;
+  }
+  const stockActionButton = event.target.closest("[data-stock-item-action]");
+  if (stockActionButton) {
+   event.preventDefault();
+   event.stopPropagation();
+   const action = stockActionButton.dataset.stockItemAction;
+   const itemId = stockActionButton.dataset.id;
+   // Sempre abre a aba Itens antes de iniciar a edição, mesmo quando o clique
+   // veio de um card ou de uma seção que estava visualmente oculta.
+   if (action === "edit") setStockTab("itens");
+   Promise.resolve(handleStockItemAction(action, itemId)).catch((error) => {
+    console.error("Falha ao executar ação do item de estoque", error);
+    toast("Não foi possível abrir ou concluir a ação do item. Verifique os dados e tente novamente.");
+   });
+   return;
+  }
   const stockTabButton = event.target.closest("[data-stock-tab]");
   if (stockTabButton) {
    event.preventDefault();
@@ -1649,10 +1885,46 @@ function bindEvents() {
   }
   if (event.target.closest("[data-fulfill-material-request]")) handleStockMaterialRequestAction(event);
  });
+ document.addEventListener("keydown", (event) => {
+  const stockDetailTarget = event.target?.closest?.("[data-stock-item-detail]");
+  if (stockDetailTarget && stockDetailTarget.tagName !== "BUTTON" && ["Enter", " "].includes(event.key) && event.target === stockDetailTarget) {
+   event.preventDefault();
+   openStockItemDetail(stockDetailTarget.dataset.stockItemDetail);
+   return;
+  }
+  const purchaseTarget = event.target?.closest?.("[data-stock-purchase-details]");
+  if (purchaseTarget && ["Enter", " "].includes(event.key)) {
+   event.preventDefault();
+   openStockPurchaseItemsDialog();
+   return;
+  }
+  const target = event.target?.closest?.("[data-stock-month-details]");
+  if (!target || !["Enter", " "].includes(event.key)) return;
+  event.preventDefault();
+  openStockMonthlyMovementsDialog(target.dataset.stockMonthDetails);
+ });
  els.stockItemForm.addEventListener("submit", saveStockItem);
+ els.stockInternalCode?.addEventListener("input", () => { els.stockInternalCode.dataset.autoGenerated = "0"; });
  els.cancelStockItemEditBtn.addEventListener("click", resetStockItemForm);
+ els.backToStockItemsBtn?.addEventListener("click", resetStockItemForm);
  els.stockCategory.addEventListener("change", toggleNewStockCategoryField);
- els.stockItemSearch.addEventListener("input", renderStockItems);
+ els.stockItemSearch?.addEventListener("input", () => {
+  if (els.stockQuickSearch && els.stockQuickSearch.value !== els.stockItemSearch.value) els.stockQuickSearch.value = els.stockItemSearch.value;
+  renderStockItems();
+  renderStockQuickSearchResults();
+  renderStockCategoryDetail();
+ });
+ // Delegação no document garante a pesquisa mesmo após a seção de estoque ser remontada pelo React.
+ document.addEventListener("input", (event) => {
+  if (event.target?.id !== "stockQuickSearch") return;
+  handleStockQuickSearchInput();
+ });
+ // Busca dentro do diálogo de Entradas/Saídas do mês: refiltra só a lista do diálogo.
+ document.addEventListener("input", (event) => {
+  if (event.target?.id !== "stockMonthlyMovementsSearch") return;
+  stockMonthlyMovementsSearch = event.target.value || "";
+  renderStockMonthlyMovementsList();
+ });
  if (els.addStockSpreadsheetBtn && els.stockSpreadsheetFileInput) {
   els.addStockSpreadsheetBtn.addEventListener("click", () => els.stockSpreadsheetFileInput.click());
   els.stockSpreadsheetFileInput.addEventListener("change", (event) => {
@@ -1684,16 +1956,82 @@ function bindEvents() {
   });
  });
  els.stockEntryForm.addEventListener("submit", saveStockEntry);
+ document.querySelector("#newStockEntryItemBtn")?.addEventListener("click", () => openStockEntryNewItemDialog(els.stockEntryItem));
+ document.querySelector("#stockEntryNewItemForm")?.addEventListener("submit", saveStockEntryNewItem);
+ document.querySelector("#stockEntryNewItemDialog")?.addEventListener("close", () => { stockEntryNewItemTargetSelect = null; });
+ ["#closeStockEntryNewItemDialog", "#cancelStockEntryNewItemBtn"].forEach((selector) => {
+  document.querySelector(selector)?.addEventListener("click", () => document.querySelector("#stockEntryNewItemDialog")?.close());
+ });
+ document.querySelector("#addStockEntryLineBtn")?.addEventListener("click", addStockEntryExtraLine);
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("click", (event) => {
+  const create = event.target.closest("[data-stock-entry-new-item]");
+  if (create) {
+   const targetSelect = create.closest("[data-stock-entry-extra-line]")?.querySelector(".stock-entry-extra-item");
+   if (targetSelect) openStockEntryNewItemDialog(targetSelect);
+   return;
+  }
+  const remove = event.target.closest("[data-stock-entry-remove-line]");
+  if (!remove) return;
+  remove.closest("[data-stock-entry-extra-line]")?.remove();
+  updateStockEntryTotalCost();
+ });
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("input", updateStockEntryTotalCost);
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("click", (event) => {
+  const button = event.target.closest(".stock-entry-replicate-average");
+  if (!button) return;
+  const row = button.closest("[data-stock-entry-extra-line]");
+  const select = row?.querySelector(".stock-entry-extra-item");
+  const item = state.stockItems.find((entry) => String(entry.id) === String(select?.value || ""));
+  const cost = row?.querySelector(".stock-entry-extra-unit-cost");
+  const average = Number(item?.averageCost || 0);
+  if (!item) { toast("Selecione primeiro o material desta linha."); return; }
+  if (!Number.isFinite(average) || average <= 0) { toast("Este material ainda não possui custo médio válido cadastrado."); return; }
+  cost.value = average.toFixed(2); updateStockEntryTotalCost();
+  toast(`Valor médio de ${stockItemLabel(item)} replicado: ${money(average)}.`);
+ });
+ document.querySelector("#stockEntryExtraRows")?.addEventListener("change", (event) => {
+  if (!event.target.matches(".stock-entry-extra-item")) return;
+  updateStockEntryTotalCost();
+ });
  els.newStockEntrySupplierBtn.addEventListener("click", createSupplierFromStockEntryDialog);
  els.stockEntryQuantity.addEventListener("input", updateStockEntryTotalCost);
  els.stockEntryUnitCost.addEventListener("input", updateStockEntryTotalCost);
+ document.querySelector("#replicateStockAverageCostBtn")?.addEventListener("click", () => {
+  const selectedId = String(els.stockEntryItem?.value || "");
+  const item = state.stockItems.find((entry) => String(entry.id) === selectedId);
+  if (!item) { toast("Selecione primeiro o material do estoque."); return; }
+  const average = Number(item.averageCost || 0);
+  if (!Number.isFinite(average) || average <= 0) { toast("Este material ainda não possui custo médio válido cadastrado."); return; }
+  els.stockEntryUnitCost.value = average.toFixed(2);
+  updateStockEntryTotalCost();
+  toast(`Valor médio de ${stockItemLabel(item)} replicado: ${money(average)}.`);
+ });
+ els.stockEntryItem?.addEventListener("change", () => {
+  // Mantém a seleção explícita do usuário; não troca o item ao interagir com outros campos.
+  updateStockEntryTotalCost();
+ });
  els.stockExitForm.addEventListener("submit", saveStockExit);
+ document.querySelector("#addStockExitLineBtn")?.addEventListener("click", addStockExitExtraLine);
+ document.querySelector("#stockExitExtraRows")?.addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-stock-exit-remove-line]");
+  if (!remove) return;
+  remove.closest("[data-stock-exit-extra-line]")?.remove();
+  updateStockExitCostPreview();
+ });
+ document.querySelector("#stockExitExtraRows")?.addEventListener("input", updateStockExitCostPreview);
+ document.querySelector("#stockExitExtraRows")?.addEventListener("change", (event) => {
+  if (event.target.matches(".stock-exit-extra-item")) updateStockExitCostPreview();
+ });
  els.stockExitType.addEventListener("change", updateStockExitTypeUi);
+ els.stockExitItem.addEventListener("change", updateStockExitCostPreview);
+ els.stockExitQuantity.addEventListener("input", updateStockExitCostPreview);
+ document.querySelector("#newTransactionCategoryBtn")?.addEventListener("click", createTransactionCategory);
  els.newStockExitProjectBtn.addEventListener("click", createProjectFromStockExitDialog);
+ enhanceSearchableSelect(els.stockEntrySupplier, { placeholder: "Digite o nome completo do fornecedor" });
  enhanceSearchableSelect(els.stockEntryItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockExitItem, { placeholder: "Buscar item" });
  enhanceSearchableSelect(els.stockEntryProject, { placeholder: "Buscar projeto" });
- enhanceSearchableSelect(els.stockExitProject, { placeholder: "Buscar projeto" });
+ enhanceSearchableSelect(els.stockExitProject, { placeholder: "Buscar cliente ou projeto" });
  enhanceSearchableSelect(els.stockFilterProject, { placeholder: "Todos os projetos" });
  enhanceSearchableSelect(els.stockFilterItem, { placeholder: "Todos os itens" });
  els.protocolProject?.addEventListener("change", fillProtocolFromSelectedProject);
@@ -1716,7 +2054,7 @@ function bindEvents() {
   hydrateOpportunityProposalContext({ force: true });
  });
  els.opportunityProject?.addEventListener("change", () => hydrateOpportunityProposalContext({ force: true }));
- bindClickOnce("#newOpportunityBtn", "Opportunity", () => openOpportunityDialog(null));
+ bindClickOnce("#newOpportunityBtn", "Opportunity", () => openOpportunityTypeDialog());
  document.querySelector("#manageSellersBtn").addEventListener("click", openSellerDialog);
  document.querySelector("#newTaskBtn").addEventListener("click", openTaskDialog);
 
@@ -1773,6 +2111,14 @@ function bindEvents() {
   event.preventDefault();
   const opportunity = pendingWonOpportunity;
   if (!opportunity || event.submitter?.value === "cancel") {
+   if (opportunity) {
+    const businessUnit = normalizeBusinessUnit(els.opportunityWonBusinessUnit?.value || opportunity.businessUnit || "lumeris");
+    opportunity.businessUnit = businessUnit;
+    opportunity.businessUnitLabel = businessUnitLabel(businessUnit);
+    opportunity.postWinSettings = { ...(opportunity.postWinSettings || {}), businessUnit, businessUnitLabel: businessUnitLabel(businessUnit) };
+    opportunity.updatedAt = new Date().toISOString();
+    persist("crm");
+   }
    pendingWonOpportunity = null;
    els.opportunityWonDialog.close();
    return;
@@ -1794,7 +2140,10 @@ function bindEvents() {
  els.opportunityWonEntryAmount.addEventListener("input", () => renderOpportunityWonInstallmentPlan());
  els.opportunityWonInstallments.addEventListener("input", () => renderOpportunityWonInstallmentPlan());
  els.opportunityWonFirstDueDate.addEventListener("change", () => renderOpportunityWonInstallmentPlan());
- els.opportunityWonInstallmentPlan.addEventListener("input", updateOpportunityWonPaymentTotal);
+ els.opportunityWonInstallmentPlan.addEventListener("input", (event) => {
+  if (event.target.matches("[data-won-installment-percent]")) updateOpportunityWonInstallmentPercentages();
+  else updateOpportunityWonPaymentTotal();
+ });
  els.opportunityWonContractBtn.addEventListener("click", prepareOpportunityContractFromDialog);
 
  // Ganchos para vincular a oportunidade de volta à venda/projeto gerado, sem alterar
@@ -1814,8 +2163,8 @@ function bindEvents() {
  });
  els.crmReportStart.addEventListener("input", renderCrmReports);
  els.crmReportEnd.addEventListener("input", renderCrmReports);
- els.openSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month"));
- els.openSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year"));
+ els.openSalesRankMonthTvBtn?.addEventListener("click", () => openSalesRankingTv("month", "unified"));
+ els.openSalesRankYearTvBtn?.addEventListener("click", () => openSalesRankingTv("year", "unified"));
  els.toggleLostOpportunitiesBtn.addEventListener("click", () => {
   showLostOpportunities = !showLostOpportunities;
   renderPipelineBoard();
@@ -1825,9 +2174,15 @@ function bindEvents() {
  });
  updateCrmReportPeriodUi();
 
+ document.querySelector("#receberCompanyFilter")?.addEventListener("change", renderAll);
+ document.querySelector("#pagarCompanyFilter")?.addEventListener("change", renderAll);
  els.navItems.forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
- [els.financeControlPeriod, els.financeControlProject, els.financeControlBudgetStatus].filter(Boolean).forEach((field) => {
+ [els.financeControlPeriod, els.financeControlCompany, els.financeControlProject, els.financeControlBudgetStatus].filter(Boolean).forEach((field) => {
   field.addEventListener("change", () => {
+   if (field === els.financeControlCompany) {
+    const financeProject = document.querySelector("#projectCostFinanceProject");
+    if (financeProject) financeProject.value = "todos";
+   }
    if (field === els.financeControlProject) {
     const costProject = document.querySelector("#projectCostFinanceProject");
     if (costProject && [...costProject.options].some((option)=>option.value===field.value)) costProject.value = field.value;
@@ -1843,7 +2198,7 @@ function bindEvents() {
  document.querySelector("#newTransactionBtn").addEventListener("click", () => openTransactionDialog());
  document.querySelector("#newSaleBtn").addEventListener("click", openSaleDialog);
  document.querySelector("#newSaleInlineBtn").addEventListener("click", openSaleDialog);
- bindClickOnce("#newOpportunityBtn", "Opportunity", () => openOpportunityDialog());
+ bindClickOnce("#newOpportunityBtn", "Opportunity", () => openOpportunityTypeDialog());
  els.opportunityDeleteBtn?.addEventListener("click", deleteOpportunity);
  document.querySelector("#clearCrmFilters").addEventListener("click", clearCrmFilters);
  els.addOpportunityAttachmentBtn.addEventListener("click", () => addOpportunityAttachmentRow());
@@ -1861,10 +2216,79 @@ function bindEvents() {
  els.applyProposalRecommendedPowerBtn?.addEventListener("click", applyProposalRecommendedPower);
  els.proposalConsumption?.addEventListener("input", updateProposalRecommendedPower);
  els.proposalGenerationFactor?.addEventListener("input", updateProposalRecommendedPower);
+ els.proposalGenerationLossPercent?.addEventListener("input", () => {
+  const value = Math.min(100, Math.max(0, Number(els.proposalGenerationLossPercent.value || 0)));
+  if (Number(els.proposalGenerationLossPercent.value || 0) !== value) els.proposalGenerationLossPercent.value = String(value);
+  recalculateProposalGenerationFromPower();
+ });
+ // Mantém o consumo médio sincronizado com os consumos mensais informados na proposta.
+ // Campos vazios são ignorados; valores iguais a zero digitados explicitamente entram na média.
+ els.proposalMonthlyRows?.addEventListener("input", (event) => {
+  const target = event.target;
+  if (!target?.matches?.("[data-proposal-consumption-month]")) return;
+  const monthlyInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-consumption-month]")];
+  const filledValues = monthlyInputs
+   .filter((input) => String(input.value ?? "").trim() !== "")
+   .map((input) => Number(input.value))
+   .filter((value) => Number.isFinite(value) && value >= 0);
+  if (els.proposalConsumption) {
+   if (filledValues.length) {
+    const average = filledValues.reduce((sum, value) => sum + value, 0) / filledValues.length;
+    els.proposalConsumption.value = String(Number(average.toFixed(2)));
+   } else {
+    els.proposalConsumption.value = "";
+   }
+   updateProposalRecommendedPower();
+  }
+ });
  document.querySelectorAll("[data-proposal-template]").forEach((button) => button.addEventListener("click", () => selectProposalTemplate(button.dataset.proposalTemplate, button)));
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => button.addEventListener("click", () => navigateOpportunityFlowStep(button.dataset.opportunityFlowStep)));
+ document.querySelector("#newLssPolicyBtn")?.addEventListener("click", () => openLssPolicyEditor());
+ document.querySelector("#importLssPoliciesBtn")?.addEventListener("click", () => document.querySelector("#lssPolicyImportFile")?.click());
+ document.querySelector("#lssPolicyImportFile")?.addEventListener("change", importLssPoliciesFromFile);
+ document.querySelector("#closeLssPolicyEditorBtn")?.addEventListener("click", closeLssPolicyEditor);
+ document.querySelector("#cancelLssPolicyEditBtn")?.addEventListener("click", closeLssPolicyEditor);
+ document.querySelector("#lssPolicyForm")?.addEventListener("submit", saveLssPolicy);
+ document.querySelector("#lssPolicyList")?.addEventListener("click", handleLssPolicyAction);
+ document.querySelector("#lssPolicyCancelled")?.addEventListener("change", updateLssPolicyCancellationFields);
+ document.querySelector("#lssPolicyOpportunity")?.addEventListener("change", linkLssPolicyOpportunity);
+ document.querySelector("#lssPolicySearch")?.addEventListener("input", renderLssPolicies);
+ document.querySelector("#lssPolicyStatusFilter")?.addEventListener("change", renderLssPolicies);
+ document.querySelectorAll("[data-wizard-opportunity-type]").forEach((button) => button.addEventListener("click", async () => {
+  const type = normalizedProposalType(button.dataset.wizardOpportunityType) || "LE";
+  document.querySelectorAll("[data-wizard-opportunity-type]").forEach((card) => card.classList.toggle("is-selected", card === button));
+  selectedProposalTemplate = type;
+  syncOpportunityProposalUi();
+  try {
+   const generated = await allocateNextProposalNumber(type);
+   if (els.opportunityNumber) els.opportunityNumber.value = generated.number;
+   if (els.proposalCode) els.proposalCode.value = generated.proposalCode;
+  } catch (error) {
+   if (els.opportunityNumber) els.opportunityNumber.value = rePrefixProjectNumber("", type);
+   if (els.proposalCode) els.proposalCode.value = rePrefixProjectNumber("", type);
+  }
+  refreshOpportunityWizardStatus();
+  navigateOpportunityFlowStep("2");
+ }));
+ document.querySelector("#opportunityWizardBack")?.addEventListener("click", () => navigateOpportunityFlowStep(String(Math.max(1, opportunityWizardStep - 1))));
+ document.querySelector("#opportunityWizardNext")?.addEventListener("click", () => {
+  if (opportunityWizardStep >= 6) {
+   els.opportunityForm?.requestSubmit();
+  } else {
+   navigateOpportunityFlowStep(String(opportunityWizardStep + 1));
+  }
+ });
  els.opportunityForm?.addEventListener("input", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
  els.opportunityForm?.addEventListener("change", (event)=>{ if(event.target?.closest?.("#opportunityProposalPanel")){ event.target.classList.remove("proposal-field-error"); event.target.removeAttribute("aria-invalid"); } });
+ els.opportunityForm?.addEventListener("input", refreshOpportunityWizardStatus);
+ els.opportunityForm?.addEventListener("change", refreshOpportunityWizardStatus);
+ const lmnCostInputSelector = '[id^="proposalLmnService"][id$="Quantity"], [id^="proposalLmnService"][id$="Value"], [id^="proposalLmnMaterial"][id$="Quantity"], [id^="proposalLmnMaterial"][id$="Value"], #proposalLmnDistanceKm, #proposalLmnTollQuantity, #proposalLmnTollValue, #proposalLmnDiscount';
+ els.opportunityForm?.addEventListener("input", (event) => {
+  if (event.target?.matches?.(lmnCostInputSelector) || event.target?.matches?.("#proposalLmnPayment1, #proposalLmnPayment2")) updateLmnTotalAndPayment();
+ });
+ els.opportunityForm?.addEventListener("change", (event) => {
+  if (event.target?.matches?.(lmnCostInputSelector) || event.target?.id === "proposalLmnPaymentMode" || event.target?.matches?.("#proposalLmnPayment1, #proposalLmnPayment2")) updateLmnTotalAndPayment();
+ });
  [els.proposalConsumption].forEach((field) => {
   field.addEventListener("change", () => renderProposalMonthlyRows(readOpportunityProposalFromForm()));
  });
@@ -1922,17 +2346,21 @@ function bindEvents() {
   "#crmSearch",
   "#crmMinValue",
   "#crmMaxValue",
+  "#crmDateFilterMode",
   "#crmCloseStart",
   "#crmCloseEnd",
   "#crmPendingOnly",
   "#crmStaleOnly",
+  "#followUpSearch",
   "#receberStatus",
+  "#receberCompanyFilter",
   "#receberPeriodMode",
   "#receberYear",
   "#receberPeriodStart",
   "#receberPeriodEnd",
   "#pagarSearch",
   "#pagarStatus",
+  "#pagarCompanyFilter",
   "#pagarPeriodMode",
   "#pagarYear",
   "#pagarPeriodStart",
@@ -1947,6 +2375,7 @@ function bindEvents() {
   "#bankMonthFilter",
   "#bankYearFilter",
   "#peopleSearch",
+  "#clientSearch",
   "#categoryReportType",
   "#reportStart",
   "#reportEnd",
@@ -1979,6 +2408,7 @@ function bindEvents() {
   hydrateStatusOptions();
   setDefaultDreGroup();
   updateTransactionInstallmentUi();
+  hydrateTransactionProjectClassification();
  });
 
  els.transactionStatus.addEventListener("change", () => {
@@ -1987,7 +2417,20 @@ function bindEvents() {
   }
  });
 
- els.transactionProjectMode.addEventListener("change", renderAllocationControls);
+ els.transactionProjectMode.addEventListener("change", () => {
+  renderAllocationControls();
+  hydrateTransactionProjectClassification();
+ });
+ els.transactionProject?.addEventListener("change", () => {
+  if (els.transactionBusinessUnit && els.transactionProjectMode.value === "single") {
+   const project = state.projects.find((row) => String(row?.id || "") === String(els.transactionProject.value || ""));
+   if (project) els.transactionBusinessUnit.value = projectBusinessUnit(project);
+  }
+  hydrateTransactionProjectClassification();
+ });
+ els.allocationRows?.addEventListener("change", (event) => {
+  if (event.target?.matches?.("[data-allocation-project]")) hydrateTransactionProjectClassification();
+ });
  els.transactionAmount.addEventListener("input", renderAllocationTotal);
  els.transactionAmount.addEventListener("input", renderTransactionInstallmentPreview);
  els.transactionDueDate.addEventListener("input", renderTransactionInstallmentPreview);
@@ -2158,6 +2601,7 @@ function bindEvents() {
   els.installationClosedDate,
   els.installationPanels,
   els.installationOutsourcingCost,
+  els.installationTeamType,
  ].forEach((field) => {
   field.addEventListener("input", updateInstallationFormCalculations);
   field.addEventListener("change", updateInstallationFormCalculations);
@@ -2194,6 +2638,44 @@ function bindEvents() {
   if (isHidden) resetInstallationForm();
   setInstallationFormVisible(isHidden);
  });
+ document.querySelector("#installationInlineCalendarGrid")?.addEventListener("click", handleInstallationInlineCalendarClick);
+ document.querySelector("#installationCalendarPrev")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(installationInlineCalendarDate.getFullYear(), installationInlineCalendarDate.getMonth()-1, 1); renderInstallationInlineCalendar(); });
+ document.querySelector("#installationCalendarNext")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(installationInlineCalendarDate.getFullYear(), installationInlineCalendarDate.getMonth()+1, 1); renderInstallationInlineCalendar(); });
+ document.querySelector("#installationCalendarToday")?.addEventListener("click", () => { installationInlineCalendarDate = new Date(); renderInstallationInlineCalendar(); });
+ document.querySelector("#scheduleInstallationBtn")?.addEventListener("click", () => {
+  installationScheduleSelection = null;
+  const search = document.querySelector("#installationScheduleSearch");
+  if (search) search.value = "";
+  const date = document.querySelector("#installationScheduleDate");
+  if (date) date.value = "";
+  installationScheduleDraftDates = [];
+  renderInstallationScheduleDraftDates();
+  const confirmed = document.querySelector('input[name="installationScheduleCertaintyChoice"][value="confirmada"]');
+  if (confirmed) confirmed.checked = true;
+  renderInstallationScheduler();
+  setInstallationSchedulerVisible(true);
+ });
+ document.querySelector("#backFromInstallationSchedulerBtn")?.addEventListener("click", () => setInstallationSchedulerVisible(false));
+ document.querySelector("#backToInstallationListBtn")?.addEventListener("click", () => setInstallationFormVisible(false));
+ document.querySelector("#addInstallationScheduleDateBtn")?.addEventListener("click", addInstallationScheduleDraftDate);
+ document.querySelector("#installationScheduleDatesList")?.addEventListener("click", (event) => {
+  const remove = event.target.closest?.("[data-remove-schedule-date]");
+  if (!remove) return;
+  installationScheduleDraftDates = installationScheduleDraftDates.filter(date => date !== remove.dataset.removeScheduleDate);
+  const scheduleDateInput = document.querySelector("#installationScheduleDate");
+  if (scheduleDateInput?.value === remove.dataset.removeScheduleDate) scheduleDateInput.value = "";
+  renderInstallationScheduleDraftDates();
+ });
+ document.querySelector("#installationScheduleSearch")?.addEventListener("input", renderInstallationSchedulerItems);
+ document.querySelector("#installationScheduleItems")?.addEventListener("click", (event) => {
+  const button = event.target.closest?.("[data-schedule-target-kind][data-schedule-target-id]");
+  if (!button) return;
+  installationScheduleSelection = { kind: button.dataset.scheduleTargetKind, id: button.dataset.scheduleTargetId };
+  updateInstallationScheduleSelection();
+  renderInstallationSchedulerItems();
+ });
+ document.querySelector("#installationSchedulerForm")?.addEventListener("submit", saveInstallationSchedule);
+ document.querySelector("#deleteInstallationScheduleBtn")?.addEventListener("click", deleteInstallationSchedule);
  els.resetInstallationFilters.addEventListener("click", clearInstallationFilters);
  els.technicalPhotoGrid.addEventListener("change", handleTechnicalPhotoUpload);
  els.technicalPhotoGrid.addEventListener("click", handleTechnicalPhotoRemove);
@@ -2203,8 +2685,12 @@ function bindEvents() {
 
  els.workflowStatusForm?.addEventListener("submit", confirmWorkflowStatusChange);
  document.querySelectorAll("[data-close-workflow-status]").forEach((button)=>button.addEventListener("click", closeWorkflowStatusDialog));
- els.projectOverviewSelect?.addEventListener("change", () => { const id = els.projectOverviewSelect.value; if (id) openProjectOverviewFullDetail(id); });
- els.projectOverviewSearch?.addEventListener("input", renderProjectOverview);
+ document.getElementById("financialProjectMetadataForm")?.addEventListener("submit", saveFinancialProjectMetadata);
+ document.querySelectorAll("[data-close-financial-project-metadata]").forEach((button) => button.addEventListener("click", closeFinancialProjectMetadataDialog));
+ document.querySelectorAll("#projectOverviewSearch, #projectOverviewSelect").forEach((field) => {
+  field.addEventListener("input", renderProjectOverview);
+  field.addEventListener("change", renderProjectOverview);
+ });
  els.projectOverviewFullBack?.addEventListener("click", closeProjectOverviewFullDetail);
  els.projectOverviewFullDelete?.addEventListener("click", deleteProjectFromOverview);
 
@@ -2225,6 +2711,9 @@ function bindEvents() {
   els.protocolFilterUtility,
   els.protocolFilterActivityType,
   els.protocolFilterStatus,
+  els.protocolFilterCondition,
+  els.protocolFilterStartDate,
+  els.protocolFilterEndDate,
   els.protocolFilterResponsible,
   els.protocolFilterCity,
  els.protocolFilterProject,
@@ -2246,6 +2735,10 @@ function bindEvents() {
  els.personForm.addEventListener("submit", (event) => {
   event.preventDefault();
   savePerson();
+ });
+ els.clientForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveClient();
  });
  els.quickPersonForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -2314,6 +2807,7 @@ function loadState() {
   crmPipelines: [],
   opportunityStages: [],
   opportunities: [],
+  lssPolicies: [],
   opportunityHistory: [],
   projects: [],
   costCenters: [],
@@ -2327,6 +2821,8 @@ function loadState() {
   stockMovements: [],
   stockLocations: [],
   stockBaselineVersion: "",
+  stockManualImportAt: "",
+  stockManualImportSource: "",
   installationWorkers: [],
   installations: [],
   opportunities: [],
@@ -2374,8 +2870,12 @@ function normalizeState(data) {
   crmPipelines: Array.isArray(data.crmPipelines) ? data.crmPipelines : [],
   opportunityStages: Array.isArray(data.opportunityStages) ? data.opportunityStages : [],
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
+  lssPolicies: Array.isArray(data.lssPolicies) ? data.lssPolicies : [],
   opportunityHistory: Array.isArray(data.opportunityHistory) ? data.opportunityHistory : [],
   projects: Array.isArray(data.projects) ? data.projects : [],
+  attendanceEmployees: Array.isArray(data.attendanceEmployees) ? data.attendanceEmployees : [],
+  attendanceRecords: Array.isArray(data.attendanceRecords) ? data.attendanceRecords : [],
+  employeeAllocations: Array.isArray(data.employeeAllocations) ? data.employeeAllocations : [],
   costCenters: Array.isArray(data.costCenters) ? data.costCenters : [],
   bankAccounts: Array.isArray(data.bankAccounts) ? data.bankAccounts : [],
   bankMovements: Array.isArray(data.bankMovements) ? data.bankMovements : [],
@@ -2387,6 +2887,9 @@ function normalizeState(data) {
   stockMovements: Array.isArray(data.stockMovements) ? data.stockMovements : [],
   stockLocations: Array.isArray(data.stockLocations) ? data.stockLocations : [],
   stockBaselineVersion: data.stockBaselineVersion || "",
+  stockManualImportAt: data.stockManualImportAt || "",
+  stockManualImportSource: data.stockManualImportSource || "",
+  stockCatalogMigrationVersion: data.stockCatalogMigrationVersion || "",
   installationWorkers: Array.isArray(data.installationWorkers) ? data.installationWorkers : [],
   installations: Array.isArray(data.installations) ? data.installations : [],
   opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
@@ -2708,6 +3211,9 @@ normalized.salesTargets = normalized.salesTargets
   personId: "",
   document: "",
   projectId: "",
+  businessUnit: "lumeris",
+  businessUnitLabel: "Lumeris",
+  businessUnitOverride: false,
   category: "",
   grossAmount: 0,
   taxAmount: 0,
@@ -2927,6 +3433,7 @@ normalized.salesTargets = normalized.salesTargets
   consumerUnit: "",
   projectId: "",
   status: "novo",
+  condition: "",
   responsibleUserId: "",
   openedAt: "",
   utilityDeadline: "",
@@ -3463,7 +3970,7 @@ function hasPendingSyncForScopes(scopes) {
  ));
 }
 
-async function waitForSyncIdle(timeoutMs = SYNC_TIMEOUT_MS + 5000) {
+async function waitForSyncIdle(timeoutMs = SYNC_WRITE_TIMEOUT_MS + 15000) {
  const startedAt = Date.now();
  while (syncInFlight) {
   if (Date.now() - startedAt > timeoutMs) {
@@ -3756,7 +4263,8 @@ function scheduleRemoteInitializationRetry() {
 
 function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  const controller = new AbortController();
- const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+ let timedOut = false;
+ const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
  const requestUrl = new URL(url, window.location.origin);
  const headers = new Headers(options.headers || {});
  // A sessão é enviada pelo navegador em cookie HttpOnly/SameSite. Nenhum JWT
@@ -3772,6 +4280,16 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
     window.setTimeout(showLogin, 0);
    }
    return response;
+  })
+  .catch((error) => {
+   if (timedOut || controller.signal.aborted) {
+    const timeoutError = new Error(`O servidor demorou mais de ${Math.ceil(timeoutMs / 1000)} segundos para responder. A operação pode ainda estar sendo processada; aguarde a sincronização automática antes de tentar novamente.`);
+    timeoutError.name = "TimeoutError";
+    timeoutError.code = "request_timeout";
+    timeoutError.cause = error;
+    throw timeoutError;
+   }
+   throw error;
   })
   .finally(() => window.clearTimeout(timeout));
 }
@@ -3851,9 +4369,10 @@ function inferPersistScopes() {
  const view = document.body.dataset.view || "";
  if (view === "crm") return ["crm"];
  if (view === "vendas") return ["vendas"];
- if (["financeirogeral", "receber", "pagar", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "detalhecustoprojeto"].includes(view)) return ["financeiro"];
+ if (["financeirogeral", "receber", "pagar", "pessoas", "clientes", "banco", "apisbancarias", "notasfiscais", "relatorios", "detalhecustoprojeto"].includes(view)) return ["financeiro"];
  if (view === "protocolos") return ["protocolo"];
  if (view === "estoque") return ["estoque"];
+ if (view === "presencas") return ["presencas"];
  if (["projetos", "instalacoes"].includes(view)) return ["projetos"];
  if (view === "usuarios") return ["config"];
  return ["all"];
@@ -4141,7 +4660,7 @@ async function bootstrapRemoteState(localState) {
    clientId: syncClientId(),
    data: normalizeState(cloneStateValue(localState || state)),
   }),
- }, SYNC_TIMEOUT_MS);
+ }, SYNC_WRITE_TIMEOUT_MS);
  const result = await response.json();
  if (!result.ok) {
   const error = new Error(result.error || "Falha ao inicializar base compartilhada");
@@ -4152,7 +4671,7 @@ async function bootstrapRemoteState(localState) {
  return result;
 }
 
-async function fetchRemoteState(knownVersion, knownRevision) {
+async function fetchRemoteState(knownVersion, knownRevision, timeoutMs = SYNC_TIMEOUT_MS) {
  const url = new URL(SHEETS_ENDPOINT, window.location.origin);
  if (knownVersion !== undefined) {
   url.searchParams.set("knownVersion", String(knownVersion || ""));
@@ -4160,7 +4679,7 @@ async function fetchRemoteState(knownVersion, knownRevision) {
   url.searchParams.set("partial", "fields-v1");
  }
  url.searchParams.set("_", String(Date.now()));
- const response = await fetchWithTimeout(url.toString(), { cache: "no-store" }, SYNC_TIMEOUT_MS);
+ const response = await fetchWithTimeout(url.toString(), { cache: "no-store" }, timeoutMs);
  const result = await response.json();
  if (!result.ok) throw new Error(result.error || "Falha ao carregar versao atual");
  return result;
@@ -4443,7 +4962,7 @@ async function pushToSheets(options = {}) {
     baseRevision:Number(remoteRevision||0),
     confirmation:"operations-v1",
    })
-  }, Math.min(SYNC_TIMEOUT_MS, 20000));
+  }, SYNC_WRITE_TIMEOUT_MS);
   const result = await response.json().catch(()=>({}));
   if (!response.ok || !result.ok) {
    const error=new Error(result.message||result.error||`Falha HTTP ${response.status}`);
@@ -4676,13 +5195,15 @@ function clearSensitiveBrowserCaches() {
 function currentSessionUser() {
  const session = getSession();
  if (!session) return null;
- const sessionUsername = session.username.toLowerCase();
+ const sessionUsername = normalizeLoginText(session.username || "");
+ const sessionUserId = String(session.userId || "").trim();
+ const users = Array.isArray(state.users) ? state.users : [];
  const user =
-  state.users.find((item) => item.id === session.userId && item.username === session.username) ||
-  state.users.find((item) => item.username.toLowerCase() === sessionUsername);
- if (user && user.active) return user;
+  users.find((item) => sessionUserId && String(item?.id || "").trim() === sessionUserId) ||
+  users.find((item) => normalizeLoginText(item?.username || "") === sessionUsername);
+ if (user && user.active !== false) return user;
  const tokenUser = accessTokenUser();
- if (tokenUser && (String(tokenUser.id) === String(session.userId) || String(tokenUser.username).toLowerCase() === sessionUsername)) return tokenUser;
+ if (tokenUser && (String(tokenUser.id || "").trim() === sessionUserId || normalizeLoginText(tokenUser.username || "") === sessionUsername)) return tokenUser;
  if (session.user && session.user.active !== false) return { ...session.user, active:true };
  return null;
 }
@@ -4902,7 +5423,7 @@ function normalizeUserSectors(user) {
   if (valid.length) return [...new Set(valid)];
  }
  if (user.role === "estoque") return ["estoque"];
- return DEFAULT_USER_SECTORS.slice();
+ return DEFAULT_ENABLED_USER_SECTORS.slice();
 }
 
 function currentUserSectors() {
@@ -4924,15 +5445,19 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
+ if (baseView === "notificacoes" || baseView === "conversas") return true;
  if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
+ if (baseView === "v2-banco-config" || baseView === "v2-fiscal-config") return false;
  return allowedViewsForSectors(currentUserSectors()).includes(baseView);
 }
 
 function defaultViewForRole() {
  if (isAdmin()) return "dashboard";
  const allowed = allowedViewsForSectors(currentUserSectors()).filter((view) => view !== "dashboard");
- return allowed[0] || "dashboard";
+ // versão unificada: telas antigas substituídas saíram do menu; abrir numa que está no menu
+ const noMenu = [...els.navItems].map((item) => item.dataset.view);
+ return allowed.find((view) => noMenu.includes(view)) || allowed[0] || "dashboard";
 }
 
 // Segunda camada de protecao: alem de bloquear a navegacao em setView(), as funcoes que
@@ -4963,24 +5488,35 @@ function isCommercialUser(user) {
  return sectors.includes("comercial") || sectors.includes("vendas");
 }
 
-function opportunityOwnerDisplay(opportunity) {
- if (opportunity.ownerUserId) {
-  const linkedUser = state.users.find((user) => user.id === opportunity.ownerUserId);
-  if (linkedUser) return linkedUser.name || linkedUser.username;
+function opportunityOwnerDisplay(opportunity = {}) {
+ const ownerUserId = String(opportunity.ownerUserId || "").trim();
+ if (ownerUserId) {
+  const linkedUser = (Array.isArray(state.users) ? state.users : []).find((user) => String(user?.id || "").trim() === ownerUserId);
+  // O nome salvo continua sendo um fallback para registros antigos ou usuários removidos.
+  if (linkedUser) return linkedUser.name || linkedUser.username || opportunity.owner || "Sem responsável";
  }
- return opportunity.owner || "Sem respons\u00e1vel";
+ return String(opportunity.owner || "").trim() || "Sem responsável";
 }
 
-function canViewOpportunity(opportunity) {
+function canViewOpportunity(opportunity = {}) {
  if (canViewCommercialTeam()) return true;
  const user = currentSessionUser();
  if (!user) return false;
- if (opportunity.ownerUserId) return opportunity.ownerUserId === user.id;
- const owner = String(opportunity.owner || "").trim().toLowerCase();
+ const ownerUserId = String(opportunity.ownerUserId || "").trim();
+ const currentUserId = String(user.id || "").trim();
+ if (ownerUserId && currentUserId && ownerUserId === currentUserId) return true;
+ // Um ID que ainda existe e aponta para outra pessoa é autoritativo: não conceder acesso
+ // apenas porque dois usuários compartilham um nome. Só usar o nome como fallback quando
+ // o ID legado não pode mais ser resolvido na lista atual de usuários.
+ if (ownerUserId) {
+  const linkedUserExists = (Array.isArray(state.users) ? state.users : []).some((entry) => String(entry?.id || "").trim() === ownerUserId);
+  if (linkedUserExists) return false;
+ }
+ const owner = normalizeLoginText(opportunity.owner || "");
  if (!owner) return false;
  return [user.name, user.username]
   .filter(Boolean)
-  .map((value) => String(value).trim().toLowerCase())
+  .map((value) => normalizeLoginText(value))
   .includes(owner);
 }
 
@@ -4989,31 +5525,38 @@ function opportunitiesVisibleToCurrentUser() {
 }
 
 function opportunityOwnerSelectOptions(currentOpportunity = null) {
- const sessionUser = currentSessionUser();
- const availableUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [sessionUser].filter(Boolean);
- const commercialUsers = availableUsers
-  .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username));
- const currentOwner = currentOpportunity?.owner || "";
- const hasLegacyOwner = currentOwner && !commercialUsers.some((user) => user.id === currentOpportunity.ownerUserId || (user.name || user.username) === currentOwner);
+ const availableUsers = (Array.isArray(state.users) ? state.users : [])
+  .filter((user) => user && user.active !== false && String(user.id || user.username || "").trim())
+  .filter((user, index, all) => all.findIndex((candidate) => String(candidate.id || candidate.username) === String(user.id || user.username)) === index)
+  .sort((a, b) => String(a.name || a.username || "").localeCompare(String(b.name || b.username || ""), "pt-BR", { sensitivity: "base" }));
+ const currentOwner = String(currentOpportunity?.owner || "").trim();
+ const currentOwnerId = String(currentOpportunity?.ownerUserId || "").trim();
+ const currentOwnerExists = availableUsers.some((user) =>
+  (currentOwnerId && String(user.id || "").trim() === currentOwnerId) ||
+  (currentOwner && normalizeLoginText(user.name || user.username) === normalizeLoginText(currentOwner))
+ );
+ const hasLegacyOwner = Boolean(currentOwner && !currentOwnerExists);
  return [
-  `<option value="">Sem respons\u00e1vel</option>`,
-  ...commercialUsers.map((user) => `<option value="${user.id}">${escapeHtml(user.name || user.username)}</option>`),
-  hasLegacyOwner ? `<option value="legacy:${escapeHtml(currentOwner)}">${escapeHtml(currentOwner)} (texto antigo)</option>` : "",
+  `<option value="">Sem responsável</option>`,
+  ...availableUsers.map((user) => `<option value="${escapeHtml(String(user.id || user.username))}">${escapeHtml(user.name || user.username)}</option>`),
+  hasLegacyOwner ? `<option value="legacy:${escapeHtml(currentOwner)}">${escapeHtml(currentOwner)} (registro antigo)</option>` : "",
  ].join("");
 }
 
 function setOpportunityOwnerValue(opportunity = null) {
  if (!els.opportunityOwner) return;
  els.opportunityOwner.innerHTML = opportunityOwnerSelectOptions(opportunity);
- const matchingUser = opportunity?.ownerUserId ?
-   state.users.find((user) => user.id === opportunity.ownerUserId)
-  : state.users.find((user) => isCommercialUser(user) && (user.name || user.username) === opportunity?.owner);
+ const ownerUserId = String(opportunity?.ownerUserId || "").trim();
+ const ownerName = normalizeLoginText(opportunity?.owner || "");
+ const users = Array.isArray(state.users) ? state.users : [];
+ const matchingUser = (ownerUserId ? users.find((user) => String(user?.id || "").trim() === ownerUserId) : null)
+  || users.find((user) => user.active !== false && ownerName && normalizeLoginText(user.name || user.username) === ownerName);
  if (matchingUser) {
-  els.opportunityOwner.value = matchingUser.id;
- } else if (opportunity.owner) {
+  els.opportunityOwner.value = String(matchingUser.id || matchingUser.username || "");
+ } else if (opportunity?.owner) {
   els.opportunityOwner.value = `legacy:${opportunity.owner}`;
  } else if (!isAdmin() && currentSessionUser()) {
-  els.opportunityOwner.value = currentSessionUser().id;
+  els.opportunityOwner.value = String(currentSessionUser().id || currentSessionUser().username || "");
  } else {
   els.opportunityOwner.value = "";
  }
@@ -5021,11 +5564,11 @@ function setOpportunityOwnerValue(opportunity = null) {
 }
 
 function readOpportunityOwnerFromForm() {
- const selected = els.opportunityOwner.value || "";
+ const selected = String(els.opportunityOwner?.value || "");
  if (!selected) return { owner: "", ownerUserId: "" };
- if (selected.startsWith("legacy:")) return { owner: selected.replace("legacy:", ""), ownerUserId: "" };
- const user = state.users.find((item) => item.id === selected);
- return { owner: user ? (user.name || user.username) : "", ownerUserId: user ? user.id : "" };
+ if (selected.startsWith("legacy:")) return { owner: selected.slice("legacy:".length), ownerUserId: "" };
+ const user = (Array.isArray(state.users) ? state.users : []).find((item) => String(item?.id || item?.username || "") === selected);
+ return { owner: user ? (user.name || user.username) : "", ownerUserId: user ? String(user.id || "") : "" };
 }
 function restoreSessionOrShowLogin() {
  if (getAccessToken() && currentSessionUser()) {
@@ -5063,6 +5606,9 @@ function updateSessionUi() {
  const user = currentSessionUser();
  if (!user) return;
  els.sessionUserName.textContent = user.name || user.username;
+ const sessionAvatar = String(user.avatarDataUrl || "");
+ if (sessionAvatar.startsWith("data:image/")) els.sessionUserName.dataset.avatar = sessionAvatar;
+ else delete els.sessionUserName.dataset.avatar;
  els.sessionUserRole.textContent = userAccessLabel(user);
  els.navItems.forEach((item) => {
   item.classList.toggle("hidden", !canAccessView(item.dataset.view));
@@ -5071,6 +5617,8 @@ function updateSessionUi() {
   const visibleItems = [...group.querySelectorAll(".nav-item")].some((item) => !item.classList.contains("hidden"));
   group.classList.toggle("hidden", !visibleItems);
  });
+ // Lumerinho: disponível para todos os usuários logados (botão flutuante).
+ try { initKitChatbot(); } catch (_) {}
  document.querySelector(".sidebar-actions")?.classList.toggle("hidden", !isAdmin());
  document.querySelector("#newSaleInlineBtn")?.classList.add("hidden");
  updateMaintenanceControlUi();
@@ -5190,7 +5738,7 @@ async function handleUserAvatarFileChange(event) {
   const compressed = await new Promise((resolve, reject) => {
    const image = new Image();
    image.onload = () => {
-    const maxSide = 320;
+    const maxSide = 180;
     const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -5198,13 +5746,16 @@ async function handleUserAvatarFileChange(event) {
     const context = canvas.getContext("2d");
     if (!context) { reject(new Error("Não foi possível processar a imagem.")); return; }
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    resolve(canvas.toDataURL("image/jpeg", 0.78));
+    resolve(canvas.toDataURL("image/jpeg", 0.62));
    };
    image.onerror = () => reject(new Error("Formato de imagem não suportado."));
    image.src = sourceUrl;
   });
-  if (compressed.length > 220000) { toast("A foto ficou muito grande. Escolha uma imagem menor."); return; }
+  if (compressed.length > 100000) { toast("A foto ficou muito grande para sincronizar. Escolha uma imagem menor."); return; }
   setUserAvatarPreview(compressed);
+  if (!SHEETS_ENDPOINT) {
+   toast("Foto preparada, mas o modo local não sincroniza usuários com outros dispositivos. Abra a versão conectada ao servidor para salvar na nuvem.");
+  }
  } catch (error) {
   console.error("Falha ao preparar foto do usuário:", error);
   toast("Não foi possível preparar a foto. Tente outra imagem.");
@@ -5218,6 +5769,484 @@ function avatarForSellerName(name) {
  );
  const avatar = String(user?.avatarDataUrl || "");
  return avatar.startsWith("data:image/") ? avatar : "";
+}
+
+const ATTENDANCE_STATUS_LABELS = { presente: "Presente", falta: "Falta", falta_justificada: "Falta justificada", saida_antecipada: "Saiu mais cedo", sem_registro: "Sem registro" };
+function attendanceDateValue() {
+ const input = document.querySelector("#attendanceDate");
+ if (input && !input.value) { const now = new Date(); input.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`; }
+ return input?.value || new Date().toLocaleDateString("en-CA");
+}
+function attendanceEmployees() {
+ return [...(state.attendanceEmployees || [])]
+  .sort((a,b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
+}
+function attendanceEmployeeName(id) {
+ const employee = attendanceEmployees().find(item => String(item.id) === String(id));
+ return employee?.name || "Funcionário removido";
+}
+function attendanceProjectName(id) {
+ const project = (state.projects || []).find(item => String(item.id) === String(id));
+ return project ? projectLabel(project) : "Projeto não encontrado";
+}
+function attendanceRecordFor(employeeId, date) {
+ return (state.attendanceRecords || []).find(item => String(item.employeeId) === String(employeeId) && item.date === date);
+}
+function attendanceWorkedMinutes(record) {
+ if (!record || record.status === "falta" || record.status === "sem_registro") return 0;
+ // A falta justificada continua sendo registrada como ausência, mas credita a
+ // jornada prevista no dia (entrada/saída padrão ou horários diários salvos).
+ if (record.status === "falta_justificada" && Number.isFinite(Number(record.justifiedMinutes))) {
+  return Math.max(0, Number(record.justifiedMinutes));
+ }
+ const toMinutes = value => {
+  const match = String(value || "").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+ };
+ const entry = toMinutes(record.entryTime), exit = toMinutes(record.exitTime);
+ let duration = entry === null || exit === null ? 0 : exit - entry;
+ duration = duration < 0 ? duration + 24 * 60 : duration;
+ // Regra: horas do dia = (saída - entrada) - 1h de almoço
+ // Ex.: 10h brutas no dia => 9h líquidas; no mês soma só as líquidas de cada dia
+ if (duration > 0) duration = Math.max(0, duration - 60);
+ // Horas extras são lançadas em minutos e somadas após o desconto do almoço.
+ return duration + Math.max(0, Number(record.overtimeMinutes) || 0);
+}
+function formatAttendanceDuration(minutes, compact = false) {
+ const hours = Math.floor(minutes / 60), remainingMinutes = minutes % 60;
+ return compact
+  ? `${hours}h${remainingMinutes ? `${String(remainingMinutes).padStart(2, "0")}m` : ""}`
+  : `${hours}h ${String(remainingMinutes).padStart(2, "0")}min`;
+}
+function createAttendanceRecord(employeeId, date) {
+ const employee = attendanceEmployees().find(item => String(item.id) === String(employeeId));
+ const record = {
+  id: crypto.randomUUID(), employeeId, date,
+  entryTime: employee?.standardEntryTime || "",
+  exitTime: employee?.standardExitTime || "",
+  overtimeMinutes: 0,
+  createdAt: new Date().toISOString(),
+ };
+ state.attendanceRecords.push(record);
+ return record;
+}
+function renderAttendancePage() {
+ const rows = document.querySelector("#attendanceRows");
+ if (!rows) return;
+ if (!guardViewAccess("presencas")) return;
+ const date = attendanceDateValue();
+ const allocationDateInput = document.querySelector("#allocationDate");
+ if (allocationDateInput && !allocationDateInput.value) allocationDateInput.value = date;
+ // Não força data no filtro de histórico: deixa vazio para listar todas as alocações por padrão.
+ // O usuário escolhe o dia quando quiser pesquisar.
+ const employees = attendanceEmployees();
+ const dayRecords = employees.map(employee => attendanceRecordFor(employee.id, date)).filter(Boolean);
+ const counts = { presente: 0, falta: 0, falta_justificada: 0, saida_antecipada: 0, sem_registro: 0 };
+ dayRecords.forEach(item => {
+  if (item.status === "falta" || item.status === "falta_justificada") counts.falta += 1;
+  if (item.status === "falta_justificada") counts.falta_justificada += 1;
+  else if (counts[item.status] !== undefined) counts[item.status] += 1;
+ });
+ const kpis = document.querySelector("#attendanceKpis");
+ if (kpis) kpis.innerHTML = [
+  ["Equipe cadastrada", employees.length], ["Presentes", counts.presente], ["Faltas (total)", counts.falta], ["Faltas justificadas", counts.falta_justificada], ["Saídas antecipadas", counts.saida_antecipada], ["Sem registro", counts.sem_registro]
+ ].map(([label,value]) => `<article class="attendance-kpi"><strong>${value}</strong><span>${label}</span></article>`).join("");
+ rows.innerHTML = employees.length ? employees.map(employee => {
+  const record = attendanceRecordFor(employee.id, date) || {};
+  const status = record.status || "";
+  const entryTime = record.entryTime ?? employee.standardEntryTime ?? "";
+  const exitTime = record.exitTime ?? employee.standardExitTime ?? "";
+  return `<tr data-attendance-employee="${escapeHtml(employee.id)}"><td><span class="attendance-employee">${escapeHtml(employee.name)}</span></td><td>${escapeHtml(employee.role || "—")}</td><td><input type="time" data-attendance-standard-field="standardEntryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardEntryTime || "")}" aria-label="Entrada padrão de ${escapeHtml(employee.name)}"></td><td><input type="time" data-attendance-standard-field="standardExitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(employee.standardExitTime || "")}" aria-label="Saída padrão de ${escapeHtml(employee.name)}"></td><td><div class="attendance-status">${Object.entries(ATTENDANCE_STATUS_LABELS).map(([key,label]) => `<button type="button" data-attendance-status="${key}" data-employee-id="${escapeHtml(employee.id)}" aria-pressed="${status===key}">${label}</button>`).join("")}</div></td><td><input type="time" data-attendance-field="entryTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(entryTime)}" aria-label="Horário de entrada do dia"></td><td><input type="time" data-attendance-field="exitTime" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(exitTime)}" aria-label="Horário de saída do dia"></td><td><input type="number" min="0" max="24" step="0.25" data-attendance-field="overtimeHours" data-employee-id="${escapeHtml(employee.id)}" value="${(Math.max(0, Number(record.overtimeMinutes) || 0) / 60).toFixed(2)}" aria-label="Horas extras do dia" title="Informe horas extras em horas; exemplo: 1,5 = 1h30"></td><td><input type="text" data-attendance-field="notes" data-employee-id="${escapeHtml(employee.id)}" value="${escapeHtml(record.notes || "")}" placeholder="Observação" maxlength="240"></td><td class="attendance-row-actions"><button type="button" class="secondary-btn attendance-edit-btn" data-attendance-edit="${escapeHtml(employee.id)}">Editar</button><button type="button" class="allocation-remove" data-attendance-delete="${escapeHtml(employee.id)}">Remover</button></td></tr>`;
+ }).join("") : `<tr><td colspan="10" class="allocation-empty">Adicione os funcionários da equipe manualmente acima.</td></tr>`;
+ const employeeSelect = document.querySelector("#allocationEmployee");
+ const historyEmployeeSelect = document.querySelector("#allocationHistoryEmployee");
+ const projectSelect = document.querySelector("#allocationProject");
+ const employeeOptionsHtml = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+ const employeesList = document.querySelector("#allocationEmployeesList");
+ if (employeesList) {
+  const rows = employeesList.querySelectorAll(".allocation-employee-row");
+  if (!rows.length) {
+   employeesList.innerHTML = `<div class="allocation-employee-row"><select class="allocation-employee-select" required>${employeeOptionsHtml}</select></div>`;
+  } else {
+   rows.forEach(row => {
+    const select = row.querySelector(".allocation-employee-select");
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML = employeeOptionsHtml;
+    if (employees.some(employee => String(employee.id) === String(current))) select.value = current;
+   });
+  }
+ }
+ // legado: se ainda existir o select antigo, preenche também
+ if (employeeSelect && employeeSelect.tagName === "SELECT" && !employeeSelect.classList.contains("allocation-employee-select")) {
+  const selectedIds = new Set(Array.from(employeeSelect.selectedOptions || []).map(opt => String(opt.value)).filter(Boolean));
+  employeeSelect.innerHTML = employees.map(employee=>`<option value="${escapeHtml(employee.id)}"${selectedIds.has(String(employee.id)) ? " selected" : ""}>${escapeHtml(employee.name)}</option>`).join("");
+ }
+ if (historyEmployeeSelect) {
+  const selectedEmployeeId = historyEmployeeSelect.value;
+  historyEmployeeSelect.innerHTML = `<option value="">Todos os funcionários</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+  if (employees.some(employee => String(employee.id) === selectedEmployeeId)) historyEmployeeSelect.value = selectedEmployeeId;
+ }
+ if (projectSelect) {
+  // Evita repetir a mesma obra no seletor quando existem cadastros duplicados
+  // com IDs diferentes. Mantém um único registro por nome exibido normalizado.
+  const uniqueAllocationProjects = [];
+  const seenAllocationProjectLabels = new Set();
+  (state.projects || [])
+   .filter(project => !["concluido","cancelado"].includes(String(project.status || "").toLowerCase()))
+   .sort((a,b)=>String(projectLabel(a)).localeCompare(String(projectLabel(b)),"pt-BR"))
+   .forEach(project => {
+    const label = projectLabel(project);
+    const key = normalizeText(String(label || "").trim());
+    if (!key || seenAllocationProjectLabels.has(key)) return;
+    seenAllocationProjectLabels.add(key);
+    uniqueAllocationProjects.push(project);
+   });
+  projectSelect.innerHTML = `<option value="">Selecione</option>${uniqueAllocationProjects.map(project=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+ }
+ renderEmployeeAllocations();
+ renderAttendanceHistory();
+}
+function normalizeAllocationDate(value) {
+  const str = String(value || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  // Aceita datas já formatadas ou ISO e normaliza para YYYY-MM-DD
+  const match = str.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  try {
+    const d = new Date(str);
+    if (!Number.isNaN(d.getTime())) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+  } catch (_) {}
+  return str;
+}
+function renderEmployeeAllocations() {
+ const target = document.querySelector("#allocationRows"); if (!target) return;
+ const dateRaw = document.querySelector("#allocationHistoryDate")?.value || "";
+ const date = dateRaw ? normalizeAllocationDate(dateRaw) : "";
+ const employeeId = document.querySelector("#allocationHistoryEmployee")?.value || "";
+ const query = normalizeText(document.querySelector("#allocationHistorySearch")?.value || "");
+ const allAllocations = state.employeeAllocations || [];
+ const rows = allAllocations.filter(item => {
+  if (date) {
+    const itemDate = normalizeAllocationDate(item.date);
+    if (itemDate !== date) return false;
+  }
+  if (employeeId && String(item.employeeId) !== String(employeeId)) return false;
+  if (query) {
+   const employeeName = attendanceEmployeeName(item.employeeId);
+   const projectName = attendanceProjectName(item.projectId);
+   const searchableText = normalizeText([employeeName, projectName, item.location, item.lead, item.notes].join(" "));
+   if (!searchableText.includes(query)) return false;
+  }
+  return true;
+ }).sort((a,b)=>String(b.date || "").localeCompare(String(a.date || "")) || attendanceEmployeeName(a.employeeId).localeCompare(attendanceEmployeeName(b.employeeId),"pt-BR"));
+ const emptyHint = date || employeeId || query
+   ? "Nenhuma alocação encontrada para os filtros informados. Limpe a data ou os demais filtros para ver todo o histórico."
+   : "Nenhuma alocação registrada ainda.";
+ target.innerHTML = rows.length ? rows.map(item=>`<tr><td>${item.date ? new Date(`${normalizeAllocationDate(item.date)}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</td><td><strong>${escapeHtml(attendanceEmployeeName(item.employeeId))}</strong></td><td>${escapeHtml(attendanceProjectName(item.projectId))}</td><td>${escapeHtml(item.location || "—")}</td><td>${escapeHtml(item.lead || "—")}</td><td>${escapeHtml(item.notes || "—")}</td><td><button class="allocation-remove" type="button" data-allocation-delete="${escapeHtml(item.id)}">Remover</button></td></tr>`).join("") : `<tr><td colspan="7" class="allocation-empty">${emptyHint}</td></tr>`;
+}
+function renderAttendanceHistory() {
+ const target = document.querySelector("#attendanceHistory"); if (!target) return;
+ const scrollLeft = target.querySelector(".attendance-history-wrap")?.scrollLeft || 0;
+ const monthInput = document.querySelector("#attendanceHistoryMonth");
+ if (monthInput && !monthInput.value) monthInput.value = attendanceDateValue().slice(0,7);
+ const month = monthInput?.value || attendanceDateValue().slice(0,7);
+ const [year, monthNumber] = month.split("-").map(Number);
+ if (!year || !monthNumber) { target.innerHTML = `<div class="allocation-empty">Selecione um mês para consultar o cronograma.</div>`; return; }
+ const daysInMonth = new Date(year, monthNumber, 0).getDate();
+ const today = attendanceDateValue();
+ const employeeQuery = normalizeText(document.querySelector("#attendanceHistoryEmployeeSearch")?.value || "");
+ const allEmployees = attendanceEmployees();
+ const employees = allEmployees.filter(employee => !employeeQuery || normalizeText(employee.name).includes(employeeQuery));
+ const recordsByEmployeeAndDate = new Map();
+ (state.attendanceRecords || []).filter(item => String(item.date || "").startsWith(month)).forEach(item => {
+  recordsByEmployeeAndDate.set(`${item.employeeId}:${item.date}`, item);
+ });
+ const countsForEmployee = (employeeId) => {
+  const counts = { present: 0, absent: 0, justified: 0, early: 0, noRecord: 0, workedMinutes: 0 };
+  recordsByEmployeeAndDate.forEach(record => {
+   if (String(record.employeeId) !== String(employeeId)) return;
+   if (record.status === "presente") counts.present += 1;
+   if (record.status === "falta" || record.status === "falta_justificada") counts.absent += 1;
+   if (record.status === "falta_justificada") counts.justified += 1;
+   if (record.status === "saida_antecipada") counts.early += 1;
+   if (record.status === "sem_registro") counts.noRecord += 1;
+   counts.workedMinutes += attendanceWorkedMinutes(record);
+  });
+  return counts;
+ };
+ const summary = employees.reduce((total, employee) => {
+  const counts = countsForEmployee(employee.id);
+  total.present += counts.present;
+  total.absent += counts.absent;
+  total.justified += counts.justified;
+  total.early += counts.early;
+  total.noRecord += counts.noRecord;
+  total.workedMinutes += counts.workedMinutes;
+  return total;
+ }, { present: 0, absent: 0, justified: 0, early: 0, noRecord: 0, workedMinutes: 0 });
+ const summaryTarget = document.querySelector("#attendanceHistorySummary");
+ if (summaryTarget) {
+  summaryTarget.innerHTML = [
+   ["Presenças", summary.present, "present"],
+   ["Faltas", summary.absent, "absent"],
+   ["Faltas justificadas", summary.justified, "justified"],
+   ["Saídas antecipadas", summary.early, "early"],
+   ["Sem registro", summary.noRecord, "pending"],
+   ["Horas contabilizadas (−1h almoço/dia)", formatAttendanceDuration(summary.workedMinutes), "hours"],
+  ].map(([label, count, status]) => `<article class="attendance-summary-card ${status}"><strong>${count}</strong><span>${label}</span></article>`).join("");
+ }
+ const dayHeaders = Array.from({ length: daysInMonth }, (_, index) => {
+  const day = index + 1;
+  const date = `${month}-${String(day).padStart(2, "0")}`;
+  const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
+  return `<th class="history-day${weekend ? " weekend" : ""}${date === today ? " today" : ""}" scope="col">${day}</th>`;
+ }).join("");
+ const rows = employees.map(employee => {
+  const counts = countsForEmployee(employee.id);
+  const cells = Array.from({ length: daysInMonth }, (_, index) => {
+   const day = index + 1;
+   const date = `${month}-${String(day).padStart(2, "0")}`;
+   const record = recordsByEmployeeAndDate.get(`${employee.id}:${date}`);
+   const status = record?.status || "";
+   const statusLabel = ATTENDANCE_STATUS_LABELS[status] || "";
+   const statusClass = status === "presente" ? "present" : status === "falta" ? "absent" : status === "falta_justificada" ? "justified" : status === "saida_antecipada" ? "early" : status === "sem_registro" ? "pending" : "";
+   const statusMark = status === "presente" ? "P" : status === "falta" ? "F" : status === "falta_justificada" ? "FJ" : status === "saida_antecipada" ? "S" : status === "sem_registro" ? "—" : "";
+   const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
+   const workedMinutes = attendanceWorkedMinutes(record);
+   const workedDuration = workedMinutes ? formatAttendanceDuration(workedMinutes, true) : "";
+   const overtimeLabel = Number(record?.overtimeMinutes) > 0 ? `Horas extras: ${formatAttendanceDuration(Number(record.overtimeMinutes))}` : "";
+   const hoursDetailLabel = status === "falta_justificada" ? "Horas contabilizadas" : "Horas trabalhadas";
+   const details = [statusLabel, record?.entryTime && `Entrada: ${record.entryTime}`, record?.exitTime && `Saída: ${record.exitTime}`, workedDuration && `${hoursDetailLabel}: ${formatAttendanceDuration(workedMinutes)}`, overtimeLabel, record?.notes].filter(Boolean).join(" · ");
+   const cellContent = statusMark || workedDuration ? `<span>${statusMark ? `<b>${statusMark}</b>` : ""}${workedDuration ? `<small>${workedDuration}</small>` : ""}</span>` : "";
+   return `<td class="attendance-history-cell${statusClass ? ` ${statusClass}` : ""}${weekend ? " weekend" : ""}${date === today ? " today" : ""}"${details ? ` title="${escapeHtml(details)}" aria-label="${escapeHtml(details)}"` : ' aria-label="Sem registro"'}>${cellContent}</td>`;
+  }).join("");
+  return `<tr><th class="history-employee" scope="row">${escapeHtml(employee.name)}</th><td class="history-role">${escapeHtml(employee.role || "—")}</td>${cells}<td class="history-count present">${counts.present}</td><td class="history-count absent">${counts.absent}</td><td class="history-count justified">${counts.justified}</td><td class="history-count early">${counts.early}</td><td class="history-count hours">${formatAttendanceDuration(counts.workedMinutes)}</td></tr>`;
+ }).join("");
+ target.innerHTML = employees.length ? `<div class="attendance-history-wrap"><table class="attendance-history-table"><thead><tr><th class="history-employee" scope="col">Funcionário</th><th class="history-role" scope="col">Função / setor</th>${dayHeaders}<th class="history-count present" scope="col">Presenças</th><th class="history-count absent" scope="col">Faltas (total)</th><th class="history-count justified" scope="col">Faltas justificadas</th><th class="history-count early" scope="col">Saídas antecipadas</th><th class="history-count hours" scope="col">Horas no mês (−1h almoço/dia)</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="allocation-empty">${employeeQuery ? "Nenhum funcionário encontrado com esse nome." : "Adicione os funcionários da equipe para visualizar o cronograma mensal."}</div>`;
+ const renderedWrap = target.querySelector(".attendance-history-wrap");
+ if (renderedWrap) renderedWrap.scrollLeft = scrollLeft;
+}
+function bindAttendanceEvents() {
+ const root = document.querySelector("#presencas"); if (!root || root.dataset.bound === "true") return;
+ root.dataset.bound = "true";
+ root.addEventListener("click", event => {
+  const statusButton = event.target.closest("[data-attendance-status]");
+  if (statusButton) {
+   if (!guardViewAccess("presencas")) return;
+   const employeeId=statusButton.dataset.employeeId, date=attendanceDateValue(), status=statusButton.dataset.attendanceStatus;
+   let record=attendanceRecordFor(employeeId,date);
+   if (!record) record=createAttendanceRecord(employeeId,date);
+   if (status === "falta_justificada") {
+    const employee = attendanceEmployees().find(item => String(item.id) === String(employeeId));
+    if (!record.entryTime) record.entryTime = employee?.standardEntryTime || "";
+    if (!record.exitTime) record.exitTime = employee?.standardExitTime || "";
+    record.justifiedMinutes = attendanceWorkedMinutes({ ...record, status: "presente", overtimeMinutes: 0 });
+   }
+   record.status=status; record.updatedAt=new Date().toISOString(); record.updatedBy=currentSessionUser()?.name || currentSessionUser()?.username || "";
+   persist(["presencas"]); renderAttendancePage(); return;
+  }
+  const removeButton=event.target.closest("[data-allocation-delete]");
+  if (removeButton) { if(!guardViewAccess("presencas"))return; state.employeeAllocations=(state.employeeAllocations||[]).filter(item=>String(item.id)!==String(removeButton.dataset.allocationDelete)); persist(["presencas"]); renderEmployeeAllocations(); }
+ });
+ const resetAttendanceEmployeeForm = () => {
+  const form = root.querySelector("#attendanceEmployeeForm");
+  if (!form) return;
+  form.reset();
+  const idInput = form.querySelector('[name="employeeId"]');
+  if (idInput) idInput.value = "";
+  const submitBtn = root.querySelector("#attendanceEmployeeSubmit");
+  if (submitBtn) submitBtn.textContent = "Adicionar funcionário";
+  const cancelBtn = root.querySelector("#attendanceEmployeeCancel");
+  if (cancelBtn) cancelBtn.hidden = true;
+ };
+ const fillAttendanceEmployeeForm = (employee) => {
+  const form = root.querySelector("#attendanceEmployeeForm");
+  if (!form || !employee) return;
+  form.querySelector('[name="employeeId"]').value = employee.id || "";
+  form.querySelector('[name="name"]').value = employee.name || "";
+  form.querySelector('[name="role"]').value = employee.role || "";
+  form.querySelector('[name="standardEntryTime"]').value = employee.standardEntryTime || "";
+  form.querySelector('[name="standardExitTime"]').value = employee.standardExitTime || "";
+  const submitBtn = root.querySelector("#attendanceEmployeeSubmit");
+  if (submitBtn) submitBtn.textContent = "Salvar alterações";
+  const cancelBtn = root.querySelector("#attendanceEmployeeCancel");
+  if (cancelBtn) cancelBtn.hidden = false;
+  form.querySelector('[name="name"]')?.focus();
+  form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+ };
+ root.querySelector("#attendanceEmployeeCancel")?.addEventListener("click", () => {
+  resetAttendanceEmployeeForm();
+ });
+ root.querySelector("#attendanceEmployeeForm")?.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!guardViewAccess("presencas")) return;
+  const form = event.currentTarget;
+  const employeeId = (form.querySelector('[name="employeeId"]')?.value || "").trim();
+  const name = form.querySelector('[name="name"]').value.trim();
+  const role = form.querySelector('[name="role"]').value.trim();
+  const standardEntryTime = form.querySelector('[name="standardEntryTime"]').value;
+  const standardExitTime = form.querySelector('[name="standardExitTime"]').value;
+  if (!name) { toast("Informe o nome do funcionário."); return; }
+  state.attendanceEmployees = state.attendanceEmployees || [];
+  const duplicate = attendanceEmployees().some(employee =>
+   normalizeText(employee.name) === normalizeText(name) && String(employee.id) !== String(employeeId)
+  );
+  if (duplicate) {
+   toast("Já existe outro funcionário com esse nome.");
+   return;
+  }
+  if (employeeId) {
+   const employee = state.attendanceEmployees.find(item => String(item.id) === String(employeeId));
+   if (!employee) {
+    toast("Funcionário não encontrado para edição.");
+    return;
+   }
+   employee.name = name;
+   employee.role = role;
+   employee.standardEntryTime = standardEntryTime;
+   employee.standardExitTime = standardExitTime;
+   employee.updatedAt = new Date().toISOString();
+   persist(["presencas"]);
+   resetAttendanceEmployeeForm();
+   renderAttendancePage();
+   toast("Funcionário atualizado.");
+   return;
+  }
+  state.attendanceEmployees.push({ id: crypto.randomUUID(), name, role, standardEntryTime, standardExitTime, createdAt: new Date().toISOString() });
+  persist(["presencas"]);
+  resetAttendanceEmployeeForm();
+  renderAttendancePage();
+  toast("Funcionário adicionado à equipe.");
+ });
+ root.addEventListener("click", event => {
+  const editBtn = event.target.closest("[data-attendance-edit]");
+  if (editBtn) {
+   if (!guardViewAccess("presencas")) return;
+   const employee = attendanceEmployees().find(item => String(item.id) === String(editBtn.dataset.attendanceEdit));
+   if (!employee) {
+    toast("Funcionário não encontrado.");
+    return;
+   }
+   fillAttendanceEmployeeForm(employee);
+   return;
+  }
+  const deleteBtn = event.target.closest("[data-attendance-delete]");
+  if (deleteBtn) {
+   if (!guardViewAccess("presencas")) return;
+   const employeeId = String(deleteBtn.dataset.attendanceDelete || "");
+   const employee = attendanceEmployees().find(item => String(item.id) === employeeId);
+   if (!employee) {
+    toast("Funcionário não encontrado.");
+    return;
+   }
+   if (!confirm(`Remover ${employee.name} da equipe? Os registros de presença e alocações deste funcionário serão mantidos no histórico.`)) return;
+   state.attendanceEmployees = (state.attendanceEmployees || []).filter(item => String(item.id) !== employeeId);
+   persist(["presencas"]);
+   const editingId = root.querySelector('#attendanceEmployeeId')?.value;
+   if (String(editingId || "") === employeeId) resetAttendanceEmployeeForm();
+   renderAttendancePage();
+   toast("Funcionário removido da equipe.");
+  }
+ });
+ root.addEventListener("change", event => {
+  const standardField = event.target.closest("[data-attendance-standard-field]");
+  if (standardField) {
+   if (!guardViewAccess("presencas")) return;
+   const employee = attendanceEmployees().find(item => String(item.id) === String(standardField.dataset.employeeId));
+   const fieldName = standardField.dataset.attendanceStandardField;
+   if (!employee || !["standardEntryTime", "standardExitTime"].includes(fieldName)) {
+    toast("Não foi possível atualizar o horário padrão do funcionário.");
+    return;
+   }
+   employee[fieldName] = standardField.value;
+   employee.updatedAt = new Date().toISOString();
+   persist(["presencas"]);
+   renderAttendancePage();
+  }
+  const field=event.target.closest("[data-attendance-field]");
+  if (field) { if(!guardViewAccess("presencas"))return; const employeeId=field.dataset.employeeId,date=attendanceDateValue(); let record=attendanceRecordFor(employeeId,date); if(!record)record=createAttendanceRecord(employeeId,date); if (field.dataset.attendanceField === "overtimeHours") record.overtimeMinutes = Math.round(Math.max(0, Number(field.value) || 0) * 60); else record[field.dataset.attendanceField]=field.value; record.updatedAt=new Date().toISOString(); persist(["presencas"]); }
+  if(event.target.id==="attendanceDate") {
+   const allocationDate = root.querySelector("#allocationDate");
+   if (allocationDate) allocationDate.value = attendanceDateValue();
+   renderAttendancePage();
+  }
+  if(event.target.id==="attendanceHistoryMonth") renderAttendanceHistory();
+  if(event.target.id==="attendanceHistoryEmployeeSearch") renderAttendanceHistory();
+ });
+ root.addEventListener("input", event => {
+  if(event.target.id==="attendanceHistoryEmployeeSearch") renderAttendanceHistory();
+ });
+ root.querySelector("#attendanceRefresh")?.addEventListener("click",renderAttendancePage);
+ root.querySelector("#allocationHistoryFilter")?.addEventListener("submit",event=>{
+  event.preventDefault();
+  renderEmployeeAllocations();
+ });
+ // Filtra em tempo real ao alterar data, funcionário ou texto de busca
+ root.querySelector("#allocationHistoryDate")?.addEventListener("change", () => renderEmployeeAllocations());
+ root.querySelector("#allocationHistoryEmployee")?.addEventListener("change", () => renderEmployeeAllocations());
+ root.querySelector("#allocationHistorySearch")?.addEventListener("input", () => renderEmployeeAllocations());
+ root.querySelector("#allocationAddEmployee")?.addEventListener("click", event => {
+  event.preventDefault();
+  if (!guardViewAccess("presencas")) return;
+  const list = root.querySelector("#allocationEmployeesList");
+  if (!list) return;
+  const employees = attendanceEmployees();
+  const optionsHtml = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+  const row = document.createElement("div");
+  row.className = "allocation-employee-row";
+  row.innerHTML = `<select class="allocation-employee-select" required>${optionsHtml}</select><button type="button" class="allocation-remove-employee" title="Remover funcionário">×</button>`;
+  list.appendChild(row);
+ });
+ root.querySelector("#allocationEmployeesList")?.addEventListener("click", event => {
+  const removeBtn = event.target.closest(".allocation-remove-employee");
+  if (!removeBtn) return;
+  event.preventDefault();
+  const list = root.querySelector("#allocationEmployeesList");
+  const rows = list ? list.querySelectorAll(".allocation-employee-row") : [];
+  if (rows.length <= 1) {
+   toast("Mantenha ao menos um campo de funcionário.");
+   return;
+  }
+  removeBtn.closest(".allocation-employee-row")?.remove();
+ });
+ root.querySelector("#allocationForm")?.addEventListener("submit",event=>{
+  event.preventDefault(); if(!guardViewAccess("presencas"))return;
+  const employeeIds=[...new Set(Array.from(root.querySelectorAll("#allocationEmployeesList .allocation-employee-select")).map(select=>String(select.value||"").trim()).filter(Boolean))];
+  const projectId=root.querySelector("#allocationProject").value, date=root.querySelector("#allocationDate").value;
+  if(!employeeIds.length||!projectId){toast("Selecione ao menos um funcionário e a obra.");return;}
+  if(!date){toast("Informe a data da alocação.");return;}
+  state.employeeAllocations=state.employeeAllocations||[];
+  const location=root.querySelector("#allocationLocation").value.trim();
+  const lead=root.querySelector("#allocationLead").value.trim();
+  const notes=root.querySelector("#allocationNotes").value.trim();
+  const updatedAt=new Date().toISOString();
+  const updatedBy=currentSessionUser()?.name||currentSessionUser()?.username||"";
+  let savedCount=0;
+  employeeIds.forEach(employeeId=>{
+   const existing=state.employeeAllocations.find(item=>item.date===date&&String(item.employeeId)===employeeId&&String(item.projectId)===String(projectId));
+   const data={id:existing?.id||crypto.randomUUID(),employeeId,projectId,date,location,lead,notes,updatedAt,updatedBy};
+   if(existing)Object.assign(existing,data);else state.employeeAllocations.push(data);
+   savedCount+=1;
+  });
+  persist(["presencas"]);
+  event.target.reset();
+  root.querySelector("#allocationDate").value = date;
+  root.querySelector("#allocationHistoryDate").value = date;
+  root.querySelector("#allocationHistoryEmployee").value = employeeIds.length===1 ? employeeIds[0] : "";
+  root.querySelector("#allocationHistorySearch").value = "";
+  // volta para um único campo de funcionário após salvar
+  const list = root.querySelector("#allocationEmployeesList");
+  if (list) {
+   const employees = attendanceEmployees();
+   const optionsHtml = `<option value="">Selecione</option>${employees.map(employee=>`<option value="${escapeHtml(employee.id)}">${escapeHtml(employee.name)}</option>`).join("")}`;
+   list.innerHTML = `<div class="allocation-employee-row"><select class="allocation-employee-select" required>${optionsHtml}</select></div>`;
+  }
+  renderEmployeeAllocations();
+  toast(savedCount===1 ? "Alocação da equipe salva." : `${savedCount} funcionários alocados na obra.`);
+ });
 }
 
 function renderUsers() {
@@ -5464,7 +6493,7 @@ async function saveUser(event) {
   els.userPassword.value = "";
   setUserPasswordVisibility(false);
   els.userActive.checked = true;
-  setUserSectorFields(DEFAULT_USER_SECTORS);
+  setUserSectorFields(DEFAULT_ENABLED_USER_SECTORS);
   updateUserSectorUi();
   renderUsers();
   updateSessionUi();
@@ -5915,6 +6944,7 @@ function setDefaultReportPeriod() {
 
 let pendingNavigationFrame = 0;
 function navigationDataSignature(){return `${Number(localStateRevision||0)}:${Number(remoteRevision||0)}:${String(remoteVersion||"")}`;}
+window.LumerisSetView = setView; // versão unificada: navegação interna das telas v2
 function setView(view) {
  const previousView = document.querySelector(".nav-item.active")?.dataset.view || document.body.dataset.view || "";
  if (!canAccessView(view)) {
@@ -5923,6 +6953,8 @@ function setView(view) {
  }
  const activeView = canonicalView(view);
  document.body.dataset.view = activeView;
+ // versão unificada: o React (src/v2/V2App.jsx) monta a tela v2 ativa ao ouvir isto
+ window.dispatchEvent(new CustomEvent("lumeris:v2-view", { detail: { view: activeView } }));
  els.navItems.forEach((item) => item.classList.toggle("active", item.dataset.view === view));
  els.views.forEach((section) => section.classList.toggle("active", section.id === activeView || section.dataset.parentView === activeView));
  els.viewTitle.textContent = displayText(viewNames[view]);
@@ -5963,7 +6995,10 @@ function currentRequestedView() {
 
 function renderCurrentView(requestedView = currentRequestedView()) {
  const view = canonicalView(requestedView);
+ if (view.startsWith("v2-")) return; // tela da Aplicação 2: quem renderiza é o React
  const renderers = {
+  notificacoes: () => {},
+  conversas: () => {},
   dashboard: () => safeRender("dashboard", renderDashboard),
   financeirogeral: () => {
    safeRender("controle financeiro", renderFinancialControl);
@@ -5974,6 +7009,8 @@ function renderCurrentView(requestedView = currentRequestedView()) {
    safeRender("opcoes do CRM", hydrateCrmOptions);
    safeRender("CRM", renderCrm);
   },
+  lss: () => safeRender("seguros LSS", renderLssPolicies),
+  clientes: () => safeRender("clientes", renderClients),
   contasfinanceiras: () => safeRender("contas a receber e pagar", renderTransactionTables),
   receber: () => safeRender("contas a receber", () => renderTransactionTable("receber")),
   pagar: () => safeRender("contas a pagar", () => renderTransactionTable("pagar")),
@@ -5989,6 +7026,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   statusfinanceiro: () => safeRender("status financeiro", () => renderSectorStatusBoard("financeiro")),
   statusprotocolos: () => safeRender("status de protocolos", renderProtocols),
   statusinstalacao: () => safeRender("status de instalação", () => renderSectorStatusBoard("instalacao")),
+  statusentregakit: () => safeRender("status da entrega do kit", () => renderKitDeliveryBoard()),
   protocolos: () => safeRender("protocolos", renderProtocols),
   instalacoes: () => safeRender("instalacoes", renderInstallations),
   banco: () => safeRender("bancos", renderBank),
@@ -5998,15 +7036,367 @@ function renderCurrentView(requestedView = currentRequestedView()) {
   },
   notasfiscais: () => safeRender("notas fiscais", renderInvoices),
   estoque: () => safeRender("estoque", renderStock),
-  pessoas: () => safeRender("cadastros", renderPeople),
+  pessoas: () => safeRender("fornecedores", renderPeople),
   configpropostas: () => safeRender("configuração de propostas", renderProposalSettings),
   usuarios: () => safeRender("usuarios", renderUsers),
+  presencas: () => safeRender("presenças e alocação", renderAttendancePage),
   relatorios: () => safeRender("relatorios", renderReports),
  };
  (renderers[view] || renderers.dashboard)();
 }
 
+function lssPolicyPeople() {
+ return (Array.isArray(state.people) ? state.people : []).filter((person) => String(person?.type || "").toLowerCase() === "cliente");
+}
+
+function lssPolicyOpportunities() {
+ return (Array.isArray(state.opportunities) ? state.opportunities : []).filter((opportunity) => {
+  const proposal = opportunity?.proposal || {};
+  const values = [proposal.templateType, proposal.template, proposal.type, opportunity.proposalType, opportunity.type, opportunity.projectCode, opportunity.number];
+  return values.some((value) => normalizedProposalType(value) === "LSS" || /^LSS(?:-|$)/i.test(String(value || "").trim()));
+ });
+}
+
+function lssPolicyProjectLabel(project) {
+ return String(project?.name || project?.projectName || project?.code || project?.projectCode || project?.number || project?.id || "Projeto sem nome");
+}
+
+function lssPolicyOpportunityLabel(opportunity) {
+ return String(opportunity?.number || opportunity?.title || opportunity?.projectCode || opportunity?.id || "Oportunidade LSS");
+}
+
+function populateLssPolicySelect(select, options, selectedId, emptyLabel, labelForOption, fallbackLabel) {
+ if (!select) return;
+ const selected = String(selectedId || "");
+ const rows = [`<option value="">${escapeHtml(emptyLabel)}</option>`];
+ options.forEach((item) => {
+  const id = String(item?.id || "");
+  if (!id) return;
+  rows.push(`<option value="${escapeHtml(id)}"${id === selected ? " selected" : ""}>${escapeHtml(labelForOption(item))}</option>`);
+ });
+ if (selected && !options.some((item) => String(item?.id || "") === selected)) {
+  rows.push(`<option value="${escapeHtml(selected)}" selected>${escapeHtml(fallbackLabel || "Vínculo existente")}</option>`);
+ }
+ select.innerHTML = rows.join("");
+}
+
+function populateLssPolicyFormOptions(policy = {}) {
+ const people = lssPolicyPeople();
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const opportunities = lssPolicyOpportunities();
+ const person = people.find((item) => String(item.id) === String(policy.personId || ""));
+ const project = projects.find((item) => String(item.id) === String(policy.projectId || ""));
+ const opportunity = opportunities.find((item) => String(item.id) === String(policy.opportunityId || ""));
+ populateLssPolicySelect(document.querySelector("#lssPolicyPersonLink"), people, policy.personId, "Sem vínculo com cadastro", (item) => item.name || item.id, policy.personName || "Cliente vinculado anteriormente");
+ populateLssPolicySelect(document.querySelector("#lssPolicyProject"), projects, policy.projectId, "Sem projeto vinculado", lssPolicyProjectLabel, policy.projectName || "Projeto vinculado anteriormente");
+ populateLssPolicySelect(document.querySelector("#lssPolicyOpportunity"), opportunities, policy.opportunityId, "Sem oportunidade vinculada", lssPolicyOpportunityLabel, policy.opportunityNumber || "Oportunidade vinculada anteriormente");
+ return { person, project, opportunity };
+}
+
+function localLssPolicyDate(date = new Date()) {
+ const year = date.getFullYear();
+ const month = String(date.getMonth() + 1).padStart(2, "0");
+ const day = String(date.getDate()).padStart(2, "0");
+ return `${year}-${month}-${day}`;
+}
+
+function openLssPolicyEditor(policy = null) {
+ const form = document.querySelector("#lssPolicyForm");
+ const editor = document.querySelector("#lssPolicyEditor");
+ if (!form || !editor) return;
+ form.reset();
+ document.querySelector("#lssPolicyId").value = policy?.id || "";
+ const links = populateLssPolicyFormOptions(policy || {});
+ document.querySelector("#lssPolicyPerson").value = policy?.personName || links.person?.name || "";
+ document.querySelector("#lssPolicyInsurer").value = policy?.insurer || "";
+ document.querySelector("#lssPolicyNumber").value = policy?.policyNumber || "";
+ document.querySelector("#lssPolicyServiceOrder").value = policy?.serviceOrder || "";
+ document.querySelector("#lssPolicyCity").value = policy?.city || "";
+ document.querySelector("#lssPolicyBrokerage").value = policy?.brokerage || "";
+ document.querySelector("#lssPolicyPremium").value = policy?.premiumAmount ?? "";
+ document.querySelector("#lssPolicyInsuranceValueOld").value = policy?.insuranceValueOld ?? "";
+ document.querySelector("#lssPolicyInsuranceValueNew").value = policy?.insuranceValueNew ?? "";
+ document.querySelector("#lssPolicySaleValue").value = policy?.saleValue ?? "";
+ document.querySelector("#lssPolicyProfitValue").value = policy?.profitValue ?? "";
+ document.querySelector("#lssPolicyStartDate").value = policy?.startDate || "";
+ document.querySelector("#lssPolicyEndDate").value = policy?.endDate || "";
+ document.querySelector("#lssPolicyContact").value = policy?.contact || "";
+ document.querySelector("#lssPolicyNotes").value = policy?.notes || "";
+ document.querySelector("#lssPolicyCancelled").checked = Boolean(policy?.cancelledAt);
+ document.querySelector("#lssPolicyCancelledAt").value = policy?.cancelledAt || "";
+ document.querySelector("#lssPolicyCancellationReason").value = policy?.cancellationReason || "";
+ document.querySelector("#lssPolicyFormTitle").textContent = policy ? "Editar apólice" : "Cadastrar apólice";
+ updateLssPolicyCancellationFields();
+ editor.hidden = false;
+ editor.scrollIntoView({ behavior: "smooth", block: "start" });
+ document.querySelector("#lssPolicyPerson").focus({ preventScroll: true });
+}
+
+function closeLssPolicyEditor() {
+ const form = document.querySelector("#lssPolicyForm");
+ const editor = document.querySelector("#lssPolicyEditor");
+ form?.reset();
+ if (editor) editor.hidden = true;
+ updateLssPolicyCancellationFields();
+}
+
+function updateLssPolicyCancellationFields() {
+ const cancelled = Boolean(document.querySelector("#lssPolicyCancelled")?.checked);
+ const fields = document.querySelector("#lssPolicyCancellationFields");
+ const date = document.querySelector("#lssPolicyCancelledAt");
+ if (fields) fields.hidden = !cancelled;
+ if (date) {
+  date.required = cancelled;
+  if (cancelled && !date.value) date.value = localLssPolicyDate();
+  if (!cancelled) date.value = "";
+ }
+}
+
+function linkLssPolicyOpportunity() {
+ const opportunityId = String(document.querySelector("#lssPolicyOpportunity")?.value || "");
+ const opportunity = lssPolicyOpportunities().find((item) => String(item.id) === opportunityId);
+ if (!opportunity) return;
+ const person = document.querySelector("#lssPolicyPersonLink");
+ const project = document.querySelector("#lssPolicyProject");
+ if (person && opportunity.personId && [...person.options].some((option) => option.value === String(opportunity.personId))) person.value = String(opportunity.personId);
+ if (project && opportunity.projectId && [...project.options].some((option) => option.value === String(opportunity.projectId))) project.value = String(opportunity.projectId);
+ const name = document.querySelector("#lssPolicyPerson");
+ const linkedPerson = lssPolicyPeople().find((item) => String(item.id) === String(opportunity.personId || ""));
+ if (name && !name.value.trim() && linkedPerson) name.value = linkedPerson.name || "";
+}
+
+function formatLssPolicyDate(value) {
+ if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return "Não informado";
+ const [year, month, day] = value.split("-").map(Number);
+ return new Date(year, month - 1, day).toLocaleDateString("pt-BR");
+}
+
+function renderLssPolicies() {
+ const list = document.querySelector("#lssPolicyList");
+ const stats = document.querySelector("#lssPolicyStats");
+ if (!list || !stats) return;
+ const policies = Array.isArray(state.lssPolicies) ? state.lssPolicies : [];
+ const today = localLssPolicyDate();
+ const statuses = policies.map((policy) => LumerisLssInsurance.getPolicyStatus(policy, today));
+ const counts = {
+  active: statuses.filter((status) => status.key === "active" || status.key === "expiring").length,
+  expiring: statuses.filter((status) => status.key === "expiring").length,
+  expired: statuses.filter((status) => status.key === "expired").length,
+  cancelled: statuses.filter((status) => status.key === "cancelled").length,
+ };
+ stats.innerHTML = [
+  ["Ativas", counts.active, "Inclui apólices próximas do vencimento", "active"],
+  ["Vencem em até 30 dias", counts.expiring, "Acompanhe para renovar a tempo", "expiring"],
+  ["Vencidas", counts.expired, "Precisam de renovação ou encerramento", "expired"],
+  ["Canceladas", counts.cancelled, "Mantidas no histórico", "cancelled"],
+ ].map(([label, count, detail, key]) => `<article class="lss-policy-stat is-${key}"><span>${label}</span><strong>${count}</strong><small>${detail}</small></article>`).join("");
+
+ const query = String(document.querySelector("#lssPolicySearch")?.value || "").trim().toLocaleLowerCase("pt-BR");
+ const filter = String(document.querySelector("#lssPolicyStatusFilter")?.value || "todas");
+ const rows = policies.map((policy) => ({ policy, status: LumerisLssInsurance.getPolicyStatus(policy, today) }))
+  .filter(({ policy, status }) => {
+   const matchesFilter = filter === "todas" || (filter === "active" ? status.key === "active" || status.key === "expiring" : status.key === filter);
+    const text = [policy.personName, personName(policy.personId), policy.insurer, policy.policyNumber, policy.serviceOrder, policy.city, policy.brokerage, policy.projectName, policy.opportunityNumber, policy.contact, policy.spreadsheetNotes].join(" ").toLocaleLowerCase("pt-BR");
+   return matchesFilter && (!query || text.includes(query));
+  })
+  .sort((a, b) => String(a.policy.endDate || "9999-12-31").localeCompare(String(b.policy.endDate || "9999-12-31")));
+ if (!rows.length) {
+  list.innerHTML = `<div class="lss-policy-empty">${policies.length ? "Nenhuma apólice corresponde aos filtros." : "Nenhuma apólice cadastrada. Use “Nova apólice” para começar."}</div>`;
+  return;
+ }
+ list.innerHTML = rows.map(({ policy, status }) => {
+  const personLabel = policy.personName || personName(policy.personId) || "Segurado sem vínculo";
+  const projectLabel = policy.projectName || (policy.projectId ? projectName(policy.projectId) : "");
+  const amount = Number(policy.premiumAmount);
+  const premium = Number.isFinite(amount) && amount > 0 ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount) : "";
+  const currency = (value) => value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? "" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value));
+  const details = [
+   `<span>Seguradora <strong>${escapeHtml(policy.insurer || "Não informada")}</strong></span>`,
+   `<span>Vigência <strong>${formatLssPolicyDate(policy.startDate)} – ${formatLssPolicyDate(policy.endDate)}</strong></span>`,
+   policy.serviceOrder ? `<span>Nº OS <strong>${escapeHtml(policy.serviceOrder)}</strong></span>` : "",
+   policy.city ? `<span>Cidade <strong>${escapeHtml(policy.city)}</strong></span>` : "",
+   policy.brokerage ? `<span>Corretora <strong>${escapeHtml(policy.brokerage)}</strong></span>` : "",
+   projectLabel ? `<span>Projeto <strong>${escapeHtml(projectLabel)}</strong></span>` : "",
+   premium ? `<span>Prêmio <strong>${premium}</strong></span>` : "",
+   currency(policy.insuranceValueOld) ? `<span>Seguro antigo <strong>${currency(policy.insuranceValueOld)}</strong></span>` : "",
+   currency(policy.insuranceValueNew) ? `<span>Seguro atual <strong>${currency(policy.insuranceValueNew)}</strong></span>` : "",
+   currency(policy.saleValue) ? `<span>Venda <strong>${currency(policy.saleValue)}</strong></span>` : "",
+   currency(policy.profitValue) ? `<span>Lucro <strong>${currency(policy.profitValue)}</strong></span>` : "",
+   policy.contact ? `<span>Contato <strong>${escapeHtml(policy.contact)}</strong></span>` : "",
+   status.key === "cancelled" && policy.cancelledAt ? `<span>Cancelada em <strong>${formatLssPolicyDate(policy.cancelledAt)}</strong></span>` : "",
+  ].filter(Boolean).join("");
+  const canCancel = status.key !== "cancelled" && status.key !== "expired" && status.key !== "incomplete";
+  return `<article class="lss-policy-card" data-policy-status="${status.key}">
+   <div class="lss-policy-card-main">
+    <div class="lss-policy-card-title"><h4>${escapeHtml(personLabel)}</h4><span class="lss-policy-badge ${status.key}">${escapeHtml(status.label)}</span></div>
+    <span class="lss-policy-number">Apólice ${escapeHtml(policy.policyNumber || "Sem número")}${policy.opportunityNumber ? ` · Oportunidade ${escapeHtml(policy.opportunityNumber)}` : ""}</span>
+    <div class="lss-policy-card-details">${details}</div>
+    ${policy.cancellationReason ? `<p class="lss-policy-card-notes"><strong>Motivo do cancelamento:</strong> ${escapeHtml(policy.cancellationReason)}</p>` : ""}
+    ${policy.notes ? `<p class="lss-policy-card-notes">${escapeHtml(policy.notes)}</p>` : ""}
+    ${policy.spreadsheetNotes ? `<p class="lss-policy-card-notes"><strong>OBS da planilha:</strong> ${escapeHtml(policy.spreadsheetNotes)}</p>` : ""}
+   </div>
+   <div class="lss-policy-card-actions">
+    <button class="secondary-btn" type="button" data-lss-policy-action="edit" data-lss-policy-id="${escapeHtml(policy.id)}">Editar</button>
+    ${canCancel ? `<button class="danger-btn" type="button" data-lss-policy-action="cancel" data-lss-policy-id="${escapeHtml(policy.id)}">Cancelar apólice</button>` : ""}
+   </div>
+  </article>`;
+ }).join("");
+}
+
+function saveLssPolicy(event) {
+ event.preventDefault();
+ const form = event.currentTarget;
+ if (!form.reportValidity()) return;
+ const startDate = document.querySelector("#lssPolicyStartDate").value;
+ const endDateInput = document.querySelector("#lssPolicyEndDate");
+ const endDate = endDateInput.value;
+ if (startDate && endDate && endDate < startDate) {
+  endDateInput.setCustomValidity("O fim da vigência deve ser igual ou posterior ao início.");
+  endDateInput.reportValidity();
+  endDateInput.setCustomValidity("");
+  return;
+ }
+ const policyId = String(document.querySelector("#lssPolicyId").value || "");
+ const existing = (state.lssPolicies || []).find((item) => String(item.id) === policyId);
+ const personId = document.querySelector("#lssPolicyPersonLink").value;
+ const projectId = document.querySelector("#lssPolicyProject").value;
+ const opportunityId = document.querySelector("#lssPolicyOpportunity").value;
+ const project = (state.projects || []).find((item) => String(item.id) === projectId);
+ const opportunity = lssPolicyOpportunities().find((item) => String(item.id) === opportunityId);
+ const cancelled = document.querySelector("#lssPolicyCancelled").checked;
+ const next = {
+  ...(existing || {}),
+  id: policyId || crypto.randomUUID(),
+  personId,
+  personName: document.querySelector("#lssPolicyPerson").value.trim(),
+  projectId,
+  projectName: project ? lssPolicyProjectLabel(project) : existing?.projectName || "",
+  opportunityId,
+  opportunityNumber: opportunity ? lssPolicyOpportunityLabel(opportunity) : existing?.opportunityNumber || "",
+  insurer: document.querySelector("#lssPolicyInsurer").value.trim(),
+  policyNumber: document.querySelector("#lssPolicyNumber").value.trim(),
+  serviceOrder: document.querySelector("#lssPolicyServiceOrder").value.trim(),
+  city: document.querySelector("#lssPolicyCity").value.trim(),
+  brokerage: document.querySelector("#lssPolicyBrokerage").value.trim(),
+  premiumAmount: document.querySelector("#lssPolicyPremium").value === "" ? null : Number(document.querySelector("#lssPolicyPremium").value),
+  insuranceValueOld: document.querySelector("#lssPolicyInsuranceValueOld").value === "" ? null : Number(document.querySelector("#lssPolicyInsuranceValueOld").value),
+  insuranceValueNew: document.querySelector("#lssPolicyInsuranceValueNew").value === "" ? null : Number(document.querySelector("#lssPolicyInsuranceValueNew").value),
+  saleValue: document.querySelector("#lssPolicySaleValue").value === "" ? null : Number(document.querySelector("#lssPolicySaleValue").value),
+  profitValue: document.querySelector("#lssPolicyProfitValue").value === "" ? null : Number(document.querySelector("#lssPolicyProfitValue").value),
+  startDate,
+  endDate,
+  contact: document.querySelector("#lssPolicyContact").value.trim(),
+  notes: document.querySelector("#lssPolicyNotes").value.trim(),
+  cancelledAt: cancelled ? document.querySelector("#lssPolicyCancelledAt").value : "",
+  cancellationReason: cancelled ? document.querySelector("#lssPolicyCancellationReason").value.trim() : "",
+  createdAt: existing?.createdAt || new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+ };
+ const previous = state.lssPolicies;
+ state.lssPolicies = [...(Array.isArray(previous) ? previous : []).filter((item) => String(item.id) !== next.id), next];
+ if (!persist("lss")) {
+  state.lssPolicies = previous;
+  return;
+ }
+ closeLssPolicyEditor();
+ renderAll();
+ toast(existing ? "Apólice atualizada." : "Apólice cadastrada.");
+}
+
+function setLssPolicyImportStatus(message, isError = false) {
+ const status = document.querySelector("#lssPolicyImportStatus");
+ if (!status) return;
+ status.textContent = message;
+ status.classList.toggle("is-error", isError);
+ status.hidden = !message;
+}
+
+async function importLssPoliciesFromFile(event) {
+ const input = event.currentTarget;
+ const file = input.files?.[0];
+ if (!file) return;
+ const button = document.querySelector("#importLssPoliciesBtn");
+ if (button) button.disabled = true;
+ setLssPolicyImportStatus("Lendo a aba Seguros...");
+ try {
+  if (!/\.xlsx$/i.test(file.name)) throw new Error("Selecione uma planilha no formato .xlsx.");
+  if (file.size > 10 * 1024 * 1024) throw new Error("A planilha excede o limite de 10 MB.");
+  if (!window.LumerisReadXlsxFile) throw new Error("O leitor de planilhas não foi carregado. Atualize a página e tente novamente.");
+  let parsed = null;
+  let lastSheetError = null;
+  for (const sheet of ["🛡️ Seguros", "Seguros"]) {
+   try {
+    const rows = await window.LumerisReadXlsxFile(file, { sheet });
+    const result = LumerisLssInsurance.parseInsuranceRows(rows);
+    parsed = result;
+    if (result.records.length) {
+     break;
+    }
+    lastSheetError = new Error("A aba não contém registros válidos de seguros.");
+   } catch (error) {
+    lastSheetError = error;
+   }
+  }
+  if (!parsed) {
+   if (lastSheetError?.message?.includes("cabeçalhos")) throw lastSheetError;
+   throw new Error("Não foi possível localizar registros na aba “🛡️ Seguros”. Confira o nome da aba e as colunas Cliente, Nº OS e Nº Apólice.");
+  }
+  if (!parsed.records.length) {
+   const detail = parsed.issues[0] ? ` ${parsed.issues[0]}` : "";
+   throw new Error(`Nenhuma linha válida para importar.${detail}`);
+  }
+  const previous = state.lssPolicies;
+  const result = LumerisLssInsurance.mergeImportedPolicies(
+   previous,
+   parsed.records,
+   lssPolicyPeople(),
+   () => crypto.randomUUID(),
+  );
+  state.lssPolicies = result.policies;
+  if (!persist("lss")) {
+   state.lssPolicies = previous;
+   throw new Error("A planilha foi lida, mas não foi possível salvar as apólices. Verifique sua conexão e permissão.");
+  }
+  renderAll();
+  const summary = `Planilha: ${parsed.nonEmptyRows} linhas; ${result.added} adicionadas; ${result.updated} atualizadas; ${parsed.ignoredRows} ignoradas.`;
+  const issueSummary = parsed.issues.length ? `\n${parsed.issues.slice(0, 4).join("\n")}${parsed.issues.length > 4 ? `\n...e mais ${parsed.issues.length - 4} linha(s) ignorada(s).` : ""}` : "";
+  setLssPolicyImportStatus(summary + issueSummary);
+  toast(`${result.added} apólice(s) adicionada(s), ${result.updated} atualizada(s).`);
+ } catch (error) {
+  console.error("Falha ao importar planilha de seguros LSS:", error);
+  setLssPolicyImportStatus(error.message || "Falha ao importar a planilha.", true);
+ } finally {
+  input.value = "";
+  if (button) button.disabled = false;
+ }
+}
+
+function handleLssPolicyAction(event) {
+ const button = event.target.closest("[data-lss-policy-action]");
+ if (!button) return;
+ const policy = (state.lssPolicies || []).find((item) => String(item.id) === String(button.dataset.lssPolicyId || ""));
+ if (!policy) return;
+ if (button.dataset.lssPolicyAction === "edit") {
+  openLssPolicyEditor(policy);
+  return;
+ }
+ if (button.dataset.lssPolicyAction === "cancel" && window.confirm(`Confirmar o cancelamento da apólice ${policy.policyNumber || ""}?`)) {
+  const previous = state.lssPolicies;
+  state.lssPolicies = previous.map((item) => String(item.id) === String(policy.id) ? { ...item, cancelledAt: localLssPolicyDate(), updatedAt: new Date().toISOString() } : item);
+  if (!persist("lss")) {
+   state.lssPolicies = previous;
+   return;
+  }
+  renderAll();
+  toast("Apólice cancelada.");
+ }
+}
+
+// `boot()` é chamado antes desta seção durante o carregamento do bundle;
+// `var` evita a zona temporal morta e mantém o estado de restauração de scroll.
+var renderAllScrollRestoreVersion = 0;
 function renderAll() {
+ const documentScroll = { left: window.scrollX || 0, top: window.scrollY || 0 };
  els.currentPeriod.textContent = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
   month: "long",
@@ -6015,6 +7405,16 @@ function renderAll() {
  const requested=currentRequestedView();
  renderCurrentView(requested);
  navigationRenderCache.set(requested,navigationDataSignature());
+ // Uma atualização em tempo real não deve levar o usuário de volta ao topo da tela.
+ const restoreVersion = ++renderAllScrollRestoreVersion;
+ const restoreDocumentScroll = () => {
+  if (restoreVersion !== renderAllScrollRestoreVersion || currentRequestedView() !== requested) return;
+  if (Math.abs((window.scrollY || 0) - documentScroll.top) > 2 || Math.abs((window.scrollX || 0) - documentScroll.left) > 2) {
+   window.scrollTo({ left: documentScroll.left, top: documentScroll.top, behavior: "auto" });
+  }
+ };
+ restoreDocumentScroll();
+ window.requestAnimationFrame(restoreDocumentScroll);
 }
 
 
@@ -6047,11 +7447,15 @@ async function commitWorkflowApi(url, body = {}) {
  return result;
 }
 
-function sectorStatusStages(sector) { return PROJECT_SECTOR_STAGES[sector] || []; }
+function sectorStatusStages(sector) {
+ if (sector === "entrega_kit") return KIT_DELIVERY_STAGES.slice();
+ return PROJECT_SECTOR_STAGES[sector] || [];
+}
 function sectorStatusInitialStage(sector) { return sectorStatusStages(sector)[0]?.id || ""; }
 function sectorStatusRecord(projectId, sector) {
  const wantedProjectId = String(projectId || "");
- const wantedSector = String(sector || "").trim().toLowerCase();
+ let wantedSector = String(sector || "").trim().toLowerCase();
+ if (wantedSector === "entrega_kit") wantedSector = KIT_DELIVERY_STORAGE_SECTOR;
  const rows = Array.isArray(state.projectSectorStatuses) ? state.projectSectorStatuses : [];
  const candidates = rows.filter((item) =>
   String(item?.projectId || "") === wantedProjectId && String(item?.sector || "").trim().toLowerCase() === wantedSector
@@ -6066,20 +7470,264 @@ function sectorStatusRecord(projectId, sector) {
  };
  return candidates.slice().sort((a,b) => freshness(b) - freshness(a))[0] || null;
 }
+function sectorStatusTerminalExpiryTime(record, terminalStage) {
+ if (!record || !terminalStage) return null;
+ const history = Array.isArray(record.history) ? record.history : [];
+ const terminalEntry = history.slice().reverse().find((entry) =>
+  String(entry?.to || entry?.stage || "") === String(terminalStage)
+ );
+ const enteredAt = new Date(String(terminalEntry?.changedAt || record.updatedAt || "")).getTime();
+ return Number.isFinite(enteredAt) ? enteredAt + 24 * 60 * 60 * 1000 : null;
+}
+function sectorStatusTerminalStageExpired(record, terminalStage, now = Date.now()) {
+ const expiresAt = sectorStatusTerminalExpiryTime(record, terminalStage);
+ return expiresAt !== null && now >= expiresAt;
+}
+function sectorStatusProjectExpiredFromKanban(project, sector, stage) {
+ const terminalStage = sectorStatusStages(sector).slice(-1)[0]?.id || "";
+ return Boolean(terminalStage && stage === terminalStage
+  && sectorStatusTerminalStageExpired(sectorStatusRecord(project?.id, sector), terminalStage));
+}
+function scheduleSectorStatusBoardExpiry(sector, projects, stageForProject) {
+ const board = document.getElementById(sectorStatusBoardId(sector));
+ if (!board) return;
+ window.clearTimeout(board.sectorStatusExpiryTimer);
+ const terminalStage = sectorStatusStages(sector).slice(-1)[0]?.id || "";
+ if (!terminalStage) return;
+ const now = Date.now();
+ const nextExpiry = (Array.isArray(projects) ? projects : [])
+  .filter((project) => stageForProject(project) === terminalStage)
+  .map((project) => sectorStatusTerminalExpiryTime(sectorStatusRecord(project?.id, sector), terminalStage))
+  .filter((expiresAt) => expiresAt !== null && expiresAt > now)
+  .sort((a, b) => a - b)[0];
+ if (nextExpiry) {
+  board.sectorStatusExpiryTimer = window.setTimeout(() => {
+   if (sector === "entrega_kit") renderKitDeliveryBoard();
+   else renderSectorStatusBoard(sector);
+  }, Math.max(0, nextExpiry - now));
+ }
+}
 function sectorStatusStageInfo(sector, stage) {
  return sectorStatusStages(sector).find((item) => item.id === stage) || { id: stage || sectorStatusInitialStage(sector), label: stage || "Sem etapa" };
+}
+function financialProjectClass(project) {
+ const accepted = new Set(["LE", "IE", "LMN", "LSS"]);
+ const normalize = (value) => {
+  const raw = String(value || "").trim().toUpperCase();
+  if (raw === "MN" || raw === "LMS") return "LMN";
+  if (raw === "IEV") return "IE";
+  return accepted.has(raw) ? raw : "";
+ };
+ // Quando a classificação é explicitamente editada, respeitamos inclusive a
+ // escolha "Não classificado" e não voltamos a inferir a classe pelo CRM.
+ if (project?.projectClassOverride === true) return normalize(project?.projectClass);
+ const direct = normalize(project?.projectClass || project?.projectType || project?.proposalType || project?.class);
+ if (direct) return direct;
+ const opportunity = (Array.isArray(state.opportunities) ? state.opportunities : []).find((row) =>
+  String(row?.id || "") === String(project?.opportunityId || "") ||
+  String(row?.projectId || "") === String(project?.id || "")
+ );
+ return normalize(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType);
+}
+function financialProjectLinkedTransactions(project) {
+ const projectId = String(project?.id || "");
+ if (!projectId) return [];
+ return businessTransactions().filter((item) => financialRecordProjectIds(item).includes(projectId));
+}
+function financialProjectDateMatches(project, start, end) {
+ const dates = [project?.createdAt, project?.createdDate, project?.startDate]
+  .map((value) => String(value || "").slice(0, 10))
+  .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+ const statusRecord = sectorStatusRecord(project?.id, "financeiro");
+ [statusRecord?.createdAt, statusRecord?.updatedAt, statusRecord?.actualDate, ...(Array.isArray(statusRecord?.history) ? statusRecord.history.map((entry) => entry?.changedAt || entry?.actualDate) : [])]
+  .map((value) => String(value || "").slice(0, 10))
+  .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
+  .forEach((value) => dates.push(value));
+ financialProjectLinkedTransactions(project).forEach((item) => {
+  const due = String(item?.dueDate || "").slice(0, 10);
+  const created = String(item?.createdAt || item?.createdDate || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due)) dates.push(due);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(created)) dates.push(created);
+ });
+ return (!start && !end) || dates.some((date) => (!start || date >= start) && (!end || date <= end));
+}
+function financialTransactionMatchesPeriod(transaction, start = "", end = "") {
+ if (!start && !end) return true;
+ const dates = [transaction?.dueDate, transaction?.paidDate, transaction?.createdAt, transaction?.createdDate, transaction?.updatedAt]
+  .map((value) => String(value || "").slice(0, 10))
+  .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+ return dates.some((date) => (!start || date >= start) && (!end || date <= end));
+}
+function financialTransactionAmountForProject(transaction, projectId) {
+ const wantedId = String(projectId || "");
+ if (!wantedId || !transaction) return 0;
+ try {
+  const allocations = normalizeAllocations(transaction);
+  const matches = allocations.filter((allocation) => String(allocation?.projectId || "") === wantedId);
+  if (matches.length) return roundCurrency(sum(matches.map((allocation) => Number(allocation?.amount || 0))));
+ } catch (_) {}
+ return financialRecordProjectIds(transaction).includes(wantedId) ? Number(transaction.amount || 0) : 0;
+}
+function financialTransactionStatusLabel(transaction) {
+ const status = String(transaction?.status || "aberto").trim().toLowerCase();
+ if (status === "pago") return "Pago";
+ if (status === "recebido") return "Recebido";
+ if (status === "cancelado" || status === "cancelada") return "Cancelado";
+ return "Em aberto";
+}
+function renderFinancialProjectsBelowBacklog(projects, start = "", end = "") {
+ const root = document.getElementById("statusFinanceiroProjectsBelowBacklog");
+ if (!root) return;
+ const rows = [];
+ (Array.isArray(projects) ? projects : []).forEach((project) => {
+  financialProjectLinkedTransactions(project)
+   .filter((transaction) => ["receber", "pagar"].includes(String(transaction?.type || "").toLowerCase()))
+   .filter((transaction) => financialTransactionMatchesPeriod(transaction, start, end))
+   .forEach((transaction) => {
+    rows.push({ project, transaction, amount: financialTransactionAmountForProject(transaction, project.id) });
+   });
+ });
+ const projectIdsWithOpenAccounts = new Set(rows.filter((row) => String(row.transaction?.status || "").toLowerCase() === "aberto").map((row) => String(row.project?.id || "")));
+ rows.sort((a, b) => {
+  const aOpen = String(a.transaction?.status || "").toLowerCase() === "aberto" ? 0 : 1;
+  const bOpen = String(b.transaction?.status || "").toLowerCase() === "aberto" ? 0 : 1;
+  return aOpen - bOpen || String(a.transaction?.dueDate || "9999-12-31").localeCompare(String(b.transaction?.dueDate || "9999-12-31")) || projectLabel(a.project).localeCompare(projectLabel(b.project), "pt-BR");
+ });
+ const periodText = (start || end) ? `${start ? formatDate(start) : "sem início"} até ${end ? formatDate(end) : "sem fim"}` : "todo o período disponível";
+ const tableRows = rows.map(({ project, transaction, amount }) => {
+  const type = String(transaction?.type || "").toLowerCase();
+  const status = String(transaction?.status || "aberto").toLowerCase();
+  const statusClass = status === "aberto" ? "open" : (status === "pago" || status === "recebido") ? "closed" : "other";
+  const projectStatus = financialProjectStatus(project, start, end);
+  const projectStatusLabel = projectStatus === "encerrado" ? "Encerrado" : projectStatus === "novo" ? "Novo" : "Aberto";
+  const description = transaction?.description || transaction?.category || (type === "receber" ? "Conta a receber" : "Conta a pagar");
+  return `<tr>
+   <td><button class="financial-project-open-link" type="button" data-financial-project-open="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</button><small>${escapeHtml(personName(project.customerId))}</small></td>
+   <td>${escapeHtml(financialProjectClass(project) || "Não classificado")}</td>
+   <td><span class="financial-backlog-status ${projectStatus}">${escapeHtml(projectStatusLabel)}</span></td>
+   <td>${type === "receber" ? "A receber" : "A pagar"}</td>
+   <td>${escapeHtml(description)}</td>
+   <td>${transaction?.dueDate ? escapeHtml(formatDate(transaction.dueDate)) : "—"}</td>
+   <td class="financial-project-amount">${money(amount)}</td>
+   <td><span class="financial-account-status ${statusClass}">${escapeHtml(financialTransactionStatusLabel(transaction))}</span></td>
+  </tr>`;
+ }).join("");
+ root.innerHTML = `<div class="financial-projects-heading">
+   <div><h3 id="statusFinanceiroProjectsTitle">Projetos e contas a pagar / receber</h3><p>Lista financeira separada da etapa de pagamento do Kanban. O status operacional do projeto (Em aberto, Novo ou Encerrado) e a classe (LMN, LSS ou LE) podem ser editados ao clicar no projeto.</p></div>
+   <div class="financial-projects-counts"><strong>${projectIdsWithOpenAccounts.size}</strong><span>projeto(s) com contas em aberto</span><strong>${rows.length}</strong><span>lançamento(s) no período</span></div>
+  </div>
+  <div class="financial-projects-table-wrap">
+   <table class="financial-projects-table">
+    <thead><tr><th>Projeto / cliente</th><th>Classe</th><th>Status do projeto</th><th>Tipo</th><th>Conta / descrição</th><th>Vencimento</th><th>Valor</th><th>Status da conta</th></tr></thead>
+    <tbody>${tableRows || `<tr><td colspan="8" class="financial-projects-empty">Nenhuma conta a pagar ou receber encontrada para ${escapeHtml(periodText)}.</td></tr>`}</tbody>
+   </table>
+  </div>
+  <small class="muted financial-projects-period-note">Período da lista: ${escapeHtml(periodText)}. Os status do backlog e das contas são apresentados separadamente.</small>`;
+ root.querySelectorAll("[data-financial-project-open]").forEach((button) => button.addEventListener("click", () => openFinancialProjectMetadataDialog(button.dataset.financialProjectOpen)));
+}
+function financialProjectRegisteredDate(project) {
+ const candidates = [project?.createdAt, project?.createdDate, project?.createdOn];
+ for (const value of candidates) {
+  const raw = String(value || "").trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+ }
+ return "";
+}
+function financialProjectRegisteredWithinPeriod(project, start = "", end = "") {
+ if (!start && !end) return true;
+ const registeredDate = financialProjectRegisteredDate(project);
+ return Boolean(registeredDate && (!start || registeredDate >= start) && (!end || registeredDate <= end));
+}
+function openFinancialProjectMetadataDialog(projectId) {
+ const project = state.projects.find((item) => String(item?.id || "") === String(projectId || ""));
+ const dialog = document.getElementById("financialProjectMetadataDialog");
+ if (!project || !dialog) return toast("Projeto não encontrado.");
+ const idInput = document.getElementById("financialProjectMetadataId");
+ const statusSelect = document.getElementById("financialProjectMetadataStatus");
+ const classSelect = document.getElementById("financialProjectMetadataClass");
+ const subtitle = document.getElementById("financialProjectMetadataSubtitle");
+ if (idInput) idInput.value = String(project.id);
+ if (statusSelect) statusSelect.value = financialProjectStatus(project, document.getElementById("statusFinanceiroPeriodStart")?.value || "", document.getElementById("statusFinanceiroPeriodEnd")?.value || "");
+ if (classSelect) classSelect.value = financialProjectClass(project) || "";
+ if (subtitle) subtitle.textContent = `${projectLabel(project)} · ${personName(project.customerId)}`;
+ dialog.showModal();
+}
+function closeFinancialProjectMetadataDialog() {
+ const dialog = document.getElementById("financialProjectMetadataDialog");
+ if (dialog?.open) dialog.close();
+}
+async function saveFinancialProjectMetadata(event) {
+ event.preventDefault();
+ const projectId = String(document.getElementById("financialProjectMetadataId")?.value || "");
+ const selectedStatus = String(document.getElementById("financialProjectMetadataStatus")?.value || "").toLowerCase();
+ const selectedClass = String(document.getElementById("financialProjectMetadataClass")?.value || "").toUpperCase();
+ const project = state.projects.find((item) => String(item?.id || "") === projectId);
+ if (!project) return toast("Projeto não encontrado.");
+ if (!["aberto", "novo", "encerrado"].includes(selectedStatus)) return toast("Selecione o status do projeto.");
+ if (!["", "LE", "IE", "LMN", "LSS"].includes(selectedClass)) return toast("Selecione uma classe válida.");
+ const previousState = normalizeState(cloneStateValue(state));
+ project.financeiroStatus = selectedStatus;
+ project.projectClass = selectedClass;
+ project.projectClassOverride = true;
+ project.updatedAt = new Date().toISOString();
+ renderAll();
+ try {
+  await persistAndConfirm(["projetos", "financeiro"]);
+  closeFinancialProjectMetadataDialog();
+  toast("Status e classe do projeto salvos e sincronizados.");
+ } catch (error) {
+  console.error("Falha ao salvar status/classe do projeto", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast(error.code === "scope_forbidden" ? "Seu usuário não tem permissão para editar a classificação financeira." : "Não foi possível confirmar a alteração no servidor. O cadastro foi restaurado.");
+ }
+}
+
+function financialProjectStatus(project, start = "", end = "") {
+ const allowed = new Set(["aberto", "encerrado", "novo"]);
+ const direct = String(project?.financeiroStatus || "").toLowerCase();
+ if (allowed.has(direct)) return direct;
+ // Compatibilidade com registros antigos que guardavam o status operacional
+ // diretamente no registro do Kanban.
+ const recordStage = String(sectorStatusRecord(project?.id, "financeiro")?.stage || "").toLowerCase();
+ if (allowed.has(recordStage)) return recordStage;
+ // A coluna do fluxo de pagamento é independente do status operacional.
+ // Projetos cadastrados dentro do período contam como novos por padrão, mas
+ // isso nunca altera o status explicitamente salvo pelo usuário.
+ if ((start || end) && financialProjectRegisteredWithinPeriod(project, start, end)) return "novo";
+ return "aberto";
+}
+function financialProjectKanbanStage(project) {
+ const allowedPaymentStages = new Set(["status_pagamento", "pagamento_pendente", "pagamento_recebido", "concluido"]);
+ const record = sectorStatusRecord(project?.id, "financeiro");
+ const recordStage = String(record?.stage || "").toLowerCase();
+ if (allowedPaymentStages.has(recordStage)) return recordStage;
+ const direct = String(project?.financeiroStatus || "").toLowerCase();
+ if (allowedPaymentStages.has(direct)) return direct;
+ // Para migrar cartões antigos cujo campo de etapa foi gravado como Aberto/Novo/
+ // Encerrado, preservamos a coluna sugerida pelas observações antigas quando
+ // ela é identificável. Nunca inferimos a coluna operacional pelo status contábil
+ // das contas: a posição do Kanban é uma etapa gerenciada pela equipe.
+ const note = normalizeText(record?.description || "");
+ if (note.includes("pagamento recebido") || note.includes("recebimento confirmado")) return "pagamento_recebido";
+ if (note.includes("falta") || note.includes("faltam") || note.includes("pendente") || note.includes("entrada")) return "pagamento_pendente";
+ if (note.includes("concluido") || note.includes("concluida")) return "concluido";
+ return "status_pagamento";
 }
 function activeProjectsForStatus() {
  return state.projects.filter((project) => !["cancelado"].includes(String(project.status || "")));
 }
 function sectorStatusBoardId(sector) {
- return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban" }[sector] || "";
+ return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban", entrega_kit:"statusEntregaKitKanban" }[sector] || "";
 }
 function sectorStatusSummaryId(sector) {
- return { vendas:"statusVendasSummary", financeiro:"statusFinanceiroSummary", instalacao:"statusInstalacaoSummary" }[sector] || "";
+ return { vendas:"statusVendasSummary", financeiro:"statusFinanceiroSummary", instalacao:"statusInstalacaoSummary", entrega_kit:"statusEntregaKitSummary" }[sector] || "";
 }
 function sectorStatusSearchId(sector) {
- return { vendas:"statusVendasProjectSearch", financeiro:"statusFinanceiroProjectSearch", instalacao:"statusInstalacaoProjectSearch" }[sector] || "";
+ return { vendas:"statusVendasProjectSearch", financeiro:"statusFinanceiroProjectSearch", instalacao:"statusInstalacaoProjectSearch", entrega_kit:"statusEntregaKitProjectSearch" }[sector] || "";
 }
 function sectorStatusProjectMatchesSearch(project, sector) {
  const input = document.getElementById(sectorStatusSearchId(sector));
@@ -6105,16 +7753,73 @@ function bindSectorStatusSearch(sector) {
    input?.focus();
   });
  }
+ if (sector === "financeiro") {
+  const start = document.getElementById("statusFinanceiroPeriodStart");
+  const end = document.getElementById("statusFinanceiroPeriodEnd");
+  const apply = document.getElementById("statusFinanceiroApplyPeriod");
+  const currentMonth = () => {
+   const now = new Date();
+   if (start) start.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+   if (end) end.value = todayIso;
+  };
+  if (apply && apply.dataset.sectorPeriodBound !== "1") {
+   apply.dataset.sectorPeriodBound = "1";
+   apply.addEventListener("click", () => renderSectorStatusBoard("financeiro"));
+  }
+  const resetPeriod = document.getElementById("statusFinanceiroClearPeriod");
+  if (resetPeriod && resetPeriod.dataset.sectorPeriodBound !== "1") {
+   resetPeriod.dataset.sectorPeriodBound = "1";
+   resetPeriod.addEventListener("click", () => { currentMonth(); renderSectorStatusBoard("financeiro"); });
+  }
+ }
 }
-function renderSectorStatusBoard(sector) {
+
+function normalizeKitSearchText(value) {
+ return String(value || "")
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+}
+
+function kitStageForProject(projectId) {
+ const record = sectorStatusRecord(projectId, KIT_DELIVERY_STORAGE_SECTOR);
+ const stage = String(record?.stage || "");
+ if (KIT_DELIVERY_STAGE_IDS.includes(stage)) return stage;
+ // Projetos ainda sem etapa de kit ou já em fase posterior de instalação
+ // ficam em "Aguardando compra do kit" até alguém avançar o fluxo de kit.
+ if (!stage || stage === sectorStatusInitialStage("instalacao")) return "aguardando_compra_kit";
+ // Se já passou da entrega do kit no fluxo de instalação, considerar entregue.
+ const instalacaoOrder = (PROJECT_SECTOR_STAGES.instalacao || []).map((s) => s.id);
+ const kitDoneIdx = instalacaoOrder.indexOf("entrega_kit_realizada");
+ const currentIdx = instalacaoOrder.indexOf(stage);
+ if (kitDoneIdx >= 0 && currentIdx > kitDoneIdx) return "entrega_kit_realizada";
+ return "aguardando_compra_kit";
+}
+
+function formatKitDate(value) {
+ if (!value) return "—";
+ try {
+  const d = new Date(String(value).length <= 10 ? String(value) + "T12:00:00" : String(value));
+  if (!Number.isFinite(d.getTime())) return String(value);
+  return d.toLocaleDateString("pt-BR");
+ } catch (_) {
+  return String(value);
+ }
+}
+
+function renderKitDeliveryBoard() {
+ const sector = "entrega_kit";
  const board = document.getElementById(sectorStatusBoardId(sector));
  if (!board) return;
  bindSectorStatusSearch(sector);
- const allProjects = activeProjectsForStatus();
+ const allProjects = (typeof activeProjectsForStatus === "function" ? activeProjectsForStatus() : (Array.isArray(state.projects) ? state.projects : [])).filter(Boolean);
  const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
- const stages = sectorStatusStages(sector);
+ const visibleProjects = projects.filter((project) => !sectorStatusProjectExpiredFromKanban(project, sector, kitStageForProject(project.id)));
+ const stages = KIT_DELIVERY_STAGES;
  board.innerHTML = stages.map((stage) => {
-  const rows = projects.filter((project) => (sectorStatusRecord(project.id, sector)?.stage || sectorStatusInitialStage(sector)) === stage.id);
+  const rows = visibleProjects.filter((project) => kitStageForProject(project.id) === stage.id);
   return `<section class="kanban-column" data-sector-status-column="${escapeHtml(stage.id)}">
    <header class="kanban-head"><strong>${escapeHtml(stage.label)}</strong><span>${rows.length} projeto(s)</span></header>
    <div class="kanban-cards" data-sector-status-drop="${escapeHtml(stage.id)}" data-sector="${escapeHtml(sector)}">
@@ -6124,14 +7829,244 @@ function renderSectorStatusBoard(sector) {
  }).join("");
  const summary = document.getElementById(sectorStatusSummaryId(sector));
  if (summary) {
-  const withExpected = projects.filter((project) => sectorStatusRecord(project.id, sector)?.expectedDate).length;
-  const updatedToday = projects.filter((project) => String(sectorStatusRecord(project.id, sector)?.updatedAt || "").slice(0,10) === todayIso).length;
-  const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
-  summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>${hasSearch ? "Projetos encontrados" : "Projetos"}</span><strong>${projects.length}</strong>${hasSearch ? `<small>de ${allProjects.length} no setor</small>` : ""}</article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
+  const counts = stages.map((stage) => {
+   const n = visibleProjects.filter((p) => kitStageForProject(p.id) === stage.id).length;
+   return `<article class="kpi"><span>${escapeHtml(stage.label)}</span><strong>${n}</strong></article>`;
+  }).join("");
+  summary.innerHTML = `<div class="kpi-grid">${counts}</div>`;
  }
+ scheduleSectorStatusBoardExpiry(sector, projects, (project) => kitStageForProject(project.id));
+ bindSectorStatusBoardEvents(sector);
+ initKitChatbot();
+}
+
+function buildKitStatusReply(project) {
+ const record = sectorStatusRecord(project.id, KIT_DELIVERY_STORAGE_SECTOR);
+ const stageId = kitStageForProject(project.id);
+ const stageInfo = sectorStatusStageInfo("entrega_kit", stageId);
+ const history = Array.isArray(record?.history) ? record.history : [];
+ const kitHistory = history.filter((h) => KIT_DELIVERY_STAGE_IDS.includes(String(h?.stage || h?.to || "")));
+ const lines = [];
+ lines.push(`Projeto: ${projectLabel(project)}`);
+ lines.push(`Cliente: ${personName(project.customerId) || "—"}`);
+ if (project.code || project.projectCode) lines.push(`Código: ${project.code || project.projectCode}`);
+ lines.push(`Status atual do kit: ${stageInfo.label}`);
+ const expected = record?.expectedDate || record?.plannedDate || "";
+ const actual = record?.actualDate || "";
+ lines.push(`Data prevista: ${formatKitDate(expected)}`);
+ lines.push(`Data realizada/atualização: ${formatKitDate(actual)}`);
+ const note = record?.description || record?.note || record?.observation || "";
+ if (note) lines.push(`Observação: ${note}`);
+ else lines.push("Observação: (nenhuma)");
+ if (kitHistory.length) {
+  lines.push("");
+  lines.push("Histórico das etapas do kit:");
+  kitHistory.slice(-8).forEach((h) => {
+   const st = sectorStatusStageInfo("entrega_kit", h.stage || h.to).label;
+   const when = formatKitDate(h.changedAt || h.at || h.actualDate || h.date);
+   const desc = h.description || h.note || "";
+   lines.push(`• ${st} — ${when}${desc ? ` — ${desc}` : ""}`);
+  });
+ }
+ return lines.join("\n");
+}
+
+function findProjectsForKitChat(query) {
+ const q = normalizeKitSearchText(query);
+ if (!q) return [];
+ const tokens = q.split(/\s+/).filter(Boolean);
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const scored = [];
+ for (const project of projects) {
+  const hay = normalizeKitSearchText([
+   projectLabel(project),
+   personName(project.customerId),
+   project.code,
+   project.projectCode,
+   project.city,
+   project.cliente,
+   project.name,
+   project.title,
+  ].filter(Boolean).join(" "));
+  if (!hay) continue;
+  if (tokens.every((t) => hay.includes(t))) {
+   scored.push(project);
+  }
+ }
+ return scored.slice(0, 5);
+}
+
+function appendKitChatBubble(role, text) {
+ const box = document.getElementById("kitChatbotMessages");
+ if (!box) return;
+ const div = document.createElement("div");
+ div.className = `kit-chat-bubble ${role}`;
+ div.textContent = text;
+ box.appendChild(div);
+ box.scrollTop = box.scrollHeight;
+}
+
+function handleKitChatbotSubmit(event) {
+ event.preventDefault();
+ const input = document.getElementById("kitChatbotInput");
+ if (!input) return;
+ const raw = input.value.trim();
+ if (!raw) return;
+ appendKitChatBubble("user", raw);
+ input.value = "";
+ const cleaned = raw
+  .replace(/^(qual|como|me\s+fala|me\s+diga|status|situa[cç][aã]o|entrega|kit|do|da|de|o|a|projeto)\s+/gi, " ")
+  .replace(/\s+/g, " ")
+  .trim() || raw;
+ const matches = findProjectsForKitChat(cleaned);
+ if (!matches.length) {
+  appendKitChatBubble("bot", "Não encontrei nenhum projeto com esse nome/código. Tente o código (ex.: IE 1255) ou o nome do cliente.");
+  return;
+ }
+ if (matches.length > 1) {
+  const list = matches.map((p) => `• ${projectLabel(p)} — ${personName(p.customerId) || ""}`).join("\n");
+  appendKitChatBubble("bot", `Encontrei mais de um projeto. Qual deles?\n${list}\n\nDigite o código ou o nome mais completo.`);
+  return;
+ }
+ appendKitChatBubble("bot", buildKitStatusReply(matches[0]));
+}
+
+function setLumerinhoOpen(open) {
+ const panel = document.getElementById("lumerinhoPanel");
+ const fab = document.getElementById("lumerinhoFab");
+ if (!panel) return;
+ panel.classList.toggle("hidden", !open);
+ if (fab) fab.setAttribute("aria-expanded", open ? "true" : "false");
+ if (open) {
+  const input = document.getElementById("kitChatbotInput");
+  setTimeout(() => input?.focus(), 50);
+ }
+}
+
+function initKitChatbot() {
+ const root = document.getElementById("lumerinhoRoot");
+ if (!root) return;
+ // Lumerinho fica disponível para todos os usuários autenticados.
+ root.style.display = "";
+ const form = document.getElementById("kitChatbotForm");
+ const fab = document.getElementById("lumerinhoFab");
+ const closeBtn = document.getElementById("lumerinhoCloseBtn");
+ if (form && form.dataset.kitChatBound !== "1") {
+  form.dataset.kitChatBound = "1";
+  form.addEventListener("submit", handleKitChatbotSubmit);
+ }
+ if (fab && fab.dataset.kitChatBound !== "1") {
+  fab.dataset.kitChatBound = "1";
+  fab.addEventListener("click", () => {
+   const panel = document.getElementById("lumerinhoPanel");
+   const willOpen = panel?.classList.contains("hidden");
+   setLumerinhoOpen(Boolean(willOpen));
+  });
+ }
+ if (closeBtn && closeBtn.dataset.kitChatBound !== "1") {
+  closeBtn.dataset.kitChatBound = "1";
+  closeBtn.addEventListener("click", () => setLumerinhoOpen(false));
+ }
+ const box = document.getElementById("kitChatbotMessages");
+ if (box && !box.childElementCount) {
+  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 📦\nDigite o nome, código ou cliente do projeto para eu informar o status da entrega do kit (etapa, datas e observações).");
+ }
+}
+
+function renderSectorStatusBoard(sector) {
+
+ const board = document.getElementById(sectorStatusBoardId(sector));
+ if (!board) return;
+ const savedScroll = captureBacklogScrollState(board);
+ bindSectorStatusSearch(sector);
+ let allProjects = activeProjectsForStatus();
+ let periodStart = "", periodEnd = "";
+ if (sector === "financeiro") {
+  const canceledWithFinancialRecords = (Array.isArray(state.projects) ? state.projects : []).filter((project) =>
+   project && String(project.status || "").toLowerCase() === "cancelado" && financialProjectLinkedTransactions(project).length > 0
+  );
+  const existingIds = new Set(allProjects.map((project) => String(project.id || "")));
+  allProjects = [...allProjects, ...canceledWithFinancialRecords.filter((project) => !existingIds.has(String(project.id || "")))];
+ }
+ if (sector === "financeiro") {
+  const startInput = document.getElementById("statusFinanceiroPeriodStart");
+  const endInput = document.getElementById("statusFinanceiroPeriodEnd");
+  const now = new Date();
+  if (startInput && !startInput.value) startInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  if (endInput && !endInput.value) endInput.value = todayIso;
+  periodStart = startInput?.value || "";
+  periodEnd = endInput?.value || "";
+  if (periodStart && periodEnd && periodStart > periodEnd) {
+   board.innerHTML = `<div class="empty-state">A data inicial precisa ser anterior ou igual à data final.</div>`;
+   const summary = document.getElementById(sectorStatusSummaryId(sector));
+   if (summary) summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>Período inválido</span><strong>—</strong><small>Corrija as datas para visualizar os projetos.</small></article></div>`;
+   const financeProjectsBelow = document.getElementById("statusFinanceiroProjectsBelowBacklog");
+   if (financeProjectsBelow) financeProjectsBelow.innerHTML = "";
+   return;
+  }
+  // Mostrar todos os projetos que possuem lançamentos a pagar/receber ou que foram cadastrados
+  // dentro do período selecionado, incluindo projetos com contas em aberto, pagas ou recebidas.
+  allProjects = allProjects.filter((project) => {
+   const linked = financialProjectLinkedTransactions(project);
+   return linked.length > 0 || financialProjectDateMatches(project, periodStart, periodEnd);
+  });
+  allProjects = allProjects.filter((project) => financialProjectDateMatches(project, periodStart, periodEnd));
+ }
+ const projects = allProjects.filter((project) => sectorStatusProjectMatchesSearch(project, sector));
+ const stages = sectorStatusStages(sector);
+ const statusForProject = (project) => sector === "financeiro"
+  ? financialProjectKanbanStage(project)
+  : (sectorStatusRecord(project.id, sector)?.stage || sectorStatusInitialStage(sector));
+ const visibleProjects = projects.filter((project) =>
+  !sectorStatusProjectExpiredFromKanban(project, sector, statusForProject(project))
+ );
+ board.innerHTML = stages.map((stage) => {
+  const rows = visibleProjects.filter((project) => statusForProject(project) === stage.id);
+  return `<section class="kanban-column" data-sector-status-column="${escapeHtml(stage.id)}">
+   <header class="kanban-head"><strong>${escapeHtml(stage.label)}</strong><span>${rows.length} projeto(s)</span></header>
+   <div class="kanban-cards" data-sector-status-drop="${escapeHtml(stage.id)}" data-sector="${escapeHtml(sector)}">
+    ${rows.map((project) => sectorStatusProjectCard(project, sector, { start: periodStart, end: periodEnd })).join("")}
+   </div>
+  </section>`;
+ }).join("");
+ const summary = document.getElementById(sectorStatusSummaryId(sector));
+ if (summary) {
+  if (sector === "financeiro") {
+   const statusRows = projects.map((project) => ({ project, status: financialProjectStatus(project, periodStart, periodEnd), className: financialProjectClass(project) }));
+   // Total aberto representa todos os projetos cadastrados dentro do período,
+   // independentemente do status operacional ou das contas pagas/pendentes.
+   const open = statusRows.filter((row) => financialProjectRegisteredWithinPeriod(row.project, periodStart, periodEnd)).length;
+   const closed = statusRows.filter((row) => row.status === "encerrado").length;
+   const fresh = statusRows.filter((row) => row.status === "novo").length;
+   const current = open - closed + fresh;
+   const mn = statusRows.filter((row) => row.className === "LMN").length;
+   const lss = statusRows.filter((row) => row.className === "LSS").length;
+   const leIe = statusRows.filter((row) => ["LE", "IE"].includes(row.className)).length;
+   const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
+   summary.innerHTML = `<div class="kpi-grid financial-status-kpi-grid">
+    <article class="kpi"><span>Total aberto</span><strong>${open}</strong><small>Projetos cadastrados no período, independentemente do status</small></article>
+    <article class="kpi"><span>Encerrados</span><strong>${closed}</strong><small>Projetos encerrados</small></article>
+    <article class="kpi"><span>Novos</span><strong>${fresh}</strong><small>Novos no período</small></article>
+    <article class="kpi"><span>Quantidade atual</span><strong>${current}</strong><small>Em aberto − encerrados + novos</small></article>
+    <article class="kpi"><span>Total de MN / LMN</span><strong>${mn}</strong><small>Projetos classificados</small></article>
+    <article class="kpi"><span>Total de LSS</span><strong>${lss}</strong><small>Projetos classificados</small></article>
+    <article class="kpi"><span>Total de LE / IE</span><strong>${leIe}</strong><small>Projetos classificados</small></article>
+   </div>${hasSearch ? `<small class="muted financial-status-filter-note">Resultados filtrados pela pesquisa: ${projects.length} projeto(s).</small>` : `<small class="muted financial-status-filter-note">Período considerado: ${periodStart ? formatDate(periodStart) : "sem início"} até ${periodEnd ? formatDate(periodEnd) : "sem fim"} · ${projects.length} projeto(s).</small>`}`;
+  } else {
+   const withExpected = projects.filter((project) => sectorStatusRecord(project.id, sector)?.expectedDate).length;
+   const updatedToday = projects.filter((project) => String(sectorStatusRecord(project.id, sector)?.updatedAt || "").slice(0,10) === todayIso).length;
+   const hasSearch = Boolean(normalizeText(document.getElementById(sectorStatusSearchId(sector))?.value || ""));
+   summary.innerHTML = `<div class="kpi-grid"><article class="kpi"><span>${hasSearch ? "Projetos encontrados" : "Projetos"}</span><strong>${projects.length}</strong>${hasSearch ? `<small>de ${allProjects.length} no setor</small>` : ""}</article><article class="kpi"><span>Com data prevista</span><strong>${withExpected}</strong></article><article class="kpi"><span>Atualizados hoje</span><strong>${updatedToday}</strong></article></div>`;
+  }
+ }
+ if (sector === "financeiro") renderFinancialProjectsBelowBacklog(projects, periodStart, periodEnd);
+ scheduleSectorStatusBoardExpiry(sector, projects, statusForProject);
+ restoreBacklogScrollState(board, savedScroll);
  bindSectorStatusBoardEvents(sector);
 }
 function sectorStatusProjectCard(project, sector) {
+ // Os cards do backlog financeiro preservam a composição original. As informações
+ // de contas a pagar/receber ficam em uma tabela separada abaixo do backlog.
  const record = sectorStatusRecord(project.id, sector);
  const client = personName(project.customerId);
  const expected = record?.expectedDate ? `Previsto: ${formatDate(record.expectedDate)}` : "Sem data prevista";
@@ -6148,7 +8083,10 @@ function bindSectorStatusBoardEvents(sector) {
  board.querySelectorAll("[data-sector-project-id]").forEach((card) => {
   card.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", card.dataset.sectorProjectId); card.classList.add("dragging"); });
   card.addEventListener("dragend", () => card.classList.remove("dragging"));
-  card.addEventListener("click", () => { openProjectOverviewFullDetail(card.dataset.sectorProjectId); });
+  card.addEventListener("click", () => {
+   if (sector === "financeiro") openFinancialProjectMetadataDialog(card.dataset.sectorProjectId);
+   else openProjectOverviewFullDetail(card.dataset.sectorProjectId);
+  });
  });
  board.querySelectorAll("[data-sector-status-drop]").forEach((drop) => {
   drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("drop-active"); });
@@ -6157,7 +8095,12 @@ function bindSectorStatusBoardEvents(sector) {
    event.preventDefault(); drop.classList.remove("drop-active");
    const projectId = event.dataTransfer.getData("text/plain");
    if (!projectId) return;
-   const current = sectorStatusRecord(projectId, sector)?.stage || sectorStatusInitialStage(sector);
+   const project = state.projects.find((item) => String(item.id) === String(projectId));
+   const current = sector === "financeiro"
+    ? financialProjectKanbanStage(project)
+    : (sector === "entrega_kit"
+      ? kitStageForProject(projectId)
+      : (sectorStatusRecord(projectId, sector)?.stage || sectorStatusInitialStage(sector)));
    if (current === drop.dataset.sectorStatusDrop) return;
    openWorkflowStatusDialog({ kind:"sector", sector, recordId:projectId, targetStage:drop.dataset.sectorStatusDrop });
   });
@@ -6167,13 +8110,14 @@ function bindSectorStatusBoardEvents(sector) {
 function openWorkflowStatusDialog({ kind, sector="", recordId="", targetStage="", reopenDrawer=true }) {
  const dialog = els.workflowStatusDialog;
  if (!dialog) return;
- pendingWorkflowStatusChange = { kind, sector, recordId, targetStage, reopenDrawer };
+ const storageSector = sector === "entrega_kit" ? KIT_DELIVERY_STORAGE_SECTOR : sector;
+ pendingWorkflowStatusChange = { kind, sector: storageSector, uiSector: sector, recordId, targetStage, reopenDrawer };
  els.workflowStatusKind.value = kind;
  els.workflowStatusRecordId.value = recordId;
  els.workflowStatusTargetStage.value = targetStage;
  els.workflowStatusDescription.value = "";
  els.workflowStatusExpectedDate.value = "";
- els.workflowStatusActualDate.value = todayIso;
+ els.workflowStatusActualDate.value = "";
  if (kind === "protocol") {
   const protocol = state.protocols.find((item) => item.id === recordId);
   els.workflowStatusDialogTitle.textContent = `Atualizar Protocolo — ${protocolStatusInfo(targetStage).label}`;
@@ -6182,7 +8126,8 @@ function openWorkflowStatusDialog({ kind, sector="", recordId="", targetStage=""
  } else {
   const project = state.projects.find((item) => item.id === recordId);
   const stageInfo = sectorStatusStageInfo(sector, targetStage);
-  els.workflowStatusDialogTitle.textContent = `${PROJECT_SECTOR_LABELS[sector] || sector} — ${stageInfo.label}`;
+  const sectorLabel = sector === "entrega_kit" ? "Entrega do Kit" : (PROJECT_SECTOR_LABELS[sector] || sector);
+  els.workflowStatusDialogTitle.textContent = `${sectorLabel} — ${stageInfo.label}`;
   els.workflowStatusDialogSubtitle.textContent = project ? `${projectLabel(project)} · ${personName(project.customerId)}` : "";
  }
  dialog.showModal();
@@ -6197,24 +8142,27 @@ async function confirmWorkflowStatusChange(event) {
  const pending = pendingWorkflowStatusChange;
  if (!pending) return closeWorkflowStatusDialog();
  const description = els.workflowStatusDescription.value.trim();
- if (!description) return toast("Adicione uma descrição antes de confirmar a etapa.");
  const expectedDate = els.workflowStatusExpectedDate.value;
- const actualDate = els.workflowStatusActualDate.value || todayIso;
+ const actualDate = els.workflowStatusActualDate.value;
  try {
   if (pending.kind === "protocol") {
    await applyProtocolStatusChange(pending.recordId, pending.targetStage, { description, expectedDate, actualDate, reopenDrawer:pending.reopenDrawer !== false });
   } else {
-   await commitWorkflowApi(`/api/project-status/${encodeURIComponent(pending.sector)}/${encodeURIComponent(pending.recordId)}`, {
+   const result = await commitWorkflowApi(`/api/project-status/${encodeURIComponent(pending.sector)}/${encodeURIComponent(pending.recordId)}`, {
     mutationId:`project-status-${pending.sector}-${pending.recordId}-${Date.now()}`,
     stage:pending.targetStage, description, expectedDate, actualDate,
    });
-   const confirmed = await refreshProjectOverviewAuthoritative(pending.recordId, { render:false });
-   const authoritativeRecord = sectorStatusRecord(pending.recordId, pending.sector);
-   if (!confirmed || String(authoritativeRecord?.stage || "") !== String(pending.targetStage || "")) {
+   const authoritativeRecord = (Array.isArray(result.data?.projectSectorStatuses) ? result.data.projectSectorStatuses : [])
+    .find((record) => String(record?.projectId || "") === String(pending.recordId)
+     && String(record?.sector || "").trim().toLowerCase() === String(pending.sector || "").trim().toLowerCase());
+   if (String(authoritativeRecord?.stage || "") !== String(pending.targetStage || "")) {
     const verifyError = new Error("status_not_confirmed");
     verifyError.code = "status_not_confirmed";
     throw verifyError;
    }
+   // O movimento no Kanban financeiro altera somente a etapa do fluxo de pagamento.
+   // O status operacional (Aberto/Novo/Encerrado) é editado separadamente no
+   // modal do projeto e não deve ser sobrescrito pela etapa financeira.
    renderAll();
    toast("Status do setor atualizado e confirmado no projeto.");
   }
@@ -6332,13 +8280,24 @@ function projectOverviewProtocolBadge(project) {
 function renderProjectOverview() {
  if (!els.projectOverviewList) return;
  const search = normalizeText(els.projectOverviewSearch?.value || "");
+ const selectedCustomerId = els.projectOverviewSelect?.value || "";
+ const unassignedCustomerFilter = "__unassigned_projects__";
+ const customers = state.people
+  .filter((person) => person.type === "cliente" || person.type === "ambos")
+  .sort((a,b)=>(a.name || "").localeCompare(b.name || "", "pt-BR", { sensitivity: "base" }));
+ const customerIds = new Set(customers.map((customer) => String(customer.id)));
+ const hasUnassignedProjects = state.projects.some((project) => !customerIds.has(String(project.customerId || "")));
  const projects = state.projects
+  .filter((project) => selectedCustomerId === unassignedCustomerFilter
+   ? !customerIds.has(String(project.customerId || ""))
+   : String(project.customerId || "") === selectedCustomerId)
   .filter((project) => projectNameMatchesSearch(project, search))
   .sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
- const options = state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))}</option>`).join("");
+ const options = customers.map((customer)=>`<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.clientCode ? `${customer.clientCode} · ${customer.name}` : customer.name)}</option>`).join("")
+  + (hasUnassignedProjects ? `<option value="${unassignedCustomerFilter}">Projetos antigos sem cliente cadastrado</option>` : "");
  if (els.projectOverviewSelect) {
-  const current = selectedProjectOverviewId || els.projectOverviewSelect.value;
-  els.projectOverviewSelect.innerHTML = `<option value="">Selecione um projeto</option>${options}`;
+  const current = selectedCustomerId;
+  els.projectOverviewSelect.innerHTML = `<option value="">Selecione um cliente</option>${options}`;
   if ([...els.projectOverviewSelect.options].some((option)=>option.value===current)) els.projectOverviewSelect.value=current;
   refreshSearchableSelect(els.projectOverviewSelect);
  }
@@ -6348,7 +8307,9 @@ function renderProjectOverview() {
   ${costCritical?`<strong class="project-overview-cost-alert">${escapeHtml(costLabel)}</strong>`:""}
   <small class="project-overview-open-hint">Abrir status e informações completas</small>
   ${isAdmin()?`<span class="project-overview-card-actions"><button type="button" class="danger-btn project-overview-delete-btn" data-project-overview-delete="${escapeHtml(project.id)}" aria-label="Excluir ${escapeHtml(projectLabel(project))}">Excluir projeto</button></span>`:""}
- </div>`; }).join("") : emptyMessage("Nenhum projeto encontrado.");
+ </div>`; }).join("") : emptyMessage(selectedCustomerId === unassignedCustomerFilter
+  ? "Nenhum projeto antigo sem cliente corresponde à busca."
+  : selectedCustomerId ? "Este cliente ainda não possui projetos ou nenhum projeto corresponde à busca." : "Selecione um cliente para visualizar os projetos.");
  els.projectOverviewList.querySelectorAll("[data-project-overview-open]").forEach((card)=>{
   card.addEventListener("click",(event)=>{
     if (event.target.closest("[data-project-overview-delete]")) return;
@@ -6379,7 +8340,7 @@ function openProjectOverviewFullDetail(projectId) {
  scheduleProjectOverviewAuthoritativeRefresh(id, 0);
 }
 
-async function deleteProjectFromOverview() {
+async function deleteProjectFromOverview({ returnToProjects = false } = {}) {
   if (!isAdmin()) {
     toast("Apenas administradores podem excluir projetos.");
     return;
@@ -6439,8 +8400,11 @@ async function deleteProjectFromOverview() {
     renderAll();
     selectedProjectOverviewId = "";
     try { sessionStorage.removeItem(PROJECT_OVERVIEW_DETAIL_STORAGE_KEY); } catch (_) {}
-    setView("visualizacaoprojeto");
-    requestAnimationFrame(() => renderProjectOverview());
+    setView(returnToProjects ? "projetos" : "visualizacaoprojeto");
+    requestAnimationFrame(() => {
+      if (returnToProjects) renderProjects();
+      else renderProjectOverview();
+    });
     toast("Projeto excluído com sucesso.");
   } catch (error) {
     console.error("Falha ao excluir projeto:", error);
@@ -6634,6 +8598,7 @@ function renderProjectOverviewFullDetail(explicitProjectId="") {
 
 function bindProjectOverviewFullInteractions() {
  bindProjectMaterialChecklistEvents();
+ bindTechnicalInspectionAdmin();
  document.querySelectorAll("#detalhevisualizacaoprojeto [data-overview-jump]").forEach((button)=>button.addEventListener("click",()=>{
   const target = document.querySelector(`#overview-detail-${button.dataset.overviewJump}`);
   if (!target) return;
@@ -6641,6 +8606,115 @@ function bindProjectOverviewFullInteractions() {
   target.scrollIntoView({ behavior:"smooth", block:"start" });
   target.querySelector("summary")?.focus({ preventScroll:true });
  }));
+}
+
+const technicalInspectionListCache = new Map();
+
+async function technicalInspectionApi(url, options = {}) {
+ const response = await fetch(url, {
+  ...options, credentials:"same-origin", cache:"no-store",
+  headers:{"Content-Type":"application/json", ...(options.headers || {})},
+ });
+ const result = await response.json().catch(()=>({}));
+ if (!response.ok || !result?.ok) throw new Error(result?.message || result?.error || `Falha HTTP ${response.status}`);
+ return result;
+}
+
+function technicalInspectionStatusLabel(status) {
+ return status === "submitted" ? "Enviado para revisão" : status === "revoked" ? "Revogado" : "Rascunho / aguardando preenchimento";
+}
+
+function technicalInspectionAttachmentsHtml(attachments, projectId) {
+ const rows = Array.isArray(attachments) ? attachments : [];
+ if (!rows.length) return '<p class="muted">Nenhuma evidência enviada ainda.</p>';
+ return `<div class="technical-inspection-files">${rows.map((file)=>{
+  const name = escapeHtml(file.fileName || "Evidência");
+  const field = escapeHtml(file.fieldKey || "Etapa");
+  const isVideo = String(file.mimeType || "").startsWith("video/");
+  return `<a class="technical-inspection-file" href="/api/technical-inspections/file/${encodeURIComponent(String(file.fileId || ""))}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">${isVideo ? "▶" : "▧"}</span><span><strong>${name}</strong><small>${field} · ${isVideo ? "Vídeo" : "Arquivo"}</small></span><span aria-hidden="true">↗</span></a>`;
+ }).join("")}</div>`;
+}
+
+function renderTechnicalInspectionList(container, inspections, projectId) {
+ if (!container?.isConnected) return;
+ if (!Array.isArray(inspections) || !inspections.length) {
+  container.innerHTML = '<div class="technical-inspection-empty">Nenhuma entrega técnica criada para este projeto.</div>';
+  return;
+ }
+ container.innerHTML = `<div class="technical-inspection-list">${inspections.map((item)=>{
+  const created = item.createdAt ? escapeHtml(projectOverviewSafeDateTime(item.createdAt)) : "";
+  const submitted = item.submittedAt ? `<div><strong>Enviada em</strong><span>${escapeHtml(projectOverviewSafeDateTime(item.submittedAt))}</span></div>` : "";
+  const data = item.data && typeof item.data === "object" ? item.data : {};
+  const observations = data.observations && typeof data.observations === "object" ? Object.entries(data.observations).filter(([,v])=>String(v||"").trim()) : [];
+  const notes = String(data.notes || "").trim();
+  const answerSummary = item.status === "submitted" ? `<details class="technical-inspection-result-details"><summary>Ver respostas e evidências (${(item.attachments||[]).length} arquivos)</summary><div class="technical-inspection-result-data"><div><strong>Responsável</strong><span>${escapeHtml(data.responsible || "—")}</span></div><div><strong>Data da inspeção</strong><span>${escapeHtml(data.inspectionDate || "—")}</span></div>${notes ? `<div><strong>Observações gerais</strong><span>${escapeHtml(notes)}</span></div>` : ""}${observations.map(([key,value])=>`<div><strong>${escapeHtml(key)}</strong><span>${escapeHtml(value)}</span></div>`).join("")}${technicalInspectionAttachmentsHtml(item.attachments, projectId)}</div></details>` : `<div class="technical-inspection-list-actions"><button type="button" class="secondary-btn" data-tech-regenerate="${escapeHtml(item.id)}">Gerar novo link e copiar</button></div>`;
+  return `<article class="technical-inspection-list-item"><div class="technical-inspection-list-head"><div><strong>${escapeHtml(item.templateLabel || (item.template === "before-after" ? "Antes e depois" : "Inspeção completa"))}</strong><small>${created ? `Criada em ${created}` : ""}</small></div><span class="technical-inspection-status ${item.status === "submitted" ? "is-submitted" : "is-draft"}">${escapeHtml(technicalInspectionStatusLabel(item.status))}</span></div><div class="technical-inspection-result-data"><div><strong>Responsável</strong><span>${escapeHtml(data.responsible || "Ainda não preenchido")}</span></div>${submitted}</div>${answerSummary}${item.driveFolderUrl ? `<a class="technical-inspection-drive-link" href="${escapeHtml(item.driveFolderUrl)}" target="_blank" rel="noopener noreferrer">Abrir pasta de evidências no Google Drive ↗</a>` : ""}</article>`;
+ }).join("")}</div>`;
+}
+
+async function loadTechnicalInspectionList(panel, force = false) {
+ if (!panel?.isConnected) return;
+ const projectId = String(panel.dataset.technicalInspectionAdmin || "");
+ const list = panel.querySelector("[data-tech-inspections-list]");
+ if (!projectId || !list) return;
+ const cached = technicalInspectionListCache.get(projectId);
+ if (!force && cached && Date.now() - cached.at < 12000) {
+  renderTechnicalInspectionList(list, cached.inspections, projectId);
+  return;
+ }
+ list.innerHTML = '<p class="muted">Carregando entregas técnicas…</p>';
+ try {
+  const result = await technicalInspectionApi(`/api/technical-inspections?projectId=${encodeURIComponent(projectId)}`);
+  technicalInspectionListCache.set(projectId, {at:Date.now(), inspections:result.inspections || []});
+  renderTechnicalInspectionList(list, result.inspections || [], projectId);
+ } catch (error) {
+  if (list.isConnected) list.innerHTML = `<div class="technical-inspection-empty is-error">${escapeHtml(error.message || "Não foi possível carregar as entregas.")}</div>`;
+ }
+}
+
+async function copyTechnicalInspectionLink(url, feedback) {
+ try {
+  await navigator.clipboard.writeText(url);
+  if (feedback) { feedback.textContent = "Link copiado! Envie-o ao responsável pelo WhatsApp."; feedback.className = "technical-inspection-feedback is-success"; }
+ } catch (_) {
+  if (feedback) { feedback.innerHTML = `Copie este link e envie ao responsável: <input type="text" readonly value="${escapeHtml(url)}" aria-label="Link de entrega técnica" />`; feedback.className = "technical-inspection-feedback is-success"; }
+ }
+}
+
+function bindTechnicalInspectionAdmin() {
+ document.querySelectorAll("#detalhevisualizacaoprojeto [data-technical-inspection-admin]").forEach((panel)=>{
+  loadTechnicalInspectionList(panel).catch(()=>{});
+  const feedback = panel.querySelector("[data-tech-feedback]");
+  const generated = panel.querySelector("[data-tech-generated-link]");
+  const create = panel.querySelector("[data-tech-create]");
+  create?.addEventListener("click", async ()=>{
+   const select = panel.querySelector("[data-tech-template]");
+   const template = String(select?.value || "complete");
+   create.disabled = true; if (feedback) { feedback.textContent = "Criando pasta segura no Google Drive e gerando o link…"; feedback.className = "technical-inspection-feedback is-loading"; }
+   try {
+    const result = await technicalInspectionApi("/api/technical-inspections", {method:"POST",body:JSON.stringify({projectId:String(panel.dataset.technicalInspectionAdmin),template})});
+    generated.innerHTML = `<div class="technical-inspection-new-link"><strong>Link criado para ${escapeHtml(result.inspection?.templateLabel || "entrega técnica")}</strong><a href="${escapeHtml(result.publicUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.publicUrl)}</a><button type="button" class="secondary-btn" data-tech-copy-new>Copiar link</button><a href="${escapeHtml(result.driveFolderUrl || "#")}" target="_blank" rel="noopener noreferrer">Abrir pasta no Drive ↗</a></div>`;
+    generated.querySelector("[data-tech-copy-new]")?.addEventListener("click",()=>copyTechnicalInspectionLink(result.publicUrl,feedback));
+    await copyTechnicalInspectionLink(result.publicUrl, feedback);
+    technicalInspectionListCache.delete(String(panel.dataset.technicalInspectionAdmin));
+    await loadTechnicalInspectionList(panel, true);
+   } catch (error) {
+    if (feedback) { feedback.textContent = error.message || "Não foi possível criar o link. Confira a integração do Google Drive."; feedback.className = "technical-inspection-feedback is-error"; }
+   } finally { create.disabled = false; }
+  });
+  panel.querySelector("[data-tech-refresh]")?.addEventListener("click",()=>loadTechnicalInspectionList(panel,true));
+  panel.querySelectorAll("[data-tech-regenerate]").forEach((button)=>button.addEventListener("click",async ()=>{
+   if (!window.confirm("Gerar um novo link de entrega técnica? O link anterior deixará de funcionar.")) return;
+   const oldText = button.textContent; button.disabled = true; button.textContent = "Gerando…";
+   try {
+    const result = await technicalInspectionApi(`/api/technical-inspections/${encodeURIComponent(button.dataset.techRegenerate)}/regenerate-link`,{method:"POST",body:"{}"});
+    generated.innerHTML = `<div class="technical-inspection-new-link"><strong>Novo link gerado</strong><a href="${escapeHtml(result.publicUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.publicUrl)}</a><button type="button" class="secondary-btn" data-tech-copy-new>Copiar link</button></div>`;
+    generated.querySelector("[data-tech-copy-new]")?.addEventListener("click",()=>copyTechnicalInspectionLink(result.publicUrl,feedback));
+    await copyTechnicalInspectionLink(result.publicUrl,feedback);
+   } catch (error) { if (feedback) { feedback.textContent = error.message || "Não foi possível gerar outro link."; feedback.className = "technical-inspection-feedback is-error"; } }
+   finally { button.disabled = false; button.textContent = oldText; }
+  }));
+ });
 }
 
 function projectOverviewDetailsCard({ id, title, subtitle="", body="", open=false, full=false }) {
@@ -6696,6 +8770,11 @@ function projectOverviewFullDetailHtml(snapshot) {
   ${projectOverviewDetailsCard({id:"protocolos",title:"Protocolos",subtitle:protocolSubtitle,body:protocolBody})}
   ${projectOverviewDetailsCard({id:"instalacao",title:"Status de Instalação",subtitle:instalacao?.stage?.label || "Sem etapa",body:installationBody})}
   ${projectOverviewDetailsCard({id:"materiais",title:"Solicitações de materiais",subtitle:requests.length?`${requests.filter((item)=>item?.status!=="atendida").length} pendente(s) · ${requests.length} total`:"Sem solicitações",body:`${requestBody}<div data-material-checklist-project="${escapeHtml(projectId)}">${materialChecklistBody}</div>`})}
+  ${projectOverviewDetailsCard({id:"entrega-tecnica",title:"Entrega técnica",subtitle:"Checklists com fotos e vídeos",full:true,body:`<div class="technical-inspection-admin" data-technical-inspection-admin="${escapeHtml(projectId)}">
+   <p class="muted">Gere um link exclusivo para o responsável preencher pelo celular. As evidências são armazenadas no Google Drive e ficam vinculadas a este projeto.</p>
+   <div class="technical-inspection-create-row"><label for="technicalInspectionTemplate-${escapeHtml(projectId)}">Modelo do checklist<select id="technicalInspectionTemplate-${escapeHtml(projectId)}" data-tech-template><option value="complete">Template 1 — Inspeção completa</option><option value="before-after">Template 2 — Antes e depois</option></select></label><button type="button" class="primary-btn" data-tech-create>Gerar link e copiar</button><button type="button" class="secondary-btn" data-tech-refresh>Atualizar entregas</button></div>
+   <div class="technical-inspection-feedback" data-tech-feedback role="status" aria-live="polite"></div><div data-tech-generated-link></div><div data-tech-inspections-list><p class="muted">Carregando entregas técnicas…</p></div>
+  </div>`})}
  </div>`;
 }
 
@@ -6833,21 +8912,26 @@ function filteredOpportunities() {
  const search = els.crmSearch.value.toLowerCase().trim();
  const minValue = Number(els.crmMinValue.value || 0);
  const maxValue = Number(els.crmMaxValue.value || 0);
- const closeStart = els.crmCloseStart.value || "";
- const closeEnd = els.crmCloseEnd.value || "";
- const filteringByCloseDate = Boolean(closeStart || closeEnd);
+ const dateStart = els.crmCloseStart.value || "";
+ const dateEnd = els.crmCloseEnd.value || "";
+ const dateFilterMode = els.crmDateFilterMode?.value || "fechamento";
+ const filteringByDate = Boolean(dateStart || dateEnd);
 
  return state.opportunities.filter((item) => {
   const ownerName = opportunityOwnerDisplay(item);
   const haystack = [personName(item.personId), item.company, item.phone, item.number, projectName(item.projectId), ownerName, normalizeTags(item.tags).join(" ")].join(" ").toLowerCase();
-  const wonDate = opportunityWonDate(item);
+  const referenceDate = dateFilterMode === "criacao"
+   ? opportunityCreationDate(item)
+   : (isOpportunityWon(item) ? opportunityWonDate(item) : "");
+  const matchesDateRange = !filteringByDate
+   || (Boolean(referenceDate) && (!dateStart || referenceDate >= dateStart) && (!dateEnd || referenceDate <= dateEnd));
   return canViewOpportunity(item)
    && (els.crmUnitFilter.value === "todos" || !els.crmUnitFilter.value || item.unitId === els.crmUnitFilter.value)
    && (els.crmPipelineFilter.value === "todos" || !els.crmPipelineFilter.value || item.pipelineId === els.crmPipelineFilter.value)
    && (els.crmOwnerFilter.value === "todos" || !els.crmOwnerFilter.value || ownerName === els.crmOwnerFilter.value)
    && (els.crmStageFilter.value === "todos" || !els.crmStageFilter.value || item.stageId === els.crmStageFilter.value)
    && (els.crmProjectFilter.value === "todos" || item.projectId === els.crmProjectFilter.value)
-   && (!filteringByCloseDate || (isOpportunityWon(item) && (!closeStart || wonDate >= closeStart) && (!closeEnd || wonDate <= closeEnd)))
+   && matchesDateRange
    && (!search || haystack.includes(search))
    && (!minValue || Number(item.value || 0) >= minValue)
    && (!maxValue || Number(item.value || 0) <= maxValue)
@@ -6973,6 +9057,7 @@ function normalizeOpportunityAttachments(value) {
   type: item.type || "outro",
   name: item.name || "",
   url: item.url || "",
+  driveFileId: item.driveFileId || "",
   notes: item?.notes || "",
   createdAt: item.createdAt || new Date().toISOString(),
  })) : [];
@@ -7012,8 +9097,16 @@ function safeAttachmentUrl(value) {
  }
 }
 
-function opportunityAttachmentDownloadUrl(value) {
- const url = safeAttachmentUrl(value);
+function opportunityAttachmentViewUrl(item) {
+ const driveFileId = String(item?.driveFileId || "");
+ if (/^[a-zA-Z0-9_-]{10,}$/.test(driveFileId)) return `/api/crm/drive/file/${encodeURIComponent(driveFileId)}`;
+ return safeAttachmentUrl(item?.url);
+}
+
+function opportunityAttachmentDownloadUrl(item) {
+ const driveFileId = String(item?.driveFileId || "");
+ if (/^[a-zA-Z0-9_-]{10,}$/.test(driveFileId)) return `/api/crm/drive/file/${encodeURIComponent(driveFileId)}?download=1`;
+ const url = safeAttachmentUrl(item?.url);
  if (!url) return "";
  const driveId = url.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)?.[1]
   || url.match(/[?&]id=([^&#]+)/i)?.[1];
@@ -7053,45 +9146,75 @@ function inferAttachmentType(fileOrUrl) {
  return "outro";
 }
 
+function driveAutomationErrorMessage(code = "", message = "", status = 0) {
+ const detail = `${String(code || "")} ${String(message || "")}`.toLowerCase();
+ if (detail.includes("apps_script_url_not_configured")) return "Integração de armazenamento não configurada neste ambiente: defina APPS_SCRIPT_URL nas variáveis de ambiente do backend.";
+ if (detail.includes("apps_script_secret_not_configured")) return "Integração de armazenamento sem segredo neste ambiente: defina APPS_SCRIPT_SHARED_SECRET nas variáveis de ambiente do backend. Para usar intencionalmente o Apps Script antigo da aplicação Financeiro, configure APPS_SCRIPT_LEGACY_DRIVE=true no backend.";
+ if (detail.includes("client_update_required")) return "O Apps Script conectado é da versão antiga. Ative a compatibilidade com o Apps Script Financeiro no backend ou publique o AppsScript_Code.gs atual.";
+ if (detail.includes("unauthorized")) return "O Apps Script recusou a integração. Confira se LUMERIS_API_SHARED_SECRET é igual a APPS_SCRIPT_SHARED_SECRET e publique uma nova versão do script.";
+ if (detail.includes("crm_attachments_root_not_configured")) return "Defina a propriedade LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID no Apps Script com o ID da pasta Oportunidades em 06- Sistema ERP.";
+ if (detail.includes("crm_attachments_root_not_accessible")) return "A pasta Oportunidades configurada não está acessível para a conta que executa o Apps Script. Use lumeris.engenharia@gmail.com ou compartilhe a pasta como editora.";
+ if (detail.includes("unsupported_action") || detail.includes("method_not_allowed")) return "O Apps Script publicado está desatualizado. Atualize o conteúdo de AppsScript_Code.gs e publique uma nova versão.";
+ if (status === 404) return "O backend desta instalação não disponibiliza /api/crm/drive. Publique a versão completa do backend.";
+ if (status === 401) return "Sua sessão expirou. Entre novamente antes de enviar arquivos.";
+ if (status === 403) return "Seu usuário não tem permissão para anexar arquivos no CRM.";
+ if (status === 413 || detail.includes("file_too_large")) return "O arquivo excede o limite de upload. Reduza o tamanho e tente novamente.";
+ return "Não foi possível conectar ao Google Drive. Confira as configurações do backend e do Apps Script e tente novamente.";
+}
+
 async function checkDriveAutomationAvailable() {
  if (driveAutomationCapability === true) return true;
- if (!ATTACHMENTS_ENDPOINT) return false;
+ if (!ATTACHMENTS_ENDPOINT) {
+  driveAutomationError = IS_LOCAL_TEST || IS_DESKTOP_SANDBOX
+   ? "O modo local de teste está ativo (?localtest=1 ou ?desktoptest=1); ele desativa o envio automático ao Google Drive. Abra a aplicação sem esses parâmetros para usar a nuvem."
+   : "A integração do Google Drive não está disponível nesta instalação.";
+  return false;
+ }
  try {
   const response = await fetchWithTimeout(ATTACHMENTS_ENDPOINT, {
    method: "POST",
    headers: { "Content-Type": "application/json" },
    body: JSON.stringify({ action: "crm.capabilities" }),
-  }, 8000);
-  const result = await response.json();
-  driveAutomationCapability = Boolean(result?.ok && result?.capabilities?.driveUploads);
+  }, 12000);
+  const result = await response.json().catch(() => ({}));
+  driveAutomationCapability = Boolean(response.ok && result?.ok && result?.capabilities?.driveUploads);
+  const advertisedMax = Number(result?.capabilities?.maxUploadBytes);
+  if (Number.isFinite(advertisedMax) && advertisedMax > 0) driveAutomationMaxUploadBytes = advertisedMax;
+  if (!driveAutomationCapability) {
+   driveAutomationError = driveAutomationErrorMessage(result?.error, result?.message, response.status);
+  } else {
+   driveAutomationError = "";
+  }
  } catch (error) {
-  console.error(error);
+  console.error("Falha ao verificar integração do Google Drive:", error);
   driveAutomationCapability = false;
+  driveAutomationError = driveAutomationErrorMessage("connection_error", error?.message || "");
  }
  return driveAutomationCapability;
 }
 
 async function postDriveAutomation(action, payload, timeoutMs = 60000) {
  const available = await checkDriveAutomationAvailable();
- if (!available) {
-  throw new Error("Atualize e publique o Apps Script para ativar criação de pastas e upload automático no Drive.");
- }
+ if (!available) throw new Error(driveAutomationError || driveAutomationErrorMessage());
  const response = await fetchWithTimeout(
   ATTACHMENTS_ENDPOINT,
   {
    method: "POST",
+   headers: { "Content-Type": "application/json" },
    body: JSON.stringify({ action, ...payload }),
   },
   timeoutMs
  );
- const result = await response.json();
- if (!result.ok) throw new Error(result.error || "Falha no Google Drive");
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok || !result.ok) {
+  throw new Error(driveAutomationErrorMessage(result?.error, result?.message, response.status));
+ }
  return result;
 }
 
 async function createOpportunityDriveFolderForCurrentLead() {
  try {
-  setOpportunityAttachmentStatus("Criando pasta da oportunidade em Financeiro/Dados Oportunidades...", "syncing");
+  setOpportunityAttachmentStatus("Criando pasta da oportunidade no Google Drive oficial...", "syncing");
   const result = await postDriveAutomation("crm.createLeadFolder", {
    folderName: currentOpportunityFolderName(),
    clientName: currentOpportunityClientName(),
@@ -7135,11 +9258,13 @@ async function uploadOpportunityFile(file) {
   mimeType: file.type || "application/octet-stream",
   base64,
  }, 90000);
+ if (result.folderUrl) els.opportunityDriveFolder.value = result.folderUrl;
  return {
   id: crypto.randomUUID(),
   type: inferAttachmentType(file),
   name: file.name,
   url: result.fileUrl || "",
+  driveFileId: result.fileId || "",
   notes: "Enviado automaticamente ao Google Drive",
   createdAt: new Date().toISOString(),
  };
@@ -7148,12 +9273,21 @@ async function uploadOpportunityFile(file) {
 async function handleOpportunityFiles(fileList) {
  const files = [...(fileList || [])];
  if (!files.length) return;
- if (files.some((file) => file.size > 9 * 1024 * 1024)) {
-  toast("Arquivo acima de 9 MB: envie direto no Drive e arraste o link.");
-  setOpportunityAttachmentStatus("Arquivos acima de 9 MB devem ser enviados manualmente ao Drive.", "error");
-  return;
- }
  try {
+  const available = await checkDriveAutomationAvailable();
+  if (!available) throw new Error(driveAutomationError || driveAutomationErrorMessage());
+  // A capacidade vem do backend. Na Vercel usamos 3 MiB para não ultrapassar
+  // o limite prático da função serverless; em Node tradicional, 9 MiB como no
+  // método da aplicação Financeiro antiga. O limite considera o Base64 criado.
+  const maxUploadBytes = Number(driveAutomationMaxUploadBytes) || 3 * 1024 * 1024;
+  const oversizedFile = files.find((file) => file.size > maxUploadBytes);
+  if (oversizedFile) {
+   const maxMb = Math.floor(maxUploadBytes / (1024 * 1024));
+   const message = `O limite de envio automático neste servidor é ${maxMb} MB por arquivo. Para arquivos maiores, envie ao Google Drive e adicione o link compartilhado.`;
+   toast(message);
+   setOpportunityAttachmentStatus(`O arquivo "${oversizedFile.name}" ultrapassa o limite de ${maxMb} MB deste servidor. Envie-o ao Google Drive e cole o link compartilhado no CRM.`, "error");
+   return;
+  }
   setOpportunityAttachmentStatus(`Enviando ${files.length} arquivo(s) para o Google Drive...`, "syncing");
   for (const file of files) {
    const attachment = await uploadOpportunityFile(file);
@@ -7165,7 +9299,7 @@ async function handleOpportunityFiles(fileList) {
  } catch (error) {
   console.error(error);
   setOpportunityAttachmentStatus(error.message, "error");
-  toast("Upload automático indisponível. Adicione o arquivo por link.");
+  toast(error?.message || "Upload automático indisponível. Verifique a integração do Google Drive e tente adicionar o arquivo por link.");
  } finally {
   if (els.opportunityFileInput) els.opportunityFileInput.value = "";
  }
@@ -7275,6 +9409,7 @@ function readOpportunityAttachmentsFromForm() {
     type: row.querySelector("[data-attachment-type]").value || "outro",
     name: row.querySelector("[data-attachment-name]").value.trim(),
     url: row.querySelector("[data-attachment-url]").value.trim(),
+    driveFileId: item.driveFileId || "",
     notes: row.querySelector("[data-attachment-notes]").value.trim(),
     createdAt: item.createdAt || new Date().toISOString(),
    };
@@ -7284,6 +9419,7 @@ function readOpportunityAttachmentsFromForm() {
    type: item.type || "outro",
    name: item.name || "",
    url: item.url || "",
+   driveFileId: item.driveFileId || "",
    notes: item?.notes || "",
    createdAt: item.createdAt || new Date().toISOString(),
   };
@@ -7295,8 +9431,8 @@ function renderOpportunityAttachmentRows() {
  els.opportunityAttachmentRows.innerHTML = opportunityAttachmentsDraft.length ?
    opportunityAttachmentsDraft.map((item) => {
     if (!item._editing) {
-     const openUrl = safeAttachmentUrl(item.url);
-     const downloadUrl = opportunityAttachmentDownloadUrl(item.url);
+     const openUrl = opportunityAttachmentViewUrl(item);
+     const downloadUrl = opportunityAttachmentDownloadUrl(item);
      return `
       <article class="attachment-file-row" data-attachment-row="${item.id}">
        <div class="attachment-file-icon" aria-hidden="true">↗</div>
@@ -7373,10 +9509,7 @@ function effectiveProposalModuleQuantity(moduleQuantityInput) {
 function defaultProposalMaterialCost(moduleQuantity) {
  const qty = effectiveProposalModuleQuantity(moduleQuantity);
  const config = proposalPricingConfig();
- if (!qty) return 0;
- if (qty <= 7) return config.materialSmall;
- if (qty <= 25) return config.materialMedium;
- return config.materialLarge;
+ return PROPOSAL_ENGINE.defaultInstallMaterialCost(qty, config);
 }
 
 function readProposalPricingFromForm() {
@@ -7485,6 +9618,7 @@ function readOpportunityProposalFromForm() {
   templateType: selectedProposalTemplate || "", code: els.proposalCode?.value.trim() || "", date: els.proposalDate?.value || "", validity: els.proposalValidity?.value.trim() || "", city: els.proposalCity?.value.trim() || "", locationAddress: els.proposalLocationAddress?.value.trim() || "", serviceEntrance: els.proposalServiceEntrance?.value.trim() || "", latitude: els.proposalLatitude?.value.trim() || "", serviceEntranceNotes: els.proposalServiceEntranceNotes?.value.trim() || "", inverterPower: els.proposalInverterPower?.value.trim() || "", availability: els.proposalAvailability?.value.trim() || "", installationScope: els.proposalInstallationScope?.value.trim() || "", notIncluded: els.proposalNotIncluded?.value.trim() || "",
   consumptionKwh: Number(els.proposalConsumption.value || 0), generationFactor: Number(els.proposalGenerationFactor?.value || proposalPricingConfig().generationFactor),
   generationKwh: Number(els.proposalGeneration.value || 0),
+  generationLossPercent: Math.min(100, Math.max(0, Number(els.proposalGenerationLossPercent?.value || 0))),
   monthlyConsumption,
   monthlyAdjustmentPercent,
   monthlyGeneration,
@@ -7509,7 +9643,11 @@ function readOpportunityProposalFromForm() {
   materialDescription: els.proposalMaterialDescription?.value.trim() || "",
   materialQuantity: Number(els.proposalMaterialQuantity?.value || 0),
   deliveryDeadline: els.proposalDeliveryDeadline.value.trim() || "",
-  investment: Number(els.proposalInvestment.value || 0),
+  investment: (() => {
+   const isLmn = String(selectedProposalTemplate || "").toUpperCase().includes("LMN") || String(selectedProposalTemplate || "").toUpperCase() === "MN";
+   if (isLmn) return calculateLmnNetTotalFromForm();
+   return Number(els.proposalInvestment?.value || 0);
+  })(),
   pricing: readProposalPricingFromForm(),
   acceptanceData: els.proposalAcceptanceData.value.trim() || "",
   extraEquipment: [1,2].map((i)=>({name:els[`proposalExtraItem${i}Name`]?.value.trim()||"",detail:els[`proposalExtraItem${i}Detail`]?.value.trim()||"",extra:els[`proposalExtraItem${i}Extra`]?.value.trim()||"",quantity:els[`proposalExtraItem${i}Quantity`]?.value.trim()||""})).filter((item)=>item.name||item.detail||item.extra||item.quantity),
@@ -7517,7 +9655,22 @@ function readOpportunityProposalFromForm() {
   lss: { price1Year: els.proposalLssPrice1Year?.value === "" ? null : Number(els.proposalLssPrice1Year?.value), price2Years: els.proposalLssPrice2Years?.value === "" ? null : Number(els.proposalLssPrice2Years?.value), price3Years: els.proposalLssPrice3Years?.value === "" ? null : Number(els.proposalLssPrice3Years?.value) },
   autotransformer: document.querySelector("#proposalLeAutotransformer")?.value.trim() || "",
   suppliers: [1,2,3,4,5,6].map((n)=>({name:document.querySelector(`#proposalLeSupplier${n}Name`)?.value.trim()||"",value:Number(document.querySelector(`#proposalLeSupplier${n}Value`)?.value||0),selected:Boolean(document.querySelector(`#proposalLeSupplier${n}Selected`)?.checked)})).filter((x)=>x.name||x.value||x.selected),
-  lmn: { services:[1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), materials:[1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value), distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0), tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0), tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0), payment1:Number(document.querySelector("#proposalLmnPayment1")?.value||0), payment1Label:document.querySelector("#proposalLmnPayment1Label")?.value.trim()||"", payment2:Number(document.querySelector("#proposalLmnPayment2")?.value||0), payment2Label:document.querySelector("#proposalLmnPayment2Label")?.value.trim()||"", notes:document.querySelector("#proposalLmnNotes")?.value.trim()||"" },
+  lmn: {
+   services: [1,2,3,4,5,6].map((n)=>({description:document.querySelector(`#proposalLmnService${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnService${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnService${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value),
+   materials: [1,2,3,4,5,6,7].map((n)=>({description:document.querySelector(`#proposalLmnMaterial${n}Description`)?.value.trim()||"",quantity:Number(document.querySelector(`#proposalLmnMaterial${n}Quantity`)?.value||0),value:Number(document.querySelector(`#proposalLmnMaterial${n}Value`)?.value||0)})).filter((x)=>x.description||x.quantity||x.value),
+   totalValue: calculateLmnTotalFromForm(),
+   discount:Number(document.querySelector("#proposalLmnDiscount")?.value||0),
+   netTotal:calculateLmnNetTotalFromForm(),
+   distanceKm:Number(document.querySelector("#proposalLmnDistanceKm")?.value||0),
+   tollQuantity:Number(document.querySelector("#proposalLmnTollQuantity")?.value||0),
+   tollValue:Number(document.querySelector("#proposalLmnTollValue")?.value||0),
+   paymentMode:document.querySelector("#proposalLmnPaymentMode")?.value||"manual",
+   payment1:Number(document.querySelector("#proposalLmnPayment1")?.value||0),
+   payment1Label:document.querySelector("#proposalLmnPayment1Label")?.value.trim()||"",
+   payment2:Number(document.querySelector("#proposalLmnPayment2")?.value||0),
+   payment2Label:document.querySelector("#proposalLmnPayment2Label")?.value.trim()||"",
+   notes:document.querySelector("#proposalLmnNotes")?.value.trim()||""
+  },
  };
 }
 
@@ -7533,7 +9686,9 @@ function renderProposalMonthlyRows(proposal = {}) {
  if (!els.proposalMonthlyRows) return;
  const baseConsumption = Number(proposal.consumptionKwh || els.proposalConsumption.value || 0);
  const powerKwp = Number(proposal.powerKwp || els.proposalPower.value || 0);
- const baseGeneration = powerKwp > 0 ? powerKwp * 100 : Number(proposal.generationKwh || els.proposalGeneration.value || 0);
+ const generationFactor = Number(proposalPricingConfig().generationFactor || 105);
+ const lossPercent = Math.min(100, Math.max(0, Number(proposal.generationLossPercent ?? els.proposalGenerationLossPercent?.value ?? 0)));
+ const baseGeneration = powerKwp > 0 ? powerKwp * generationFactor * (1 - lossPercent / 100) : Number(proposal.generationKwh || els.proposalGeneration.value || 0);
  const consumption = Array.isArray(proposal.monthlyConsumption) && proposal.monthlyConsumption.length ? proposal.monthlyConsumption : PROPOSAL_MONTHS.map(() => baseConsumption);
  const adjustment = Array.isArray(proposal.monthlyAdjustmentPercent) && proposal.monthlyAdjustmentPercent.length ?
    proposal.monthlyAdjustmentPercent
@@ -7563,7 +9718,8 @@ function recalculateProposalGenerationFromPower() {
  if (!els.proposalMonthlyRows) return;
  const powerKwp = Number(els.proposalPower.value || 0);
  const generationFactor = Number(proposalPricingConfig().generationFactor || 105);
- const baseGeneration = powerKwp * generationFactor;
+ const lossPercent = Math.min(100, Math.max(0, Number(els.proposalGenerationLossPercent?.value || 0)));
+ const baseGeneration = powerKwp * generationFactor * (1 - lossPercent / 100);
  const generationInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-generation-month]")];
  const adjustmentInputs = [...els.proposalMonthlyRows.querySelectorAll("[data-proposal-adjustment-month]")];
  generationInputs.forEach((input, index) => {
@@ -7590,11 +9746,167 @@ function bindProposalMonthlyEvents() {
  });
 }
 
+function calculateLmnTotalFromForm() {
+ const sumRows = (prefix, count) => {
+  let total = 0;
+  for (let n = 1; n <= count; n += 1) {
+   const quantity = Math.max(0, Number(document.querySelector(`#${prefix}${n}Quantity`)?.value || 0));
+   const unitValue = Math.max(0, Number(document.querySelector(`#${prefix}${n}Value`)?.value || 0));
+   total += quantity * unitValue;
+  }
+  return total;
+ };
+ const servicesTotal = sumRows("proposalLmnService", 6);
+ const materialsTotal = sumRows("proposalLmnMaterial", 7);
+ const distanceKm = Math.max(0, Number(document.querySelector("#proposalLmnDistanceKm")?.value || 0));
+ const tollQuantity = Math.max(0, Number(document.querySelector("#proposalLmnTollQuantity")?.value || 0));
+ const tollUnitValue = Math.max(0, Number(document.querySelector("#proposalLmnTollValue")?.value || 0));
+ // O template oficial da LMN calcula o deslocamento em R$ 0,98 por km.
+ const distanceCost = distanceKm * 0.98;
+ return roundCurrency(servicesTotal + materialsTotal + distanceCost + (tollQuantity * tollUnitValue));
+}
+
+function calculateLmnDiscountFromForm() {
+ return roundCurrency(Number(document.querySelector("#proposalLmnDiscount")?.value || 0));
+}
+
+function calculateLmnNetTotalFromForm() {
+ return roundCurrency(Math.max(0, calculateLmnTotalFromForm() - calculateLmnDiscountFromForm()));
+}
+
+function validateLmnPaymentAmounts({ requirePayments = true } = {}) {
+ const toCents = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100);
+ const grossTotal = toCents(calculateLmnTotalFromForm());
+ const discountField = document.querySelector("#proposalLmnDiscount");
+ const discount = toCents(discountField?.value || 0);
+ const payment1Field = document.querySelector("#proposalLmnPayment1");
+ const payment2Field = document.querySelector("#proposalLmnPayment2");
+ const payment1Entered = String(payment1Field?.value ?? "").trim() !== "";
+ const payment2Entered = String(payment2Field?.value ?? "").trim() !== "";
+ const paymentsEntered = payment1Entered || payment2Entered;
+ const payment1 = toCents(payment1Field?.value || 0);
+ const payment2 = toCents(payment2Field?.value || 0);
+ const errors = [];
+ if (discount < 0) {
+  errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto não pode ser negativo." });
+ } else if (discount >= grossTotal && grossTotal > 0) {
+  errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto deve ser menor que o valor total da MN." });
+ } else if (discount > grossTotal) {
+  errors.push({ fieldId: "proposalLmnDiscount", label: "Desconto da LMN", message: "O desconto não pode ser maior que o valor total da MN." });
+ }
+ const netTotal = Math.max(0, grossTotal - discount);
+ const paymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
+ const fullAfterFinalize = paymentMode === "full_after_finalize";
+ if (requirePayments || paymentsEntered) {
+  if (payment1 < 0) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "O 1º pagamento não pode ser negativo." });
+  else if (payment1 <= 0 && !fullAfterFinalize) errors.push({ fieldId: "proposalLmnPayment1", label: "1º pagamento", message: "Informe um valor maior que zero para o 1º pagamento." });
+  // Permite venda em 1x: 2º pagamento pode ser zero desde que o 1º cubra o total líquido.
+  // Permite 100% após finalizar: 1º pagamento zerado e 2º cobre o total líquido.
+  if (payment2 < 0) errors.push({ fieldId: "proposalLmnPayment2", label: "2º pagamento", message: "O 2º pagamento não pode ser negativo." });
+  if (fullAfterFinalize) {
+   if (payment1 !== 0 || payment2 !== netTotal) {
+    const expected = money(netTotal / 100);
+    errors.push({
+     fieldId: "proposalLmnPayment2",
+     label: "Conferência dos pagamentos",
+     message: `Para 100% após finalizar, o 1º pagamento deve ser R$ 0,00 e o 2º pagamento deve ser exatamente ${expected}.`,
+    });
+   }
+  } else if (payment2 === 0 && payment1 !== netTotal) {
+   const expected = money(netTotal / 100);
+   errors.push({
+    fieldId: "proposalLmnPayment1",
+    label: "Conferência dos pagamentos",
+    message: `Para pagamento em 1x, o 1º pagamento deve ser exatamente ${expected} e o 2º pagamento deve ficar zerado.`,
+   });
+  } else if (payment2 > 0 && discount <= grossTotal && payment1 + payment2 !== netTotal) {
+   const expected = money(netTotal / 100);
+   const hasDiscount = discount > 0;
+   errors.push({
+    fieldId: "proposalLmnPayment1",
+    label: "Conferência dos pagamentos",
+    message: `A soma dos dois pagamentos deve ser exatamente ${expected}${hasDiscount ? " (total após desconto)" : " (total da MN)"}. Para cobrar menos que o total original, informe o desconto no campo próprio.`,
+   });
+  }
+ }
+ return { grossTotal: grossTotal / 100, discount: discount / 100, netTotal: netTotal / 100, payment1: payment1 / 100, payment2: payment2 / 100, errors, paymentsEntered };
+}
+
+function updateLmnTotalAndPayment() {
+ const total = calculateLmnTotalFromForm();
+ const discountField = document.querySelector("#proposalLmnDiscount");
+ const totalOutput = document.querySelector("#proposalLmnTotalValue");
+ const netTotalOutput = document.querySelector("#proposalLmnNetTotalValue");
+ if (totalOutput) totalOutput.textContent = money(total);
+ if (discountField) discountField.max = total.toFixed(2);
+ const discount = calculateLmnDiscountFromForm();
+ const netTotal = calculateLmnNetTotalFromForm();
+ if (netTotalOutput) netTotalOutput.textContent = money(netTotal);
+ const investmentField = document.querySelector("#proposalInvestment");
+ const isLmnProposal = String(selectedProposalTemplate || "").toUpperCase().includes("LMN") || String(selectedProposalTemplate || "").toUpperCase() === "MN";
+ if (investmentField) {
+  if (isLmnProposal) investmentField.value = netTotal.toFixed(2);
+  investmentField.readOnly = isLmnProposal;
+  const discountLabel = discountField?.closest("label");
+  if (discountLabel) discountLabel.hidden = !isLmnProposal;
+ }
+ const paymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
+ const payment1 = document.querySelector("#proposalLmnPayment1");
+ const payment2 = document.querySelector("#proposalLmnPayment2");
+ const label1 = document.querySelector("#proposalLmnPayment1Label");
+ const label2 = document.querySelector("#proposalLmnPayment2Label");
+ const halfAndHalf = paymentMode === "half_entry_half_final";
+ const singlePayment = paymentMode === "single_payment";
+ const fullAfterFinalize = paymentMode === "full_after_finalize";
+ const autoMode = halfAndHalf || singlePayment || fullAfterFinalize;
+ if (payment2?.closest("label")) payment2.closest("label").hidden = singlePayment;
+ if (label2?.closest("label")) label2.closest("label").hidden = singlePayment;
+ if (payment1) { payment1.readOnly = autoMode; payment1.max = netTotal.toFixed(2); }
+ if (payment2) { payment2.readOnly = autoMode; payment2.max = netTotal.toFixed(2); }
+ if (label1) label1.readOnly = autoMode;
+ if (label2) label2.readOnly = autoMode;
+ if (halfAndHalf) {
+  const firstPayment = netTotal > 0 ? roundCurrency(netTotal / 2) : 0;
+  const finalPayment = netTotal > 0 ? roundCurrency(netTotal - firstPayment) : 0;
+  if (payment1) payment1.value = netTotal > 0 ? firstPayment.toFixed(2) : "";
+  if (payment2) payment2.value = netTotal > 0 ? finalPayment.toFixed(2) : "";
+  if (label1) label1.value = "50% DE ENTRADA";
+  if (label2) label2.value = "50% APÓS FINALIZAR";
+ } else if (singlePayment) {
+  if (payment1) payment1.value = netTotal > 0 ? netTotal.toFixed(2) : "";
+  if (payment2) payment2.value = "0";
+  if (label1) label1.value = "À VISTA / 1X";
+  if (label2) label2.value = "";
+ } else if (fullAfterFinalize) {
+  if (payment1) payment1.value = "0.00";
+  if (payment2) payment2.value = netTotal > 0 ? netTotal.toFixed(2) : "0.00";
+  if (label1) label1.value = "NÃO APLICÁVEL";
+  if (label2) label2.value = "APÓS FINALIZAR";
+ } else {
+  if (label1 && (String(label1.value || "").toUpperCase().startsWith("50% DE ENTRADA") || String(label1.value || "").toUpperCase().includes("À VISTA") || String(label1.value || "").toUpperCase().includes("NÃO APLICÁVEL") || String(label1.value || "").toUpperCase().includes("NAO APLICAVEL"))) label1.value = "NO ACEITE DA PROPOSTA";
+  if (label2 && (String(label2.value || "").toUpperCase().startsWith("50% APÓS FINALIZAR"))) label2.value = "APÓS FINALIZAR";
+ }
+ const validation = validateLmnPaymentAmounts({ requirePayments: false });
+ const validationOutput = document.querySelector("#proposalLmnPaymentValidation");
+ if (validationOutput) {
+  const okMessage = singlePayment
+   ? "Pagamento em 1x configurado. O 1º pagamento cobre o total da MN."
+   : fullAfterFinalize
+    ? "Pagamento 100% após finalizar configurado. O 2º pagamento cobre o total da MN."
+    : (validation.paymentsEntered ? "A soma dos pagamentos confere com o total da MN." : "Informe os pagamentos; a soma deve corresponder ao total da MN após o desconto, se houver. Para 1x, zere o 2º pagamento e preencha o total no 1º.");
+  validationOutput.textContent = validation.errors[0]?.message || okMessage;
+  validationOutput.classList.toggle("is-error", validation.errors.length > 0);
+  validationOutput.classList.toggle("is-success", validation.errors.length === 0 && validation.paymentsEntered);
+ }
+ return total;
+}
+
 function setOpportunityProposalForm(proposal = {}) {
  if (!els.proposalConsumption) return;
  if(els.proposalCode) els.proposalCode.value=proposal.code||""; if(els.proposalDate) els.proposalDate.value=proposal.date||""; if(els.proposalValidity) els.proposalValidity.value=proposal.validity||""; if(els.proposalCity) els.proposalCity.value=proposal.city||""; if(els.proposalLocationAddress) els.proposalLocationAddress.value=proposal.locationAddress||""; if(els.proposalServiceEntrance) els.proposalServiceEntrance.value=proposal.serviceEntrance||""; if(els.proposalLatitude) els.proposalLatitude.value=proposal.latitude||""; if(els.proposalServiceEntranceNotes) els.proposalServiceEntranceNotes.value=proposal.serviceEntranceNotes||""; if(els.proposalInverterPower) els.proposalInverterPower.value=proposal.inverterPower||""; if(els.proposalAvailability) els.proposalAvailability.value=proposal.availability||""; if(els.proposalInstallationScope) els.proposalInstallationScope.value=proposal.installationScope||""; if(els.proposalNotIncluded) els.proposalNotIncluded.value=proposal.notIncluded||"";
   els.proposalConsumption.value = proposal.consumptionKwh || "";
  els.proposalGeneration.value = proposal.generationKwh || "";
+ if (els.proposalGenerationLossPercent) els.proposalGenerationLossPercent.value = String(Math.min(100, Math.max(0, Number(proposal.generationLossPercent || 0))));
  els.proposalModuleQuantity.value = proposal.moduleQuantity || "";
  els.proposalModulePower.value = proposal.modulePowerWp || "";
  syncProposalSystemPowerFromModules();
@@ -7642,10 +9954,12 @@ function setOpportunityProposalForm(proposal = {}) {
  const lmn=proposal.lmn||{}; const lmnServices=Array.isArray(lmn.services)?lmn.services:[]; [1,2,3,4,5,6].forEach((n)=>{const item=lmnServices[n-1]||{};const description=document.querySelector(`#proposalLmnService${n}Description`),quantity=document.querySelector(`#proposalLmnService${n}Quantity`),value=document.querySelector(`#proposalLmnService${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
  const lmnMaterials=Array.isArray(lmn.materials)?lmn.materials:[]; [1,2,3,4,5,6,7].forEach((n)=>{const item=lmnMaterials[n-1]||{};const description=document.querySelector(`#proposalLmnMaterial${n}Description`),quantity=document.querySelector(`#proposalLmnMaterial${n}Quantity`),value=document.querySelector(`#proposalLmnMaterial${n}Value`);if(description)description.value=item.description||"";if(quantity)quantity.value=item.quantity??"";if(value)value.value=item.value??"";});
  syncOpportunityProposalUi();
- const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
+ const lmnBindings=[["#proposalLmnDistanceKm",lmn.distanceKm],["#proposalLmnTollQuantity",lmn.tollQuantity],["#proposalLmnTollValue",lmn.tollValue],["#proposalLmnDiscount",lmn.discount??0],["#proposalLmnPayment1",lmn.payment1],["#proposalLmnPayment1Label",lmn.payment1Label||"NO ACEITE DA PROPOSTA"],["#proposalLmnPayment2",lmn.payment2],["#proposalLmnPayment2Label",lmn.payment2Label||"APÓS FINALIZAR"],["#proposalLmnNotes",lmn.notes]]; lmnBindings.forEach(([selector,value])=>{const field=document.querySelector(selector);if(field)field.value=value??"";});
+ const lmnPaymentMode=document.querySelector("#proposalLmnPaymentMode"); if(lmnPaymentMode) lmnPaymentMode.value=lmn.paymentMode||"manual";
 
  const extras=Array.isArray(proposal.extraEquipment)?proposal.extraEquipment:[]; [1,2].forEach((i)=>{const item=extras[i-1]||{}; if(els[`proposalExtraItem${i}Name`]) els[`proposalExtraItem${i}Name`].value=item.name||""; if(els[`proposalExtraItem${i}Detail`]) els[`proposalExtraItem${i}Detail`].value=item.detail||""; if(els[`proposalExtraItem${i}Extra`]) els[`proposalExtraItem${i}Extra`].value=item.extra||""; if(els[`proposalExtraItem${i}Quantity`]) els[`proposalExtraItem${i}Quantity`].value=item.quantity||"";});
  applyProposalPermissionUi();
+ updateLmnTotalAndPayment();
 }
 
 
@@ -7956,8 +10270,17 @@ function validateCurrentProposalForGeneration(type=selectedProposalTemplate){
   const services=[1,2,3,4,5,6].map((n)=>({d:proposalFieldValue(`proposalLmnService${n}Description`),q:proposalNumberValue(`proposalLmnService${n}Quantity`),v:proposalNumberValue(`proposalLmnService${n}Value`),n}));
   if(!services.some((x)=>x.d&&x.q>0&&x.v>0)) errors.push(proposalValidationField("proposalLmnService1Description","Serviços LMN","Informe pelo menos um serviço completo: descrição, quantidade e valor."));
   [["proposalLmnDistanceKm","Distância (km)"],["proposalLmnTollQuantity","Quantidade de pedágios"],["proposalLmnTollValue","Valor dos pedágios"]].forEach(([id,label])=>{if(proposalFieldValue(id)==="")errors.push(proposalValidationField(id,label,"Preencha o campo; use 0 quando não houver."));});
-  [["proposalLmnPayment1","1º pagamento"],["proposalLmnPayment2","2º pagamento"]].forEach(([id,label])=>{if(!(proposalNumberValue(id)>0))errors.push(proposalValidationField(id,label,"Informe um valor maior que zero."));});
-  [["proposalLmnPayment1Label","Descrição do 1º pagamento"],["proposalLmnPayment2Label","Descrição do 2º pagamento"]].forEach(([id,label])=>{if(!proposalFieldValue(id))errors.push(proposalValidationField(id,label,"Informe a condição do pagamento."));});
+  const lmnPaymentMode = document.querySelector("#proposalLmnPaymentMode")?.value || "manual";
+  const fullAfterFinalize = lmnPaymentMode === "full_after_finalize";
+  const payment1Value = proposalNumberValue("proposalLmnPayment1");
+  if(payment1Value < 0) errors.push(proposalValidationField("proposalLmnPayment1","1º pagamento","O 1º pagamento não pode ser negativo."));
+  else if(!(payment1Value>0) && !fullAfterFinalize) errors.push(proposalValidationField("proposalLmnPayment1","1º pagamento","Informe um valor maior que zero."));
+  if(!proposalFieldValue("proposalLmnPayment1Label")) errors.push(proposalValidationField("proposalLmnPayment1Label","Descrição do 1º pagamento","Informe a condição do pagamento."));
+  const payment2Value=proposalNumberValue("proposalLmnPayment2");
+  if(payment2Value<0) errors.push(proposalValidationField("proposalLmnPayment2","2º pagamento","O 2º pagamento não pode ser negativo."));
+  if((payment2Value>0 || fullAfterFinalize)&&!proposalFieldValue("proposalLmnPayment2Label")) errors.push(proposalValidationField("proposalLmnPayment2Label","Descrição do 2º pagamento","Informe a condição do pagamento."));
+  const paymentCheck = validateLmnPaymentAmounts({ requirePayments: true });
+  paymentCheck.errors.filter((item)=>item.fieldId === "proposalLmnDiscount" || item.label === "Conferência dos pagamentos").forEach((item)=>errors.push(proposalValidationField(item.fieldId,item.label,item.message)));
  }
  markProposalValidation(errors);
  return errors;
@@ -8005,13 +10328,24 @@ function currentOpportunityDraftFromForm() {
 }
 
 function syncOpportunityProposalUi({ notify = false } = {}) {
- const type = normalizedProposalType(selectedProposalTemplate) || "LE";
+ const type = normalizedProposalType(selectedProposalTemplate);
+ if (!type) {
+  const dialog = document.querySelector("#opportunityDialog");
+  if (dialog) dialog.dataset.opportunityType = "";
+  refreshOpportunityWizardStatus();
+  return;
+ }
  selectedProposalTemplate = type;
- document.querySelectorAll("[data-proposal-template]").forEach((item) => {
-  const active = String(item.dataset.proposalTemplate || "").toUpperCase() === type;
-  item.setAttribute("aria-pressed", active ? "true" : "false");
-  item.classList.toggle("is-selected", active);
- });
+ const modelInfo={LE:["Energia fotovoltaica","Dados técnicos, geração, equipamentos e precificação do sistema fotovoltaico."],LSS:["Seguro e monitoramento","Preços de planos, prazos e condições do modelo LSS."],LMN:["Manutenção e serviços","Serviços, materiais, deslocamento, pagamentos e condições da manutenção."]};
+ const [modelTitle,modelDescription]=modelInfo[type]||modelInfo.LE;
+ const badge=document.querySelector("#opportunityModelBadge");
+ const title=document.querySelector("#opportunityModelTitle");
+ const description=document.querySelector("#opportunityModelDescription");
+ if(badge)badge.textContent=type;
+ if(title)title.textContent=modelTitle;
+ if(description)description.textContent=modelDescription;
+ const selectedOperation = document.querySelector("#proposalSelectedOperation");
+ if (selectedOperation) selectedOperation.textContent = type;
  document.querySelectorAll("[data-proposal-model]").forEach((panel) => {
   panel.style.display = String(panel.dataset.proposalModel || "").toUpperCase() === type ? "block" : "none";
  });
@@ -8040,39 +10374,101 @@ function syncOpportunityProposalUi({ notify = false } = {}) {
   };
   mapping.querySelector("span")?.replaceChildren(document.createTextNode(details[type] || details.LE));
  }
+ const dialog = document.querySelector("#opportunityDialog");
+ if (dialog) dialog.dataset.opportunityType = type;
+ updateLmnTotalAndPayment();
  if (notify) toast(`Template ${type} selecionado. Confira os campos liberados e salve a oportunidade.`);
+}
+
+function refreshOpportunityWizardReview() {
+ const person = els.opportunityPerson?.selectedOptions?.[0]?.textContent?.trim() || "Não informado";
+ const project = els.opportunityProject?.selectedOptions?.[0]?.textContent?.trim() || "Sem projeto vinculado";
+ const type = normalizedProposalType(selectedProposalTemplate) || "LE";
+ const investment = Number(els.opportunityInvestment?.value || 0);
+ const rows = [
+  ["Cliente", person],
+  ["Número", els.opportunityNumber?.value || "Gerado automaticamente"],
+  ["Modelo", type],
+  ["Projeto", project],
+  ["Valor da proposta", investment > 0 ? investment.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) : "Não informado"],
+  ["Pagamento", els.proposalPaymentTerms?.value || "Não informado"],
+  ["Prazo", els.proposalDeliveryDeadline?.value || "Não informado"],
+ ];
+ const grid = document.querySelector("#opportunityReviewGrid");
+ if (grid) grid.innerHTML = rows.map(([label,value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+}
+
+function refreshOpportunityWizardStatus() {
+ const type = normalizedProposalType(selectedProposalTemplate);
+ const personFilled = Boolean(String(els.opportunityPerson?.value || "").trim());
+ const projectFilled = Boolean(String(els.opportunityProject?.value || els.opportunityProjectCode?.value || els.opportunityAddress?.value || "").trim());
+ let proposalFilled = Boolean(type);
+ if (type === "LE") proposalFilled = proposalFilled && Number(els.opportunityInvestment?.value || 0) > 0;
+ if (type === "LSS") proposalFilled = proposalFilled && [els.proposalLssPrice1Year?.value, els.proposalLssPrice2Years?.value, els.proposalLssPrice3Years?.value].some((value) => Number(value || 0) > 0);
+ if (type === "LMN") proposalFilled = proposalFilled && [1,2,3,4,5,6].some((n) => String(document.querySelector(`#proposalLmnService${n}Description`)?.value || "").trim());
+ const attachmentsOptional = true;
+ const states = {
+  "1": type ? "complete" : "incomplete",
+  "2": personFilled ? "complete" : "incomplete",
+  "3": projectFilled ? "complete" : "incomplete",
+  "4": proposalFilled ? "complete" : "incomplete",
+  "5": attachmentsOptional ? "optional" : "incomplete",
+  "6": type && personFilled ? "complete" : "incomplete",
+ };
+ document.querySelectorAll("[data-opportunity-flow-step]").forEach((button) => {
+  const state = states[button.dataset.opportunityFlowStep] || "incomplete";
+  button.classList.toggle("is-complete", state === "complete");
+  button.classList.toggle("is-incomplete", state === "incomplete");
+  button.classList.toggle("is-optional", state === "optional");
+  button.dataset.status = state;
+ });
 }
 
 function navigateOpportunityFlowStep(step) {
  const normalized = String(step || "").trim();
- const targets = {
-  "1": "#opportunitySectionClient",
-  "2": "#opportunitySectionProject",
-  "3": "#opportunityProposalPanel",
-  "4": "#proposalDataSection",
-  "5": "#opportunitySectionAttachments",
-  "6": ".opportunity-modal-actions",
- };
- const target = document.querySelector(targets[normalized] || "");
- if (!target) return;
- const details = target.closest("details.opportunity-section");
- if (details) details.open = true;
- if (normalized === "3" || normalized === "4") {
-  const proposal = document.querySelector("#opportunityProposalPanel");
-  if (proposal) proposal.scrollIntoView({ behavior: "smooth", block: "start" });
-  if (normalized === "4") {
-   const dataSection = document.querySelector("#proposalDataSection");
-   dataSection?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
- } else {
-  target.scrollIntoView({ behavior: "smooth", block: "start" });
+ if (!["1","2","3","4","5","6"].includes(normalized)) return;
+ if (Number(normalized) > 1 && !normalizedProposalType(selectedProposalTemplate)) {
+  toast("Selecione primeiro LMN, LE ou LSS.");
+  navigateOpportunityFlowStep("1");
+  return;
  }
- target.querySelector?.("input,select,textarea,button")?.focus?.({ preventScroll: true });
+ opportunityWizardStep = Number(normalized);
+ document.querySelectorAll("[data-opportunity-wizard-panel]").forEach((panel) => {
+  panel.classList.toggle("opportunity-wizard-hidden", panel.dataset.opportunityWizardPanel !== normalized);
+ });
+ const proposalPanel = document.querySelector("#opportunityProposalPanel");
+ if (proposalPanel) {
+  const showProposal = normalized === "4";
+  proposalPanel.classList.toggle("opportunity-wizard-hidden", !showProposal);
+  proposalPanel.querySelector("#opportunityModelStep")?.toggleAttribute("hidden", true);
+  proposalPanel.querySelector(".opportunity-proposal-heading")?.toggleAttribute("hidden", true);
+  proposalPanel.querySelectorAll(".proposal-section-block").forEach((block) => block.classList.toggle("opportunity-wizard-hidden", false));
+ }
+ const historyPanel = document.querySelector("#opportunitySectionHistory");
+ if (historyPanel) historyPanel.classList.toggle("opportunity-wizard-hidden", true);
+ if (normalized === "6") refreshOpportunityWizardReview();
+ const activePanel = document.querySelector(`[data-opportunity-wizard-panel="${normalized}"]`);
+ if (activePanel?.tagName === "DETAILS") activePanel.open = true;
+ activePanel?.scrollIntoView({ behavior:"smooth", block:"start" });
  document.querySelectorAll("[data-opportunity-flow-step]").forEach((item) => item.classList.toggle("is-active", item.dataset.opportunityFlowStep === normalized));
+ const back = document.querySelector("#opportunityWizardBack");
+ const next = document.querySelector("#opportunityWizardNext");
+ if (back) back.disabled = opportunityWizardStep === 1;
+ if (next) {
+  next.textContent = opportunityWizardStep === 6 ? "Salvar oportunidade" : "Continuar →";
+  next.classList.toggle("opportunity-wizard-save", opportunityWizardStep === 6);
+ }
+ refreshOpportunityWizardStatus();
 }
 
 function selectProposalTemplate(type, button) {
  selectedProposalTemplate = normalizedProposalType(type) || "LE";
+ if (els?.opportunityNumber) {
+  els.opportunityNumber.value=rePrefixProjectNumber(els.opportunityNumber.value,selectedProposalTemplate);
+ }
+ if (els?.proposalCode) {
+  els.proposalCode.value=rePrefixProjectNumber(els.proposalCode.value,selectedProposalTemplate);
+ }
  syncOpportunityProposalUi({ notify: true });
  if (button) button.focus();
 }
@@ -8143,17 +10539,30 @@ async function renderCrmProposalStats(force=false){
 }
 
 async function generateOpportunityProposalPdf() {
+ const initialOpportunity = currentOpportunityDraftFromForm();
+ if (!initialOpportunity.id || !state.opportunities.some((item) => item.id === initialOpportunity.id)) {
+  toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
+  return;
+ }
+ const printWindow = window.open("", "_blank");
+ if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");
+ printWindow.document.write(`<title>Gerando proposta</title><div style="font-family:Arial;padding:32px"><h2>Preparando proposta...</h2><p>Aguarde enquanto os parâmetros gerenciais são carregados.</p></div>`);
+ printWindow.document.close();
  await refreshGlobalProposalPricingConfig();
  applyProposalDefaultsToCurrentForm();
  updateProposalPricingUi(true);
  const opportunity = currentOpportunityDraftFromForm();
  if (!opportunity.id || !state.opportunities.some((item) => item.id === opportunity.id)) {
+  printWindow.close();
   toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
   return;
  }
  const proposal = readOpportunityProposalFromForm();
  const templateType = selectedProposalTemplate || "LE";
- if(!enforceProposalGeneration(templateType)) return;
+ if(!enforceProposalGeneration(templateType)) {
+  printWindow.close();
+  return;
+ }
  const clientContext = resolveCurrentOpportunityClient();
  const person = clientContext.person || {};
  const ownerData = typeof readOpportunityOwnerFromForm === "function" ? readOpportunityOwnerFromForm() : {};
@@ -8166,17 +10575,14 @@ async function generateOpportunityProposalPdf() {
   value: opportunity.value || proposal.investment || 0,
   clientName: proposal.clientName || clientContext.clientName || person.name || personName(opportunity.personId) || "",
   document: proposal.clientDocument || clientContext.document || person.document || "",
-  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
+  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.phone || person.contact || "",
   address: proposal.clientAddress || proposal.installationAddress || "",
   cityState: proposal.clientCityState || proposal.cityState || "",
   sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
   proposal,
  };
- // Abre a aba imediatamente para não ser bloqueada pelo navegador enquanto o servidor converte o XLSX oficial em PDF.
- const printWindow = window.open("", "_blank");
- if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");
- printWindow.document.write(`<title>Gerando ${templateType}</title><div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`);
- printWindow.document.close();
+ printWindow.document.title = `Gerando ${templateType}`;
+ printWindow.document.body.innerHTML = `<div style="font-family:Arial;padding:32px"><h2>Gerando proposta ${templateType}...</h2><p>Aguarde enquanto o template oficial é preenchido e convertido para PDF.</p></div>`;
  try {
   const response = await fetch("/api/proposals/generate", {
    method: "POST",
@@ -8197,41 +10603,11 @@ async function generateOpportunityProposalPdf() {
  } catch (error) {
   console.error(`Falha ao gerar PDF ${templateType}:`, error);
   const message = String(error.message || error);
-  const converterUnavailable = /Conversor PDF não disponível|soffice|LibreOffice|converter_unavailable/i.test(message);
-  if (converterUnavailable) {
-   // O XLSX oficial não depende do LibreOffice. Em hospedagens Render/Node sem soffice,
-   // preservamos o fluxo empresarial: baixa o template oficial preenchido e abre uma
-   // versão imprimível no navegador para que o usuário possa Salvar como PDF.
-   try {
-    const xlsxResponse = await fetch("/api/proposals/generate", {
-     method: "POST",
-     headers: { "Content-Type": "application/json" },
-     body: JSON.stringify({ ...payload, output: "xlsx" }),
-    });
-    if (!xlsxResponse.ok) throw new Error(`Falha ao gerar XLSX (${xlsxResponse.status})`);
-    const xlsxBlob = await xlsxResponse.blob();
-    const disposition = xlsxResponse.headers.get("content-disposition") || "";
-    const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-    const filename = utf8Name ? decodeURIComponent(utf8Name) : `${templateType}-proposta.xlsx`;
-    const xlsxUrl = URL.createObjectURL(xlsxBlob);
-    const link = document.createElement("a");
-    link.href = xlsxUrl; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(xlsxUrl), 3000);
-
-    printWindow.document.open();
-    printWindow.document.write(`<title>Conversor PDF necessário</title><div style="font-family:Arial;padding:32px;max-width:720px"><h2>Planilha oficial ${templateType} gerada corretamente</h2><p>O XLSX foi baixado preservando exatamente o template. Para gerar o PDF com esse mesmo visual na Vercel, configure o serviço de conversão LibreOffice incluído nesta versão e as variáveis PROPOSAL_CONVERTER_URL e PROPOSAL_CONVERTER_KEY.</p></div>`);
-    printWindow.document.close();
-    await recordProposalGeneration(templateType,"xlsx");
-    toast(`Proposta ${templateType}: XLSX oficial gerado. O PDF exato requer o conversor configurado.`);
-    return;
-   } catch (fallbackError) {
-    console.error(`Falha no fallback da proposta ${templateType}:`, fallbackError);
-   }
-  }
+  const userMessage = message;
   printWindow.document.open();
-  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${message.replace(/[<>&]/g, "")}</p></div>`);
+  printWindow.document.write(`<title>Erro ao gerar proposta</title><div style="font-family:Arial;padding:32px"><h2>Não foi possível gerar ${templateType}</h2><p>${userMessage.replace(/[<>&]/g, "")}</p></div>`);
   printWindow.document.close();
-  toast(`Não foi possível gerar a proposta ${templateType}: ${message || "erro desconhecido"}`);
+  toast(`Não foi possível gerar a proposta ${templateType}: ${userMessage || "erro desconhecido"}`);
  }
 }
 
@@ -8255,7 +10631,7 @@ async function generateOpportunityProposalExcel(type, button = null) {
   value: opportunity.value || proposal.investment || 0,
   clientName: proposal.clientName || clientContext.clientName || person.name || personName(opportunity.personId) || "",
   document: proposal.clientDocument || clientContext.document || person.document || "",
-  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.contact || "",
+  phone: proposal.clientPhone || clientContext.phone || els.opportunityPhone?.value.trim() || person.phone || person.contact || "",
   address: proposal.clientAddress || proposal.installationAddress || "",
   cityState: proposal.clientCityState || proposal.cityState || "",
   sellerName: proposal.sellerName || ownerData.owner || currentSessionUser()?.name || currentSessionUser()?.username || "",
@@ -8357,6 +10733,7 @@ function openOpportunityDialogLegacyUnused(item = null) {
  els.opportunityTitle.textContent = item ? "Editar oportunidade" : "Nova oportunidade";
  renderOpportunityHistory(item.id || "");
  els.opportunityDialog.showModal();
+ navigateOpportunityFlowStep("1");
 }
 
 function saveOpportunityLegacyUnused() {
@@ -8559,6 +10936,7 @@ function clearCrmFilters() {
  els.crmSearch.value = "";
  els.crmMinValue.value = "";
  els.crmMaxValue.value = "";
+ if (els.crmDateFilterMode) els.crmDateFilterMode.value = "fechamento";
  if (els.crmCloseStart) els.crmCloseStart.value = "";
  if (els.crmCloseEnd) els.crmCloseEnd.value = "";
  els.crmPendingOnly.checked = false;
@@ -8572,11 +10950,21 @@ function normalizeTags(value) {
 }
 
 function nextOpportunityNumber() {
- return `OP-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+ const type=normalizedProposalType(selectedProposalTemplate)||"LE";
+ return `${type}-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
 }
 
-async function allocateNextProposalNumber() {
- const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 12000);
+function rePrefixProjectNumber(number, type) {
+ const prefix=normalizedProposalType(type)||"LE";
+ const raw=String(number||"").trim();
+ const match=raw.match(/^(?:OP-|LE-|LMN-|LSS-)(?:1-)?(.+)$/i);
+ if(match) return `${prefix}-${match[1]}`;
+ const suffix=raw.replace(/^[-\s]+/, "").trim();
+ return suffix ? `${prefix}-${suffix}` : `${prefix}-1-${String(state.opportunities.length + 1).padStart(4, "0")}-${todayIso.slice(5, 7)}-${todayIso.slice(2, 4)}`;
+}
+
+async function allocateNextProposalNumber(type = "LE") {
+ const response = await fetchWithTimeout("/api/crm/proposal-number", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }, 12000);
  const result = await response.json().catch(() => ({}));
  if (!response.ok || !result?.ok || !result.number || !result.proposalCode) throw new Error(result?.error || "proposal_number_unavailable");
  return { number: String(result.number), proposalCode: String(result.proposalCode) };
@@ -8647,6 +11035,70 @@ function isOperationalTestStockMovement(movement) {
  return Boolean(movement && (isOperationalTestRecord(movement) || isOperationalTestProject(movement.projectId)));
 }
 
+function projectBusinessUnit(project) {
+ return normalizeBusinessUnit(project?.businessUnit || project?.companyBrand || "lumeris");
+}
+function financeCompanySelection(type) {
+ const el = document.querySelector(`#${type}CompanyFilter`);
+ return String(el?.value || "todos").toLowerCase();
+}
+function financialRecordProjectIds(record) {
+ const ids = new Set();
+ const push = (value) => { const id = String(value || "").trim(); if (id) ids.add(id); };
+ push(record?.projectId);
+ push(record?.linkedProjectId);
+ (Array.isArray(record?.projectIds) ? record.projectIds : []).forEach(push);
+ (Array.isArray(record?.allocations) ? record.allocations : []).forEach((allocation) => push(allocation?.projectId));
+ try { normalizeAllocations(record || {}).forEach((allocation) => push(allocation?.projectId)); } catch (_) {}
+ if (record?.saleId) {
+  const sale = state.sales.find((item) => String(item?.id || "") === String(record.saleId));
+  push(sale?.projectId);
+ }
+ if (record?.opportunityId) {
+  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(record.opportunityId));
+  push(opportunity?.projectId);
+  if (!record?.businessUnit && !record?.companyBrand && (opportunity?.businessUnit || opportunity?.postWinSettings?.businessUnit)) {
+   // A unidade explícita da oportunidade será considerada abaixo quando o registro não tiver unidade própria.
+  }
+ }
+ return [...ids];
+}
+function financialRecordMatchesCompany(record, selectedCompany = "todos") {
+ const selected = String(selectedCompany || "todos").toLowerCase();
+ if (!selected || selected === "todos") return true;
+ if (selected !== "lumeris" && selected !== "iluminar") return true;
+ if (!record || typeof record !== "object") return selected === "lumeris";
+ // Quando o usuário define a empresa no próprio lançamento (edição de contas a pagar/receber),
+ // essa escolha explícita tem prioridade; contas antigas continuam classificadas pelo projeto.
+ if (record.businessUnitOverride === true && (record.businessUnit || record.companyBrand)) {
+  return normalizeBusinessUnit(record.businessUnit || record.companyBrand) === selected;
+ }
+ // A classificação do projeto é a fonte prioritária: contas antigas podem ter recebido
+ // uma etiqueta padrão Lumeris mesmo quando foram rateadas/vinculadas a um projeto Iluminar.
+ const projectIds = financialRecordProjectIds(record);
+ if (projectIds.length) {
+  const linkedProjects = projectIds.map((id) => state.projects.find((project) => String(project?.id || "") === id)).filter(Boolean);
+  if (linkedProjects.length) return linkedProjects.map(projectBusinessUnit).includes(selected);
+ }
+ const explicit = record.businessUnit || record.companyBrand;
+ if (String(explicit || "").trim()) return normalizeBusinessUnit(explicit) === selected;
+ if (record.transactionId) {
+  const related = state.transactions.find((item) => String(item?.id || "") === String(record.transactionId));
+  if (related && related !== record) return financialRecordMatchesCompany(related, selected);
+ }
+ if (record.invoiceId) {
+  const related = state.invoices.find((item) => String(item?.id || "") === String(record.invoiceId));
+  if (related && related !== record) return financialRecordMatchesCompany(related, selected);
+ }
+ if (record.opportunityId) {
+  const opportunity = state.opportunities.find((item) => String(item?.id || "") === String(record.opportunityId));
+  const unit = opportunity?.businessUnit || opportunity?.postWinSettings?.businessUnit;
+  if (unit) return normalizeBusinessUnit(unit) === selected;
+ }
+ // Registros antigos sem projeto nem etiqueta empresarial seguem a empresa padrão do ERP.
+ return selected === "lumeris";
+}
+
 function businessTransactions() {
  return state.transactions.filter((item) => !isOperationalTestTransaction(item));
 }
@@ -8674,6 +11126,8 @@ function renderDashboard() {
  renderDashboardProtocolManagement();
  renderDashboardStockManagement();
  renderDashboardInstallationManagement();
+ renderDashboardFinancialStatusKpis();
+ bindDashboardFinanceView();
 
  document.querySelector("#kpiReceberAberto").textContent = money(receberAberto);
  document.querySelector("#kpiPagarAberto").textContent = money(pagarAberto);
@@ -8727,6 +11181,65 @@ function dashboardSellerName(sellerKey) {
  return user?.name || seller?.name || entry?.seller || marker?.seller || sellerKey;
 }
 
+function dashboardCompactMoney(value) {
+ const amount = Number(value || 0);
+ const abs = Math.abs(amount);
+ if (abs >= 1000000) return `R$ ${(amount / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
+ if (abs >= 1000) return `R$ ${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil`;
+ return money(amount);
+}
+
+function renderDashboardSalesYearChart(period) {
+ const chart = document.querySelector("#dashboardSalesYearChart");
+ const summary = document.querySelector("#dashboardSalesYearSummary");
+ const description = document.querySelector("#dashboardSalesYearDescription");
+ if (!chart || !summary || !description || !/^\d{4}-\d{2}$/.test(period)) return;
+
+ const year = Number(period.slice(0, 4));
+ const currentMonthIndex = Number(period.slice(5, 7)) - 1;
+ const months = Array.from({ length: 12 }, (_, index) => {
+  const month = String(index + 1).padStart(2, "0");
+  const monthPeriod = `${year}-${month}`;
+  const entries = state.salesRankingEntries.filter((item) => (
+   isActiveSalesRankEntry(item) && String(item.period || "").slice(0, 7) === monthPeriod
+  ));
+  return {
+   index,
+   period: monthPeriod,
+   label: new Date(year, index, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),
+   total: sum(entries.map((item) => Number(item.amount || 0))),
+   target: salesRankTargetForPeriod(monthPeriod),
+   count: entries.length,
+  };
+ });
+ const annualTotal = sum(months.map((month) => month.total));
+ const annualTarget = sum(months.map((month) => month.target));
+ const comparableMonths = months.filter((month) => month.index <= currentMonthIndex);
+ const comparableTotal = sum(comparableMonths.map((month) => month.total));
+ const comparableTarget = sum(comparableMonths.map((month) => month.target));
+ const maxValue = Math.max(1, ...months.flatMap((month) => [month.total, month.target]));
+ const currentMonth = months[currentMonthIndex];
+
+ description.textContent = `Faturamento de janeiro a dezembro de ${year}; o mês atual está destacado em dourado.`;
+ summary.innerHTML = `
+  <div><span>Acumulado do ano</span><strong>${money(annualTotal)}</strong><small>${annualTarget > 0 ? `${dashboardPercentage((annualTotal / annualTarget) * 100)} da meta anual` : "Sem meta anual cadastrada"}</small></div>
+  <div><span>Até ${currentMonth.label}</span><strong>${money(comparableTotal)}</strong><small>${comparableTarget > 0 ? `${dashboardPercentage((comparableTotal / comparableTarget) * 100)} da meta no período` : "Sem meta no período"}</small></div>`;
+ chart.setAttribute("aria-label", `Vendas de ${year}: acumulado ${money(annualTotal)}. ${monthLabel(period)}: ${money(currentMonth.total)}.`);
+ chart.innerHTML = months.map((month) => {
+  const salesRatio = Math.max(0, Math.min(100, (month.total / maxValue) * 100));
+  const targetRatio = Math.max(0, Math.min(100, (month.target / maxValue) * 100));
+  const isCurrent = month.index === currentMonthIndex;
+  const isFuture = month.index > currentMonthIndex;
+  const detail = `${monthLabel(month.period)}: faturado ${money(month.total)}${month.target > 0 ? ` de meta ${money(month.target)}` : ""} · ${month.count} venda${month.count === 1 ? "" : "s"}`;
+  return `
+   <article class="management-year-month${isCurrent ? " current" : ""}${isFuture ? " future" : ""}" title="${escapeHtml(detail)}" aria-label="${escapeHtml(detail)}">
+    <span class="management-year-value">${dashboardCompactMoney(month.total)}</span>
+    <div class="management-year-column${month.target > 0 ? "" : " no-target"}" style="--sales-ratio:${salesRatio.toFixed(2)}%;--target-ratio:${targetRatio.toFixed(2)}%"><i aria-hidden="true"></i></div>
+    <strong>${escapeHtml(month.label)}</strong>
+   </article>`;
+ }).join("");
+}
+
 function renderDashboardSalesManagement() {
  const period = todayIso.slice(0, 7);
  const monthlyTarget = salesRankTargetForPeriod(period);
@@ -8765,6 +11278,8 @@ function renderDashboardSalesManagement() {
  document.querySelector("#dashboardSalesGap").textContent = monthlyTarget > 0
   ? total >= monthlyTarget ? `${money(total - monthlyTarget)} acima da meta mensal.` : `Faltam ${money(monthlyTarget - total)} para atingir a meta mensal.`
   : "Defina a meta mensal no Rank Vendas.";
+
+ renderDashboardSalesYearChart(period);
 
  document.querySelector("#dashboardSalesDecades").innerHTML = decades.map((decade) => {
   const isCurrent = decade.number === currentDecade.number;
@@ -8943,6 +11458,92 @@ function bindDashboardNavigation() {
  });
 }
 
+const DASHBOARD_FINANCE_VIEW_KEY = "lumeris-dashboard-finance-view-v1";
+function setDashboardFinanceView(mode, persist = true) {
+ const selected = mode === "status" ? "status" : "caixa";
+ const currentView = document.getElementById("dashboardFinanceCurrentView");
+ const statusView = document.getElementById("dashboardFinanceStatusView");
+ if (currentView) currentView.hidden = selected !== "caixa";
+ if (statusView) statusView.hidden = selected !== "status";
+ document.querySelectorAll("#dashboard [data-dashboard-finance-mode]").forEach((button) => {
+  const active = button.dataset.dashboardFinanceMode === selected;
+  button.classList.toggle("is-active", active);
+  button.setAttribute("aria-pressed", active ? "true" : "false");
+ });
+ if (persist) {
+  try { localStorage.setItem(DASHBOARD_FINANCE_VIEW_KEY, selected); } catch (_) {}
+ }
+ if (selected === "status") renderDashboardFinancialStatusKpis();
+}
+function bindDashboardFinanceView() {
+ document.querySelectorAll("#dashboard [data-dashboard-finance-mode]").forEach((button) => {
+  if (button.dataset.dashboardFinanceModeBound === "1") return;
+  button.dataset.dashboardFinanceModeBound = "1";
+  button.addEventListener("click", () => setDashboardFinanceView(button.dataset.dashboardFinanceMode));
+ });
+ const start = document.getElementById("statusFinanceiroPeriodStart");
+ const end = document.getElementById("statusFinanceiroPeriodEnd");
+ [start, end].filter(Boolean).forEach((input) => {
+  if (input.dataset.dashboardFinanceSummaryBound === "1") return;
+  input.dataset.dashboardFinanceSummaryBound = "1";
+  input.addEventListener("change", renderDashboardFinancialStatusKpis);
+ });
+ let selected = "caixa";
+ try { selected = localStorage.getItem(DASHBOARD_FINANCE_VIEW_KEY) || "caixa"; } catch (_) {}
+ setDashboardFinanceView(selected, false);
+}
+function renderDashboardFinancialStatusKpis() {
+ const root = document.getElementById("dashboardFinancialStatusKpis");
+ const note = document.getElementById("dashboardFinancialStatusPeriodNote");
+ if (!root) return;
+ const now = new Date();
+ const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+ const startInput = document.getElementById("statusFinanceiroPeriodStart");
+ const endInput = document.getElementById("statusFinanceiroPeriodEnd");
+ const periodStart = startInput?.value || monthStart;
+ const periodEnd = endInput?.value || todayIso;
+ if (periodStart && periodEnd && periodStart > periodEnd) {
+  root.innerHTML = `<article class="kpi"><span>Período inválido</span><strong>—</strong><small>Corrija as datas na tela Status Financeiro.</small></article>`;
+  if (note) note.textContent = "A data inicial precisa ser anterior ou igual à data final.";
+  return;
+ }
+ let allProjects = activeProjectsForStatus();
+ const canceledWithFinancialRecords = (Array.isArray(state.projects) ? state.projects : []).filter((project) =>
+  project && String(project.status || "").toLowerCase() === "cancelado" && financialProjectLinkedTransactions(project).length > 0
+ );
+ const existingIds = new Set(allProjects.map((project) => String(project.id || "")));
+ allProjects = [...allProjects, ...canceledWithFinancialRecords.filter((project) => !existingIds.has(String(project.id || "")))];
+ // Mantém a mesma regra temporal e de busca utilizada pelo resumo da tela Status Financeiro.
+ const projects = allProjects
+  .filter((project) => financialProjectDateMatches(project, periodStart, periodEnd))
+  .filter((project) => sectorStatusProjectMatchesSearch(project, "financeiro"));
+ const statusRows = projects.map((project) => ({
+  project,
+  status: financialProjectStatus(project, periodStart, periodEnd),
+  className: financialProjectClass(project)
+ }));
+ const open = statusRows.filter((row) => financialProjectRegisteredWithinPeriod(row.project, periodStart, periodEnd)).length;
+ const closed = statusRows.filter((row) => row.status === "encerrado").length;
+ const fresh = statusRows.filter((row) => row.status === "novo").length;
+ const current = open - closed + fresh;
+ const mn = statusRows.filter((row) => row.className === "LMN").length;
+ const lss = statusRows.filter((row) => row.className === "LSS").length;
+ const leIe = statusRows.filter((row) => ["LE", "IE"].includes(row.className)).length;
+ root.innerHTML = `
+  <article class="kpi"><span>Total aberto</span><strong>${open}</strong><small>Projetos cadastrados no período, independentemente do status</small></article>
+  <article class="kpi"><span>Encerrados</span><strong>${closed}</strong><small>Projetos encerrados</small></article>
+  <article class="kpi"><span>Novos</span><strong>${fresh}</strong><small>Novos no período</small></article>
+  <article class="kpi"><span>Quantidade atual</span><strong>${current}</strong><small>Em aberto − encerrados + novos</small></article>
+  <article class="kpi"><span>Total de MN / LMN</span><strong>${mn}</strong><small>Projetos classificados</small></article>
+  <article class="kpi"><span>Total de LSS</span><strong>${lss}</strong><small>Projetos classificados</small></article>
+  <article class="kpi"><span>Total de LE / IE</span><strong>${leIe}</strong><small>Projetos classificados</small></article>`;
+ if (note) {
+  const hasSearch = Boolean(normalizeText(document.getElementById("statusFinanceiroProjectSearch")?.value || ""));
+  note.textContent = hasSearch
+   ? `Resultados filtrados pela pesquisa: ${projects.length} projeto(s).`
+   : `Período considerado: ${formatDate(periodStart)} até ${formatDate(periodEnd)} · ${projects.length} projeto(s).`;
+ }
+}
 
 function bankBalanceSourceLabel(account) {
  const source = account.source || "";
@@ -9111,8 +11712,9 @@ function renderFinancialAccountsSummary() {
  const container=document.querySelector("#financialAccountsKpis");
  if(!container) return;
  const rows=businessTransactions();
- const openReceivable=rows.filter((item)=>item.type==="receber"&&item.status==="aberto");
- const openPayable=rows.filter((item)=>item.type==="pagar"&&item.status==="aberto");
+ const receivingCompany=financeCompanySelection("receber"), payingCompany=financeCompanySelection("pagar");
+ const openReceivable=rows.filter((item)=>item.type==="receber"&&item.status==="aberto"&&financialRecordMatchesCompany(item,receivingCompany));
+ const openPayable=rows.filter((item)=>item.type==="pagar"&&item.status==="aberto"&&financialRecordMatchesCompany(item,payingCompany));
  const overdueReceivable=openReceivable.filter(isOverdue);
  const overduePayable=openPayable.filter(isOverdue);
  const cards=[
@@ -9142,7 +11744,7 @@ function hydrateTransactionPeriodControl(type) {
  const years = [...new Set([
   currentYear,
   ...businessTransactions()
-   .filter((item) => item.type === type && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate || ""))
+   .filter((item) => item.type === type && financialRecordMatchesCompany(item, financeCompanySelection(type)) && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate || ""))
    .map((item) => item.dueDate.slice(0, 4)),
  ])].sort((a, b) => b.localeCompare(a));
  const options = years.map((value) => `<option value="${value}">${value}</option>`).join("");
@@ -9193,12 +11795,14 @@ function transactionPeriodSelection(type) {
 function renderTransactionTable(type) {
  const search = document.querySelector(`#${type}Search`).value.toLowerCase().trim();
  const statusFilter = document.querySelector(`#${type}Status`).value;
+ const companyFilter = financeCompanySelection(type);
  const period = transactionPeriodSelection(type);
  const tbody = document.querySelector(`#${type}Table`);
  const colspan = type === "receber" ? 8 : 7;
 
  const rows = businessTransactions()
   .filter((item) => item.type === type)
+  .filter((item) => financialRecordMatchesCompany(item, companyFilter))
   .filter((item) => matchesTransaction(item, search, statusFilter))
   .filter((item) => !period.invalid && (!period.start || item.dueDate >= period.start) && (!period.end || item.dueDate <= period.end));
 
@@ -9244,6 +11848,7 @@ function transactionRow(item, type) {
     <div class="row-actions">
      <button type="button" data-action="toggle" data-id="${item.id}">${item.status === "aberto" ? "Baixar" : "Reabrir"}</button>
      ${item.bankMovementId ? `<button type="button" data-action="reconcile-bank" data-id="${item.id}" title="Abrir o extrato bancário vinculado">Extrato vinculado</button>` : `<button type="button" data-action="reconcile-bank" data-id="${item.id}">Vincular extrato</button>`}
+     <button type="button" data-action="duplicate" data-id="${item.id}" title="Criar uma nova conta com os dados desta conta">Duplicar</button>
      <button type="button" data-action="edit" data-id="${item.id}">Editar</button>
      <button type="button" data-action="delete" data-id="${item.id}">Excluir</button>
     </div>
@@ -9285,6 +11890,18 @@ async function handleTransactionAction(action, id) {
 
  if (action === "edit") {
   openTransactionDialog(item);
+  return;
+ }
+
+ if (action === "duplicate") {
+  const duplicate = {
+   ...item, id: "", status: "aberto", paidDate: "", bankMovementId: "",
+   saleId: "", installmentNumber: "", installmentTotal: "", invoiceId: "",
+   importSource: "", importSourceKey: "", sourceData: null, source: "manual_duplicate",
+   sourceKey: "", createdAt: "", updatedAt: ""
+  };
+  openTransactionDialog(duplicate, { duplicate: true });
+  toast("Revise a nova conta e salve para concluir a duplicação. A conta original não será alterada.");
   return;
  }
 
@@ -9538,17 +12155,22 @@ function transactionContextLabel(transaction) {
 }
 
 function salesRankTargetForPeriod(period) {
- return Number(state.salesTargets.find((item) => item.period === period)?.amount || 0);
+ const targets = Array.isArray(state.salesTargets) ? state.salesTargets : [];
+ return Number(targets.find((item) => item?.period === period)?.amount || 0);
 }
 
 function salesRankSellerTargetForPeriod(period, seller) {
  const key = normalizeText(seller);
- const marker = state.salesRankingEntries.find((entry) => (
+ // A tela de TV pode abrir sem o snapshot completo; dados de meta ausentes
+ // não devem interromper a renderização do ranking.
+ const entries = Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : [];
+ const targets = Array.isArray(state.salesTargets) ? state.salesTargets : [];
+ const marker = entries.find((entry) => (
   isSalesSellerTargetCompatibilityEntry(entry) && entry.period === period && normalizeText(entry.sellerKey || entry.seller) === key
  ));
  const markerAmount = Number(marker?.amount || 0);
  if (markerAmount > 0) return markerAmount;
- const target = state.salesTargets.find((item) => item.period === period);
+ const target = targets.find((item) => item?.period === period);
  const amount = Number(target?.sellerTargets?.[key] || 0);
  return amount > 0 ? amount : DEFAULT_SALES_RANK_SELLER_GOAL;
 }
@@ -9894,11 +12516,89 @@ function salesRankingTvMetricPeriodKey(mode, periodValue) {
  return mode === "year" ? raw.slice(0, 4) : raw.slice(0, 7);
 }
 
+function salesRankingTvMetricDecadeKey(value) {
+ const key = String(value || "all").trim();
+ return ["1-10", "11-20", "21-31"].includes(key) ? key : "all";
+}
+
+function salesRankingTvMetricDecadeLabel(value) {
+ const key = salesRankingTvMetricDecadeKey(value);
+ return ({ "1-10": "Dias 1 a 10", "11-20": "Dias 11 a 20", "21-31": "Dias 21 a 31", all: "Mês completo" })[key];
+}
+
 function salesRankingTvMetricsForPeriod(mode, periodValue) {
  const key = salesRankingTvMetricPeriodKey(mode, periodValue);
- return state.salesRankingEntries
+ return (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : [])
   .filter((item) => isSalesTvMetricEntry(item) && String(item.tvMode || "month") === mode && String(item.tvPeriod || "") === key)
   .sort((a, b) => Number(a.position || 9999) - Number(b.position || 9999) || String(a.seller || "").localeCompare(String(b.seller || ""), "pt-BR"));
+}
+
+// Para totais gerais, usa as faixas detalhadas por vendedor quando existirem,
+// evitando somar novamente um antigo lançamento de mês completo.
+function salesRankingTvMetricsForOverall(mode, metrics = []) {
+ if (mode !== "month") return metrics;
+ const bySeller = new Map();
+ metrics.forEach((metric) => {
+  const key = normalizeText(metric.seller || "");
+  if (!key) return;
+  if (!bySeller.has(key)) bySeller.set(key, []);
+  bySeller.get(key).push(metric);
+ });
+ return [...bySeller.values()].flatMap((sellerMetrics) => {
+  const decadeEntries = sellerMetrics.filter((metric) => salesRankingTvMetricDecadeKey(metric.tvDecade) !== "all");
+  return decadeEntries.length ? decadeEntries : sellerMetrics;
+ });
+}
+
+function aggregateSalesRankingTvMetrics(mode, metrics = []) {
+ const bySeller = new Map();
+ salesRankingTvMetricsForOverall(mode, metrics).forEach((metric) => {
+  const seller = cleanText(metric.seller || "Sem vendedor");
+  const key = normalizeText(seller);
+  const current = bySeller.get(key) || { key, name: seller, proposalCount: 0, salesCount: 0, revenue: 0, hasTvMetrics: true };
+  current.proposalCount += Math.max(0, Number(metric.proposalCount || 0));
+  current.salesCount += Math.max(0, Number(metric.salesCount || 0));
+  current.revenue += Math.max(0, Number(metric.revenue ?? metric.amount ?? 0));
+  bySeller.set(key, current);
+ });
+ return [...bySeller.values()].map((item) => ({
+  ...item,
+  revenue: roundCurrency(item.revenue),
+  conversion: salesRankingTvMetricConversionRate(item.proposalCount, item.salesCount),
+ }));
+}
+
+function mergeSalesRankingRowsWithTvMetrics(rows = [], metrics = [], { preserveTotals = false } = {}) {
+ const metricsBySeller = new Map(metrics.map((metric) => [normalizeText(metric.name || metric.seller), metric]));
+ const used = new Set();
+ const merged = rows.map((row) => {
+  const key = normalizeText(row.name || "");
+  const metric = metricsBySeller.get(key);
+  if (!metric) return row;
+  used.add(key);
+  return {
+   ...row,
+   total: !preserveTotals && metric.revenue > 0 ? metric.revenue : Number(row.total || 0),
+   count: metric.salesCount,
+   proposalCount: metric.proposalCount,
+   conversion: metric.conversion,
+   hasTvMetrics: true,
+  };
+ });
+ metrics.forEach((metric) => {
+  const key = normalizeText(metric.name || metric.seller);
+  if (!key || used.has(key)) return;
+  merged.push({
+   key,
+   name: metric.name || metric.seller,
+   total: preserveTotals ? 0 : Number(metric.revenue || 0),
+   count: Number(metric.salesCount || 0),
+   proposalCount: Number(metric.proposalCount || 0),
+   conversion: Number(metric.conversion || 0),
+   hasTvMetrics: true,
+  });
+ });
+ return merged.sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
 }
 
 function syncSalesRankingTvMetricPeriod() {
@@ -9909,11 +12609,15 @@ function syncSalesRankingTvMetricPeriod() {
   els.salesRankTvMetricPeriod.value = String(els.salesRankTvMetricPeriod.value || todayIso.slice(0, 7)).slice(0, 4);
   els.salesRankTvMetricPeriod.min = "2020";
   els.salesRankTvMetricPeriod.max = "2100";
+  if (els.salesRankTvMetricDecade) els.salesRankTvMetricDecade.disabled = true;
+  if (els.salesRankTvMetricDecadeField) els.salesRankTvMetricDecadeField.classList.add("hidden");
  } else {
   const value = String(els.salesRankTvMetricPeriod.value || todayIso.slice(0, 7));
   els.salesRankTvMetricPeriod.value = /^\d{4}-\d{2}$/.test(value) ? value : todayIso.slice(0, 7);
   els.salesRankTvMetricPeriod.removeAttribute("min");
   els.salesRankTvMetricPeriod.removeAttribute("max");
+  if (els.salesRankTvMetricDecade) els.salesRankTvMetricDecade.disabled = false;
+  if (els.salesRankTvMetricDecadeField) els.salesRankTvMetricDecadeField.classList.remove("hidden");
  }
  syncSalesRankingTvMetricConversion();
 }
@@ -9957,11 +12661,12 @@ function hydrateSalesRankingTvMetricSellerOptions(selectedSeller = "") {
  els.salesRankTvMetricSeller.value = current;
 }
 
-function resetSalesRankingTvMetricForm() {
+function resetSalesRankingTvMetricForm(mode = "month", periodValue = todayIso.slice(0, 7), decade = "1-10") {
  if (!els.salesRankTvMetricsForm) return;
  els.salesRankTvMetricId.value = "";
- els.salesRankTvMetricMode.value = "month";
- els.salesRankTvMetricPeriod.value = todayIso.slice(0, 7);
+ els.salesRankTvMetricMode.value = mode === "year" ? "year" : "month";
+ els.salesRankTvMetricPeriod.value = periodValue || todayIso.slice(0, 7);
+ if (els.salesRankTvMetricDecade) els.salesRankTvMetricDecade.value = mode === "month" ? salesRankingTvMetricDecadeKey(decade) : "all";
  hydrateSalesRankingTvMetricSellerOptions("");
  els.salesRankTvMetricSeller.value = "";
  els.salesRankTvMetricProposals.value = "";
@@ -9979,6 +12684,7 @@ async function saveSalesRankingTvMetric(event) {
  const rawPeriod = String(els.salesRankTvMetricPeriod.value || "").trim();
  const period = salesRankingTvMetricPeriodKey(mode, rawPeriod);
  const seller = String(els.salesRankTvMetricSeller.value || "").trim();
+ const decade = mode === "month" ? salesRankingTvMetricDecadeKey(els.salesRankTvMetricDecade?.value) : "all";
  const proposals = Math.max(0, Math.floor(Number(els.salesRankTvMetricProposals.value || 0)));
  const sales = Math.max(0, Math.floor(Number(els.salesRankTvMetricSales.value || 0)));
  const conversionRate = salesRankingTvMetricConversionRate(proposals, sales);
@@ -9987,13 +12693,17 @@ async function saveSalesRankingTvMetric(event) {
   toast("Preencha vendedor, período e os indicadores da TV.");
   return;
  }
- const id = els.salesRankTvMetricId.value || `sales-tv-metric-${crypto.randomUUID()}`;
- const existingIndex = state.salesRankingEntries.findIndex((item) => item.id === id && isSalesTvMetricEntry(item));
+ const requestedId = String(els.salesRankTvMetricId.value || "").trim();
+ const matchingIndex = state.salesRankingEntries.findIndex((item) => isSalesTvMetricEntry(item) &&
+  (item.id === requestedId || (!requestedId && String(item.tvMode || "month") === mode && String(item.tvPeriod || "") === period &&
+   normalizeText(item.seller || "") === normalizeText(seller) && salesRankingTvMetricDecadeKey(item.tvDecade) === decade)));
+ const existingIndex = matchingIndex;
  const previous = existingIndex >= 0 ? state.salesRankingEntries[existingIndex] : null;
+ const id = previous?.id || requestedId || `sales-tv-metric-${crypto.randomUUID()}`;
  const periodRows = salesRankingTvMetricsForPeriod(mode, rawPeriod).filter((item) => item.id !== id);
  const updatedAt = new Date().toISOString();
  const metric = {
-  ...(previous || {}), id, recordType: "sales_tv_metric", source: "manual_tv", tvMode: mode, tvPeriod: period,
+  ...(previous || {}), id, recordType: "sales_tv_metric", source: "manual_tv", tvMode: mode, tvPeriod: period, tvDecade: decade,
   period: mode === "month" ? period : `${period}-01`, saleDate: `${period}-01`, seller, client: "Indicadores TV", city: "",
   amount: roundCurrency(revenue), proposalCount: proposals,
   proposalConversionRate: roundCurrency(conversionRate),
@@ -10004,7 +12714,7 @@ async function saveSalesRankingTvMetric(event) {
  else state.salesRankingEntries.push(metric);
  try {
   await persistAndConfirm("vendas");
-  resetSalesRankingTvMetricForm();
+  resetSalesRankingTvMetricForm(mode, rawPeriod, decade);
   renderSalesRankingTvMetricsAdmin();
   toast("Dados da TV gravados na nuvem.");
  } catch (error) {
@@ -10018,6 +12728,7 @@ function editSalesRankingTvMetric(metric) {
  els.salesRankTvMetricId.value = metric.id;
  els.salesRankTvMetricMode.value = metric.tvMode === "year" ? "year" : "month";
  els.salesRankTvMetricPeriod.value = metric.tvMode === "year" ? String(metric.tvPeriod || "").slice(0, 4) : String(metric.tvPeriod || "").slice(0, 7);
+ if (els.salesRankTvMetricDecade) els.salesRankTvMetricDecade.value = salesRankingTvMetricDecadeKey(metric.tvDecade);
  hydrateSalesRankingTvMetricSellerOptions(metric.seller || "");
  els.salesRankTvMetricSeller.value = metric.seller || "";
  els.salesRankTvMetricProposals.value = Number(metric.proposalCount || 0);
@@ -10055,7 +12766,7 @@ function renderSalesRankingTvMetricsAdmin() {
  const metrics = salesRankingTvMetricsForPeriod(mode, periodValue);
  els.salesRankTvMetricsList.innerHTML = metrics.length ? metrics.map((metric) => `
   <article class="sales-rank-tv-metric-row">
-   <div><strong>${escapeHtml(metric.seller)}</strong><span>${metric.proposalCount || 0} propostas · ${metric.salesCount || 0} vendas fechadas · conversão ${salesRankingTvMetricConversionRate(metric).toFixed(2).replace(".", ",")}% · ${money(metric.revenue || 0)}</span></div>
+   <div><strong>${escapeHtml(metric.seller)}</strong><span>${metric.tvMode === "month" ? `${salesRankingTvMetricDecadeLabel(metric.tvDecade)} · ` : ""}${metric.proposalCount || 0} propostas · ${metric.salesCount || 0} vendas fechadas · conversão ${salesRankingTvMetricConversionRate(metric).toFixed(2).replace(".", ",")}% · ${money(metric.revenue || 0)}</span></div>
    <div class="sales-rank-tv-metric-actions"><button type="button" data-tv-metric-action="edit" data-id="${metric.id}">Editar</button><button type="button" data-tv-metric-action="delete" data-id="${metric.id}">Excluir</button></div>
   </article>`).join("") : `<div class="sales-rank-tv-metric-empty">Nenhum indicador manual cadastrado para este período.</div>`;
 }
@@ -10519,23 +13230,37 @@ function ensureProjectFromRegisteredSale(sale, opportunity) {
  let project = sale.projectId ? state.projects.find((item)=>item.id===sale.projectId) : null;
  if (!project && opportunity?.projectId) project = state.projects.find((item)=>item.id===opportunity.projectId);
  if (project) {
-  sale.projectId = project.id;
+  const businessUnit = normalizeBusinessUnit(sale.businessUnit || opportunity?.businessUnit || project.businessUnit || "lumeris");
+  sale.businessUnit = businessUnit;
+  sale.businessUnitLabel = businessUnitLabel(businessUnit);
+  sale.companyBrand = businessUnit;
+  project.businessUnit = businessUnit;
+  project.businessUnitLabel = businessUnitLabel(businessUnit);
+  project.companyBrand = businessUnit;
   project.saleId = sale.id;
   project.opportunityId = opportunity?.id || project.opportunityId || "";
   project.processId = sale.processId || project.processId || "";
   project.stockEnabled = true;
+  project.updatedAt = new Date().toISOString();
   if (opportunity) opportunity.projectId = project.id;
   upsertCostCenter(project);
   return project;
  }
  const now = new Date().toISOString();
  const projectId = crypto.randomUUID();
+ const businessUnit = normalizeBusinessUnit(sale.businessUnit || opportunity?.businessUnit || "lumeris");
+ sale.businessUnit = businessUnit;
+ sale.businessUnitLabel = businessUnitLabel(businessUnit);
+ sale.companyBrand = businessUnit;
  project = {
   id: projectId,
   processId: sale.processId,
   code: "",
   name: sale.description || opportunity?.title || `Projeto ${personName(sale.personId)}`,
   customerId: sale.personId,
+  businessUnit,
+  businessUnitLabel: businessUnitLabel(businessUnit),
+  companyBrand: businessUnit,
   status: "ativo",
   startDate: sale.saleDate || todayIso,
   endDate: "",
@@ -10593,6 +13318,9 @@ function ensureSaleExpectedPayables(sale, opportunity, project) {
    processId: sale.processId,
    type: "pagar",
    personId: transaction.personId || "",
+   businessUnit: normalizeBusinessUnit(project.businessUnit || opportunity?.businessUnit || "lumeris"),
+   businessUnitLabel: businessUnitLabel(project.businessUnit || opportunity?.businessUnit || "lumeris"),
+   companyBrand: normalizeBusinessUnit(project.businessUnit || opportunity?.businessUnit || "lumeris"),
    description: `${project.name} · ${row.description}`,
    category: row.category,
    dreGroup: "custos_operacionais",
@@ -10615,12 +13343,16 @@ function ensureSaleExpectedPayables(sale, opportunity, project) {
 }
 
 function relinkSaleReceivablesToProject(sale, project, opportunity) {
+ const businessUnit = normalizeBusinessUnit(sale.businessUnit || opportunity?.businessUnit || project.businessUnit || "lumeris");
  state.transactions.filter((item)=>item.saleId===sale.id && item.type==="receber").forEach((item)=>{
   item.processId = sale.processId;
   item.projectId = project.id;
   item.allocations = [{projectId:project.id, amount:Number(item.amount||0)}];
   item.opportunityId = opportunity?.id || item.opportunityId || "";
   item.contractId = opportunity?.contractId || item.contractId || "";
+  item.businessUnit = businessUnit;
+  item.businessUnitLabel = businessUnitLabel(businessUnit);
+  item.companyBrand = businessUnit;
   item.updatedAt = new Date().toISOString();
  });
 }
@@ -11507,10 +14239,11 @@ function renderProjects() {
    projects.map((project) => `
    <article class="person-item">
     <strong><span>${escapeHtml(projectLabel(project))}</span><span>${projectStatusLabel(project.status)}</span></strong>
-    <span class="muted">${escapeHtml(personName(project.customerId))} - Centro: ${escapeHtml(costCenterName(project.costCenterId))}</span>
+    <span class="muted">${escapeHtml(personName(project.customerId))} - Centro: ${escapeHtml(costCenterName(project.costCenterId))}${project.businessUnit ? ` · Empresa: ${escapeHtml(project.businessUnitLabel || businessUnitLabel(project.businessUnit))}` : ""}</span>
     <div class="row-actions">
      <button type="button" data-project-action="edit" data-id="${project.id}">Editar</button>
      <button type="button" data-project-action="view" data-id="${project.id}">Ver resultado</button>
+     ${isAdmin() ? `<button class="danger-btn" type="button" data-project-action="delete" data-id="${escapeHtml(project.id)}">Excluir</button>` : ""}
     </div>
    </article>`).join("")
   : emptyMessage("Nenhum projeto cadastrado.");
@@ -11528,6 +14261,13 @@ async function saveProject() {
   els.projectName.focus();
   return null;
  }
+ const customerId = String(els.projectCustomer.value || "");
+ const customer = state.people.find((person) => String(person.id) === customerId && (person.type === "cliente" || person.type === "ambos"));
+ if (!customer) {
+  toast("Selecione um cliente cadastrado antes de salvar o projeto.");
+  els.projectCustomer.focus();
+  return null;
+ }
  const previousState = normalizeState(cloneStateValue(state));
  const id = els.projectId.value || crypto.randomUUID();
  const existing = state.projects.find((project) => project.id === id);
@@ -11538,7 +14278,7 @@ async function saveProject() {
   id,
   code: existing?.code || "",
   name: projectNameValue,
-  customerId: els.projectCustomer.value,
+  customerId,
   status: els.projectStatus.value,
   startDate: els.projectStartDate.value,
   endDate: els.projectEndDate.value,
@@ -11572,6 +14312,8 @@ async function saveProject() {
   await persistAndConfirm(scopes);
   els.projectForm.reset();
   els.projectId.value = "";
+  document.getElementById("projectFormTitle").textContent = "Novo projeto";
+  document.getElementById("projectSaveButton").textContent = "Salvar projeto";
   refreshSearchableSelect(els.projectCustomer);
   renderAll();
   els.projectReportSelect.value = project.id;
@@ -11623,9 +14365,21 @@ function handleProjectAction(action, id) {
  const project = state.projects.find((item) => item.id === id);
  if (!project) return;
 
+ if (action === "delete") {
+  if (!isAdmin()) {
+   toast("Apenas administradores podem excluir projetos.");
+   return;
+  }
+  selectedProjectOverviewId = String(project.id);
+  deleteProjectFromOverview({ returnToProjects: true });
+  return;
+ }
+
  if (action === "edit") {
   synchronizeProjectBusinessFlow(project);
   els.projectId.value = project.id;
+  document.getElementById("projectFormTitle").textContent = "Editar projeto";
+  document.getElementById("projectSaveButton").textContent = "Salvar alterações";
   els.projectName.value = project.name;
   els.projectCustomer.value = project.customerId;
   refreshSearchableSelect(els.projectCustomer);
@@ -11646,6 +14400,7 @@ function handleProjectAction(action, id) {
 
 function hydrateProjectOptions() {
  const currentStockFilterProject = els.stockFilterProject.value || "";
+ const currentInstallationProject = els.installationProject?.value || "";
  const sortedProjects = [...state.projects].sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "pt-BR", { sensitivity: "base" }));
  const sortedCustomers = state.people
   .filter((person) => person.type === "cliente" || person.type === "ambos")
@@ -11671,7 +14426,7 @@ function hydrateProjectOptions() {
  const currentStockExitProject = els.stockExitProject?.value || "";
  const openProjects = sortedProjects.filter(isOpenProjectForStockExit);
  const openProjectOptions = openProjects.length
-  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
+  ? `<option value="">Selecione um projeto em aberto</option>${openProjects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))} · ${escapeHtml(personName(project.customerId))} · ${escapeHtml(projectStatusLabel(project.status))}</option>`).join("")}`
   : `<option value="">Nenhum projeto em aberto cadastrado</option>`;
  els.stockExitProject.innerHTML = openProjectOptions;
  if (currentStockExitProject && openProjects.some((project)=>String(project.id)===String(currentStockExitProject))) {
@@ -11683,6 +14438,11 @@ function hydrateProjectOptions() {
  refreshSearchableSelect(els.stockExitProject);
  refreshSearchableSelect(els.stockFilterProject);
  els.installationProject.innerHTML = optionalProjectOptions;
+ // renderAll/hydrateProjectOptions pode rodar após qualquer atualização remota.
+ // Preserve a seleção ativa para que o projeto não volte para "Sem projeto".
+ if (currentInstallationProject && [...els.installationProject.options].some((option) => option.value === currentInstallationProject)) {
+  els.installationProject.value = currentInstallationProject;
+ }
  refreshSearchableSelect(els.installationProject);
  refreshSearchableSelect(document.querySelector("#crmProjectFilter"));
  refreshSearchableSelect(document.querySelector("#protocolFilterProject"));
@@ -11695,11 +14455,11 @@ function hydrateProjectOptions() {
  refreshSearchableSelect(document.querySelector("#opportunityProject"));
  refreshSearchableSelect(document.querySelector("#protocolProject"));
  els.installationCustomer.innerHTML = `<option value="">Sem cliente vinculado</option>${sortedCustomers
-  .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
+  .map((person) => `<option value="${person.id}">${escapeHtml(person.clientCode ? `${person.clientCode} · ${person.name}` : person.name)}</option>`)
   .join("")}`;
  refreshSearchableSelect(els.installationCustomer);
- const customerOptions = `<option value="">Sem cliente vinculado</option>${sortedCustomers
-  .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
+ const customerOptions = `<option value="">Selecione um cliente</option>${sortedCustomers
+  .map((person) => `<option value="${person.id}">${escapeHtml(person.clientCode ? `${person.clientCode} · ${person.name}` : person.name)}</option>`)
   .join("")}`;
  els.projectCustomer.innerHTML = customerOptions;
  els.quickProjectCustomer.innerHTML = customerOptions;
@@ -11728,6 +14488,88 @@ function projectNameMatchesSearch(project, search) {
  const normalizedSearch = normalizeText(search);
  return !normalizedSearch || projectSearchHaystack(project).includes(normalizedSearch);
 }
+
+window.addEventListener("lumeris:search-client-projects", (event) => {
+ const query = String(event.detail?.query || "").trim();
+ const normalizedQuery = normalizeText(query);
+ const results = [];
+ const hasProjectAccess = canAccessView("projetos") || canAccessView("visualizacaoprojeto");
+ if (normalizedQuery && hasProjectAccess) {
+  const projectCountByCustomer = new Map();
+  state.projects.forEach((project) => {
+   const customerId = String(project.customerId || "");
+   if (customerId) projectCountByCustomer.set(customerId, (projectCountByCustomer.get(customerId) || 0) + 1);
+  });
+  const clients = state.people
+   .filter((person) => person.type === "cliente" || person.type === "ambos")
+   .filter((person) => projectCountByCustomer.has(String(person.id)))
+   .filter((person) => normalizeText([person.name, person.clientCode, person.code, person.document, person.phone, person.email].filter(Boolean).join(" ")).includes(normalizedQuery))
+   .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"))
+   .slice(0, 5);
+  clients.forEach((person) => {
+   results.push({
+    kind: "client",
+    id: String(person.id),
+    label: person.name || "Cliente sem nome",
+    description: `${projectCountByCustomer.get(String(person.id))} projeto(s) · Abrir projetos do cliente`,
+   });
+  });
+  state.projects
+   .filter((project) => projectSearchHaystack(project).includes(normalizedQuery))
+   .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "pt-BR"))
+   .slice(0, 7)
+   .forEach((project) => {
+    results.push({
+     kind: "project",
+     id: String(project.id),
+     label: projectLabel(project),
+     description: `${personName(project.customerId)} · ${projectStatusLabel(project.status)}`,
+    });
+   });
+ }
+ window.dispatchEvent(new CustomEvent("lumeris:client-project-search-results", { detail: { query, results } }));
+});
+
+window.addEventListener("lumeris:open-client-project-search-result", (event) => {
+ const result = event.detail || {};
+ if (result.kind === "client") {
+  const customer = state.people.find((person) => String(person.id) === String(result.id));
+  if (!customer) return toast("Cliente não encontrado.");
+  if (canAccessView("projetos")) {
+   const search = document.querySelector("#projectSearch");
+   if (search) search.value = customer.name || "";
+   setView("projetos");
+   renderProjects();
+   return;
+  }
+  if (canAccessView("visualizacaoprojeto")) {
+   setView("visualizacaoprojeto");
+   requestAnimationFrame(() => requestAnimationFrame(() => {
+    renderProjectOverview();
+    if (els.projectOverviewSelect) els.projectOverviewSelect.value = String(customer.id);
+    renderProjectOverview();
+   }));
+   return;
+  }
+  return toast("Seu usuário não tem acesso à visualização de projetos.");
+ }
+ if (result.kind === "project") {
+  const project = state.projects.find((item) => String(item.id) === String(result.id));
+  if (!project) return toast("Projeto não encontrado.");
+  if (canAccessView("detalhevisualizacaoprojeto")) {
+   openProjectOverviewFullDetail(project.id);
+   return;
+  }
+  if (canAccessView("projetos")) {
+   const search = document.querySelector("#projectSearch");
+   if (search) search.value = projectLabel(project);
+   setView("projetos");
+   renderProjects();
+   return;
+  }
+  return toast("Seu usuário não tem acesso aos detalhes do projeto.");
+ }
+});
 
 function projectStatusLabel(status) {
  const labels = {
@@ -12402,7 +15244,7 @@ function hydrateProtocolOptions() {
   .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
   .join("");
  const activityTypeOptions = state.protocolActivityTypes
-  .filter((item) => item.active !== false)
+  .filter((item) => item.active !== false && !isDeprecatedProtocolActivityType(item))
   .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
   .join("");
  const projectOptions = [...state.projects]
@@ -12415,7 +15257,7 @@ function hydrateProtocolOptions() {
   .map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`)
   .join("");
  const responsibleOptions = state.users
-  .filter((user) => user.active)
+  .filter((user) => user && user.active !== false && (user.id || user.username))
   .sort((a, b) => (a.name || a.username || "").localeCompare(b.name || b.username || "", "pt-BR", { sensitivity: "base" }))
   .map((user) => `<option value="${user.id}">${escapeHtml(user.name || user.username)}</option>`)
   .join("");
@@ -12473,6 +15315,81 @@ function protocolIsOpen(protocol) {
  return !PROTOCOL_CLOSED_STATUSES.includes(protocol.status);
 }
 
+function protocolConditionInfo(conditionId) {
+ return PROTOCOL_CONDITIONS.find((condition) => condition.id === conditionId) || PROTOCOL_CONDITIONS[0];
+}
+
+function protocolConditionValue(protocol) {
+ const stored = String(protocol?.condition || "").trim().toLowerCase();
+ if (PROTOCOL_CONDITIONS.some((condition) => condition.id === stored)) return stored;
+ const status = String(protocol?.status || "");
+ if (PROTOCOL_CANCELLED_STATUSES.includes(status)) return "cancelado";
+ if (PROTOCOL_FINISHED_CONDITION_STATUSES.includes(status)) return "fechado";
+ const deadlineDays = protocol?.utilityDeadline && protocolIsOpen(protocol)
+  ? daysBetween(protocol.utilityDeadline, todayIso)
+  : null;
+ if (deadlineDays !== null && deadlineDays < 0) return "atrasado";
+ return "aberto";
+}
+
+function protocolPeriodDate(protocol) {
+ return String(protocol?.openedAt || protocol?.createdAt || protocol?.lastMovementAt || "").slice(0, 10);
+}
+
+function hasCustomProtocolDateRange() {
+ return Boolean(els.protocolFilterStartDate?.value || els.protocolFilterEndDate?.value);
+}
+
+// O filtro de período da Central de Protocolos deve manter visíveis os casos
+// ainda em acompanhamento, mesmo que tenham sido abertos antes do intervalo.
+// Para os demais casos, considera a data em que a condição ou o status mudou,
+// e não apenas a data de criação/abertura do protocolo.
+function selectedProtocolDateRange() {
+ const start = String(els.protocolFilterStartDate?.value || "");
+ const end = String(els.protocolFilterEndDate?.value || "");
+ if (start || end) {
+  return {
+   start: start || "0000-01-01",
+   end: end || "9999-12-31",
+  };
+ }
+ const period = els.protocolFilterPeriod?.value || "todos";
+ if (period === "todos") return null;
+ const range = projectPeriodRange(period);
+ return range?.start && range?.end ? range : null;
+}
+
+function protocolIsCurrentlyOpenForPeriod(protocol) {
+ const condition = protocolConditionValue(protocol);
+ return protocolIsOpen(protocol) && !["cancelado", "fechado"].includes(condition);
+}
+
+function protocolHasConditionOrStatusChangeInRange(protocol, range) {
+ if (!protocol?.id || !range) return false;
+ const history = Array.isArray(state.protocolHistory) ? state.protocolHistory : [];
+ return history.some((entry) => {
+  if (String(entry?.protocolId || "") !== String(protocol.id)) return false;
+  const action = normalizeText(String(entry?.action || ""));
+  if (!action.includes("condicao") && !action.includes("status")) return false;
+  const changedAt = String(entry?.createdAt || "").slice(0, 10);
+  if (!changedAt) return false;
+  return changedAt >= range.start && changedAt <= range.end;
+ });
+}
+
+function matchesProtocolSelectedPeriod(protocol) {
+ const range = selectedProtocolDateRange();
+ // Sem período definido, mantém o comportamento de listar todos os protocolos.
+ if (!range) return true;
+ // Com período definido: casos ainda abertos + casos cuja condição ou status
+ // sofreram alteração no intervalo selecionado.
+ return protocolIsCurrentlyOpenForPeriod(protocol) || protocolHasConditionOrStatusChangeInRange(protocol, range);
+}
+
+function protocolsInSelectedPeriod() {
+ return (Array.isArray(state.protocols) ? state.protocols : []).filter(matchesProtocolSelectedPeriod);
+}
+
 function protocolDaysRemaining(protocol) {
  if (!protocol.utilityDeadline || !protocolIsOpen(protocol)) return null;
  return daysBetween(protocol.utilityDeadline, todayIso);
@@ -12488,21 +15405,22 @@ function protocolDeadlineInfo(protocol) {
 }
 
 function matchesProtocolFilters(protocol) {
- const search = normalizeText(els.protocolSearch.value || "");
- const utility = els.protocolFilterUtility.value || "todos";
- const activityType = els.protocolFilterActivityType.value || "todos";
- const status = els.protocolFilterStatus.value || "todos";
- const responsible = els.protocolFilterResponsible.value || "todos";
- const city = normalizeText(els.protocolFilterCity.value || "");
- const projectFilter = els.protocolFilterProject.value || "todos";
- const deadlineFilter = els.protocolFilterDeadline.value || "todos";
- const priorityFilter = els.protocolFilterPriority.value || "todos";
- const period = els.protocolFilterPeriod.value || "todos";
+ const search = normalizeText(els.protocolSearch?.value || "");
+ const utility = els.protocolFilterUtility?.value || "todos";
+ const activityType = els.protocolFilterActivityType?.value || "todos";
+ const status = els.protocolFilterStatus?.value || "todos";
+ const condition = els.protocolFilterCondition?.value || "todos";
+ const responsible = els.protocolFilterResponsible?.value || "todos";
+ const city = normalizeText(els.protocolFilterCity?.value || "");
+ const projectFilter = els.protocolFilterProject?.value || "todos";
+ const deadlineFilter = els.protocolFilterDeadline?.value || "todos";
+ const priorityFilter = els.protocolFilterPriority?.value || "todos";
 
- if (period !== "todos" && !matchesProtocolPeriod(protocol, period)) return false;
+ if (!matchesProtocolSelectedPeriod(protocol)) return false;
  if (utility !== "todos" && protocol.utilityCompanyId !== utility) return false;
  if (activityType !== "todos" && protocol.activityTypeId !== activityType) return false;
  if (status !== "todos" && protocol.status !== status) return false;
+ if (condition !== "todos" && protocolConditionValue(protocol) !== condition) return false;
  if (responsible !== "todos" && protocol.responsibleUserId !== responsible) return false;
  if (city && !normalizeText(protocol.city).includes(city)) return false;
  if (priorityFilter !== "todos" && protocol.priority !== priorityFilter) return false;
@@ -12517,6 +15435,7 @@ function matchesProtocolFilters(protocol) {
   if (deadlineFilter === "dentro" && !(daysRemaining !== null && daysRemaining > 7)) return false;
  }
  if (search) {
+  const conditionLabel = protocolConditionInfo(protocolConditionValue(protocol)).label;
   const haystack = normalizeText([
    personName(protocol.customerId),
    projectName(protocol.projectId),
@@ -12524,6 +15443,7 @@ function matchesProtocolFilters(protocol) {
    utilityCompanyName(protocol.utilityCompanyId),
    userName(protocol.responsibleUserId),
    protocolStatusLabel(protocol.status),
+   conditionLabel,
    protocol.protocolNumber,
    protocol.internalNumber,
    protocol.consumerUnit,
@@ -12536,9 +15456,10 @@ function matchesProtocolFilters(protocol) {
 }
 
 function matchesProtocolPeriod(protocol, period) {
- if (!protocol.openedAt) return false;
+ const date = protocolPeriodDate(protocol);
+ if (!date) return false;
  const range = projectPeriodRange(period);
- return protocol.openedAt >= range.start && protocol.openedAt <= range.end;
+ return date >= range.start && date <= range.end;
 }
 
 function filteredProtocols() {
@@ -12599,7 +15520,7 @@ function renderProtocols() {
  const rows = filteredProtocols();
  els.protocolsTable.innerHTML = rows.length ?
    rows.map(protocolRow).join("")
-  : `<tr><td colspan="10">${emptyMessage("Nenhum protocolo encontrado com os filtros atuais.")}</td></tr>`;
+  : `<tr><td colspan="11">${emptyMessage("Nenhum protocolo encontrado com os filtros atuais.")}</td></tr>`;
  document.querySelectorAll("[data-protocol-open]").forEach((row) => {
   row.addEventListener("click", () => openProtocolDrawer(row.dataset.protocolOpen));
  });
@@ -12622,68 +15543,60 @@ function setProtocolTab(tab) {
 }
 
 function computeProtocolKpis() {
- const all = state.protocols;
- const period = els.protocolFilterPeriod.value || "todos";
- const totalInPeriod = period === "todos" ? all.length : all.filter((p) => matchesProtocolPeriod(p, period)).length;
- const open = all.filter(protocolIsOpen);
- const overdue = open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d < 0; });
- const dueThisWeek = open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d >= 0 && d <= 7; });
- const homologacoes = open.filter((p) => p.activityTypeId === "homologacao");
- const viabilidade = open.filter((p) => p.activityTypeId === "consulta_viabilidade");
- const aguardandoCliente = all.filter((p) => p.status === "aguardando_cliente");
- const aguardandoConcessionaria = all.filter((p) => p.status === "aguardando_concessionaria");
- const projetosLiberados = all.filter((p) => p.status === PROTOCOL_RELEASE_STATUS && p.projectId);
- const projetosConcluidos = all.filter((p) => p.status === "concluido" && p.projectId);
+ const inPeriod = protocolsInSelectedPeriod();
+ const countCondition = (condition) => inPeriod.filter((protocol) => protocolConditionValue(protocol) === condition).length;
+ const aguardandoConcessionaria = inPeriod.filter((protocol) => protocol.status === "aguardando_concessionaria").length;
+ const medidoresSubstituidos = inPeriod.filter((protocol) => protocol.status === "medidor_substituido").length;
+ const indeferidos = inPeriod.filter((protocol) => protocol.status === "indeferido").length;
 
  const approvalStatuses = ["projeto_aprovado", "instalacao_liberada", "concluido"];
  const approvalDurations = [];
- all.forEach((protocol) => {
+ inPeriod.forEach((protocol) => {
   if (!protocol.openedAt) return;
   const milestone = state.protocolHistory
    .filter((item) => item.protocolId === protocol.id && approvalStatuses.includes(item.toStatus))
    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-  if (milestone) approvalDurations.push(daysBetween(milestone.createdAt.slice(0, 10), protocol.openedAt));
+  if (milestone) approvalDurations.push(Math.abs(daysBetween(milestone.createdAt.slice(0, 10), protocol.openedAt.slice(0, 10))));
  });
- const avgApprovalDays = approvalDurations.length ?
-   Math.round(approvalDurations.reduce((sum, value) => sum + value, 0) / approvalDurations.length)
+ const avgApprovalDays = approvalDurations.length
+  ? Math.round(approvalDurations.reduce((sum, value) => sum + value, 0) / approvalDurations.length)
   : null;
 
  return {
-  totalInPeriod,
-  open: open.length,
-  overdue: overdue.length,
-  dueThisWeek: dueThisWeek.length,
-  homologacoes: homologacoes.length,
-  viabilidade: viabilidade.length,
-  aguardandoCliente: aguardandoCliente.length,
-  aguardandoConcessionaria: aguardandoConcessionaria.length,
-  projetosLiberados: projetosLiberados.length,
-  projetosConcluidos: projetosConcluidos.length,
+  totalInPeriod: inPeriod.length,
+  open: countCondition("aberto"),
+  overdue: countCondition("atrasado"),
+  cancelled: countCondition("cancelado"),
+  closed: countCondition("fechado"),
+  aguardandoConcessionaria,
+  medidoresSubstituidos,
+  indeferidos,
   avgApprovalDays,
  };
 }
 
 function renderProtocolKpis() {
- const container = document.querySelector("#protocolKpis");
- if (!container) return;
+ const conditionContainer = document.querySelector("#protocolConditionKpis");
+ const statusContainer = document.querySelector("#protocolStatusKpis");
+ if (!conditionContainer || !statusContainer) return;
  const kpis = computeProtocolKpis();
- container.innerHTML = [
-  projectKpiCard("Protocolos no período", kpis.totalInPeriod, "Todos os status, inclusive concluídos"),
-  projectKpiCard("Tickets abertos", kpis.open, "Em andamento agora"),
-  projectKpiCard("Tickets em atraso", kpis.overdue, "Prazo da concessionária vencido", kpis.overdue ? "danger" : "ok"),
-  projectKpiCard("Tickets desta semana", kpis.dueThisWeek, "Vencem nos próximos 7 dias", kpis.dueThisWeek ? "warn" : "ok"),
-  projectKpiCard("Homologações em andamento", kpis.homologacoes, "Tipo: Homologação"),
-  projectKpiCard("Consultas de viabilidade", kpis.viabilidade, "Tipo: Consulta de viabilidade"),
-  projectKpiCard("Aguardando cliente", kpis.aguardandoCliente, "Ticket parado por resposta do cliente", kpis.aguardandoCliente ? "warn" : "ok"),
-  projectKpiCard("Aguardando concessionária", kpis.aguardandoConcessionaria, "Ticket parado na concessionária", kpis.aguardandoConcessionaria ? "warn" : "ok"),
-  projectKpiCard("Projetos liberados", kpis.projetosLiberados, "Protocolos que liberaram instalação"),
-  projectKpiCard("Projetos concluídos", kpis.projetosConcluidos, "Protocolos concluídos com projeto vinculado"),
+ conditionContainer.innerHTML = [
+  projectKpiCard("Protocolos no período", kpis.totalInPeriod, "Protocolos abertos no intervalo selecionado"),
+  projectKpiCard("Tickets abertos", kpis.open, "Condição: Aberto"),
+  projectKpiCard("Tickets em atraso", kpis.overdue, "Condição: Em atraso", kpis.overdue ? "danger" : "ok"),
+  projectKpiCard("Tickets cancelados", kpis.cancelled, "Condição: Cancelado", kpis.cancelled ? "danger" : "ok"),
+  projectKpiCard("Tickets fechados", kpis.closed, "Condição: Fechado", "ok"),
+ ].join("");
+ statusContainer.innerHTML = [
+  projectKpiCard("Aguardando concessionária", kpis.aguardandoConcessionaria, "Status atual do protocolo", kpis.aguardandoConcessionaria ? "warn" : "ok"),
+  projectKpiCard("Medidores substituídos", kpis.medidoresSubstituidos, "Status: Medidor substituído"),
+  projectKpiCard("Indeferidos", kpis.indeferidos, "Status: Indeferido", kpis.indeferidos ? "danger" : "ok"),
   projectKpiCard("Tempo médio de aprovação", kpis.avgApprovalDays === null ? "-" : `${kpis.avgApprovalDays} dia(s)`, "Da abertura até aprovação/liberação"),
  ].join("");
 }
 
 function computeProtocolAlerts() {
- const open = state.protocols.filter(protocolIsOpen);
+ const open = protocolsInSelectedPeriod().filter(protocolIsOpen);
  return {
   vencidos: open.filter((p) => { const d = protocolDaysRemaining(p); return d !== null && d < 0; }),
   venceHoje: open.filter((p) => protocolDaysRemaining(p) === 0),
@@ -12722,7 +15635,9 @@ function renderProtocolAlerts() {
 function renderProtocolKanban(rows) {
  const board = document.querySelector("#protocolKanbanBoard");
  if (!board) return;
+ const savedScroll = captureBacklogScrollState(board);
  board.innerHTML = PROTOCOL_STATUSES.map((status) => protocolKanbanColumn(status, rows)).join("");
+ restoreBacklogScrollState(board, savedScroll);
  bindProtocolKanbanEvents();
 }
 
@@ -12778,7 +15693,9 @@ function bindProtocolKanbanEvents() {
 function protocolRow(protocol) {
  const deadline = protocolDeadlineInfo(protocol);
  const statusInfo = protocolStatusInfo(protocol.status);
+ const conditionInfo = protocolConditionInfo(protocolConditionValue(protocol));
  return `<tr class="protocol-row" data-protocol-open="${protocol.id}">
+  <td>${projectBadge(conditionInfo.label, conditionInfo.tone)}</td>
   <td>${projectBadge(statusInfo.label, statusInfo.tone)}</td>
   <td>${projectBadge(deadline.label, deadline.tone)}</td>
   <td>${escapeHtml(utilityCompanyName(protocol.utilityCompanyId))}</td>
@@ -12787,7 +15704,7 @@ function protocolRow(protocol) {
   <td>${escapeHtml(protocol.protocolNumber || "-")}</td>
   <td>${escapeHtml(userName(protocol.responsibleUserId))}</td>
   <td>${escapeHtml(activityTypeName(protocol.activityTypeId))}</td>
-  <td>${formatDate((protocol.lastMovementAt || protocol.updatedAt || protocol.createdAt || "").slice(0, 10))}</td>
+  <td>${formatDate(String(protocol.lastMovementAt || protocol.updatedAt || protocol.createdAt || "").slice(0, 10))}</td>
   <td>${projectBadge(priorityLabel(protocol.priority), priorityTone(protocol.priority))}</td>
  </tr>`;
 }
@@ -12795,10 +15712,13 @@ function protocolRow(protocol) {
 function clearProtocolFilters() {
  if (els.protocolSearch) els.protocolSearch.value = "";
  if (els.protocolFilterCity) els.protocolFilterCity.value = "";
+ if (els.protocolFilterStartDate) els.protocolFilterStartDate.value = "";
+ if (els.protocolFilterEndDate) els.protocolFilterEndDate.value = "";
  [
   [els.protocolFilterUtility, "todos"],
   [els.protocolFilterActivityType, "todos"],
   [els.protocolFilterStatus, "todos"],
+  [els.protocolFilterCondition, "todos"],
   [els.protocolFilterResponsible, "todos"],
   [els.protocolFilterProject, "todos"],
   [els.protocolFilterDeadline, "todos"],
@@ -12821,6 +15741,7 @@ function openProtocolDialog(protocol = null) {
  els.protocolConsumerUnit.value = protocol?.consumerUnit || "";
  els.protocolProject.value = protocol?.projectId || "";
  els.protocolStatus.value = protocol?.status || "novo";
+ els.protocolCondition.value = protocolConditionValue(protocol);
  els.protocolResponsible.value = protocol?.responsibleUserId || "";
  els.protocolOpenedAt.value = protocol?.openedAt || todayIso;
  els.protocolDeadline.value = protocol?.utilityDeadline || "";
@@ -12853,6 +15774,7 @@ function saveProtocol() {
   consumerUnit: els.protocolConsumerUnit.value.trim(),
   projectId: els.protocolProject.value,
   status: newStatus,
+  condition: els.protocolCondition.value || "aberto",
   responsibleUserId: els.protocolResponsible.value,
   openedAt: els.protocolOpenedAt.value,
   utilityDeadline: els.protocolDeadline.value,
@@ -12868,6 +15790,11 @@ function saveProtocol() {
  const index = state.protocols.findIndex((item) => item.id === id);
  if (index >= 0) {
   if (existing.status !== newStatus) addProtocolHistory(id, "Mudança de status", existing.status, newStatus);
+  const previousCondition = protocolConditionValue(existing);
+  const nextCondition = protocolConditionValue(data);
+  if (previousCondition !== nextCondition) {
+   addProtocolHistory(id, "Condição atualizada", "", "", `${protocolConditionInfo(previousCondition).label} -> ${protocolConditionInfo(nextCondition).label}`);
+  }
   state.protocols[index] = data;
  } else {
   if (!data.checklist.length && PROTOCOL_CHECKLIST_TEMPLATES[data.activityTypeId]) {
@@ -12886,7 +15813,6 @@ function saveProtocol() {
 
  persist(["protocolo", "projetos", "crm", "vendas", "financeiro"]);
  els.protocolDialog.close();
- clearProtocolFilters();
  setProtocolTab("tabela");
  renderAll();
  toast("Protocolo salvo.");
@@ -12949,11 +15875,18 @@ function openProtocolDrawer(protocolId) {
    ${projectBadge(deadline.label, deadline.tone)}
   </div>
   <div class="drawer-grid">
+   ${drawerMetric("Condição", protocolConditionInfo(protocolConditionValue(protocol)).label)}
    ${drawerMetric("Status", statusInfo.label)}
    ${drawerMetric("Prioridade", priorityLabel(protocol.priority))}
    ${drawerMetric("Protocolo", protocol.protocolNumber || "-")}
    ${drawerMetric("UC", protocol.consumerUnit || "-")}
   </div>
+  <section class="drawer-section">
+   <h4>Alterar condição</h4>
+   <select id="protocolDrawerCondition" data-protocol-id="${protocol.id}">
+    ${PROTOCOL_CONDITIONS.map((condition) => `<option value="${condition.id}" ${protocolConditionValue(protocol) === condition.id ? "selected" : ""}>${escapeHtml(condition.label)}</option>`).join("")}
+   </select>
+  </section>
   <section class="drawer-section">
    <h4>Alterar status</h4>
    <select id="protocolDrawerStatus" data-protocol-id="${protocol.id}">
@@ -13012,6 +15945,9 @@ function closeProtocolDrawer() {
 }
 
 function bindProtocolDrawerEvents() {
+ document.querySelector("#protocolDrawerCondition").addEventListener("change", (event) => {
+  changeProtocolCondition(event.target.dataset.protocolId, event.target.value);
+ });
  document.querySelector("#protocolDrawerStatus").addEventListener("change", (event) => {
   changeProtocolStatus(event.target.dataset.protocolId, event.target.value);
  });
@@ -13132,6 +16068,23 @@ function protocolResponsibleOptions(selectedId = "") {
  ).join("")}`;
 }
 
+function changeProtocolCondition(protocolId, conditionId) {
+ const protocol = state.protocols.find((item) => item.id === protocolId);
+ if (!protocol || !PROTOCOL_CONDITIONS.some((condition) => condition.id === conditionId)) return;
+ if (protocolConditionValue(protocol) === conditionId && protocol.condition === conditionId) return;
+ const previousCondition = protocolConditionInfo(protocolConditionValue(protocol)).label;
+ const nextCondition = protocolConditionInfo(conditionId).label;
+ const now = new Date().toISOString();
+ protocol.condition = conditionId;
+ protocol.lastMovementAt = now;
+ protocol.updatedAt = now;
+ addProtocolHistory(protocolId, "Condição atualizada", "", "", `${previousCondition} -> ${nextCondition}`);
+ persist("protocolo");
+ renderProtocols();
+ openProtocolDrawer(protocolId);
+ toast("Condição do protocolo atualizada.");
+}
+
 function changeProtocolResponsible(protocolId, responsibleUserId) {
  const protocol = state.protocols.find((item) => item.id === protocolId);
  if (!protocol || protocol.responsibleUserId === responsibleUserId) return;
@@ -13242,8 +16195,9 @@ function toggleUtilityCompanyActive(id) {
 }
 
 function renderActivityTypeList() {
- els.activityTypeList.innerHTML = state.protocolActivityTypes.length ?
-   state.protocolActivityTypes.map((item) => `
+ const visibleTypes = state.protocolActivityTypes.filter((item) => !isDeprecatedProtocolActivityType(item));
+ els.activityTypeList.innerHTML = visibleTypes.length ?
+   visibleTypes.map((item) => `
    <article class="person-item">
     <strong><span>${escapeHtml(item.name)}</span><span>${item.active ? "Ativo" : "Inativo"}</span></strong>
     <div class="row-actions">
@@ -13269,7 +16223,7 @@ function addActivityType() {
 
 function toggleActivityTypeActive(id) {
  const item = state.protocolActivityTypes.find((entry) => entry.id === id);
- if (!item) return;
+ if (!item || isDeprecatedProtocolActivityType(item)) return;
  item.active = !item.active;
  persist("protocolo");
  renderActivityTypeList();
@@ -13340,9 +16294,13 @@ function legacySaveInstallation(event) {
  const data = {
   id,
   projectId: els.installationProject.value,
+  proposalReference: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim(),
+  proposalType: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LMN|LE)\b/i)?.[1]?.toUpperCase() === "LMN" ? "MN" : (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LE)\b/i)?.[1]?.toUpperCase() || existing?.proposalType || ""),
   customerId: els.installationCustomer.value || project.customerId || "",
   status: els.installationStatus.value,
-  scheduledDate: els.installationScheduledDate.value,
+  scheduledDate: els.installationScheduledDate.value || existing?.scheduledDate || "",
+  scheduledDates: [...new Set([...(Array.isArray(existing?.scheduledDates) ? existing.scheduledDates : (existing?.scheduledDate ? [existing.scheduledDate] : [])), ...(els.installationScheduledDate.value ? [els.installationScheduledDate.value] : [])])].sort(),
+  scheduleCertainty: els.installationScheduledDate.value && document.querySelector("#installationScheduleCertainty")?.value === "incerta" ? "incerta" : "confirmada",
   team: els.installationTeam.value.trim(),
   materials: els.installationMaterials.value.trim(),
   notes: els.installationNotes.value.trim(),
@@ -13370,6 +16328,7 @@ function legacyHandleInstallationAction(action, id) {
   setInstallationFormVisible(true);
   els.installationId.value = installation.id;
   els.installationProject.value = installation.projectId;
+  if (els.installationProposalReference) els.installationProposalReference.value = installation.proposalReference || (installation.proposalType && installation.proposalNumber ? `${installation.proposalType} ${installation.proposalNumber}` : "");
   els.installationCustomer.value = installation.customerId;
   refreshSearchableSelect(els.installationProject);
   refreshSearchableSelect(els.installationCustomer);
@@ -13409,6 +16368,7 @@ function openInstallationForProject(project) {
  refreshSearchableSelect(els.installationCustomer);
  fillInstallationFromSelectedProject();
  els.installationServiceType.value = "instalacao_projeto";
+ if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
  els.installationPostSaleContactedAt.value = "";
@@ -13421,9 +16381,360 @@ function openInstallationForProject(project) {
 
 function setInstallationFormVisible(visible) {
  if (!els.installationForm) return;
+ const page = document.querySelector("#instalacoes");
+ const layout = els.installationForm.closest(".installation-layout");
+ const kpis = page?.querySelector("#installationKpis");
+ const filters = page?.querySelector(".installation-filters");
+ const list = page?.querySelector(".installation-list-panel");
+ page?.querySelector("#installationSchedulerPage")?.classList.add("hidden");
  els.installationForm.classList.toggle("hidden", !visible);
+ kpis?.classList.toggle("hidden", visible);
+ filters?.classList.toggle("hidden", visible);
+ list?.classList.toggle("hidden", visible);
+ layout?.classList.toggle("form-open", visible);
+ const title = document.querySelector("#installationFormTitle");
+ if (title) title.textContent = els.installationId?.value ? "Editar serviço / instalação" : els.installationForm?.dataset?.purpose === "schedule" ? "Agendar serviço" : "Novo serviço / instalação";
  if (els.toggleInstallationFormBtn) {
   els.toggleInstallationFormBtn.textContent = visible ? "Ocultar cadastro" : "Novo serviço / instalação";
+ }
+ if (visible) scrollToInstallationForm();
+}
+
+function setInstallationSchedulerVisible(visible) {
+ const page = document.querySelector("#instalacoes");
+ const scheduler = document.querySelector("#installationSchedulerPage");
+ if (!page || !scheduler) return;
+ const layout = document.querySelector(".installation-layout");
+ const kpis = page.querySelector("#installationKpis");
+ const filters = page.querySelector(".installation-filters");
+ const list = page.querySelector(".installation-list-panel");
+ if (visible) {
+  els.installationForm?.classList.add("hidden");
+  scheduler.classList.remove("hidden");
+ } else {
+  scheduler.classList.add("hidden");
+ }
+ kpis?.classList.toggle("hidden", visible);
+ filters?.classList.toggle("hidden", visible);
+ list?.classList.toggle("hidden", visible);
+ layout?.classList.toggle("form-open", visible);
+ if (visible) window.setTimeout(() => scheduler.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+
+function installationScheduleCustomerLabel(customerId, project = null) {
+ const people = Array.isArray(state.people) ? state.people : [];
+ const direct = customerId ? people.find((person) => person?.id === customerId)?.name : "";
+ if (direct && String(direct).trim()) return String(direct).trim();
+ const projectCustomer = project?.customerId ? people.find((person) => person?.id === project.customerId)?.name : "";
+ if (projectCustomer && String(projectCustomer).trim()) return String(projectCustomer).trim();
+ return String(project?.customerName || "Cliente não informado").trim();
+}
+
+function installationScheduleProjectTitle(projectId, customerId, fallback = "Serviço") {
+ const project = state.projects.find((entry) => entry.id === projectId);
+ const projectTitle = String(project?.name || "").trim();
+ if (projectTitle) return projectTitle;
+ const customer = installationScheduleCustomerLabel(customerId, project);
+ if (customer && customer !== "Cliente não informado") return customer;
+ return projectId ? "Projeto sem nome" : fallback;
+}
+
+function installationScheduleSelectableRows() {
+ const installations = Array.isArray(state.installations) ? state.installations : [];
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const rows = installations.filter((item) => item && item.id && normalizeInstallationStatus(item.status) !== "cancelada").map((item) => ({
+  kind: "service",
+  id: item.id,
+  key: `service:${item.id}`,
+  item,
+  projectId: item.projectId || "",
+  customerId: item.customerId || "",
+  name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título"),
+  detail: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
+  date: item.scheduledDate || (Array.isArray(item.scheduledDates) ? item.scheduledDates[0] : "") || "",
+  dates: Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : (item.scheduledDate ? [item.scheduledDate] : []),
+  certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
+  status: installationStatusLabel(item.status || "sem_programacao"),
+ })).sort((a, b) => (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") || a.name.localeCompare(b.name, "pt-BR"));
+ const projectsWithService = new Set(installations.map((item) => item.projectId).filter(Boolean));
+ projects.forEach((project) => {
+  if (!project?.id || projectsWithService.has(project.id)) return;
+  const customerId = project.customerId || "";
+  const customerName = installationScheduleCustomerLabel(customerId, project);
+  const name = installationScheduleProjectTitle(project.id, customerId, "Projeto sem nome");
+  rows.push({
+   kind: "project", id: project.id, key: `project:${project.id}`, item: null,
+   projectId: project.id, customerId, name,
+   detail: `${customerName} · Ainda sem serviço cadastrado`,
+   date: "", certainty: "confirmada", status: "Sem serviço cadastrado",
+  });
+ });
+ return rows;
+}
+
+let installationInlineCalendarDate = new Date();
+function renderInstallationInlineCalendar() {
+ const grid = document.querySelector("#installationInlineCalendarGrid");
+ const title = document.querySelector("#installationCalendarMonth");
+ if (!grid) return;
+ const year = installationInlineCalendarDate.getFullYear(), month = installationInlineCalendarDate.getMonth();
+ if (title) title.textContent = new Date(year, month, 1).toLocaleDateString("pt-BR", {month:"long", year:"numeric"});
+ const first = (new Date(year, month, 1).getDay() + 6) % 7, total = new Date(year, month + 1, 0).getDate();
+ const names = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
+ const serviceByDate = new Map();
+ (Array.isArray(state.installations) ? state.installations : []).filter(x => normalizeInstallationStatus(x.status) !== "cancelada").forEach(x => {
+  const dates = Array.isArray(x.scheduledDates) && x.scheduledDates.length ? x.scheduledDates : (x.scheduledDate ? [x.scheduledDate] : []);
+  dates.forEach(date => { if (!serviceByDate.has(date)) serviceByDate.set(date, []); serviceByDate.get(date).push(x); });
+ });
+ let html = names.map(n => `<div class="installation-calendar-weekday">${n}</div>`).join("");
+ for (let i=0;i<first;i++) html += '<div class="installation-calendar-day empty"></div>';
+ for (let day=1;day<=total;day++) {
+  const iso = salesTvCalendarDateIso(year, month+1, day), events = serviceByDate.get(iso) || [], today = iso === todayIso;
+  const chips = events.slice(0,3).map(item => {
+   const title = installationScheduleProjectTitle(item.projectId,item.customerId,"Serviço");
+   const project = state.projects.find(entry => entry.id === item.projectId);
+   const customer = installationScheduleCustomerLabel(item.customerId, project);
+   const tone = item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled";
+   const observation = String(item.scheduleObservations || "").trim();
+   const subtitle = observation || installationTypeLabel(item.serviceType || "instalacao_projeto");
+   return `<button type="button" class="installation-calendar-event ${tone}" data-inline-calendar-service="${escapeHtml(item.id)}" title="${escapeHtml(observation || "Clique para editar este agendamento")}"><b>${escapeHtml(title)}</b><small>${escapeHtml(subtitle)}</small><small class="installation-calendar-customer">Cliente: ${escapeHtml(customer)}</small></button>`;
+  }).join("");
+  html += `<div class="installation-calendar-day${today?' today':''}"><strong class="installation-calendar-day-number">${day}${today?' · HOJE':''}</strong><div class="installation-calendar-events">${chips}${events.length>3?`<small>+${events.length-3} serviço(s)</small>`:''}</div><button type="button" class="installation-calendar-add" data-inline-calendar-date="${iso}">+ Agendar neste dia</button></div>`;
+ }
+ const uncertainWithoutDate = (Array.isArray(state.installations) ? state.installations : [])
+  .filter(item => item && normalizeInstallationStatus(item.status) !== "cancelada"
+   && item.scheduleCertainty === "incerta"
+   && !(Array.isArray(item.scheduledDates) && item.scheduledDates.some(Boolean))
+   && !item.scheduledDate)
+  .sort((a, b) => installationScheduleProjectTitle(a.projectId, a.customerId, "Serviço").localeCompare(installationScheduleProjectTitle(b.projectId, b.customerId, "Serviço"), "pt-BR"));
+ if (uncertainWithoutDate.length) {
+  const items = uncertainWithoutDate.map(item => {
+   const projectTitle = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
+   const project = state.projects.find(entry => entry.id === item.projectId);
+   const customer = installationScheduleCustomerLabel(item.customerId, project);
+   return `<button type="button" class="installation-calendar-event uncertain" data-inline-calendar-service="${escapeHtml(item.id)}" title="Clique para editar este agendamento"><b>${escapeHtml(projectTitle)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))} · Data incerta</small><small class="installation-calendar-customer">Cliente: ${escapeHtml(customer)}</small></button>`;
+  }).join("");
+  html += `<section class="installation-calendar-uncertain" style="grid-column:1 / -1; padding:12px; border:1px dashed var(--border-color, #999); border-radius:8px;"><strong>Agendamentos com data incerta (${uncertainWithoutDate.length})</strong><div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">${items}</div></section>`;
+ }
+ grid.innerHTML = html;
+}
+function handleInstallationInlineCalendarClick(event) {
+ const serviceButton = event.target.closest?.("[data-inline-calendar-service]");
+ const dateButton = event.target.closest?.("[data-inline-calendar-date]");
+ if (serviceButton) {
+  const item = (state.installations || []).find(x => x.id === serviceButton.dataset.inlineCalendarService); if (!item) return;
+  installationScheduleSelection = {kind:"service", id:item.id}; renderInstallationSchedulerItems(); updateInstallationScheduleSelection();
+  const date = document.querySelector("#installationScheduleDate"); if (date) date.focus();
+  document.querySelector("#installationSchedulerForm")?.scrollIntoView({behavior:"smooth",block:"center"});
+ } else if (dateButton) {
+  const date = document.querySelector("#installationScheduleDate"); if (date) date.value = dateButton.dataset.inlineCalendarDate;
+  const search = document.querySelector("#installationScheduleSearch"); if (search) { search.value = ""; renderInstallationSchedulerItems(); }
+  toast("Data selecionada. Escolha um projeto/serviço e clique em + Adicionar data antes de salvar.");
+  document.querySelector("#installationScheduleItems")?.scrollIntoView({behavior:"smooth",block:"center"});
+ }
+}
+
+function renderInstallationScheduler() {
+ const search = document.querySelector("#installationScheduleSearch");
+ if (search) search.value = search.value || "";
+ renderInstallationSchedulerItems();
+ updateInstallationScheduleSelection();
+ renderInstallationInlineCalendar();
+}
+
+function renderInstallationSchedulerItems() {
+ const list = document.querySelector("#installationScheduleItems");
+ if (!list) return;
+ const search = normalizeText(document.querySelector("#installationScheduleSearch")?.value || "");
+ const rows = installationScheduleSelectableRows().filter((row) => !search || normalizeText(`${row.name} ${row.detail} ${row.status}`).includes(search));
+ const count = document.querySelector("#installationScheduleItemCount");
+ if (count) count.textContent = `${rows.length} ${rows.length === 1 ? "item" : "itens"}`;
+ if (!rows.length) {
+  list.innerHTML = `<div class="installation-scheduler-empty">Nenhum projeto ou serviço encontrado com essa busca.</div>`;
+  return;
+ }
+ list.innerHTML = rows.map((row) => {
+  const selected = installationScheduleSelection?.kind === row.kind && installationScheduleSelection?.id === row.id;
+  const tone = row.date ? (row.certainty === "incerta" ? "uncertain" : "scheduled") : "pending";
+  const dateLabel = row.date ? formatDate(row.date) : "Sem data definida";
+  return `<button type="button" aria-pressed="${selected ? "true" : "false"}" class="installation-scheduler-item installation-scheduler-item-${tone}${selected ? " is-selected" : ""}" data-schedule-target-kind="${row.kind}" data-schedule-target-id="${escapeHtml(row.id)}">
+   <span class="installation-scheduler-item-dot" aria-hidden="true"></span>
+   <span class="installation-scheduler-item-copy"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.detail)}</small><span class="installation-scheduler-item-meta"><span class="installation-scheduler-item-date">${escapeHtml(dateLabel)}</span><span class="installation-scheduler-item-status">${escapeHtml(row.status)}</span></span></span>
+   <span class="installation-scheduler-item-arrow" aria-hidden="true">${selected ? "✓" : "›"}</span>
+  </button>`;
+ }).join("");
+}
+
+function renderInstallationScheduleDraftDates() {
+ const list = document.querySelector("#installationScheduleDatesList");
+ if (!list) return;
+ const dates = [...new Set(installationScheduleDraftDates)].sort();
+ list.innerHTML = dates.length ? dates.map(date => `<span class="installation-schedule-date-chip">${escapeHtml(formatDate(date))}<button type="button" aria-label="Remover ${escapeHtml(formatDate(date))}" data-remove-schedule-date="${date}">×</button></span>`).join("") : `<small class="muted">Nenhuma data adicionada ainda. Escolha uma data acima e clique em “Adicionar data”.</small>`;
+}
+function addInstallationScheduleDraftDate() {
+ const input = document.querySelector("#installationScheduleDate");
+ const date = input?.value || "";
+ if (!date) { toast("Escolha uma data antes de adicionar."); input?.focus(); return; }
+ if (!installationScheduleDraftDates.includes(date)) installationScheduleDraftDates.push(date);
+ installationScheduleDraftDates.sort();
+ renderInstallationScheduleDraftDates();
+ if (input) input.value = "";
+}
+
+function updateInstallationScheduleSelection() {
+ const targetId = document.querySelector("#installationScheduleTargetId");
+ const targetKind = document.querySelector("#installationScheduleTargetKind");
+ const selectedBox = document.querySelector("#installationScheduleSelected");
+ const dateInput = document.querySelector("#installationScheduleDate");
+ const deleteButton = document.querySelector("#deleteInstallationScheduleBtn");
+ if (!selectedBox) return;
+ const row = installationScheduleSelection && installationScheduleSelectableRows().find((item) => item.kind === installationScheduleSelection.kind && item.id === installationScheduleSelection.id);
+ if (deleteButton) deleteButton.hidden = !(row?.kind === "service" && Array.isArray(row.dates) && row.dates.length > 0);
+ if (!row) {
+  if (targetId) targetId.value = "";
+  if (targetKind) targetKind.value = "";
+  selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>Nenhum item selecionado</strong><small>Escolha um serviço ou projeto na lista à esquerda.</small></div>`;
+  return;
+ }
+ if (targetId) targetId.value = row.id;
+ if (targetKind) targetKind.value = row.kind;
+ if (dateInput) dateInput.value = row.date || "";
+ installationScheduleDraftDates = [...(row.dates || (row.date ? [row.date] : []))];
+ renderInstallationScheduleDraftDates();
+ const radio = document.querySelector(`input[name="installationScheduleCertaintyChoice"][value="${row.certainty === "incerta" ? "incerta" : "confirmada"}"]`);
+ if (radio) radio.checked = true;
+ const observationsInput = document.querySelector("#installationScheduleObservations");
+ if (observationsInput) observationsInput.value = String(row.item?.scheduleObservations || "");
+ const customer = installationScheduleCustomerLabel(row.customerId, state.projects.find((entry) => entry.id === row.projectId));
+ const kindLabel = row.kind === "service" ? installationTypeLabel(row.item?.serviceType || "instalacao_projeto") : "Projeto sem serviço cadastrado";
+ selectedBox.innerHTML = `<span class="installation-schedule-selected-icon">✓</span><div><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(customer)} · ${escapeHtml(kindLabel)}</small><small>${row.date ? `Agendado para ${escapeHtml(formatDate(row.date))}` : "Este item ainda não possui data definida."}</small></div>`;
+}
+
+async function deleteInstallationSchedule() {
+ const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
+ const targetKind = document.querySelector("#installationScheduleTargetKind")?.value || "";
+ if (targetKind !== "service" || !targetId) {
+  toast("Selecione um serviço com agendamento para excluir.");
+  return;
+ }
+ const installation = (state.installations || []).find(item => String(item.id) === String(targetId));
+ if (!installation) {
+  toast("O serviço selecionado não foi encontrado. Atualize a lista e tente novamente.");
+  return;
+ }
+ const existingDates = Array.isArray(installation.scheduledDates) && installation.scheduledDates.length
+  ? installation.scheduledDates.filter(Boolean)
+  : (installation.scheduledDate ? [installation.scheduledDate] : []);
+ if (!existingDates.length) {
+  toast("Este serviço não possui datas agendadas para excluir.");
+  return;
+ }
+ const label = installationScheduleProjectTitle(installation.projectId, installation.customerId, "Serviço");
+ const datesLabel = existingDates.map(formatDate).join(", ");
+ if (!window.confirm(`Deseja excluir o agendamento de "${label}"?\n\nData(s): ${datesLabel}\n\nO cadastro do serviço e do projeto será mantido; somente as datas serão removidas do calendário.`)) return;
+ const previousState = normalizeState(cloneStateValue(state));
+ try {
+  const now = new Date().toISOString();
+  installation.scheduledDate = "";
+  installation.scheduledDates = [];
+  installation.scheduleObservations = "";
+  installation.scheduleCertainty = "confirmada";
+  if (normalizeInstallationStatus(installation.status) === "programada") installation.status = "sem_programacao";
+  installation.updatedAt = now;
+
+  const project = (state.projects || []).find(item => String(item.id) === String(installation.projectId));
+  const hasOtherScheduledService = (state.installations || []).some(item => {
+   if (!item || String(item.id) === String(installation.id) || String(item.projectId) !== String(installation.projectId)) return false;
+   if (normalizeInstallationStatus(item.status) === "cancelada") return false;
+   return (Array.isArray(item.scheduledDates) && item.scheduledDates.some(Boolean)) || Boolean(item.scheduledDate);
+  });
+  if (project && project.status === "instalacao_agendada" && !hasOtherScheduledService) {
+   project.status = "liberado_instalacao";
+   project.updatedAt = now;
+  }
+
+  renderAll();
+  await persistAndConfirm(["projetos"]);
+  installationScheduleSelection = { kind: "service", id: installation.id };
+  renderInstallationScheduler();
+  toast("Agendamento excluído. O serviço permanece cadastrado e saiu do calendário.");
+ } catch (error) {
+  console.error("Falha ao excluir agendamento", error);
+  Object.assign(state, previousState);
+  renderAll();
+  renderInstallationScheduler();
+  toast(`Não foi possível confirmar a exclusão do agendamento no servidor: ${error.message || "erro de sincronização"}.`);
+ }
+}
+
+async function saveInstallationSchedule(event) {
+ event.preventDefault();
+ const targetId = document.querySelector("#installationScheduleTargetId")?.value || "";
+ const targetKind = document.querySelector("#installationScheduleTargetKind")?.value || "";
+ const pendingDate = document.querySelector("#installationScheduleDate")?.value || "";
+ if (pendingDate && !installationScheduleDraftDates.includes(pendingDate)) installationScheduleDraftDates.push(pendingDate);
+ const scheduledDates = [...new Set(installationScheduleDraftDates)].sort();
+ const scheduledDate = scheduledDates[0] || "";
+ const certainty = document.querySelector('input[name="installationScheduleCertaintyChoice"]:checked')?.value === "incerta" ? "incerta" : "confirmada";
+ const scheduleObservations = String(document.querySelector("#installationScheduleObservations")?.value || "").trim();
+ if (!targetId || !["service", "project"].includes(targetKind)) {
+  toast("Selecione um projeto ou serviço na lista antes de salvar.");
+  return;
+ }
+ if (!scheduledDates.length) {
+  // Remover a última data e salvar também deve limpar a programação do calendário.
+  // A exclusão é confirmada e mantém o cadastro do serviço/projeto.
+  if (targetKind === "service") {
+   await deleteInstallationSchedule();
+   return;
+  }
+  toast("Adicione pelo menos uma data para o serviço.");
+  document.querySelector("#installationScheduleDate")?.focus();
+  return;
+ }
+ const previousState = normalizeState(cloneStateValue(state));
+ try {
+  const now = new Date().toISOString();
+  let installation = targetKind === "service" ? state.installations.find((item) => item.id === targetId) : null;
+  let project = targetKind === "project" ? state.projects.find((item) => item.id === targetId) : installation ? state.projects.find((item) => item.id === installation.projectId) : null;
+  if (targetKind === "service" && !installation) throw new Error("O serviço selecionado não foi encontrado. Atualize a lista e tente novamente.");
+  if (targetKind === "project" && !project) throw new Error("O projeto selecionado não foi encontrado. Atualize a lista e tente novamente.");
+  if (!installation) {
+   installation = {
+    id: crypto.randomUUID(), projectId: project.id, customerId: project.customerId || "",
+    serviceType: "instalacao_projeto", teamType: "interna", status: "programada",
+    closedDate: todayIso, postSaleDueDate: addBusinessDaysIso(todayIso, 2), postSaleContactedAt: "",
+    deadlineDate: addBusinessDaysIso(todayIso, 15), scheduledDate: "", scheduledDates: [], scheduleCertainty: "confirmada", scheduleObservations: "",
+    completedDate: "", panels: 0, outsourcingCost: 0, team: "", labor: [], technicalReport: {},
+    materials: "", stockMaterials: [], materialRequestId: "", noMaterialRequired: false, notes: "", conclusion: "",
+    opportunityId: project.opportunityId || "", contractId: project.contractId || "", processId: project.processId || "",
+    saleId: project.saleId || "", protocolId: project.protocolId || "", createdAt: now, updatedAt: now,
+   };
+   state.installations.push(installation);
+  }
+  installation.scheduledDate = scheduledDate;
+  installation.scheduledDates = scheduledDates;
+  installation.scheduleCertainty = certainty;
+  installation.scheduleObservations = scheduleObservations;
+  if (["sem_programacao", "pendente", "aguardando_instalacao"].includes(normalizeInstallationStatus(installation.status))) installation.status = "programada";
+  installation.updatedAt = now;
+  project = project || (installation.projectId ? state.projects.find((item) => item.id === installation.projectId) : null);
+  if (project) {
+   project.skipAutoInstallation = false;
+   syncProjectFromInstallation(installation);
+   synchronizeProjectBusinessFlow(project);
+  }
+  mirrorSiblingInstallationStatus(installation);
+  renderAll();
+  await persistAndConfirm(["projetos"]);
+  installationScheduleSelection = null;
+  setInstallationSchedulerVisible(false);
+  toast("Agendamento salvo e integrado ao serviço/projeto.");
+ } catch (error) {
+  console.error("Falha ao salvar agendamento", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast(`Não foi possível confirmar o agendamento no servidor: ${error.message || "erro de sincronização"}.`);
  }
 }
 
@@ -13502,12 +16813,10 @@ function updateInstallationMaterialRequestUi() {
  if (!els.installationScheduledDate) return;
  const installationId=els.installationId?.value || '';
  const request=installationId ? latestMaterialRequestForInstallation(installationId) : null;
- const projectId=els.installationProject?.value || "";
  const noMaterial=Boolean(els.installationNoMaterialRequired?.checked);
- const hasRequest=Boolean(request && request.projectId===projectId && ["pendente","atendida"].includes(String(request.status||"")));
- const existingInstallation=state.installations.find((item)=>item.id===installationId);
- const hasLegacyScheduledDate=Boolean(existingInstallation?.scheduledDate);
- els.installationScheduledDate.disabled = Boolean(!hasLegacyScheduledDate && !noMaterial && !hasRequest);
+ // A data prevista é editável em qualquer etapa do serviço. A solicitação ao estoque
+ // informa a disponibilidade dos materiais, mas não deve bloquear o planejamento.
+ els.installationScheduledDate.disabled = false;
  if (els.sendInstallationMaterialRequestBtn) els.sendInstallationMaterialRequestBtn.disabled = noMaterial || !installationStockMaterialDraft.length;
  if (els.installationMaterialRequestStatus) {
   els.installationMaterialRequestStatus.textContent = noMaterial
@@ -13553,12 +16862,15 @@ async function sendInstallationMaterialRequest() {
 }
 
 function resetInstallationForm() {
+ els.installationForm.dataset.purpose = "service";
  els.installationForm.reset();
+ if (document.querySelector("#installationScheduleCertainty")) document.querySelector("#installationScheduleCertainty").value = "confirmada";
  installationStockMaterialDraft = [];
  els.installationId.value = "";
  els.deleteInstallationBtn.classList.add("hidden");
  els.installationStatus.value = "sem_programacao";
  els.installationServiceType.value = "instalacao_projeto";
+ if (els.installationTeamType) els.installationTeamType.value = "interna";
  els.installationClosedDate.value = todayIso;
  els.installationPostSaleDueDate.value = addBusinessDaysIso(todayIso, 2);
  els.installationPostSaleContactedAt.value = "";
@@ -13582,6 +16894,8 @@ function installationTypeLabel(type) {
   manutencao_corretiva: "Manuten\u00e7\u00e3o corretiva",
   retrabalho: "Retrabalho",
   pos_venda: "P\u00f3s venda",
+  modificacao_sistema: "Modifica\u00e7\u00e3o de sistema",
+  projeto: "Projeto",
  }[type] || "Instala\u00e7\u00e3o de projeto";
 }
 
@@ -13839,6 +17153,7 @@ function currentInstallationFromForm() {
   projectId: els.installationProject.value,
   customerId: els.installationCustomer.value || project.customerId || "",
   serviceType: els.installationServiceType.value,
+  teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
   postSaleDueDate: els.installationPostSaleDueDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 2),
@@ -13891,7 +17206,8 @@ function addBusinessDaysIso(startIso, businessDays) {
 }
 
 function normalizeInstallationStatus(status) {
- return status === "pendente" ? "sem_programacao" : status || "sem_programacao";
+ // "Pendente" é um status real e distinto de "Sem programação".
+ return status || "sem_programacao";
 }
 
 function isInstallationWaitingScheduling(item) {
@@ -14067,7 +17383,9 @@ function installationEfficiency(item) {
  const outsourced = installationOutsourceCost(item);
  const saving = outsourced - own;
  const percent = outsourced > 0 ? (saving / outsourced) * 100 : 0;
- return { own, outsourced, saving, percent };
+ const teamType = item?.teamType === "terceirizada" ? "terceirizada" : "interna";
+ const selectedCost = teamType === "terceirizada" ? outsourced : own;
+ return { own, outsourced, saving, percent, teamType, selectedCost };
 }
 
 function renderInstallationLaborRows(entries = []) {
@@ -14110,28 +17428,70 @@ function updateInstallationFormCalculations() {
  }
  const panels = Number(els.installationPanels.value || 0);
  const outsourcingCost = Number(els.installationOutsourcingCost.value || 0);
+ const teamType = els.installationTeamType?.value || "interna";
  updateInstallationLaborTotals();
  const labor = installationLaborEntriesFromForm();
- const own = sum(labor.map((entry) => entry.cost));
+ const own = roundCurrency(sum(labor.map((entry) => entry.cost)));
  const estimatedOutsourced = panels * 120;
- const outsourced = outsourcingCost || estimatedOutsourced;
- const saving = outsourced - own;
+ const outsourced = roundCurrency(outsourcingCost || estimatedOutsourced);
+ // Positivo significa que a equipe interna custa menos que a terceirizada.
+ const saving = roundCurrency(outsourced - own);
  const percent = outsourced > 0 ? (saving / outsourced) * 100 : 0;
  if (!els.installationEfficiencyPreview) return;
  els.installationEfficiencyPreview.innerHTML = `
-  <span>Refer?ncia R$ 120/placa: <strong>${money(estimatedOutsourced)}</strong></span>
-  <span>Terceiro contratado/pago: <strong>${outsourcingCost ? money(outsourcingCost) : "Não informado"}</strong></span>
-  <span>Custo da equipe: <strong>${money(own)}</strong></span>
-  <span class="${saving >= 0 ? "ok-text" : "danger-text"}">${saving >= 0 ? "Economia" : "Acima da terceirização"}: <strong>${money(Math.abs(saving))}</strong>${outsourced > 0 ? ` (${percent.toFixed(1)}%)` : ""}</span>
+  <span>Equipe selecionada: <strong>${teamType === "terceirizada" ? "Terceirizada" : "Interna"}</strong></span>
+  <span>Custo terceirizado (informado ou referência de R$ 120/placa): <strong>${money(outsourced)}</strong></span>
+  <span>Custo da mão de obra interna: <strong>${money(own)}</strong></span>
+  <span class="${saving >= 0 ? "ok-text" : "danger-text"}">Diferença (terceirizada - interna): <strong>${money(saving)}</strong>${outsourced > 0 ? ` (${percent.toFixed(1)}%)` : ""}</span>
  `;
+}
+
+function selectedInstallationStatuses() {
+ return Array.from(document.querySelectorAll("[data-installation-status-filter]:checked"))
+  .map((input) => String(input.value || "").trim())
+  .filter(Boolean);
+}
+
+function updateInstallationStatusFilterLabel() {
+ const label = document.querySelector("#installationStatusFilterLabel");
+ if (!label) return;
+ const selected = selectedInstallationStatuses();
+ if (!selected.length) {
+  label.textContent = "Todos os status";
+  return;
+ }
+ const names = new Map(Array.from(document.querySelectorAll("[data-installation-status-filter]"))
+  .map((input) => [input.value, input.parentElement?.textContent?.trim() || input.value]));
+ label.textContent = selected.length <= 2
+  ? selected.map((value) => names.get(value) || value).join(", ")
+  : `${selected.length} status selecionados`;
+}
+
+function installationDateIsInRange(value, start, end) {
+ const date = String(value || "").slice(0, 10);
+ return Boolean(date) && (!start || date >= start) && (!end || date <= end);
+}
+
+function installationMatchesPeriod(item, start, end) {
+ if (!start && !end) return true;
+ // Mantém a referência de data já usada pela agenda, mas também inclui serviços
+ // criados ou modificados no intervalo. updatedAt é atualizado ao salvar ou concluir.
+ const dates = [
+  String(item.createdAt || "").slice(0, 10),
+  String(item.updatedAt || "").slice(0, 10),
+  String(item.closedDate || "").slice(0, 10),
+  String(installationMonthRef(item) || "").slice(0, 10),
+ ];
+ return dates.some((date) => installationDateIsInRange(date, start, end));
 }
 
 function clearInstallationFilters() {
  els.installationDateStart.value = "";
  els.installationDateEnd.value = "";
  els.installationTypeFilter.value = "todos";
- els.installationStatusFilter.value = "todos";
+ document.querySelectorAll("[data-installation-status-filter]").forEach((input) => { input.checked = false; });
  els.installationSearch.value = "";
+ updateInstallationStatusFilterLabel();
  renderInstallations();
 }
 
@@ -14140,8 +17500,7 @@ function installationMatchesFilters(item) {
  const start = els.installationDateStart.value;
  const end = els.installationDateEnd.value;
  const type = els.installationTypeFilter.value;
- const status = els.installationStatusFilter.value;
- const refDate = installationMonthRef(item);
+ const statuses = selectedInstallationStatuses();
  const haystack = [
   projectName(item.projectId),
   personName(item.customerId),
@@ -14152,52 +17511,48 @@ function installationMatchesFilters(item) {
   item.notes,
  ].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
  if (search && !haystack.includes(search)) return false;
- if (start && (!refDate || refDate < start)) return false;
- if (end && (!refDate || refDate > end)) return false;
+ if (!installationMatchesPeriod(item, start, end)) return false;
  if (type !== "todos" && item.serviceType !== type) return false;
- if (status === "atrasada") return isInstallationLate(item);
- if (status !== "todos" && normalizeInstallationStatus(item.status) !== status) return false;
+ if (statuses.length && !statuses.some((status) => status === "atrasada"
+   ? isInstallationLate(item)
+   : normalizeInstallationStatus(item.status) === status)) return false;
  return true;
 }
 
 function renderInstallationKpis() {
  if (!els.installationKpis) return;
  const installations = businessInstallations();
- const monthStart = todayIso.slice(0, 8) + "01";
- const monthEnd = toIso(endOfMonth(today));
- const completedMonth = installations.filter((item) => {
-  const completed = item.completedDate || (item.status === "concluida" ? (item.updatedAt || "").slice(0, 10) : "");
-  return completed && completed >= monthStart && completed <= monthEnd;
- });
- const late = installations.filter(isInstallationLate);
- const inProgress = installations.filter((item) => normalizeInstallationStatus(item.status) === "em_andamento");
- const waitingRelease = installations.filter((item) => normalizeInstallationStatus(item.status).startsWith("aguardando_"));
- const unscheduled = installations.filter(isInstallationWaitingScheduling);
- const weekStart = startOfWeekIso();
- const weekEnd = endOfWeekIso();
- const postSalePending = installations.filter(isPostSaleContactPending);
- const postSaleLate = installations.filter(isPostSaleContactLate);
- const enteredWeek = installations.filter((item) => {
-  const ref = item.closedDate || (item.createdAt || "").slice(0, 10);
-  return ref && ref >= weekStart && ref <= weekEnd;
- });
- const completedWeek = installations.filter((item) => {
-  const completed = item.completedDate || (item.status === "concluida" ? (item.updatedAt || "").slice(0, 10) : "");
-  return completed && completed >= weekStart && completed <= weekEnd;
- });
- const efficiencyRows = installations.filter((item) => item.status === "concluida" || Number(item.panels || 0) || (item.labor || []).length);
+ const start = String(els.installationDateStart?.value || "").slice(0, 10);
+ const end = String(els.installationDateEnd?.value || "").slice(0, 10);
+ const inRange = (value) => {
+  const date = String(value || "").slice(0, 10);
+  return Boolean(date) && (!start || date >= start) && (!end || date <= end);
+ };
+ const periodRows = installations.filter((item) => installationMatchesPeriod(item, start, end));
+ const completedDateFor = (item) => item.completedDate || (normalizeInstallationStatus(item.status) === "concluida" ? String(item.updatedAt || "").slice(0, 10) : "");
+ const enteredPeriod = installations.filter((item) => inRange(item.closedDate || String(item.createdAt || "").slice(0, 10)));
+ const completedPeriod = installations.filter((item) => inRange(completedDateFor(item)));
+ const late = periodRows.filter(isInstallationLate);
+ const inProgress = periodRows.filter((item) => normalizeInstallationStatus(item.status) === "em_andamento");
+ const waitingRelease = periodRows.filter((item) => normalizeInstallationStatus(item.status).startsWith("aguardando_"));
+ const unscheduled = periodRows.filter(isInstallationWaitingScheduling);
+ const postSalePending = periodRows.filter(isPostSaleContactPending);
+ const postSaleLate = periodRows.filter(isPostSaleContactLate);
+ const efficiencyRows = periodRows.filter((item) => normalizeInstallationStatus(item.status) === "concluida" || Number(item.panels || 0) || (item.labor || []).length || Number(item.outsourcingCost || 0));
  const ownCost = sum(efficiencyRows.map(installationOwnLaborCost));
  const outsourceCost = sum(efficiencyRows.map(installationOutsourceCost));
- const saving = outsourceCost - ownCost;
+ const saving = roundCurrency(outsourceCost - ownCost);
+ const periodHint = start || end
+  ? `${start ? formatDate(start) : "sem início"} até ${end ? formatDate(end) : "sem limite final"}`
+  : "Todo o histórico cadastrado";
  els.installationKpis.innerHTML = [
-  { label: "Atividades pendentes", value: postSalePending.length, hint: `${postSaleLate.length} atividade(s) fora do prazo de 2 dias \u00fateis`, tone: postSaleLate.length ? "danger" : postSalePending.length ? "warn" : "ok" },
-  { label: "Entraram na semana", value: enteredWeek.length, hint: `${formatDate(weekStart)} at\u00e9 ${formatDate(weekEnd)}`, tone: "neutral" },
-  { label: "Realizados na semana", value: completedWeek.length, hint: `${formatDate(weekStart)} at\u00e9 ${formatDate(weekEnd)}`, tone: "ok" },
-  { label: "Realizados no mês", value: completedMonth.length, hint: `${formatDate(monthStart)} até ${formatDate(monthEnd)}`, tone: "neutral" },
+  { label: "Entradas no período", value: enteredPeriod.length, hint: periodHint, tone: "neutral" },
+  { label: "Realizados no período", value: completedPeriod.length, hint: periodHint, tone: "ok" },
+  { label: "Atividades pendentes", value: postSalePending.length, hint: `${postSaleLate.length} atividade(s) fora do prazo de 2 dias úteis`, tone: postSaleLate.length ? "danger" : postSalePending.length ? "warn" : "ok" },
   { label: "Em atraso", value: late.length, hint: "Prazo de 15 dias úteis vencido", tone: late.length ? "danger" : "ok" },
   { label: "Em andamento", value: inProgress.length, hint: "Execução aberta", tone: "warn" },
   { label: "Falta programação", value: waitingRelease.length, hint: "Aguardando alguma liberação para programar", tone: waitingRelease.length ? "warn" : "ok" },
-  { label: "Eficiência da equipe", value: money(saving), hint: `Terceiro ${money(outsourceCost)} - Equipe ${money(ownCost)}`, tone: saving >= 0 ? "ok" : "danger" },
+  { label: "Eficiência da mão de obra", value: money(saving), hint: `Terceirizada ${money(outsourceCost)} - Interna ${money(ownCost)}`, tone: saving >= 0 ? "ok" : "danger" },
   { label: "Sem programação", value: unscheduled.length, hint: "Sem data e equipe definidas", tone: unscheduled.length ? "warn" : "ok" },
  ].map((card) => `
   <article class="installation-kpi ${card.tone}">
@@ -14209,6 +17564,7 @@ function renderInstallationKpis() {
 }
 
 function renderInstallations() {
+ updateInstallationStatusFilterLabel();
  hydrateInstallationMaterialOptions();
  hydrateProjectOptions();
  renderInstallationWorkerList();
@@ -14236,11 +17592,11 @@ function renderInstallations() {
     <tr class="${late ? "danger-row" : ""}">
      <td><strong>${formatDate(deadline)}</strong>${late ? `<small class="danger-text">Atrasado</small>` : `<small>${daysBetween(deadline, todayIso)} dia(s)</small>`}</td>
      <td>${formatDate(item.scheduledDate)}<small>${item.completedDate ? `Concluído em ${formatDate(item.completedDate)}` : "Agenda"}</small></td>
-     <td><strong>${escapeHtml(projectCode || "-")}</strong><small>${projectCode ? "" : escapeHtml(installationTypeLabel(item.serviceType))}</small></td>
+     <td><strong>${escapeHtml(item.proposalReference || projectCode || "-")}</strong><small>${escapeHtml(item.proposalType || installationTypeLabel(item.serviceType))}${item.proposalNumber ? ` · Proposta ${escapeHtml(item.proposalNumber)}` : ""}</small></td>
      <td><strong>${escapeHtml(personName(item.customerId))}</strong><small>${escapeHtml(projectName(item.projectId))}</small></td>
      <td><span class="status ${item.status === "concluida" ? "baixado" : late || isPostSaleContactLate(item) ? "vencido" : "aberto"}">${escapeHtml(installationStatusLabel(item.status))}</span><small>${escapeHtml(postSaleText)}</small></td>
      <td>${escapeHtml(item.team || "Sem equipe")}<small>${(item.labor || []).length} pessoa(s) com custo</small></td>
-     <td><strong class="${efficiency.saving >= 0 ? "ok-text" : "danger-text"}">${money(efficiency.saving)}</strong><small>${item.panels || 0} placa(s) - equipe ${money(efficiency.own)}</small></td>
+     <td><strong class="${efficiency.saving >= 0 ? "ok-text" : "danger-text"}">${money(efficiency.saving)}</strong><small>${item.panels || 0} placa(s) · ${efficiency.teamType === "terceirizada" ? "Terceirizada" : "Interna"} selecionada: ${money(efficiency.selectedCost)}</small><small>Terceirizada ${money(efficiency.outsourced)} − interna ${money(efficiency.own)}</small></td>
      <td>${summary ? `<strong>${money(summary.grossResult)}</strong><small>Receita ${money(summary.contracted)} - custos ${money(summary.costs)}</small>` : "<strong>-</strong><small>Sem projeto</small>"}</td>
      <td class="row-actions">
       <button type="button" data-installation-action="edit" data-id="${item.id}">Editar</button>
@@ -14292,25 +17648,27 @@ async function saveInstallation(event) {
  const materialRequest = latestMaterialRequestForInstallation(id);
  const requestMatchesProject = Boolean(materialRequest && materialRequest.projectId === (project?.id || "") && ["pendente", "atendida"].includes(String(materialRequest.status || "")));
  const scheduledDate = els.installationScheduledDate.value;
- const schedulingChanged = Boolean(scheduledDate) && (!existing || String(existing.scheduledDate || "") !== String(scheduledDate));
- if (project && schedulingChanged && !noMaterialRequired && !requestMatchesProject) {
-  toast("Envie a solicitação de materiais ao estoque antes de confirmar a data da instalação.");
-  updateInstallationMaterialRequestUi();
-  return;
- }
+ const scheduleCertainty = document.querySelector("#installationScheduleCertainty")?.value || existing?.scheduleCertainty || "confirmada";
+ // A data prevista é um campo de planejamento, por isso pode ser preenchida e salva
+ // mesmo antes de a solicitação de materiais ser enviada ao estoque.
  const previousState = normalizeState(cloneStateValue(state));
  const data = {
   ...(existing || {}),
   id,
   projectId: els.installationProject.value,
+  proposalReference: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim(),
+  proposalType: (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LMN|LE)\b/i)?.[1]?.toUpperCase() === "LMN" ? "MN" : (String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().match(/^(MN|LE)\b/i)?.[1]?.toUpperCase() || existing?.proposalType || "")),
+  proposalNumber: String(els.installationProposalReference?.value || existing?.proposalReference || "").trim().replace(/^(MN|LMN|LE)\s*/i, ""),
   customerId: els.installationCustomer.value || project?.customerId || "",
   serviceType: els.installationServiceType.value,
+  teamType: els.installationTeamType?.value || "interna",
   status: els.installationStatus.value,
   closedDate: els.installationClosedDate.value,
   postSaleDueDate: els.installationPostSaleDueDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 2),
   postSaleContactedAt: els.installationPostSaleContactedAt.value,
   deadlineDate: els.installationDeadlineDate.value || addBusinessDaysIso(els.installationClosedDate.value || todayIso, 15),
   scheduledDate,
+  scheduleCertainty: scheduledDate ? scheduleCertainty : "confirmada",
   completedDate: els.installationCompletedDate.value || (els.installationStatus.value === "concluida" ? todayIso : ""),
   panels: Number(els.installationPanels.value || 0),
   outsourcingCost: Number(els.installationOutsourcingCost.value || 0),
@@ -14428,20 +17786,22 @@ function handleInstallationAction(action, id) {
  const installation = state.installations.find((item) => item.id === id);
  if (!installation) return;
  if (action === "edit") {
-  setInstallationFormVisible(true);
   els.installationId.value = installation.id;
+  setInstallationFormVisible(true);
   els.deleteInstallationBtn.classList.remove("hidden");
   els.installationProject.value = installation.projectId;
   els.installationCustomer.value = installation.customerId;
   refreshSearchableSelect(els.installationProject);
   refreshSearchableSelect(els.installationCustomer);
   els.installationServiceType.value = installation.serviceType || "instalacao_projeto";
+  if (els.installationTeamType) els.installationTeamType.value = installation.teamType || "interna";
   els.installationStatus.value = normalizeInstallationStatus(installation.status);
   els.installationClosedDate.value = installation.closedDate || (installation.createdAt || "").slice(0, 10) || todayIso;
   els.installationPostSaleDueDate.value = installation.postSaleDueDate || addBusinessDaysIso(els.installationClosedDate.value, 2);
   els.installationPostSaleContactedAt.value = installation.postSaleContactedAt || "";
   els.installationDeadlineDate.value = installation.deadlineDate || addBusinessDaysIso(els.installationClosedDate.value, 15);
-  els.installationScheduledDate.value = installation.scheduledDate;
+  els.installationScheduledDate.value = installation.scheduledDate || "";
+  if (document.querySelector("#installationScheduleCertainty")) document.querySelector("#installationScheduleCertainty").value = installation.scheduleCertainty === "incerta" ? "incerta" : "confirmada";
   els.installationCompletedDate.value = installation.completedDate || "";
   els.installationPanels.value = installation.panels || "";
   if (els.installationOutsourcingCost) els.installationOutsourcingCost.value = installation.outsourcingCost || "";
@@ -14530,7 +17890,7 @@ function synchronizeProjectBusinessFlow(project) {
  const protocol = state.protocols.find((item) => item.id === project.protocolId || item.projectId === project.id);
  const installation = state.installations.find((item) => item.id === project.installationId || item.projectId === project.id);
  // Mudanças de fase do projeto conduzem as telas seguintes; não criam um novo cadastro.
- if (project.status === "liberado_instalacao" && installation && ["sem_programacao","aguardando_projeto","pendente"].includes(normalizeInstallationStatus(installation.status))) {
+ if (project.status === "liberado_instalacao" && installation && ["sem_programacao","aguardando_projeto"].includes(normalizeInstallationStatus(installation.status))) {
   installation.status = "aguardando_instalacao";
   installation.updatedAt = new Date().toISOString();
  }
@@ -14819,8 +18179,10 @@ function financialControlInPeriod(date, range) {
 function financialControlRows() {
  const selectedProject = els.financeControlProject?.value || "todos";
  const selectedBudgetStatus = els.financeControlBudgetStatus?.value || "todos";
+ const selectedCompany = String(els.financeControlCompany?.value || "todos");
  return state.projects
   .filter(isOpenProjectForStockExit)
+  .filter((project) => selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany)
   .map((project) => {
    const summary = projectSummary(project);
    const budget = projectCostReferenceValue(project);
@@ -14842,7 +18204,8 @@ function financialControlRows() {
 function hydrateFinancialControlProjectOptions() {
  if (!els.financeControlProject) return;
  const current = els.financeControlProject.value || "todos";
- const projects = state.projects.filter(isOpenProjectForStockExit).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
+ const selectedCompany = String(els.financeControlCompany?.value || "todos");
+ const projects = state.projects.filter(isOpenProjectForStockExit).filter((project)=>selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany).sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR"));
  els.financeControlProject.innerHTML = `<option value="todos">Todos os projetos em aberto</option>${projects.map((project)=>`<option value="${project.id}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
  els.financeControlProject.value = projects.some((project)=>project.id===current) ? current : "todos";
  refreshSearchableSelect(els.financeControlProject);
@@ -14965,9 +18328,19 @@ function bindProjectCostsUi(){
 }
 function renderProjectCostsFinance(){
  bindProjectCostsUi();hydrateProjectCostCommonOptions();
- const filterProject=document.querySelector("#projectCostFinanceProject")?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos",projectSearch=normalizeText(document.querySelector("#projectCostFinanceSearch")?.value||"");
- const rows=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||normalizeText(projectLabel(row.project)).includes(projectSearch)).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
- const all=state.projects.filter((project)=>!isOperationalTestProject(project)).map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
+ const selectedCompany=String(els.financeControlCompany?.value||"todos");
+ const companyProjects=state.projects.filter((project)=>!isOperationalTestProject(project)&&(selectedCompany==="todos"||projectBusinessUnit(project)===selectedCompany));
+ const projectSelect=document.querySelector("#projectCostFinanceProject");
+ if(projectSelect){
+  const selectedBefore=projectSelect.value||"todos";
+  const options=`<option value="todos">Todos os projetos</option>${companyProjects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((project)=>`<option value="${escapeHtml(project.id)}">${escapeHtml(projectLabel(project))}</option>`).join("")}`;
+  if(projectSelect.innerHTML!==options) projectSelect.innerHTML=options;
+  projectSelect.value=companyProjects.some((project)=>String(project.id)===String(selectedBefore))?selectedBefore:"todos";
+  refreshSearchableSelect(projectSelect);
+ }
+ const filterProject=projectSelect?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos",projectSearch=normalizeText(document.querySelector("#projectCostFinanceSearch")?.value||"");
+ const rows=companyProjects.map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||normalizeText(projectLabel(row.project)).includes(projectSearch)).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
+ const all=companyProjects.map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Valor total dos projetos",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do valor dos projetos`:"Sem valor contratado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
  const cards=document.querySelector("#projectCostFinanceCards");
@@ -15166,6 +18539,9 @@ function projectCostUnifiedRows(row) {
   status:entry.transaction.status==="pago"?"Pago":"Em aberto",
   origin:entry.kind==="bank"?"Banco":(entry.transaction.invoiceId?"Financeiro + NF":"Financeiro"),
   invoiceNumber:entry.transaction.invoiceNumber||"",
+  stockQuantity: Number(entry.transaction.stockQuantity || 0),
+  stockUnitCost: Number(entry.transaction.stockUnitCost || 0),
+  isStockConsumption: entry.transaction.source === "stock_exit" || Boolean(entry.transaction.stockItemId),
  }));
  const invoiceOnly=row.standaloneInvoices.map((invoice)=>({
   id:`invoice:${invoice.id}`,
@@ -15207,7 +18583,7 @@ function renderProjectCostFullDetail(explicitProjectId=""){
   const t=entry.transaction,done=t.status===(type==="receber"?"recebido":"pago"),overdue=!done&&t.dueDate&&t.dueDate<todayIso;
   const reconcileLabel=done?"Ver extrato conciliado":"Vincular extrato conciliado";
   const actionHtml=`<button class="secondary-btn compact-btn" type="button" data-project-finance-reconcile="${t.id}" title="Ver ou vincular entradas e saídas já conciliadas com este projeto.">${reconcileLabel}</button>${done?`<button class="ghost-btn compact-btn" type="button" data-project-finance-toggle="${t.id}">Reabrir</button>`:""}`;
-  return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${actionHtml}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
+  return `<article class="project-financial-row ${done?"done":""} ${overdue?"overdue":""}"><div><strong>${escapeHtml(t.description|| (type==="receber"?"Recebimento":"Pagamento"))}</strong><span>${escapeHtml(personName(t.personId))} · Vencimento ${formatDate(t.dueDate)}</span><small>${done?`${type==="receber"?"Recebido":"Pago"} em ${formatDate(t.paidDate)}`:(overdue?"Vencido":"Em aberto")}${t.category?` · ${escapeHtml(t.category)}`:""}${t.source==="stock_exit"||t.stockItemId?` · ${formatQuantity(t.stockQuantity||0)} un. × ${money(t.stockUnitCost||0)}/un.`:""}</small></div><div><strong>${money(entry.amount)}</strong><div class="project-financial-row-actions">${actionHtml}<button class="secondary-btn compact-btn" type="button" data-project-finance-edit="${t.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-project-finance-delete="${t.id}">Excluir</button></div></div></article>`;
  }).join(""):emptyMessage(type==="receber"?"Nenhuma conta a receber vinculada a este projeto.":"Nenhuma conta a pagar vinculada a este projeto.");
  if(receivableList)receivableList.innerHTML=renderFinancialRows(receivables,"receber");
  if(payableList)payableList.innerHTML=renderFinancialRows(payables,"pagar");
@@ -15236,7 +18612,7 @@ function renderProjectCostFullDetail(explicitProjectId=""){
   ["Resultado atual",money(Number(project.contractValue||0)-row.realizedCost)],
   ["Custos / valor do projeto",row.budget>0?`${row.budgetUse.toFixed(1)}%`:"Sem valor"],
  ].map(([label,value])=>`<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
- list.innerHTML=allRows.length?allRows.map((item)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(item.date)}</strong><small>${escapeHtml(item.origin)}</small></div><div class="project-cost-full-main"><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.category)}${item.supplier&&item.supplier!=="Não informado"?` · ${escapeHtml(item.supplier)}`:""}</span><small>${escapeHtml(item.status)}${item.invoiceNumber?` · NF ${escapeHtml(item.invoiceNumber)}`:""}</small></div><strong class="project-cost-full-value">${money(item.amount)}</strong></article>`).join(""):emptyMessage("Nenhum custo registrado para este projeto.");
+ list.innerHTML=allRows.length?allRows.map((item)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(item.date)}</strong><small>${escapeHtml(item.origin)}</small></div><div class="project-cost-full-main"><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.category)}${item.supplier&&item.supplier!=="Não informado"?` · ${escapeHtml(item.supplier)}`:""}</span><small>${item.isStockConsumption?`Quantidade: ${formatQuantity(item.stockQuantity)} · Custo unitário: ${money(item.stockUnitCost)} · `:""}${escapeHtml(item.status)}${item.invoiceNumber?` · NF ${escapeHtml(item.invoiceNumber)}`:""}</small></div><strong class="project-cost-full-value">${money(item.amount)}</strong></article>`).join(""):emptyMessage("Nenhum custo registrado para este projeto.");
  const invoiceAndBankFullRows=[...row.invoices.map((invoice)=>`<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(invoice.issueDate)}</strong><small>Nota fiscal</small></div><div class="project-cost-full-main"><strong>NF ${escapeHtml(invoice.number||"-")}</strong><span>${escapeHtml(personName(invoice.personId))}</span><small>${escapeHtml(invoice.category||"Sem categoria")} · ${escapeHtml(invoiceStatusLabel(invoice))}</small></div><div><strong class="project-cost-full-value">${money(accountingValueOf(invoice))}</strong><div class="project-financial-row-actions"><button class="secondary-btn compact-btn" type="button" data-additional-invoice-unlink="${invoice.id}">Desvincular</button></div></div></article>`),...row.bankExpenses.map((entry)=>{const movement=entry.movement;return `<article class="project-cost-full-row"><div class="project-cost-full-date"><strong>${formatDate(movement.date)}</strong><small>Banco</small></div><div class="project-cost-full-main"><strong>${escapeHtml(movement.description||movement.notes||"Saída bancária")}</strong><span>${escapeHtml(movement.category||"Banco")}</span><small>Lançamento da página Bancos${movement.invoiceId?" · Nota fiscal conciliada":""}${movement.invoicePhoto?.dataUrl?` · <a href="${movement.invoicePhoto.dataUrl}" target="_blank" rel="noopener">Ver comprovante</a>`:""}</small></div><div><strong class="project-cost-full-value">${money(entry.amount)}</strong><div class="project-financial-row-actions"><button class="secondary-btn compact-btn" type="button" data-additional-bank-edit="${movement.id}">Editar</button><button class="secondary-btn danger-btn compact-btn" type="button" data-additional-bank-unlink="${movement.id}" data-project-id="${project.id}">Desvincular</button></div></div></article>`})];
  invoiceList.innerHTML=invoiceAndBankFullRows.length?invoiceAndBankFullRows.join(""):emptyMessage("Nenhum custo adicional vinculado ao projeto.");
  invoiceList.querySelectorAll("[data-additional-bank-edit]").forEach((button)=>button.addEventListener("click",()=>{const movement=state.bankMovements.find((item)=>item.id===button.dataset.additionalBankEdit);if(movement)openBankDialog(movement);}));
@@ -15262,7 +18638,7 @@ function renderProjectCostViewer(){
  invoicesEl.innerHTML=viewerInvoiceBankRows.length?viewerInvoiceBankRows.join(""):emptyMessage("Nenhuma NF ou saída bancária vinculada.");
 }
 
-function financialControlCashEvents(range) {
+function financialControlCashEvents(range, selectedCompany = "todos") {
  const events = [];
  const linkedTransactionIds = new Set();
  const linkedInvoiceIds = new Set();
@@ -15270,6 +18646,7 @@ function financialControlCashEvents(range) {
  // 1) Extrato bancário é a evidência mais forte de caixa realizado.
  state.bankMovements
   .filter((movement)=>!isSimulatedBankMovement(movement) && financialControlInPeriod(movement.date, range))
+  .filter((movement)=>financialRecordMatchesCompany(movement, selectedCompany))
   .forEach((movement)=>{
    if (movement.transactionId) linkedTransactionIds.add(movement.transactionId);
    if (movement.invoiceId) linkedInvoiceIds.add(movement.invoiceId);
@@ -15283,6 +18660,7 @@ function financialControlCashEvents(range) {
  // 2) Baixas feitas diretamente em A Receber/A Pagar também são caixa,
  // desde que não estejam representadas por um extrato bancário acima.
  businessTransactions()
+  .filter((item)=>financialRecordMatchesCompany(item, selectedCompany))
   .filter((item)=>["recebido","pago"].includes(item.status) && item.paidDate && financialControlInPeriod(item.paidDate, range))
   .filter((item)=>!linkedTransactionIds.has(item.id) && !item.bankMovementId)
   .forEach((item)=>events.push({
@@ -15295,6 +18673,7 @@ function financialControlCashEvents(range) {
  // existe lançamento financeiro/bancário vinculado, evitando dupla contagem.
  state.invoices
   .filter((invoice)=>invoice.status!=="cancelada")
+  .filter((invoice)=>financialRecordMatchesCompany(invoice, selectedCompany))
   .filter((invoice)=>!linkedInvoiceIds.has(invoice.id) && !invoice.transactionId)
   .forEach((invoice)=>{
    const isIn = invoice.kind!=="despesa" && invoice.status==="recebida_total";
@@ -15315,15 +18694,16 @@ function renderFinancialControl() {
  if (!els.financeControlKpis) return;
  hydrateFinancialControlProjectOptions();
  const rows = financialControlRows();
- const allOpenRows = state.projects.filter(isOpenProjectForStockExit).map((project)=>({ project, summary:projectSummary(project) }));
+ const selectedCompany = String(els.financeControlCompany?.value || "todos");
+ const allOpenRows = state.projects.filter(isOpenProjectForStockExit).filter((project)=>selectedCompany === "todos" || projectBusinessUnit(project) === selectedCompany).map((project)=>({ project, summary:projectSummary(project) }));
  const periodMode = els.financeControlPeriod?.value || "mes_atual";
  const range = financialControlPeriodRange(periodMode);
- const bankAccounts = latestBankAccounts();
+ const bankAccounts = latestBankAccounts().filter((account)=>financialRecordMatchesCompany(account, selectedCompany));
  const bankBalance = bankAccounts.reduce((total, account)=>total+accountTotalBalance(account),0);
- const cashEvents = financialControlCashEvents(range);
+ const cashEvents = financialControlCashEvents(range, selectedCompany);
  const cashIn = sum(cashEvents.filter((event)=>event.type==="entrada").map((event)=>Number(event.amount||0)));
  const cashOut = sum(cashEvents.filter((event)=>event.type==="saida").map((event)=>Number(event.amount||0)));
- const openTransactions = businessTransactions();
+ const openTransactions = businessTransactions().filter((item)=>financialRecordMatchesCompany(item, selectedCompany));
  const receivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const payable = sum(openTransactions.filter((item)=>item.type==="pagar" && item.status==="aberto").map((item)=>Number(item.amount||0)));
  const overdueReceivable = sum(openTransactions.filter((item)=>item.type==="receber" && item.status==="aberto" && item.dueDate && item.dueDate < todayIso).map((item)=>Number(item.amount||0)));
@@ -15333,6 +18713,7 @@ function renderFinancialControl() {
  const projectedCash = bankBalance + receivable - payable;
  const materialChecklistPendingProjects = state.projects.filter((project)=>{
   if (isOperationalTestProject(project)) return false;
+  if (selectedCompany !== "todos" && projectBusinessUnit(project) !== selectedCompany) return false;
   const stats = projectMaterialChecklistStats(project);
   return stats.pending > 0 || stats.notReturned > 0;
  });
@@ -17388,7 +20769,8 @@ function stockInventoryHealth(item) {
  const qty = Number(item?.quantity || 0);
  const min = Number(item?.minQuantity || 0);
  const max = Number(item?.maxQuantity || 0);
- if (qty <= 0) return "urgent";
+ // Estoque mínimo em 0 = item fora do controle de reposição (não entra em necessidade de compra)
+ if (min > 0 && qty <= 0) return "urgent";
  if (min > 0 && qty <= Math.max(1, min * 0.5)) return "urgent";
  if (min > 0 && qty < min) return "warning";
  if (min <= 0 && max > 0 && qty <= max * 0.25) return "warning";
@@ -17476,6 +20858,8 @@ function renderStockCategoryCards() {
  }).join("") || emptyMessage("Nenhuma categoria cadastrada.");
  container.querySelectorAll("[data-stock-category-card]").forEach((button)=>button.addEventListener("click",()=>{
   selectedStockCategoryCard = button.dataset.stockCategoryCard || "";
+  if (els.stockQuickSearch) els.stockQuickSearch.value = "";
+  if (els.stockItemSearch) els.stockItemSearch.value = "";
   if (els.stockFilterCategory) {
    els.stockFilterCategory.value = stockVisualFilterValue(selectedStockCategoryCard);
    refreshSearchableSelect(els.stockFilterCategory);
@@ -17498,45 +20882,44 @@ function renderStockCategoryDetail() {
  const title = document.querySelector("#stockCategoryDetailTitle");
  const list = document.querySelector("#stockCategoryItemCards");
  if (!detail || !title || !list) return;
- if (!selectedStockCategoryCard) {
+ const searchRaw = els.stockQuickSearch?.value || els.stockItemSearch?.value || "";
+ const search = normalizeStockCatalogText(searchRaw);
+ if (!selectedStockCategoryCard && !search) {
   detail.classList.add("hidden");
   return;
  }
  const selectedItemId = els.stockFilterItem?.value || "";
  const selectedStatus = els.stockFilterStatus?.value || "";
- const selectedCategoryFilter = els.stockFilterCategory?.value || stockVisualFilterValue(selectedStockCategoryCard);
- const search = (els.stockItemSearch?.value || "").toLowerCase().trim();
+ const selectedCategoryFilter = els.stockFilterCategory?.value || (selectedStockCategoryCard ? stockVisualFilterValue(selectedStockCategoryCard) : "");
  const items = state.stockItems
-  .filter(isStockItemActive)
-  .filter((item)=>stockVisualGroup(item)===selectedStockCategoryCard)
-  .filter((item)=>!selectedItemId || item.id===selectedItemId)
-  .filter((item)=>stockItemMatchesStatus(item, selectedStatus))
-  .filter((item)=>stockItemMatchesCategoryFilter(item, selectedCategoryFilter))
-  .filter((item)=>[item.internalCode,item.name,item.description,item.category,item.subcategory,item.brand,item.model].join(" ").toLowerCase().includes(search))
-  .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
- title.textContent = selectedStockCategoryCard;
+  .filter((item) => !selectedStockCategoryCard || isStockItemActive(item))
+  .filter((item) => !selectedStockCategoryCard || stockVisualGroup(item) === selectedStockCategoryCard)
+  .filter((item) => !selectedItemId || item.id === selectedItemId)
+  .filter((item) => stockItemMatchesStatus(item, selectedStatus))
+  .filter((item) => stockItemMatchesCategoryFilter(item, selectedCategoryFilter))
+  .filter((item) => !search || normalizeStockCatalogText([item.internalCode,item.barcode,item.name,item.description,item.category,item.subcategory,item.brand,item.model].join(" ")).includes(search))
+  .sort((a,b) => a.name.localeCompare(b.name, "pt-BR"));
+ title.textContent = selectedStockCategoryCard ? selectedStockCategoryCard : `Resultados da busca (${items.length})`;
  detail.classList.remove("hidden");
- list.innerHTML = items.map((item)=>{
-  const level=stockInventoryHealth(item);
-  const unit=STOCK_UNIT_LABELS[item.unit] || item.unit || "";
-  const pct=item.maxQuantity>0 ? Math.min(100, Math.max(0, Number(item.quantity||0)/Number(item.maxQuantity)*100)) : (level==='good'?100:level==='warning'?45:12);
+ list.innerHTML = items.map((item) => {
+  const level = stockInventoryHealth(item);
+  const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+  const pct = item.maxQuantity > 0 ? Math.min(100, Math.max(0, Number(item.quantity || 0) / Number(item.maxQuantity) * 100)) : (level === "good" ? 100 : level === "warning" ? 45 : 12);
   return `<article class="stock-material-card health-${level}">
-   <div class="stock-material-card-head"><div><span class="stock-material-code">${escapeHtml(item.internalCode || 'Sem código')}</span><h4>${escapeHtml(item.name)}</h4></div><span class="stock-health-pill health-${level}">${stockHealthLabel(level)}</span></div>
-   <p>${escapeHtml([item.brand,item.model,item.subcategory].filter(Boolean).join(' · ') || item.description || 'Material cadastrado')}</p>
+   <div class="stock-material-card-head"><div><span class="stock-material-code">${escapeHtml(item.internalCode || "Sem código")}</span><h4>${escapeHtml(item.name)}</h4></div><span class="stock-health-pill health-${level}">${stockHealthLabel(level)}</span></div>
+   <p>${escapeHtml([item.brand,item.model,item.subcategory].filter(Boolean).join(" · ") || item.description || "Material cadastrado")}</p>
    <div class="stock-material-quantity"><strong>${formatQuantity(item.quantity)} ${escapeHtml(unit)}</strong><span>Mín. ${formatQuantity(item.minQuantity)} · Máx. ${formatQuantity(item.maxQuantity)}</span></div>
    <div class="stock-level-track"><span style="width:${pct}%"></span></div>
-   <div class="stock-material-footer"><span>${money(Number(item.averageCost||0))}/un</span><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></div>
+   <div class="stock-material-footer"><span>${money(Number(item.averageCost || 0))}/un</span><span><button type="button" data-stock-item-detail="${escapeHtml(item.id)}">Ver detalhe</button><button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar item</button></span></div>
   </article>`;
- }).join("") || emptyMessage("Nenhum material nesta categoria.");
- list.querySelectorAll('[data-stock-item-action="edit"]').forEach((button)=>button.addEventListener('click',()=>handleStockItemAction('edit',button.dataset.id)));
- const close=document.querySelector('#closeStockCategoryDetail');
- if(close) close.onclick=()=>{
-  selectedStockCategoryCard='';
-  if (els.stockFilterCategory) {
-   els.stockFilterCategory.value='';
-   refreshSearchableSelect(els.stockFilterCategory);
-  }
-  detail.classList.add('hidden');
+ }).join("") || emptyMessage(search ? "Nenhuma peça encontrada para essa pesquisa." : "Nenhum material nesta categoria.");
+ const close = document.querySelector("#closeStockCategoryDetail");
+ if (close) close.onclick = () => {
+  selectedStockCategoryCard = "";
+  if (els.stockFilterCategory) { els.stockFilterCategory.value = ""; refreshSearchableSelect(els.stockFilterCategory); }
+  if (els.stockQuickSearch) els.stockQuickSearch.value = "";
+  if (els.stockItemSearch) els.stockItemSearch.value = "";
+  detail.classList.add("hidden");
   renderStockCategoryCards();
   renderStockItems();
  };
@@ -17609,21 +20992,44 @@ function reconcileStockBalancesFromMovements(targetState = state) {
 
  targetState.stockItems.forEach((item) => {
   const snapshotTime = Date.parse(item.inventorySnapshotAt || "") || 0;
-  const movements = (movementsByItem.get(item.id) || []).filter((movement) => {
-   if (!snapshotTime) return true;
-   const movementTime = Date.parse(stockMovementStamp(movement) || "") || 0;
-   return movementTime > snapshotTime;
+  const movements = (movementsByItem.get(item.id) || [])
+   .map((movement, index) => ({ movement, index }))
+   .filter(({ movement }) => {
+    if (!snapshotTime) return true;
+    const movementTime = Date.parse(stockMovementStamp(movement) || "") || 0;
+    return movementTime > snapshotTime;
+   })
+   .sort((a, b) => {
+    const timeA = Date.parse(stockMovementStamp(a.movement) || "") || 0;
+    const timeB = Date.parse(stockMovementStamp(b.movement) || "") || 0;
+    return timeA - timeB || a.index - b.index;
+   });
+  if (!movements.length) return;
+
+  const firstMovement = movements[0]?.movement;
+  const firstBalanceBefore = firstMovement && Number.isFinite(Number(firstMovement.balanceBefore))
+   ? roundCurrency(Number(firstMovement.balanceBefore || 0))
+   : null;
+  let balance = firstBalanceBefore !== null
+   ? firstBalanceBefore
+   : snapshotTime
+    ? roundCurrency(Number(item.quantity || 0))
+    : 0;
+  let latestPricedEntry = null;
+  movements.forEach(({ movement }) => {
+   const quantity = roundCurrency(Number(movement.quantity || 0));
+   if (movement.type === "entrada") {
+    balance = roundCurrency(balance + quantity);
+    if (Number(movement.unitCost || 0) > 0) latestPricedEntry = movement;
+   } else if (movement.type === "saida") {
+    balance = roundCurrency(Math.max(0, balance - quantity));
+   } else if (movement.type === "ajuste" && Number.isFinite(Number(movement.balanceAfter))) {
+    balance = roundCurrency(Math.max(0, Number(movement.balanceAfter || 0)));
+   }
   });
-  if (!movements?.length) return;
-  const latest = movements
-   .filter((movement) => Number.isFinite(Number(movement.balanceAfter)))
-   .sort((a, b) => stockMovementStamp(a).localeCompare(stockMovementStamp(b)))
-   .at(-1);
-  if (!latest) return;
-  item.quantity = roundCurrency(Number(latest.balanceAfter || 0));
-  if (latest.type === "entrada" && Number(latest.unitCost || 0) > 0) {
-   item.lastPurchaseCost = Number(latest.unitCost || 0);
-  }
+
+  item.quantity = balance;
+  if (latestPricedEntry) item.lastPurchaseCost = Number(latestPricedEntry.unitCost || 0);
  });
 }
 
@@ -17652,75 +21058,335 @@ function spreadsheetNumber(value, fallback = 0) {
 function stockSpreadsheetColumnIndexes(headerRow) {
  const headers = (headerRow || []).map(normalizeSpreadsheetHeader);
  const find = (...names) => {
-  for (const name of names) {
-   const target = normalizeSpreadsheetHeader(name);
-   const index = headers.findIndex((header) => header === target);
-   if (index >= 0) return index;
-  }
-  return -1;
+  const targets = new Set(names.map(normalizeSpreadsheetHeader));
+  return headers.findIndex((header) => targets.has(header));
  };
  return {
-  code: find("CÓDIGO", "CODIGO", "CÓDIGO ITEM", "CODIGO ITEM"),
-  name: find("ITEM", "DESCRIÇÃO", "DESCRICAO", "PRODUTO"),
-  category: find("CATEGORIA", "CATEGORIA DO ITEM"),
-  min: find("MÍN", "MIN", "MÍNIMO", "MINIMO", "ESTOQUE MINIMO"),
-  max: find("MÁX", "MAX", "MÁXIMO", "MAXIMO", "ESTOQUE MAXIMO"),
-  quantity: find("SALDO ATUAL", "SALDO", "QUANTIDADE", "ESTOQUE ATUAL"),
-  averageCost: find("CUSTO MÉDIO (R$)", "CUSTO MEDIO (R$)", "CUSTO MÉDIO", "CUSTO MEDIO"),
+  code: find("CÓDIGO", "CODIGO", "CÓDIGO ITEM", "CODIGO ITEM", "COD ITEM", "SKU", "REFERÊNCIA", "REFERENCIA"),
+  name: find("ITEM", "DESCRIÇÃO", "DESCRICAO", "PRODUTO", "NOME DO ITEM", "NOME"),
+  category: find("CATEGORIA", "CATEGORIA DO ITEM", "GRUPO"),
+  min: find("MÍN", "MIN", "MÍNIMO", "MINIMO", "ESTOQUE MINIMO", "QUANTIDADE MINIMA"),
+  max: find("MÁX", "MAX", "MÁXIMO", "MAXIMO", "ESTOQUE MAXIMO", "QUANTIDADE MAXIMA"),
+  quantity: find("SALDO ATUAL", "SALDO", "QUANTIDADE", "ESTOQUE ATUAL", "QTD ATUAL", "QUANTIDADE ATUAL"),
+  averageCost: find("CUSTO MÉDIO (R$)", "CUSTO MEDIO (R$)", "CUSTO MÉDIO", "CUSTO MEDIO", "CUSTO UNITARIO", "VALOR UNITARIO", "PREÇO UNITÁRIO", "PRECO UNITARIO"),
  };
 }
 
 async function parseStockSpreadsheetFile(file) {
  if (!file) throw new Error("Selecione uma planilha de estoque.");
- if (!/\.xlsx$/i.test(file.name)) {
-  throw new Error("A planilha de estoque deve estar no formato .xlsx. Use a planilha Controle Estoque Iluminar Atualizada.xlsx.");
+ if (!/\.xlsx$/i.test(String(file.name || ""))) {
+  throw new Error("Para substituir o estoque, selecione a planilha Excel .xlsx no formato Controle de Estoque Iluminar/Lumeris.");
  }
- if (!window.LumerisReadXlsxFile) throw new Error("Leitor de Excel não carregado. Recarregue a aplicação e tente novamente.");
- let rows;
- try {
-  rows = await window.LumerisReadXlsxFile(file, { sheet: "Base_Estoque" });
- } catch (error) {
-  throw new Error("Não foi possível ler a aba Base_Estoque da planilha.");
+ let rows = null;
+ let parserError = null;
+ // Leitura direta do XLSX primeiro: não depende da interpretação de nomes de abas
+ // nem de versões do leitor externo para este modelo de planilha.
+ if (typeof window.LumerisParseStockXlsxFile === "function") {
+  try { rows = await window.LumerisParseStockXlsxFile(file); }
+  catch (error) { parserError = error; console.warn("Leitor XLSX direto não conseguiu ler o arquivo; tentando leitor alternativo.", error); }
  }
- if (!Array.isArray(rows) || rows.length < 2) throw new Error("A aba Base_Estoque não possui itens para importar.");
- const columns = stockSpreadsheetColumnIndexes(rows[0]);
- if (columns.code < 0 || columns.name < 0 || columns.quantity < 0) {
-  throw new Error("A planilha precisa conter as colunas CÓDIGO, ITEM e SALDO ATUAL.");
+ const reader = window.LumerisReadXlsxFile;
+ if ((!Array.isArray(rows) || !rows.length) && typeof reader === "function") {
+  try { rows = await reader(file, { sheet: "Base_Estoque" }); }
+  catch (error) { parserError = parserError || error; }
+  if (!Array.isArray(rows) || !rows.length) {
+   try { rows = await reader(file); }
+   catch (error) { parserError = parserError || error; }
+  }
+ }
+ if (!Array.isArray(rows) || !rows.length) {
+  console.error("Falha ao ler arquivo Excel", parserError);
+  throw new Error(`Não foi possível ler a planilha. Verifique se o arquivo .xlsx está íntegro e contém a aba Base_Estoque. ${parserError?.message || ""}`.trim());
+ }
+ if (!Array.isArray(rows) || !rows.length) throw new Error("A planilha não contém linhas para importar.");
+ let headerRowIndex = -1;
+ let columns = null;
+ for (let i = 0; i < Math.min(rows.length, 20); i += 1) {
+  const candidate = stockSpreadsheetColumnIndexes(rows[i]);
+  if (candidate.code >= 0 && candidate.name >= 0 && candidate.quantity >= 0) {
+   headerRowIndex = i;
+   columns = candidate;
+   break;
+  }
+ }
+ if (headerRowIndex < 0 || !columns) {
+  throw new Error("Formato de planilha não reconhecido. A aba Base_Estoque precisa ter as colunas CÓDIGO, ITEM e SALDO ATUAL.");
  }
  const items = [];
- const seen = new Set();
- rows.slice(1).forEach((row, offset) => {
+ const seen = new Map();
+ const invalidRows = [];
+ const dataRows = rows.slice(headerRowIndex + 1);
+ dataRows.forEach((row, offset) => {
+  if (!Array.isArray(row) || !row.some((value) => String(value ?? "").trim() !== "")) return;
+  const sourceRow = headerRowIndex + offset + 2;
   const internalCode = String(row[columns.code] ?? "").trim();
   const name = String(row[columns.name] ?? "").trim();
-  if (!internalCode || !name) return;
+  if (!internalCode || !name) {
+   invalidRows.push(sourceRow);
+   return;
+  }
   const key = `${normalizeSpreadsheetHeader(internalCode)}::${normalizeSpreadsheetHeader(name)}`;
-  if (seen.has(key)) return;
-  seen.add(key);
-  const averageCost = spreadsheetNumber(columns.averageCost >= 0 ? row[columns.averageCost] : 0);
+  if (seen.has(key)) {
+   throw new Error(`Item duplicado nas linhas ${seen.get(key)} e ${sourceRow}: ${internalCode} — ${name}. O estoque atual foi mantido.`);
+  }
+  seen.set(key, sourceRow);
+  const parseCell = (columnIndex, label, defaultValue = 0) => {
+   if (columnIndex < 0) return defaultValue;
+   const raw = row[columnIndex];
+   if (raw === null || raw === undefined || String(raw).trim() === "") return defaultValue;
+   const value = spreadsheetNumber(raw, Number.NaN);
+   if (!Number.isFinite(value)) throw new Error(`Valor inválido na linha ${sourceRow}, coluna ${label}. Corrija a planilha antes de importar.`);
+   return value;
+  };
+  const quantity = parseCell(columns.quantity, "SALDO ATUAL", Number.NaN);
+  if (!Number.isFinite(quantity)) throw new Error(`Saldo atual inválido na linha ${sourceRow}. O estoque atual foi mantido.`);
+  const averageCost = parseCell(columns.averageCost, "CUSTO MÉDIO", 0);
   items.push({
-   id: `stock-sheet-${crypto.randomUUID()}`,
+   id: "",
    internalCode,
    name,
    description: name,
    category: String(columns.category >= 0 ? row[columns.category] ?? "" : "").trim() || "SEM CATEGORIA",
-   unit: /METROS?|M\b/i.test(name) ? "metro" : "unidade",
-   quantity: spreadsheetNumber(row[columns.quantity]),
-   minQuantity: spreadsheetNumber(columns.min >= 0 ? row[columns.min] : 0),
-   maxQuantity: spreadsheetNumber(columns.max >= 0 ? row[columns.max] : 0),
+   unit: /\bMETROS?\b|\bM\b/i.test(name) ? "metro" : "unidade",
+   quantity,
+   minQuantity: parseCell(columns.min, "MÍN", 0),
+   maxQuantity: parseCell(columns.max, "MÁX", 0),
    averageCost,
    lastPurchaseCost: averageCost,
    active: true,
    notes: `Importado da planilha ${file.name}.`,
    source: file.name,
-   sourceRow: offset + 2,
+   sourceRow,
   });
  });
+ if (invalidRows.length) {
+  throw new Error(`Há linha(s) com CÓDIGO ou ITEM vazio(s): ${invalidRows.slice(0, 10).join(", ")}${invalidRows.length > 10 ? "…" : ""}. O estoque atual foi mantido.`);
+ }
  if (!items.length) throw new Error("Nenhum item válido foi encontrado na aba Base_Estoque.");
- return { sourceFile: file.name, baselineVersion: `${file.name}-${file.lastModified || Date.now()}`, generatedAt: new Date().toISOString(), items, uncatalogedItems: [], movements: [] };
+ return {
+  sourceFile: file.name,
+  baselineVersion: `manual-${file.name}-${file.size || 0}-${file.lastModified || Date.now()}`,
+  generatedAt: new Date().toISOString(),
+  sheetName: headerRowIndex === 0 ? "Base_Estoque" : "Base_Estoque (cabeçalho localizado)",
+  items,
+  uncatalogedItems: [],
+  movements: [],
+ };
+}
+
+function replaceStockSpreadsheetPayload(payload) {
+ const sourceItems = stockCatalogSourceItems(payload);
+ if (!Array.isArray(sourceItems) || sourceItems.length === 0) {
+  throw new Error("A planilha não contém itens válidos. O estoque atual foi mantido.");
+ }
+ const now = new Date().toISOString();
+ const mainLocationId = ensureStockLocation("Estoque principal");
+ const previousItems = Array.isArray(state.stockItems) ? state.stockItems : [];
+ const existingByKey = new Map();
+ previousItems.forEach((item) => {
+  const key = stockCatalogKey(item);
+  if (!existingByKey.has(key)) existingByKey.set(key, []);
+  existingByKey.get(key).push(item);
+ });
+ const usedExistingIds = new Set();
+ let updatedItems = 0;
+ let importedItems = 0;
+ const replacementItems = sourceItems.map((sourceItem) => {
+  const key = stockCatalogKey(sourceItem);
+  const existing = (existingByKey.get(key) || []).find((item) => item.id && !usedExistingIds.has(String(item.id))) || null;
+  // A base oficial usa IDs determinísticos; assim, dois navegadores que inicializem
+  // simultaneamente não criam IDs diferentes para os mesmos itens novos.
+  const id = existing?.id || sourceItem.id || crypto.randomUUID();
+  if (existing) {
+   usedExistingIds.add(String(existing.id));
+   updatedItems += 1;
+  } else importedItems += 1;
+  return {
+   ...(existing || {}),
+   id,
+   internalCode: String(sourceItem.internalCode || "").trim(),
+   barcode: existing?.barcode || "",
+   name: String(sourceItem.name || sourceItem.description || "").trim(),
+   description: String(sourceItem.description || sourceItem.name || "").trim(),
+   category: String(sourceItem.category || "SEM CATEGORIA").trim() || "SEM CATEGORIA",
+   subcategory: existing?.subcategory || "",
+   brand: existing?.brand || "",
+   model: existing?.model || "",
+   unit: sourceItem.unit || existing?.unit || "unidade",
+   primarySupplierId: existing?.primarySupplierId || "",
+   locationId: existing?.locationId || mainLocationId,
+   quantity: spreadsheetNumber(sourceItem.quantity, 0),
+   minQuantity: spreadsheetNumber(sourceItem.minQuantity, 0),
+   maxQuantity: spreadsheetNumber(sourceItem.maxQuantity, 0),
+   averageCost: spreadsheetNumber(sourceItem.averageCost, 0),
+   lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost ?? sourceItem.averageCost, 0),
+   active: true,
+   notes: `Importado da planilha ${payload.sourceFile || "de estoque"}.`,
+   source: payload.sourceFile || "planilha de estoque",
+   sourceRow: sourceItem.sourceRow || "",
+   createdAt: existing?.createdAt || now,
+   updatedAt: now,
+   inventorySnapshotAt: now,
+  };
+ });
+ const matchedExistingCount = replacementItems.filter((item) => previousItems.some((previous) => String(previous.id) === String(item.id))).length;
+ // Substitui o catálogo integralmente. Movimentações, solicitações e demais áreas do ERP são preservadas.
+ state.stockItems = replacementItems;
+ state.stockManualImportAt = now;
+ state.stockManualImportSource = String(payload.sourceFile || "");
+ state.stockBaselineVersion = payload.baselineVersion || now;
+ return {
+  importedItems,
+  updatedItems,
+  removedItems: Math.max(0, previousItems.length - matchedExistingCount),
+  total: replacementItems.length,
+  previousTotal: previousItems.length,
+  preservedMovements: Array.isArray(state.stockMovements) ? state.stockMovements.length : 0,
+ };
+}
+
+
+const STOCK_IMPORT_SYNC_FIELDS = ["stockItems", "stockLocations", "stockBaselineVersion", "stockManualImportAt", "stockManualImportSource", "stockCatalogMigrationVersion"];
+async function saveStockCatalogOnServer(payload) {
+ await waitForSyncIdle();
+ window.clearTimeout(syncTimer);
+ const mutationId = `stock-import-${syncClientId()}-${Date.now()}-${crypto.randomUUID()}`;
+ if (!remoteSyncBaseState) {
+  const latest = await fetchRemoteState();
+  applyRemoteSyncMetadata(latest);
+  remoteProtocolVersion = Number(latest.protocolVersion || SYNC_PROTOCOL_VERSION);
+  remoteSyncBaseState = normalizeState(cloneStateValue(latest.data || {}));
+ }
+ const requestBody = JSON.stringify({
+  mutationId,
+  clientId: syncClientId(),
+  sourceFile: payload.sourceFile || "planilha de estoque",
+  baselineVersion: payload.baselineVersion || `manual-${payload.sourceFile || "estoque"}-${payload.items?.length || 0}-${Date.now()}`,
+  migrationVersion: payload.migrationVersion || "",
+  items: Array.isArray(payload.items) ? payload.items : [],
+ });
+ let response = null;
+ let result = null;
+ let lastError = null;
+ // Sempre repetir a mesma mutationId: se o servidor gravou mas a resposta se
+ // perdeu, o endpoint idempotente devolve a confirmação do COMMIT anterior.
+ for (let attempt = 1; attempt <= 3; attempt += 1) {
+  try {
+   response = await fetchWithTimeout("/api/stock/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: requestBody,
+   }, STOCK_IMPORT_TIMEOUT_MS);
+   result = await response.json().catch(() => ({}));
+   if (response.ok && result.ok === true && result.committed === true) break;
+   const error = new Error(result.message || result.error || `O servidor recusou a gravação (HTTP ${response.status}).`);
+   error.code = result.error || `http_${response.status}`;
+   error.status = response.status;
+   error.retryable = error.code === "sync_busy" || [429, 502, 503, 504].includes(response.status);
+   throw error;
+  } catch (error) {
+   lastError = error;
+   const retryable = error?.code === "request_timeout" || error instanceof TypeError || error?.retryable === true;
+   if (!retryable || attempt >= 3) {
+    const readable = {
+     stock_import_empty: "A planilha não contém itens válidos.",
+     stock_import_too_many_items: "A planilha ultrapassa o limite de 10.000 itens.",
+     scope_forbidden: "Seu perfil não tem permissão para substituir o estoque.",
+     sync_busy: "O servidor está ocupado. Aguarde alguns segundos e tente novamente.",
+    };
+    if (!error.message || error.message.startsWith("Falha HTTP")) {
+     error.message = readable[error.code] || error.message || "Falha ao gravar a planilha no servidor.";
+    }
+    throw error;
+   }
+   setSyncStatus(`Importação aguardando confirmação do servidor. Tentativa ${attempt + 1}/3...`, "syncing");
+   await new Promise((resolve) => window.setTimeout(resolve, attempt * 600));
+  }
+ }
+ if (!response || !response.ok || result?.ok !== true || result?.committed !== true) {
+  throw lastError || new Error("O servidor não confirmou a importação do estoque.");
+ }
+ const authoritativeStock = result.data && typeof result.data === "object" ? cloneStateValue(result.data) : null;
+ if (!authoritativeStock || !Array.isArray(authoritativeStock.stockItems)) {
+  const error = new Error("O servidor confirmou a requisição, mas não retornou o catálogo de estoque atualizado.");
+  error.code = "stock_import_missing_authoritative_catalog";
+  throw error;
+ }
+ // A API retorna somente os campos do estoque para evitar que um catálogo grande
+ // faça o navegador baixar e normalizar toda a base do ERP em uma única resposta.
+ STOCK_IMPORT_SYNC_FIELDS.forEach((field) => {
+  if (Object.prototype.hasOwnProperty.call(authoritativeStock, field)) state[field] = cloneStateValue(authoritativeStock[field]);
+ });
+ applyRemoteSyncMetadata(result);
+ remoteProtocolVersion = Number(result.protocolVersion || SYNC_PROTOCOL_VERSION);
+ const confirmedBase = cloneStateValue(remoteSyncBaseState || {});
+ STOCK_IMPORT_SYNC_FIELDS.forEach((field) => {
+  if (Object.prototype.hasOwnProperty.call(authoritativeStock, field)) confirmedBase[field] = cloneStateValue(authoritativeStock[field]);
+ });
+ remoteSyncBaseState = normalizeState(confirmedBase);
+ pendingSyncScopes.delete("estoque");
+ clearSyncBatch();
+ storeSyncBase(remoteSyncBaseState);
+ saveSyncOutbox();
+ saveLocalState();
+ // A importação interrompeu apenas o timer corrente; reaplique as demais áreas
+ // que ainda estiverem na fila, sem reenviar o catálogo de estoque em lote.
+ if (pendingSyncScopes.size) scheduleRemoteSync([...pendingSyncScopes]);
+ return result;
+}
+
+async function importStockSpreadsheetFile(file) {
+ const button = els.addStockSpreadsheetBtn;
+ if (button) button.disabled = true;
+ try {
+  // Leitura e validação completas ocorrem no navegador, antes de pedir a substituição ao servidor.
+  const payload = await parseStockSpreadsheetFile(file);
+  const previousCount = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
+  const confirmed = window.confirm(
+   `A planilha "${file.name}" foi lida e contém ${payload.items.length} item(ns).\n\n` +
+   `O estoque atual possui ${previousCount} item(ns). Ao continuar, o servidor substituirá o catálogo antigo pelos dados da planilha.\n` +
+   `O histórico de movimentações e as solicitações serão mantidos.\n\nDeseja continuar?`
+  );
+  if (!confirmed) return { cancelled: true };
+  const result = await saveStockCatalogOnServer(payload);
+  window.LUMERIS_STOCK_IMPORT = payload;
+  setStockTab("itens");
+  if (els.stockQuickSearch) els.stockQuickSearch.value = "";
+  if (els.stockItemSearch) els.stockItemSearch.value = "";
+  renderAll();
+  toast(result.duplicate
+   ? `Confirmação recuperada do servidor: ${result.total} item(ns) no catálogo; histórico preservado.`
+   : `Estoque gravado no servidor: ${result.total} item(ns) no catálogo; ${result.removedCount} antigo(s) removido(s); histórico preservado.`);
+  return result;
+ } catch (error) {
+  console.error("Falha ao importar/substituir planilha de estoque no servidor", error);
+  toast(error?.message || "Não foi possível gravar o estoque no servidor. O catálogo anterior foi mantido.");
+  throw error;
+ } finally {
+  if (button) button.disabled = false;
+ }
+}
+
+
+async function loadBundledStockSpreadsheet() {
+ if (window.LUMERIS_BUNDLED_STOCK_IMPORT?.items?.length) return window.LUMERIS_BUNDLED_STOCK_IMPORT;
+ try {
+  const response = await fetch("/assets/stock/lumeris-stock-baseline.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const payload = await response.json();
+  window.LUMERIS_BUNDLED_STOCK_IMPORT = payload;
+  return payload;
+ } catch (error) {
+  console.warn("Base de estoque integrada não pôde ser carregada", error);
+  return { items: [], uncatalogedItems: [], movements: [] };
+ }
 }
 
 function mergeStockSpreadsheetPayload(payload) {
  const sourceItems = stockCatalogSourceItems(payload);
+ if (!sourceItems.length) throw new Error("A planilha de referência não contém itens para atualizar.");
  const mainLocationId = ensureStockLocation("Estoque principal");
  let importedItems = 0;
  let updatedItems = 0;
@@ -17731,8 +21397,9 @@ function mergeStockSpreadsheetPayload(payload) {
   existingByExact.get(key).push({ item, index });
  });
  sourceItems.forEach((sourceItem) => {
-  const exactCandidates = existingByExact.get(stockCatalogKey(sourceItem)) || [];
-  const match = exactCandidates.find((entry) => isStockItemActive(entry.item)) || exactCandidates[0];
+  const candidates = existingByExact.get(stockCatalogKey(sourceItem)) || [];
+  const match = candidates.find((entry) => isStockItemActive(entry.item)) || candidates[0];
+  const now = new Date().toISOString();
   if (match) {
    const current = state.stockItems[match.index];
    state.stockItems[match.index] = {
@@ -17747,68 +21414,49 @@ function mergeStockSpreadsheetPayload(payload) {
     minQuantity: spreadsheetNumber(sourceItem.minQuantity),
     maxQuantity: spreadsheetNumber(sourceItem.maxQuantity),
     averageCost: spreadsheetNumber(sourceItem.averageCost),
-    lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost || sourceItem.averageCost),
+    lastPurchaseCost: spreadsheetNumber(sourceItem.lastPurchaseCost ?? sourceItem.averageCost),
     active: true,
-    notes: sourceItem.notes || current.notes || `Importado da planilha ${payload.sourceFile}.`,
-    source: payload.sourceFile,
+    notes: sourceItem.notes || current.notes || `Importado da planilha ${payload.sourceFile || "de referência"}.`,
+    source: payload.sourceFile || current.source || "planilha de referência",
     sourceRow: sourceItem.sourceRow || current.sourceRow || "",
-    inventorySnapshotAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    inventorySnapshotAt: now,
+    updatedAt: now,
    };
    updatedItems += 1;
   } else {
    const item = buildStockItemFromImport({ ...sourceItem, id: crypto.randomUUID() }, mainLocationId, {}, payload.sourceFile);
-   state.stockItems.push({ ...item, inventorySnapshotAt: new Date().toISOString() });
+   state.stockItems.push({ ...item, inventorySnapshotAt: now });
    importedItems += 1;
   }
  });
  return { importedItems, updatedItems, total: sourceItems.length };
 }
 
-async function importStockSpreadsheetFile(file) {
- const button = els.addStockSpreadsheetBtn;
- if (button) button.disabled = true;
- try {
-  const payload = await parseStockSpreadsheetFile(file);
-  const result = mergeStockSpreadsheetPayload(payload);
-  window.LUMERIS_STOCK_IMPORT = payload;
-  if (!result.importedItems && !result.updatedItems) throw new Error("Nenhum item foi alterado.");
-  persist("estoque");
-  renderAll();
-  setStockTab("itens");
-  toast(`Planilha importada: ${result.importedItems} item(ns) novo(s) e ${result.updatedItems} atualizado(s).`);
-  return result;
- } finally {
-  if (button) button.disabled = false;
- }
-}
-
-async function loadBundledStockSpreadsheet() {
- if (window.LUMERIS_STOCK_IMPORT?.items?.length) return window.LUMERIS_STOCK_IMPORT;
- try {
-  const response = await fetch("/assets/stock/lumeris-stock-baseline.json", { cache: "no-store" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const payload = await response.json();
-  window.LUMERIS_STOCK_IMPORT = payload;
-  return payload;
- } catch (error) {
-  console.warn("Base de estoque integrada não pôde ser carregada", error);
-  return { items: [], uncatalogedItems: [], movements: [] };
- }
-}
-
 async function refreshBundledStockSpreadsheet() {
  const button = els.importIluminarStockBtn;
  if (button) button.disabled = true;
+ const previousState = normalizeState(cloneStateValue(state));
+ let replacementApplied = false;
  try {
   const payload = await loadBundledStockSpreadsheet();
-  if (!payload.items?.length) throw new Error("A planilha Lumeris integrada não foi encontrada.");
-  const result = mergeStockSpreadsheetPayload(payload);
-  persist("estoque");
+  if (!payload.items?.length) throw new Error("A planilha Lumeris integrada não foi encontrada ou não contém itens.");
+  const previousCount = Array.isArray(state.stockItems) ? state.stockItems.length : 0;
+  const confirmed = window.confirm(`A base oficial contém ${payload.items.length} itens.
+
+O cadastro atual tem ${previousCount} itens. Continuar substituirá todos os itens do catálogo pelos dados da planilha oficial. O histórico de movimentações será mantido.`);
+  if (!confirmed) return { cancelled: true };
+  const result = await saveStockCatalogOnServer(payload);
   renderAll();
   setStockTab("itens");
-  toast(`Planilha Lumeris atualizada: ${result.importedItems} item(ns) novo(s) e ${result.updatedItems} atualizado(s).`);
+  toast(`Estoque gravado no servidor: ${result.total} item(ns); ${result.removedCount} antigo(s) removido(s); histórico preservado.`);
   return result;
+ } catch (error) {
+  if (replacementApplied) {
+   Object.assign(state, previousState);
+   renderAll();
+   try { persist(["estoque"]); } catch (rollbackError) { console.error("Falha ao preparar restauração do estoque", rollbackError); }
+  }
+  throw error;
  } finally {
   if (button) button.disabled = false;
  }
@@ -17910,7 +21558,7 @@ function importIluminarStock(options = {}) {
 }
 
 function stockImportPayload() {
- const payload = window.ILUMINAR_STOCK_IMPORT || {};
+ const payload = window.LUMERIS_BUNDLED_STOCK_IMPORT || window.ILUMINAR_STOCK_IMPORT || {};
  return {
   ...payload,
   sourceFile: payload.sourceFile || "Controle Estoque Iluminar Atualizada.xlsx",
@@ -18611,9 +22259,22 @@ function stockUnitFromName(name) {
  return "unidade";
 }
 
+function showStockMaterialRequestSyncNotice(message) {
+ const { list } = getCurrentStockMaterialRequestElements();
+ if (!list) return;
+ list.querySelector("[data-refresh-material-requests]")?.remove();
+ if (!message) return;
+ const notice = document.createElement("div");
+ notice.dataset.refreshMaterialRequests = "true";
+ notice.className = "stock-material-request-sync-warning";
+ notice.setAttribute("role", "status");
+ notice.textContent = message;
+ list.prepend(notice);
+}
+
 async function refreshStockMaterialRequestsAuthoritative() {
  try {
-  const response = await fetch("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store" });
+  const response = await fetchWithTimeout("/api/material-requests?_=" + Date.now(), { credentials:"same-origin", cache:"no-store" }, 15000);
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok || !result.data) throw new Error(result.error || `Falha HTTP ${response.status}`);
   const incoming = normalizeState({ ...cloneStateValue(state), ...cloneStateValue(result.data) });
@@ -18624,9 +22285,14 @@ async function refreshStockMaterialRequestsAuthoritative() {
   applyRemoteSyncMetadata(result);
   saveLocalState();
   renderStockMaterialRequests();
+  showStockMaterialRequestSyncNotice("");
   return true;
  } catch (error) {
   console.warn("Falha ao atualizar solicitações de materiais diretamente do servidor", error);
+  // Não descarte a cópia local: mostre-a com um aviso explícito de que pode estar
+  // desatualizada para que a equipe não confunda falha de rede com lista vazia.
+  renderStockMaterialRequests();
+  showStockMaterialRequestSyncNotice("Não foi possível atualizar as solicitações no servidor. Os dados exibidos são locais e podem estar desatualizados; tente abrir esta aba novamente após verificar a conexão.");
   return false;
  }
 }
@@ -18652,12 +22318,22 @@ function hydrateStockCatalogOptions() {
  const currentStockFilterItem = els.stockFilterItem.value || "";
  const currentStockFilterCategory = els.stockFilterCategory.value || "";
  const currentStockCategory = els.stockCategory.value || "";
- const suppliers = state.people.filter((person) => person.type === "fornecedor" || person.type === "ambos");
+ const currentStockEntryItem = String(els.stockEntryItem?.value || "");
+ const currentStockExitItem = String(els.stockExitItem?.value || "");
+ const currentStockEntrySupplier = String(els.stockEntrySupplier?.value || "");
+ const suppliers = state.people
+  .filter((person) => person.type === "fornecedor" || person.type === "ambos")
+  .slice()
+  .sort((a, b) => String(a.name || "").trim().localeCompare(String(b.name || "").trim(), "pt-BR", { sensitivity: "base", numeric: true }));
  const supplierOptions = suppliers.length ?
    suppliers.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join("")
   : `<option value="">Cadastre um fornecedor primeiro</option>`;
  els.stockSupplier.innerHTML = `<option value="">Sem fornecedor principal</option>${supplierOptions}`;
  els.stockEntrySupplier.innerHTML = `<option value="">Sem fornecedor</option>${supplierOptions}`;
+ if (currentStockEntrySupplier && suppliers.some((person) => String(person.id) === currentStockEntrySupplier)) {
+  els.stockEntrySupplier.value = currentStockEntrySupplier;
+ }
+ refreshSearchableSelect(els.stockEntrySupplier);
 
  els.stockLocation.innerHTML = state.stockLocations
   .filter((location) => location.active)
@@ -18670,6 +22346,8 @@ function hydrateStockCatalogOptions() {
   : `<option value="">Cadastre um item primeiro</option>`;
  els.stockEntryItem.innerHTML = itemOptions;
  els.stockExitItem.innerHTML = itemOptions;
+ if (currentStockEntryItem && activeItems.some((item) => String(item.id) === currentStockEntryItem)) els.stockEntryItem.value = currentStockEntryItem;
+ if (currentStockExitItem && activeItems.some((item) => String(item.id) === currentStockExitItem)) els.stockExitItem.value = currentStockExitItem;
  els.stockFilterItem.innerHTML = `<option value="">Todos os itens</option>${activeItems.map((item) => `<option value="${item.id}">${escapeHtml(stockItemLabel(item))}</option>`).join("")}`;
  if (currentStockFilterItem) els.stockFilterItem.value = currentStockFilterItem;
  const categories = stockCategoryList();
@@ -18697,7 +22375,9 @@ function hydrateStockCatalogOptions() {
   els.stockFilterCategory.value = stockVisualFilterValue(selectedStockCategoryCard);
  }
  refreshSearchableSelect(els.stockEntryItem);
+ refreshStockEntryExtraItemOptions();
  refreshSearchableSelect(els.stockExitItem);
+ updateStockExitCostPreview();
  refreshSearchableSelect(els.stockFilterItem);
 
  const openInvoices = state.invoices.filter((item) => item.kind === "despesa" && item.status !== "cancelada");
@@ -18717,33 +22397,93 @@ function hydrateStockCatalogOptions() {
 }
 
 function resetStockItemForm() {
+ // O formulário de cadastro fica dentro de um contêiner legado oculto na visão nova do estoque.
+ // Ao cancelar/salvar, voltamos a ocultá-lo; ao editar, handleStockItemAction o torna visível.
+ const stockItemsLayout = document.querySelector(".stock-items-layout");
+ stockItemsLayout?.classList.remove("stock-item-edit-view");
+ stockItemsLayout?.classList.add("stock-legacy-hidden");
+ els.backToStockItemsBtn?.classList.add("hidden");
  els.stockItemForm.reset();
  els.stockItemId.value = "";
  els.stockItemFormTitle.textContent = "Novo item";
  els.saveStockItemBtn.textContent = "Salvar item";
  els.cancelStockItemEditBtn.classList.add("hidden");
  els.stockItemForm.classList.remove("editing");
+ els.stockItemForm.style.removeProperty("display");
+ els.stockItemForm.style.removeProperty("visibility");
+ els.stockItemForm.style.removeProperty("opacity");
  els.stockActive.checked = true;
+ if (els.stockQuantity) { els.stockQuantity.readOnly = false; els.stockQuantity.removeAttribute("aria-readonly"); els.stockQuantity.title = ""; }
+ els.stockQuantityEditHint?.classList.add("hidden");
  els.stockInternalCode.value = nextStockInternalCode();
+ els.stockInternalCode.dataset.autoGenerated = "1";
+ if (els.stockName) els.stockName.value = "";
+ if (els.stockBarcode) els.stockBarcode.value = "";
+ if (els.stockDescription) els.stockDescription.value = "";
+ if (els.stockSubcategory) els.stockSubcategory.value = "";
+ if (els.stockBrand) els.stockBrand.value = "";
+ if (els.stockModel) els.stockModel.value = "";
+ if (els.stockNotes) els.stockNotes.value = "";
  els.stockCategory.value = "";
  els.stockNewCategory.value = "";
  els.stockAverageCost.value = "0";
+ if (els.stockQuantity) els.stockQuantity.value = "0";
  toggleNewStockCategoryField();
 }
 
 async function saveStockItem(event) {
  event.preventDefault();
  const previousState = normalizeState(cloneStateValue(state));
+ const isEditingExistingItem = Boolean(els.stockItemId.value);
  const id = els.stockItemId.value || crypto.randomUUID();
- const existing = state.stockItems.find((item) => item.id === id);
+ const existing = state.stockItems.find((item) => String(item.id) === String(id));
  const category = els.stockCategory.value === "__new__" ? els.stockNewCategory.value.trim() : els.stockCategory.value.trim();
  const unitCost = Number(els.stockAverageCost.value || 0);
+ // O saldo de um item existente só pode ser alterado por uma movimentação de estoque.
+ const quantity = existing ? Number(existing.quantity || 0) : Number(els.stockQuantity?.value ?? 0);
+ if (!Number.isFinite(quantity) || quantity < 0) {
+  toast("Informe uma quantidade atual válida (zero ou maior). ");
+  els.stockQuantity?.focus();
+  return;
+ }
+ if (!Number.isFinite(unitCost) || unitCost < 0) {
+  toast("Informe um valor unitário válido (zero ou maior).");
+  els.stockAverageCost.focus();
+  return;
+ }
 
+ const enteredInternalCode = els.stockInternalCode.value.trim();
+ let internalCode = enteredInternalCode;
+ const codeIsTaken = (code) => Boolean(code && state.stockItems.some((entry) => String(entry.id) !== String(id) && normalizeText(entry.internalCode || "") === normalizeText(code)));
+ if (!isEditingExistingItem && (els.stockInternalCode.dataset.autoGenerated === "1" || !internalCode)) {
+  internalCode = nextStockInternalCode();
+ }
+ if (!isEditingExistingItem && codeIsTaken(internalCode)) {
+  // Código automático obsoleto não pode apontar para um material já cadastrado.
+  internalCode = nextStockInternalCode();
+ }
+ if (isEditingExistingItem && codeIsTaken(internalCode)) {
+  toast("Este código interno já está vinculado a outro item. Informe um código exclusivo.");
+  els.stockInternalCode.focus();
+  return;
+ }
+ const enteredName = els.stockName.value.trim();
+ if (!enteredName) {
+  toast("Informe o nome do novo item antes de salvar.");
+  els.stockName.focus();
+  return;
+ }
+ const duplicateName = !isEditingExistingItem && state.stockItems.find((entry) => isStockItemActive(entry) && normalizeStockCatalogText(entry.name || "") === normalizeStockCatalogText(enteredName));
+ if (duplicateName) {
+  toast(`Já existe um item com esse nome (${stockItemLabel(duplicateName)}). Abra o cadastro existente para editar em vez de criar duplicado.`);
+  els.stockName.focus();
+  return;
+ }
  const item = {
   id,
-  internalCode: els.stockInternalCode.value.trim() || nextStockInternalCode(),
+  internalCode,
   barcode: els.stockBarcode.value.trim(),
-  name: els.stockName.value.trim(),
+  name: enteredName,
   description: els.stockDescription.value.trim(),
   category,
   subcategory: els.stockSubcategory.value.trim(),
@@ -18752,7 +22492,7 @@ async function saveStockItem(event) {
   unit: els.stockUnit.value,
   primarySupplierId: els.stockSupplier.value,
   locationId: els.stockLocation.value,
-  quantity: existing?.quantity || 0,
+  quantity,
   minQuantity: Number(els.stockMinQuantity.value || 0),
   maxQuantity: Number(els.stockMaxQuantity.value || 0),
   averageCost: unitCost,
@@ -18763,14 +22503,32 @@ async function saveStockItem(event) {
   updatedAt: new Date().toISOString(),
  };
 
- const index = state.stockItems.findIndex((entry) => entry.id === id);
+ const index = state.stockItems.findIndex((entry) => String(entry.id) === String(id));
  if (index >= 0) state.stockItems[index] = item;
  else state.stockItems.push(item);
+
+ // Registra ajustes manuais de saldo para manter uma trilha de auditoria sem
+ // classificá-los como entrada de compra ou saída para projeto.
+ if (existing && Number(existing.quantity || 0) !== quantity) {
+  appendStockMovement({
+   itemId: item.id,
+   itemName: item.name,
+   type: "ajuste",
+   date: todayIso,
+   quantity: Math.abs(quantity - Number(existing.quantity || 0)),
+   unitCost: unitCost,
+   totalCost: roundCurrency(Math.abs(quantity - Number(existing.quantity || 0)) * unitCost),
+   balanceBefore: Number(existing.quantity || 0),
+   balanceAfter: quantity,
+   reason: "ajuste_manual_cadastro",
+   notes: `Ajuste manual da quantidade pelo cadastro do item: ${formatQuantity(Number(existing.quantity || 0))} → ${formatQuantity(quantity)}.`,
+  });
+ }
  renderAll();
  try {
   await persistAndConfirm("estoque");
   resetStockItemForm();
-  toast("Item de estoque salvo no servidor e sincronizado.");
+  toast(isEditingExistingItem ? "Alterações do item salvas e sincronizadas." : "Item de estoque salvo no servidor e sincronizado.");
  } catch (error) {
   console.error("Falha ao salvar item de estoque", error);
   Object.assign(state, previousState);
@@ -18779,8 +22537,60 @@ async function saveStockItem(event) {
  }
 }
 
+function handleStockQuickSearchInput() {
+ const query = els.stockQuickSearch?.value || "";
+ if (els.stockItemSearch) els.stockItemSearch.value = query;
+ if (query.trim()) {
+  selectedStockCategoryCard = "";
+  if (els.stockFilterCategory) { els.stockFilterCategory.value = ""; refreshSearchableSelect(els.stockFilterCategory); }
+  if (els.stockFilterItem) { els.stockFilterItem.value = ""; refreshSearchableSelect(els.stockFilterItem); }
+ }
+ renderStockCategoryCards();
+ renderStockItems();
+ renderStockQuickSearchResults();
+ renderStockCategoryDetail();
+}
+
+function renderStockQuickSearchResults() {
+ const container = document.querySelector("#stockQuickSearchResults");
+ if (!container) return;
+ const query = normalizeStockCatalogText(els.stockQuickSearch?.value || "");
+ if (!query) {
+  container.classList.add("hidden");
+  container.innerHTML = "";
+  return;
+ }
+ const terms = query.split(/\s+/).filter(Boolean);
+ const items = (state.stockItems || []).filter((item) => {
+  const searchable = normalizeStockCatalogText([
+   item.internalCode, item.barcode, item.name, item.description, item.category,
+   item.subcategory, item.brand, item.model,
+  ].join(" "));
+  return terms.every((term) => searchable.includes(term));
+ }).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
+ container.classList.remove("hidden");
+ container.innerHTML = `
+  <div class="stock-search-results-heading">
+   <strong>Peças encontradas</strong>
+   <span>${items.length} resultado(s) para “${escapeHtml(els.stockQuickSearch?.value || "") }”</span>
+  </div>
+  ${items.length ? `<div class="table-wrap stock-search-results-table-wrap"><table class="stock-search-results-table">
+   <thead><tr><th>Código</th><th>Peça</th><th>Categoria</th><th class="money">Saldo atual</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Status</th></tr></thead>
+   <tbody>${items.map((item) => `<tr class="stock-clickable-row" data-stock-item-detail="${escapeHtml(item.id)}" tabindex="0" title="Clique para ver todas as informações deste item">
+    <td>${escapeHtml(item.internalCode || "—")}</td>
+    <td><strong>${escapeHtml(item.name || item.description || "Sem nome")}</strong>${item.description && item.description !== item.name ? `<small class="muted block">${escapeHtml(item.description)}</small>` : ""}<small class="muted block">Clique para ver o detalhe completo</small></td>
+    <td>${escapeHtml(item.category || "Sem categoria")}</td>
+    <td class="money">${formatQuantity(item.quantity)}</td>
+    <td class="money">${money(item.averageCost)}</td>
+    <td class="money">${money(Number(item.quantity || 0) * Number(item.averageCost || 0))}</td>
+    <td>${isStockItemActive(item) ? `<span class="status baixado">Ativo</span>` : `<span class="status vencido">Inativo</span>`}</td>
+   </tr>`).join("")}</tbody>
+  </table></div>` : `<p class="stock-search-empty">Nenhuma peça corresponde à pesquisa. Tente parte do nome ou do código.</p>`}
+ `;
+}
+
 function renderStockItems() {
- const search = els.stockItemSearch.value.toLowerCase().trim();
+ const search = normalizeStockCatalogText(els.stockQuickSearch?.value || els.stockItemSearch?.value || "");
  const selectedItemId = els.stockFilterItem.value;
  const selectedStatus = els.stockFilterStatus.value;
  const selectedCategory = els.stockFilterCategory.value;
@@ -18788,21 +22598,10 @@ function renderStockItems() {
   .filter((item) => !selectedItemId || item.id === selectedItemId)
   .filter((item) => stockItemMatchesStatus(item, selectedStatus))
   .filter((item) => stockItemMatchesCategoryFilter(item, selectedCategory))
-  .filter((item) =>
-   [
-    item.internalCode,
-    item.barcode,
-    item.name,
-    item.description,
-    item.category,
-    item.subcategory,
-    item.brand,
-    item.model,
-   ]
-    .join(" ")
-    .toLowerCase()
-    .includes(search)
-  )
+  .filter((item) => !search || normalizeStockCatalogText([
+    item.internalCode, item.barcode, item.name, item.description, item.category,
+    item.subcategory, item.brand, item.model,
+   ].join(" ")).includes(search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
  els.stockItemCount.textContent = `${items.length} de ${state.stockItems.length} item(ns) em estoque`;
@@ -18810,9 +22609,7 @@ function renderStockItems() {
    items.map(stockItemRow).join("")
   : `<tr><td colspan="11">${emptyMessage("Nenhum item cadastrado.")}</td></tr>`;
 
- document.querySelectorAll("[data-stock-item-action]").forEach((button) => {
-  button.addEventListener("click", () => handleStockItemAction(button.dataset.stockItemAction, button.dataset.id));
- });
+
 }
 
 function stockItemRow(item) {
@@ -18837,6 +22634,7 @@ function stockItemRow(item) {
    <td>${isStockItemActive(item) ? `<span class="status baixado">Ativo</span>` : `<span class="status vencido">Inativo</span>`}</td>
    <td>
     <div class="row-actions">
+     <button type="button" data-stock-item-detail="${item.id}">Detalhe</button>
      <button type="button" data-stock-item-action="edit" data-id="${item.id}">Editar</button>
      <button type="button" data-stock-item-action="toggle-active" data-id="${item.id}">${isStockItemActive(item) ? "Inativar" : "Ativar"}</button>
      <button type="button" data-stock-item-action="delete" data-id="${item.id}">Excluir</button>
@@ -18846,12 +22644,21 @@ function stockItemRow(item) {
 }
 
 async function handleStockItemAction(action, id) {
- const item = state.stockItems.find((entry) => entry.id === id);
- if (!item) return;
+ const item = state.stockItems.find((entry) => String(entry.id) === String(id));
+ if (!item) { toast("Não foi possível localizar o item selecionado. Atualize a tela e tente novamente."); return; }
 
  if (action === "edit") {
+  // Garantir que a seção, o painel e o formulário estejam visíveis antes de preencher.
+  setStockTab("itens");
+  const stockItemsLayout = document.querySelector(".stock-items-layout");
+  stockItemsLayout?.classList.remove("stock-legacy-hidden");
+  const stockItemsPanel = document.querySelector('[data-stock-panel="itens"]');
+  stockItemsPanel?.classList.remove("hidden");
+  els.stockItemForm.hidden = false;
+  els.stockItemForm.classList.remove("hidden");
   els.stockItemId.value = item.id;
   els.stockInternalCode.value = item.internalCode;
+  els.stockInternalCode.dataset.autoGenerated = "0";
   els.stockBarcode.value = item.barcode;
   els.stockName.value = item.name;
   els.stockDescription.value = item.description;
@@ -18869,6 +22676,13 @@ async function handleStockItemAction(action, id) {
   els.stockUnit.value = item.unit;
   els.stockSupplier.value = item.primarySupplierId;
   els.stockLocation.value = item.locationId;
+  if (els.stockQuantity) {
+   els.stockQuantity.value = Number(item.quantity || 0);
+   els.stockQuantity.readOnly = true;
+   els.stockQuantity.setAttribute("aria-readonly", "true");
+   els.stockQuantity.title = "Para alterar o saldo, registre uma entrada ou saída de material.";
+  }
+  els.stockQuantityEditHint?.classList.remove("hidden");
   els.stockMinQuantity.value = item.minQuantity;
   els.stockMaxQuantity.value = item.maxQuantity;
   els.stockAverageCost.value = Number(item.averageCost || 0);
@@ -18878,7 +22692,13 @@ async function handleStockItemAction(action, id) {
   els.saveStockItemBtn.textContent = "Salvar alterações";
   els.cancelStockItemEditBtn.classList.remove("hidden");
   els.stockItemForm.classList.add("editing");
-  els.stockItemForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  stockItemsLayout?.classList.add("stock-item-edit-view");
+  els.backToStockItemsBtn?.classList.remove("hidden");
+  // Inline styles also protect against legacy CSS rules hiding the form.
+  els.stockItemForm.style.display = "grid";
+  els.stockItemForm.style.visibility = "visible";
+  els.stockItemForm.style.opacity = "1";
+  document.querySelector('[data-stock-panel="itens"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   setTimeout(() => els.stockName.focus(), 250);
   return;
  }
@@ -18921,73 +22741,265 @@ async function handleStockItemAction(action, id) {
  }
 }
 
+function stockEntryBaseLine() {
+ return {
+  itemId: String(els.stockEntryItem?.value || ""),
+  quantity: Number(els.stockEntryQuantity?.value || 0),
+  unitCost: Number(els.stockEntryUnitCost?.value || 0),
+  row: null,
+  totalField: els.stockEntryTotalCost,
+ };
+}
+
+let stockEntryNewItemTargetSelect = null;
+
+function stockEntryAllLines() {
+ const lines = [stockEntryBaseLine()];
+ document.querySelectorAll("#stockEntryExtraRows [data-stock-entry-extra-line]").forEach((row) => {
+  lines.push({
+   itemId: String(row.querySelector(".stock-entry-extra-item")?.value || ""),
+   quantity: Number(row.querySelector(".stock-entry-extra-quantity")?.value || 0),
+   unitCost: Number(row.querySelector(".stock-entry-extra-unit-cost")?.value || 0),
+   row,
+   totalField: row.querySelector(".stock-entry-extra-total"),
+  });
+ });
+ return lines;
+}
+
+function refreshStockEntryExtraItemOptions() {
+ const options = els.stockEntryItem?.innerHTML || "";
+ document.querySelectorAll("#stockEntryExtraRows .stock-entry-extra-item").forEach((select) => {
+  const currentValue = select.value;
+  select.innerHTML = `<option value="">Selecione um item</option>${options}`;
+  if ([...select.options].some((option) => option.value === currentValue)) select.value = currentValue;
+  else select.value = "";
+  refreshSearchableSelect(select);
+ });
+}
+
+function addStockEntryExtraLine() {
+ const container = document.querySelector("#stockEntryExtraRows");
+ if (!container || !els.stockEntryItem) return;
+ const row = document.createElement("div");
+ row.className = "stock-entry-extra-row";
+ row.dataset.stockEntryExtraLine = "1";
+ row.innerHTML = `
+  <label class="stock-entry-extra-item-field"><span>Item adicional</span><div class="inline-control"><select class="stock-entry-extra-item"><option value="">Selecione um item</option>${els.stockEntryItem.innerHTML}</select><button class="secondary-btn" type="button" data-stock-entry-new-item>＋ Novo item</button></div></label>
+  <label><span>Quantidade</span><input class="stock-entry-extra-quantity" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
+  <label><span>Valor unitário</span><input class="stock-entry-extra-unit-cost" type="number" min="0" step="0.01" required placeholder="0,00"><button class="secondary-btn stock-entry-replicate-average" type="button">Replicar valor médio</button></label>
+  <label><span>Valor total</span><input class="stock-entry-extra-total" type="text" readonly value="R$ 0,00" aria-live="polite"></label>
+  <button class="secondary-btn stock-entry-remove-line" type="button" data-stock-entry-remove-line aria-label="Remover item adicional">Remover</button>`;
+ container.appendChild(row);
+ const select = row.querySelector(".stock-entry-extra-item");
+ enhanceSearchableSelect(select, { placeholder: "Buscar item" });
+ refreshSearchableSelect(select);
+ row.querySelector(".stock-entry-extra-quantity")?.focus();
+ updateStockEntryTotalCost();
+}
+
 function updateStockEntryTotalCost() {
- const quantity = Number(els.stockEntryQuantity.value || 0);
- const unitCost = Number(els.stockEntryUnitCost.value || 0);
- els.stockEntryTotalCost.value = roundCurrency(quantity * unitCost);
+ const lines = stockEntryAllLines();
+ let grandTotal = 0;
+ lines.forEach((line) => {
+  const total = roundCurrency(Math.max(0, line.quantity) * Math.max(0, line.unitCost));
+  grandTotal += total;
+  if (line.totalField) {
+   if (line.totalField === els.stockEntryTotalCost) line.totalField.value = String(total);
+   else line.totalField.value = money(total);
+  }
+ });
+ const batchTotal = document.querySelector("#stockEntryBatchTotal");
+ if (batchTotal) batchTotal.textContent = money(roundCurrency(grandTotal));
+}
+
+function openStockEntryNewItemDialog(targetSelect = els.stockEntryItem) {
+ const form = document.querySelector("#stockEntryNewItemForm");
+ const dialog = document.querySelector("#stockEntryNewItemDialog");
+ if (!form || !dialog) return;
+ stockEntryNewItemTargetSelect = targetSelect;
+ form.reset();
+ refreshStockEntryNewItemCategories();
+ document.querySelector("#stockEntryNewItemUnit").value = "unidade";
+ dialog.showModal();
+ document.querySelector("#stockEntryNewItemName")?.focus();
+}
+
+function refreshStockEntryNewItemCategories() {
+ const select = document.querySelector("#stockEntryNewItemCategory");
+ if (!select) return;
+ const categories = new Map([["diversos", "Diversos"]]);
+ [...stockCategoryList(), ...state.stockItems.map(stockVisualGroup)].forEach((category) => {
+  const label = String(category || "").trim();
+  const key = normalizeStockCatalogText(label);
+  if (key && key !== "sem categoria" && !categories.has(key)) categories.set(key, label);
+ });
+ const options = [...categories.values()]
+  .sort((a, b) => a.localeCompare(b, "pt-BR"))
+  .map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`);
+ select.innerHTML = `<option value="">Selecione uma categoria</option>${options.join("")}`;
+}
+
+function selectNewStockEntryItem(itemId, targetSelect) {
+ hydrateStockCatalogOptions();
+ targetSelect.value = itemId;
+ refreshSearchableSelect(targetSelect);
+ updateStockEntryTotalCost();
+ const quantityField = targetSelect === els.stockEntryItem
+  ? els.stockEntryQuantity
+  : targetSelect.closest("[data-stock-entry-extra-line]")?.querySelector(".stock-entry-extra-quantity");
+ quantityField?.focus();
+}
+
+async function saveStockEntryNewItem(event) {
+ event.preventDefault();
+ const dialog = document.querySelector("#stockEntryNewItemDialog");
+ const targetSelect = stockEntryNewItemTargetSelect || els.stockEntryItem;
+ const nameField = document.querySelector("#stockEntryNewItemName");
+ const codeField = document.querySelector("#stockEntryNewItemCode");
+ const name = String(nameField?.value || "").trim();
+ if (!name) {
+  toast("Informe o nome do novo item.");
+  nameField?.focus();
+  return;
+ }
+ const duplicateName = state.stockItems.find((item) =>
+  isStockItemActive(item) && normalizeStockCatalogText(item.name || "") === normalizeStockCatalogText(name)
+ );
+ if (duplicateName) {
+  if (dialog?.open) dialog.close();
+  selectNewStockEntryItem(duplicateName.id, targetSelect);
+  toast(`O item ${stockItemLabel(duplicateName)} já existe e foi selecionado nesta entrada.`);
+  return;
+ }
+
+ const categoryField = document.querySelector("#stockEntryNewItemCategory");
+ const category = String(categoryField?.value || "").trim();
+ if (!category) {
+  toast("Selecione uma categoria para o novo item.");
+  categoryField?.focus();
+  return;
+ }
+
+ const internalCode = String(codeField?.value || "").trim() || nextStockInternalCode();
+ const duplicateCode = state.stockItems.find((item) =>
+  normalizeStockCatalogText(item.internalCode || "") === normalizeStockCatalogText(internalCode)
+ );
+ if (duplicateCode) {
+  toast("Este código interno já está vinculado a outro item. Informe um código exclusivo.");
+  codeField?.focus();
+  return;
+ }
+
+ const previousState = normalizeState(cloneStateValue(state));
+ const now = new Date().toISOString();
+ const item = {
+  id: crypto.randomUUID(),
+  internalCode,
+  barcode: "",
+  name,
+  description: String(document.querySelector("#stockEntryNewItemDescription")?.value || "").trim(),
+  category,
+  subcategory: "",
+  brand: "",
+  model: "",
+  unit: document.querySelector("#stockEntryNewItemUnit")?.value || "unidade",
+  primarySupplierId: String(els.stockEntrySupplier?.value || ""),
+  locationId: "",
+  quantity: 0,
+  minQuantity: 0,
+  maxQuantity: 0,
+  averageCost: 0,
+  lastPurchaseCost: 0,
+  active: true,
+  notes: "",
+  createdAt: now,
+  updatedAt: now,
+ };
+ const submitButton = document.querySelector("#stockEntryNewItemForm [type='submit']");
+ if (submitButton) submitButton.disabled = true;
+ state.stockItems.push(item);
+ try {
+  renderAll();
+  await persistAndConfirm("estoque");
+  selectNewStockEntryItem(item.id, targetSelect);
+  if (dialog?.open) dialog.close();
+  toast(`Item ${stockItemLabel(item)} cadastrado e selecionado. Informe a quantidade e o valor desta entrada.`);
+ } catch (error) {
+  console.error("Falha ao cadastrar item pela entrada de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  toast("O novo item não foi confirmado no servidor; o cadastro foi revertido.");
+ } finally {
+  if (submitButton) submitButton.disabled = false;
+ }
 }
 
 function resetStockEntryForm() {
  els.stockEntryForm.reset();
  els.stockEntryDate.value = todayIso;
  els.stockEntryTotalCost.value = "";
+ const extras = document.querySelector("#stockEntryExtraRows");
+ if (extras) extras.innerHTML = "";
  refreshSearchableSelect(els.stockEntryItem);
  refreshSearchableSelect(els.stockEntryProject);
+ updateStockEntryTotalCost();
 }
 
 async function saveStockEntry(event) {
  event.preventDefault();
- const item = state.stockItems.find((entry) => entry.id === els.stockEntryItem.value);
- if (!item) {
-  toast("Selecione um item.");
+ const lines = stockEntryAllLines();
+ const incompleteLine = lines.find((line) => !line.itemId || !Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isFinite(line.unitCost) || line.unitCost < 0);
+ if (incompleteLine) {
+  toast("Confira os itens da entrada: selecione o material e informe quantidade e valor unitário válidos em todas as linhas.");
   return;
  }
-
- const quantity = Number(els.stockEntryQuantity.value || 0);
- const unitCost = Number(els.stockEntryUnitCost.value || 0);
- if (quantity <= 0) {
-  toast("Informe uma quantidade v?lida.");
+ const resolvedLines = lines.map((line) => ({ ...line, item: state.stockItems.find((entry) => String(entry.id) === String(line.itemId)) }));
+ if (resolvedLines.some((line) => !line.item)) {
+  toast("Um dos materiais selecionados não foi localizado no estoque. Atualize a tela e tente novamente.");
   return;
  }
-
- const previousState = normalizeState(cloneStateValue(state));
- const balanceBefore = item.quantity;
- const newQuantity = roundCurrency(balanceBefore + quantity);
- const newAverageCost = newQuantity > 0 ? roundCurrency((balanceBefore * item.averageCost + quantity * unitCost) / newQuantity) : 0;
-
- item.quantity = newQuantity;
- item.averageCost = newAverageCost;
- item.lastPurchaseCost = unitCost;
- item.updatedAt = new Date().toISOString();
-
- appendStockMovement({
-  itemId: item.id,
-  type: "entrada",
+ const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
+ const shared = {
   date: els.stockEntryDate.value || todayIso,
-  quantity,
-  unitCost,
-  totalCost: roundCurrency(quantity * unitCost),
-  balanceBefore,
-  balanceAfter: newQuantity,
   projectId: els.stockEntryProject.value,
   supplierId: els.stockEntrySupplier.value,
   invoiceId: els.stockEntryInvoice.value,
   invoiceNumber: els.stockEntryInvoiceNumber.value.trim(),
   transactionId: els.stockEntryTransaction.value,
   notes: els.stockEntryNotes.value.trim(),
- });
-
- renderAll();
+ };
+ const stockEntryFingerprint = JSON.stringify({ shared, items: resolvedLines.map(({ item, quantity, unitCost }) => ({ itemId: item.id, quantity, unitCost })) });
+ const stockEntryMutationId = `stock-entry:${stockEntryFingerprint}`;
  try {
-  await persistAndConfirm("estoque");
-  els.stockFilterItem.value = item.id;
-  refreshSearchableSelect(els.stockFilterItem);
+  const result = await commitWorkflowApi("/api/stock/entry", {
+  mutationId: stockEntryMutationId,
+  date: shared.date,
+  batchId,
+  supplierId: shared.supplierId,
+  invoiceId: shared.invoiceId,
+  invoiceNumber: shared.invoiceNumber,
+  transactionId: shared.transactionId,
+  projectId: shared.projectId,
+  purchaseRequestId:els.stockEntryPurchaseRequest?.value || "",
+  notes: shared.notes,
+  items: resolvedLines.map(({ item, quantity, unitCost }) => ({ itemId: item.id, quantity, unitCost })),
+  });
+  const existingRow = (state.stockPurchaseRequests || []).find((row) => row.mutationId === result.mutationId);
+  if (existingRow) existingRow.receivedAt = new Date().toISOString();
+  invalidateProjectAllocationIndex();
+  renderAll();
+  const firstItem = resolvedLines[0]?.item;
+  if (firstItem && els.stockFilterItem) {
+   els.stockFilterItem.value = firstItem.id;
+   refreshSearchableSelect(els.stockFilterItem);
+  }
   renderStock();
   resetStockEntryForm();
-  toast("Entrada registrada no servidor e sincronizada. Custo médio recalculado.");
+  toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "item registrado" : "itens registrados"} na mesma entrada e sincronizados. Custo médio recalculado.`);
  } catch (error) {
   console.error("Falha ao registrar entrada de estoque", error);
-  Object.assign(state, previousState);
+  await refreshAuthoritativeStateForView({ partial: true }).catch(() => {});
   renderAll();
   toast("A entrada não foi confirmada no servidor e foi revertida.");
  }
@@ -19003,28 +23015,114 @@ function renderStockEntryList() {
    rows.map((movement) => {
     const item = state.stockItems.find((entry) => entry.id === movement.itemId);
     return `
-   <article class="report-item">
+   <button class="report-item report-item-button" type="button" data-stock-movement-id="${movement.id}">
     <strong><span>${escapeHtml(item ? stockItemLabel(item) : "Item removido")}</span><span>${money(movement.totalCost)}</span></strong>
     <span class="muted">${formatDate(movement.date)} - ${formatQuantity(movement.quantity)} ${item ? STOCK_UNIT_LABELS[item.unit] || item.unit : ""} - ${money(movement.unitCost)}/un - ${movement.supplierId ? personName(movement.supplierId) : "sem fornecedor"} - ${stockUserName(movement.responsibleUserId)}</span>
-   </article>`;
+    <small class="muted">Ver lançamento completo</small>
+   </button>`;
    }).join("")
   : emptyMessage("Nenhuma entrada registrada.");
+
+ els.stockEntryList.querySelectorAll("[data-stock-movement-id]").forEach((button) => {
+  button.addEventListener("click", () => openStockMovementDialog(button.dataset.stockMovementId));
+ });
 }
 
 function updateStockExitTypeUi() {
  els.stockExitProjectWrap.classList.toggle("hidden", els.stockExitType.value !== "consumo_projeto");
+ els.stockExitCostCenterWrap?.classList.toggle("hidden", els.stockExitType.value !== "uso_interno");
+}
+
+function stockItemUnitCost(item) {
+ if (!item || typeof item !== "object") return 0;
+ const candidates = [item.averageCost, item.lastPurchaseCost, item.unitCost, item.cost, item.unitValue, item.value];
+ for (const value of candidates) {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric;
+ }
+ return 0;
+}
+
+function stockExitAllLines() {
+ const lines = [{ itemId: String(els.stockExitItem?.value || ""), quantity: Number(els.stockExitQuantity?.value || 0), row: null }];
+ document.querySelectorAll("#stockExitExtraRows [data-stock-exit-extra-line]").forEach((row) => {
+  lines.push({ itemId: String(row.querySelector(".stock-exit-extra-item")?.value || ""), quantity: Number(row.querySelector(".stock-exit-extra-quantity")?.value || 0), row });
+ });
+ return lines;
+}
+
+function refreshStockExitExtraItemOptions() {
+ const options = els.stockExitItem?.innerHTML || "";
+ document.querySelectorAll("#stockExitExtraRows .stock-exit-extra-item").forEach((select) => {
+  const currentValue = select.value;
+  select.innerHTML = `<option value="">Selecione um item</option>${options}`;
+  if ([...select.options].some((option) => option.value === currentValue)) select.value = currentValue;
+  else select.value = "";
+  refreshSearchableSelect(select);
+ });
+}
+
+function addStockExitExtraLine() {
+ const container = document.querySelector("#stockExitExtraRows");
+ if (!container || !els.stockExitItem) return;
+ const row = document.createElement("div");
+ row.className = "stock-entry-extra-row stock-exit-extra-row";
+ row.dataset.stockExitExtraLine = "1";
+ row.innerHTML = `
+  <label class="stock-entry-extra-item-field"><span>Item adicional</span><select class="stock-exit-extra-item" required><option value="">Selecione um item</option>${els.stockExitItem.innerHTML}</select></label>
+  <label><span>Quantidade</span><input class="stock-exit-extra-quantity" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
+  <label><span>Custo unitário</span><input class="stock-exit-extra-unit-cost" type="text" readonly value="R$ 0,00"></label>
+  <label><span>Valor total</span><input class="stock-exit-extra-total" type="text" readonly value="R$ 0,00"></label>
+  <button class="secondary-btn stock-entry-remove-line" type="button" data-stock-exit-remove-line aria-label="Remover saída adicional">Remover</button>`;
+ container.appendChild(row);
+ const select = row.querySelector(".stock-exit-extra-item");
+ enhanceSearchableSelect(select, { placeholder: "Buscar item" });
+ refreshSearchableSelect(select);
+ row.querySelector(".stock-exit-extra-quantity")?.focus();
+ updateStockExitCostPreview();
+}
+
+function updateStockExitCostPreview() {
+ const baseItem = state.stockItems.find((entry) => String(entry.id) === String(els.stockExitItem?.value || ""));
+ const baseUnitCost = stockItemUnitCost(baseItem);
+ const baseQuantity = Number(els.stockExitQuantity?.value || 0);
+ if (els.stockExitUnitCost) els.stockExitUnitCost.value = money(baseUnitCost);
+ if (els.stockExitTotalCost) els.stockExitTotalCost.value = money(roundCurrency(baseUnitCost * baseQuantity));
+ let grandTotal = roundCurrency(baseUnitCost * Math.max(0, baseQuantity));
+ document.querySelectorAll("#stockExitExtraRows [data-stock-exit-extra-line]").forEach((row) => {
+  const item = state.stockItems.find((entry) => String(entry.id) === String(row.querySelector(".stock-exit-extra-item")?.value || ""));
+  const unitCost = stockItemUnitCost(item);
+  const quantity = Number(row.querySelector(".stock-exit-extra-quantity")?.value || 0);
+  const total = roundCurrency(unitCost * Math.max(0, quantity));
+  const costField = row.querySelector(".stock-exit-extra-unit-cost");
+  const totalField = row.querySelector(".stock-exit-extra-total");
+  if (costField) costField.value = money(unitCost);
+  if (totalField) totalField.value = money(total);
+  grandTotal += total;
+ });
+ const batchTotal = document.querySelector("#stockExitBatchTotal");
+ if (batchTotal) batchTotal.textContent = money(roundCurrency(grandTotal));
 }
 
 function resetStockExitForm() {
  els.stockExitForm.reset();
  els.stockExitDate.value = todayIso;
+ const extras = document.querySelector("#stockExitExtraRows");
+ if (extras) {
+  [...extras.querySelectorAll("[data-stock-exit-extra-line]")].forEach((row) => row.remove());
+  const addButton = extras.querySelector("#addStockExitLineBtn");
+  if (addButton) extras.appendChild(addButton);
+ }
+ refreshSearchableSelect(els.stockExitItem);
+ refreshSearchableSelect(els.stockExitProject);
  updateStockExitTypeUi();
+ updateStockExitCostPreview();
 }
 
 function createProjectFromStockExitDialog() {
  const item = state.stockItems.find((entry) => entry.id === els.stockExitItem.value);
  const quantity = Number(els.stockExitQuantity.value || 0);
- const expectedCost = item ? roundCurrency(quantity * Number(item.averageCost || 0)) : 0;
+ const expectedCost = item ? roundCurrency(quantity * stockItemUnitCost(item)) : 0;
  quickProjectTarget = "stockExit";
  hydrateProjectOptions();
  els.quickProjectForm.reset();
@@ -19042,122 +23140,53 @@ function createProjectFromStockExitDialog() {
 
 async function saveStockExit(event) {
  event.preventDefault();
- const item = state.stockItems.find((entry) => entry.id === els.stockExitItem.value);
- if (!item) {
-  toast("Selecione um item.");
-  return;
+ if (!canAccessView("estoque")) return toast("Seu usuário precisa ter acesso ao Estoque para registrar saídas.");
+ const lines = stockExitAllLines();
+ const incomplete = lines.find((line) => !line.itemId || !Number.isFinite(line.quantity) || line.quantity <= 0);
+ if (incomplete) { toast("Selecione o material e informe uma quantidade válida em todas as saídas."); return; }
+ const resolvedLines = lines.map((line) => ({ ...line, item: state.stockItems.find((entry) => String(entry.id) === String(line.itemId)) }));
+ if (resolvedLines.some((line) => !line.item)) { toast("Um dos materiais não foi localizado no estoque. Atualize a tela e tente novamente."); return; }
+ const totalsByItem = new Map();
+ resolvedLines.forEach((line) => totalsByItem.set(String(line.item.id), (totalsByItem.get(String(line.item.id)) || 0) + line.quantity));
+ for (const [itemId, requested] of totalsByItem) {
+  const item = state.stockItems.find((entry) => String(entry.id) === itemId);
+  if (requested > Number(item?.quantity || 0)) { toast(`Estoque insuficiente para ${stockItemLabel(item)}: solicitado ${formatQuantity(requested)}; disponível ${formatQuantity(item?.quantity || 0)} ${STOCK_UNIT_LABELS[item?.unit] || item?.unit || ""}.`); return; }
  }
-
- const quantity = Number(els.stockExitQuantity.value || 0);
- if (quantity <= 0) {
-  toast("Informe uma quantidade v?lida.");
-  return;
- }
- if (quantity > item.quantity) {
-  toast(`Estoque insuficiente: dispon?vel ${formatQuantity(item.quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit}.`);
-  return;
- }
-
  const exitType = els.stockExitType.value;
  const projectId = exitType === "consumo_projeto" ? els.stockExitProject.value : "";
- const flowProject = projectId ? state.projects.find((project) => project.id === projectId) : null;
- const flowOpportunity = flowProject ? state.opportunities.find((opportunity) => opportunity.id === flowProject.opportunityId || opportunity.projectId === flowProject.id) : null;
- if (exitType === "consumo_projeto" && !projectId) {
-  toast("Selecione ou cadastre o projeto de destino.");
-  return;
- }
- const previousState = normalizeState(cloneStateValue(state));
- const balanceBefore = item.quantity;
- const unitCost = item.averageCost;
- const totalCost = roundCurrency(quantity * unitCost);
+ if (exitType === "consumo_projeto" && !projectId) { toast("Selecione ou cadastre o projeto de destino."); return; }
  const exitDate = els.stockExitDate.value || todayIso;
-
- item.quantity = roundCurrency(balanceBefore - quantity);
- item.updatedAt = new Date().toISOString();
-
- let transactionId = "";
- if (exitType === "consumo_projeto" && projectId) {
-  // status "pago" sem paidDate de prop?sito: o caixa já saiu na compra original do material
-  // (entrada de estoque). Isso faz o custo entrar no resultado do projeto (que soma todo
-  // "pagar" alocado, pago ou não) sem duplicar o KPI de "Resultado do mês" da empresa
-  // (que s? conta transaúes com data de pagamento no mês).
-  const transaction = {
-   id: crypto.randomUUID(),
-   type: "pagar",
-   personId: "",
-   description: `Consumo de estoque: ${stockItemLabel(item)} (${formatQuantity(quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit})`,
-   category: item.category || "Material de estoque",
-   dreGroup: defaultDreGroup("pagar"),
-   dueDate: exitDate,
-   amount: totalCost,
-   status: "pago",
-   paidDate: "",
-   notes: "Gerado automaticamente pela saída de estoque para projeto.",
-   source: "stock_exit",
-   directProjectCost: true,
-   stockItemId: item.id,
-   stockQuantity: quantity,
-   stockUnitCost: unitCost,
-   projectId,
-   allocations: [{ projectId, amount: totalCost }],
-   processId: flowProject?.processId || flowOpportunity?.processId || "",
-   opportunityId: flowOpportunity?.id || "",
-   contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
-   protocolId: flowProject?.protocolId || "",
-   installationId: flowProject?.installationId || "",
-   saleId: flowProject?.saleId || flowOpportunity?.saleId || "",
-   installmentNumber: "",
-   installmentTotal: "",
-   bankMovementId: "",
-   invoiceId: "",
-   updatedAt: new Date().toISOString(),
-  };
-  state.transactions.push(transaction);
-  transactionId = transaction.id;
-  if (flowProject) {
-   flowProject.stockEnabled = true;
-   flowProject.stockCostRealized = roundCurrency(
-    state.transactions
-     .filter((entry)=>entry.type==="pagar" && entry.directProjectCost && entry.projectId===flowProject.id)
-     .reduce((total,entry)=>total+Number(entry.amount||0),0)
-   );
-   flowProject.updatedAt = new Date().toISOString();
-  }
- }
-
- const stockMovementId = crypto.randomUUID();
- appendStockMovement({
-  id: stockMovementId,
-  itemId: item.id,
-  type: "saida",
-  date: exitDate,
-  quantity,
-  unitCost,
-  totalCost,
-  balanceBefore,
-  balanceAfter: item.quantity,
-  projectId,
-  processId: flowProject?.processId || flowOpportunity?.processId || "",
-  opportunityId: flowOpportunity?.id || "",
-  contractId: flowProject?.contractId || flowOpportunity?.contractId || "",
-  installationId: flowProject?.installationId || "",
-  exitType,
-  reason: els.stockExitReason.value.trim(),
-  recipientName: els.stockExitRecipient.value.trim(),
-  transactionId,
-  notes: els.stockExitNotes.value.trim(),
- });
-
- renderAll();
+ const batchId = resolvedLines.length > 1 ? crypto.randomUUID() : "";
+ const reason = els.stockExitReason.value.trim();
+ const recipientName = els.stockExitRecipient.value.trim();
+ const notes = els.stockExitNotes.value.trim();
  try {
-  await persistAndConfirm(["estoque", "financeiro", "projetos"]);
+  const result = await commitWorkflowApi("/api/stock/exit", {
+   mutationId:`stock-exit-${crypto.randomUUID()}`, date:exitDate, exitType, projectId,
+   costCenterName:els.stockExitCostCenter?.value || "",
+   reason, recipientName, notes, batchId,
+   items:resolvedLines.map(({item,quantity})=>({itemId:String(item.id),quantity}))
+  });
+  if (Array.isArray(result.createdTransactions) && result.createdTransactions.length) {
+   const known = new Set(state.transactions.map((tx)=>String(tx?.id||"")));
+   const created = result.createdTransactions.filter((tx)=>!known.has(String(tx?.id||"")));
+   state.transactions.push(...created);
+   if (remoteSyncBaseState && created.length) {
+    remoteSyncBaseState.transactions = [...(Array.isArray(remoteSyncBaseState.transactions) ? remoteSyncBaseState.transactions : []), ...created];
+    storeSyncBase(remoteSyncBaseState);
+   }
+   saveLocalState();
+  }
+  invalidateProjectAllocationIndex();
+  renderAll();
   resetStockExitForm();
-  toast("Saída registrada no servidor e sincronizada.");
+  toast(`${resolvedLines.length} ${resolvedLines.length === 1 ? "saída registrada" : "saídas registradas"} e sincronizadas com o estoque${exitType === "consumo_projeto" ? " e os custos do projeto" : ""}.`);
  } catch (error) {
   console.error("Falha ao registrar saída de estoque", error);
-  Object.assign(state, previousState);
-  renderAll();
-  toast("A saída não foi confirmada no servidor e foi revertida.");
+  if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para registrar esta saída.");
+  else if (error.code === "stock_item_cost_missing") toast("A saída não foi registrada porque o material não tem custo cadastrado.");
+  else if (error.code === "scope_forbidden") toast("Seu usuário precisa ter acesso ao Estoque para registrar saídas.");
+  else toast("Não foi possível registrar a saída no servidor. Nenhuma baixa foi confirmada.");
  }
 }
 
@@ -19184,30 +23213,471 @@ function renderStockExitList() {
  });
 }
 
+function openStockItemDetail(itemId) {
+ const item = (state.stockItems || []).find((entry) => String(entry.id) === String(itemId || ""));
+ if (!item) { toast("Não foi possível localizar o item selecionado. Atualize a tela e tente novamente."); return; }
+ const dialog = document.querySelector("#stockItemDetailDialog");
+ const title = document.querySelector("#stockItemDetailTitle");
+ const subtitle = document.querySelector("#stockItemDetailSubtitle");
+ const summary = document.querySelector("#stockItemDetailSummary");
+ const body = document.querySelector("#stockItemDetailBody");
+ if (!dialog || !title || !summary || !body) return;
+ const movements = (state.stockMovements || [])
+  .filter((movement) => String(movement.itemId || "") === String(item.id))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || b.timestamp || "").localeCompare(String(a.createdAt || a.timestamp || "")));
+ const entries = movements.filter((movement) => movement.type === "entrada");
+ const exits = movements.filter((movement) => movement.type === "saida");
+ const adjustments = movements.filter((movement) => movement.type !== "entrada" && movement.type !== "saida");
+ const sumQty = (rows) => rows.reduce((total, movement) => total + Number(movement.quantity || 0), 0);
+ const sumValue = (rows) => roundCurrency(rows.reduce((total, movement) => total + Number(movement.totalCost || 0), 0));
+ const lastMovement = movements[0] || null;
+ const unitLabel = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+ const location = (state.stockLocations || []).find((entry) => String(entry.id) === String(item.locationId || ""));
+ const primarySupplier = item.primarySupplierId ? (state.people || []).find((entry) => String(entry.id) === String(item.primarySupplierId)) : null;
+ const projectIds = [...new Set(movements.map((movement) => String(movement.projectId || "")).filter(Boolean))];
+ const supplierIds = [...new Set([...movements.map((movement) => String(movement.supplierId || "")).filter(Boolean), item.primarySupplierId ? String(item.primarySupplierId) : ""].filter(Boolean))];
+ const movementIds = new Set(movements.map((movement) => String(movement.id)));
+ // Checklists de material: linhas gravadas para o item, mais as linhas derivadas
+ // das saídas para projeto (projectMaterialChecklistRows), sem duplicar.
+ const storedChecklists = (state.projectMaterialChecklists || []).filter((row) => String(row.itemId || "") === String(item.id) || movementIds.has(String(row.stockMovementId || "")));
+ const checklistByMovement = new Map();
+ storedChecklists.forEach((row) => checklistByMovement.set(String(row.stockMovementId || row.id), row));
+ projectIds.forEach((projectId) => {
+  const project = (state.projects || []).find((entry) => String(entry.id) === String(projectId));
+  if (!project) return;
+  projectMaterialChecklistRows(project)
+   .filter((row) => String(row.itemId || "") === String(item.id))
+   .forEach((row) => {
+    const key = String(row.stockMovementId || row.id);
+    if (!checklistByMovement.has(key)) checklistByMovement.set(key, row);
+   });
+ });
+ const checklists = [...checklistByMovement.values()];
+ const requests = (state.materialRequests || []).filter((request) => (request.items || []).some((entry) => String(entry.itemId || "") === String(item.id)));
+ const requestInstallationIds = new Set(requests.map((request) => String(request.installationId || "")).filter(Boolean));
+ const installations = (state.installations || []).filter((installation) =>
+  (installation.stockMaterials || []).some((entry) => String(entry.itemId || "") === String(item.id)) ||
+  requestInstallationIds.has(String(installation.id)));
+ const invoiceIds = new Set(movements.map((movement) => String(movement.invoiceId || "")).filter(Boolean));
+ const invoiceNumbers = new Set(movements.map((movement) => String(movement.invoiceNumber || "")).filter(Boolean));
+ const invoices = (state.invoices || []).filter((invoice) => invoiceIds.has(String(invoice.id)) || invoiceNumbers.has(String(invoice.number || "")));
+ const transactionIds = new Set(movements.map((movement) => String(movement.transactionId || "")).filter(Boolean));
+ const transactions = (state.transactions || []).filter((transaction) => transactionIds.has(String(transaction.id)) || String(transaction.stockItemId || "") === String(item.id));
+ const movementRow = (movement) => {
+  const project = movement.projectId ? (state.projects || []).find((entry) => String(entry.id) === String(movement.projectId)) : null;
+  const typeLabel = movement.type === "entrada" ? "Entrada" : movement.type === "saida" ? `Saída · ${STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || ""}` : "Ajuste";
+  return `<tr><td>${formatDate(movement.date)}</td><td>${escapeHtml(typeLabel)}</td><td class="money">${formatQuantity(movement.quantity)} ${escapeHtml(unitLabel)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td class="money">${formatQuantity(movement.balanceBefore)}</td><td class="money">${formatQuantity(movement.balanceAfter)}</td><td>${escapeHtml(project ? projectLabel(project) : "Sem projeto")}</td><td>${escapeHtml(movement.supplierId ? personName(movement.supplierId) : (movement.recipientName || "—"))}</td><td>${escapeHtml(movement.invoiceNumber || "—")}</td><td>${escapeHtml(stockUserName(movement.responsibleUserId))}</td><td>${escapeHtml(movement.returnForStockMovementId ? "Devolução de saída" : (movement.reason === "ajuste_manual_cadastro" ? "Ajuste manual pelo cadastro do item" : (movement.reason || "—")))}${movement.notes ? `<small class="muted block">${escapeHtml(movement.notes)}</small>` : ""}</td><td><button type="button" class="secondary-btn" data-stock-item-detail-movement="${escapeHtml(movement.id)}">Ver lançamento</button></td></tr>`;
+ };
+ const section = (heading, inner) => `<section class="stock-item-detail-section"><h3>${escapeHtml(heading)}</h3>${inner}</section>`;
+ const empty = (text) => `<p class="muted">${escapeHtml(text)}</p>`;
+ title.textContent = stockItemLabel(item);
+ subtitle.textContent = `${item.internalCode ? `Código ${item.internalCode} · ` : ""}${item.category || "Sem categoria"}${item.subcategory ? ` · ${item.subcategory}` : ""} · ${isStockItemActive(item) ? "Ativo" : "Inativo"}`;
+ summary.innerHTML = [
+  `<article><span>Entradas (todas)</span><strong>${formatQuantity(sumQty(entries))} ${escapeHtml(unitLabel)}</strong><small>${entries.length} lançamento(s) · ${money(sumValue(entries))}</small></article>`,
+  `<article><span>Saídas (todas)</span><strong>${formatQuantity(sumQty(exits))} ${escapeHtml(unitLabel)}</strong><small>${exits.length} lançamento(s) · ${money(sumValue(exits))}</small></article>`,
+  `<article><span>Ajustes</span><strong>${adjustments.length}</strong><small>${formatQuantity(sumQty(adjustments))} ${escapeHtml(unitLabel)}</small></article>`,
+  `<article><span>Saldo atual</span><strong>${formatQuantity(item.quantity)} ${escapeHtml(unitLabel)}</strong><small>Valor total ${money(Number(item.quantity || 0) * Number(item.averageCost || 0))}</small></article>`,
+  `<article><span>Último movimento</span><strong>${lastMovement ? formatDate(lastMovement.date) : "—"}</strong><small>${lastMovement ? (lastMovement.type === "entrada" ? "Entrada" : lastMovement.type === "saida" ? "Saída" : "Ajuste") : "Sem movimentações"}</small></article>`,
+  `<article><span>Projetos · Fornecedores</span><strong>${projectIds.length} · ${supplierIds.length}</strong><small>${checklists.length} checklist(s) · ${requests.length} solicitação(ões)</small></article>`,
+ ].join("");
+ body.innerHTML = [
+  section("Cadastro", `<div class="detail-grid">${[
+   detailItem("Nome", item.name || "Sem nome"),
+   detailItem("Código interno", item.internalCode || "—"),
+   detailItem("Código de barras", item.barcode || "—"),
+   detailItem("Descrição", item.description || "—", true),
+   detailItem("Categoria", item.category || "Sem categoria"),
+   detailItem("Subcategoria", item.subcategory || "—"),
+   detailItem("Marca", item.brand || "—"),
+   detailItem("Modelo", item.model || "—"),
+   detailItem("Unidade", unitLabel),
+   detailItem("Localização", location ? location.name : "—"),
+   detailItem("Fornecedor principal", primarySupplier ? primarySupplier.name : "—"),
+   detailItem("Custo médio", money(item.averageCost || 0)),
+   detailItem("Último custo de compra", money(item.lastPurchaseCost || 0)),
+   detailItem("Valor total em estoque", money(Number(item.quantity || 0) * Number(item.averageCost || 0))),
+   detailItem("Estoque mínimo", formatQuantity(item.minQuantity)),
+   detailItem("Estoque máximo", formatQuantity(item.maxQuantity)),
+   detailItem("Status", isStockItemActive(item) ? "Ativo" : "Inativo"),
+   detailItem("Situação", stockHealthLabel(stockInventoryHealth(item))),
+   detailItem("Observações", item.notes || "Sem observações", true),
+   detailItem("Cadastrado em", item.createdAt ? formatDate(String(item.createdAt).slice(0, 10)) : "—"),
+   detailItem("Última atualização", item.updatedAt ? formatDate(String(item.updatedAt).slice(0, 10)) : "—"),
+  ].join("")}</div>`),
+  section(`Todas as movimentações (${movements.length})`, movements.length ? `<div class="table-wrap"><table class="stock-monthly-movements-table stock-item-detail-table"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th class="money">Custo unit.</th><th class="money">Valor total</th><th>Saldo antes</th><th>Saldo depois</th><th>Projeto</th><th>Fornecedor / Recebeu</th><th>NF</th><th>Responsável</th><th>Motivo</th><th></th></tr></thead><tbody>${movements.map(movementRow).join("")}</tbody></table></div><p class="muted"><small>Entradas: ${entries.length} · Saídas: ${exits.length} · Ajustes: ${adjustments.length} · Valor total de entradas ${money(sumValue(entries))} · Valor total de saídas ${money(sumValue(exits))}.</small></p>` : empty("Nenhuma movimentação registrada para este item.")),
+  section(`Onde o item foi usado — projetos e instalações (${projectIds.length} projeto(s))`, projectIds.length ? `<ul class="stock-item-detail-list">${projectIds.map((projectId) => {
+   const project = (state.projects || []).find((entry) => String(entry.id) === String(projectId));
+   const projectMovements = movements.filter((movement) => String(movement.projectId || "") === String(projectId));
+   const projectInstallations = installations.filter((installation) => String(installation.projectId || "") === String(projectId));
+   return `<li><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong> — ${projectMovements.filter((m) => m.type === "entrada").length} entrada(s), ${projectMovements.filter((m) => m.type === "saida").length} saída(s)${projectInstallations.length ? ` · instalação(ões): ${projectInstallations.map((installation) => `${escapeHtml(installationTypeLabel(installation.serviceType))} (${escapeHtml(installation.status || "")})`).join(", ")}` : ""}</li>`;
+  }).join("")}</ul>` : empty("O item não foi vinculado a nenhum projeto.")),
+  section(`Checklists de material de projeto (${checklists.length})`, checklists.length ? `<div class="table-wrap"><table class="stock-monthly-movements-table"><thead><tr><th>Projeto</th><th>Qtd.</th><th>Custo unit.</th><th>Uso</th><th>Devolução</th><th>Qtd. devolvida</th><th>Observação</th></tr></thead><tbody>${checklists.map((row) => `<tr><td>${escapeHtml(projectName(row.projectId))}</td><td class="money">${formatQuantity(row.quantity)}</td><td class="money">${money(row.unitCost || 0)}</td><td>${escapeHtml(row.usedStatus || "pendente")}</td><td>${escapeHtml(row.returnStatus || "pendente")}</td><td class="money">${formatQuantity(row.returnedQuantity)}</td><td>${escapeHtml(row.observation || row.description || "—")}</td></tr>`).join("")}</tbody></table></div>` : empty("O item não aparece em nenhum checklist de material de projeto.")),
+  section(`Solicitações de material (${requests.length})`, requests.length ? `<ul class="stock-item-detail-list">${requests.map((request) => {
+   const entry = (request.items || []).find((row) => String(row.itemId || "") === String(item.id));
+   const project = (state.projects || []).find((row) => String(row.id) === String(request.projectId || ""));
+   return `<li><strong>${escapeHtml(project ? projectLabel(project) : "Projeto não encontrado")}</strong> — ${formatQuantity(entry?.quantity)} ${escapeHtml(unitLabel)} solicitados · ${escapeHtml(request.status || "—")} · solicitada em ${escapeHtml(request.requestedAt ? String(request.requestedAt).slice(0, 10) : "—")}${request.requestedBy ? ` por ${escapeHtml(request.requestedBy)}` : ""}${request.status === "atendida" ? ` · atendida em ${escapeHtml(request.fulfilledAt ? String(request.fulfilledAt).slice(0, 10) : "—")}` : ""}</li>`;
+  }).join("")}</ul>` : empty("O item não foi solicitado pela equipe de instalação.")),
+  section(`Instalações com este material (${installations.length})`, installations.length ? `<ul class="stock-item-detail-list">${installations.map((installation) => {
+   const entry = (installation.stockMaterials || []).find((row) => String(row.itemId || "") === String(item.id));
+   return `<li><strong>${escapeHtml(installationTypeLabel(installation.serviceType))}</strong> — projeto ${escapeHtml(projectName(installation.projectId))} · status ${escapeHtml(installation.status || "—")}${entry ? ` · ${formatQuantity(entry.quantity)} ${escapeHtml(unitLabel)}` : ""}${installation.scheduledDate ? ` · agendada em ${formatDate(installation.scheduledDate)}` : ""}${installation.completedDate ? ` · concluída em ${formatDate(installation.completedDate)}` : ""}</li>`;
+  }).join("")}</ul>` : empty("O item não está listado no material de nenhuma instalação.")),
+  section(`Fornecedores (${supplierIds.length})`, supplierIds.length ? `<ul class="stock-item-detail-list">${supplierIds.map((supplierId) => {
+   const supplier = (state.people || []).find((entry) => String(entry.id) === String(supplierId));
+   const count = movements.filter((movement) => String(movement.supplierId || "") === String(supplierId)).length;
+   return `<li><strong>${escapeHtml(supplier ? supplier.name : "Sem cadastro")}</strong>${supplierId === String(item.primarySupplierId || "") ? " · fornecedor principal" : ""}${count ? ` · ${count} entrada(s)` : ""}</li>`;
+  }).join("")}</ul>` : empty("Nenhum fornecedor vinculado a este item.")),
+  section(`Notas fiscais (${invoices.length})`, invoices.length ? `<ul class="stock-item-detail-list">${invoices.map((invoice) => `<li><strong>NF ${escapeHtml(invoice.number || "sem número")}</strong> — ${escapeHtml(invoice.kind || "")} · ${escapeHtml(invoice.status || "")} · ${escapeHtml(personName(invoice.personId))} · valor bruto ${money(invoice.grossAmount || 0)}${invoice.issueDate ? ` · emitida em ${formatDate(invoice.issueDate)}` : ""}</li>`).join("")}</ul>` : empty("Nenhuma nota fiscal vinculada às movimentações deste item.")),
+  section(`Contas vinculadas (${transactions.length})`, transactions.length ? `<ul class="stock-item-detail-list">${transactions.map((transaction) => `<li><strong>${escapeHtml(transaction.description || "Sem descrição")}</strong> — ${escapeHtml(transaction.type || "")} · ${money(transaction.amount || 0)} · ${escapeHtml(statusLabel(transaction.status))}${transaction.dueDate ? ` · vencimento ${formatDate(transaction.dueDate)}` : ""}${transaction.projectId ? ` · projeto ${escapeHtml(projectName(transaction.projectId))}` : ""}</li>`).join("")}</ul>` : empty("Nenhuma conta a pagar ou a receber vinculada às movimentações deste item.")),
+ ].join("");
+ body.querySelectorAll("[data-stock-item-detail-movement]").forEach((button) => button.addEventListener("click", () => {
+  const movementId = button.dataset.stockItemDetailMovement;
+  if (dialog.open) dialog.close();
+  openStockMovementDialog(movementId);
+ }));
+ if (!dialog.open) dialog.showModal();
+}
+
 function openStockMovementDialog(id) {
- const movement = state.stockMovements.find((entry) => entry.id === id);
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
  if (!movement) return;
- const item = state.stockItems.find((entry) => entry.id === movement.itemId);
- const transaction = movement.transactionId ? state.transactions.find((entry) => entry.id === movement.transactionId) : null;
+ const item = state.stockItems.find((entry) => String(entry.id) === String(movement.itemId));
+ const transaction = movement.transactionId ? state.transactions.find((entry) => String(entry.id) === String(movement.transactionId)) : null;
  const unitLabel = item ? STOCK_UNIT_LABELS[item.unit] || item.unit : "";
- els.stockMovementTitle.textContent = movement.type === "saida" ? "Detalhes da saída" : "Detalhes da movimentação";
- els.stockMovementDetails.innerHTML = [
+ els.stockMovementTitle.textContent = movement.type === "entrada" ? "Detalhes da entrada" : movement.type === "saida" ? "Detalhes da saída" : "Detalhes da movimentação";
+ const details = [
   detailItem("Item", item ? stockItemLabel(item) : movement.itemName || "Item removido"),
   detailItem("Data", formatDate(movement.date)),
-  detailItem("Tipo", STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída"),
+  detailItem("Tipo", movement.type === "ajuste" ? "Ajuste manual de estoque" : (STOCK_EXIT_TYPE_LABELS[movement.exitType] || (movement.type === "entrada" ? "Entrada" : movement.exitType) || "Saída")),
   detailItem("Quantidade", `${formatQuantity(movement.quantity)} ${unitLabel}`.trim()),
-  detailItem("Custo unit?rio", money(movement.unitCost)),
+  detailItem("Custo unitário", money(movement.unitCost)),
   detailItem("Valor total", money(movement.totalCost)),
   detailItem("Saldo antes", formatQuantity(movement.balanceBefore)),
   detailItem("Saldo depois", formatQuantity(movement.balanceAfter)),
   detailItem("Projeto", movement.projectId ? projectName(movement.projectId) : "Sem projeto"),
-  detailItem("Funcion?rio/equipe", movement.recipientName || "Não informado"),
- detailItem("Usuário responsável", stockUserName(movement.responsibleUserId)),
-  detailItem("Motivo", movement.reason || "Não informado"),
+  detailItem("Fornecedor", movement.supplierId ? personName(movement.supplierId) : "Não informado"),
+  detailItem("Nota fiscal", movement.invoiceNumber || (movement.invoiceId ? `NF vinculada: ${movement.invoiceId}` : "Não informada")),
+  detailItem("Funcionário/equipe", movement.recipientName || "Não informado"),
+  detailItem("Usuário responsável", stockUserName(movement.responsibleUserId)),
+  detailItem("Motivo", movement.reason === "ajuste_manual_cadastro" ? "Ajuste manual pelo cadastro do item" : (movement.reason || "Não informado")),
   detailItem("Conta vinculada", transaction ? `${transaction.description} - ${money(transaction.amount)} - ${statusLabel(transaction.status)}` : "Sem conta vinculada"),
   detailItem("Observações", movement.notes || "Sem observações", true),
- ].join("");
- els.stockMovementDialog.showModal();
+ ];
+ if (isAdmin() && ["entrada", "saida"].includes(movement.type)) {
+  details.push(`<div class="stock-movement-admin-actions full"><button class="secondary-btn" type="button" data-stock-movement-edit="${escapeHtml(movement.id)}">Editar movimentação</button><button class="danger-btn" type="button" data-stock-movement-delete="${escapeHtml(movement.id)}">Excluir movimentação</button></div>`);
+ }
+ els.stockMovementDetails.innerHTML = details.join("");
+ els.stockMovementDetails.querySelector("[data-stock-movement-edit]")?.addEventListener("click", () => renderStockMovementEditForm(movement.id));
+ els.stockMovementDetails.querySelector("[data-stock-movement-delete]")?.addEventListener("click", () => deleteStockMovement(movement.id));
+ if (!els.stockMovementDialog.open) els.stockMovementDialog.showModal();
+}
+
+function renderStockMovementEditForm(id) {
+ if (!isAdmin()) return toast("Apenas administradores podem editar movimentações do estoque.");
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
+ if (!movement || !["entrada", "saida"].includes(movement.type)) return;
+ const selected = (current, candidate) => String(current || "") === String(candidate || "") ? " selected" : "";
+ const itemOptions = state.stockItems.slice().sort((a,b)=>stockItemLabel(a).localeCompare(stockItemLabel(b),"pt-BR")).map((entry)=>`<option value="${escapeHtml(entry.id)}"${selected(movement.itemId,entry.id)}>${escapeHtml(stockItemLabel(entry))}</option>`).join("");
+ const projectOptions = `<option value="">Sem projeto</option>${state.projects.slice().sort((a,b)=>projectLabel(a).localeCompare(projectLabel(b),"pt-BR")).map((entry)=>`<option value="${escapeHtml(entry.id)}"${selected(movement.projectId,entry.id)}>${escapeHtml(projectLabel(entry))}</option>`).join("")}`;
+ const supplierPeople = state.people.filter((person)=>person.type === "fornecedor" || person.type === "ambos");
+ const supplierOptions = `<option value="">Sem fornecedor</option>${supplierPeople.map((person)=>`<option value="${escapeHtml(person.id)}"${selected(movement.supplierId,person.id)}>${escapeHtml(person.name)}</option>`).join("")}`;
+ const invoiceOptions = `<option value="">Sem NF vinculada</option>${state.invoices.filter((invoice)=>invoice.kind === "despesa" && invoice.status !== "cancelada").map((invoice)=>`<option value="${escapeHtml(invoice.id)}"${selected(movement.invoiceId,invoice.id)}>NF ${escapeHtml(invoice.number)} - ${escapeHtml(personName(invoice.personId))}</option>`).join("")}`;
+ const payables = businessTransactions().filter((entry)=>entry.type === "pagar").sort((a,b)=>String(b.dueDate||"").localeCompare(String(a.dueDate||""))).slice(0,100);
+ const transactionOptions = `<option value="">Sem conta vinculada</option>${payables.map((entry)=>`<option value="${escapeHtml(entry.id)}"${selected(movement.transactionId,entry.id)}>${escapeHtml(formatDate(entry.dueDate))} - ${escapeHtml(entry.description)} - ${money(entry.amount)}</option>`).join("")}`;
+ const exitTypeOptions = Object.entries(STOCK_EXIT_TYPE_LABELS).map(([value,label])=>`<option value="${escapeHtml(value)}"${selected(movement.exitType,value)}>${escapeHtml(label)}</option>`).join("");
+ const fields = [
+  `<label><span>Data</span><input id="stockMovementEditDate" type="date" value="${escapeHtml(movement.date || todayIso)}" required></label>`,
+  `<label><span>Material</span><select id="stockMovementEditItem">${itemOptions || `<option value="">Nenhum material cadastrado</option>`}</select></label>`,
+  `<label><span>Quantidade</span><input id="stockMovementEditQuantity" type="number" min="0.01" step="0.01" value="${escapeHtml(movement.quantity)}" required></label>`,
+  `<label><span>Custo unitário (R$)</span><input id="stockMovementEditUnitCost" type="number" min="0" step="0.01" value="${escapeHtml(movement.unitCost)}" required></label>`,
+ ];
+ if (movement.type === "entrada") fields.push(
+  `<label><span>Fornecedor</span><select id="stockMovementEditSupplier">${supplierOptions}</select></label>`,
+  `<label><span>Número da NF</span><input id="stockMovementEditInvoiceNumber" maxlength="40" value="${escapeHtml(movement.invoiceNumber || "")}"></label>`,
+  `<label><span>NF de despesa vinculada</span><select id="stockMovementEditInvoice">${invoiceOptions}</select></label>`,
+  `<label><span>Conta a pagar vinculada</span><select id="stockMovementEditTransaction">${transactionOptions}</select></label>`,
+  `<label class="full"><span>Projeto vinculado</span><select id="stockMovementEditProject">${projectOptions}</select></label>`
+ );
+ else fields.push(
+  `<label><span>Tipo de saída</span><select id="stockMovementEditExitType">${exitTypeOptions}</select></label>`,
+  `<label><span>Projeto de destino</span><select id="stockMovementEditProject">${projectOptions}</select></label>`,
+  `<label><span>Funcionário/equipe</span><input id="stockMovementEditRecipient" maxlength="120" value="${escapeHtml(movement.recipientName || "")}"></label>`,
+  `<label class="full"><span>Motivo</span><input id="stockMovementEditReason" maxlength="200" value="${escapeHtml(movement.reason || "")}"></label>`
+ );
+ fields.push(`<label class="full"><span>Observações</span><textarea id="stockMovementEditNotes" rows="3" maxlength="300">${escapeHtml(movement.notes || "")}</textarea></label>`);
+ els.stockMovementTitle.textContent = movement.type === "entrada" ? "Editar entrada de material" : "Editar saída de material";
+ els.stockMovementDetails.innerHTML = `<div class="stock-movement-edit-grid">${fields.join("")}<div class="stock-movement-admin-actions full"><button class="secondary-btn" type="button" data-stock-movement-edit-cancel>Cancelar</button><button class="primary-btn" type="button" data-stock-movement-edit-save="${escapeHtml(movement.id)}">Salvar alterações</button></div></div>`;
+ const itemSelect = els.stockMovementDetails.querySelector("#stockMovementEditItem");
+ if (itemSelect) enhanceSearchableSelect(itemSelect, { placeholder: "Buscar material" });
+ const projectSelect = els.stockMovementDetails.querySelector("#stockMovementEditProject");
+ if (projectSelect) enhanceSearchableSelect(projectSelect, { placeholder: "Buscar projeto" });
+ els.stockMovementDetails.querySelector("[data-stock-movement-edit-cancel]")?.addEventListener("click", () => openStockMovementDialog(movement.id));
+ els.stockMovementDetails.querySelector("[data-stock-movement-edit-save]")?.addEventListener("click", () => saveStockMovementEdit(movement.id));
+}
+
+function stockMovementEffect(movement) {
+ const quantity = Number(movement?.quantity || 0);
+ return movement?.type === "entrada" ? quantity : movement?.type === "saida" ? -quantity : 0;
+}
+
+function stockMovementHistoryAfterPivot(itemId, pivotMovement, historySnapshot = state.stockMovements) {
+ const ordered = (historySnapshot || []).map((movement, index) => ({ movement, index }))
+  .sort((a, b) => stockMovementStamp(a.movement).localeCompare(stockMovementStamp(b.movement)) || a.index - b.index);
+ const pivotIndex = ordered.findIndex((row) => String(row.movement.id) === String(pivotMovement.id));
+ if (pivotIndex < 0) return [];
+ return ordered.slice(pivotIndex + 1).filter((row) => String(row.movement.itemId) === String(itemId)).map((row) => row.movement);
+}
+
+function shiftStockMovementBalances(movements, delta) {
+ const adjustment = Number(delta || 0);
+ if (!adjustment) return;
+ (movements || []).forEach((movement) => {
+  movement.balanceBefore = roundCurrency(Number(movement.balanceBefore || 0) + adjustment);
+  movement.balanceAfter = roundCurrency(Number(movement.balanceAfter || 0) + adjustment);
+ });
+}
+
+function recalculateStockCostAfterMovementEdit(item, beforeQuantity, beforeAverageCost, oldMovement, newMovement) {
+ if (!item || !Number.isFinite(Number(item.quantity))) return;
+ let estimatedValue = Math.max(0, Number(beforeQuantity || 0) * Math.max(0, Number(beforeAverageCost || 0)));
+ if (oldMovement?.type === "entrada" && String(oldMovement.itemId) === String(item.id)) estimatedValue -= Number(oldMovement.totalCost || Number(oldMovement.quantity || 0) * Number(oldMovement.unitCost || 0));
+ if (newMovement?.type === "entrada" && String(newMovement.itemId) === String(item.id)) estimatedValue += Number(newMovement.totalCost || Number(newMovement.quantity || 0) * Number(newMovement.unitCost || 0));
+ item.averageCost = Number(item.quantity) > 0 ? roundCurrency(Math.max(0, estimatedValue) / Number(item.quantity)) : 0;
+ if (newMovement?.type === "entrada" && String(newMovement.itemId) === String(item.id)) item.lastPurchaseCost = Number(newMovement.unitCost || 0);
+ else if (oldMovement?.type === "entrada" && String(oldMovement.itemId) === String(item.id)) {
+  const latest = state.stockMovements.filter((entry)=>entry.type === "entrada" && String(entry.itemId) === String(item.id) && String(entry.id) !== String(oldMovement.id)).sort((a,b)=>stockMovementStamp(a).localeCompare(stockMovementStamp(b))).at(-1);
+  if (latest) item.lastPurchaseCost = Number(latest.unitCost || 0);
+ }
+ item.updatedAt = new Date().toISOString();
+}
+
+function synchronizeAutoStockExitTransaction(movement, item, totalCost, exitType, projectId) {
+ const linkedIndex = state.transactions.findIndex((entry) => String(entry.id) === String(movement.transactionId || ""));
+ const linked = linkedIndex >= 0 ? state.transactions[linkedIndex] : null;
+ const autoLinked = linked?.source === "stock_exit";
+ const project = projectId ? state.projects.find((entry) => String(entry.id) === String(projectId)) : null;
+ const shouldCreateProjectCost = exitType === "consumo_projeto" && Boolean(project);
+ if (!shouldCreateProjectCost) {
+  if (autoLinked) state.transactions.splice(linkedIndex, 1);
+  if (autoLinked) movement.transactionId = "";
+  return;
+ }
+ // Never overwrite or delete an ordinary payable linked by the user.
+ if (linked && !autoLinked) return;
+ const opportunity = project ? state.opportunities.find((entry)=>entry.id === project.opportunityId || entry.projectId === project.id) : null;
+ const transactionId = autoLinked ? linked.id : crypto.randomUUID();
+ const transaction = {
+  ...(autoLinked ? linked : {}),
+  id: transactionId,
+  type: "pagar",
+  personId: "",
+  description: `Consumo de estoque: ${stockItemLabel(item)} (${formatQuantity(movement.quantity)} ${STOCK_UNIT_LABELS[item.unit] || item.unit})`,
+  category: item.category || "Material de estoque",
+  dreGroup: defaultDreGroup("pagar"),
+  dueDate: movement.date,
+  amount: totalCost,
+  status: "pago",
+  paidDate: "",
+  notes: "Gerado automaticamente pela saída de estoque para projeto.",
+  source: "stock_exit",
+  directProjectCost: true,
+  stockItemId: item.id,
+  stockQuantity: movement.quantity,
+  stockUnitCost: movement.unitCost,
+  projectId: project.id,
+  allocations: [{ projectId: project.id, amount: totalCost }],
+  processId: project.processId || opportunity?.processId || "",
+  opportunityId: opportunity?.id || "",
+  contractId: project.contractId || opportunity?.contractId || "",
+  protocolId: project.protocolId || "",
+  installationId: project.installationId || "",
+  saleId: project.saleId || opportunity?.saleId || "",
+  installmentNumber: "",
+  installmentTotal: "",
+  bankMovementId: "",
+  invoiceId: "",
+  updatedAt: new Date().toISOString(),
+ };
+ if (autoLinked) state.transactions[linkedIndex] = transaction;
+ else state.transactions.push(transaction);
+ movement.transactionId = transactionId;
+}
+
+function recalculateProjectStockCosts(projectIds) {
+ const ids = new Set((projectIds || []).filter(Boolean).map(String));
+ ids.forEach((id) => {
+  const project = state.projects.find((entry) => String(entry.id) === id);
+  if (!project) return;
+  project.stockEnabled = true;
+  project.stockCostRealized = roundCurrency(state.transactions.filter((entry)=>entry.type === "pagar" && entry.directProjectCost && String(entry.projectId) === id).reduce((total,entry)=>total+Number(entry.amount||0),0));
+  project.updatedAt = new Date().toISOString();
+ });
+}
+
+async function saveStockMovementEdit(id) {
+ if (!isAdmin()) return toast("Apenas administradores podem editar movimentações do estoque.");
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
+ if (!movement || !["entrada", "saida"].includes(movement.type)) return;
+ const read = (selector) => els.stockMovementDetails.querySelector(selector);
+ for (const field of els.stockMovementDetails.querySelectorAll("input[required], select[required], textarea[required]")) {
+  if (!field.reportValidity()) return;
+ }
+ const nextItemId = String(read("#stockMovementEditItem")?.value || "");
+ const nextItem = state.stockItems.find((entry) => String(entry.id) === nextItemId);
+ const nextDate = String(read("#stockMovementEditDate")?.value || "");
+ const nextQuantity = Number(read("#stockMovementEditQuantity")?.value || 0);
+ const nextUnitCost = Number(read("#stockMovementEditUnitCost")?.value || 0);
+ if (!nextItem || !nextDate || !Number.isFinite(nextQuantity) || nextQuantity <= 0 || !Number.isFinite(nextUnitCost) || nextUnitCost < 0) return toast("Informe material, data, quantidade e custo unitário válidos.");
+ const nextExitType = movement.type === "saida" ? String(read("#stockMovementEditExitType")?.value || movement.exitType || "outro") : movement.exitType;
+ const nextProjectId = String(read("#stockMovementEditProject")?.value || "");
+ if (movement.type === "saida" && nextExitType === "consumo_projeto" && !nextProjectId) return toast("Selecione um projeto para a saída do tipo consumo em projeto.");
+ const oldItem = state.stockItems.find((entry) => String(entry.id) === String(movement.itemId));
+ if (!oldItem) return toast("O material original da movimentação não existe mais no cadastro.");
+ const previousState = normalizeState(cloneStateValue(state));
+ const historySnapshot = state.stockMovements.slice();
+ const oldMovement = { ...movement };
+ const oldHistoryLater = stockMovementHistoryAfterPivot(oldMovement.itemId, oldMovement, historySnapshot);
+ const newHistoryLater = String(oldMovement.itemId) === String(nextItem.id) ? oldHistoryLater : stockMovementHistoryAfterPivot(nextItem.id, oldMovement, historySnapshot);
+ const newMovement = {
+  ...movement,
+  itemId: nextItem.id,
+  date: nextDate,
+  quantity: nextQuantity,
+  unitCost: nextUnitCost,
+  totalCost: roundCurrency(nextQuantity * nextUnitCost),
+  projectId: movement.type === "saida" && nextExitType !== "consumo_projeto" ? "" : nextProjectId,
+  notes: String(read("#stockMovementEditNotes")?.value || "").trim(),
+  updatedAt: new Date().toISOString(),
+ };
+ if (movement.type === "entrada") {
+  newMovement.supplierId = String(read("#stockMovementEditSupplier")?.value || "");
+  newMovement.invoiceNumber = String(read("#stockMovementEditInvoiceNumber")?.value || "").trim();
+  newMovement.invoiceId = String(read("#stockMovementEditInvoice")?.value || "");
+  newMovement.transactionId = String(read("#stockMovementEditTransaction")?.value || "");
+ } else {
+  newMovement.exitType = nextExitType;
+  newMovement.recipientName = String(read("#stockMovementEditRecipient")?.value || "").trim();
+  newMovement.reason = String(read("#stockMovementEditReason")?.value || "").trim();
+ }
+ const itemsBefore = new Map();
+ [oldItem, nextItem].forEach((item) => {
+  if (item && !itemsBefore.has(String(item.id))) itemsBefore.set(String(item.id), { item, quantity: Number(item.quantity || 0), averageCost: Number(item.averageCost || 0) });
+ });
+ const oldEffect = stockMovementEffect(oldMovement);
+ const newEffect = stockMovementEffect(newMovement);
+ const sameItem = String(oldItem.id) === String(nextItem.id);
+ if (sameItem) shiftStockMovementBalances(oldHistoryLater, newEffect - oldEffect);
+ else {
+  shiftStockMovementBalances(oldHistoryLater, -oldEffect);
+  shiftStockMovementBalances(newHistoryLater, newEffect);
+ }
+ const oldBeforeForNewMovement = sameItem
+  ? Number(oldMovement.balanceBefore || 0)
+  : roundCurrency(Number(itemsBefore.get(String(nextItem.id))?.quantity || 0) - newHistoryLater.reduce((total, entry) => total + stockMovementEffect(entry), 0));
+ oldItem.quantity = roundCurrency(Number(oldItem.quantity || 0) - oldEffect);
+ nextItem.quantity = roundCurrency(Number(nextItem.quantity || 0) + newEffect);
+ // Administradores podem editar livremente (correção de lançamentos incorretos).
+ // Demais perfis não podem deixar o estoque negativo.
+ if (!isAdmin() && (oldItem.quantity < -0.0001 || nextItem.quantity < -0.0001)) {
+  Object.assign(state, previousState);
+  return toast("Essa alteração deixaria o estoque negativo. Confira o saldo disponível antes de salvar.");
+ }
+ oldItem.quantity = Math.max(0, oldItem.quantity);
+ nextItem.quantity = Math.max(0, nextItem.quantity);
+ // Remove from history before applying cost recomputation so an entry is not counted twice.
+ state.stockMovements = state.stockMovements.filter((entry) => String(entry.id) !== String(oldMovement.id));
+ movement.itemId = newMovement.itemId;
+ movement.date = newMovement.date;
+ movement.quantity = newMovement.quantity;
+ movement.unitCost = newMovement.unitCost;
+ movement.totalCost = newMovement.totalCost;
+ movement.projectId = newMovement.projectId;
+ movement.notes = newMovement.notes;
+ movement.updatedAt = newMovement.updatedAt;
+ Object.assign(movement, movement.type === "entrada" ? {
+  supplierId: newMovement.supplierId,
+  invoiceNumber: newMovement.invoiceNumber,
+  invoiceId: newMovement.invoiceId,
+  transactionId: newMovement.transactionId,
+ } : {
+  exitType: newMovement.exitType,
+  recipientName: newMovement.recipientName,
+  reason: newMovement.reason,
+ });
+ const oldCostMove = oldMovement.type === "entrada" ? oldMovement : null;
+ const newCostMove = movement.type === "entrada" ? movement : null;
+ for (const { item, quantity, averageCost } of itemsBefore.values()) {
+  if (movement.type === "entrada") recalculateStockCostAfterMovementEdit(item, quantity, averageCost, oldCostMove, newCostMove);
+  else item.updatedAt = new Date().toISOString();
+ }
+ const oldProjectId = oldMovement.projectId || "";
+ if (movement.type === "saida") synchronizeAutoStockExitTransaction(movement, nextItem, movement.totalCost, movement.exitType, movement.projectId);
+ const linkedTransaction = movement.transactionId ? state.transactions.find((entry)=>String(entry.id) === String(movement.transactionId)) : null;
+ if (movement.type === "saida" && linkedTransaction?.source === "stock_exit") {
+  linkedTransaction.amount = movement.totalCost;
+  linkedTransaction.stockQuantity = movement.quantity;
+  linkedTransaction.stockUnitCost = movement.unitCost;
+  linkedTransaction.stockItemId = movement.itemId;
+ }
+ movement.balanceBefore = roundCurrency(oldBeforeForNewMovement);
+ movement.balanceAfter = roundCurrency(oldBeforeForNewMovement + newEffect);
+ state.stockMovements.push(movement);
+ if (movement.type === "saida") recalculateProjectStockCosts([oldProjectId, movement.projectId, oldMovement.projectId]);
+ renderAll();
+ try {
+  await persistAndConfirm(movement.type === "saida" ? ["estoque", "financeiro", "projetos"] : "estoque");
+  toast("Movimentação atualizada e sincronizada.");
+  openStockMovementDialog(movement.id);
+ } catch (error) {
+  console.error("Falha ao editar movimentação de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  openStockMovementDialog(id);
+  toast("A alteração não foi confirmada no servidor e foi revertida.");
+ }
+}
+
+async function deleteStockMovement(id) {
+ if (!isAdmin()) return toast("Apenas administradores podem excluir movimentações do estoque.");
+ const movement = state.stockMovements.find((entry) => String(entry.id) === String(id));
+ if (!movement || !["entrada", "saida"].includes(movement.type)) return;
+ const item = state.stockItems.find((entry) => String(entry.id) === String(movement.itemId));
+ if (!item) return toast("O material da movimentação não foi localizado.");
+ const itemName = stockItemLabel(item);
+ if (!window.confirm(`Confirma excluir a ${movement.type === "entrada" ? "entrada" : "saída"} de ${itemName} (${formatQuantity(movement.quantity)})? O saldo será ajustado e a exclusão sincronizada.`)) return;
+ const previousState = normalizeState(cloneStateValue(state));
+ const historySnapshot = state.stockMovements.slice();
+ const laterMovements = stockMovementHistoryAfterPivot(movement.itemId, movement, historySnapshot);
+ const oldProjectId = movement.projectId || "";
+ const oldEffect = stockMovementEffect(movement);
+ const nextQuantity = roundCurrency(Number(item.quantity || 0) - oldEffect);
+ // Administradores podem excluir livremente. Demais perfis não podem deixar o estoque negativo.
+ if (!isAdmin() && nextQuantity < -0.0001) {
+  return toast("Não é possível excluir esta entrada porque o saldo atual não comporta a retirada dessa quantidade. Regularize o saldo antes de excluir.");
+ }
+ const beforeQuantity = Number(item.quantity || 0);
+ const beforeAverageCost = Number(item.averageCost || 0);
+ shiftStockMovementBalances(laterMovements, -oldEffect);
+ item.quantity = Math.max(0, nextQuantity);
+ state.stockMovements = state.stockMovements.filter((entry) => String(entry.id) !== String(movement.id));
+ if (movement.type === "entrada") recalculateStockCostAfterMovementEdit(item, beforeQuantity, beforeAverageCost, movement, null);
+ if (movement.type === "saida") {
+  const linkedIndex = state.transactions.findIndex((entry)=>String(entry.id) === String(movement.transactionId || "") && entry.source === "stock_exit");
+  if (linkedIndex >= 0) state.transactions.splice(linkedIndex, 1);
+  recalculateProjectStockCosts([oldProjectId]);
+ }
+ renderAll();
+ try {
+  await persistAndConfirm(movement.type === "saida" ? ["estoque", "financeiro", "projetos"] : "estoque");
+  els.stockMovementDialog.close();
+  toast("Movimentação excluída e saldo do estoque atualizado.");
+ } catch (error) {
+  console.error("Falha ao excluir movimentação de estoque", error);
+  Object.assign(state, previousState);
+  renderAll();
+  openStockMovementDialog(id);
+  toast("A exclusão não foi confirmada no servidor e foi revertida.");
+ }
 }
 
 function detailItem(label, value, full = false) {
@@ -19218,10 +23688,167 @@ function detailItem(label, value, full = false) {
   </article>`;
 }
 
+
+function openStockPurchaseItemsDialog() {
+ const dialog = document.querySelector("#stockMonthlyMovementsDialog");
+ const title = document.querySelector("#stockMonthlyMovementsTitle");
+ const subtitle = document.querySelector("#stockMonthlyMovementsSubtitle");
+ const summary = document.querySelector("#stockMonthlyMovementsSummary");
+ const list = document.querySelector("#stockMonthlyMovementsList");
+ if (!dialog || !title || !summary || !list) return;
+ // Este diálogo reutiliza o mesmo <dialog> das movimentações do mês, mas mostra
+ // itens a comprar, não movimentações: a busca mensal não se aplica aqui.
+ stockMonthlyMovementsSearch = "";
+ const monthlySearchWrap = document.querySelector("#stockMonthlyMovementsSearchWrap");
+ if (monthlySearchWrap) monthlySearchWrap.classList.add("hidden");
+ const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+ if (monthlySearchInput) monthlySearchInput.value = "";
+ const rows = state.stockItems
+  .filter(isStockItemActive)
+  .filter((item) => Number(item.quantity || 0) < Number(item.minQuantity || 0))
+  .slice()
+  .sort((a, b) => (Number(a.quantity || 0) - Number(a.minQuantity || 0)) - (Number(b.quantity || 0) - Number(b.minQuantity || 0)) || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"));
+ const totalMissing = sum(rows.map((item) => Math.max(0, Number(item.minQuantity || 0) - Number(item.quantity || 0))));
+ title.textContent = "Itens a comprar";
+ subtitle.textContent = "Materiais com saldo abaixo do estoque mínimo, incluindo itens zerados.";
+ summary.innerHTML = `<article><span>Materiais para comprar</span><strong>${rows.length}</strong></article><article><span>Quantidade para atingir o mínimo</span><strong>${formatQuantity(totalMissing)}</strong></article>`;
+ list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Material</th><th>Código</th><th>Categoria</th><th>Saldo atual</th><th>Estoque mínimo</th><th>Comprar para atingir o mínimo</th></tr></thead><tbody>${rows.map((item) => {
+  const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+  const quantity = Number(item.quantity || 0);
+  const minimum = Number(item.minQuantity || 0);
+  const missing = Math.max(0, minimum - quantity);
+  return `<tr><td><strong>${escapeHtml(stockItemLabel(item))}</strong></td><td>${escapeHtml(item.internalCode || "—")}</td><td>${escapeHtml(stockVisualGroup(item) || "Sem categoria")}</td><td>${formatQuantity(quantity)} ${escapeHtml(unit)}</td><td>${formatQuantity(minimum)} ${escapeHtml(unit)}</td><td><strong>${formatQuantity(missing)} ${escapeHtml(unit)}</strong></td></tr>`;
+ }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">Não há itens abaixo do estoque mínimo no momento.</div>`;
+ if (!dialog.open) dialog.showModal();
+}
+
+// Texto pesquisável de uma movimentação do mês: item, projeto, fornecedor, NF e
+// motivo. "Bateria" também encontra itens BESS (e vice-versa), por nome ou categoria.
+function stockMonthlyMovementHaystack(movement) {
+ const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+ const parts = [
+  movement.itemName, movement.itemNameSnapshot, item?.name, item?.internalCode, item?.barcode,
+  item?.description, item?.category, item?.subcategory, item?.brand, item?.model,
+  movement.projectId ? projectName(movement.projectId) : "",
+  movement.projectId ? (state.projects.find((entry) => String(entry.id) === String(movement.projectId))?.code || "") : "",
+  movement.supplierId ? personName(movement.supplierId) : "",
+  movement.invoiceNumber, movement.invoiceId, movement.recipientName, movement.reason,
+  STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType, movement.notes,
+ ];
+ const haystack = normalizeStockCatalogText(parts.join(" "));
+ // Sinônimo bateria <-> BESS: o termo digitado casa com qualquer um dos dois.
+ if (/\b(BATERIA|BATERIAS|BESS)\b/.test(` ${haystack} `)) return `${haystack} BATERIA BATERIAS BESS`;
+ return haystack;
+}
+
+function stockMonthlyMovementMatchesSearch(movement, search) {
+ const query = normalizeStockCatalogText(search || "");
+ if (!query) return true;
+ const terms = query.split(/\s+/).filter(Boolean);
+ const haystack = stockMonthlyMovementHaystack(movement);
+ return terms.every((term) => haystack.includes(term));
+}
+
+function openStockMonthlyMovementsDialog(type) {
+ const movementType = type === "entrada" ? "entrada" : "saida";
+ stockMonthlyMovementsType = movementType;
+ // A busca é limpa a cada abertura e ao trocar de tipo (entrada/saída).
+ stockMonthlyMovementsSearch = "";
+ const monthlySearchInput = document.querySelector("#stockMonthlyMovementsSearch");
+ if (monthlySearchInput) monthlySearchInput.value = "";
+ const monthlySearchWrap = document.querySelector("#stockMonthlyMovementsSearchWrap");
+ if (monthlySearchWrap) monthlySearchWrap.classList.remove("hidden");
+ renderStockMonthlyMovementsList();
+ const dialog = document.querySelector("#stockMonthlyMovementsDialog");
+ if (dialog && !dialog.open) dialog.showModal();
+}
+
+// Re-renderiza só o conteúdo do diálogo de Entradas/Saídas do mês, aplicando o
+// filtro de período, o tipo e a busca digitada. Os totais do resumo são
+// recalculados sobre as linhas filtradas, não sobre o mês inteiro.
+function renderStockMonthlyMovementsList() {
+ const movementType = stockMonthlyMovementsType === "entrada" ? "entrada" : "saida";
+ const dialog = document.querySelector("#stockMonthlyMovementsDialog");
+ const title = document.querySelector("#stockMonthlyMovementsTitle");
+ const subtitle = document.querySelector("#stockMonthlyMovementsSubtitle");
+ const summary = document.querySelector("#stockMonthlyMovementsSummary");
+ const list = document.querySelector("#stockMonthlyMovementsList");
+ if (!dialog || !title || !summary || !list) return;
+ const label = movementType === "entrada" ? "Entradas" : "Saídas";
+ const period = getStockMovementPeriod();
+ const periodValid = Boolean(period.start && period.end && period.start <= period.end);
+ const allRows = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .filter((movement) => movement.type === movementType)
+  .filter((movement) => periodValid && isInPeriod(movement.date, period.start, period.end))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const rows = allRows.filter((movement) => stockMonthlyMovementMatchesSearch(movement, stockMonthlyMovementsSearch));
+ const total = roundCurrency(sum(rows.map((movement) => Number(movement.totalCost || 0))));
+ const totalQuantity = sum(rows.map((movement) => Number(movement.quantity || 0)));
+ const searchActive = Boolean(String(stockMonthlyMovementsSearch || "").trim());
+ title.textContent = `${label} · ${period.label}`;
+ subtitle.textContent = periodValid ? `Movimentações de ${formatDate(period.start)} a ${formatDate(period.end)}${searchActive ? ` · busca por “${stockMonthlyMovementsSearch.trim()}”: ${rows.length} de ${allRows.length} no período.` : "."}` : "Informe uma data inicial e final válidas para consultar as movimentações.";
+ summary.innerHTML = `<article><span>Movimentações${searchActive ? " (filtradas)" : ""}</span><strong>${rows.length}</strong></article><article><span>Valor total${searchActive ? " (filtrado)" : ""}</span><strong>${money(total)}</strong></article><article><span>Quantidade movimentada${searchActive ? " (filtrada)" : ""}</span><strong>${formatQuantity(totalQuantity)}</strong></article>`;
+ list.innerHTML = rows.length ? `<table class="stock-monthly-movements-table"><thead><tr><th>Data</th><th>Material / referência</th><th>Quantidade</th><th class="money">Custo unitário</th><th class="money">Valor total</th><th>Projeto / origem</th><th>Ações</th></tr></thead><tbody>${rows.map((movement) => {
+  const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+  const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+  const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+  const reference = movementType === "entrada"
+   ? [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ")
+   : [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
+  const context = movement.projectId ? projectName(movement.projectId) : (movementType === "entrada" ? "Entrada sem projeto" : (movement.reason || "Sem projeto"));
+  return `<tr><td>${formatDate(movement.date)}</td><td><button type="button" class="stock-month-movement-open" data-stock-item-detail="${escapeHtml(movement.itemId || "")}" title="Clique para ver todas as informações deste item"><span class="stock-monthly-movement-item">${escapeHtml(itemName)}</span><span class="stock-monthly-movement-meta">${escapeHtml(reference || "Sem referência")}</span></button></td><td>${formatQuantity(movement.quantity)} ${escapeHtml(unit)}</td><td class="money">${money(movement.unitCost || 0)}</td><td class="money"><strong>${money(movement.totalCost || 0)}</strong></td><td>${escapeHtml(context)}</td><td><button type="button" class="secondary-btn" data-stock-month-movement-id="${escapeHtml(movement.id)}">Ver lançamento</button></td></tr>`;
+ }).join("")}</tbody></table>` : `<div class="stock-monthly-movements-empty">${searchActive ? `Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} encontrada para “${escapeHtml(String(stockMonthlyMovementsSearch).trim())}” no período selecionado.` : `Nenhuma ${movementType === "entrada" ? "entrada" : "saída"} registrada no período selecionado.`}</div>`;
+ list.querySelectorAll("[data-stock-month-movement-id]").forEach((button) => button.addEventListener("click", () => {
+  const movementId = button.dataset.stockMonthMovementId;
+  if (dialog.open) dialog.close();
+  openStockMovementDialog(movementId);
+ }));
+}
+
+function getStockMovementPeriod() {
+ const mode = document.querySelector("#stockMovementPeriodMode")?.value || "month";
+ const monthInput = document.querySelector("#stockMovementPeriodMonth");
+ const startInput = document.querySelector("#stockMovementPeriodStart");
+ const endInput = document.querySelector("#stockMovementPeriodEnd");
+ if (mode === "custom") {
+  return {
+   start: startInput?.value || "",
+   end: endInput?.value || "",
+   label: "período personalizado"
+  };
+ }
+ const month = monthInput?.value || currentMonthStart.slice(0, 7);
+ const [year, monthNumber] = month.split("-").map(Number);
+ if (!year || !monthNumber || monthNumber < 1 || monthNumber > 12) {
+  return { start: currentMonthStart, end: currentMonthEnd, label: "mês selecionado" };
+ }
+ const start = `${year}-${String(monthNumber).padStart(2, "0")}-01`;
+ const lastDay = new Date(year, monthNumber, 0).getDate();
+ const end = `${year}-${String(monthNumber).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+ return { start, end, label: new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(`${start}T12:00:00`)) };
+}
+
+document.addEventListener("change", (event) => {
+ if (!event.target.closest("#stockMovementPeriodMode, #stockMovementPeriodMonth, #stockMovementPeriodStart, #stockMovementPeriodEnd")) return;
+ const mode = document.querySelector("#stockMovementPeriodMode")?.value || "month";
+ document.querySelector("#stockMovementPeriodMonth")?.classList.toggle("hidden", mode !== "month");
+ document.querySelector("#stockMovementCustomRange")?.classList.toggle("hidden", mode !== "custom");
+ const period = getStockMovementPeriod();
+ const caption = document.querySelector("#stockMovementPeriodCaption");
+ if (caption) caption.textContent = mode === "custom"
+  ? `Valores entre ${period.start ? formatDate(period.start) : "—"} e ${period.end ? formatDate(period.end) : "—"}.`
+  : `Valores de entradas e saídas em ${period.label}.`;
+ renderStockAlerts();
+});
+
 function renderStockAlerts() {
  const items = state.stockItems.filter(isStockItemActive);
  const totalValue = sum(items.map((item) => Number(item.quantity || 0) * Number(item.averageCost || 0)));
- const monthMovements = state.stockMovements.filter((movement) => !isOperationalTestStockMovement(movement) && isInPeriod(movement.date, currentMonthStart, currentMonthEnd));
+ const period = getStockMovementPeriod();
+ const periodValid = Boolean(period.start && period.end && period.start <= period.end);
+ const monthMovements = state.stockMovements.filter((movement) => !isOperationalTestStockMovement(movement) && periodValid && isInPeriod(movement.date, period.start, period.end));
  const monthEntries = sum(monthMovements.filter((movement) => movement.type === "entrada").map((movement) => Number(movement.totalCost || 0)));
  const monthExits = sum(monthMovements.filter((movement) => movement.type === "saida").map((movement) => Number(movement.totalCost || 0)));
  els.stockTotalValue.textContent = money(totalValue);
@@ -19232,6 +23859,19 @@ function renderStockAlerts() {
  els.stockMonthEntryTotal.textContent = money(monthEntries);
  els.stockMonthExitTotal.textContent = money(monthExits);
  els.stockMonthResultTotal.textContent = money(monthEntries - monthExits);
+ const periodSuffix = document.querySelector("#stockMovementPeriodMode")?.value === "custom" ? "no período" : "no mês";
+ const entryLabel = document.querySelector("#stockMonthEntryLabel");
+ const exitLabel = document.querySelector("#stockMonthExitLabel");
+ const resultLabel = document.querySelector("#stockMonthResultLabel");
+ if (entryLabel) entryLabel.textContent = `Entradas ${periodSuffix}`;
+ if (exitLabel) exitLabel.textContent = `Saídas ${periodSuffix}`;
+ if (resultLabel) resultLabel.textContent = `Resultado ${periodSuffix}`;
+ const caption = document.querySelector("#stockMovementPeriodCaption");
+ if (caption && !caption.dataset.initialized) {
+  const monthInput = document.querySelector("#stockMovementPeriodMonth");
+  if (monthInput && !monthInput.value) monthInput.value = currentMonthStart.slice(0, 7);
+  caption.dataset.initialized = "true";
+ }
  document.querySelectorAll("[data-stock-status-filter]").forEach((card) => {
   card.classList.toggle("active-filter", els.stockFilterStatus.value === card.dataset.stockStatusFilter);
  });
@@ -19262,6 +23902,7 @@ function clearStockFilters() {
  els.stockFilterStatus.value = "";
  els.stockFilterCategory.value = selectedStockCategoryCard ? stockVisualFilterValue(selectedStockCategoryCard) : "";
  els.stockItemSearch.value = "";
+ if (els.stockQuickSearch) els.stockQuickSearch.value = "";
  refreshSearchableSelect(els.stockFilterProject);
  refreshSearchableSelect(els.stockFilterItem);
  refreshSearchableSelect(els.stockFilterCategory);
@@ -19348,7 +23989,9 @@ function renderStockPurchaseNeed() {
 }
 
 function canFulfillMaterialRequests() {
- return isAdmin() || currentUserSectors().some((sector) => ["estoque", "diretoria"].includes(sector));
+ // A permissão deve acompanhar o acesso efetivo à tela Estoque, e não apenas
+ // o nome literal do setor. Isso mantém a interface alinhada à autorização do servidor.
+ return canAccessView("estoque");
 }
 
 function materialRequestAvailability(request) {
@@ -19397,7 +24040,7 @@ function renderStockMaterialRequests() {
    ${installation ? `<small class="muted">Serviço: ${escapeHtml(installationTypeLabel(installation.serviceType))}</small>` : ""}
    <div class="material-request-items">${items}</div>
    ${request.notes ? `<small>${escapeHtml(request.notes)}</small>` : ""}
-   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Registrar saída para o projeto</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Somente o setor Estoque pode registrar a saída desta solicitação.</small>`}
+   ${request.status === "atendida" ? `<small class="muted">Saída registrada ${request.fulfilledAt ? projectOverviewSafeDateTime(request.fulfilledAt) : ""}${request.fulfilledBy ? ` por ${escapeHtml(request.fulfilledBy)}` : ""}.</small>` : canFulfill ? `<div class="row-actions"><button type="button" class="primary-btn" data-fulfill-material-request="${escapeHtml(request.id)}" ${availability.ok ? "" : "disabled"}>Aprovar solicitação e registrar saída</button>${availability.ok ? "" : `<small class="muted">Ajuste o estoque dos itens insuficientes antes de atender.</small>`}</div>` : `<small class="muted">Seu usuário precisa ter acesso à tela Estoque para registrar a saída desta solicitação.</small>`}
   </article>`;
  }).join("") : emptyMessage("Nenhuma solicitação de materiais recebida.");
 }
@@ -19407,24 +24050,43 @@ async function handleStockMaterialRequestAction(event) {
  if (!button) return;
  const request = state.materialRequests.find((item) => item.id === button.dataset.fulfillMaterialRequest);
  if (!request || request.status === "atendida") return;
- if (!canFulfillMaterialRequests()) return toast("Somente o setor Estoque pode registrar a saída da solicitação.");
+ if (!canFulfillMaterialRequests()) return toast("Seu usuário não possui acesso à tela Estoque para registrar esta saída.");
  const project = state.projects.find((item) => item.id === request.projectId);
  const availability = materialRequestAvailability(request);
  if (!availability.ok) return toast("Não há saldo suficiente para todos os materiais solicitados.");
- if (!window.confirm(`Registrar a saída dos materiais solicitados para ${project ? projectLabel(project) : "este projeto"}?`)) return;
+ if (!window.confirm(`Aprovar a solicitação e registrar a saída dos materiais para ${project ? projectLabel(project) : "este projeto"}? Esta ação baixará as quantidades do estoque.`)) return;
  button.disabled = true;
  try {
-  await commitWorkflowApi(`/api/material-requests/${encodeURIComponent(request.id)}/fulfill`, {
+  const result = await commitWorkflowApi(`/api/material-requests/${encodeURIComponent(request.id)}/fulfill`, {
    mutationId:`material-fulfill-${request.id}-${Date.now()}`,
    date:todayIso,
    recipientName:project ? projectLabel(project) : "Projeto",
    notes:"Saída registrada a partir da solicitação da equipe de instalação.",
   });
+  const createdTransactions = Array.isArray(result.createdTransactions) ? result.createdTransactions : [];
+  if (createdTransactions.length) {
+   const knownIds = new Set(state.transactions.map((item) => String(item?.id || "")));
+   const unseenTransactions = createdTransactions.filter((item) => !knownIds.has(String(item?.id || "")));
+   if (unseenTransactions.length) {
+    state.transactions.push(...unseenTransactions);
+    if (remoteSyncBaseState) {
+     remoteSyncBaseState.transactions = [...(Array.isArray(remoteSyncBaseState.transactions) ? remoteSyncBaseState.transactions : []), ...unseenTransactions];
+     storeSyncBase(remoteSyncBaseState);
+    }
+    saveLocalState();
+   }
+   // O estado do servidor já avançou a revisão antes de as transações retornadas
+   // serem anexadas ao navegador. Invalide o índice financeiro explicitamente para
+   // que o projeto passe a considerar o novo custo no mesmo instante.
+   invalidateProjectAllocationIndex();
+   renderAll();
+  }
   renderStockMaterialRequests();
-  toast("Saída registrada. A solicitação foi marcada como atendida.");
+  toast("Solicitação aprovada. Saída registrada no estoque e custo vinculado ao projeto.");
  } catch (error) {
   console.error("Falha ao atender solicitação de materiais", error);
   if (error.code === "insufficient_stock") toast("O saldo do estoque mudou e não é mais suficiente para atender a solicitação.");
+  else if (error.code === "stock_item_cost_missing") toast("A saída não foi registrada: cadastre o custo unitário do material (ou registre uma entrada com valor) para que o custo possa ser enviado ao projeto.");
   else if (error.code === "scope_forbidden") toast("Seu usuário não possui permissão para dar saída nesta solicitação.");
   else toast("Não foi possível registrar a saída dos materiais no servidor.");
  } finally {
@@ -19442,6 +24104,7 @@ function renderStock() {
  }
  renderStockItems();
  renderStockCategoryCards();
+ renderStockQuickSearchResults();
  renderStockEntryList();
  renderStockExitList();
  renderStockAlerts();
@@ -19450,10 +24113,192 @@ function renderStock() {
  renderStockMaterialRequests();
 }
 
+function exportStockFullReportExcel() {
+ const activeItems = state.stockItems.filter(isStockItemActive);
+ const movements = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const entries = movements.filter((movement) => movement.type === "entrada");
+ const exits = movements.filter((movement) => movement.type === "saida");
+ const shortages = activeItems
+  .filter((item) => Number(item.quantity || 0) <= 0 || Number(item.quantity || 0) < Number(item.minQuantity || 0))
+  .slice()
+  .sort((a, b) => Number(a.quantity || 0) - Number(b.quantity || 0) || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"));
+ const totalValue = activeItems.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.averageCost || 0), 0);
+ const rows = [
+  ["Relatório completo do estoque"],
+  ["Emitido em", new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date())],
+  [],
+  ["Resumo geral"],
+  ["Indicador", "Quantidade / valor"],
+  ["Materiais ativos cadastrados", activeItems.length],
+  ["Materiais com saldo disponível", activeItems.filter((item) => Number(item.quantity || 0) > 0).length],
+  ["Valor total em estoque", money(totalValue)],
+  ["Itens zerados", activeItems.filter((item) => Number(item.quantity || 0) <= 0).length],
+  ["Itens abaixo do mínimo", shortages.length],
+  ["Entradas registradas", entries.length],
+  ["Saídas registradas", exits.length],
+  [],
+  ["Posição completa dos materiais"],
+  ["Código", "Material", "Descrição", "Categoria", "Unidade", "Saldo", "Mínimo", "Máximo", "Custo médio", "Valor em estoque", "Situação"],
+  ...activeItems.slice().sort((a, b) =>
+   stockVisualGroup(a).localeCompare(stockVisualGroup(b), "pt-BR") || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR")
+  ).map((item) => {
+   const quantity = Number(item.quantity || 0);
+   const minimum = Number(item.minQuantity || 0);
+   const maximum = Number(item.maxQuantity || 0);
+   const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+   const status = quantity <= 0 ? "Zerado" : quantity < minimum ? "Abaixo do mínimo" : maximum > 0 && quantity > maximum ? "Acima do máximo" : "Estoque saudável";
+   return [item.internalCode || item.barcode || "", stockItemLabel(item), item.description || item.notes || "", stockVisualGroup(item) || "Sem categoria", unit, quantity, minimum, maximum, Number(item.averageCost || 0), quantity * Number(item.averageCost || 0), status];
+  }),
+  [],
+  ["Entradas"],
+  ["Data", "Material", "Quantidade", "Custo unitário", "Valor total", "Fornecedor / NF", "Projeto", "Responsável"],
+  ...entries.map((movement) => {
+   const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+   const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+   const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+   const reference = [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ");
+   const context = movement.projectId ? projectName(movement.projectId) : "Entrada sem projeto";
+   return [movement.date || "", itemName, Number(movement.quantity || 0), Number(movement.unitCost || 0), Number(movement.totalCost || 0), reference, context, stockUserName(movement.responsibleUserId), unit];
+  }),
+  [],
+  ["Saídas"],
+  ["Data", "Material", "Quantidade", "Custo unitário", "Valor total", "Tipo / destino", "Projeto / motivo", "Responsável"],
+  ...exits.map((movement) => {
+   const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+   const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+   const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+   const reference = [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
+   const context = movement.projectId ? projectName(movement.projectId) : (movement.reason || "Sem projeto");
+   return [movement.date || "", itemName, Number(movement.quantity || 0), Number(movement.unitCost || 0), Number(movement.totalCost || 0), reference, context, stockUserName(movement.responsibleUserId), unit];
+  }),
+  [],
+  ["Itens em falta ou abaixo do mínimo"],
+  ["Código", "Material", "Categoria", "Saldo atual", "Estoque mínimo", "Falta / reposição sugerida", "Situação"],
+  ...shortages.map((item) => {
+   const quantity = Number(item.quantity || 0);
+   const minimum = Number(item.minQuantity || 0);
+   const maximum = Number(item.maxQuantity || 0);
+   const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+   const target = maximum || minimum;
+   const missing = target > 0 ? Math.max(0, target - quantity) : "Definir mínimo";
+   return [item.internalCode || item.barcode || "", stockItemLabel(item), stockVisualGroup(item) || "Sem categoria", quantity, minimum, missing, quantity <= 0 ? "Zerado" : "Abaixo do mínimo"];
+  })
+ ];
+ downloadCsv(`relatorio-completo-estoque-${todayIso}.csv`, rows);
+ toast("Arquivo do relatório completo gerado para abrir no Excel.");
+}
+
+function printStockFullReport(event) {
+ if (event?.detail?.format === "excel") {
+  exportStockFullReportExcel();
+  return;
+ }
+ const activeItems = state.stockItems.filter(isStockItemActive);
+ const movements = state.stockMovements
+  .filter((movement) => !isOperationalTestStockMovement(movement))
+  .slice()
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+ const entries = movements.filter((movement) => movement.type === "entrada");
+ const exits = movements.filter((movement) => movement.type === "saida");
+ const shortages = activeItems
+  .filter((item) => Number(item.quantity || 0) <= 0 || Number(item.quantity || 0) < Number(item.minQuantity || 0))
+  .slice()
+  .sort((a, b) => Number(a.quantity || 0) - Number(b.quantity || 0) || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"));
+ const escape = escapeHtml;
+ const table = (headers, rows) => `<table><thead><tr>${headers.map((header) => `<th>${escape(header)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${headers.length}">Nenhum registro.</td></tr>`}</tbody></table>`;
+ const section = (title, content) => `<section class="print-section"><h2>${escape(title)}</h2>${content}</section>`;
+ const itemRows = activeItems
+  .slice()
+  .sort((a, b) => stockVisualGroup(a).localeCompare(stockVisualGroup(b), "pt-BR") || stockItemLabel(a).localeCompare(stockItemLabel(b), "pt-BR"))
+  .map((item) => {
+   const quantity = Number(item.quantity || 0);
+   const minimum = Number(item.minQuantity || 0);
+   const maximum = Number(item.maxQuantity || 0);
+   const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+   const status = quantity <= 0 ? "Zerado" : quantity < minimum ? "Abaixo do mínimo" : maximum > 0 && quantity > maximum ? "Acima do máximo" : "Estoque saudável";
+   return `<tr><td>${escape(item.internalCode || item.barcode || "—")}</td><td><strong>${escape(stockItemLabel(item))}</strong><small>${escape(item.description || item.notes || "")}</small></td><td>${escape(stockVisualGroup(item) || "Sem categoria")}</td><td>${escape(unit)}</td><td>${formatQuantity(quantity)}</td><td>${formatQuantity(minimum)}</td><td>${formatQuantity(maximum)}</td><td>${money(Number(item.averageCost || 0))}</td><td>${money(quantity * Number(item.averageCost || 0))}</td><td>${escape(status)}</td></tr>`;
+  });
+ const shortageRows = shortages.map((item) => {
+  const quantity = Number(item.quantity || 0);
+  const minimum = Number(item.minQuantity || 0);
+  const maximum = Number(item.maxQuantity || 0);
+  const unit = STOCK_UNIT_LABELS[item.unit] || item.unit || "";
+  const target = maximum || minimum;
+  const missing = target > 0 ? `${formatQuantity(Math.max(0, target - quantity))} ${unit}` : "Definir mínimo";
+  return `<tr><td>${escape(item.internalCode || item.barcode || "—")}</td><td><strong>${escape(stockItemLabel(item))}</strong></td><td>${escape(stockVisualGroup(item) || "Sem categoria")}</td><td>${formatQuantity(quantity)} ${escape(unit)}</td><td>${formatQuantity(minimum)} ${escape(unit)}</td><td><strong>${escape(missing)}</strong></td><td>${quantity <= 0 ? "Zerado" : "Abaixo do mínimo"}</td></tr>`;
+ });
+ const movementRows = (rows, type) => rows.map((movement) => {
+  const item = state.stockItems.find((stock) => String(stock?.id || "") === String(movement.itemId || ""));
+  const itemName = item ? stockItemLabel(item) : (movement.itemName || movement.itemNameSnapshot || "Material removido");
+  const unit = item ? (STOCK_UNIT_LABELS[item.unit] || item.unit || "") : (movement.unit || "");
+  const reference = type === "entrada"
+   ? [movement.supplierId ? personName(movement.supplierId) : "Sem fornecedor", movement.invoiceNumber ? `NF ${movement.invoiceNumber}` : ""].filter(Boolean).join(" · ")
+   : [STOCK_EXIT_TYPE_LABELS[movement.exitType] || movement.exitType || "Saída", movement.recipientName || ""].filter(Boolean).join(" · ");
+  const context = movement.projectId ? projectName(movement.projectId) : (type === "entrada" ? "Entrada sem projeto" : (movement.reason || "Sem projeto"));
+  return `<tr><td>${escape(formatDate(movement.date))}</td><td><strong>${escape(itemName)}</strong></td><td>${formatQuantity(Number(movement.quantity || 0))} ${escape(unit)}</td><td>${money(Number(movement.unitCost || 0))}</td><td>${money(Number(movement.totalCost || 0))}</td><td>${escape(reference)}</td><td>${escape(context)}</td><td>${escape(stockUserName(movement.responsibleUserId))}</td></tr>`;
+ });
+ const totalValue = activeItems.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.averageCost || 0), 0);
+ const summaryRows = [
+  `<tr><td>Materiais ativos cadastrados</td><td>${activeItems.length}</td></tr>`,
+  `<tr><td>Materiais com saldo disponível</td><td>${activeItems.filter((item) => Number(item.quantity || 0) > 0).length}</td></tr>`,
+  `<tr><td>Valor total em estoque</td><td>${money(totalValue)}</td></tr>`,
+  `<tr><td>Itens zerados</td><td>${activeItems.filter((item) => Number(item.quantity || 0) <= 0).length}</td></tr>`,
+  `<tr><td>Itens abaixo do mínimo</td><td>${shortages.length}</td></tr>`,
+  `<tr><td>Entradas registradas</td><td>${entries.length}</td></tr>`,
+  `<tr><td>Saídas registradas</td><td>${exits.length}</td></tr>`
+ ];
+ const root = document.createElement("div");
+ root.id = "stockFullPrintRoot";
+ root.innerHTML = `<header><h1>Relatório completo do estoque</h1><p>Emitido em ${escape(new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date()))} · Movimentações completas, sem filtro de período</p></header>
+  ${section("Resumo geral", table(["Indicador", "Quantidade / valor"], summaryRows))}
+  ${section(`Posição completa dos materiais (${itemRows.length})`, table(["Código", "Material", "Categoria", "Unidade", "Saldo", "Mínimo", "Máximo", "Custo médio", "Valor em estoque", "Situação"], itemRows))}
+  ${section(`Entradas (${entries.length})`, table(["Data", "Material", "Quantidade", "Custo unitário", "Valor total", "Fornecedor / NF", "Projeto", "Responsável"], movementRows(entries, "entrada")))}
+  ${section(`Saídas (${exits.length})`, table(["Data", "Material", "Quantidade", "Custo unitário", "Valor total", "Tipo / destino", "Projeto / motivo", "Responsável"], movementRows(exits, "saida")))}
+  ${section(`Itens em falta ou abaixo do mínimo (${shortages.length})`, table(["Código", "Material", "Categoria", "Saldo atual", "Estoque mínimo", "Falta / reposição sugerida", "Situação"], shortageRows))}`;
+ document.body.appendChild(root);
+ const cleanup = () => {
+  root.remove();
+  window.removeEventListener("afterprint", cleanup);
+ };
+ window.addEventListener("afterprint", cleanup);
+ window.print();
+}
+
+document.addEventListener("lumeris:print-stock-report", printStockFullReport);
+
 function ensureIluminarStockLoaded() {
- if (stockAutoImportRunning) return;
  const payload = stockImportPayload();
- if (!payload.items.length) return;
+ if (!payload.items.length || stockAutoImportRunning) return;
+ const migrationVersion = String(payload.migrationVersion || "");
+ // Migração única solicitada: substitui integralmente o catálogo legado pelo
+ // conteúdo exato da planilha fornecida, mesmo se um teste de importação anterior
+ // tiver gravado a marca stockManualImportAt. A versão fica sincronizada no servidor
+ // para que a substituição não volte a ocorrer em inicializações futuras.
+ if (payload.forceReplaceCatalog === true && migrationVersion && state.stockCatalogMigrationVersion !== migrationVersion) {
+  // A troca do catálogo é global; só usuários com permissão de estoque/diretoria
+  // executam a migração. Os demais aguardam o estado sincronizado do servidor.
+  const canApplyCatalogMigration = isAdmin() || currentUserSectors().some((sector) => ["estoque", "diretoria"].includes(sector));
+  if (!canApplyCatalogMigration) return;
+  stockAutoImportRunning = true;
+  // A migração inicial também usa a gravação transacional do servidor. Não montar
+  // centenas de operações de sync nem marcar a versão local antes da confirmação.
+  saveStockCatalogOnServer({ ...payload, migrationVersion })
+   .then((result) => {
+    renderAll();
+    toast(`Base oficial de estoque gravada no servidor: ${result.total} item(ns).`);
+   })
+   .catch((error) => {
+    console.error("Falha ao aplicar a migração oficial do estoque", error);
+    toast(error?.message || "Não foi possível gravar a base oficial de estoque no servidor. O catálogo anterior foi mantido.");
+   })
+   .finally(() => { stockAutoImportRunning = false; });
+  return;
+ }
+ // Depois da migração, uma nova planilha enviada manualmente é a fonte oficial.
+ if (state.stockManualImportAt) return;
  if (applyIluminarStockBaseline()) {
   saveLocalState();
   scheduleRemoteSync("estoque");
@@ -19520,7 +24365,7 @@ function hydrateSellerOptions() {
   const key = normalizeText(cleanName);
   if (!sellersByName.has(key)) sellersByName.set(key, { id, name: cleanName });
  };
- const commercialUsers = canViewCommercialTeam() ? state.users.filter(isCommercialUser) : [currentSessionUser()].filter(Boolean);
+ const commercialUsers = (Array.isArray(state.users) ? state.users : []).filter((user) => user && user.active !== false && (user.id || user.username) && (isCommercialUser(user) || user.id === currentSessionUser()?.id));
  commercialUsers.forEach((user) => addSeller(user.id, user.name || user.username));
  state.sellers.filter((seller) => seller.active).forEach((seller) => addSeller(seller.id, seller.name));
  opportunitiesVisibleToCurrentUser().forEach((opportunity) => {
@@ -19618,8 +24463,33 @@ function releaseOpportunityEnterpriseLock(id) {
  window.LumerisCollaboration.release("crm-opportunity", id).catch?.(() => {});
 }
 
-async function openOpportunityDialog(item = null) {
+async function openOpportunityTypeDialog() {
+ await openOpportunityDialog(null, "");
+}
+
+document.querySelectorAll("[data-create-opportunity-type]").forEach((button) => {
+ button.addEventListener("click", async () => {
+  const type = normalizedProposalType(button.dataset.createOpportunityType) || "LE";
+  document.querySelector("#opportunityTypeDialog")?.close();
+  await openOpportunityDialog(null, type);
+ });
+});
+
+function syncOpportunityClosureFields(opportunity = null) {
+ const stage = String(els.opportunityStage?.value || "").toLowerCase();
+ const stageLabel = String(els.opportunityStage?.selectedOptions?.[0]?.textContent || "").toLowerCase();
+ const isClosed = ["ganho", "perdido", "encerrado", "fechado", "closed", "won", "lost"].includes(stage) || /ganh|perdid|encerrad|fechad|closed|won|lost/.test(stageLabel);
+ if (els.opportunityClosedDateField) els.opportunityClosedDateField.hidden = !isClosed;
+ if (els.opportunityCreatedDate) {
+  const created = opportunity?.createdAt || (els.opportunityId?.value ? "" : new Date().toISOString());
+  els.opportunityCreatedDate.value = created ? String(created).slice(0, 10) : "";
+ }
+ if (isClosed && els.opportunityClosedDate && !els.opportunityClosedDate.value) els.opportunityClosedDate.value = todayIso;
+}
+
+async function openOpportunityDialog(item = null, initialType = "LE") {
  const opportunity = item || {};
+ const initialProposalType=normalizedProposalType(initialType)||"";
  await refreshGlobalProposalPricingConfig();
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
@@ -19631,16 +24501,18 @@ async function openOpportunityDialog(item = null) {
  els.opportunityPerson.value = opportunity.personId || els.opportunityPerson.value;
  els.opportunityCompany.value = opportunity.company || "";
  let generatedProposalNumber = null;
- if (!item) {
-  try { generatedProposalNumber = await allocateNextProposalNumber(); }
+ if (!item && initialProposalType) {
+  try { generatedProposalNumber = await allocateNextProposalNumber(initialProposalType); }
   catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
  }
- els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || nextOpportunityNumber();
+ els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || (initialProposalType ? nextOpportunityNumber() : "");
+ if (els.opportunityProjectCode) els.opportunityProjectCode.value = opportunity.projectCode || "";
  els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
  els.opportunityPipeline.value = opportunity.pipelineId || (els.crmPipelineFilter.value !== "todos" ? els.crmPipelineFilter.value : "") || state.crmPipelines[0]?.id || "";
  els.opportunityStage.value = opportunity.stageId || state.opportunityStages[0]?.id || "";
  if (els.opportunityClosedDate) els.opportunityClosedDate.value = opportunity.closedDate || (isOpportunityWon(opportunity) ? opportunityWonDate(opportunity) : "");
+ syncOpportunityClosureFields(opportunity);
  setOpportunityOwnerValue(opportunity);
  els.opportunityPhone.value = opportunity.phone || "";
  if (!item) fillOpportunityPhoneFromSelectedPerson();
@@ -19656,15 +24528,19 @@ async function openOpportunityDialog(item = null) {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- if (!item && els.proposalCode) els.proposalCode.value = generatedProposalNumber?.proposalCode || `LE-${els.opportunityNumber.value}`;
- if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = `LE-${els.opportunityNumber.value}`;
- selectedProposalTemplate = opportunity.proposal?.templateType || "LE";
+ if (!item && els.proposalCode) els.proposalCode.value = initialProposalType ? (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || els.opportunityNumber.value) : "";
+ if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || els.opportunityNumber.value;
+ selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : initialProposalType);
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
  if (els.proposalValidity && !els.proposalValidity.value) els.proposalValidity.value = "3 dias";
  if (els.proposalCity && !els.proposalCity.value && opportunity.cityState) els.proposalCity.value = opportunity.cityState;
  if (els.proposalInstallationAddress && !els.proposalInstallationAddress.value && opportunity.location?.address && !/^https?:\/\//i.test(opportunity.location.address)) els.proposalInstallationAddress.value = opportunity.location.address;
  if (els.proposalLocationAddress && !els.proposalLocationAddress.value && opportunity.location?.address) els.proposalLocationAddress.value = opportunity.location.address;
  syncOpportunityProposalUi();
+ if (els.opportunityDialog) {
+  els.opportunityDialog.dataset.opportunityType = selectedProposalTemplate;
+  els.opportunityDialog.classList.toggle("is-new-opportunity", !item);
+ }
  const opportunityPersonRecord = state.people.find((person) => person.id === opportunity.personId);
  if (els.proposalClientDocument && !els.proposalClientDocument.value) els.proposalClientDocument.value = opportunityPersonRecord?.document || "";
  if (els.proposalInstallationAddress && !els.proposalInstallationAddress.value && opportunity.location?.address && !/^https?:\/\//i.test(opportunity.location.address)) els.proposalInstallationAddress.value = opportunity.location.address;
@@ -19684,6 +24560,7 @@ async function openOpportunityDialog(item = null) {
 }
  renderOpportunityHistory(opportunity.id || "");
  els.opportunityDialog.showModal();
+ navigateOpportunityFlowStep("1");
 }
 
 async function saveOpportunity(submitButton = null) {
@@ -19697,8 +24574,8 @@ async function saveOpportunity(submitButton = null) {
   ownerData = { owner: sessionUser.name || sessionUser.username || "", ownerUserId: sessionUser.id || "" };
  }
  const stageId = els.opportunityStage.value;
- const pipelineStage = ["triagem","contato","diagnostico","proposta","negociacao","ganho","perdido"].includes(stageId)
-  ? stageId
+ const pipelineStage = OPPORTUNITY_STAGE_KEYS.has(String(stageId || ""))
+  ? String(stageId)
   : "triagem";
  const closedDate = els.opportunityClosedDate.value || previous.closedDate || "";
  const effectiveClosedDate = pipelineStage === "ganho" ? (closedDate || todayIso) : "";
@@ -19714,6 +24591,7 @@ async function saveOpportunity(submitButton = null) {
   title: previous.title || els.opportunityNumber.value.trim() || nextOpportunityNumber(),
   company: els.opportunityCompany.value.trim(),
   number: els.opportunityNumber.value.trim() || previous.number || nextOpportunityNumber(),
+  projectCode: String(els.opportunityProjectCode?.value || "").trim().toUpperCase(),
   value: Number(els.proposalInvestment?.value || els.opportunityValue.value || 0),
   unitId: els.opportunityUnit.value,
   pipelineId: els.opportunityPipeline.value,
@@ -19742,6 +24620,7 @@ async function saveOpportunity(submitButton = null) {
    const clientContext = resolveCurrentOpportunityClient();
    return {
     ...proposal,
+    code: String(els.opportunityProjectCode?.value || proposal.code || "").trim().toUpperCase(),
     clientName: clientContext.clientName || proposal.clientName || "",
     clientPhone: proposal.clientPhone || clientContext.phone || "",
     clientDocument: proposal.clientDocument || clientContext.document || "",
@@ -19757,18 +24636,51 @@ async function saveOpportunity(submitButton = null) {
   stageChangedAt: previous.stageId === stageId ? previous.stageChangedAt || now : now,
   stageHistory: Array.isArray(previous.stageHistory) && previous.stageHistory.length ? [...previous.stageHistory] : [{ stage: pipelineStage, at: now }],
  };
+ const activeProposalType = normalizedProposalType(data.proposal?.templateType || selectedProposalTemplate || "");
+ const lmnPayment1Input = document.querySelector("#proposalLmnPayment1");
+ const lmnPayment2Input = document.querySelector("#proposalLmnPayment2");
+ const hasLmnPaymentInput = String(lmnPayment1Input?.value ?? "").trim() !== "" || String(lmnPayment2Input?.value ?? "").trim() !== "";
+ if (activeProposalType === "LMN" && hasLmnPaymentInput) {
+  const paymentCheck = validateLmnPaymentAmounts({ requirePayments: true });
+  if (paymentCheck.errors.length) {
+   const firstError = paymentCheck.errors[0];
+   toast(firstError.message);
+   const field = document.getElementById(firstError.fieldId);
+   if (field) { field.focus?.(); field.scrollIntoView?.({ behavior: "smooth", block: "center" }); }
+   updateLmnTotalAndPayment();
+   return;
+  }
+ }
  const wonValidationMessage = pipelineStage === "ganho" ? opportunityWonRankingValidationMessage(data) : "";
  if (wonValidationMessage) {
   toast(wonValidationMessage);
   return;
  }
 
- const index = state.opportunities.findIndex((item) => item.id === id);
+ const index = state.opportunities.findIndex((item) => String(item.id) === String(id));
  if (index >= 0) {
+  const trackedFields = [
+   ["personId", "Cliente/contato"], ["company", "Empresa"], ["number", "Número da proposta"], ["projectCode", "Código manual do projeto"],
+   ["value", "Valor"], ["unitId", "Unidade"], ["pipelineId", "Funil"], ["stage", "Etapa"],
+   ["owner", "Responsável"], ["phone", "Telefone"], ["email", "E-mail"], ["projectId", "Projeto"],
+   ["tags", "Tags"], ["pendingActivity", "Atividade pendente"], ["nextActivityDate", "Próxima atividade"],
+   ["notes", "Observações"], ["location", "Localização"], ["driveFolderUrl", "Pasta de documentos"],
+   ["attachments", "Anexos"], ["proposal", "Dados da proposta"]
+  ];
+  const displayValue = (value) => {
+   if (value === null || value === undefined || value === "") return "(vazio)";
+   if (typeof value === "object") { try { return JSON.stringify(value); } catch { return "(dados atualizados)"; } }
+   return String(value);
+  };
+  const changes = trackedFields.filter(([key]) => JSON.stringify(previous[key] ?? null) !== JSON.stringify(data[key] ?? null))
+   .map(([key, label]) => `${label}: ${displayValue(previous[key])} → ${displayValue(data[key])}`);
   state.opportunities[index] = data;
+  if (changes.length) {
+   addOpportunityHistory(id, "Edição da proposta", "", "", `Campos alterados: ${changes.join("; ")}`);
+  }
  } else {
   state.opportunities.push(data);
-  addOpportunityHistory(id, "criacao", "", data.stageId);
+  addOpportunityHistory(id, "Criação da proposta", "", data.stageId, `Proposta criada por ${currentCrmUser()}.`);
  }
  els.opportunityId.value = id;
 
@@ -19940,7 +24852,10 @@ function renderPipelineBoard() {
  });
  document.querySelectorAll("[data-opportunity-stage-select]").forEach((select) => {
   select.addEventListener("change", () => handleStageSelect(select.dataset.opportunityStageSelect, select.value));
+  if (select === els.opportunityStage) syncOpportunityClosureFields(state.opportunities.find((item) => String(item.id) === String(els.opportunityId?.value)) || null);
  });
+ els.opportunityStage?.addEventListener("change", () => syncOpportunityClosureFields(state.opportunities.find((item) => String(item.id) === String(els.opportunityId?.value)) || null));
+ els.opportunityProjectCode?.addEventListener("input", () => { if (els.proposalCode) els.proposalCode.value = els.opportunityProjectCode.value.trim().toUpperCase(); });
  document.querySelectorAll("[data-opportunity-won-flow]").forEach((button) => {
   button.addEventListener("click", () => {
    const opportunity = state.opportunities.find((item) => item.id === button.dataset.opportunityWonFlow);
@@ -19978,7 +24893,12 @@ function crmPipelineRows() {
 }
 
 function crmStageLabel(stageKey) {
- return OPPORTUNITY_STAGES.find((stage) => stage.key === stageKey).label || stageKey || "-";
+ const key = String(stageKey || "");
+ const stage = OPPORTUNITY_STAGES.find((item) => item.key === key);
+ if (stage) return stage.label;
+ // Registros antigos podem conter etapas anteriores à padronização do funil.
+ const legacyLabels = { prospeccao: "Triagem", qualificacao: "Diagnóstico" };
+ return legacyLabels[key] || key || "-";
 }
 
 function renderCrmLeadList() {
@@ -20084,8 +25004,16 @@ async function handleStageSelect(opportunityId, newStage) {
  }
 
  try {
-  await changeOpportunityStage(opportunity, newStage);
-  if (newStage === "ganho") { opportunity.readyForSale = true; toast("Oportunidade enviada para Vendas."); }
+  const confirmedOpportunity = await changeOpportunityStage(opportunity, newStage);
+  if (newStage === "ganho") {
+   // A confirmação atômica pode substituir o objeto na coleção local; use sempre o registro atual.
+   const activeOpportunity = state.opportunities.find((item) => String(item.id) === String(opportunityId)) || confirmedOpportunity || opportunity;
+   activeOpportunity.readyForSale = true;
+   activeOpportunity.businessUnit = normalizeBusinessUnit(activeOpportunity.businessUnit || activeOpportunity.postWinSettings?.businessUnit || "lumeris");
+   activeOpportunity.businessUnitLabel = businessUnitLabel(activeOpportunity.businessUnit);
+   toast("Oportunidade marcada como ganha. Confira a empresa responsável e conclua o fluxo de pós-venda.");
+   openOpportunityWonDialog(activeOpportunity);
+  }
  } catch (error) {
   if (error?.code === "crm_won_ranking_validation") {
    renderAll();
@@ -20330,6 +25258,7 @@ function getOpportunityWonInstallmentPlan() {
   number: index + 1,
   dueDate: row.querySelector("[data-won-installment-date]").value,
   amount: roundCurrency(Number(row.querySelector("[data-won-installment-amount]").value || 0)),
+  percent: Math.max(0, Number(row.querySelector("[data-won-installment-percent]")?.value || 0)),
  }));
 }
 
@@ -20352,14 +25281,38 @@ function renderOpportunityWonInstallmentPlan(preferredPlan = []) {
     number: index + 1,
     dueDate: item.dueDate || toIso(nextInstallmentDate(parseDate(firstDueDate), index, "monthly", 30)),
     amount: roundCurrency(Number(item.amount || 0)),
+    percent: Number.isFinite(Number(item.percent)) ? Number(item.percent) : (balance > 0 ? Number(item.amount || 0) / balance * 100 : 100 / count),
    }))
-  : buildInstallments(balance, count, firstDueDate, "monthly", 30);
+  : buildInstallments(balance, count, firstDueDate, "monthly", 30).map((item, index, all) => ({
+    ...item,
+    percent: index === all.length - 1 ? roundCurrency(100 - roundCurrency((100 / count) * (count - 1))) : roundCurrency(100 / count),
+   }));
  els.opportunityWonInstallmentPlan.innerHTML = reusablePlan.map((item) => `
-  <div class="editable-installment-row">
+  <div class="editable-installment-row" style="grid-template-columns:minmax(100px,1fr) minmax(145px,1fr) minmax(95px,.7fr) minmax(120px,1fr)">
    <span>Parcela ${item.number}/${count}</span>
-   <input data-won-installment-date type="date" value="${item.dueDate}" required />
-   <input data-won-installment-amount type="number" min="0.01" step="0.01" value="${item.amount.toFixed(2)}" required />
+   <input data-won-installment-date aria-label="Vencimento parcela ${item.number}" type="date" value="${item.dueDate}" required />
+   <label style="display:flex;align-items:center;gap:5px;margin:0"><input data-won-installment-percent aria-label="Percentual parcela ${item.number}" type="number" min="0" max="100" step="0.01" value="${Number(item.percent).toFixed(2)}" required style="min-width:0;width:100%" /><span>%</span></label>
+   <input data-won-installment-amount aria-label="Valor calculado parcela ${item.number}" type="number" min="0" step="0.01" value="${item.amount.toFixed(2)}" readonly title="Calculado automaticamente pelo percentual" />
   </div>`).join("");
+ updateOpportunityWonInstallmentPercentages();
+}
+
+function updateOpportunityWonInstallmentPercentages() {
+ const rows = [...(els.opportunityWonInstallmentPlan?.querySelectorAll(".editable-installment-row") || [])];
+ const total = roundCurrency(Number(pendingWonOpportunity?.value || 0));
+ const entry = roundCurrency(Number(els.opportunityWonEntryAmount.value || 0));
+ const balance = roundCurrency(total - entry);
+ const percents = rows.map((row) => Math.max(0, Number(row.querySelector("[data-won-installment-percent]")?.value || 0)));
+ const percentTotal = percents.reduce((sum, value) => sum + value, 0);
+ let assigned = 0;
+ rows.forEach((row, index) => {
+  const amountInput = row.querySelector("[data-won-installment-amount]");
+  const amount = index === rows.length - 1 && Math.abs(percentTotal - 100) < 0.005
+   ? roundCurrency(balance - assigned)
+   : roundCurrency(balance * percents[index] / 100);
+  amountInput.value = amount.toFixed(2);
+  assigned = roundCurrency(assigned + amount);
+ });
  updateOpportunityWonPaymentTotal();
 }
 
@@ -20370,8 +25323,9 @@ function updateOpportunityWonPaymentTotal() {
  const installmentsTotal = roundCurrency(sum(getOpportunityWonInstallmentPlan().map((item) => item.amount)));
  const informedTotal = roundCurrency(entryAmount + installmentsTotal);
  const difference = roundCurrency(opportunityTotal - informedTotal);
- els.opportunityWonPaymentTotal.textContent = `Entrada ${money(entryAmount)} + parcelas ${money(installmentsTotal)} = ${money(informedTotal)} · Diferença: ${money(difference)}`;
- els.opportunityWonPaymentTotal.classList.toggle("invalid", Math.abs(difference) >= 0.01 || entryAmount < 0 || entryAmount >= opportunityTotal);
+ const percentTotal = getOpportunityWonInstallmentPlan().reduce((sum, item) => sum + Number(item.percent || 0), 0);
+ els.opportunityWonPaymentTotal.textContent = `Percentuais: ${percentTotal.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% · Entrada ${money(entryAmount)} + parcelas ${money(installmentsTotal)} = ${money(informedTotal)} · Diferença: ${money(difference)}`;
+ els.opportunityWonPaymentTotal.classList.toggle("invalid", Math.abs(difference) >= 0.01 || Math.abs(percentTotal - 100) >= 0.01 || entryAmount < 0 || entryAmount >= opportunityTotal);
 }
 
 function opportunityWonSettingsFromDialog() {
@@ -20379,6 +25333,7 @@ function opportunityWonSettingsFromDialog() {
  return {
   closedDate: els.opportunityWonClosedDate.value || todayIso,
   serviceType,
+  businessUnit: normalizeBusinessUnit(els.opportunityWonBusinessUnit?.value || "lumeris"),
   createProject: Boolean(els.opportunityWonCreateProject.checked),
   protocolApplies: Boolean(els.opportunityWonProtocolApplies.checked),
   entryAmount: roundCurrency(Number(els.opportunityWonEntryAmount.value || 0)),
@@ -20397,7 +25352,12 @@ function validateOpportunityWonPaymentPlan(opportunity, settings = {}) {
   return false;
  }
  if (plan.length !== Number(settings.installments || 0) || plan.some((item) => !item.dueDate || Number(item.amount || 0) <= 0)) {
-  toast("Preencha o vencimento e um valor maior que zero em todas as parcelas.");
+  toast("Preencha o vencimento e um percentual/valor válido em todas as parcelas.");
+  return false;
+ }
+ const percentTotal = plan.reduce((sum, item) => sum + Number(item.percent || 0), 0);
+ if (Math.abs(percentTotal - 100) >= 0.01) {
+  toast("A soma dos percentuais das parcelas precisa ser exatamente 100%.");
   return false;
  }
  const informedTotal = roundCurrency(entryAmount + sum(plan.map((item) => Number(item.amount || 0))));
@@ -20408,13 +25368,27 @@ function validateOpportunityWonPaymentPlan(opportunity, settings = {}) {
  return true;
 }
 
+function normalizeBusinessUnit(value) {
+ const normalized = normalizeText(String(value || "")).toLowerCase();
+ return normalized.includes("iluminar") ? "iluminar" : "lumeris";
+}
+
+function businessUnitLabel(value) {
+ return normalizeBusinessUnit(value) === "iluminar" ? "Iluminar" : "Lumeris";
+}
+
 function applyOpportunityWonSettings(opportunity, settings = {}) {
  const closedDate = settings.closedDate || todayIso;
+ const businessUnit = normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris");
+ opportunity.businessUnit = businessUnit;
+ opportunity.businessUnitLabel = businessUnitLabel(businessUnit);
  opportunity.closedDate = closedDate;
  opportunity.serviceType = settings.serviceType || opportunity.serviceType || "instalacao_projeto";
  opportunity.postSaleDueDate = addBusinessDaysIso(closedDate, 2);
  opportunity.wonAt = new Date(`${closedDate}T12:00:00`).toISOString();
  opportunity.postWinSettings = {
+  businessUnit,
+  businessUnitLabel: businessUnitLabel(businessUnit),
   createProject: Boolean(settings.createProject),
   protocolApplies: Boolean(settings.protocolApplies),
   entryAmount: roundCurrency(Number(settings.entryAmount || 0)),
@@ -20430,8 +25404,18 @@ function applyOpportunityWonSettings(opportunity, settings = {}) {
 }
 
 function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
- if (opportunity.projectId && state.projects.some((project) => project.id === opportunity.projectId)) return opportunity.projectId;
+ const businessUnit = normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris");
  const now = new Date().toISOString();
+ if (opportunity.projectId) {
+  const existingProject = state.projects.find((project) => String(project.id) === String(opportunity.projectId));
+  if (existingProject) {
+   existingProject.businessUnit = businessUnit;
+   existingProject.businessUnitLabel = businessUnitLabel(businessUnit);
+   existingProject.companyBrand = businessUnit;
+   existingProject.updatedAt = now;
+   return existingProject.id;
+  }
+ }
  const closedDate = settings.closedDate || opportunity.closedDate || todayIso;
  const projectId = crypto.randomUUID();
  const project = {
@@ -20440,6 +25424,9 @@ function ensureProjectFromWonOpportunity(opportunity, settings = {}) {
   code: "",
   name: opportunity.title || `Projeto ${personName(opportunity.personId)}`,
   customerId: opportunity.personId,
+  businessUnit,
+  businessUnitLabel: businessUnitLabel(businessUnit),
+  companyBrand: businessUnit,
   status: "homologacao",
   startDate: closedDate,
   endDate: "",
@@ -20472,8 +25459,14 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
   processId: opportunity.processId || `flow:${opportunity.id}`,
   projectId,
   customerId: opportunity.personId,
+  businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   serviceType,
-  status: !existing || ["aguardando_projeto", "pendente"].includes(existing.status) ? "sem_programacao" : existing.status,
+  proposalType: (normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || (isLmnOpportunity(opportunity) ? "LMN" : "LE")) === "LMN" ? "MN" : (normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || "LE"),
+  proposalNumber: String(opportunity?.proposal?.code || opportunity?.number || opportunity?.opportunityNumber || opportunity?.title || "").replace(/^(LE|LMN|MN)\s*/i, "").trim(),
+  proposalReference: `${((normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || (isLmnOpportunity(opportunity) ? "LMN" : "LE")) === "LMN") ? "MN" : (normalizedProposalType(opportunity?.proposal?.templateType || opportunity?.proposal?.type || opportunity?.proposalType || opportunity?.templateType) || "LE")} ${String(opportunity?.proposal?.code || opportunity?.number || opportunity?.opportunityNumber || opportunity?.title || "").replace(/^(LE|LMN|MN)\s*/i, "").trim()}`.trim(),
+  status: !existing || existing.status === "aguardando_projeto" ? "sem_programacao" : existing.status,
   closedDate,
   postSaleDueDate,
   postSaleContactedAt: existing?.postSaleContactedAt || "",
@@ -20516,7 +25509,16 @@ function createInstallationFromWonOpportunity(opportunity, settings = {}) {
 
 function openOpportunityWonDialog(opportunity) {
  pendingWonOpportunity = opportunity;
- els.opportunityWonSummary.textContent = `${opportunity.title} - ${personName(opportunity.personId)} - ${money(opportunity.value)}`;
+ const proposal = opportunity.proposal || {};
+ const lmnNet = Number(proposal.lmn?.netTotal ?? proposal.investment ?? 0);
+ const displayValue = Number(opportunity.value) > 0 ? Number(opportunity.value) : (lmnNet > 0 ? lmnNet : Number(proposal.investment || 0));
+ if (displayValue > 0 && (!Number(opportunity.value) || Math.abs(Number(opportunity.value) - displayValue) > 0.01)) {
+  opportunity.value = displayValue;
+ }
+ els.opportunityWonSummary.textContent = `${opportunity.title} - ${personName(opportunity.personId)} - ${money(displayValue || opportunity.value || 0)}`;
+ const linkedProject = state.projects.find((project) => String(project.id) === String(opportunity.projectId));
+ const savedBusinessUnit = opportunity.postWinSettings?.businessUnit || opportunity.businessUnit || linkedProject?.businessUnit || "lumeris";
+ if (els.opportunityWonBusinessUnit) els.opportunityWonBusinessUnit.value = normalizeBusinessUnit(savedBusinessUnit);
  if (els.opportunityWonClosedDate) els.opportunityWonClosedDate.value = opportunity.closedDate || (opportunity.wonAt || "").slice(0, 10) || todayIso;
  if (els.opportunityWonServiceType) els.opportunityWonServiceType.value = opportunity.serviceType || "instalacao_projeto";
  const existingSale = state.sales.find((item) => item.opportunityId === opportunity.id);
@@ -20581,7 +25583,7 @@ function contractDraftPayload(opportunity, settings = {}) {
    id: person.id || opportunity.personId,
    name: person.name || opportunity.company || "",
    document: person.document || "",
-   contact: person.contact || opportunity.phone || "",
+   contact: person.contact || person.phone || opportunity.phone || "",
    email: opportunity.email || person.email || "",
    address: opportunity.location?.address || person.address || "",
   },
@@ -20712,6 +25714,9 @@ function ensureProtocolFromWonOpportunity(opportunity, settings = {}) {
   activityTypeId,
   utilityCompanyId: existing?.utilityCompanyId || "",
   customerId: opportunity.personId,
+  businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
+  companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || opportunity.postWinSettings?.businessUnit || "lumeris"),
   city: existing?.city || "",
   consumerUnit: existing?.consumerUnit || "",
   projectId: opportunity.projectId || existing?.projectId || "",
@@ -20796,6 +25801,9 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
  Object.assign(sale, {
   processId: opportunity.processId || `flow:${opportunity.id}`,
   personId: opportunity.personId,
+  businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+  businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+  companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
   saleDate: settings.closedDate || todayIso,
   description: opportunity.title || `Venda ${personName(opportunity.personId)}`,
   category: "Contrato CRM",
@@ -20818,6 +25826,9 @@ function ensureReceivablesFromWonOpportunity(opportunity, settings = {}) {
    processId: opportunity.processId || `flow:${opportunity.id}`,
    type: "receber",
    personId: opportunity.personId,
+   businessUnit: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+   businessUnitLabel: businessUnitLabel(settings.businessUnit || opportunity.businessUnit || "lumeris"),
+   companyBrand: normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris"),
    description,
    category: sale.category,
    dreGroup: sale.dreGroup,
@@ -20867,18 +25878,31 @@ async function completeOpportunityWonFlow(opportunity, settings = {}) {
  applyOpportunityWonSettings(opportunity, settings);
  try {
   let project = null;
-  if (settings.createProject || installationRequiresProject(settings.serviceType)) {
+  if (settings.createProject || installationRequiresProject(settings.serviceType) || opportunity.projectId) {
    ensureProjectFromWonOpportunity(opportunity, settings);
-   project = state.projects.find((item) => item.id === opportunity.projectId) || null;
+   project = state.projects.find((item) => String(item.id) === String(opportunity.projectId)) || null;
   }
   const sale = ensureReceivablesFromWonOpportunity(opportunity, settings);
   sale.processId = opportunity.processId;
+  sale.businessUnit = normalizeBusinessUnit(settings.businessUnit || opportunity.businessUnit || "lumeris");
+  sale.businessUnitLabel = businessUnitLabel(sale.businessUnit);
+  sale.companyBrand = sale.businessUnit;
   sale.projectId = project?.id || sale.projectId || "";
   sale.contractId = opportunity.contractId || sale.contractId || "";
   sale.updatedAt = new Date().toISOString();
+  // Assegura a etiqueta empresarial em recebíveis pré-existentes/reutilizados, mesmo quando o plano de parcelas não foi recriado.
+  state.transactions.filter((item) => item.saleId === sale.id || item.opportunityId === opportunity.id).forEach((item) => {
+   item.businessUnit = sale.businessUnit;
+   item.businessUnitLabel = sale.businessUnitLabel;
+   item.companyBrand = sale.businessUnit;
+   item.updatedAt = new Date().toISOString();
+  });
   if (project) {
    project.saleId = sale.id;
    project.opportunityId = opportunity.id;
+   project.businessUnit = sale.businessUnit;
+   project.businessUnitLabel = sale.businessUnitLabel;
+   project.companyBrand = sale.businessUnit;
    project.processId = opportunity.processId;
    project.contractId = opportunity.contractId || project.contractId || "";
    project.contractValue = Number(sale.total || opportunity.value || 0);
@@ -20892,6 +25916,9 @@ async function completeOpportunityWonFlow(opportunity, settings = {}) {
   const installation = createInstallationFromWonOpportunity(opportunity, settings);
   if (installation) {
    installation.saleId = sale.id;
+   installation.businessUnit = sale.businessUnit;
+   installation.businessUnitLabel = sale.businessUnitLabel;
+   installation.companyBrand = sale.businessUnit;
    installation.projectId = project?.id || installation.projectId || "";
    installation.processId = opportunity.processId;
    installation.updatedAt = new Date().toISOString();
@@ -20899,11 +25926,16 @@ async function completeOpportunityWonFlow(opportunity, settings = {}) {
   const protocol = ensureProtocolFromWonOpportunity(opportunity, settings);
   if (protocol) {
    protocol.saleId = sale.id;
+   protocol.businessUnit = sale.businessUnit;
+   protocol.businessUnitLabel = sale.businessUnitLabel;
+   protocol.companyBrand = sale.businessUnit;
    protocol.projectId = project?.id || protocol.projectId || "";
    protocol.processId = opportunity.processId;
    protocol.updatedAt = new Date().toISOString();
   }
   opportunity.saleId = sale.id;
+  opportunity.businessUnit = sale.businessUnit;
+  opportunity.businessUnitLabel = sale.businessUnitLabel;
   opportunity.projectId = project?.id || opportunity.projectId || "";
   opportunity.readyForSale = false;
   opportunity.postSaleCompletedAt = new Date().toISOString();
@@ -20950,7 +25982,17 @@ function interactionDateTimeText(item) {
 }
 
 function renderFollowUpList() {
- const activeOpportunities = opportunitiesVisibleToCurrentUser().filter((item) => !["ganho", "perdido"].includes(item.stage));
+ const search = String(document.querySelector("#followUpSearch")?.value || "").trim().toLocaleLowerCase("pt-BR");
+ const activeOpportunities = opportunitiesVisibleToCurrentUser()
+  .filter((item) => !["ganho", "perdido"].includes(item.stage))
+  .filter((item) => {
+   if (!search) return true;
+   const person = state.people.find((entry) => String(entry.id) === String(item.personId));
+   const haystack = [person?.name, item.company, item.title, item.number, item.phone, item.email, item.owner]
+    .filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+   const normalizedSearch = search.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+   return haystack.includes(normalizedSearch);
+  });
  const rows = activeOpportunities
   .map((opportunity) => ({ opportunity, lastInteraction: latestInteractionFor(opportunity.id) }))
   .map((row) => ({ ...row, nextFollowUp: row.lastInteraction?.nextFollowUpDate || "" }))
@@ -21212,6 +26254,10 @@ function isOpportunityLost(item) {
  return item.stage === "perdido" || item.stageId === "perdido";
 }
 
+function opportunityCreationDate(item) {
+ return String(item?.createdAt || item?.createdDate || item?.created_at || item?.date || "").slice(0, 10);
+}
+
 function opportunityWonDate(item) {
  return (item.closedDate || item.wonAt || item.stageChangedAt || item.lastMovedAt || item.updatedAt || item.createdAt || "").slice(0, 10);
 }
@@ -21361,6 +26407,44 @@ function buildSalesRankingRows(won, lost) {
   .sort((a, b) => b.total - a.total || b.count - a.count || a.name.localeCompare(b.name));
 }
 
+function rankingTvAllOpportunities() {
+ // A TV compartilhada apresenta o time inteiro; não deve herdar o filtro de
+ // visualização pessoal da aba administrativa aberta pelo usuário.
+ return Array.isArray(state.opportunities) ? state.opportunities : [];
+}
+
+function salesRankingTvCrmRowsForPeriod(mode = "month", periodValue = "") {
+ const selected = mode === "year"
+  ? String(periodValue || todayIso.slice(0, 4)).slice(0, 4)
+  : String(periodValue || todayIso.slice(0, 7)).slice(0, 7);
+ const opportunities = rankingTvAllOpportunities();
+ const won = opportunities.filter((item) => isOpportunityWon(item) && rankingTvDateMatchesPeriod(opportunityWonDate(item), mode, selected));
+ const lost = opportunities.filter((item) => isOpportunityLost(item) && rankingTvDateMatchesPeriod(opportunityLostDate(item), mode, selected));
+ const period = mode === "year"
+  ? { label: `Ano ${selected}`, start: `${selected}-01-01`, end: `${selected}-12-31` }
+  : { label: monthLabel(selected), start: `${selected}-01`, end: `${selected}-${String(new Date(Number(selected.slice(0, 4)), Number(selected.slice(5, 7)), 0).getDate()).padStart(2, "0")}` };
+ // O ranking da TV agrupa por nome resolvido no ERP. Isso junta registros
+ // legados e atuais do mesmo vendedor, evitando linhas/cartões duplicados.
+ const grouped = new Map();
+ const ensureSeller = (opportunity) => {
+  const name = cleanText(rankingTvOpportunitySellerName(opportunity) || "Sem responsável");
+  const key = normalizeText(name);
+  if (!grouped.has(key)) grouped.set(key, { key, name, total: 0, count: 0, conversion: 0, closedCount: 0, lostCount: 0 });
+  return grouped.get(key);
+ };
+ won.forEach((opportunity) => {
+  const row = ensureSeller(opportunity);
+  row.total += Math.max(0, Number(opportunity.value || 0));
+  row.count += 1;
+ });
+ lost.forEach((opportunity) => { ensureSeller(opportunity).lostCount += 1; });
+ const rows = [...grouped.values()].map((row) => {
+  const closedCount = row.count + row.lostCount;
+  return { key: row.key, name: row.name, total: roundCurrency(row.total), count: row.count, conversion: closedCount ? (row.count / closedCount) * 100 : 0 };
+ }).sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || a.name.localeCompare(b.name, "pt-BR"));
+ return { period, rows, won, lost, source: "crm" };
+}
+
 function salesRankingRowsForPeriod(mode) {
  const period = getSalesRankingPeriod(mode);
  const rankingOpportunities = opportunitiesVisibleToCurrentUser();
@@ -21375,18 +26459,18 @@ function monthLabel(monthValue) {
  return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 }
 
-function manualSalesRankingRowsForPeriod(mode) {
+function manualSalesRankingRowsForPeriod(mode, periodOverride = "") {
  const params = new URLSearchParams(window.location.search);
- const selectedMonth = params.get("month") || els.salesRankFilterPeriod?.value || todayIso.slice(0, 7);
- const selectedYear = params.get("year") || selectedMonth.slice(0, 4) || String(today.getFullYear());
+ const selectedMonth = (mode === "year" && periodOverride ? `${String(periodOverride).slice(0, 4)}-01` : periodOverride) || params.get("month") || els.salesRankFilterPeriod?.value || todayIso.slice(0, 7);
+ const selectedYear = (mode === "year" && periodOverride ? String(periodOverride).slice(0, 4) : params.get("year")) || selectedMonth.slice(0, 4) || String(today.getFullYear());
  const period = mode === "year" || mode === "ano"
   ? { label: `Ano ${selectedYear}`, start: `${selectedYear}-01`, end: `${selectedYear}-12` }
   : { label: monthLabel(selectedMonth), start: selectedMonth, end: selectedMonth };
- const entries = state.salesRankingEntries.filter((item) => {
+ const entries = (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((item) => {
   if (!isActiveSalesRankEntry(item)) return false;
   const entryPeriod = String(item.period || "").slice(0, 7);
   if (mode === "year" || mode === "ano") return entryPeriod.slice(0, 4) === selectedYear;
-  return entryPeriod === selectedMonth;
+  return String(item.period || "") === selectedMonth;
  });
  const grouped = new Map();
  entries.forEach((item) => {
@@ -21403,7 +26487,7 @@ function manualSalesRankingRowsForPeriod(mode) {
  return { period, rows, won: entries, lost: [], source: "manual" };
 }
 
-function salesRankingTvUrl(mode, source = "crm") {
+function salesRankingTvUrl(mode, source = "unified") {
  const url = new URL(window.location.href);
  url.search = "";
  url.searchParams.set("tv", "ranking");
@@ -21411,15 +26495,15 @@ function salesRankingTvUrl(mode, source = "crm") {
  url.searchParams.set("period", mode);
  url.searchParams.set("source", source);
  url.searchParams.set("refresh", "manual");
- if (source === "manual") {
-  const selectedMonth = els.salesRankFilterPeriod?.value || todayIso.slice(0, 7);
-  url.searchParams.set("month", selectedMonth);
-  url.searchParams.set("year", selectedMonth.slice(0, 4));
- }
+ // A TV deve usar o mesmo mês/ano selecionado no ranking principal,
+ // independentemente de estar em fonte CRM ou em dados manuais.
+ const selectedMonth = els.salesRankFilterPeriod?.value || todayIso.slice(0, 7);
+ url.searchParams.set("month", selectedMonth);
+ url.searchParams.set("year", selectedMonth.slice(0, 4));
  return url.toString();
 }
 
-function openSalesRankingTv(mode, source = "crm") {
+function openSalesRankingTv(mode, source = "unified") {
  window.open(salesRankingTvUrl(mode, source), "_blank");
 }
 
@@ -21428,9 +26512,11 @@ function isSalesRankingTvMode() {
  return params.get("tv") === "ranking" && params.get("tvkey") === "tv-20260818-r2";
 }
 
+function isSalesRankingLedgerTvSource(source) {
+ return source === "manual" || source === "unified";
+}
+
 async function loadSalesRankingTvStateFromServer() {
- // Comece apenas com o cache mínimo para manter compatibilidade/offline.
- Object.assign(state, loadState());
  if (window.location.protocol === "file:" || !SHEETS_ENDPOINT) return false;
 
  // A nova aba compartilha o cookie HttpOnly da mesma origem, mas não o marcador
@@ -21438,7 +26524,23 @@ async function loadSalesRankingTvStateFromServer() {
  if (!getAccessToken()) await restoreCookieSession();
  if (!getAccessToken()) throw new Error("Sessão não disponível para consultar o ranking da TV.");
 
- const result = await fetchRemoteState();
+ const hasRemoteSnapshot = Boolean(remoteVersion);
+ const result = hasRemoteSnapshot
+  ? await fetchRemoteState(remoteVersion, remoteRevision, 12000)
+  : await fetchRemoteState();
+ if (result?.notModified) {
+  applyRemoteSyncMetadata(result);
+  const updatedAt = result.updatedAt ? new Date(result.updatedAt) : new Date();
+  rankingTvLastDataRefreshAt = Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt;
+  return true;
+ }
+ if (result?.partial === "fields-v1" && result.data && typeof result.data === "object" && !Array.isArray(result.data)) {
+  Object.entries(result.data).forEach(([field, value]) => { state[field] = value; });
+  applyRemoteSyncMetadata(result);
+  const updatedAt = result.updatedAt ? new Date(result.updatedAt) : new Date();
+  rankingTvLastDataRefreshAt = Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt;
+  return true;
+ }
  if (!result?.data) return false;
  applyRemoteSyncMetadata(result);
  remoteProtocolVersion = Number(result.protocolVersion || remoteProtocolVersion || 1);
@@ -21461,7 +26563,10 @@ async function refreshSalesRankingTvMode() {
    Object.assign(state, loadState());
    rankingTvLastDataRefreshAt = new Date();
   } else if (SHEETS_ENDPOINT) {
-   await loadSalesRankingTvStateFromServer();
+   const loaded = await loadSalesRankingTvStateFromServer();
+   if (!loaded) throw new Error("O servidor não retornou os dados atuais do ranking.");
+  } else {
+   throw new Error("Endereço do servidor não configurado para atualizar o ranking da TV.");
   }
   renderSalesRankingTvMode();
  } catch (error) {
@@ -21479,6 +26584,10 @@ function updateSalesRankingTvClock() {
  const now = new Date();
  const clock = document.querySelector(".ranking-tv-clock");
  if (clock) clock.textContent = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+ const calendarClock = document.querySelector(".tvcal-clock-time");
+ if (calendarClock) calendarClock.textContent = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+ const calendarDate = document.querySelector(".tvcal-clock small");
+ if (calendarDate) calendarDate.textContent = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
  const weekday = document.querySelector(".ranking-tv-weekday");
  if (weekday) {
@@ -21488,7 +26597,7 @@ function updateSalesRankingTvClock() {
 
  const fullDate = document.querySelector("[data-ranking-tv-date]");
  if (fullDate) {
-  fullDate.textContent = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+  fullDate.textContent = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
  }
 }
 
@@ -21498,12 +26607,23 @@ function startSalesRankingTvClock() {
  updateSalesRankingTvClock();
  // Relógio e data são atualizados localmente.
  rankingTvClockTimer = window.setInterval(updateSalesRankingTvClock, 30000);
- // A TV consulta automaticamente os dados a cada 1 minuto, sem botão manual.
+ // Atualiza os dados do servidor com mais frequência para que vendas recém-fechadas
+ // apareçam na TV sem precisar recarregar a página. A consulta é suspensa em abas ocultas.
  rankingTvAutoRefreshTimer = window.setInterval(() => {
   if (document.hidden || rankingTvRefreshInFlight) return;
   refreshSalesRankingTvMode();
- }, 60000);
+ }, 10000);
 }
+
+// Ao voltar para a TV, busca imediatamente o estado atual do servidor em vez de
+// esperar o próximo ciclo automático. Evita que a tela fique com o ranking antigo
+// após permanecer minimizada ou em outra aba.
+window.addEventListener("focus", () => {
+ if (isSalesRankingTvMode() && !rankingTvRefreshInFlight) refreshSalesRankingTvMode();
+});
+document.addEventListener("visibilitychange", () => {
+ if (!document.hidden && isSalesRankingTvMode() && !rankingTvRefreshInFlight) refreshSalesRankingTvMode();
+});
 
 function bindSalesRankingTvControls() {
  // A atualização da TV é automática a cada 1 minuto; não há botão manual.
@@ -21559,31 +26679,74 @@ function rankingTvMonthlyGoalHtml(goal) {
   </div>`;
 }
 
-function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade) {
+function rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade, metrics = []) {
  const pageSize = 4;
- const results = rows.map((row) => {
-  const target = salesRankSellerTargetForPeriod(month, row.name);
-  const sold = sum(entries.filter((item) => {
-   if (normalizeText(item.seller) !== normalizeText(row.name)) return false;
-   const day = Number(salesRankEntryDate(item).slice(8, 10));
-   return day >= decade.start && day <= decade.end;
-  }).map((item) => Number(item.amount || 0)));
-  return { name: row.name, percentage: target > 0 ? (sold / target) * 100 : 0 };
- }).sort((a, b) => b.percentage - a.percentage || a.name.localeCompare(b.name, "pt-BR"));
+ const exactDecadeKey = decade.start === 1 ? "1-10" : decade.start === 11 ? "11-20" : "21-31";
+ const decadeMetrics = metrics.filter((metric) => salesRankingTvMetricDecadeKey(metric.tvDecade) === exactDecadeKey);
+ const metricBySeller = new Map(decadeMetrics.map((metric) => [normalizeText(metric.seller || ""), metric]));
+ const sellers = new Map();
+ const ensureSeller = (rawName) => {
+  const name = cleanText(rawName || "Sem vendedor");
+  const key = normalizeText(name);
+  if (!sellers.has(key)) sellers.set(key, { name, proposals: 0, sales: 0, soldAmount: 0 });
+  return sellers.get(key);
+ };
+ const isDateInDecade = (rawDate) => {
+  const date = String(rawDate || "").slice(0, 10);
+  if (!date.startsWith(`${month}-`)) return false;
+  const day = Number(date.slice(8, 10));
+  return day >= decade.start && day <= decade.end;
+ };
+
+ // Preserva a ordem comercial do ranking e acrescenta vendedores que só tiveram propostas.
+ rows.forEach((row) => ensureSeller(row.name));
+ (Array.isArray(state.opportunities) ? state.opportunities : []).forEach((opportunity) => {
+  if (!isDateInDecade(opportunity.createdAt || opportunity.createdDate || opportunity.date)) return;
+  const name = opportunity.seller || opportunity.sellerName || sellerName(opportunity.sellerId) || opportunity.responsibleName || "Sem vendedor";
+  ensureSeller(name).proposals += 1;
+ });
+ entries.filter((entry) => isDateInDecade(salesRankEntryDate(entry))).forEach((entry) => {
+  const seller = ensureSeller(entry.seller);
+  seller.sales += 1;
+  seller.soldAmount += Number(entry.amount || 0);
+ });
+ decadeMetrics.forEach((metric) => ensureSeller(metric.seller));
+
+ const results = [...sellers.values()].map((result) => {
+  // Quando existe lançamento manual para a faixa, propostas e vendas vêm desse cadastro.
+  // Caso contrário, mantém-se a apuração já disponível no CRM/ranking.
+  const manualMetric = metricBySeller.get(normalizeText(result.name));
+  const proposals = manualMetric ? Math.max(0, Number(manualMetric.proposalCount || 0)) : result.proposals;
+  const sales = manualMetric ? Math.max(0, Number(manualMetric.salesCount || 0)) : result.sales;
+  // A % atingida continua baseada nos valores vendidos e na meta individual configurada.
+  const individualMonthlyTarget = salesRankSellerTargetForPeriod(month, result.name);
+  const individualDecadeTarget = individualMonthlyTarget / 3;
+  return {
+   ...result,
+   proposals,
+   sales,
+   conversion: proposals > 0 ? Math.min(100, (sales / proposals) * 100) : 0,
+   attainment: individualDecadeTarget > 0 ? (result.soldAmount / individualDecadeTarget) * 100 : 0,
+   individualDecadeTarget,
+  };
+ });
  const pages = Math.max(1, Math.ceil(results.length / pageSize));
  return `
   <div class="ranking-tv-decade-sellers" data-ranking-tv-decade-pager data-pages="${pages}">
-   <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>% atingida</span></div>
+   <div class="ranking-tv-decade-seller-head"><span>Vendedor</span><span>Propostas</span><span>Vendas</span><span>Taxa de conversão</span><span>% atingida</span></div>
    ${results.map((result, index) => `
-    <div class="ranking-tv-decade-seller-row${result.percentage >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}" data-ranking-tv-decade-page="${Math.floor(index / pageSize)}">
-     <span>${escapeHtml(result.name)}</span>
-     <b>${result.percentage.toFixed(2).replace(".", ",")}%</b>
+    <div class="ranking-tv-decade-seller-row${result.conversion >= SALES_RANK_SELLER_GOAL_GREEN_THRESHOLD ? " achieved" : ""}" data-ranking-tv-decade-page="${Math.floor(index / pageSize)}">
+     <span title="${escapeHtml(result.name)}">${escapeHtml(result.name)}</span>
+     <span>${result.proposals}</span>
+     <span>${result.sales}</span>
+     <b title="Taxa de conversão: ${result.conversion.toFixed(0)}%">${result.conversion.toFixed(0)}%</b>
+     <b title="${money(result.soldAmount)} vendidos de ${money(result.individualDecadeTarget)} da meta individual proporcional desta dezena">${result.attainment.toFixed(2).replace(".", ",")}%</b>
     </div>`).join("")}
    ${pages > 1 ? `<small class="ranking-tv-decade-page-note" data-ranking-tv-decade-page-note></small>` : ""}
   </div>`;
 }
 
-function rankingTvDecadesHtml(goal, rows = [], entries = [], month = "") {
+function rankingTvDecadesHtml(goal, rows = [], entries = [], month = "", metrics = []) {
  if (!goal) return "";
  return `
   <section class="ranking-tv-decades" aria-label="Atingimento das metas por dezena">
@@ -21592,41 +26755,443 @@ function rankingTvDecadesHtml(goal, rows = [], entries = [], month = "") {
     const carryText = decade.incomingCarry > 0 ? `Inclui ${money(decade.incomingCarry)} excedentes da dezena anterior` : "Sem excedente anterior";
     return `
      <article class="ranking-tv-decade ${decade.status}" data-status="${decade.status}">
+      <h3>Dias ${decade.start} a ${decade.end}</h3>
       <div class="ranking-tv-decade-ring" style="--ring-progress:${visualPercentage}%">
        <div><strong>${decade.percentage.toFixed(1).replace(".", ",")}%</strong><span>${escapeHtml(decade.label)}</span></div>
       </div>
-      <h3>Dias ${decade.start} a ${decade.end}</h3>
       <p><b>${money(decade.effectiveSold)}</b> de ${money(decade.target)}</p>
       <div class="ranking-tv-decade-progress" aria-label="${decade.percentage.toFixed(1).replace(".", ",")}% da meta da ${escapeHtml(decade.label)}"><i style="--period-progress:${visualPercentage}%"></i></div>
       <small>${escapeHtml(carryText)}</small>
-      ${rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade)}
+      ${rankingTvSellerResultsForDecadeHtml(rows, entries, month, decade, metrics)}
      </article>`;
    }).join("")}
  </section>`;
 }
 
-function rankingTvKpisHtml({ goal, rows, metrics, entries }) {
- const totalSold = goal ? Number(goal.monthlySold || 0) : sum(rows.map((row) => Number(row.total || 0)));
- const salesCount = rows.reduce((total, row) => total + Number(row.count || 0), 0) || entries.length;
- const proposalCount = metrics.reduce((total, metric) => total + Number(metric.proposalCount || 0), 0);
- const closedSales = metrics.reduce((total, metric) => total + Number(metric.salesCount || 0), 0);
- const conversion = proposalCount > 0 ? salesRankingTvMetricConversionRate(proposalCount, closedSales) : null;
- const items = [
-  { label: "Total vendido", value: money(totalSold), featured: true },
-  { label: "Vendas", value: String(salesCount) },
-  { label: "Ticket médio", value: salesCount > 0 ? money(totalSold / salesCount) : "—" },
-  goal ? { label: "Meta atingida", value: `${goal.monthlyPercentage.toFixed(1).replace(".", ",")}%`, featured: true } : null,
-  proposalCount > 0 ? { label: "Propostas", value: String(proposalCount) } : null,
-  conversion !== null ? { label: "Conversão", value: `${conversion.toFixed(1).replace(".", ",")}%` } : null,
- ].filter(Boolean);
- const extraSellers = rows.slice(3).map((row) => row.name).filter(Boolean);
+function rankingTvDateMatchesPeriod(rawDate, mode, periodValue) {
+ const date = String(rawDate || "").slice(0, 10);
+ if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+ return mode === "year" ? date.slice(0, 4) === String(periodValue).slice(0, 4) : date.slice(0, 7) === String(periodValue).slice(0, 7);
+}
+
+function rankingTvOpportunitySellerName(opportunity) {
+ const directName = opportunity?.seller || opportunity?.sellerName || opportunity?.responsibleName || opportunity?.ownerName || "";
+ if (String(directName || "").trim()) return cleanText(directName);
+ if (opportunity?.sellerId) {
+  const resolved = sellerName(opportunity.sellerId);
+  if (resolved && resolved !== "Sem vendedor") return cleanText(resolved);
+ }
+ if (opportunity?.ownerUserId) {
+  const linkedUser = (Array.isArray(state.users) ? state.users : []).find((user) => String(user.id) === String(opportunity.ownerUserId));
+  if (linkedUser) return cleanText(linkedUser.name || linkedUser.username || "");
+ }
+ return cleanText(opportunity?.owner || "");
+}
+
+function rankingTvActivityPercentage(seller, mode, periodValue) {
+ const nameKey = normalizeText(seller);
+ const activeDates = new Set();
+ (Array.isArray(state.opportunities) ? state.opportunities : []).forEach((opportunity) => {
+  if (normalizeText(rankingTvOpportunitySellerName(opportunity)) !== nameKey) return;
+  const activityDate = opportunity.createdAt || opportunity.createdDate || opportunity.created_at || opportunity.date || opportunityWonDate(opportunity) || "";
+  const date = String(activityDate).slice(0, 10);
+  if (rankingTvDateMatchesPeriod(date, mode, periodValue)) activeDates.add(date);
+ });
+ (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).forEach((entry) => {
+  if (!isActiveSalesRankEntry(entry) || isSalesTvMetricEntry(entry)) return;
+  if (normalizeText(entry.seller || "") !== nameKey) return;
+  const date = salesRankEntryDate(entry);
+  if (rankingTvDateMatchesPeriod(date, mode, periodValue)) activeDates.add(String(date).slice(0, 10));
+ });
+ const now = new Date();
+ let daysInPeriod = 0;
+ if (mode === "year") {
+  const year = Number(String(periodValue).slice(0, 4));
+  if (!Number.isFinite(year)) return 0;
+  if (year < now.getFullYear()) daysInPeriod = Math.round((new Date(year + 1, 0, 1) - new Date(year, 0, 1)) / 86400000);
+  else if (year === now.getFullYear()) daysInPeriod = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(year, 0, 1)) / 86400000) + 1;
+  else return 0;
+ } else {
+  const parts = String(periodValue).slice(0, 7).split("-").map(Number);
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return 0;
+  const year = parts[0], month = parts[1];
+  const daysInMonth = new Date(year, month, 0).getDate();
+  if (year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1)) daysInPeriod = daysInMonth;
+  else if (year === now.getFullYear() && month === now.getMonth() + 1) daysInPeriod = now.getDate();
+  else return 0;
+ }
+ return daysInPeriod > 0 ? Math.min(100, (activeDates.size / daysInPeriod) * 100) : 0;
+}
+
+function rankingTvPeriodTarget(mode, periodValue, seller = "") {
+ if (mode !== "year") {
+  return seller ? salesRankSellerTargetForPeriod(String(periodValue).slice(0, 7), seller) : salesRankTargetForPeriod(String(periodValue).slice(0, 7));
+ }
+ const year = String(periodValue).slice(0, 4);
+ let target = 0;
+ for (let month = 1; month <= 12; month += 1) {
+  const period = `${year}-${String(month).padStart(2, "0")}`;
+  target += seller ? salesRankSellerTargetForPeriod(period, seller) : salesRankTargetForPeriod(period);
+ }
+ return target;
+}
+
+function rankingTvSellerRowsForCarousel(rows = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
+ const sellers = new Map();
+ const add = (name, row = {}) => {
+  const cleanName = cleanText(name || row.name || "");
+  const key = normalizeText(cleanName);
+  if (!key) return;
+  const current = sellers.get(key) || { key, name: cleanName, total: 0, count: 0, conversion: 0, proposalCount: 0, hasTvMetrics: false };
+  sellers.set(key, {
+   ...current,
+   ...row,
+   key,
+   name: cleanName,
+   total: Number(row.total ?? current.total ?? 0),
+   count: Number(row.count ?? current.count ?? 0),
+   conversion: Number(row.conversion ?? current.conversion ?? 0),
+   proposalCount: Number(row.proposalCount ?? current.proposalCount ?? 0),
+   hasTvMetrics: Boolean(row.hasTvMetrics || current.hasTvMetrics),
+  });
+ };
+ rows.forEach((row) => add(row.name, row));
+ (Array.isArray(state.sellers) ? state.sellers : []).filter((seller) => seller.active !== false).forEach((seller) => add(seller.name));
+ (Array.isArray(state.users) ? state.users : []).filter((user) => user && user.active !== false && isCommercialUser(user)).forEach((user) => add(user.name || user.username));
+ const summaryMetrics = aggregateSalesRankingTvMetrics(mode, metrics);
+ summaryMetrics.forEach((metric) => {
+  const existing = sellers.get(normalizeText(metric.name || metric.seller));
+  add(metric.name || metric.seller, {
+   total: isSalesRankingLedgerTvSource(source) ? Number(existing?.total || 0) : Number(metric.revenue || existing?.total || 0),
+   count: Number(metric.salesCount || 0), proposalCount: Number(metric.proposalCount || 0),
+   conversion: Number(metric.conversion || 0), hasTvMetrics: true,
+  });
+ });
+ const ranked = [...sellers.values()]
+  .map((row) => ({ ...row, activityPercentage: rankingTvActivityPercentage(row.name, mode, periodValue) }))
+  // TV Mês/TV Ano exibem apenas pessoas que efetivamente venderam no período;
+  // propostas/leads sem venda não devem ocupar o pódio nem o carrossel.
+  .filter((row) => Number(row.total || 0) > 0.009 || Number(row.count || 0) > 0)
+  .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || a.name.localeCompare(b.name, "pt-BR"));
+ // A referência posiciona o segundo colocado à esquerda, o primeiro no
+ // centro e o terceiro à direita, mantendo o mesmo padrão visual do pódio.
+ if (ranked.length >= 3) return [ranked[1], ranked[0], ranked[2], ...ranked.slice(3)];
+ return ranked;
+}
+
+function rankingTvSellerPerformanceRows(sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
+ const summaryMetrics = aggregateSalesRankingTvMetrics(mode, metrics);
+ const manualBySeller = new Map(summaryMetrics.map((metric) => [normalizeText(metric.name || metric.seller), metric]));
+ const crmRowsBySeller = new Map(source === "unified" ? salesRankingTvCrmRowsForPeriod(mode, periodValue).rows.map((row) => [normalizeText(row.name), row]) : []);
+ const periodOpportunities = (Array.isArray(state.opportunities) ? state.opportunities : []).filter((opportunity) => {
+  const date = opportunity.createdAt || opportunity.createdDate || opportunity.created_at || opportunity.date || "";
+  return rankingTvDateMatchesPeriod(date, mode, periodValue);
+ });
+ // Mantém a ordem visual do pódio (2º, 1º, 3º) que veio do seletor de vendedores.
+ return sellers.map((seller) => {
+  const key = normalizeText(seller.name);
+  const manual = manualBySeller.get(key);
+  const crmRow = crmRowsBySeller.get(key);
+  const proposals = manual ? Math.max(0, Number(manual.proposalCount || 0)) : periodOpportunities.filter((opportunity) => normalizeText(rankingTvOpportunitySellerName(opportunity)) === key).length;
+  const sales = manual ? Math.max(0, Number(manual.salesCount || 0)) : Math.max(0, Number(seller.count || 0));
+  const revenue = !isSalesRankingLedgerTvSource(source) && manual
+   ? Number(manual.revenue || seller.total || 0)
+   : Number(seller.total || 0);
+  const target = rankingTvPeriodTarget(mode, periodValue, seller.name);
+  // No modo CRM, a conversão deve ser idêntica à apuração do ranking principal:
+  // vendas ganhas / (vendas ganhas + perdidas), usando as datas de fechamento.
+  // No modo de dados manuais, usamos o percentual calculado a partir do cadastro
+  // manual agregado, sem misturar o número de propostas criadas no mês.
+  const conversion = manual
+   ? Math.max(0, Math.min(100, Number(manual.conversion ?? salesRankingTvMetricConversionRate(proposals, sales)) || 0))
+   : source === "unified"
+    ? Math.max(0, Math.min(100, Number(crmRow?.conversion || 0)))
+   : Math.max(0, Math.min(100, Number(seller.conversion || 0)));
+  return { ...seller, proposals, sales, revenue, conversion, attainment: target > 0 ? (revenue / target) * 100 : 0 };
+ });
+}
+
+function rankingTvSellerSubperiods(mode, periodValue) {
+ if (mode === "year") {
+  return [
+   { key: "jan-abr", label: "JAN–ABR", shortLabel: "JAN–ABR", startMonth: 1, endMonth: 4 },
+   { key: "mai-ago", label: "MAI–AGO", shortLabel: "MAI–AGO", startMonth: 5, endMonth: 8 },
+   { key: "set-dez", label: "SET–DEZ", shortLabel: "SET–DEZ", startMonth: 9, endMonth: 12 },
+  ];
+ }
+ const year = Number(String(periodValue).slice(0, 4));
+ const month = Number(String(periodValue).slice(5, 7));
+ const lastDay = year && month ? new Date(year, month, 0).getDate() : 31;
+ return [
+  { key: "1-10", label: "1–10", shortLabel: "1–10", startDay: 1, endDay: 10 },
+  { key: "11-20", label: "11–20", shortLabel: "11–20", startDay: 11, endDay: 20 },
+  { key: "21-31", label: `21–${lastDay}`, shortLabel: `21–${lastDay}`, startDay: 21, endDay: lastDay },
+ ];
+}
+
+function rankingTvSellerOpportunityPeriodDate(opportunity) {
+ return String(opportunity?.createdAt || opportunity?.createdDate || opportunity?.created_at || opportunity?.date || "").slice(0, 10);
+}
+
+function rankingTvSellerOpportunityMatchesSubperiod(opportunity, mode, periodValue, subperiod) {
+ const date = rankingTvSellerOpportunityPeriodDate(opportunity);
+ if (!rankingTvDateMatchesPeriod(date, mode, periodValue)) return false;
+ if (mode === "year") {
+  const month = Number(date.slice(5, 7));
+  return month >= subperiod.startMonth && month <= subperiod.endMonth;
+ }
+ const day = Number(date.slice(8, 10));
+ return day >= subperiod.startDay && day <= subperiod.endDay;
+}
+
+function rankingTvSellerLeadData(seller, mode, periodValue) {
+ const sellerKey = normalizeText(seller.name || seller);
+ const leads = rankingTvAllOpportunities().filter((opportunity) => (
+  normalizeText(rankingTvOpportunitySellerName(opportunity)) === sellerKey &&
+  rankingTvDateMatchesPeriod(rankingTvSellerOpportunityPeriodDate(opportunity), mode, periodValue)
+ ));
+ const subperiods = rankingTvSellerSubperiods(mode, periodValue).map((subperiod) => ({
+  ...subperiod,
+  count: leads.filter((opportunity) => rankingTvSellerOpportunityMatchesSubperiod(opportunity, mode, periodValue, subperiod)).length,
+ }));
+ return { total: leads.length, average: leads.length / 3, subperiods };
+}
+
+function rankingTvSellerDatedSales(sellerName, mode, periodValue, subperiod, source) {
+ const sellerKey = normalizeText(sellerName);
+ const salesEntries = isSalesRankingLedgerTvSource(source) ? (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((entry) => {
+  if (!isActiveSalesRankEntry(entry) || normalizeText(entry.seller || "") !== sellerKey) return false;
+  const date = salesRankEntryDate(entry);
+  if (!rankingTvDateMatchesPeriod(date, mode, periodValue)) return false;
+  if (mode === "year") {
+   const month = Number(String(date).slice(5, 7));
+   return month >= subperiod.startMonth && month <= subperiod.endMonth;
+  }
+  const day = Number(String(date).slice(8, 10));
+  return day >= subperiod.startDay && day <= subperiod.endDay;
+ }) : [];
+ if (salesEntries.length) return { revenue: sum(salesEntries.map((entry) => Number(entry.amount || 0))), hasBreakdown: true };
+ if (source === "crm" || source === "unified") {
+  const won = rankingTvAllOpportunities().filter((opportunity) => {
+   if (!isOpportunityWon(opportunity) || normalizeText(rankingTvOpportunitySellerName(opportunity)) !== sellerKey) return false;
+   return rankingTvSellerOpportunityMatchesSubperiod({ ...opportunity, createdAt: opportunityWonDate(opportunity) }, mode, periodValue, subperiod);
+  });
+  if (won.length) return { revenue: sum(won.map((opportunity) => Number(opportunity.value ?? opportunity.proposal?.investment ?? opportunity.proposal?.total ?? 0))), hasBreakdown: true };
+  const anyWonInPeriod = rankingTvAllOpportunities().some((opportunity) => (
+   isOpportunityWon(opportunity) && normalizeText(rankingTvOpportunitySellerName(opportunity)) === sellerKey &&
+   rankingTvDateMatchesPeriod(opportunityWonDate(opportunity), mode, periodValue)
+  ));
+  return { revenue: 0, hasBreakdown: !anyWonInPeriod };
+ }
+ return { revenue: 0, hasBreakdown: false };
+}
+
+function rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics = [], source = "crm") {
+ const sellerKey = normalizeText(seller.name);
+ const sellerMetrics = metrics.filter((metric) => normalizeText(metric.seller || metric.name || "") === sellerKey);
+ const subperiods = rankingTvSellerSubperiods(mode, periodValue);
+ const datedRecordsForSeller = (Array.isArray(state.salesRankingEntries) ? state.salesRankingEntries : []).filter((entry) => (
+  isActiveSalesRankEntry(entry) && normalizeText(entry.seller || "") === sellerKey &&
+  rankingTvDateMatchesPeriod(salesRankEntryDate(entry), mode, periodValue)
+ ));
+ const wonForSeller = source !== "manual" ? rankingTvAllOpportunities().filter((opportunity) => (
+  isOpportunityWon(opportunity) && normalizeText(rankingTvOpportunitySellerName(opportunity)) === sellerKey &&
+  rankingTvDateMatchesPeriod(opportunityWonDate(opportunity), mode, periodValue)
+ )) : [];
+ // Lançamentos do ranking manual só podem validar a distribuição por período
+ // quando o TV está usando a fonte manual; no modo CRM a fonte válida é o CRM.
+ const hasDatedBreakdown = (isSalesRankingLedgerTvSource(source) && datedRecordsForSeller.length > 0) || wonForSeller.length > 0;
+ const detailedMetricRows = sellerMetrics.filter((metric) => salesRankingTvMetricDecadeKey(metric.tvDecade) !== "all");
+ const sellerMetricSummary = aggregateSalesRankingTvMetrics(mode, sellerMetrics).find((metric) => normalizeText(metric.name || metric.seller) === sellerKey);
+ const authoritativeMetricRevenue = Math.max(0, Number(sellerMetricSummary?.revenue || 0));
+ const useDetailedManualMetrics = isSalesRankingLedgerTvSource(source) && authoritativeMetricRevenue > 0 && detailedMetricRows.length > 0;
+ const hasAuthoritativeAggregateOnlyMetric = isSalesRankingLedgerTvSource(source) && authoritativeMetricRevenue > 0 && detailedMetricRows.length === 0 && sellerMetrics.length > 0;
+ const datedEntryRevenue = sum(datedRecordsForSeller.map((entry) => Number(entry.amount || 0)));
+ // Um indicador manual agregado (sem dezena/quadrimestre) não deve ser dividido
+ // artificialmente. Só usamos as datas das vendas se elas totalizarem o mesmo valor.
+ const aggregateMetricMatchesDatedEntries = Math.abs(datedEntryRevenue - authoritativeMetricRevenue) < 0.011;
+ if (hasAuthoritativeAggregateOnlyMetric && !aggregateMetricMatchesDatedEntries) {
+  return subperiods.map((subperiod) => {
+   const target = mode === "year"
+    ? rankingTvPeriodTarget("year", periodValue, seller.name) / 3
+    : rankingTvPeriodTarget("month", periodValue, seller.name) / 3;
+   return { ...subperiod, revenue: 0, target, percentage: null, hasBreakdown: false };
+  });
+ }
+ return subperiods.map((subperiod) => {
+  let revenueInfo;
+  if (mode === "month") {
+   if (useDetailedManualMetrics) {
+    const directManualMetric = sellerMetrics.find((metric) => salesRankingTvMetricDecadeKey(metric.tvDecade) === subperiod.key);
+    // Quando há um conjunto detalhado cadastrado, uma dezena ausente equivale a zero.
+    revenueInfo = { revenue: Math.max(0, Number(directManualMetric?.revenue ?? directManualMetric?.amount ?? 0)), hasBreakdown: true };
+   } else {
+    revenueInfo = rankingTvSellerDatedSales(seller.name, mode, periodValue, subperiod, source);
+    if (!revenueInfo.hasBreakdown && (hasDatedBreakdown || (isSalesRankingLedgerTvSource(source) && detailedMetricRows.length > 0))) {
+     revenueInfo = { revenue: 0, hasBreakdown: true };
+    }
+   }
+  } else {
+   revenueInfo = rankingTvSellerDatedSales(seller.name, mode, periodValue, subperiod, source);
+   // Dados anuais sem detalhamento por data ficam desconhecidos, não estimados.
+   if (!revenueInfo.hasBreakdown && !hasDatedBreakdown && sellerMetrics.length) {
+    revenueInfo = { revenue: 0, hasBreakdown: false };
+   } else if (!revenueInfo.hasBreakdown && hasDatedBreakdown) {
+    revenueInfo = { revenue: 0, hasBreakdown: true };
+   }
+  }
+  const target = mode === "year"
+   ? rankingTvPeriodTarget("year", periodValue, seller.name) / 3
+   : rankingTvPeriodTarget("month", periodValue, seller.name) / 3;
+  const percentage = revenueInfo.hasBreakdown && target > 0 ? (revenueInfo.revenue / target) * 100 : null;
+  return { ...subperiod, revenue: revenueInfo.revenue, target, percentage, hasBreakdown: Boolean(revenueInfo.hasBreakdown) };
+ });
+}
+
+function rankingTvRefIcon(name, size = 24) {
+ const paths = {
+  crown: '<path d="m2 8 5 4 5-9 5 9 5-4-2 12H4L2 8Z"/><path d="M4 23h16"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  coins: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v5c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 10v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5M4 15v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m13 11 8-8M16 3h5v5"/>',
+  gauge: '<path d="M3 15a9 9 0 1 1 18 0"/><path d="m12 13 5-5M5 19h14"/>',
+  arrow: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+  handshake: '<path d="m11 17 2 2a2 2 0 0 0 3-3l-3-3"/><path d="m5 12-2-2 4-5 5 2 3-1 6 5-5 7a2 2 0 0 1-3-3"/><path d="m2 10 5 5M8 7l5 5"/>',
+  refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  usersRound: '<path d="M18 21a7 7 0 0 0-14 0"/><circle cx="11" cy="8" r="4"/><path d="M23 21a7 7 0 0 0-5-6.7M17 4.3a4 4 0 0 1 0 7.4"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m8 14 4-4 4 3 5-7"/>',
+ };
+ return `<svg class="tvref-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.chart}</svg>`;
+}
+
+function rankingTvReferenceSellerCardHtml(seller, performanceRows, mode, periodValue, metrics = [], source = "crm") {
+ const initials = String(seller.name || "").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR");
+ const avatarUrl = avatarForSellerName(seller.name);
+ const sortedRanks = [...performanceRows].sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0) || Number(b.sales || 0) - Number(a.sales || 0) || a.name.localeCompare(b.name, "pt-BR"));
+ const rank = Math.max(1, sortedRanks.findIndex((row) => normalizeText(row.name) === normalizeText(seller.name)) + 1);
+ const rankClass = rank <= 3 ? `tvref-rank-${rank}` : "tvref-rank-other";
+ const target = rankingTvPeriodTarget(mode, periodValue, seller.name);
+ const revenue = Number(seller.revenue ?? seller.total ?? 0);
+ const attained = target > 0 ? (revenue / target) * 100 : 0;
+ const leads = rankingTvSellerLeadData(seller, mode, periodValue);
+ const breakdown = rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics, source);
+ const maxLeadCount = Math.max(1, ...leads.subperiods.map((item) => Number(item.count || 0)));
+ const totalAverage = leads.total / 3;
+ const totalLabel = mode === "year" ? "Total de leads no ano" : "Total de leads no mês";
+ const averageLabel = mode === "year" ? "Média de leads por quadrimestre" : "Média de leads por vendedor";
+ const breakdownTitle = mode === "year" ? "% por período" : "% por dezena";
+ const metricRows = [
+  { label: "Propostas", value: Math.max(0, Number(seller.proposals || 0)), icon: "file" },
+  { label: "Vendas", value: Math.max(0, Number(seller.sales || 0)), icon: "handshake" },
+  { label: "Conversão", value: `${Number(seller.conversion || 0).toFixed(1).replace(".", ",")}%`, icon: "refresh" },
+ ];
+ const displayedSubperiodLabel = (item) => String(item.shortLabel || item.label || "").replace(/[–—]/g, " - ");
  return `
-  <section class="ranking-tv-kpis" aria-label="Indicadores comerciais do período">
-   <div class="ranking-tv-kpis-list">
-    ${items.map((item) => `<article class="ranking-tv-kpi${item.featured ? " featured" : ""}"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></article>`).join("")}
+  <article class="tvref-vendor-card ${rankClass}" data-seller-key="${escapeHtml(seller.key || normalizeText(seller.name))}" data-rank="${rank}">
+   <header class="tvref-vendor-head">
+    <span class="tvref-vendor-place">${rank}º</span>
+    <div class="tvref-vendor-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(seller.name)}" />` : `<span>${escapeHtml(initials || "?")}</span>`}</div>
+    <strong title="${escapeHtml(seller.name)}">${escapeHtml(seller.name.toLocaleUpperCase("pt-BR"))}</strong>
+    <div class="tvref-lead-badge"><small>${rankingTvRefIcon("users", 12)} Leads</small><b>${leads.total}</b></div>
+   </header>
+   <section class="tvref-vendor-goal" aria-label="Vendas e meta de ${escapeHtml(seller.name)}">
+    <div class="tvref-vendor-total"><small>Total de vendas</small><strong>${money(revenue)}</strong></div>
+    <div class="tvref-vendor-target"><small>% atingida</small><div class="tvref-goal-progress-row"><i class="tvref-goal-progress"><b style="width:${Math.max(0, Math.min(attained, 100))}%"></b></i><span>${attained.toFixed(1).replace(".", ",")}%</span></div></div>
+   </section>
+   <section class="tvref-vendor-metrics" aria-label="Indicadores de ${escapeHtml(seller.name)}">
+    ${metricRows.map((metric) => `<div><span class="tvref-metric-icon">${rankingTvRefIcon(metric.icon, 23)}</span><span class="tvref-metric-copy"><small>${metric.label}</small><strong>${metric.value}</strong></span></div>`).join("")}
+   </section>
+   <section class="tvref-vendor-detail">
+    <div class="tvref-breakdown">
+     <h3>${breakdownTitle}</h3>
+     <div class="tvref-rings">
+      ${breakdown.map((item, subIndex) => {
+       const pct = item.percentage == null ? null : Number(item.percentage);
+       const ringValue = pct == null ? 0 : Math.max(0, Math.min(pct, 100));
+       const leadCount = Number(leads.subperiods[subIndex]?.count || 0);
+       return `<div class="tvref-ring-wrap"><div class="tvref-ring" style="--tvref-ring-fill:${ringValue}%" title="${pct == null ? "Sem dados detalhados deste período" : `${pct.toFixed(1).replace(".", ",")}% da meta proporcional do período`}"><strong>${pct == null ? "—" : `${pct.toFixed(1).replace(".", ",")}%`}</strong></div><b>${displayedSubperiodLabel(item)}</b><small>(${leadCount} leads)</small></div>`;
+      }).join("")}
+     </div>
+    </div>
+    <div class="tvref-leads">
+     <h3>Leads por vendedor</h3>
+     <div class="tvref-lead-bars">
+      ${leads.subperiods.map((item) => `<div class="tvref-lead-row"><span>${displayedSubperiodLabel(item)}</span><i><b style="width:${Math.max(0, Math.min(100, (Number(item.count || 0) / maxLeadCount) * 100))}%"></b></i><strong>${Number(item.count || 0)}</strong></div>`).join("")}
+     </div>
+    </div>
+   </section>
+   <footer class="tvref-vendor-footer">
+    <div><span class="tvref-footer-icon">${rankingTvRefIcon("usersRound", 23)}</span><span><small>${totalLabel}</small><strong>${leads.total}</strong></span></div>
+    <div><span class="tvref-footer-icon">${rankingTvRefIcon("users", 23)}</span><span><small>${averageLabel}</small><strong>${totalAverage.toFixed(1).replace(".", ",")}</strong></span></div>
+   </footer>
+  </article>`;
+}
+
+function rankingTvReferenceEmptyVendorCard() {
+ return `<article class="tvref-vendor-card tvref-empty-vendor"><div class="tvref-empty-mark">—</div><strong>Aguardando vendedor</strong><span>Os dados aparecerão quando houver vendas cadastradas.</span></article>`;
+}
+function rankingTvSellerCarouselHtml(sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm") {
+ const performanceRows = rankingTvSellerPerformanceRows(sellers, mode, periodValue, metrics, source);
+ const visibleRows = performanceRows.length ? performanceRows : [];
+ if (!visibleRows.length) return `<section class="tvref-details" aria-label="Indicadores individuais dos vendedores"><div class="tvref-vendor-track">${rankingTvReferenceEmptyVendorCard()}${rankingTvReferenceEmptyVendorCard()}${rankingTvReferenceEmptyVendorCard()}</div></section>`;
+ const clones = visibleRows.length > 3 ? visibleRows.slice(0, 3) : [];
+ const renderCard = (seller) => rankingTvReferenceSellerCardHtml(seller, performanceRows, mode, periodValue, metrics, source);
+ const blanks = Array.from({ length: Math.max(0, 3 - visibleRows.length) }, () => rankingTvReferenceEmptyVendorCard()).join("");
+ return `
+  <section class="tvref-details" aria-label="Cards individuais de desempenho dos vendedores">
+   <div class="tvref-vendor-track" data-ranking-tv-seller-track data-real-count="${visibleRows.length}">
+    ${visibleRows.map(renderCard).join("")}${blanks}
+    ${clones.map((seller) => renderCard(seller).replace('<article class="tvref-vendor-card ', '<article class="tvref-vendor-card is-clone ')).join("")}
    </div>
-   ${extraSellers.length ? `<div class="ranking-tv-other-sellers"><span>Demais no ranking</span><strong data-ranking-tv-other-sellers></strong></div>` : ""}
   </section>`;
+}
+
+function positionRankingTvSellerCarousel(animate = false) {
+ const track = document.querySelector("[data-ranking-tv-seller-track]");
+ if (!track) return;
+ const realCount = Math.max(0, Number(track.dataset.realCount || 0));
+ const cards = Array.from(track.children);
+ if (realCount <= 3 || !cards.length) {
+  rankingTvSellerCarouselIndex = 0;
+  track.style.transition = "none";
+  track.style.transform = "translate3d(0, 0, 0)";
+  return;
+ }
+ if (rankingTvSellerCarouselIndex > realCount) rankingTvSellerCarouselIndex = 0;
+ const gap = Number.parseFloat(getComputedStyle(track).columnGap || getComputedStyle(track).gap || "0") || 0;
+ const cardWidth = cards[0].getBoundingClientRect().width;
+ track.style.transition = animate ? "transform 850ms cubic-bezier(.22,.72,.25,1)" : "none";
+ track.style.transform = `translate3d(-${rankingTvSellerCarouselIndex * (cardWidth + gap)}px, 0, 0)`;
+}
+
+function startRankingTvSellerCarousel() {
+ positionRankingTvSellerCarousel(false);
+ if (!rankingTvSellerCarouselResizeBound) {
+  rankingTvSellerCarouselResizeBound = true;
+  window.addEventListener("resize", () => positionRankingTvSellerCarousel(false), { passive: true });
+ }
+ if (rankingTvSellerCarouselTimer) return;
+ rankingTvSellerCarouselTimer = window.setInterval(() => {
+  if (document.hidden) return;
+  const track = document.querySelector("[data-ranking-tv-seller-track]");
+  if (!track) return;
+  const realCount = Math.max(0, Number(track.dataset.realCount || 0));
+  if (realCount <= 3) return;
+  rankingTvSellerCarouselIndex += 1;
+  positionRankingTvSellerCarousel(true);
+  if (rankingTvSellerCarouselIndex >= realCount) {
+   window.setTimeout(() => {
+    const currentTrack = document.querySelector("[data-ranking-tv-seller-track]");
+    const currentCount = Math.max(0, Number(currentTrack?.dataset.realCount || 0));
+    if (!currentTrack || rankingTvSellerCarouselIndex < currentCount) return;
+    rankingTvSellerCarouselIndex = 0;
+    positionRankingTvSellerCarousel(false);
+   }, 900);
+  }
+ }, 20000);
 }
 
 function startRankingTvOtherSellersTicker(names = []) {
@@ -21655,105 +27220,564 @@ function startRankingTvDecadeSellerPager() {
   panels.forEach((panel) => {
    const pages = Number(panel.dataset.pages || 1);
    const visiblePage = pageIndex % pages;
+   // A troca de página funciona como um carrossel horizontal, sem alterar
+   // dimensões, cores ou a composição visual dos cartões da TV.
+   panel.classList.remove("ranking-tv-page-slide");
+   void panel.offsetWidth;
    panel.querySelectorAll("[data-ranking-tv-decade-page]").forEach((row) => {
     row.hidden = Number(row.dataset.rankingTvDecadePage) !== visiblePage;
    });
+   panel.classList.add("ranking-tv-page-slide");
    const note = panel.querySelector("[data-ranking-tv-decade-page-note]");
    if (note) note.textContent = `Exibindo ${visiblePage + 1} de ${pages}`;
   });
   pageIndex = (pageIndex + 1) % totalPages;
  };
  renderPage();
- if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 6000);
+ if (totalPages > 1) rankingTvDecadeSellerPagerTimer = window.setInterval(renderPage, 60000);
+}
+
+function rankingTvReferencePreviousPeriod(mode, periodValue) {
+ if (mode === "year") return String(Number(String(periodValue).slice(0, 4)) - 1);
+ const parts = String(periodValue).slice(0, 7).split("-").map(Number);
+ if (parts.length !== 2 || !parts[0] || !parts[1]) return "";
+ const date = new Date(parts[0], parts[1] - 2, 1);
+ return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function rankingTvReferencePreviousSummary(mode, periodValue, source) {
+ const previousPeriod = rankingTvReferencePreviousPeriod(mode, periodValue);
+ if (!previousPeriod) return null;
+ if (isSalesRankingLedgerTvSource(source)) {
+  const previousRows = manualSalesRankingRowsForPeriod(mode, previousPeriod).rows;
+  const metrics = salesRankingTvMetricsForPeriod(mode, previousPeriod);
+  const summaries = aggregateSalesRankingTvMetrics(mode, metrics);
+  const effectiveRows = mergeSalesRankingRowsWithTvMetrics(previousRows, summaries, { preserveTotals: source === "unified" });
+  const revenue = effectiveRows.reduce((total, row) => total + Math.max(0, Number(row.total || 0)), 0);
+  if (source === "unified") {
+   const closed = rankingTvAllOpportunities().filter((opportunity) => {
+    const won = isOpportunityWon(opportunity), lost = isOpportunityLost(opportunity);
+    if (!won && !lost) return false;
+    const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
+    return rankingTvDateMatchesPeriod(date, mode, previousPeriod);
+   });
+   const won = closed.filter((opportunity) => isOpportunityWon(opportunity)).length;
+   return { revenue, conversion: closed.length ? (won / closed.length) * 100 : null };
+  }
+  const proposals = summaries.reduce((total, row) => total + Math.max(0, Number(row.proposalCount || 0)), 0);
+  const sales = summaries.reduce((total, row) => total + Math.max(0, Number(row.salesCount || 0)), 0);
+  return { revenue, conversion: proposals > 0 ? Math.min(100, (sales / proposals) * 100) : null };
+ }
+ const closed = rankingTvAllOpportunities().filter((opportunity) => {
+  const won = isOpportunityWon(opportunity), lost = isOpportunityLost(opportunity);
+  if (!won && !lost) return false;
+  const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
+  return rankingTvDateMatchesPeriod(date, mode, previousPeriod);
+ });
+ const wonRows = closed.filter((opportunity) => isOpportunityWon(opportunity));
+ const revenue = wonRows.reduce((total, opportunity) => total + Math.max(0, Number(opportunity.value ?? opportunity.proposal?.investment ?? opportunity.proposal?.total ?? 0)), 0);
+ return { revenue, conversion: closed.length ? (wonRows.length / closed.length) * 100 : null };
+}
+
+function rankingTvReferenceTrendHtml(currentValue, previousValue, unitLabel) {
+ const previous = Number(previousValue);
+ const current = Number(currentValue);
+ if (!Number.isFinite(previous) || previous <= 0 || !Number.isFinite(current)) {
+  return `<div class="tvref-trend tvref-trend-empty"><strong>—</strong><small>sem base anterior</small></div>`;
+ }
+ const delta = ((current - previous) / previous) * 100;
+ const sign = delta > 0 ? "+" : "";
+ const tone = delta >= 0 ? "positive" : "negative";
+ const icon = delta >= 0 ? "arrow" : "arrow";
+ return `<div class="tvref-trend ${tone}"><strong>${rankingTvRefIcon(icon, 14)} ${sign}${delta.toFixed(1).replace(".", ",")}%</strong><small>${escapeHtml(unitLabel)}</small></div>`;
+}
+
+function rankingTvKpisHtml({ rows = [], metrics = [], mode = "month", periodValue = "", source = "crm" } = {}) {
+ const safeRows = Array.isArray(rows) ? rows : [];
+ const totalRevenue = safeRows.reduce((total, row) => total + Math.max(0, Number(row?.total || 0)), 0);
+ const target = Math.max(0, Number(rankingTvPeriodTarget(mode, periodValue) || 0));
+ let conversion = 0;
+ if (source === "manual") {
+  const summaries = aggregateSalesRankingTvMetrics(mode, Array.isArray(metrics) ? metrics : []);
+  const proposals = summaries.reduce((total, row) => total + Math.max(0, Number(row.proposalCount || 0)), 0);
+  const sales = summaries.reduce((total, row) => total + Math.max(0, Number(row.salesCount || 0)), 0);
+  conversion = proposals > 0 ? Math.min(100, (sales / proposals) * 100) : 0;
+ } else {
+  const closedOpportunities = rankingTvAllOpportunities().filter((opportunity) => {
+   const won = isOpportunityWon(opportunity), lost = isOpportunityLost(opportunity);
+   if (!won && !lost) return false;
+   const date = won ? opportunityWonDate(opportunity) : opportunityLostDate(opportunity);
+   return rankingTvDateMatchesPeriod(date, mode, periodValue);
+  });
+  if (closedOpportunities.length) conversion = Math.min(100, (closedOpportunities.filter((opportunity) => isOpportunityWon(opportunity)).length / closedOpportunities.length) * 100);
+  else {
+   const weightedConversions = safeRows.reduce((total, row) => total + (Math.max(0, Number(row?.count || 0)) * Math.max(0, Number(row?.conversion || 0))), 0);
+   const countedSales = safeRows.reduce((total, row) => total + Math.max(0, Number(row?.count || 0)), 0);
+   conversion = countedSales > 0 ? Math.min(100, weightedConversions / countedSales) : 0;
+  }
+ }
+ const previous = rankingTvReferencePreviousSummary(mode, periodValue, source);
+ const periodDeltaLabel = mode === "year" ? "vs. ano anterior" : "vs. mês anterior";
+ const targetAttained = target > 0 ? (totalRevenue / target) * 100 : 0;
+ return `
+  <section class="tvref-kpis" aria-label="Indicadores gerais do ranking">
+   <div class="tvref-kpi tvref-kpi-sales">
+    <span class="tvref-kpi-icon">${rankingTvRefIcon("coins", 58)}</span>
+    <div class="tvref-kpi-copy"><small>Total de vendas</small><strong>${money(totalRevenue)}</strong></div>
+    ${rankingTvReferenceTrendHtml(totalRevenue, previous?.revenue, periodDeltaLabel)}
+   </div>
+   <div class="tvref-kpi tvref-kpi-target">
+    <span class="tvref-kpi-icon">${rankingTvRefIcon("target", 52)}</span>
+    <div class="tvref-target-copy"><small>Meta de vendas</small><strong>${target > 0 ? money(target) : "Meta não definida"}</strong><i class="tvref-top-progress"><b style="width:${Math.max(0, Math.min(targetAttained, 100))}%"></b></i></div>
+    <div class="tvref-target-attainment"><strong>${targetAttained.toFixed(1).replace(".", ",")}%</strong><small>Atingida</small></div>
+   </div>
+   <div class="tvref-kpi tvref-kpi-conversion">
+    <span class="tvref-kpi-icon">${rankingTvRefIcon("gauge", 56)}</span>
+    <div class="tvref-conversion-copy"><small>Taxa de conversão</small><strong>${conversion.toFixed(1).replace(".", ",")}%</strong></div>
+    ${rankingTvReferenceTrendHtml(conversion, previous?.conversion, mode === "year" ? "vs. ano anterior" : "vs. mês anterior")}
+   </div>
+  </section>`;
+}
+
+
+function rankingTvOverallGoalData({ sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm" } = {}) {
+ const target = Math.max(0, Number(rankingTvPeriodTarget(mode, periodValue) || 0));
+ const revenue = sellers.reduce((total, seller) => total + Math.max(0, Number(seller.revenue ?? seller.total ?? 0)), 0);
+ const subperiods = rankingTvSellerSubperiods(mode, periodValue);
+ const sellerBreakdowns = sellers.map((seller) => rankingTvSellerPeriodBreakdown(seller, mode, periodValue, metrics, source));
+ let carry = 0;
+ let carryKnown = true;
+ const periods = subperiods.map((subperiod, index) => {
+  let sold = 0;
+  let complete = true;
+  sellerBreakdowns.forEach((breakdown, sellerIndex) => {
+   const detail = breakdown[index];
+   const sellerRevenue = Math.max(0, Number(sellers[sellerIndex]?.revenue ?? sellers[sellerIndex]?.total ?? 0));
+   if (!detail?.hasBreakdown && sellerRevenue > 0.009) complete = false;
+   if (detail?.hasBreakdown) sold += Math.max(0, Number(detail.revenue || 0));
+  });
+  let periodTarget = target / 3;
+  // No relatório mensal do ranking, o excedente de uma dezena passa para a
+  // próxima. Mantemos a mesma regra aqui, mas somando as vendas do time todo.
+  let effectiveSold = sold;
+  if (mode === "month") {
+   if (!carryKnown) complete = false;
+   effectiveSold += carry;
+  }
+  if (mode === "year") {
+   periodTarget = 0;
+   for (let month = subperiod.startMonth; month <= subperiod.endMonth; month += 1) {
+    periodTarget += salesRankTargetForPeriod(`${String(periodValue).slice(0, 4)}-${String(month).padStart(2, "0")}`);
+   }
+  }
+  const percentage = complete && periodTarget > 0 ? (effectiveSold / periodTarget) * 100 : null;
+  if (mode === "month") {
+   if (complete && periodTarget > 0) carry = Math.max(0, effectiveSold - periodTarget);
+   else { carry = 0; carryKnown = false; }
+  }
+  return { ...subperiod, sold, effectiveSold, carry: mode === "month" ? carry : 0, target: periodTarget, percentage, complete };
+ });
+ return { target, revenue, percentage: target > 0 ? (revenue / target) * 100 : 0, periods };
+}
+
+function rankingTvOverallGoalHtml({ sellers = [], mode = "month", periodValue = "", metrics = [], source = "crm" } = {}) {
+ const data = rankingTvOverallGoalData({ sellers, mode, periodValue, metrics, source });
+ const title = mode === "year" ? "Meta anual geral" : "Meta mensal geral";
+ const periodTitle = mode === "year" ? "% por quadrimestre" : "% por dezena";
+ const totalValue = data.target > 0 ? money(data.target) : "Meta não definida";
+ return `
+  <section class="tvref-overall-goal" aria-label="${title} e ${periodTitle}">
+   <div class="tvref-overall-total">
+    <small>${title}</small>
+    <strong>${totalValue}</strong>
+    <span>Vendido: ${money(data.revenue)} · ${data.percentage.toFixed(1).replace(".", ",")}% atingida</span>
+   </div>
+   <div class="tvref-overall-breakdown" aria-label="${periodTitle}">
+    <small class="tvref-overall-breakdown-title">${periodTitle}</small>
+    <div class="tvref-overall-periods">
+     ${data.periods.map((period) => {
+      const pct = period.percentage == null ? null : Number(period.percentage);
+      const ring = pct == null ? 0 : Math.max(0, Math.min(pct, 100));
+      const carryHint = mode === "month" && period.carry > 0 ? `Excedente acumulado: ${money(period.carry)}` : `${money(period.sold)} de ${money(period.target)}`;
+      return `<div class="tvref-overall-period" title="${escapeHtml(carryHint)}"><span class="tvref-overall-ring" style="--tvref-overall-fill:${ring}%"><b>${pct == null ? "—" : `${pct.toFixed(1).replace(".", ",")}%`}</b></span><strong>${escapeHtml(period.shortLabel || period.label)}</strong></div>`;
+     }).join("")}
+    </div>
+   </div>
+  </section>`;
+}
+
+function rankingTvReferencePeriodLabel(mode, periodValue) {
+ if (mode === "year") return `ANO / ${String(periodValue || "").slice(0, 4)}`;
+ const [year, month] = String(periodValue || todayIso.slice(0, 7)).slice(0, 7).split("-").map(Number);
+ const monthName = new Date(year, (month || 1) - 1, 1).toLocaleDateString("pt-BR", { month: "long" }).toLocaleUpperCase("pt-BR");
+ return `${monthName} / ${year}`;
+}
+
+function rankingTvReferencePodiumCard(row, place, performanceRows, mode, periodValue) {
+ const tone = place === 1 ? "gold" : place === 2 ? "silver" : "bronze";
+ if (!row) return `<div class="tvref-podium-slot tvref-podium-${tone}"><div class="tvref-podium-card tvref-empty-podium"><span class="tvref-place-badge">${place}º</span><div class="tvref-podium-avatar">—</div><h2>Aguardando vendedor</h2><strong class="tvref-podium-value">${money(0)}</strong><small>Sem vendas no período</small></div><div class="tvref-podium-base"></div></div>`;
+ const performance = performanceRows.find((item) => normalizeText(item.name) === normalizeText(row.name)) || row;
+ const avatarUrl = avatarForSellerName(row.name);
+ const initials = String(row.name || "").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR");
+ const revenue = Number(performance.revenue ?? row.total ?? 0);
+ const stats = `${Number(performance.sales ?? row.count ?? 0)} vendas · ${Number(performance.proposals || row.proposalCount || 0)} propostas · ${Number(performance.conversion || 0).toFixed(1).replace(".", ",")}% conversão`;
+ return `<div class="tvref-podium-slot tvref-podium-${tone} ${place === 1 ? "is-first" : ""}">
+  <div class="tvref-podium-card">
+   ${place === 1 ? `<span class="tvref-podium-crown">${rankingTvRefIcon("crown", 38)}</span>` : ""}
+   <span class="tvref-place-badge">${place}º</span>
+   <div class="tvref-podium-content">
+    <div class="tvref-podium-avatar">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(row.name)}" />` : `<span>${escapeHtml(initials || "?")}</span>`}</div>
+    <h2>${escapeHtml(String(row.name).toLocaleUpperCase("pt-BR"))}</h2>
+    <strong class="tvref-podium-value">${money(revenue)}</strong>
+    <small>${place === 3 ? escapeHtml(stats.toLocaleUpperCase("pt-BR")) : "VENDA NO PERÍODO"}</small>
+   </div>
+  </div>
+  <div class="tvref-podium-base"><b>${place}</b></div>
+ </div>`;
+}
+
+function salesTvCalendarPeriod() {
+ const params = new URLSearchParams(window.location.search);
+ const raw = String(params.get("month") || todayIso.slice(0, 7));
+ return /^\d{4}-\d{2}$/.test(raw) ? raw : todayIso.slice(0, 7);
+}
+
+function salesTvCalendarDateIso(year, month, day) {
+ return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function salesTvCalendarRowStatus(item) {
+ if (!item?.scheduledDate) return "pending";
+ return item.scheduleCertainty === "incerta" ? "uncertain" : "scheduled";
+}
+
+function salesTvCalendarProjectRows() {
+ const installations = (Array.isArray(state.installations) ? state.installations : []).filter((item) => normalizeInstallationStatus(item.status) !== "cancelada");
+ const projects = Array.isArray(state.projects) ? state.projects : [];
+ const rows = installations.map((item) => ({
+  id: `service-${item.id}`,
+  item,
+  projectId: item.projectId || "",
+  name: installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem projeto vinculado"),
+  description: `${installationTypeLabel(item.serviceType || "instalacao_projeto")} · ${installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId))}`,
+  date: item.scheduledDate || (Array.isArray(item.scheduledDates) ? item.scheduledDates[0] : "") || "",
+  dates: Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : (item.scheduledDate ? [item.scheduledDate] : []),
+  certainty: item.scheduleCertainty === "incerta" ? "incerta" : "confirmada",
+  statusLabel: item.status ? installationStatusLabel(item.status) : "Sem status",
+  rowStatus: salesTvCalendarRowStatus(item),
+  virtual: false,
+ })).sort((a, b) => (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") || a.name.localeCompare(b.name, "pt-BR"));
+ const projectIdsWithService = new Set(installations.map((item) => item.projectId).filter(Boolean));
+ projects.forEach((project) => {
+  if (!project?.id || projectIdsWithService.has(project.id)) return;
+  rows.push({
+   id: `project-${project.id}`,
+   item: null,
+   projectId: project.id,
+   name: installationScheduleProjectTitle(project.id, project.customerId || "", "Projeto sem nome"),
+   description: `${installationScheduleCustomerLabel(project.customerId || "", project)} · Nenhum serviço cadastrado`,
+   date: "",
+   certainty: "confirmada",
+   statusLabel: "Sem serviço cadastrado",
+   rowStatus: "pending",
+   virtual: true,
+  });
+ });
+ return rows;
+}
+
+function salesTvCalendarStatusLabel(status) {
+ return status === "scheduled" ? "Data confirmada" : status === "uncertain" ? "Data incerta" : "Sem data";
+}
+
+function renderSalesCalendarTvMode() {
+ const params = new URLSearchParams(window.location.search);
+ const mode = params.get("period") === "year" ? "year" : "month";
+ const source = "unified";
+ if (mode !== "month") return renderSalesRankingTvModeInternal();
+ let screen = document.querySelector("#salesRankingTvScreen");
+ if (!screen) {
+  screen = document.createElement("main");
+  screen.id = "salesRankingTvScreen";
+  document.body.appendChild(screen);
+ }
+ screen.className = `ranking-tv-screen ranking-tv-screen-month ranking-tv-screen-calendar ranking-tv-screen-source-${source}`;
+ const period = salesTvCalendarPeriod();
+ const [year, month] = period.split("-").map(Number);
+ const monthName = new Date(year, month - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+ const firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+ const daysInMonth = new Date(year, month, 0).getDate();
+ const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+ const rows = salesTvCalendarProjectRows();
+ const services = (Array.isArray(state.installations) ? state.installations : []).filter((item) => (Array.isArray(item?.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : [item?.scheduledDate].filter(Boolean)).some(date => date.slice(0, 7) === period) && item.status !== "cancelada");
+ const eventsByDate = new Map();
+ services.forEach((item) => {
+  const dates = Array.isArray(item.scheduledDates) && item.scheduledDates.length ? item.scheduledDates : [item.scheduledDate].filter(Boolean);
+  dates.filter(date => date.slice(0, 7) === period).forEach(key => {
+   if (!eventsByDate.has(key)) eventsByDate.set(key, []);
+   eventsByDate.get(key).push(item);
+  });
+ });
+ const dayNames = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
+ const dayHead = dayNames.map((name) => `<div class="tvcal-weekday">${name}</div>`).join("");
+ const dayCells = Array.from({ length: cellCount }, (_, index) => {
+  const day = index - firstWeekday + 1;
+  if (day < 1 || day > daysInMonth) return `<div class="tvcal-day tvcal-day-empty" aria-hidden="true"></div>`;
+  const iso = salesTvCalendarDateIso(year, month, day);
+  const events = (eventsByDate.get(iso) || []).slice().sort((a, b) => String(a.scheduleCertainty || "").localeCompare(String(b.scheduleCertainty || "")) || String(projectName(a.projectId)).localeCompare(String(projectName(b.projectId)), "pt-BR"));
+  const eventMarkup = events.slice(0, 3).map((item) => {
+   const status = salesTvCalendarRowStatus(item);
+   const name = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
+   const customer = installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId));
+   return `<span class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(customer)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small><small class="tvcal-event-customer">Cliente: ${escapeHtml(customer)}</small></span>`;
+  }).join("");
+  const extra = events.length > 3 ? `<small class="tvcal-more">+${events.length - 3} serviço(s)</small>` : "";
+  const isToday = iso === todayIso;
+  const ariaLabel = `Abrir detalhes dos serviços de ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}${events.length ? ` · ${events.length} serviço(s)` : " · sem serviços agendados"}`;
+  return `<button type="button" class="tvcal-day tvcal-day-button${isToday ? " tvcal-today" : ""}" data-tvcal-date="${iso}" aria-label="${escapeHtml(ariaLabel)}"><span class="tvcal-day-number">${day}${isToday ? `<span>HOJE</span>` : ""}</span><span class="tvcal-events">${eventMarkup}${extra}</span><span class="tvcal-day-open-hint">Ver detalhes</span></button>`;
+ }).join("");
+ const scheduledCount = rows.filter((row) => row.rowStatus === "scheduled").length;
+ const uncertainCount = rows.filter((row) => row.rowStatus === "uncertain").length;
+ const pendingCount = rows.filter((row) => row.rowStatus === "pending").length;
+ const sidebar = rows.length ? rows.map((row) => {
+  const status = row.rowStatus;
+  const dateLabel = row.date ? formatDate(row.date) : "Data ainda não definida";
+  return `<article class="tvcal-project tvcal-project-${status}"><span class="tvcal-status-dot" aria-hidden="true"></span><div class="tvcal-project-copy"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.description)}</small><small class="tvcal-project-date">${escapeHtml(dateLabel)} · ${escapeHtml(row.statusLabel)}</small></div><span class="tvcal-status-label">${salesTvCalendarStatusLabel(status)}</span></article>`;
+ }).join("") : `<div class="tvcal-empty">Nenhum projeto ou serviço cadastrado.</div>`;
+ const now = new Date();
+ screen.innerHTML = `
+  <div class="tvcal-shell">
+   <header class="tvcal-header">
+    <div class="tvcal-brand"><img src="/assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" /></div>
+    <div class="tvcal-title"><span>PLANEJAMENTO OPERACIONAL</span><h1>CALENDÁRIO DE <b>SERVIÇOS</b></h1><strong>${escapeHtml(monthName)}</strong></div>
+    <div class="tvcal-clock"><span class="tvcal-clock-time">${now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span><small>${now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}</small><i>ALTERNÂNCIA TV · 30 SEG</i></div>
+   </header>
+   <main class="tvcal-main">
+    <section class="tvcal-calendar-panel">
+     <div class="tvcal-calendar-heading"><div><h2>Agenda do mês</h2><p>Serviços previstos por dia de execução</p></div><div class="tvcal-summary"><span class="tvcal-summary-green"><b>${scheduledCount}</b> confirmados</span><span class="tvcal-summary-yellow"><b>${uncertainCount}</b> incertos</span><span class="tvcal-summary-red"><b>${pendingCount}</b> sem data</span></div></div>
+     <div class="tvcal-grid"><div class="tvcal-weekdays">${dayHead}</div><div class="tvcal-days" style="--tvcal-weeks:${cellCount / 7}">${dayCells}</div></div>
+     <div class="tvcal-legend"><span><i class="green"></i> Data confirmada</span><span><i class="yellow"></i> Data incerta</span><span><i class="red"></i> Sem data definida</span></div>
+    </section>
+    <aside class="tvcal-sidebar"><div class="tvcal-sidebar-header"><div><span>VISÃO GERAL</span><h2>Projetos e serviços</h2></div><strong>${rows.length}</strong></div><div class="tvcal-sidebar-list">${sidebar}</div></aside>
+   </main>
+   <footer class="tvcal-footer"><span>LUMERIS ENGENHARIA</span><strong>FOCO <i>/</i> PLANEJAMENTO <i>/</i> RESULTADOS</strong></footer>
+  </div>`;
+ bindSalesTvCalendarDayActions(screen);
+ startSalesTvCalendarSidebarScroll();
+}
+
+function bindSalesTvCalendarDayActions(screen) {
+ screen.querySelectorAll("[data-tvcal-date]").forEach((button) => {
+  button.addEventListener("click", () => openSalesTvCalendarDayDetails(button.dataset.tvcalDate));
+ });
+}
+
+function openSalesTvCalendarDayDetails(dateIso) {
+ const date = new Date(`${dateIso}T12:00:00`);
+ const dateLabel = date.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+ const items = (Array.isArray(state.installations) ? state.installations : [])
+  .filter((item) => (Array.isArray(item?.scheduledDates) && item.scheduledDates.length ? item.scheduledDates.includes(dateIso) : item?.scheduledDate === dateIso) && normalizeInstallationStatus(item.status) !== "cancelada")
+  .sort((a, b) => String(projectName(a.projectId) || personName(a.customerId)).localeCompare(String(projectName(b.projectId) || personName(b.customerId)), "pt-BR"));
+ const cards = items.length ? items.map((item) => {
+  const project = state.projects.find((entry) => entry.id === item.projectId);
+  const title = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título");
+  const customer = installationScheduleCustomerLabel(item.customerId, project);
+  const certainty = item.scheduleCertainty === "incerta" ? "incerta" : "scheduled";
+  const notes = item.notes || item.conclusion || "Nenhuma observação cadastrada.";
+  return `<article class="tvcal-detail-card tvcal-detail-${certainty}">
+   <div class="tvcal-detail-card-head"><span class="tvcal-detail-status-dot"></span><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</p></div><span class="tvcal-detail-status-label">${certainty === "incerta" ? "DATA INCERTA" : "DATA CONFIRMADA"}</span></div>
+   <div class="tvcal-detail-fields"><div><small>Cliente</small><strong>${escapeHtml(customer)}</strong></div><div><small>Projeto</small><strong>${escapeHtml(title)}</strong></div><div><small>Equipe / responsável</small><strong>${escapeHtml(item.team || "Não definido")}</strong></div><div><small>Status do serviço</small><strong>${escapeHtml(installationStatusLabel(item.status || "sem_programacao"))}</strong></div><div class="tvcal-detail-notes"><small>Observações</small><p>${escapeHtml(notes)}</p></div></div>
+  </article>`;
+ }).join("") : `<div class="tvcal-detail-empty"><strong>Nenhum serviço agendado para este dia.</strong><span>Escolha outro dia do calendário para consultar os serviços previstos.</span></div>`;
+ const overlay = document.createElement("div");
+ overlay.className = "tvcal-details-overlay";
+ overlay.id = "tvcalDetailsOverlay";
+ overlay.innerHTML = `<section class="tvcal-details-dialog" role="dialog" aria-modal="true" aria-labelledby="tvcalDetailsTitle"><header class="tvcal-details-header"><div><span>DETALHES DA AGENDA</span><h2 id="tvcalDetailsTitle">${escapeHtml(dateLabel)}</h2><p>${items.length} ${items.length === 1 ? "serviço previsto" : "serviços previstos"}</p></div><button type="button" class="tvcal-details-close" data-tvcal-details-close aria-label="Fechar detalhes">×</button></header><div class="tvcal-details-list">${cards}</div><footer class="tvcal-details-footer"><span><i class="green"></i> Confirmada</span><span><i class="yellow"></i> Incerta</span><button type="button" class="tvcal-details-close-btn" data-tvcal-details-close>Fechar</button></footer></section>`;
+ document.querySelector("#salesRankingTvScreen")?.appendChild(overlay);
+ overlay.querySelectorAll("[data-tvcal-details-close]").forEach((button) => button.addEventListener("click", () => overlay.remove()));
+ overlay.addEventListener("click", (event) => { if (event.target === overlay) overlay.remove(); });
+}
+
+function stopSalesTvCalendarSidebarScroll() {
+ if (rankingTvCalendarScrollFrame) window.cancelAnimationFrame(rankingTvCalendarScrollFrame);
+ rankingTvCalendarScrollFrame = 0;
+ rankingTvCalendarScrollLastTime = 0;
+}
+
+function startSalesTvCalendarSidebarScroll() {
+ stopSalesTvCalendarSidebarScroll();
+ const list = document.querySelector(".tvcal-sidebar-list");
+ if (!list) return;
+ // Mantém a posição compartilhada também quando alguém usa a roda do mouse,
+ // trackpad ou gesto de toque. O scroll automático continua suavemente a partir dali.
+ list.addEventListener("scroll", () => {
+  const currentMax = Math.max(0, list.scrollHeight - list.clientHeight);
+  rankingTvCalendarScrollOffset = Math.max(0, Math.min(currentMax, list.scrollTop));
+  rankingTvCalendarBottomPauseUntil = 0;
+ }, { passive: true });
+ const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+ if (maxScroll <= 0) {
+  rankingTvCalendarScrollOffset = 0;
+  list.scrollTop = 0;
+  return;
+ }
+ if (rankingTvCalendarScrollOffset >= maxScroll) rankingTvCalendarScrollOffset = 0;
+ list.scrollTop = rankingTvCalendarScrollOffset;
+ const step = (time) => {
+  const currentList = document.querySelector(".tvcal-sidebar-list");
+  if (!currentList || !document.querySelector(".ranking-tv-screen-calendar")) {
+   rankingTvCalendarScrollFrame = 0;
+   rankingTvCalendarScrollLastTime = 0;
+   return;
+  }
+  if (document.hidden) {
+   rankingTvCalendarScrollLastTime = time;
+   rankingTvCalendarScrollFrame = window.requestAnimationFrame(step);
+   return;
+  }
+  if (!rankingTvCalendarScrollLastTime) rankingTvCalendarScrollLastTime = time;
+  const elapsed = Math.min(0.12, Math.max(0, (time - rankingTvCalendarScrollLastTime) / 1000));
+  rankingTvCalendarScrollLastTime = time;
+  const max = Math.max(0, currentList.scrollHeight - currentList.clientHeight);
+  if (max <= 0) {
+   rankingTvCalendarScrollOffset = 0;
+   rankingTvCalendarBottomPauseUntil = 0;
+   currentList.scrollTop = 0;
+  } else if (rankingTvCalendarScrollOffset >= max) {
+   currentList.scrollTop = max;
+   if (!rankingTvCalendarBottomPauseUntil) rankingTvCalendarBottomPauseUntil = time + 1200;
+   if (time >= rankingTvCalendarBottomPauseUntil) {
+    rankingTvCalendarScrollOffset = 0;
+    rankingTvCalendarBottomPauseUntil = 0;
+    currentList.scrollTop = 0;
+   }
+  } else {
+   rankingTvCalendarScrollOffset = Math.min(max, rankingTvCalendarScrollOffset + elapsed * 9); // 9 px/s: rolagem lenta durante a exibição do calendário.
+   if (rankingTvCalendarScrollOffset >= max) rankingTvCalendarBottomPauseUntil = time + 1200;
+   currentList.scrollTop = rankingTvCalendarScrollOffset;
+  }
+  rankingTvCalendarScrollFrame = window.requestAnimationFrame(step);
+ };
+ rankingTvCalendarScrollFrame = window.requestAnimationFrame(step);
+}
+
+function startSalesRankingTvAlternation() {
+ window.clearInterval(rankingTvRotationTimer);
+ rankingTvShowingCalendar = false;
+ const params = new URLSearchParams(window.location.search);
+ if (params.get("period") === "year") return;
+ // Começa pelo ranking e alterna a cada 30 segundos para preservar o layout oficial.
+ rankingTvRotationTimer = window.setInterval(() => {
+  if (document.hidden) return;
+  rankingTvShowingCalendar = !rankingTvShowingCalendar;
+  if (rankingTvShowingCalendar) renderSalesCalendarTvMode();
+  else renderSalesRankingTvModeInternal();
+ }, 30000);
 }
 
 function renderSalesRankingTvMode() {
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
- const source = params.get("source") === "manual" ? "manual" : "crm";
- const { period, rows, won } = source === "manual" ? manualSalesRankingRowsForPeriod(mode) : salesRankingRowsForPeriod(mode);
- const selectedMonth = params.get("month") || period.start || todayIso.slice(0, 7);
- const tvMetricPeriod = mode === "year" ? (params.get("year") || selectedMonth.slice(0, 4)) : selectedMonth.slice(0, 7);
- const tvMetrics = source === "manual" ? salesRankingTvMetricsForPeriod(mode, tvMetricPeriod) : [];
- const tvGoal = source === "manual" && mode === "month" ? salesRankingTvGoalData(won, selectedMonth.slice(0, 7)) : null;
- const showMonthlyGoal = source === "manual" && mode === "month";
- const tvNow = new Date();
- const tvWeekdayText = tvNow.toLocaleDateString("pt-BR", { weekday: "long" });
- const tvWeekday = tvWeekdayText.charAt(0).toUpperCase() + tvWeekdayText.slice(1);
- const tvFullDate = tvNow.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
- document.title = `Ranking de vendas - ${period.label}`;
- els.loginScreen.classList.add("hidden");
- els.appShell.classList.add("hidden");
- hideMaintenance();
-
+ const source = "unified";
  let screen = document.querySelector("#salesRankingTvScreen");
  if (!screen) {
   screen = document.createElement("main");
   screen.id = "salesRankingTvScreen";
-  screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
   document.body.appendChild(screen);
  }
+ screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
+ try {
+  renderSalesRankingTvModeInternal();
+  if (rankingTvShowingCalendar && new URLSearchParams(window.location.search).get("period") !== "year") renderSalesCalendarTvMode();
+ } catch (error) {
+  console.error("Falha inesperada ao montar o ranking da TV; exibindo uma tela segura para evitar o fundo vazio.", error);
+  const fallbackPeriod = new Date().toISOString().slice(0, 7);
+  const yearOrMonth = params.get("year") || params.get("month") || fallbackPeriod;
+  const label = mode === "year" ? `TV ANO · ${yearOrMonth.slice(0, 4)}` : `TV MÊS · ${yearOrMonth}`;
+  screen.innerHTML = `
+   <header style="display:grid;grid-template-columns:minmax(140px,1fr) 2fr minmax(110px,1fr);align-items:center;gap:14px;padding:10px 2vw;border-bottom:2px solid #d9b600;background:rgba(0,0,0,.85)">
+    <img src="/assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" style="width:min(100%,180px);max-height:7vh;object-fit:contain;object-position:left center" />
+    <div style="text-align:center"><h1 style="margin:0;color:#f4f7f9;font-size:clamp(20px,2vw,34px);text-transform:uppercase">Ranking <span style="color:#ffd000">de vendas</span></h1><strong style="color:#dce6ef;font-size:clamp(9px,1vw,16px);letter-spacing:.35em">${escapeHtml(label)}</strong></div>
+    <div style="text-align:right;color:#ffd000;font-size:clamp(15px,1.45vw,23px)">${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}<div style="color:#bcc7d0;font-size:clamp(7px,.65vw,10px)">${new Date().toLocaleDateString("pt-BR")}</div></div>
+   </header>
+   <main style="display:grid;place-items:center;min-height:0;padding:24px;">
+    <section style="max-width:760px;padding:24px 30px;border:1px solid rgba(255,208,0,.52);border-radius:14px;background:rgba(4,7,9,.92);text-align:center;box-shadow:0 0 24px rgba(255,208,0,.12)">
+     <h2 style="margin:0 0 10px;color:#ffd000;font-size:clamp(16px,1.6vw,26px)">Não foi possível montar todos os indicadores</h2>
+     <p style="margin:0;color:#e2e8ec;font-size:clamp(11px,.9vw,15px);line-height:1.5">A TV continua aberta e tentará atualizar os dados automaticamente. Confira a conexão do ERP e os cadastros de vendas/metas.</p>
+    </section>
+   </main>
+   <footer style="display:flex;align-items:center;justify-content:space-between;padding:0 4vw;border-top:1px solid rgba(255,208,0,.5);color:#9fb1bf;font-size:clamp(7px,.65vw,10px);letter-spacing:.2em;text-transform:uppercase"><span>Lumeris Engenharia</span><strong>Foco <i style="color:#ffd000">/</i> Planejamento <i style="color:#ffd000">/</i> Resultados</strong></footer>`;
+ }
+}
 
- screen.className = `ranking-tv-screen ranking-tv-screen-${mode}`;
- const podium = [rows[1], rows[0], rows[2]];
- const kpis = rankingTvKpisHtml({ goal: tvGoal, rows, metrics: tvMetrics, entries: won });
- const lastQueryText = rankingTvLastDataRefreshAt
-  ? `Dados consultados às ${rankingTvLastDataRefreshAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-  : "Clique para buscar vendas novas";
+function renderSalesRankingTvModeInternal() {
+ if (!rankingTvShowingCalendar) stopSalesTvCalendarSidebarScroll();
+ const params = new URLSearchParams(window.location.search);
+ const mode = params.get("period") === "year" ? "year" : "month";
+ const source = "unified";
+ const requestedPeriod = mode === "year"
+  ? (params.get("year") || String(today.getFullYear()))
+  : (params.get("month") || todayIso.slice(0, 7));
+ // Fechamentos do CRM já são espelhados no livro de vendas; somar oportunidades
+ // novamente duplicaria esses valores e ignoraria ajustes feitos no lançamento.
+ const rankingData = isSalesRankingLedgerTvSource(source)
+  ? manualSalesRankingRowsForPeriod(mode, requestedPeriod)
+  : salesRankingTvCrmRowsForPeriod(mode, requestedPeriod);
+ const fallbackPeriod = params.get("month") || todayIso.slice(0, 7);
+ const rows = (Array.isArray(rankingData?.rows) ? rankingData.rows : [])
+  .filter((row) => row && typeof row.name === "string" && row.name.trim())
+  .map((row) => ({ ...row, name: cleanText(row.name), total: Number.isFinite(Number(row.total)) ? Number(row.total) : 0, count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0, conversion: Number.isFinite(Number(row.conversion)) ? Number(row.conversion) : 0 }))
+  .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0) || a.name.localeCompare(b.name, "pt-BR"));
+ const periodValue = mode === "year" ? (params.get("year") || String(rankingData?.period?.start || fallbackPeriod).slice(0, 4)) : (params.get("month") || String(rankingData?.period?.start || fallbackPeriod).slice(0, 7));
+ const tvMetrics = isSalesRankingLedgerTvSource(source) ? salesRankingTvMetricsForPeriod(mode, periodValue) : [];
+ const tvSummaryMetrics = isSalesRankingLedgerTvSource(source) ? aggregateSalesRankingTvMetrics(mode, tvMetrics) : [];
+ let rankedForCards = rows;
+ if (isSalesRankingLedgerTvSource(source) && tvSummaryMetrics.length) rankedForCards = mergeSalesRankingRowsWithTvMetrics(rows, tvSummaryMetrics, { preserveTotals: source === "unified" }).sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
+ let orderedSellers = [];
+ try {
+  orderedSellers = rankingTvSellerRowsForCarousel(rankedForCards, mode, periodValue, tvMetrics, source);
+ } catch (error) {
+  console.error("Falha ao preparar os vendedores dos cards TV; usando os dados existentes do ranking.", error);
+  orderedSellers = rankedForCards.length >= 3 ? [rankedForCards[1], rankedForCards[0], rankedForCards[2], ...rankedForCards.slice(3)] : rankedForCards;
+ }
+ const performances = rankingTvSellerPerformanceRows(orderedSellers, mode, periodValue, tvMetrics, source);
+ const podiumSellersWithSales = (orderedSellers || []).filter((row) => Number(row.total || 0) > 0.009 || Number(row.count || 0) > 0)
+  .sort((a, b) => Number(b.total || 0) - Number(a.total || 0) || Number(b.count || 0) - Number(a.count || 0));
+ const podiumRows = [podiumSellersWithSales[1] || null, podiumSellersWithSales[0] || null, podiumSellersWithSales[2] || null];
+ const summaryPeriodLabel = rankingTvReferencePeriodLabel(mode, periodValue);
+ const now = new Date();
+ const dateLabel = now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+ document.title = `Ranking de vendas - ${mode === "year" ? "TV Ano" : "TV Mês"} - ${summaryPeriodLabel}`;
+ els.loginScreen?.classList?.add("hidden");
+ els.appShell?.classList?.add("hidden");
+ try { hideMaintenance(); } catch (error) { console.warn("O painel de manutenção não estava disponível na TV.", error); }
+ let screen = document.querySelector("#salesRankingTvScreen");
+ if (!screen) { screen = document.createElement("main"); screen.id = "salesRankingTvScreen"; document.body.appendChild(screen); }
+ screen.className = `ranking-tv-screen ranking-tv-screen-${mode} ranking-tv-screen-source-${source}`;
+ const tvTotalRows = performances.map((seller) => ({ ...seller, total: Number(seller.revenue ?? seller.total ?? 0) }));
+ const kpis = rankingTvKpisHtml({ rows: tvTotalRows, metrics: tvMetrics, mode, periodValue, source });
+ const overallGoal = rankingTvOverallGoalHtml({ sellers: performances, mode, periodValue, metrics: tvMetrics, source });
+ const sellerCards = rankingTvSellerCarouselHtml(orderedSellers, mode, periodValue, tvMetrics, source);
  screen.innerHTML = `
-  ${showMonthlyGoal && tvGoal?.monthlyPercentage >= 100 ? `
-   <div class="ranking-tv-fireworks" aria-hidden="true">
-    <span class="ranking-tv-firework burst-a"></span>
-    <span class="ranking-tv-firework burst-b"></span>
-    <span class="ranking-tv-firework burst-c"></span>
-    <span class="ranking-tv-firework burst-d"></span>
-   </div>
-  ` : ""}
-  <section class="ranking-tv-hero">
-   <div>
-    <img class="ranking-tv-logo" src="assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" />
-    <h1>Ranking de vendas</h1>
-   </div>
-   ${showMonthlyGoal ? rankingTvMonthlyGoalHtml(tvGoal) : ""}
-   <div class="ranking-tv-controls">
-    <div class="ranking-tv-date-compact"><span>${escapeHtml(tvWeekday)}</span><b data-ranking-tv-date>${escapeHtml(tvFullDate)}</b></div>
-    <div class="ranking-tv-clock">${tvNow.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
-   <small class="ranking-tv-updated">${escapeHtml(lastQueryText)}</small>
-   </div>
-  </section>
-  <section class="ranking-podium-stage" aria-label="Pódio dos três primeiros vendedores">
-   <div class="ranking-podium">
-    ${podium.map((row, index) => {
-     const place = index === 1 ? 1 : index === 0 ? 2 : 3;
-     const heightClass = place === 1 ? "first" : place === 2 ? "second" : "third";
-     const initials = row ? row.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toLocaleUpperCase("pt-BR") : "?";
-     const avatarUrl = row ? avatarForSellerName(row.name) : "";
-     return row ? `
-      <article class="podium-card ${heightClass}">
-       <div class="podium-place-label">${place}º LUGAR</div>
-       <div class="podium-avatar podium-avatar-${place}" aria-label="Foto de ${escapeHtml(row.name)}">${avatarUrl ? `<img src="${avatarUrl}" alt="Foto de ${escapeHtml(row.name)}" />` : escapeHtml(initials)}</div>
-       <h2>${escapeHtml(row.name)}</h2>
-       <strong class="podium-value${place === 1 ? " winner-value" : ""}">${money(row.total)}</strong>
-       <span>${row.count} venda${row.count === 1 ? "" : "s"} no período</span>
-       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b><span>${place === 1 ? "1º COLOCADO" : place === 2 ? "2º COLOCADO" : "3º COLOCADO"}</span></div>
-      </article>` : `
-      <article class="podium-card empty ${heightClass}">
-       <div class="podium-place-label">${place}º LUGAR</div>
-       <div class="podium-avatar">—</div>
-       <h2>Aguardando vendedor</h2>
-       <strong>${money(0)}</strong>
-       <span>Sem vendas e sem propostas</span>
-       <div class="podium-platform podium-platform-${place}" aria-hidden="true"><b>${place}</b></div>
-      </article>`;
-    }).join("")}
-   </div>
-  </section>
-  ${kpis}
- ${showMonthlyGoal ? rankingTvDecadesHtml(tvGoal, rows, won, selectedMonth.slice(0, 7)) : ""}
- `;
- bindSalesRankingTvControls();
- startRankingTvOtherSellersTicker(rows.slice(3).map((row) => row.name));
- startRankingTvDecadeSellerPager();
+  <div class="tvref-shell" data-tvref-mode="${mode}">
+   <img class="tvref-background" src="/assets/ranking-tv-prototype-bg.jpg" alt="" aria-hidden="true" />
+   <div class="tvref-background-overlay" aria-hidden="true"></div>
+   <header class="tvref-header">
+    <div class="tvref-brand"><img src="/assets/logo-lumeris-wide.jpeg" alt="Lumeris Engenharia" /></div>
+    <div class="tvref-heading"><h1>${rankingTvRefIcon("crown", 37)} <span>RANKING <b>DE VENDAS</b></span></h1></div>
+     <div class="tvref-period-box"><div class="tvref-period-line">${rankingTvRefIcon("calendar", 26)}<span><small>${mode === "year" ? "ANO DE REFERÊNCIA" : "MÊS DE REFERÊNCIA"}</small><strong>${escapeHtml(summaryPeriodLabel)}</strong></span></div><div class="tvref-period-divider"></div><div class="tvref-time-line">${rankingTvRefIcon("clock", 32)}<span><strong class="ranking-tv-clock">${now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</strong><small class="tvref-date" data-ranking-tv-date>${dateLabel}</small></span></div></div>
+     ${overallGoal}
+   </header>
+   ${kpis}
+   <section class="tvref-podium" aria-label="Pódio dos três primeiros vendedores">
+    ${rankingTvReferencePodiumCard(podiumRows[0], 2, performances, mode, periodValue)}
+    ${rankingTvReferencePodiumCard(podiumRows[1], 1, performances, mode, periodValue)}
+    ${rankingTvReferencePodiumCard(podiumRows[2], 3, performances, mode, periodValue)}
+   </section>
+   ${sellerCards}
+   <footer class="tvref-footer"><span>LUMERIS ENGENHARIA</span><strong>FOCO <i>/</i> PLANEJAMENTO <i>/</i> RESULTADOS</strong></footer>
+  </div>`;
+ startRankingTvSellerCarousel();
  updateSalesRankingTvClock();
 }
 
@@ -21767,8 +27791,40 @@ function renderCrm() {
  renderCrmReports();
 }
 
+function backlogScrollKey(element) {
+ if (!element) return "";
+ if (element.dataset.dropStage) return `crm:${element.dataset.dropStage}`;
+ if (element.dataset.sectorStatusDrop) return `sector:${element.dataset.sector || ""}:${element.dataset.sectorStatusDrop}`;
+ if (element.dataset.protocolDropStatus) return `protocol:${element.dataset.protocolDropStatus}`;
+ return "";
+}
+
+function captureBacklogScrollState(board) {
+ if (!board) return null;
+ const columns = {};
+ board.querySelectorAll(".kanban-cards").forEach((element) => {
+  const key = backlogScrollKey(element);
+  if (key) columns[key] = { top: element.scrollTop, left: element.scrollLeft };
+ });
+ return { top: board.scrollTop, left: board.scrollLeft, columns };
+}
+
+function restoreBacklogScrollState(board, saved) {
+ if (!board || !saved) return;
+ board.scrollTop = saved.top || 0;
+ board.scrollLeft = saved.left || 0;
+ board.querySelectorAll(".kanban-cards").forEach((element) => {
+  const key = backlogScrollKey(element);
+  const previous = key ? saved.columns?.[key] : null;
+  if (!previous) return;
+  element.scrollTop = previous.top || 0;
+  element.scrollLeft = previous.left || 0;
+ });
+}
+
 function renderVisibleCrmKanban() {
  if (!els.kanbanBoard) return;
+ const savedScroll = captureBacklogScrollState(els.kanbanBoard);
  const opportunities = filteredOpportunities();
  document.querySelector("#crmVisibleCount").textContent = String(opportunities.length);
  document.querySelector("#crmVisibleValue").textContent = `${money(sum(opportunities.map((item) => item.value)))} no pipeline`;
@@ -21780,6 +27836,7 @@ function renderVisibleCrmKanban() {
   .sort((a, b) => a.order - b.order)
   .map((stage) => kanbanColumn(stage, opportunities))
   .join("");
+ restoreBacklogScrollState(els.kanbanBoard, savedScroll);
  bindKanbanEvents();
 }
 
@@ -21801,7 +27858,8 @@ const NFE_LOOKUP_CONFIG_KEY = "financeiro-lumeris-nfe-lookup-config";
 
 function setInvoicePanel(panel) {
  document.querySelectorAll("[data-invoice-panel]").forEach((section) => {
-  section.classList.toggle("hidden", section.dataset.invoicePanel !== panel);
+  const isFilterToolbar = section.dataset.invoicePanel === "filters";
+  section.classList.toggle("hidden", isFilterToolbar ? panel !== "form" : section.dataset.invoicePanel !== panel);
  });
  els.openNfeLookupTab?.classList.toggle("active", panel === "nfe-lookup");
  if (panel === "nfe-lookup") {
@@ -21886,8 +27944,51 @@ function resetInvoiceForm() {
  els.invoiceId.value = "";
  els.invoiceXmlFile.value = "";
  els.invoiceIssueDate.value = todayIso;
+ if (els.invoiceBusinessUnit) els.invoiceBusinessUnit.value = "lumeris";
  updateInvoiceFormForKind(currentInvoiceKind);
  suggestInvoiceAccountingValue();
+}
+
+function updateInvoicePeriodControls() {
+ const specific = els.invoicePeriodFilter?.value === "especifico";
+ els.invoicePeriodStartWrap?.classList.toggle("hidden", !specific);
+ els.invoicePeriodEndWrap?.classList.toggle("hidden", !specific);
+}
+
+function invoicePeriodRange() {
+ const mode = els.invoicePeriodFilter?.value || "todos";
+ const now = new Date();
+ const toIso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+ if (mode === "todos") return { start: "0000-01-01", end: "9999-12-31" };
+ if (mode === "especifico") {
+  return {
+   start: els.invoicePeriodStart?.value || "0000-01-01",
+   end: els.invoicePeriodEnd?.value || "9999-12-31",
+  };
+ }
+ if (mode === "semana") {
+  const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = startDate.getDay();
+  startDate.setDate(startDate.getDate() - (day === 0 ? 6 : day - 1));
+  const endDate = new Date(startDate);
+  endDate.setDate(startDate.getDate() + 6);
+  return { start: toIso(startDate), end: toIso(endDate) };
+ }
+ if (mode === "ano") return { start: `${now.getFullYear()}-01-01`, end: `${now.getFullYear()}-12-31` };
+ return {
+  start: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`,
+  end: toIso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+ };
+}
+
+function invoiceBusinessUnit(invoice) {
+ if (invoice?.businessUnitOverride === true && (invoice.businessUnit || invoice.companyBrand)) {
+  return normalizeBusinessUnit(invoice.businessUnit || invoice.companyBrand);
+ }
+ const project = state.projects.find((item) => String(item?.id || "") === String(invoice?.projectId || ""));
+ if (project) return projectBusinessUnit(project);
+ if (invoice?.businessUnit || invoice?.companyBrand) return normalizeBusinessUnit(invoice.businessUnit || invoice.companyBrand);
+ return "lumeris";
 }
 
 function updateInvoiceFormForKind(kind) {
@@ -22082,6 +28183,9 @@ function saveInvoice() {
   personId,
   document: els.invoiceDocument.value.trim(),
   projectId: els.invoiceProject.value,
+  businessUnit: normalizeBusinessUnit(els.invoiceBusinessUnit?.value || "lumeris"),
+  businessUnitLabel: businessUnitLabel(els.invoiceBusinessUnit?.value || "lumeris"),
+  businessUnitOverride: true,
   category: els.invoiceCategory.value.trim(),
   grossAmount: Number(els.invoiceGrossAmount.value || 0),
   taxAmount: Number(els.invoiceTaxAmount.value || 0),
@@ -22105,9 +28209,14 @@ function saveInvoice() {
 
 function renderInvoices() {
  const search = els.invoiceSearch.value.toLowerCase().trim();
+ const selectedCompany = String(els.invoiceCompanyFilter?.value || "todos").toLowerCase();
+ const period = invoicePeriodRange();
+ const rangeIsValid = period.start <= period.end;
  const invoices = state.invoices
   .filter((item) => item.kind === currentInvoiceKind)
-  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description}`.toLowerCase().includes(search))
+  .filter((item) => selectedCompany === "todos" || invoiceBusinessUnit(item) === selectedCompany)
+  .filter((item) => rangeIsValid && isInPeriod(item.issueDate, period.start, period.end))
+  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description} ${businessUnitLabel(invoiceBusinessUnit(item))}`.toLowerCase().includes(search))
   .sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""));
 
  els.invoiceList.innerHTML = invoices.length ?
@@ -22127,7 +28236,7 @@ function invoiceRow(invoice) {
  return `
   <article class="person-item">
    <strong><span>NF ${escapeHtml(invoice.number)}${seriesText ? " / " + escapeHtml(seriesText) : ""} - ${escapeHtml(personName(invoice.personId))}</span><span>${money(invoice.accountingValue)}</span></strong>
-   <span class="muted">${formatDate(invoice.issueDate)} - ${invoiceStatusLabel(invoice)} - ${linkText} - ${escapeHtml(projectText)}</span>
+   <span class="muted">${formatDate(invoice.issueDate)} - ${escapeHtml(businessUnitLabel(invoiceBusinessUnit(invoice)))} - ${invoiceStatusLabel(invoice)} - ${linkText} - ${escapeHtml(projectText)}</span>
    <div class="row-actions">
     <button type="button" data-invoice-action="edit" data-id="${invoice.id}">Editar</button>
     <button type="button" data-invoice-action="link" data-id="${invoice.id}">Vincular</button>
@@ -22156,6 +28265,7 @@ function handleInvoiceAction(action, id) {
   els.invoicePerson.value = invoice.personId;
   els.invoiceDocument.value = invoice.document;
   els.invoiceIssueDate.value = invoice.issueDate;
+  if (els.invoiceBusinessUnit) els.invoiceBusinessUnit.value = invoiceBusinessUnit(invoice);
   els.invoiceCompetenceDate.value = invoice.competenceDate;
   els.invoiceDueDate.value = invoice.dueDate;
   els.invoiceProject.value = invoice.projectId;
@@ -22241,25 +28351,39 @@ function saveInvoiceLink() {
 }
 
 function renderPeople() {
- const search = document.querySelector("#peopleSearch").value.toLowerCase().trim();
+ renderPersonDirectory("fornecedor", "#peopleSearch", "#peopleList");
+}
+
+function renderClients() {
+ renderPersonDirectory("cliente", "#clientSearch", "#clientList");
+}
+
+function renderPersonDirectory(category, searchSelector, listSelector) {
+ const search = document.querySelector(searchSelector)?.value.toLowerCase().trim() || "";
+ const list = document.querySelector(listSelector);
+ if (!list) return;
+ const matchesCategory = category === "cliente"
+  ? (person) => person.type === "cliente" || person.type === "ambos"
+  : (person) => person.type === "fornecedor" || person.type === "ambos";
  const people = state.people
-  .filter((person) => `${person.name} ${person.document} ${person.contact}`.toLowerCase().includes(search))
+  .filter((person) => matchesCategory(person)
+   && `${person.clientCode || ""} ${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
   .sort((a, b) => a.name.localeCompare(b.name));
 
- document.querySelector("#peopleList").innerHTML = people.length ?
-   people.map((person) => `
-   <article class="person-item">
-    <strong><span>${escapeHtml(person.name)}</span><span>${personTypeLabel(person.type)}</span></strong>
-    <span class="muted">${escapeHtml(person.document || "Sem documento")} - ${escapeHtml(person.contact || "Sem contato")}</span>
-    <div class="row-actions">
-     <button type="button" data-person-action="edit" data-id="${person.id}">Editar</button>
-     <button type="button" data-person-action="delete" data-id="${person.id}">Excluir</button>
-    </div>
-   </article>`).join("")
-  : emptyMessage("Nenhum cadastro encontrado.");
+ list.innerHTML = people.length ? people.map((person) => `
+  <article class="person-item">
+   <strong><span>${escapeHtml(person.name)}</span><span>${personTypeLabel(person.type)}</span></strong>
+   <span class="muted">${category === "cliente" ? "Código do cliente" : "ID único"}: ${escapeHtml(category === "cliente" ? person.clientCode || "" : person.id)}</span>
+   <span class="muted">${escapeHtml(person.phone || personPhoneForOpportunity(person) || "Sem telefone")} · CPF: ${escapeHtml(person.cpf || "não informado")} · CNPJ: ${escapeHtml(person.cnpj || "não informado")}</span>
+   <span class="muted">${escapeHtml(person.document || "Sem documento")} - ${escapeHtml(person.contact || "Sem contato")}</span>
+   <div class="row-actions">
+    <button type="button" data-person-action="edit" data-id="${escapeHtml(person.id)}">Editar</button>
+    <button type="button" data-person-action="delete" data-id="${escapeHtml(person.id)}">Excluir</button>
+   </div>
+  </article>`).join("") : emptyMessage(category === "cliente" ? "Nenhum cliente cadastrado." : "Nenhum fornecedor cadastrado.");
 
- document.querySelectorAll("[data-person-action]").forEach((button) => {
-  button.addEventListener("click", () => handlePersonAction(button.dataset.personAction, button.dataset.id));
+ list.querySelectorAll("[data-person-action]").forEach((button) => {
+  button.addEventListener("click", () => handlePersonAction(button.dataset.personAction, button.dataset.id, category));
  });
 }
 
@@ -22296,46 +28420,119 @@ async function persistPersonDirectly(person) {
  return result;
 }
 
-async function savePerson() {
- const editingId=els.personId.value;
- const data={
-  id:editingId||crypto.randomUUID(),
-  type:els.personType.value,
-  name:els.personName.value.trim(),
-  document:els.personDocument.value.trim(),
-  contact:els.personContact.value.trim(),
+function savePerson() {
+ return savePersonRecord({
+  form: els.personForm,
+  id: els.personId,
+  publicId: els.personPublicId,
+  type: els.personType,
+  name: els.personName,
+  phone: els.personPhone,
+  cpf: els.personCpf,
+  cnpj: els.personCnpj,
+  document: els.personDocument,
+  contact: els.personContact,
+  title: document.querySelector("#personFormTitle"),
+  saveButton: document.querySelector("#personSaveButton"),
+ }, "fornecedor");
+}
+
+function saveClient() {
+ return savePersonRecord({
+  form: els.clientForm,
+  id: els.clientId,
+  publicId: els.clientPublicId,
+  name: els.clientName,
+  phone: els.clientPhone,
+  cpf: els.clientCpf,
+  cnpj: els.clientCnpj,
+  document: els.clientDocument,
+  contact: els.clientContact,
+  title: els.clientFormTitle,
+  saveButton: els.clientSaveButton,
+ }, "cliente");
+}
+
+async function savePersonRecord(fields, category) {
+ if (!guardViewAccess(category === "cliente" ? "clientes" : "pessoas")) return;
+ const editingId = fields.id.value;
+ const existingPerson = editingId ? state.people.find((person) => String(person.id) === String(editingId)) : null;
+ if (editingId && !existingPerson) {
+  toast("Este cadastro não está mais disponível. Atualize a tela e tente novamente.");
+  return;
+ }
+ const data = {
+  id: editingId || crypto.randomUUID(),
+  type: existingPerson?.type || fields.type?.value || category,
+  name: fields.name.value.trim(),
+  phone: fields.phone.value.trim(),
+  cpf: fields.cpf.value.trim(),
+  cnpj: fields.cnpj.value.trim(),
+  document: fields.cnpj.value.trim() || fields.cpf.value.trim() || fields.document.value.trim(),
+  contact: fields.contact.value.trim(),
  };
- const previousState=normalizeState(cloneStateValue(state));
- const result=upsertUniquePersonInState(state,data,{replaceExisting:Boolean(editingId)});
- if(!result.ok){toast(personIdentityConflictMessage(result));return;}
- const savedPerson=result.person;
+ const previousState = normalizeState(cloneStateValue(state));
+ if (editingId) {
+  const duplicate = window.LumerisPersonIdentity.findMatchingPerson(state.people, data, { excludeId: editingId });
+  if (duplicate.person) {
+   toast(`Este ${category === "cliente" ? "cliente" : "fornecedor"} já corresponde a outro cadastro. O ID atual não foi alterado.`);
+   return;
+  }
+ }
+ const result = upsertUniquePersonInState(state, data, { replaceExisting: Boolean(editingId) });
+ if (!result.ok) {
+  toast(personIdentityConflictMessage(result));
+  return;
+ }
+ const savedPerson = result.person;
  renderAll();
- try{
-  const confirmed=await persistPersonDirectly(savedPerson);
-  els.personForm.reset();
-  els.personId.value="";
+ try {
+  const confirmed = await persistPersonDirectly(savedPerson);
+  fields.form.reset();
+  fields.id.value = "";
+  fields.title.textContent = category === "cliente" ? "Novo cliente" : "Novo fornecedor";
+  fields.saveButton.textContent = category === "cliente" ? "Salvar cliente" : "Salvar fornecedor";
   renderAll();
-  setSyncStatus(`Gravado na nuvem · revisão ${confirmed.revision}`,"ok");
-  toast(result.reused?"Cadastro existente atualizado e confirmado no servidor.":"Cadastro salvo e confirmado no servidor.");
- }catch(error){
-  console.error("Falha ao confirmar cadastro no servidor",error);
-  Object.assign(state,previousState);
+  setSyncStatus(`Gravado na nuvem · revisão ${confirmed.revision}`, "ok");
+  toast(result.reused ? "Cadastro existente atualizado e confirmado no servidor." : "Cadastro salvo e confirmado no servidor.");
+ } catch (error) {
+  console.error("Falha ao confirmar cadastro no servidor", error);
+  Object.assign(state, previousState);
   renderAll();
-  setSyncStatus("Falha ao salvar cadastro no servidor","error");
+  setSyncStatus("Falha ao salvar cadastro no servidor", "error");
   toast("Não foi possível salvar o cadastro no servidor. A alteração foi revertida para evitar dados somente neste navegador.");
  }
 }
 
-async function handlePersonAction(action, id) {
- const person = state.people.find((item) => item.id === id);
+async function handlePersonAction(action, id, category = "fornecedor") {
+ const isClient = category === "cliente";
+ if (!guardViewAccess(isClient ? "clientes" : "pessoas")) return;
+ const person = state.people.find((item) => String(item.id) === String(id)
+  && (isClient ? item.type === "cliente" || item.type === "ambos" : item.type === "fornecedor" || item.type === "ambos"));
  if (!person) return;
 
  if (action === "edit") {
-  els.personId.value = person.id;
-  els.personType.value = person.type;
-  els.personName.value = person.name;
-  els.personDocument.value = person.document;
-  els.personContact.value = person.contact;
+  const fields = isClient ? {
+   id: els.clientId, publicId: els.clientPublicId, name: els.clientName, phone: els.clientPhone,
+   cpf: els.clientCpf, cnpj: els.clientCnpj, document: els.clientDocument, contact: els.clientContact,
+   title: els.clientFormTitle, saveButton: els.clientSaveButton,
+  } : {
+   id: els.personId, publicId: els.personPublicId, type: els.personType, name: els.personName, phone: els.personPhone,
+   cpf: els.personCpf, cnpj: els.personCnpj, document: els.personDocument, contact: els.personContact,
+   title: document.querySelector("#personFormTitle"), saveButton: document.querySelector("#personSaveButton"),
+  };
+  fields.id.value = person.id;
+  fields.publicId.value = isClient ? person.clientCode || "" : person.id;
+  if (fields.type) fields.type.value = person.type;
+  fields.title.textContent = `Editar ${isClient ? "cliente" : "fornecedor"}`;
+  fields.saveButton.textContent = "Salvar alterações";
+  fields.name.value = person.name;
+  const legacyDocumentDigits = String(person.document || "").replace(/\D/g, "");
+  fields.phone.value = person.phone || personPhoneForOpportunity(person);
+  fields.cpf.value = person.cpf || (legacyDocumentDigits.length === 11 ? person.document : "");
+  fields.cnpj.value = person.cnpj || (legacyDocumentDigits.length === 14 ? person.document : "");
+  fields.document.value = person.document;
+  fields.contact.value = person.contact;
   return;
  }
 
@@ -22367,6 +28564,79 @@ async function handlePersonAction(action, id) {
  }
 }
 
+
+function refreshTransactionCategoryOptions(selected = "") {
+ const select = els.transactionCategory;
+ if (!select || select.tagName !== "SELECT") return;
+ const values = [...new Set([
+  "Vendas", "Serviços", "Mensalidade", "Impostos", "Fornecedores", "Folha", "Marketing", "Operacional", "Financeiro",
+  ...state.transactions.map((entry) => String(entry.category || "").trim()),
+  String(selected || "").trim(),
+ ].filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+ select.innerHTML = '<option value="">Selecione uma categoria</option>' + values.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
+ if (selected && values.includes(selected)) select.value = selected;
+}
+
+function createTransactionCategory() {
+ const input = els.transactionCategory;
+ if (!input) return;
+ const name = window.prompt("Digite o nome da nova categoria:");
+ const category = String(name || "").trim().replace(/\s+/g, " ");
+ if (!category) return;
+ if (category.length > 60) { toast("A categoria deve ter no máximo 60 caracteres."); return; }
+ refreshTransactionCategoryOptions(category);
+ input.value = category; input.focus();
+ toast("Categoria selecionada. Ela ficará disponível nos lançamentos após salvar a conta.");
+}
+
+function transactionProjectIdsForDialog(existing = null, allocations = null) {
+ const selected = Array.isArray(allocations) ? allocations : getTransactionAllocations();
+ const ids = [...new Set(selected.map((row) => String(row?.projectId || "")).filter(Boolean))];
+ if (!ids.length && existing) return financialRecordProjectIds(existing);
+ return ids;
+}
+function hydrateTransactionProjectClassification(existing = null, allocations = null) {
+ const ids = transactionProjectIdsForDialog(existing, allocations);
+ const project = ids.length ? state.projects.find((row) => String(row?.id || "") === String(ids[0])) : null;
+ const classSelect = document.getElementById("transactionProjectClass");
+ const statusSelect = document.getElementById("transactionProjectFinancialStatus");
+ if (classSelect) classSelect.value = project ? (financialProjectClass(project) || "") : "";
+ if (statusSelect) {
+  const recordStage = String(sectorStatusRecord(project?.id, "financeiro")?.stage || "").toLowerCase();
+  const legacyStatus = ["concluido", "pagamento_recebido"].includes(recordStage) ? "encerrado"
+   : ["status_pagamento", "pagamento_pendente"].includes(recordStage) ? "aberto" : recordStage;
+  const status = String(project?.financeiroStatus || "").toLowerCase() || ( ["aberto", "novo", "encerrado"].includes(legacyStatus) ? legacyStatus : "");
+  statusSelect.value = project && ["aberto", "novo", "encerrado"].includes(status) ? status : "";
+ }
+ const classWrap = document.getElementById("transactionProjectClassWrap");
+ const statusWrap = document.getElementById("transactionProjectFinancialStatusWrap");
+ const singleProject = ids.length === 1;
+ if (classWrap) classWrap.classList.toggle("hidden", !singleProject);
+ if (statusWrap) statusWrap.classList.toggle("hidden", !singleProject || els.transactionType.value !== "pagar");
+}
+function transactionFormBusinessUnit(item = null, allocations = []) {
+ if (item?.businessUnitOverride === true && (item.businessUnit || item.companyBrand)) {
+  return normalizeBusinessUnit(item.businessUnit || item.companyBrand);
+ }
+ const projectIds = [...new Set([
+  ...financialRecordProjectIds(item || {}),
+  ...(Array.isArray(allocations) ? allocations.map((allocation) => String(allocation?.projectId || "")) : []),
+ ].filter(Boolean))];
+ const projects = projectIds.map((id) => state.projects.find((project) => String(project?.id || "") === id)).filter(Boolean);
+ if (projects.length) {
+  const firstAllocatedId = String(allocations?.[0]?.projectId || "");
+  const firstAllocatedProject = projects.find((project) => String(project.id) === firstAllocatedId);
+  return projectBusinessUnit(firstAllocatedProject || projects[0]);
+ }
+ if (item?.businessUnit || item?.companyBrand) return normalizeBusinessUnit(item.businessUnit || item.companyBrand);
+ if (item?.opportunityId) {
+  const opportunity = state.opportunities.find((row) => String(row?.id || "") === String(item.opportunityId));
+  const unit = opportunity?.businessUnit || opportunity?.postWinSettings?.businessUnit;
+  if (unit) return normalizeBusinessUnit(unit);
+ }
+ return "lumeris";
+}
+
 function openTransactionDialog(item = null, options = {}) {
  els.transactionDialog.dataset.contextProjectId = String(options.projectId || "");
  els.transactionForm.reset();
@@ -22377,6 +28647,7 @@ function openTransactionDialog(item = null, options = {}) {
  hydrateStatusOptions();
  els.transactionPerson.value = item?.personId || els.transactionPerson.value;
  els.transactionDescription.value = item?.description || "";
+ refreshTransactionCategoryOptions(item?.category || "");
  els.transactionCategory.value = item?.category || "";
  els.transactionDreGroup.value = item?.dreGroup || defaultDreGroup(els.transactionType.value);
  els.transactionDueDate.value = item?.dueDate || todayIso;
@@ -22387,6 +28658,7 @@ function openTransactionDialog(item = null, options = {}) {
  const allocations = item ? inferredTransactionAllocations(item) : (options.projectId ? [{ projectId: String(options.projectId), amount: roundCurrency(Number(els.transactionAmount.value || 0)) }] : []);
  els.transactionProjectMode.value = allocations.length > 1 ? "split" : allocations.length === 1 ? "single" : "none";
  els.transactionProject.value = allocations[0]?.projectId || "";
+ if (els.transactionBusinessUnit) els.transactionBusinessUnit.value = transactionFormBusinessUnit(item, allocations);
  els.transactionUseInstallments.checked = false;
  els.transactionEntryAmount.value = 0;
  els.transactionInstallments.value = 1;
@@ -22394,9 +28666,10 @@ function openTransactionDialog(item = null, options = {}) {
  els.transactionCustomDays.value = 30;
  renderAllocationControls();
  renderAllocationRows(allocations);
+ hydrateTransactionProjectClassification(item, allocations);
  updateTransactionInstallmentUi();
  els.transactionNotes.value = item?.notes || "";
- els.transactionTitle.textContent = item ? "Editar lançamento" : "Novo lançamento";
+ els.transactionTitle.textContent = options.duplicate ? "Duplicar lançamento" : item ? "Editar lançamento" : "Novo lançamento";
  els.transactionDialog.showModal();
 }
 
@@ -22436,6 +28709,8 @@ async function saveTransaction() {
  const data = {
   id: els.transactionId.value || crypto.randomUUID(),
   type,
+  businessUnit: normalizeBusinessUnit(els.transactionBusinessUnit?.value || "lumeris"),
+  businessUnitOverride: true,
   personId: els.transactionPerson.value,
   description: els.transactionDescription.value.trim(),
   category: els.transactionCategory.value.trim(),
@@ -22464,9 +28739,34 @@ async function saveTransaction() {
  if (index >= 0) state.transactions[index] = data;
  else state.transactions.push(data);
 
+ const affectedProjectIds = transactionProjectIdsForDialog(existing, allocations);
+ const canEditSingleProject = affectedProjectIds.length === 1;
+ const selectedProjectClass = canEditSingleProject ? String(document.getElementById("transactionProjectClass")?.value || "") : "";
+ const selectedProjectFinancialStatus = canEditSingleProject && type === "pagar" ? String(document.getElementById("transactionProjectFinancialStatus")?.value || "") : "";
+ let projectMetadataChanged = false;
+ affectedProjectIds.forEach((projectId) => {
+  const project = state.projects.find((row) => String(row?.id || "") === String(projectId));
+  if (!project) return;
+  let thisProjectChanged = false;
+  if (selectedProjectClass === "none") {
+   if (project.projectClass) { project.projectClass = ""; thisProjectChanged = true; }
+  } else if (["LE", "IE", "LMN", "LSS"].includes(selectedProjectClass) && project.projectClass !== selectedProjectClass) {
+   project.projectClass = selectedProjectClass;
+   thisProjectChanged = true;
+  }
+  if (["aberto", "novo", "encerrado"].includes(selectedProjectFinancialStatus) && project.financeiroStatus !== selectedProjectFinancialStatus) {
+   project.financeiroStatus = selectedProjectFinancialStatus;
+   thisProjectChanged = true;
+  }
+  if (thisProjectChanged) {
+   project.updatedAt = new Date().toISOString();
+   projectMetadataChanged = true;
+  }
+ });
+
  renderAll();
  try {
-  await persistAndConfirm("financeiro");
+  await persistAndConfirm(projectMetadataChanged ? ["financeiro", "projetos"] : "financeiro");
   els.transactionDialog.close();
   toast("Lançamento salvo no servidor e sincronizado.");
  } catch (error) {
@@ -22499,6 +28799,8 @@ async function saveTransactionInstallments(type, status, allocations) {
   state.transactions.push({
    id: crypto.randomUUID(),
    type,
+   businessUnit: normalizeBusinessUnit(els.transactionBusinessUnit?.value || "lumeris"),
+   businessUnitOverride: true,
    personId: els.transactionPerson.value,
    description: `${els.transactionDescription.value.trim()} - ${installment.label === "Entrada" ? "Entrada" : `Parcela ${installment.label}`}`,
    category: els.transactionCategory.value.trim(),
@@ -22606,7 +28908,10 @@ async function saveQuickPersonFromTransaction() {
   id: crypto.randomUUID(),
   type: els.quickPersonType.value,
   name: els.quickPersonName.value.trim(),
-  document: els.quickPersonDocument.value.trim(),
+  phone: els.quickPersonPhone.value.trim(),
+  cpf: els.quickPersonCpf.value.trim(),
+  cnpj: els.quickPersonCnpj.value.trim(),
+  document: els.quickPersonCnpj.value.trim()||els.quickPersonCpf.value.trim()||els.quickPersonDocument.value.trim(),
   contact: els.quickPersonContact.value.trim(),
  };
  const result = upsertUniquePersonInState(state, candidate);
@@ -22649,6 +28954,7 @@ async function saveQuickPersonFromTransaction() {
   fillOpportunityPhoneFromSelectedPerson(true);
  } else if (quickPersonTarget === "stockEntrySupplier") {
   els.stockEntrySupplier.value = person.id;
+  refreshSearchableSelect(els.stockEntrySupplier);
  } else if (quickPersonTarget === "protocol") {
   hydrateProtocolOptions();
   els.protocolCustomer.value = person.id;
@@ -22681,12 +28987,19 @@ function createProjectFromTransactionDialog() {
 }
 
 function saveQuickProjectFromTransaction() {
+ const customerId = String(els.quickProjectCustomer.value || "");
+ const customer = state.people.find((person) => String(person.id) === customerId && (person.type === "cliente" || person.type === "ambos"));
+ if (!customer) {
+  toast("Selecione um cliente cadastrado antes de salvar o projeto.");
+  els.quickProjectCustomer.focus();
+  return;
+ }
  const id = crypto.randomUUID();
  const project = {
   id,
   code: "",
   name: els.quickProjectName.value.trim(),
-  customerId: els.quickProjectCustomer.value,
+  customerId,
   status: els.quickProjectStatus.value,
   startDate: els.quickProjectStartDate.value,
   endDate: els.quickProjectEndDate.value,
@@ -23181,8 +29494,28 @@ function groupByCategory(items) {
  return [...map.values()].sort((a, b) => b.total - a.total);
 }
 
-function exportBackup() {
- download(`financeiro-lumeris-backup-${todayIso}.json`, JSON.stringify(state, null, 2), "application/json");
+// Backup unificado (fase 5): o arquivo completo vem do servidor
+// (POST /api/admin/backups -> dados = estado da Aplicação 1 + chave
+// lumerisV2 com as tabelas dos módulos novos). Se o servidor não
+// responder (ou quem pede não é administrador), cai para o estado
+// local do navegador, como era antes — avisando que é só a App 1.
+async function exportBackup() {
+ try {
+  const response = await fetchWithTimeout("/api/admin/backups", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   credentials: "same-origin",
+   cache: "no-store",
+   body: "{}",
+  }, 60000);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.dados) throw new Error(result.message || result.error || `Falha HTTP ${response.status}`);
+  download(`financeiro-lumeris-backup-${todayIso}.json`, JSON.stringify(result.dados, null, 2), "application/json");
+  toast("Backup completo exportado (Aplicação 1 + módulos novos).");
+ } catch (error) {
+  toast(`Não foi possível exportar o backup completo (${error.message}). Exportando só o estado atual da Aplicação 1.`);
+  download(`financeiro-lumeris-backup-${todayIso}.json`, JSON.stringify(state, null, 2), "application/json");
+ }
 }
 
 async function importBackup(event) {
@@ -23230,6 +29563,10 @@ async function importBackup(event) {
    : source.data && typeof source.data === "object" && !Array.isArray(source.data) && (source.version || source.revision || source.metadata || source.exportedAt || ["people","users","projects","sales","transactions","opportunities"].some((key) => Object.prototype.hasOwnProperty.call(source.data, key)))
     ? source.data
     : source;
+  // Backup unificado: a chave lumerisV2 (tabelas dos módulos novos) fica
+  // fora do normalizeState (lista branca da App 1) e vai inteira ao
+  // servidor; backup antigo não tem a chave e segue como antes.
+  const lumerisV2 = source.lumerisV2 || importedData.lumerisV2 || null;
   const normalizedData = normalizeState(importedData);
   if (!normalizedData.users.length) throw Object.assign(new Error("O backup não contém usuários. A restauração foi cancelada para evitar deixar o sistema sem acesso administrativo."), { code: "backup_users_required" });
   if (!normalizedData.users.some((user) => String(user?.role || "") === "administrador")) {
@@ -23251,6 +29588,7 @@ async function importBackup(event) {
       mutationId,
       clientId: syncClientId(),
       data: normalizedData,
+      lumerisV2,
      }),
     }, 25000);
     result = await response.json().catch(() => ({}));
@@ -23296,7 +29634,12 @@ async function importBackup(event) {
    .filter(([, value]) => Array.isArray(value) && value.length)
    .map(([field, value]) => `${field}: ${value.length}`);
   setSyncStatus(`Backup restaurado no Neon · revisão ${result.revision}`, "ok");
-  toast(`Backup restaurado com sucesso. ${counts.length} conjuntos de dados foram carregados no banco.`);
+  const v2Info = result.backupV2?.restaurado
+   ? " Módulos novos (financeiro/banco/fiscal/RH/entrega) restaurados do mesmo arquivo."
+   : lumerisV2
+    ? " Atenção: os módulos novos não foram restaurados — confira o servidor."
+    : " Backup antigo (só Aplicação 1): os módulos novos foram mantidos como estavam.";
+  toast(`Backup restaurado com sucesso. ${counts.length} conjuntos de dados foram carregados no banco.${v2Info}`);
  } catch (error) {
   console.error("Falha ao restaurar backup completo:", error);
   // A restauração é atômica no Neon: se o endpoint retornar erro, o banco mantém o
@@ -23343,7 +29686,7 @@ function exportReport(report) {
 
 function downloadCsv(filename, rows) {
  const csv = rows.map((row) => row.map(csvCell).join(";")).join("\n");
- download(filename, csv, "text/csv;charset=utf-8");
+ download(filename, "\ufeff" + csv, "text/csv;charset=utf-8");
 }
 
 function download(filename, content, type) {

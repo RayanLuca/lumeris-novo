@@ -59,6 +59,21 @@ export default function DashboardPage() {
           </article>
           <div className={"management-decades"} id={"dashboardSalesDecades"}></div>
         </div>
+        <section className={"management-year-chart-panel"} aria-labelledby={"dashboardSalesYearTitle"}>
+          <div className={"management-year-chart-head"}>
+            <div>
+              <span className={"management-step"}>{"Visão anual"}</span>
+              <h3 id={"dashboardSalesYearTitle"}>{"Evolução das vendas no ano"}</h3>
+              <small className={"muted"} id={"dashboardSalesYearDescription"}>{"Faturamento mensal comparado à meta de cada mês."}</small>
+            </div>
+            <div className={"management-year-summary"} id={"dashboardSalesYearSummary"} aria-live={"polite"}></div>
+          </div>
+          <div className={"management-year-legend"} aria-label={"Legenda do gráfico"}>
+            <span><i className={"sales-legend-bar"}></i>{"Faturado"}</span>
+            <span><i className={"sales-legend-target"}></i>{"Meta do mês"}</span>
+          </div>
+          <div className={"management-year-chart"} id={"dashboardSalesYearChart"} role={"img"} aria-label={"Gráfico anual de faturamento por mês"}></div>
+        </section>
         <div className={"management-subhead"}>
           <div>
             <h3>
@@ -212,16 +227,25 @@ export default function DashboardPage() {
               {"5 · Financeiro"}
             </span>
             <h2>
-              {"Caixa, recebimentos e obrigações"}
+              {"Indicadores financeiros"}
             </h2>
             <p>
-              {"Impacto financeiro das vendas e das pendências operacionais no fluxo de caixa."}
+              {"Alterne entre a visão de caixa atual e o acompanhamento dos status dos projetos financeiros."}
             </p>
           </div>
           <button className={"secondary-btn"} type={"button"} data-dashboard-view={"receber"}>
             {"Abrir Contas a Receber"}
           </button>
         </div>
+        <div className={"dashboard-finance-view-switch"} role={"group"} aria-label={"Visualização da seção Financeiro"}>
+          <button className={"secondary-btn is-active"} type={"button"} data-dashboard-finance-mode={"caixa"} aria-pressed={"true"}>
+            {"Dados atuais"}
+          </button>
+          <button className={"secondary-btn"} type={"button"} data-dashboard-finance-mode={"status"} aria-pressed={"false"}>
+            {"Status Financeiro"}
+          </button>
+        </div>
+        <div id={"dashboardFinanceCurrentView"} className={"dashboard-finance-view"}>
         <div className={"kpi-grid dashboard-kpis"}>
           <article className={"kpi"}>
             <span>
@@ -372,6 +396,20 @@ export default function DashboardPage() {
               {"R$ 0,00"}
             </strong>
           </article>
+        </div>
+        </div>
+        <div id={"dashboardFinanceStatusView"} className={"dashboard-finance-view"} hidden aria-labelledby={"dashboardFinanceStatusTitle"}>
+          <div className={"dashboard-finance-status-heading"}>
+            <div>
+              <h3 id={"dashboardFinanceStatusTitle"}>{"Indicadores do Status Financeiro"}</h3>
+              <p>{"Os mesmos critérios de cálculo utilizados na tela Status Financeiro."}</p>
+            </div>
+            <button className={"secondary-btn"} type={"button"} data-dashboard-view={"statusfinanceiro"}>
+              {"Abrir Status Financeiro"}
+            </button>
+          </div>
+          <div className={"kpi-grid financial-status-kpi-grid dashboard-financial-status-kpis"} id={"dashboardFinancialStatusKpis"}></div>
+          <small className={"muted financial-status-filter-note"} id={"dashboardFinancialStatusPeriodNote"}></small>
         </div>
       </section>
     </section>

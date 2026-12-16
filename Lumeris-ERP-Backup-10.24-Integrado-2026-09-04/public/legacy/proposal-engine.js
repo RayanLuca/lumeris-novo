@@ -75,12 +75,15 @@
   return Math.ceil((consumption / factor) * 100) / 100;
  }
 
- function defaultInstallMaterialCost(totalInverterPowerKw) {
-  const power = numberOr(totalInverterPowerKw);
-  if (power <= 0) return 0;
-  if (power < 8) return 550;
-  if (power < 26) return 1455;
-  return 6100;
+ function defaultInstallMaterialCost(moduleQuantity, materials = {}) {
+  const quantity = Math.max(0, numberOr(moduleQuantity));
+  if (quantity <= 0) return 0;
+  const small = Math.max(0, numberOr(materials.materialSmall, 550));
+  const medium = Math.max(0, numberOr(materials.materialMedium, 1455));
+  const large = Math.max(0, numberOr(materials.materialLarge, 6100));
+  if (quantity <= 14) return small;
+  if (quantity <= 40) return medium;
+  return large;
  }
 
  function calculateMonthlyGeneration(input = {}) {

@@ -68,10 +68,51 @@ backend novo). Depois de migrar, publique o app com `SHEETS_ENDPOINT =
 
 ## Anexos do CRM
 
-Os anexos de oportunidades continuam indo para o Google Drive, através do
-mesmo Apps Script (`crm.createLeadFolder`/`crm.uploadLeadFile`) — em
-`app.js`, a constante `ATTACHMENTS_ENDPOINT` aponta sempre para a URL do Apps
-Script, em qualquer host (Vercel ou GitHub Pages). Só a sincronização geral
-dos dados (`SHEETS_ENDPOINT`) mudou para o backend novo. Isso mantém o limite
-de ~9 MB por arquivo que já existia (limite de corpo de requisição do Apps
-Script) e a necessidade do Apps Script continuar publicado.
+Os anexos passam pelo backend autenticado em `/api/crm/drive`, que encaminha as
+operações `crm.createLeadFolder` e `crm.uploadLeadFile` ao Google Apps Script.
+O frontend não chama diretamente o serviço externo e não contém segredos de
+integração. O backend suporta tanto o gateway atual autenticado quanto, quando
+explicitamente habilitado, o protocolo de capabilities GET da aplicação Financeiro antiga.
+
+## Upload de anexos do CRM para Google Drive
+
+O envio automático do CRM depende destas variáveis no projeto Vercel (Settings → Environment Variables), configuradas para o ambiente Production e para Preview se aplicável:
+
+- `APPS_SCRIPT_URL`: URL de implantação do Google Apps Script (Web App) que atende as ações `crm.capabilities`, `crm.createLeadFolder` e `crm.uploadLeadFile`.
+- `APPS_SCRIPT_SHARED_SECRET`: segredo compartilhado configurado no mesmo Apps Script. Deve corresponder ao segredo esperado pelo script.
+- `APPS_SCRIPT_LEGACY_DRIVE=true` (opcional): habilite somente se `APPS_SCRIPT_URL` apontar para o Apps Script antigo da aplicação Financeiro. Esse script consulta capabilities por GET e não valida segredo; o backend atual tem fallback compatível, mas a implantação legada é menos segura.
+
+No projeto Apps Script, em **Configurações > Propriedades do script**, defina:
+
+- `LUMERIS_API_SHARED_SECRET`: exatamente o mesmo valor de
+  `APPS_SCRIPT_SHARED_SECRET`.
+- `LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID`: ID da pasta **Oportunidades** em
+  `Meu Drive > 06- Sistema ERP > Oportunidades`, na conta
+  `lumeris.engenharia@gmail.com`.
+
+O Apps Script deve executar como `lumeris.engenharia@gmail.com`; se executar
+em outra conta, a pasta precisa estar compartilhada com essa conta como
+editora. O ID é a parte posterior a `/folders/` na URL da pasta aberta pelo
+site do Google Drive — o caminho mostrado pelo Explorador do Windows não
+contém esse ID.
+
+Depois de salvar as variáveis e as propriedades, publique uma nova versão do
+Apps Script e faça um novo Deploy (Redeploy) para que as funções serverless
+recebam as configurações. Não coloque segredos no frontend nem no Git. Cada
+oportunidade cria ou reutiliza uma subpasta com cliente e número; links antigos
+fora de `Oportunidades` não são usados para novos uploads.
+
+Por limite de requisição da Vercel, o upload direto pelo CRM está limitado a
+3 MiB por arquivo. Em um backend Node.js fora da Vercel, o limite anunciado é
+9 MiB. Arquivos maiores devem ser enviados diretamente ao Google Drive e o
+link deve ser anexado ao lead.
+
+
+## Geração de propostas em PDF
+
+A proposta **LE** é preenchida diretamente sobre o template PDF oficial de 8 páginas e gerada em A4. As propostas **LSS e LMN** ainda usam os modelos XLSX como etapa interna de conversão. Como a Vercel não inclui LibreOffice, publique o serviço Docker de `proposal-converter/` em um host que aceite Docker e configure na Vercel:
+
+- `PROPOSAL_CONVERTER_URL`: URL base pública do serviço, sem `/convert`.
+- `PROPOSAL_CONVERTER_KEY`: segredo igual ao configurado no serviço conversor.
+
+O serviço expõe `/health` para verificação e `/convert` para conversão. Sem o conversor configurado, a aplicação informa o erro e não entrega uma planilha Excel no lugar do PDF.

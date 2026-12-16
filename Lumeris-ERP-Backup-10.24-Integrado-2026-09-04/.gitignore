@@ -21,3 +21,8 @@ dist/
 /public/assets/*-data.js
 /public/legacy/assets/*-data.js
 /public/preview_*.html
+
+# Versão unificada: dados locais dos módulos v2 fora do repositório;
+# migrações SQL do v2 são código e entram (a regra *.sql acima é para dumps).
+/dados/
+!server/v2/migrations/*.sql

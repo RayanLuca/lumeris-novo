@@ -13,7 +13,7 @@
 .financial-control-eyebrow { display:block; margin-bottom:6px; font-size:.76rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#34765b; }
 .financial-control-hero h1 { margin:0; font-size:1.7rem; color:#15231d; }
 .financial-control-hero p { margin:7px 0 0; color:#68756f; }
-.financial-control-filters { display:grid; grid-template-columns:repeat(3,minmax(165px,1fr)); gap:10px; min-width:min(620px,58vw); }
+.financial-control-filters { display:grid; grid-template-columns:repeat(4,minmax(145px,1fr)); gap:10px; min-width:min(620px,58vw); }
 .financial-control-filters label { display:grid; gap:5px; font-size:.78rem; font-weight:700; color:#526159; }
 .financial-control-filters select { min-height:40px; border:1px solid #d5dfd9; border-radius:10px; background:#fff; padding:0 10px; }
 .financial-control-kpis { display:grid; grid-template-columns:repeat(6,minmax(145px,1fr)); gap:12px; margin-bottom:18px; }

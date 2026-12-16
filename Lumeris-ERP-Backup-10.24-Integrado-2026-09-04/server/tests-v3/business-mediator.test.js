@@ -9,6 +9,7 @@ function fixture(scopes=["vendas","crm","financeiro","protocolo","projetos"]){
   async commitRegisteredSaleFlow(payload,context){calls.push(["sale",payload,context]);return {ok:true,committed:true};},
   async getOpportunityByIdForActor(id,actor){calls.push(["opportunity",id,actor]);return {id};},
   async upsertSharedPerson(person,context){calls.push(["person",person,context]);return {ok:true,person};},
+  async fulfillMaterialRequest(payload,context){calls.push(["fulfill",payload,context]);return {ok:true,fulfilled:true};},
   async setOpportunityStageAtomic(id,stage,context){calls.push(["stage",id,stage,context]);return {ok:true,opportunity:{id,stage}};},
  };
  const auth={canScope(_actor,scope){return scopes.includes(scope);}};
@@ -59,4 +60,14 @@ test("Mediator permite cadastro compartilhado de pessoa somente por setor habili
  assert.equal((await allowed.mediator.send("people.upsert",{person:{name:"Fornecedor"}},allowed.context)).ok,true);
  const denied=fixture([]);
  await assert.rejects(denied.mediator.send("people.upsert",{person:{name:"Fornecedor"}},denied.context),(error)=>error.code==="scope_forbidden");
+});
+
+
+test("Mediator permite registrar saída de solicitação para qualquer usuário com escopo Estoque",async()=>{
+ const allowed=fixture(["estoque"]);
+ const result=await allowed.mediator.send("materials.fulfill",{requestId:"mr-1"},allowed.context);
+ assert.equal(result.fulfilled,true);
+ assert.equal(allowed.calls[0][0],"fulfill");
+ const denied=fixture(["crm"]);
+ await assert.rejects(denied.mediator.send("materials.fulfill",{requestId:"mr-1"},denied.context),(error)=>error.code==="scope_forbidden"&&error.statusCode===403);
 });
