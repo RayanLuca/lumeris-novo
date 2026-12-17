@@ -57,7 +57,7 @@ const js = (v) => (v === null || v === undefined ? null : JSON.stringify(v));
 const jm = (texto) => asMap(jl(texto, {}));
 const digitosSo = (x) => /^\d+$/.test(s(x));
 function pastaFiscal(...partes) {
-  const base = process.env.LUMERIS_DADOS || path.join(process.cwd(), "dados");
+  const base = process.env.LUMERIS_DADOS || (process.env.VERCEL ? "/tmp/lumeris-dados" : path.join(process.cwd(), "dados"));
   const p = path.join(base, "fiscal", ...partes);
   fs.mkdirSync(p, { recursive: true });
   return p;

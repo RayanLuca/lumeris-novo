@@ -97,7 +97,7 @@ function obterGravarLinhas() {
 }
 
 function dirBancos() {
-  const pasta = process.env.LUMERIS_DADOS || path.join(process.cwd(), "dados");
+  const pasta = process.env.LUMERIS_DADOS || (process.env.VERCEL ? "/tmp/lumeris-dados" : path.join(process.cwd(), "dados"));
   const dir = path.join(pasta, "bancos");
   fs.mkdirSync(dir, { recursive: true });
   return dir;

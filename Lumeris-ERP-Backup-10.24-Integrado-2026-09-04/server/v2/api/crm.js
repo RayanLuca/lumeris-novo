@@ -635,7 +635,7 @@ async function excluirOportunidade(ctx, quem, ip, rid) {
 
 // ================================================================== anexos (disco: $LUMERIS_DADOS/crm/<oportunidade>/<hex>.<ext>)
 function pastaAnexos(oportId) {
-  const base = process.env.LUMERIS_DADOS || path.join(process.cwd(), "dados");
+  const base = process.env.LUMERIS_DADOS || (process.env.VERCEL ? "/tmp/lumeris-dados" : path.join(process.cwd(), "dados"));
   const p = path.join(base, "crm", String(toInt(oportId)));
   fs.mkdirSync(p, { recursive: true });
   return p;

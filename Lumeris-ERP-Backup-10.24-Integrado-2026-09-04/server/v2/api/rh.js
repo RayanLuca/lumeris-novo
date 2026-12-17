@@ -32,7 +32,7 @@ const txtOuNull = (x) => {
   const t = s(x).trim();
   return t || null;
 };
-const pastaDados = () => process.env.LUMERIS_DADOS || path.join(process.cwd(), "dados");
+const pastaDados = () => process.env.LUMERIS_DADOS || (process.env.VERCEL ? "/tmp/lumeris-dados" : path.join(process.cwd(), "dados"));
 
 // ------------------------------------------------------------------ documentos
 const DOCUMENTOS = {
