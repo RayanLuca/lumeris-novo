@@ -224,6 +224,45 @@ button, input, select, textarea { font-family: inherit !important; }
 .sidebar .nav-item[data-view="estoque"]::before { content: "⬡"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="configpropostas"]::before { content: "⚙"; border: 0; font-size: 15px; }
 .sidebar .nav-item[data-view="usuarios"]::before { content: "♟"; border: 0; font-size: 15px; }
+/* Ícones de todos os itens do menu unificado (sem quadrado vazio) */
+.sidebar .nav-item[data-view="v2-relatorios"]::before { content: "▤"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="clientes"]::before { content: "☺"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="lss"]::before { content: "✚"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-precificacao"]::before { content: "%"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-agenda"]::before { content: "▦"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-avisos"]::before { content: "✉"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-instalacoes"]::before { content: "⌂"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-estoque"]::before { content: "⬡"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-produtos"]::before { content: "▣"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-fornecedores"]::before { content: "⚒"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-entregas"]::before { content: "✓"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-presenca"]::before { content: "◷"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-projeto360"]::before { content: "◎"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-instalacao"]::before { content: "⌂"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-manutencao"]::before { content: "⚒"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-seguro"]::before { content: "✚"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-monitoramento"]::before { content: "◉"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-preventiva"]::before { content: "♺"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-conciliacao"]::before { content: "⇄"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-pagar"]::before { content: "↑"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-receber"]::before { content: "↓"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-extrato"]::before { content: "≡"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-custos"]::before { content: "▥"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-fluxo"]::before { content: "∿"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-banco-config"]::before { content: "⚙"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-fiscal"]::before { content: "▧"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-fiscal-emitidas"]::before { content: "↗"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-fiscal-recebidas"]::before { content: "↙"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-fiscal-config"]::before { content: "⚙"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-clientes-fiscais"]::before { content: "☺"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-rh"]::before { content: "♙"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-folha"]::before { content: "▤"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-bonificacao"]::before { content: "★"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-parametros"]::before { content: "⚙"; border: 0; font-size: 16px; }
+.sidebar .sidebar-actions .ghost-btn, .sidebar .session-box .ghost-btn { display: inline-flex; align-items: center; gap: 8px; }
+.sidebar #exportJson::before { content: "⭳"; font-size: 14px; line-height: 1; }
+.sidebar label[for="importJson"]::before { content: "⭱"; font-size: 14px; line-height: 1; }
+.sidebar #logoutBtn::before { content: "⎋"; font-size: 14px; line-height: 1; }
 .sidebar .nav-item:hover {
   color: #fff !important;
   background: rgba(255,255,255,.075) !important;
