@@ -611,7 +611,7 @@ async function gerar(tab, ref, usuario) {
   await query(
     "INSERT INTO entregas_tecnicas (vinc_tab, vinc_ref, dados, pdf_path, gerado_em, atualizado_em, design) VALUES ($1,$2,$3,$4,$5,$6,$7) " +
     "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET pdf_path=excluded.pdf_path, gerado_em=excluded.gerado_em, design=excluded.design",
-    [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", agora, agora, "texto-v2"]);
+    [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", agora, agora, 2]); // design é bigint no esquema (id do desenho); 2 = desenho texto da v2
   return { pdf, nome, noDrive };
 }
 async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
