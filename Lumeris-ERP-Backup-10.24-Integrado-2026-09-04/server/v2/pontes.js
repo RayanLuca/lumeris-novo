@@ -177,7 +177,28 @@ async function espelharLinha(ctx, lig, tipo, idApp1, tabela, campos, contagem) {
   lig.set(`${tipo}:${idApp1}`, { tipo, id_app1: String(idApp1), tabela_v2: tabela, id_v2: idV2, hash });
   return idV2;
 }
-const novaContagem = () => ({ criados: 0, atualizados: 0, inalterados: 0, ignorados: 0 });
+const novaContagem = () => ({ criados: 0, atualizados: 0, inalterados: 0, ignorados: 0, ajustados: 0 });
+
+// Item a item com savepoint: um registro problemático (ex.: número de
+// oportunidade duplicado) é pulado/relatado sem abortar a sincronização
+// inteira — antes, uma colisão derrubava a transação toda e as telas
+// seguiam com dado velho (27 erros/hora em produção, 17/12/2026).
+let savepointSeq = 0;
+async function itemSeguro(ctx, contagem, avisos, rotulo, fn) {
+  const sp = `ponte_item_${++savepointSeq}`;
+  await ctx.query(`SAVEPOINT ${sp}`);
+  try {
+    const r = await fn();
+    await ctx.query(`RELEASE SAVEPOINT ${sp}`);
+    return r;
+  } catch (e) {
+    try { await ctx.query(`ROLLBACK TO SAVEPOINT ${sp}`); await ctx.query(`RELEASE SAVEPOINT ${sp}`); } catch { /* conexão caiu */ }
+    contagem.ignorados++;
+    avisos.push(`${rotulo}: pulado (${e.message})`);
+    console.error(`Ponte v2: item pulado — ${rotulo}:`, e.message);
+    return null;
+  }
+}
 
 // ------------------------------------------------------------------ estado App 1
 const CAMPOS_APP1 = ["people", "projects", "sales", "transactions", "users", "projectSectorStatuses"];
@@ -224,6 +245,7 @@ async function espelharUsuarios(ctx, users, lig, contagem, avisos) {
     const atual = lig.get(`usuario:${u.id}`);
     if (atual && atual.hash === hash && atual.id_v2 === usuario.id) { contagem.inalterados++; continue; }
     const agora = agoraIso();
+    await itemSeguro(ctx, contagem, avisos, `usuário ${usuario.usuario}`, async () => {
     await ctx.query(
       `INSERT INTO acesso_usuarios (id, usuario, nome, func_id, tipo, abas, senha_hash, trocar_senha,
          erros, bloqueado, criado, atualizado, abas_ver, funcoes, gestor, areas, equipe_mais, equipe_menos)
@@ -236,6 +258,7 @@ async function espelharUsuarios(ctx, users, lig, contagem, avisos) {
     await gravarLigacao(ctx, "usuario", u.id, "acesso_usuarios", usuario.id, hash);
     lig.set(`usuario:${u.id}`, { tipo: "usuario", id_app1: String(u.id), tabela_v2: "acesso_usuarios", id_v2: usuario.id, hash });
     if (atual) contagem.atualizados++; else contagem.criados++;
+    });
   }
 }
 
@@ -280,15 +303,34 @@ async function sincronizar(opcoes = {}) {
         const ex = await ctx.one("SELECT id FROM fiscal_tomadores WHERE cpf_cnpj=$1 ORDER BY id LIMIT 1", [doc]);
         if (ex) lig.set(`cliente:${p.id}`, { tipo: "cliente", id_app1: String(p.id), tabela_v2: "fiscal_tomadores", id_v2: ex.id, hash: null });
       }
-      const idV2 = await espelharLinha(ctx, lig, "cliente", p.id, "fiscal_tomadores", {
-        nome: texto(p.name), cpf_cnpj: doc === "" ? null : doc,
-        dados: JSON.stringify(dados), atualizado_em: agoraIso(),
-      }, relatorio.clientes);
-      clienteV2.set(String(p.id), idV2);
+      const idV2 = await itemSeguro(ctx, relatorio.clientes, relatorio.avisos, `cliente ${p.id}`, () =>
+        espelharLinha(ctx, lig, "cliente", p.id, "fiscal_tomadores", {
+          nome: texto(p.name), cpf_cnpj: doc === "" ? null : doc,
+          dados: JSON.stringify(dados), atualizado_em: agoraIso(),
+        }, relatorio.clientes));
+      if (idV2 !== null) clienteV2.set(String(p.id), idV2);
     }
 
     // oportunidades (antes de vendas/projetos: venda_id entra depois)
     const oportunidadeV2 = new Map();
+    // Número é único na v2 (crm_oport_numero) mas o CRM da App 1 tem
+    // códigos duplicados reais. Deduplicação determinística: o primeiro
+    // mantém o número, os seguintes ganham sufixo " (2)", " (3)"... na
+    // ordem do estado; o ajuste é relatado, nada é apagado nem pulado.
+    const numeroDono = new Map(); // numero -> id_v2 dono
+    for (const r of await ctx.all("SELECT id, numero FROM crm_oportunidades WHERE numero IS NOT NULL")) {
+      numeroDono.set(r.numero, r.id);
+    }
+    const numeroLivre = (numero, idApp1) => {
+      if (!numero) return numero;
+      const meuId = lig.get(`oportunidade:${idApp1}`)?.id_v2 ?? null;
+      let candidato = numero, n = 1;
+      while (numeroDono.has(candidato) && numeroDono.get(candidato) !== meuId) {
+        n++;
+        candidato = `${numero} (${n})`;
+      }
+      return candidato;
+    };
     for (const o of opportunities) {
       if (!o || !o.id) { relatorio.oportunidades.ignorados++; continue; }
       const pessoa = pessoaPorId.get(String(o.personId || ""));
@@ -299,7 +341,14 @@ async function sincronizar(opcoes = {}) {
       const kwp = num(proposta.powerKwp || proposta.systemPowerKwp || o.powerKwp) ||
         (modulos && wp ? round2((modulos * wp) / 1000) : null);
       const etapaBruta = String(o.stageId || o.stage || "").trim().toLowerCase();
-      const idV2 = await espelharLinha(ctx, lig, "oportunidade", o.id, "crm_oportunidades", {
+      const numeroOriginal = texto(o.number);
+      const numero = numeroLivre(numeroOriginal, o.id);
+      if (numero !== numeroOriginal) {
+        relatorio.oportunidades.ajustados++;
+        relatorio.avisos.push(`oportunidade ${o.id}: número duplicado "${numeroOriginal}" espelhado como "${numero}"`);
+      }
+      const idV2 = await itemSeguro(ctx, relatorio.oportunidades, relatorio.avisos, `oportunidade ${o.id}`, () =>
+        espelharLinha(ctx, lig, "oportunidade", o.id, "crm_oportunidades", {
         titulo: texto(o.title || o.company || clienteNome),
         cliente_nome: clienteNome,
         cliente_id: clienteV2.get(String(o.personId || "")) ?? null,
@@ -315,13 +364,16 @@ async function sincronizar(opcoes = {}) {
         vendedor: texto(o.owner),
         motivo_perda: etapaBruta === "perdido" ? texto(o.lostReason || o.motivoPerda) : null,
         obs: texto(o.notes),
-        numero: texto(o.number),
+        numero,
         criado_por: "ponte-app1",
         criado_em: texto(o.createdAt) || agoraIso(),
         atualizado_em: texto(o.updatedAt) || agoraIso(),
         etapa_desde: texto(o.lastMovedAt || o.stageChangedAt),
-      }, relatorio.oportunidades);
-      oportunidadeV2.set(String(o.id), idV2);
+        }, relatorio.oportunidades));
+      if (idV2 !== null) {
+        oportunidadeV2.set(String(o.id), idV2);
+        if (numero) numeroDono.set(numero, idV2);
+      }
     }
 
     // projetos -> instalacao
@@ -335,7 +387,8 @@ async function sincronizar(opcoes = {}) {
       const codigo = texto(pr.code) ||
         `APP1-${crypto.createHash("sha1").update(String(pr.id)).digest("hex").slice(0, 6).toUpperCase()}`;
       const valor = num(pr.contractValue) || num(venda?.total) || num(oportunidade?.value) || null;
-      const idV2 = await espelharLinha(ctx, lig, "projeto", pr.id, "instalacao", {
+      const idV2 = await itemSeguro(ctx, relatorio.projetos, relatorio.avisos, `projeto ${pr.id}`, async () => {
+        const id = await espelharLinha(ctx, lig, "projeto", pr.id, "instalacao", {
         id_projeto: codigo,
         cliente: clienteNome,
         cliente_id: clienteV2.get(String(pr.customerId || pr.personId || pr.clientId || venda?.personId || "")) ?? null,
@@ -346,16 +399,18 @@ async function sincronizar(opcoes = {}) {
         vendedor: texto(oportunidade?.owner || venda?.seller || venda?.vendedor),
         modulos: num(asMap(oportunidade?.proposal).moduleQuantity) || null,
         observacao: texto(pr.notes),
-      }, relatorio.projetos);
-      projetoV2.set(String(pr.id), idV2);
-      // ficha da obra (projeto_detalhes) e centro de custo, como o
-      // caminho da venda do CRM v2 faz (Centros.sincronizarLinha).
-      await ctx.query(
-        "INSERT INTO projeto_detalhes (vinc_ref, obs, atualizado_por, atualizado_em) VALUES ($1,$2,'ponte-app1',$3) ON CONFLICT (vinc_ref) DO NOTHING",
-        [idV2, `Projeto da Aplicação 1 (id ${pr.id})`, agoraTxt()]);
-      await ctx.query(
-        "INSERT INTO centros_custo (nome, origem, criado_em) VALUES ($1,'Instalação',$2) ON CONFLICT DO NOTHING",
-        [`${codigo} - ${clienteNome}`, agoraTxt()]);
+        }, relatorio.projetos);
+        // ficha da obra (projeto_detalhes) e centro de custo, como o
+        // caminho da venda do CRM v2 faz (Centros.sincronizarLinha).
+        await ctx.query(
+          "INSERT INTO projeto_detalhes (vinc_ref, obs, atualizado_por, atualizado_em) VALUES ($1,$2,'ponte-app1',$3) ON CONFLICT (vinc_ref) DO NOTHING",
+          [id, `Projeto da Aplicação 1 (id ${pr.id})`, agoraTxt()]);
+        await ctx.query(
+          "INSERT INTO centros_custo (nome, origem, criado_em) VALUES ($1,'Instalação',$2) ON CONFLICT DO NOTHING",
+          [`${codigo} - ${clienteNome}`, agoraTxt()]);
+        return id;
+      });
+      if (idV2 !== null) projetoV2.set(String(pr.id), idV2);
     }
 
     // vendas -> vendas (só com oportunidade: oportunidade_id NOT NULL)
@@ -366,7 +421,8 @@ async function sincronizar(opcoes = {}) {
       if (!oportV2) { relatorio.vendas.ignorados++; continue; }
       const pessoa = pessoaPorId.get(String(v.personId || ""));
       const projV2 = projetoV2.get(String(v.projectId || ""));
-      const idV2 = await espelharLinha(ctx, lig, "venda", v.id, "vendas", {
+      const idV2 = await itemSeguro(ctx, relatorio.vendas, relatorio.avisos, `venda ${v.id}`, async () => {
+        const id = await espelharLinha(ctx, lig, "venda", v.id, "vendas", {
         oportunidade_id: oportV2,
         data: dataOuNula(v.saleDate) || hojeIso(),
         tipo: "instalacao",
@@ -384,11 +440,13 @@ async function sincronizar(opcoes = {}) {
         id_projeto: projV2
           ? (await ctx.one("SELECT id_projeto FROM instalacao WHERE id=$1", [projV2]))?.id_projeto ?? null
           : null,
-      }, relatorio.vendas);
-      vendaV2.set(String(v.id), idV2);
-      // liga a oportunidade espelhada à venda (campo da v2, fora do hash)
-      await ctx.query("UPDATE crm_oportunidades SET venda_id=$1 WHERE id=$2 AND (venda_id IS NULL OR venda_id<>$1)",
-        [idV2, oportV2]);
+        }, relatorio.vendas);
+        // liga a oportunidade espelhada à venda (campo da v2, fora do hash)
+        await ctx.query("UPDATE crm_oportunidades SET venda_id=$1 WHERE id=$2 AND (venda_id IS NULL OR venda_id<>$1)",
+          [id, oportV2]);
+        return id;
+      });
+      if (idV2 !== null) vendaV2.set(String(v.id), idV2);
     }
 
     // parcelas a receber -> contas_parcelas
@@ -402,10 +460,11 @@ async function sincronizar(opcoes = {}) {
       .sort((a, b) => String(a.dueDate || "").localeCompare(String(b.dueDate || "")) ||
         String(a.id).localeCompare(String(b.id)));
     for (const t of receber) {
+     await itemSeguro(ctx, relatorio.parcelas, relatorio.avisos, `parcela ${t.id}`, async () => {
       const venda = vendaPorId.get(String(t.saleId || ""));
       const projApp1 = String(t.projectId || venda?.projectId || "");
       const projV2 = projetoV2.get(projApp1);
-      if (!projV2 || !(num(t.amount) > 0) || !dataOuNula(t.dueDate)) { relatorio.parcelas.ignorados++; continue; }
+      if (!projV2 || !(num(t.amount) > 0) || !dataOuNula(t.dueDate)) { relatorio.parcelas.ignorados++; return; }
       const pagaApp1 = ["recebido", "recebida", "pago", "paga", "conciliada"].includes(String(t.status || "").toLowerCase());
       const campos = {
         data_prevista: dataOuNula(t.dueDate),
@@ -420,7 +479,7 @@ async function sincronizar(opcoes = {}) {
       let linha = n !== null
         ? await ctx.one("SELECT * FROM contas_parcelas WHERE origem='instalacao' AND ref=$1 AND n=$2", [String(projV2), n])
         : null;
-      if (atual && atual.hash === hash && linha) { relatorio.parcelas.inalterados++; continue; }
+      if (atual && atual.hash === hash && linha) { relatorio.parcelas.inalterados++; return; }
       if (!linha) {
         n = (maxN.get(String(projV2)) || 0) + 1;
         maxN.set(String(projV2), n);
@@ -446,6 +505,7 @@ async function sincronizar(opcoes = {}) {
       }
       await gravarLigacao(ctx, "parcela", t.id, "contas_parcelas", n, hash);
       lig.set(`parcela:${t.id}`, { tipo: "parcela", id_app1: String(t.id), tabela_v2: "contas_parcelas", id_v2: n, hash });
+     });
     }
 
     await espelharUsuarios(ctx, users, lig, relatorio.usuarios, relatorio.avisos);
