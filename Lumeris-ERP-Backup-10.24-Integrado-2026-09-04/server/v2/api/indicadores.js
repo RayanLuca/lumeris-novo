@@ -407,24 +407,43 @@ function baixa(data, tab, id) {
 }
 
 // load_all: parâmetros e todas as tabelas de uma vez (+ ganchos vazios).
+// Consultas em paralelo + cache curto por instância: antes eram ~15
+// viagens sequenciais ao banco por abertura de Relatórios/DRE/Painel.
+let loadAllCache = null;
+let loadAllCacheEm = 0;
 async function loadAll(p0) {
-  const p = p0 || (await paramsGet());
+  if (!p0 && loadAllCache && Date.now() - loadAllCacheEm < 20000) return loadAllCache;
+  const resultado = await loadAllSemCache(p0);
+  if (!p0) { loadAllCache = resultado; loadAllCacheEm = Date.now(); }
+  return resultado;
+}
+async function loadAllSemCache(p0) {
+  const [p, tabs, dadosMensais, baixasRows, estoqueInternas, reqMes, plano, empsRows, pvRows] =
+    await Promise.all([
+      p0 || paramsGet(),
+      Promise.all(TABS.map((t) => all(`SELECT * FROM ${t} ORDER BY id`))),
+      all("SELECT * FROM dados_mensais"),
+      all("SELECT origem, ref, SUM(COALESCE(baixa_valor, valor)) AS s, MAX(baixa_data) AS d " +
+        "FROM contas_parcelas WHERE baixa_data IS NOT NULL GROUP BY origem, ref"),
+      estoqueCore.saidasInternas(), // gancho estoque (Fase 6)
+      estoqueCore.requisicaoPorMes(),
+      all("SELECT * FROM plano_contas ORDER BY codigo"),
+      all("SELECT * FROM empresas"),
+      all("SELECT id, vig_inicio, primeiro_vencimento FROM preventiva"),
+    ]);
   const data = {};
-  for (const t of TABS) data[t] = await all(`SELECT * FROM ${t} ORDER BY id`);
-  data.dados_mensais = await all("SELECT * FROM dados_mensais");
+  TABS.forEach((t, i) => { data[t] = tabs[i]; });
+  data.dados_mensais = dadosMensais;
   const baixas = {};
-  for (const b of await all(
-    "SELECT origem, ref, SUM(COALESCE(baixa_valor, valor)) AS s, MAX(baixa_data) AS d " +
-    "FROM contas_parcelas WHERE baixa_data IS NOT NULL GROUP BY origem, ref")) {
+  for (const b of baixasRows) {
     baixas[chaveBaixa(b.origem, b.ref)] = [truthy(b.s) ? num(b.s) : 0, b.d];
   }
   data.contas_baixas = baixas;
-  data.estoque_internas = await estoqueCore.saidasInternas(); // gancho estoque (Fase 6)
+  data.estoque_internas = estoqueInternas;
   data.nfe_vendas = []; // gancho fiscal (NF-e sem projeto)
   data.creditos_ibs_cbs = []; // gancho fiscal_recebidas
   // aplicarRequisicao (Dre.java): requisição automática sobrescreve
   // dados_mensais.estoque_saidas nos meses que ela cobre.
-  const reqMes = await estoqueCore.requisicaoPorMes();
   if (Object.keys(reqMes).length) {
     data.dados_mensais = data.dados_mensais.filter((r) =>
       !(r.indicador === "estoque_saidas" &&
@@ -434,12 +453,12 @@ async function loadAll(p0) {
         indicador: "estoque_saidas", empresa: "GERAL", valor });
     }
   }
-  data.plano = await all("SELECT * FROM plano_contas ORDER BY codigo");
+  data.plano = plano;
   const emps = {};
-  for (const r of await all("SELECT * FROM empresas")) emps[str(r.nome)] = r;
+  for (const r of empsRows) emps[str(r.nome)] = r;
   data.empresas = emps;
   const pv = {};
-  for (const r of await all("SELECT id, vig_inicio, primeiro_vencimento FROM preventiva")) {
+  for (const r of pvRows) {
     pv[r.id] = ou(r.vig_inicio, r.primeiro_vencimento);
   }
   data.preventiva_venda = pv;
