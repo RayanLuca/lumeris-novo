@@ -60,7 +60,7 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
       } catch (_) { /* Os atalhos continuam disponíveis mesmo sem o resumo. */ }
     };
     loadCounts();
-    const timer = window.setInterval(loadCounts, 12000);
+    const timer = window.setInterval(loadCounts, 30000);
     const onFocus = () => loadCounts();
     window.addEventListener('focus', onFocus);
     return () => { mounted = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
