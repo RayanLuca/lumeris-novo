@@ -24,6 +24,7 @@ const MENU_UNIFICADO = [
   ]],
   ["Instalação", [
     ["v2-instalacoes", "Instalação", "IN"],
+    ["statusentregakit", "Status Entrega do Kit", "EK"],
     ["v2-estoque", "Estoque", "ES"],
     ["v2-produtos", "Produtos", "PD"],
     ["v2-fornecedores", "Fornecedores", "FO"],

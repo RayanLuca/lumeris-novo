@@ -263,6 +263,7 @@ button, input, select, textarea { font-family: inherit !important; }
 .sidebar #exportJson::before { content: "⭳"; font-size: 14px; line-height: 1; }
 .sidebar label[for="importJson"]::before { content: "⭱"; font-size: 14px; line-height: 1; }
 .sidebar #logoutBtn::before { content: "⎋"; font-size: 14px; line-height: 1; }
+.sidebar .nav-item[data-view="statusentregakit"]::before { content: "◫"; border: 0; font-size: 16px; }
 .sidebar .nav-item:hover {
   color: #fff !important;
   background: rgba(255,255,255,.075) !important;
