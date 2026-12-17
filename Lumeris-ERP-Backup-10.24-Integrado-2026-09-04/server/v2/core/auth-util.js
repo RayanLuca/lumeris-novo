@@ -64,7 +64,7 @@ function chaveSegredos() {
   if (env && env.trim()) {
     k = Buffer.from(env.trim(), "base64");
   } else {
-    const pasta = process.env.LUMERIS_DADOS || path.join(process.cwd(), "dados");
+    const pasta = process.env.LUMERIS_DADOS || (process.env.VERCEL ? "/tmp/lumeris-dados" : path.join(process.cwd(), "dados"));
     const arq = path.join(pasta, "chave-segredos.bin");
     if (fs.existsSync(arq)) k = fs.readFileSync(arq);
     else {
