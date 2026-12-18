@@ -11850,7 +11850,7 @@ label:has(.proposal-field-error){color:#991b1b;}
 .tvcal-summary { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 .tvcal-summary span { padding:5px 8px; border:1px solid rgba(255,255,255,.1); border-radius:7px; color:#e6e6e6; background:#1a1a1a; font-size:clamp(8px,.62vw,11px); white-space:nowrap; }
 .tvcal-summary b { color:#fff; margin-right:3px; }
-.tvcal-summary-green b { color:#69e39c; }.tvcal-summary-yellow b { color:#ffd55a; }.tvcal-summary-red b { color:#ff7474; }
+.tvcal-summary-green b { color:#69e39c; }.tvcal-summary-yellow b { color:#ffd55a; }.tvcal-summary-red b { color:#ff7474; }.tvcal-summary-purple b { color:#c9a7ff; }.tvcal-summary-blue b { color:#7cc4ff; }
 .tvcal-grid { display:flex; flex-direction:column; flex:1; min-height:0; }
 .tvcal-weekdays, .tvcal-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
 .tvcal-weekdays { gap:5px; margin-bottom:5px; }
@@ -11866,9 +11866,11 @@ label:has(.proposal-field-error){color:#991b1b;}
 .tvcal-event b { display:block; overflow:hidden; color:#e9ffef; font-size:clamp(7px,.61vw,10px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
 .tvcal-event small { display:block; overflow:hidden; color:#bbd7c4; font-size:clamp(6px,.48vw,8px); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }.tvcal-event .tvcal-event-customer { color:#e3f0e7; font-weight:700; }
 .tvcal-uncertain { border-left-color:#ffd34f; background:rgba(197,144,20,.17); }.tvcal-uncertain b { color:#fff3c7; }.tvcal-uncertain small { color:#e4cf8e; }
+.tvcal-agenda { border-left-color:#a678ff; background:rgba(124,77,255,.18); }.tvcal-agenda b { color:#efe7ff; }.tvcal-agenda small { color:#cdb8ff; }
+.tvcal-rotina { border-left-color:#4da3ff; background:rgba(38,110,205,.18); }.tvcal-rotina b { color:#e6f3ff; }.tvcal-rotina small { color:#a9d2ff; }
 .tvcal-more { display:block; padding:2px 4px; color:#cfcfcf; font-size:clamp(6px,.5vw,8px); }
 .tvcal-legend { display:flex; flex-wrap:wrap; gap:12px; padding-top:9px; color:#bbb; font-size:clamp(8px,.62vw,11px); }
-.tvcal-legend span { display:flex; align-items:center; gap:5px; }.tvcal-legend i { width:8px; height:8px; display:inline-block; border-radius:2px; }.tvcal-legend i.green { background:#49c77b; }.tvcal-legend i.yellow { background:#f4c63e; }.tvcal-legend i.red { background:#df5656; }
+.tvcal-legend span { display:flex; align-items:center; gap:5px; }.tvcal-legend i { width:8px; height:8px; display:inline-block; border-radius:2px; }.tvcal-legend i.green { background:#49c77b; }.tvcal-legend i.yellow { background:#f4c63e; }.tvcal-legend i.red { background:#df5656; }.tvcal-legend i.purple { background:#a678ff; }.tvcal-legend i.blue { background:#4da3ff; }
 .tvcal-sidebar { display:flex; flex-direction:column; overflow:hidden; }
 .tvcal-sidebar-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 14px 11px; border-bottom:1px solid rgba(245,196,0,.23); }
 .tvcal-sidebar-header h2 { margin-top:4px; font-size:clamp(15px,1.1vw,19px); }
@@ -11965,14 +11967,20 @@ label:has(.proposal-field-error){color:#991b1b;}
 .tvcal-details-list { display:grid; gap:12px; padding:18px 22px; overflow:auto; }
 .tvcal-detail-card { padding:15px; border:1px solid #323632; border-left:4px solid #49c77b; border-radius:11px; background:#171b18; }
 .tvcal-detail-incerta { border-left-color:#f4c63e; background:#1d1a11; }
+.tvcal-detail-agenda { border-left-color:#a678ff; background:#1a1526; }
+.tvcal-detail-rotina { border-left-color:#4da3ff; background:#121c28; }
 .tvcal-detail-card-head { display:flex; align-items:flex-start; gap:10px; }
 .tvcal-detail-status-dot { flex:0 0 9px; width:9px; height:9px; margin-top:6px; border-radius:50%; background:#49c77b; }
 .tvcal-detail-incerta .tvcal-detail-status-dot { background:#f4c63e; }
+.tvcal-detail-agenda .tvcal-detail-status-dot { background:#a678ff; }
+.tvcal-detail-rotina .tvcal-detail-status-dot { background:#4da3ff; }
 .tvcal-detail-card-head > div { flex:1; min-width:0; }
 .tvcal-detail-card-head h3 { margin:0 0 4px; color:#fff; font-size:15px; overflow-wrap:anywhere; }
 .tvcal-detail-card-head p { margin:0; color:#b9c6bd; font-size:11px; }
 .tvcal-detail-status-label { padding:5px 8px; border-radius:5px; color:#7ae5a4; background:rgba(73,199,123,.13); font-size:9px; font-weight:900; white-space:nowrap; }
 .tvcal-detail-incerta .tvcal-detail-status-label { color:#ffdf70; background:rgba(244,198,62,.13); }
+.tvcal-detail-agenda .tvcal-detail-status-label { color:#d3baff; background:rgba(124,77,255,.16); }
+.tvcal-detail-rotina .tvcal-detail-status-label { color:#a9d2ff; background:rgba(38,110,205,.18); }
 .tvcal-detail-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:15px 0 0 19px; }
 .tvcal-detail-fields > div { min-width:0; display:grid; gap:4px; }
 .tvcal-detail-fields small { color:#999; font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
@@ -11986,6 +11994,8 @@ label:has(.proposal-field-error){color:#991b1b;}
 .tvcal-details-footer span { display:flex; align-items:center; gap:6px; }
 .tvcal-details-footer i { display:inline-block; width:8px; height:8px; border-radius:2px; background:#49c77b; }
 .tvcal-details-footer i.yellow { background:#f4c63e; }
+.tvcal-details-footer i.purple { background:#a678ff; }
+.tvcal-details-footer i.blue { background:#4da3ff; }
 .tvcal-details-close-btn { margin-left:auto; padding:9px 18px; border:1px solid rgba(245,196,0,.5); border-radius:8px; color:#f5c400; background:rgba(245,196,0,.08); font-weight:800; cursor:pointer; }
 @media (max-width: 900px) { .installation-scheduler-layout { grid-template-columns:1fr; }.installation-scheduler-items { max-height:320px; }.installation-scheduler-header { align-items:flex-start; flex-direction:column; }.tvcal-detail-fields { grid-template-columns:1fr; }.tvcal-detail-fields .tvcal-detail-notes { grid-column:auto; } }
 @media (max-height: 790px) and (min-width: 900px) { .tvcal-shell { min-height:0; gap:8px; }.tvcal-header { padding-bottom:8px; }.tvcal-main { min-height:0; }.tvcal-calendar-panel { padding:8px; }.tvcal-calendar-heading { padding-bottom:6px; }.tvcal-weekday { padding:4px 2px; }.tvcal-day { padding:3px; }.tvcal-sidebar-header { padding:9px; }.tvcal-sidebar-list { gap:5px; padding:6px; }.tvcal-project { padding:6px; } }
