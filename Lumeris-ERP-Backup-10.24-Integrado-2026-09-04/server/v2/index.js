@@ -103,7 +103,13 @@ function sessaoTela(usuario, local) {
 // meta (Rotas.rotaConfig do Java, como no porte)
 let metaCache = null;
 let metaCacheEm = 0;
+let metaVoando = null;
 async function rotaMeta() {
+  if (metaCache && Date.now() - metaCacheEm < 20000) return metaCache;
+  if (!metaVoando) metaVoando = rotaMetaSemCache().finally(() => { metaVoando = null; });
+  return metaVoando;
+}
+async function rotaMetaSemCache() {
   // Meta muda pouco (plano/empresas/categorias/params): cache curto por
   // instância + consultas em paralelo, para a tela abrir sem esperar
   // seis viagens sequenciais ao banco.
@@ -156,6 +162,58 @@ async function espelharUsuario(usuario) {
   } catch (e) {
     console.error("Espelho de usuário v2 falhou (segue sem espelhar):", e.message);
   }
+}
+
+// Consulta CEP/CNPJ (front chamava e nao havia handler: 404 sempre).
+// BrasilAPI primeiro, ViaCEP/ReceitaWS de reserva; cache curto em memoria.
+const consultaCache = new Map();
+async function buscarJson(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { accept: "application/json" } });
+  if (!r.ok) throw new Error("consulta " + r.status);
+  return r.json();
+}
+async function rotaConsulta(sub) {
+  const [, tipo, bruto] = sub.split("/");
+  const digitos = String(bruto || "").replace(/\D/g, "");
+  const chave = `${tipo}:${digitos}`;
+  const emCache = consultaCache.get(chave);
+  if (emCache && Date.now() - emCache.em < 3600000) return emCache.valor;
+  let valor;
+  if (tipo === "cep") {
+    if (digitos.length !== 8) throw new ApiError("CEP inválido.");
+    try {
+      const d = await buscarJson(`https://brasilapi.com.br/api/cep/v2/${digitos}`);
+      valor = { cep: digitos, logradouro: d.street || "", bairro: d.neighborhood || "",
+        municipio: d.city || "", uf: d.state || "", cod_municipio: "" };
+    } catch {
+      const d = await buscarJson(`https://viacep.com.br/ws/${digitos}/json/`);
+      if (d.erro) throw new ApiError("CEP não encontrado.", 404);
+      valor = { cep: digitos, logradouro: d.logradouro || "", bairro: d.bairro || "",
+        municipio: d.localidade || "", uf: d.uf || "", cod_municipio: d.ibge || "" };
+    }
+  } else if (tipo === "cnpj") {
+    if (digitos.length !== 14) throw new ApiError("CNPJ inválido.");
+    try {
+      const d = await buscarJson(`https://brasilapi.com.br/api/cnpj/v1/${digitos}`);
+      valor = { razao: d.razao_social || "", fantasia: d.nome_fantasia || "", cep: d.cep || "",
+        logradouro: d.logradouro || "", numero: d.numero || "", complemento: d.complemento || "",
+        bairro: d.bairro || "", municipio: d.municipio || "", uf: d.uf || "",
+        cod_municipio: d.codigo_municipio_ibge || "", cnae: d.cnae_fiscal || "",
+        email: d.email || "", telefone: d.ddd_telefone_1 || "" };
+    } catch {
+      const d = await buscarJson(`https://receitaws.com.br/v1/cnpj/${digitos}`);
+      if (d.status === "ERROR") throw new ApiError(d.message || "CNPJ não encontrado.", 404);
+      valor = { razao: d.nome || "", fantasia: d.fantasia || "", cep: String(d.cep || "").replace(/\D/g, ""),
+        logradouro: d.logradouro || "", numero: d.numero || "", complemento: d.complemento || "",
+        bairro: d.bairro || "", municipio: d.municipio || "", uf: d.uf || "", cod_municipio: "",
+        cnae: (d.atividade_principal && d.atividade_principal[0] && d.atividade_principal[0].code) || "",
+        email: d.email || "", telefone: d.telefone || "" };
+    }
+  } else {
+    throw new ApiError("Rota não encontrada.", 404);
+  }
+  consultaCache.set(chave, { em: Date.now(), valor });
+  return valor;
 }
 
 function responder(res, r) {
@@ -215,6 +273,9 @@ async function despachar(req, res) {
   }
 
   if (sub === "meta" && method === "GET") return res.json(await rotaMeta());
+  if (method === "GET" && sub.startsWith("consulta/")) {
+    return res.json(await rotaConsulta(sub));
+  }
   // Ponte App 1 -> v2 na leitura das telas relevantes (fase 4): só roda
   // se a revisão do estado da App 1 mudou; erro nunca derruba a leitura.
   if (method === "GET" && /^(contas|instalacao|manutencao|continua|preventiva|seguros|fluxo|resumo|relatorios(\/|$)|estoque\/opcoes|entrega\/projetos|obras\/projetos|crm\/oportunidades|pontes\/)/.test(sub)) {

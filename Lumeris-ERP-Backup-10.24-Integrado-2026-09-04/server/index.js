@@ -31,14 +31,23 @@ app.use(cors({origin:allow,credentials:true})); app.use(express.json({limit:"35m
 // Proteção simples contra brute force no login, sem depender de estado externo.
 const loginAttempts=new Map();
 function loginRateLimit(req,res,next){
- const now=Date.now(), windowMs=15*60*1000, max=10;
- const key=String(req.ip||req.socket?.remoteAddress||"unknown");
- const item=loginAttempts.get(key)||{count:0,resetAt:now+windowMs};
- if(now>=item.resetAt){item.count=0;item.resetAt=now+windowMs;}
- item.count++; loginAttempts.set(key,item);
+ // Limite por IP+usuario (brute force numa conta) + teto alto por IP:
+ // 20 usuarios atras do mesmo NAT do escritorio nao podem se bloquear
+ // entre si (antes: 10 logins/15min por IP contando sucesso = 11o usuario 429).
+ const now=Date.now(), windowMs=15*60*1000, max=10, maxIp=120;
+ const ip=String(req.ip||req.socket?.remoteAddress||"unknown");
+ const usuario=String(req.body?.username||req.body?.usuario||"").trim().toLowerCase();
+ const checa=(key,limite)=>{
+  const item=loginAttempts.get(key)||{count:0,resetAt:now+windowMs};
+  if(now>=item.resetAt){item.count=0;item.resetAt=now+windowMs;}
+  item.count++; loginAttempts.set(key,item);
+  return item.count>limite ? Math.ceil((item.resetAt-now)/1000) : 0;
+ };
+ const esperaConta=checa(`${ip}:${usuario}`,max);
+ const esperaIp=checa(`ip:${ip}`,maxIp);
  res.setHeader("X-RateLimit-Limit",String(max));
- res.setHeader("X-RateLimit-Remaining",String(Math.max(0,max-item.count)));
- if(item.count>max) return res.status(429).json({ok:false,error:"too_many_login_attempts",retryAfterSeconds:Math.ceil((item.resetAt-now)/1000)});
+ const espera=Math.max(esperaConta,esperaIp);
+ if(espera) return res.status(429).json({ok:false,error:"too_many_login_attempts",retryAfterSeconds:espera});
  next();
 }
 setInterval(()=>{const now=Date.now();for(const [k,v] of loginAttempts)if(now>=v.resetAt)loginAttempts.delete(k);},15*60*1000).unref();

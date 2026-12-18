@@ -9,6 +9,18 @@ import '../relatorios.css'
 
 const VAZIO = { nome: '', cpf_cnpj: '', ie: '', ind_ie: '9', im: '', email: '', telefone: '', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', cod_municipio: '', uf: '' }
 const TELA = { instalacao: 'instalacao', manutencao: 'manutencao', preventiva: 'continua', seguros: 'seguro' }
+// Nome gravado com dupla codificacao (UTF-8 lido como latin1: "AcentuaÃ§Ã£o"):
+// corrige SO na exibicao da lista, de forma conservadora; o dado gravado e o
+// modal de edicao continuam com o valor original (saneamento e decisao a parte).
+export function nomeExibicao(nome) {
+  const t = String(nome || '')
+  if (!/[ÃÂ][\u0080-\u00bf]/.test(t)) return t
+  try {
+    const bytes = Uint8Array.from([...t].map((c) => c.charCodeAt(0) & 0xff))
+    const dec = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return dec.includes('�') ? t : dec
+  } catch { return t }
+}
 
 function Historico({ id }) {
   const { go } = useApp()
@@ -98,11 +110,11 @@ function SemVinculo({ clientes, mudou }) {
 }
 
 export default function Clientes() {
-  const [lista, setLista] = useState([]), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null)
+  const [lista, setLista] = useState([]), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null), [pagina, setPagina] = useState(0)
   const [toast, setToast] = useToast()
   const load = () => api(`fiscal/tomadores?todos=1&q=${encodeURIComponent(q)}`).then(setLista)
   const loadTodos = () => api('fiscal/tomadores?todos=1').then(setTodos)
-  useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
+  useEffect(() => { setPagina(0); const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
   useEffect(() => { loadTodos() }, [])
   const mudou = (m) => { if (m) setToast(m); load(); loadTodos() }
   return (
@@ -113,9 +125,14 @@ export default function Clientes() {
           <button className="btn gold" onClick={() => setEd({})}>+ Novo cliente</button></div>
         <div className="sub" style={{ margin: '6px 0 10px' }}>Dados que a nota fiscal usa. Digite o CPF/CNPJ e o CEP: o resto vem preenchido. Clique no cliente para ver o histórico de projetos e serviços.</div>
         <div className="tablewrap"><table className="t"><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Cidade</th><th>E-mail</th><th>Telefone</th><th>Atualizado</th></tr></thead><tbody>
-          {lista.map((c) => <tr key={c.id} className="click" onClick={() => setEd(c)}><td>{c.nome}</td><td>{fmtDoc(c.cpf_cnpj || '')}</td><td>{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</td><td>{c.email}</td><td>{c.telefone}</td><td>{dateBR((c.atualizado_em || '').slice(0, 10))}</td></tr>)}
+          {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => <tr key={c.id} className="click" onClick={() => setEd(c)}><td>{nomeExibicao(c.nome)}</td><td>{fmtDoc(c.cpf_cnpj || '')}</td><td>{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</td><td>{c.email}</td><td>{c.telefone}</td><td>{dateBR((c.atualizado_em || '').slice(0, 10))}</td></tr>)}
           {lista.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 14 }}>Nenhum cliente encontrado.</td></tr>}
         </tbody></table></div>
+        {lista.length > 50 && <div className="row" style={{ marginTop: 8, gap: 8, alignItems: 'center' }}>
+          <button className="btn sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>
+          <span className="muted">{pagina * 50 + 1}–{Math.min(lista.length, pagina * 50 + 50)} de {lista.length} clientes</span>
+          <button className="btn sm" disabled={(pagina + 1) * 50 >= lista.length} onClick={() => setPagina(pagina + 1)}>Próxima</button>
+        </div>}
       </div>
       <SemVinculo clientes={todos} mudou={mudou} />
       {ed && <ClienteModal c={ed} onClose={() => setEd(null)} onSalvo={(m) => { setEd(null); mudou(m) }} />}

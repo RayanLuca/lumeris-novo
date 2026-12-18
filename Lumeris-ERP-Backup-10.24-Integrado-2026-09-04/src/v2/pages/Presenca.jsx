@@ -248,7 +248,7 @@ export default function Presenca() {
     if (!lista.length) return
     if (!semUndo) desfazer.current.push(lista.map((v) => ({ func_id: v.func_id, data: v.data, ...(g.marcacoes[`${v.func_id}:${v.data}`] || { situacao: null }) })))
     aplicarLocal(lista)
-    try { await api('pessoas/presenca', { method: 'PUT', body: { ano: ym[0], mes: ym[1], marcacoes: lista } }) } catch (e) { setErro(e.message); load() }
+    try { const r = await api('pessoas/presenca', { method: 'PUT', body: { ano: ym[0], mes: ym[1], marcacoes: lista } }); if (r.avisos_documento?.length) setErro('Aviso: ' + r.avisos_documento.join('; ')) } catch (e) { setErro(e.message); load() }
   }
   useEffect(() => {
     const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && desfazer.current.length && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); salvar(desfazer.current.pop(), true); setToast('Desfeito.') } }
@@ -270,7 +270,7 @@ export default function Presenca() {
   }) // eslint-disable-line
   async function salvarPintura(l, a) {
     desfazer.current.push(a)
-    try { await api('pessoas/presenca', { method: 'PUT', body: { ano: ym[0], mes: ym[1], marcacoes: l } }) } catch (e) { setErro(e.message); load() }
+    try { const r = await api('pessoas/presenca', { method: 'PUT', body: { ano: ym[0], mes: ym[1], marcacoes: l } }); if (r.avisos_documento?.length) setErro('Aviso: ' + r.avisos_documento.join('; ')) } catch (e) { setErro(e.message); load() }
   }
   function abrirEditor(f, d) {
     if (!f.vinculo.includes(d.data)) return

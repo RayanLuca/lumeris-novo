@@ -140,18 +140,24 @@ function Requisicoes({ itens, opc, saidas, pessoas, salvo, financeiro }) {
   async function lancar() {
     const it = itemDe(nova.item_id)
     if (it && Number(nova.qtd) > it.saldo && !window.confirm(`O saldo de "${it.nome}" é ${qtdFmt(it.saldo)} e a retirada é de ${nova.qtd}. O estoque vai ficar negativo. Lançar assim mesmo?`)) return
-    try { await api('estoque/saidas', { method: 'POST', body: nova }); setNova({ ...vazio(), data: nova.data, quem: nova.quem, destino: nova.destino }); setErro(''); salvo('Requisição lançada.') } catch (e) { setErro(e.message) }
+    try { await api('estoque/saidas', { method: 'POST', body: { ...nova, confirmar_negativo: !!(it && Number(nova.qtd) > it.saldo) } }); setNova({ ...vazio(), data: nova.data, quem: nova.quem, destino: nova.destino }); setErro(''); salvo('Requisição lançada.') } catch (e) { setErro(e.message) }
   }
   async function salvarEd() {
-    try { await api(`estoque/saidas/${ed.id}`, { method: 'PUT', body: ed }); setEd(null); setErroEd(''); salvo('Requisição alterada.') } catch (e) { setErroEd(e.message) }
+    try { await api(`estoque/saidas/${ed.id}`, { method: 'PUT', body: ed }); setEd(null); setErroEd(''); salvo('Requisição alterada.') }
+    catch (e) {
+      if (/saldo negativo/i.test(e.message) && window.confirm(e.message + '\n\nSalvar assim mesmo?')) {
+        try { await api(`estoque/saidas/${ed.id}`, { method: 'PUT', body: { ...ed, confirmar_negativo: true } }); setEd(null); setErroEd(''); salvo('Requisição alterada.') }
+        catch (e2) { setErroEd(e2.message) }
+      } else setErroEd(e.message)
+    }
   }
   async function excluir() {
     if (!window.confirm(`Excluir esta requisição${ed.devolvido ? ' e as devoluções dela' : ''}? O item volta para o estoque.`)) return
-    await api(`estoque/saidas/${ed.id}`, { method: 'DELETE' }); setEd(null); salvo('Requisição excluída.')
+    try { await api(`estoque/saidas/${ed.id}`, { method: 'DELETE' }); setEd(null); salvo('Requisição excluída.') } catch (e) { setErroEd(e.message) }
   }
   async function excluirDev(x) {
     if (!window.confirm(`Desfazer a devolução de ${qtdFmt(x.qtd)} em ${dateBR(x.data)}?`)) return
-    await api(`estoque/devolucoes/${x.id}`, { method: 'DELETE' }); setEd(null); salvo('Devolução desfeita.')
+    try { await api(`estoque/devolucoes/${x.id}`, { method: 'DELETE' }); setEd(null); salvo('Devolução desfeita.') } catch (e) { setErroEd(e.message) }
   }
   const lista = saidas.filter((s) => casa([s.item, s.item_codigo, s.quem, s.destino_texto, s.destino_rotulo, s.obs, dateBR(s.data), catDe[s.item_id]], q)
     && (!de || s.data >= de) && (!ate || s.data <= ate)
@@ -244,7 +250,7 @@ function Devolucoes({ saidas, opc, pessoas, salvo }) {
     .sort((a, b) => (a.data < b.data ? 1 : -1))
   async function desfazer(x) {
     if (!window.confirm(`Desfazer a devolução de ${qtdFmt(x.qtd)} × ${x.s.item} em ${dateBR(x.data)}?`)) return
-    await api(`estoque/devolucoes/${x.id}`, { method: 'DELETE' }); salvo('Devolução desfeita.')
+    try { await api(`estoque/devolucoes/${x.id}`, { method: 'DELETE' }); salvo('Devolução desfeita.') } catch (e) { setErro(e.message) }
   }
   return <>
     <div className="card" style={{ marginBottom: 12 }}>
@@ -289,7 +295,7 @@ function Entradas({ itens, opc, entradas, salvo, inicial, limparInicial, finance
   }
   async function excluir(e) {
     if (!window.confirm(`Excluir a compra de ${qtdFmt(e.qtd)} × ${e.item}?`)) return
-    await api(`estoque/entradas/${e.id}`, { method: 'DELETE' }); salvo('Compra excluída.')
+    try { await api(`estoque/entradas/${e.id}`, { method: 'DELETE' }); salvo('Compra excluída.') } catch (err) { setErro(err.message) }
   }
   const lista = entradas.filter((e) => casa([e.item, e.item_codigo, e.fornecedor, e.nf, dateBR(e.data)], q) && (!per[0] || e.data >= per[0]) && (!per[1] || e.data <= per[1]))
   return <>

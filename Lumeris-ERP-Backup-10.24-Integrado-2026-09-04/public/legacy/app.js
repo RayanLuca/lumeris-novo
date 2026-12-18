@@ -6970,7 +6970,7 @@ function setView(view) {
  document.querySelector("#newSaleBtn")?.classList.add("hidden");
  document.querySelector("#newTransactionBtn")?.classList.add("hidden");
  const signature=navigationDataSignature(),renderKey=String(view);
- if(navigationRenderCache.get(renderKey)!==signature){
+ if(navigationRenderCache.get(renderKey)!==signature || ["statusentregakit","statusinstalacao","statusvendas","statusfinanceiro","statusprotocolos"].includes(activeView)){
   if(pendingNavigationFrame)cancelAnimationFrame(pendingNavigationFrame);
   // Feedback visual imediato: o usuário vê a tela trocar e um indicador de carga
   // enquanto o render pesado (kanban, tabelas) ainda não terminou.
@@ -7737,7 +7737,17 @@ function financialProjectKanbanStage(project) {
  return "status_pagamento";
 }
 function activeProjectsForStatus() {
- return state.projects.filter((project) => !["cancelado"].includes(String(project.status || "")));
+ // Deduplica na leitura: projeto duplicado no estado (sync/migracao) virava
+ // cartao e contador a mais nos quadros de status. Nao apaga dado nenhum.
+ const vistos = new Set(), out = [];
+ for (const project of state.projects) {
+  if (["cancelado"].includes(String(project.status || ""))) continue;
+  const chave = String(project.id || "").trim() || String(project.code || "").trim().toUpperCase();
+  if (chave && vistos.has(chave)) continue;
+  if (chave) vistos.add(chave);
+  out.push(project);
+ }
+ return out;
 }
 function sectorStatusBoardId(sector) {
  return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban", entrega_kit:"statusEntregaKitKanban" }[sector] || "";
@@ -7760,15 +7770,16 @@ function bindSectorStatusSearch(sector) {
  const input = document.getElementById(sectorStatusSearchId(sector));
  if (input && input.dataset.sectorSearchBound !== "1") {
   input.dataset.sectorSearchBound = "1";
-  input.addEventListener("input", () => renderSectorStatusBoard(sector));
-  input.addEventListener("search", () => renderSectorStatusBoard(sector));
+  const renderBusca = () => (sector === "entrega_kit" ? renderKitDeliveryBoard() : renderSectorStatusBoard(sector));
+  input.addEventListener("input", renderBusca);
+  input.addEventListener("search", renderBusca);
  }
  const clear = document.querySelector(`[data-sector-search-clear="${sector}"]`);
  if (clear && clear.dataset.sectorSearchBound !== "1") {
   clear.dataset.sectorSearchBound = "1";
   clear.addEventListener("click", () => {
    if (input) input.value = "";
-   renderSectorStatusBoard(sector);
+   if (sector === "entrega_kit") renderKitDeliveryBoard(); else renderSectorStatusBoard(sector);
    input?.focus();
   });
  }

@@ -273,8 +273,10 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
   }
   async function remove() {
     if (!window.confirm('Excluir este registro? Esta ação não pode ser desfeita.')) return
-    await api(`${tabela}/${edit.id}`, { method: 'DELETE' })
-    fechar(); setToast('Registro excluído.'); load(); bump()
+    try {
+      await api(`${tabela}/${edit.id}`, { method: 'DELETE' })
+      fechar(); setToast('Registro excluído.'); load(); bump()
+    } catch (e) { setErro(e.message) }
   }
   // Renovar: cria o novo período (registro novo, com o seu valor e boletos); o cartão atual volta para Vigente/Em andamento
   function abrirRenovar(r) {
@@ -401,7 +403,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
     if (c.t === 'select') return <select value={v} onChange={(e) => set(c.k, e.target.value)}><option value="" />{c.opts.map((o) => <option key={o} value={o}>{c.rot?.[o] || o}</option>)}</select>
     if (c.t === 'date') return <input type="date" value={v || ''} onChange={(e) => set(c.k, e.target.value)} />
     if (c.t === 'money') return <input type="number" step="0.01" value={v} onChange={(e) => set(c.k, e.target.value)} />
-    if (c.t === 'int' || c.t === 'num') return <input type="number" step={c.t === 'int' ? '1' : 'any'} value={v} onChange={(e) => set(c.k, e.target.value)} />
+    if (c.t === 'int' || c.t === 'num') return <input type="number" step={c.t === 'int' ? '1' : 'any'} min={c.min} max={c.max} value={v} onChange={(e) => set(c.k, e.target.value)} />
     if (c.t === 'cliente') return <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
       <select value={v ?? ''} onChange={(e) => set(c.k, e.target.value === '' ? null : Number(e.target.value))} style={{ flex: 1, minWidth: 0 }}>
         <option value="">(não ligado ao cadastro)</option>{CLIENTES.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.cpf_cnpj ? ' · ' + x.cpf_cnpj : ''}</option>)}</select>

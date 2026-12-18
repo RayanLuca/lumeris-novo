@@ -111,7 +111,7 @@ export const SCHEMAS = {
       { k: 'cliente', l: 'Cliente', t: 'text', g: 'Contrato', req: 1, w: 230 },
       { k: 'cliente_id', l: 'Cliente (cadastro)', t: 'cliente', g: 'Contrato', hide: 1, dica: 'Liga o projeto ao cadastro de clientes: a nota puxa os dados e o cliente guarda o histórico. O nome acima fica como está.' },
       { k: 'venda_valor', l: 'Valor total do contrato', t: 'money', g: 'Contrato', sum: 1, req: 1 },
-      { k: 'parcelas', l: 'Nº de parcelas (mensais)', t: 'int', g: 'Contrato', hide: 1 },
+      { k: 'parcelas', l: 'Nº de parcelas (mensais)', t: 'int', g: 'Contrato', hide: 1, min: 1, max: 120 },
       { k: 'primeiro_vencimento', l: '1º vencimento', t: 'date', g: 'Contrato', hide: 1, dica: 'Com o valor total e o nº de parcelas, o sistema cria os boletos ao salvar.' },
       { k: 'vig_inicio', l: 'Início da vigência', t: 'date', g: 'Contrato' },
       { k: 'vig_fim', l: 'Fim da vigência', t: 'date', g: 'Contrato', dica: 'Vazio = início + 12 meses − 1 dia. Faltando 30 dias vai sozinho para Renovação; passou do fim sem renovar, vai para Finalizado.' },

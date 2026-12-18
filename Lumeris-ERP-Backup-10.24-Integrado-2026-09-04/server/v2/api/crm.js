@@ -982,6 +982,13 @@ function cleanProjeto(nome, payload) {
     }
   }
   if (truthy(out.empresa)) out.empresa = normEmpresa(out.empresa, str(out.empresa).toUpperCase());
+  if ("venda_valor" in out && out.venda_valor !== null && out.venda_valor < 0) {
+    throw new ApiError("Valor da venda não pode ser negativo.");
+  }
+  if (nome === "preventiva" && "parcelas" in out && out.parcelas !== null
+      && (!Number.isInteger(out.parcelas) || out.parcelas < 1 || out.parcelas > 120)) {
+    throw new ApiError("Nº de parcelas deve ficar entre 1 e 120.");
+  }
   if (nome === "continua" && truthy(out.status)) out.status = str(out.status).toUpperCase();
   if (nome === "continua" && truthy(out.nf)) out.status_nf = "EMITIDA";
   if (nome === "seguros" || nome === "preventiva") {

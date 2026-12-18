@@ -133,7 +133,7 @@ export function RequisicaoRapida({ itens, opc, saidas, pessoas = [], salvo }) {
     if (negativos.length && !window.confirm(`${negativos.length} item(ns) vão ficar com saldo negativo:\n${negativos.map((c) => '• ' + it(c.item_id).nome).join('\n')}\n\nLançar assim mesmo?`)) return
     setBusy(true)
     try {
-      const r = await api('estoque/lote-saidas', { method: 'POST', body: { ...f, itens: cart } })
+      const r = await api('estoque/lote-saidas', { method: 'POST', body: { ...f, itens: cart, confirmar_negativo: negativos.length > 0 } })
       const rot = opcoes.find((o) => o.valor === f.destino)?.rotulo || ''
       setFeita({ ids: r.ids || [], texto: `${r.lancadas} itens para ${rot}, retirados por ${f.quem} (${brl(r.total)})` })
       setCart([]); setErro(''); salvo(`${r.lancadas} itens lançados de uma vez (${brl(r.total)}).`)

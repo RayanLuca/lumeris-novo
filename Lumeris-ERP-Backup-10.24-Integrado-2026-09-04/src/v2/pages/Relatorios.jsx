@@ -173,7 +173,7 @@ function ComercialVendas({ ano, mes, visao, somenteLeitura }) {
   if (erro) return <div className="err">{erro}</div>
   if (!d) return <div className="empty">Carregando…</div>
   const resumo = ehObj(d.resumo) ? d.resumo : {}
-  const ranking = ehObj(d.ranking) ? d.ranking : {}
+  const ranking = ehObj(d.ranking) ? d.ranking : { vendedor: d.ranking_vendedor, tipo: d.ranking_tipo, empresa: d.ranking_empresa }
   const matriz = arr(d.matriz)
   const qtd = num(pick(resumo, ['qtd', 'quantidade', 'vendas', 'n']))
   const total = num(pick(resumo, ['total', 'valor', 'valor_total', 'receita']))

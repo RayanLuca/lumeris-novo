@@ -107,7 +107,11 @@ export default function NotificationsPage() {
   async function openNotification(item) {
     await markRead(item);
     const target = item.targetView;
-    if (target) document.querySelector(`.nav-item[data-view="${CSS.escape(target)}"]`)?.click();
+    if (target) {
+      const nav = document.querySelector(`.nav-item[data-view="${CSS.escape(target)}"]`);
+      if (nav) nav.click();
+      else if (window.LumerisSetView) window.LumerisSetView(target);
+    }
   }
 
   return (
