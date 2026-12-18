@@ -1387,11 +1387,19 @@ async function inutilizar(emp0) {
   if (UF_SEM_INUTILIZACAO.includes(s(ou(cfg.uf, "SP")).toUpperCase())) throw erro(SEM_INUTILIZACAO);
   throw erro("A emissão de NF-e desta empresa não está ligada nesta versão: inutilize no site da SEFAZ.");
 }
+// Pertencem a um envio (número da DPS/NF-e reservado, tentativa sem
+// resposta): a cópia não herda. Herdar fazia a Sefin recusar com E0014
+// (DPS já existe) no Financeiro Python, corrigido lá em 18/12/2026.
+const DO_ENVIO = ["numero_reservado", "serie_reservada", "tentativa"];
 async function duplicar(nid) {
   const n = await nota(nid);
   const d = {};
   for (const k of ["empresa", "tipo", "tomador", "servico", "itens", "info_adicional"])
     if (k in n) d[k] = n[k];
+  if (d.servico && typeof d.servico === "object") {
+    d.servico = { ...d.servico };
+    for (const k of DO_ENVIO) delete d.servico[k];
+  }
   return salvarNota(d, null);
 }
 function baseNf(tab, r) {
