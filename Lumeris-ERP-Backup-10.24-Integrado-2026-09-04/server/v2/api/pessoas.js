@@ -301,16 +301,17 @@ async function grade(anoObj, mesObj) {
     const k = `${r.func_id}:${r.data}`;
     if (marc[k]) marc[k].locais.push(r.destino);
   }
+  // Ultimo local de todos numa query so (era 1-2 queries por funcionario).
+  const ultimos = new Map();
+  for (const r of await all(
+    "SELECT func_id, destino FROM presenca_locais pl WHERE pl.data < $1 AND pl.data = " +
+    "(SELECT MAX(data) FROM presenca_locais WHERE func_id = pl.func_id AND data < $1)", [ini])) {
+    if (!ultimos.has(r.func_id)) ultimos.set(r.func_id, []);
+    ultimos.get(r.func_id).push(r.destino);
+  }
   for (const f of funcs) {
     f.vinculo = diasIso.filter((d) => vinculado(f, d));
-    const ult = await one(
-      "SELECT data FROM presenca_locais WHERE func_id=$1 AND data < $2 ORDER BY data DESC LIMIT 1",
-      [f.id, ini]
-    );
-    f.ultimo_local = ult
-      ? (await all("SELECT destino FROM presenca_locais WHERE func_id=$1 AND data=$2", [f.id, ult.data]))
-          .map((r) => r.destino)
-      : [];
+    f.ultimo_local = ultimos.get(f.id) || [];
   }
   const prev = {};
   for (const [k, v] of Object.entries(await previstos(funcs, diasIso, new Set(Object.keys(fer))))) {
@@ -321,6 +322,32 @@ async function grade(anoObj, mesObj) {
     destinos: await destinos(), regras: regras(await cadastros.paramsGet()),
     previstos: prev, escala: await escalaLista(ini, fim),
   };
+}
+
+async function avisosDocumentoObra(lista) {
+  // Aviso (sem bloquear): presenca em obra com ASO/NR vencido na data.
+  // Bloquear e decisao do dono; a escala ja bloqueia (checarEscala).
+  const obra = lista.filter((o) => o && TRABALHO.has(o.situacao) &&
+    asList(ou(o.locais, [])).some((l) => l !== ESCRITORIO));
+  if (!obra.length) return [];
+  const fids = [...new Set(obra.map((o) => toInt(ou(o.func_id, 0))))].filter(Boolean);
+  if (!fids.length) return [];
+  const docs = await all(
+    "SELECT DISTINCT ON (d.func_id, d.tipo) d.func_id, d.tipo, d.validade, f.nome " +
+    "FROM rh_documentos d JOIN funcionarios f ON f.id=d.func_id " +
+    "WHERE d.func_id = ANY($1::bigint[]) AND d.tipo IN ('ASO','NR35','NR10') " +
+    "ORDER BY d.func_id, d.tipo, COALESCE(d.validade, d.emissao) DESC, d.id DESC", [fids]);
+  const avisos = [];
+  for (const o of obra) {
+    const d = parseDate(o.data);
+    if (!d) continue;
+    for (const doc of docs) {
+      if (doc.func_id !== toInt(ou(o.func_id, 0))) continue;
+      const v = parseDate(doc.validade);
+      if (v && v < d) avisos.push(`${doc.nome}: ${DOC_OBRA[doc.tipo]} venceu em ${br(v)} (presença em obra em ${br(d)})`);
+    }
+  }
+  return [...new Set(avisos)];
 }
 
 async function marcar(lista) {
@@ -370,6 +397,7 @@ async function marcar(lista) {
       }
     }
   });
+  return avisosDocumentoObra(lista);
 }
 
 async function confirmarPrevistos(de, ate) {
@@ -395,8 +423,8 @@ async function confirmarPrevistos(de, ate) {
     const [fid, data] = k.split(":");
     lista.push({ func_id: Number(fid), data, situacao: "P", locais });
   }
-  await marcar(lista);
-  return { confirmados: lista.length };
+  const avisos = await marcar(lista);
+  return { confirmados: lista.length, avisos_documento: avisos };
 }
 
 async function alocar(d) {
@@ -462,8 +490,11 @@ async function rotaPessoas(method, sub, body, queryParams) {
       return { tratado: true, valor: await feriados(queryParams.ano) };
     }
     case "presenca": {
-      if (method === "PUT") await marcar(asList(ou(body.marcacoes, [])));
-      return { tratado: true, valor: await grade(ano, mes) };
+      let avisos = [];
+      if (method === "PUT") avisos = await marcar(asList(ou(body.marcacoes, [])));
+      const g = await grade(ano, mes);
+      if (avisos.length) g.avisos_documento = avisos;
+      return { tratado: true, valor: g };
     }
     case "escala": {
       if (method === "POST") await salvarEscala(body);

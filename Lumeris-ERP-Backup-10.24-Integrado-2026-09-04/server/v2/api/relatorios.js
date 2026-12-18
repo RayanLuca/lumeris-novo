@@ -715,13 +715,13 @@ async function relDreContabil(ano, visao, p) {
   // Projetos marcados EMITIDA sem nota fiscal vinculada: informativo,
   // fora do total (a receita contábil é a da emissão registrada).
   let semNotaQtd = 0, semNotaValor = 0;
+  const vinculadas = new Set((await all(
+    "SELECT vinc_tab, vinc_ref FROM fiscal_notas WHERE status IN ('autorizada','emitida_fora') " +
+    "AND vinc_tab IN ('instalacao','manutencao')")).map((r) => `${r.vinc_tab}:${r.vinc_ref}`));
   for (const tab of ["instalacao", "manutencao"]) {
     for (const r of asList(carga.data[tab])) {
       if (s(r.status_nf).trim().toUpperCase() !== "EMITIDA") continue;
-      const vinculada = await one(
-        `SELECT 1 AS ok FROM fiscal_notas WHERE vinc_tab=$1 AND vinc_ref=$2
-         AND status IN ('autorizada','emitida_fora')`, [tab, r.id]);
-      if (!vinculada) { semNotaQtd++; semNotaValor += num(ou(r.valor_nf, r.venda_valor)); }
+      if (!vinculadas.has(`${tab}:${r.id}`)) { semNotaQtd++; semNotaValor += num(ou(r.valor_nf, r.venda_valor)); }
     }
   }
   const Dtotal = indicadores.dreCompute(carga, "TOTAL", ano);

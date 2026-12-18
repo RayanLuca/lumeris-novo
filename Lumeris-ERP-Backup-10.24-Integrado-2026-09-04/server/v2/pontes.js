@@ -183,6 +183,15 @@ const novaContagem = () => ({ criados: 0, atualizados: 0, inalterados: 0, ignora
 // oportunidade duplicado) é pulado/relatado sem abortar a sincronização
 // inteira — antes, uma colisão derrubava a transação toda e as telas
 // seguiam com dado velho (27 erros/hora em produção, 17/12/2026).
+// Item inalterado (hash igual) nao abre savepoint: eram 2 queries por item
+// mesmo sem mudanca, milhares numa sincronizacao com 20 usuarios escrevendo.
+async function espelharSeguro(ctx, lig, tipo, idApp1, tabela, campos, contagem, avisos, rotulo) {
+  const { criado_em, atualizado_em, ...conteudo } = campos;
+  const atual = lig.get(`${tipo}:${idApp1}`);
+  if (atual && atual.hash === hashDe(conteudo)) { contagem.inalterados++; return atual.id_v2; }
+  return itemSeguro(ctx, contagem, avisos, rotulo, () =>
+    espelharLinha(ctx, lig, tipo, idApp1, tabela, campos, contagem));
+}
 let savepointSeq = 0;
 async function itemSeguro(ctx, contagem, avisos, rotulo, fn) {
   const sp = `ponte_item_${++savepointSeq}`;
@@ -283,6 +292,10 @@ async function sincronizar(opcoes = {}) {
   const oportunidadePorId = new Map(opportunities.filter((o) => o && o.id).map((o) => [String(o.id), o]));
 
   await transacao(async (ctx) => {
+    // Uma instancia sincroniza por vez; as outras seguem com a leitura
+    // (a que esta sincronizando atualiza o mesmo banco para todas).
+    const trava = await ctx.one("SELECT pg_try_advisory_xact_lock($1) AS ok", [727275]);
+    if (!trava || !trava.ok) { relatorio.avisos.push("sincronizacao ja em andamento em outra instancia"); return; }
     const lig = await ligacoes(ctx);
 
     // clientes
@@ -303,11 +316,10 @@ async function sincronizar(opcoes = {}) {
         const ex = await ctx.one("SELECT id FROM fiscal_tomadores WHERE cpf_cnpj=$1 ORDER BY id LIMIT 1", [doc]);
         if (ex) lig.set(`cliente:${p.id}`, { tipo: "cliente", id_app1: String(p.id), tabela_v2: "fiscal_tomadores", id_v2: ex.id, hash: null });
       }
-      const idV2 = await itemSeguro(ctx, relatorio.clientes, relatorio.avisos, `cliente ${p.id}`, () =>
-        espelharLinha(ctx, lig, "cliente", p.id, "fiscal_tomadores", {
+      const idV2 = await espelharSeguro(ctx, lig, "cliente", p.id, "fiscal_tomadores", {
           nome: texto(p.name), cpf_cnpj: doc === "" ? null : doc,
           dados: JSON.stringify(dados), atualizado_em: agoraIso(),
-        }, relatorio.clientes));
+        }, relatorio.clientes, relatorio.avisos, `cliente ${p.id}`);
       if (idV2 !== null) clienteV2.set(String(p.id), idV2);
     }
 
@@ -347,8 +359,7 @@ async function sincronizar(opcoes = {}) {
         relatorio.oportunidades.ajustados++;
         relatorio.avisos.push(`oportunidade ${o.id}: número duplicado "${numeroOriginal}" espelhado como "${numero}"`);
       }
-      const idV2 = await itemSeguro(ctx, relatorio.oportunidades, relatorio.avisos, `oportunidade ${o.id}`, () =>
-        espelharLinha(ctx, lig, "oportunidade", o.id, "crm_oportunidades", {
+      const idV2 = await espelharSeguro(ctx, lig, "oportunidade", o.id, "crm_oportunidades", {
         titulo: texto(o.title || o.company || clienteNome),
         cliente_nome: clienteNome,
         cliente_id: clienteV2.get(String(o.personId || "")) ?? null,
@@ -369,7 +380,7 @@ async function sincronizar(opcoes = {}) {
         criado_em: texto(o.createdAt) || agoraIso(),
         atualizado_em: texto(o.updatedAt) || agoraIso(),
         etapa_desde: texto(o.lastMovedAt || o.stageChangedAt),
-        }, relatorio.oportunidades));
+        }, relatorio.oportunidades, relatorio.avisos, `oportunidade ${o.id}`);
       if (idV2 !== null) {
         oportunidadeV2.set(String(o.id), idV2);
         if (numero) numeroDono.set(numero, idV2);
@@ -891,6 +902,13 @@ function cleanProjeto(nome, payload) {
     }
   }
   if (truthy(out.empresa)) out.empresa = normEmpresa(out.empresa, str(out.empresa).toUpperCase());
+  if ("venda_valor" in out && out.venda_valor !== null && out.venda_valor < 0) {
+    throw new ApiError("Valor da venda não pode ser negativo.");
+  }
+  if (nome === "preventiva" && "parcelas" in out && out.parcelas !== null
+      && (!Number.isInteger(out.parcelas) || out.parcelas < 1 || out.parcelas > 120)) {
+    throw new ApiError("Nº de parcelas deve ficar entre 1 e 120.");
+  }
   if (nome === "continua" && truthy(out.status)) out.status = str(out.status).toUpperCase();
   if (nome === "continua" && truthy(out.nf)) out.status_nf = "EMITIDA";
   if (nome === "seguros" || nome === "preventiva") {

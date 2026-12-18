@@ -257,22 +257,25 @@ async function sincronizarCentrosUsados() {
 }
 
 async function opcoes() {
-  await sincronizarCentrosUsados();
-  const categorias = (await all("SELECT nome FROM categorias ORDER BY nome")).map((r) => r.nome);
+  // GET nao escreve: sincronizarCentrosUsados continua em listarCentros;
+  // aqui os centros usados ja sao unidos na resposta abaixo.
+  const [catRows, ccRows, contasRows, ...ccTabs] = await Promise.all([
+    all("SELECT nome FROM categorias ORDER BY nome"),
+    all("SELECT nome FROM centros_custo"),
+    all("SELECT id, nome, tipo, banco, empresa, ativa FROM contas_fin ORDER BY ordem, id"),
+    ...TABELAS_CC.map((tab) => all(
+      `SELECT DISTINCT centro_custos FROM ${tab} WHERE centro_custos IS NOT NULL AND centro_custos<>''`)),
+  ]);
+  const categorias = catRows.map((r) => r.nome);
   const cc = new Set();
-  for (const r of await all("SELECT nome FROM centros_custo")) cc.add(r.nome);
-  for (const tab of TABELAS_CC) {
-    for (const r of await all(
-      `SELECT DISTINCT centro_custos FROM ${tab} WHERE centro_custos IS NOT NULL AND centro_custos<>''`)) {
-      cc.add(r.centro_custos);
-    }
-  }
+  for (const r of ccRows) cc.add(r.nome);
+  for (const rows of ccTabs) for (const r of rows) cc.add(r.centro_custos);
   return {
     categorias,
     centros_custo: [...cc].sort(),
     formas: [...FORMAS],
     tipos_conta: [...TIPOS_CONTA],
-    contas: await all("SELECT id, nome, tipo, banco, empresa, ativa FROM contas_fin ORDER BY ordem, id"),
+    contas: contasRows,
   };
 }
 

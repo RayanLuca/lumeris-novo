@@ -251,14 +251,19 @@ async function arquivoDaPasta(tab, ref, rel0, usuario) {
 
 // ------------------------------------------------------------------ lista
 async function listaProjetos() {
+  const tabs = Object.entries(TABS);
+  const [feitasRows, ...porTab] = await Promise.all([
+    all("SELECT vinc_tab, vinc_ref, gerado_em, atualizado_em FROM entregas_tecnicas"),
+    ...tabs.map(([tab, [kCod, kConc]]) => {
+      const cols = `id, ${kCod}, cliente, empresa, ${kConc}` + (tab === "instalacao" ? ", status_projeto" : "");
+      return all(`SELECT ${cols} FROM ${tab} ORDER BY id DESC`);
+    }),
+  ]);
   const feitas = new Map();
-  for (const r of await all("SELECT vinc_tab, vinc_ref, gerado_em, atualizado_em FROM entregas_tecnicas")) {
-    feitas.set(`${r.vinc_tab}:${r.vinc_ref}`, r);
-  }
+  for (const r of feitasRows) feitas.set(`${r.vinc_tab}:${r.vinc_ref}`, r);
   const out = [];
-  for (const [tab, [kCod, kConc]] of Object.entries(TABS)) {
-    const cols = `id, ${kCod}, cliente, empresa, ${kConc}` + (tab === "instalacao" ? ", status_projeto" : "");
-    for (const r of await all(`SELECT ${cols} FROM ${tab} ORDER BY id DESC`)) {
+  tabs.forEach(([tab, [kCod, kConc]], ti) => {
+    for (const r of porTab[ti]) {
       const e = feitas.get(`${tab}:${r.id}`);
       const concl = truthy(r[kConc]) ? "CONCLUÍDA" : "EM ANDAMENTO";
       out.push({
@@ -269,7 +274,7 @@ async function listaProjetos() {
         gerado_em: e ? e.gerado_em ?? null : null,
       });
     }
-  }
+  });
   return out;
 }
 
@@ -362,7 +367,7 @@ async function obter(tab, ref, usuario) {
   const pasta = pastaProjeto(dados.pasta);
   return {
     projeto: p, dados, gerado_em: r ? r.gerado_em ?? null : null,
-    tem_pdf: pdfLocal(tab, ref, "pdf") !== null, tem_ppt: pdfLocal(tab, ref, "pptx") !== null,
+    tem_pdf: Boolean(r && truthy(r.gerado_em)) || pdfLocal(tab, ref, "pdf") !== null, tem_ppt: Boolean(r && truthy(r.gerado_em)) || pdfLocal(tab, ref, "pptx") !== null,
     materiais_estoque: await materiaisEstoque(tab, ref), notas: await notasProjeto(tab, ref),
     pasta: pasta ? path.basename(pasta) : null, drive: baseDrive() !== null,
     arquivos: arquivosPasta(pasta, usuario), contato: await contato(p.empresa),
@@ -612,7 +617,7 @@ async function gerar(tab, ref, usuario) {
     "INSERT INTO entregas_tecnicas (vinc_tab, vinc_ref, dados, pdf_path, gerado_em, atualizado_em, design) VALUES ($1,$2,$3,$4,$5,$6,$7) " +
     "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET pdf_path=excluded.pdf_path, gerado_em=excluded.gerado_em, design=excluded.design",
     [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", agora, agora, 2]); // design é bigint no esquema (id do desenho); 2 = desenho texto da v2
-  return { pdf, nome, noDrive };
+  return { pdf, ppt, nome, nomePpt, noDrive };
 }
 async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
   if (!financeiro(usuario)) throw new ApiError("Só o financeiro, o administrador ou um master desfaz uma entrega técnica.", 403);
@@ -652,17 +657,25 @@ async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
   out.nao_apagados = naoApagados;
   return out;
 }
-async function pdfSalvo(tab, ref) {
+async function pdfSalvo(tab, ref, usuario) {
   await projeto(tab, ref);
   const f = pdfLocal(tab, ref, "pdf");
-  if (!f) throw new ApiError("A entrega ainda não foi gerada.");
-  return { buffer: fs.readFileSync(f), nome: path.basename(f) };
+  if (f) return { buffer: fs.readFileSync(f), nome: path.basename(f) };
+  // Na Vercel o arquivo fica em /tmp efemero: se o banco diz que a entrega
+  // foi gerada, regenera dos dados salvos em vez de responder que nao existe.
+  const r = await one("SELECT gerado_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+  if (!r || !truthy(r.gerado_em)) throw new ApiError("A entrega ainda não foi gerada.");
+  const g = await gerar(tab, ref, usuario);
+  return { buffer: g.pdf, nome: g.nome };
 }
-async function pptSalvo(tab, ref) {
+async function pptSalvo(tab, ref, usuario) {
   await projeto(tab, ref);
   const f = pdfLocal(tab, ref, "pptx");
-  if (!f) throw new ApiError("Gere a entrega de novo para ter a versão em PowerPoint.", 404);
-  return { buffer: fs.readFileSync(f), nome: path.basename(f) };
+  if (f) return { buffer: fs.readFileSync(f), nome: path.basename(f) };
+  const r = await one("SELECT gerado_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+  if (!r || !truthy(r.gerado_em)) throw new ApiError("Gere a entrega de novo para ter a versão em PowerPoint.", 404);
+  const g = await gerar(tab, ref, usuario);
+  return { buffer: g.ppt, nome: g.nomePpt };
 }
 
 // ------------------------------------------------------------------ app de campo
@@ -1027,14 +1040,14 @@ async function rotaEntrega(method, sub, body, queryParams, quem, ip, usuario) {
       const g = await gerar(tab, ref, usuario);
       return { tratado: true, arquivo: { contentType: "application/pdf", nome: g.nome, buffer: g.pdf } };
     }
-    const f = await pdfSalvo(tab, ref);
+    const f = await pdfSalvo(tab, ref, usuario);
     return { tratado: true, arquivo: { contentType: "application/pdf", nome: f.nome, buffer: f.buffer } };
   }
   if (acao === "reabrir" && method === "POST") {
     return { tratado: true, valor: await reabrir(tab, ref, corpo.motivo, usuario, quem, ip) };
   }
   if (acao === "ppt" && method === "GET") {
-    const f = await pptSalvo(tab, ref);
+    const f = await pptSalvo(tab, ref, usuario);
     return { tratado: true, arquivo: {
       contentType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
       nome: f.nome, buffer: f.buffer } };

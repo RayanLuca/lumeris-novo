@@ -94,8 +94,9 @@ test('oculta detalhes financeiros de usuários sem acesso ao financeiro', async 
         ] }] };
       }
       if (sql.includes('insert into lumeris_realtime_v2.app_notifications')) {
-        inserted.push(params);
-        return { rowCount: 1 };
+        // INSERT em lote: 15 parametros por linha.
+        for (let i = 0; i < params.length; i += 15) inserted.push(params.slice(i, i + 15));
+        return { rowCount: params.length / 15 };
       }
       return { rows: [], rowCount: 0 };
     },

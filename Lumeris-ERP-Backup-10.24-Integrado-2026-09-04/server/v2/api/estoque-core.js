@@ -528,6 +528,22 @@ async function salvarSaidaCtx(ctx, body, id, quem, ip, opts) {
       custo = num(ant.custo_unit);
     }
   }
+  // Saldo negativo continua permitido, mas so com confirmacao explicita
+  // (o front ja confirma; quem chama a API por fora nao fura mais o aviso).
+  if (!(opts && opts.interno) && d.confirmar_negativo !== true) {
+    const somas = await ctx.one(
+      "SELECT (SELECT COALESCE(SUM(qtd),0) FROM estoque_entradas WHERE item_id=$1) AS ent, " +
+      "(SELECT COALESCE(SUM(qtd),0) FROM estoque_saidas WHERE item_id=$1) AS sai, " +
+      "(SELECT COALESCE(SUM(dv.qtd),0) FROM estoque_devolucoes dv JOIN estoque_saidas s ON s.id=dv.saida_id WHERE s.item_id=$1) AS dev",
+      [itemId]);
+    const saldo = num(item.saldo_inicial) + num(somas.ent) - (num(somas.sai) - num(somas.dev));
+    const projetado = saldo - qtd + (ant && ant.item_id === itemId ? num(ant.qtd) : 0);
+    if (projetado < -1e-9) {
+      throw new ApiError(
+        `Saldo negativo: "${item.nome}" tem saldo ${saldo} e a retirada de ${qtd} deixaria ${projetado}. ` +
+        "Confirme para lançar assim mesmo.");
+    }
+  }
   const motivo = "motivo" in d ? txtOuNulo(d.motivo) : ant ? ant.motivo : null;
   const origem = "origem" in d && txtOuNulo(d.origem) ? txtOuNulo(d.origem)
     : ant ? ant.origem : "sistema";
@@ -658,6 +674,7 @@ async function loteSaidas(body, quem, ip) {
       ids.push(await salvarSaidaCtx(ctx, {
         data, quem: d.quem, destino: d.destino, obs: d.obs, item_id: l.iid, qtd: l.qtd,
         codigo_dre: d.codigo_dre, centro_custos: d.centro_custos, empresa: d.empresa,
+        confirmar_negativo: d.confirmar_negativo === true,
       }, null, quem, ip, null));
     }
     const marcas = ids.map((_, i) => `$${i + 1}`).join(",");

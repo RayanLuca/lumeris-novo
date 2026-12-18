@@ -411,11 +411,20 @@ function baixa(data, tab, id) {
 // viagens sequenciais ao banco por abertura de Relatórios/DRE/Painel.
 let loadAllCache = null;
 let loadAllCacheEm = 0;
+let loadAllVoando = null;
 async function loadAll(p0) {
-  if (!p0 && loadAllCache && Date.now() - loadAllCacheEm < 20000) return loadAllCache;
-  const resultado = await loadAllSemCache(p0);
-  if (!p0) { loadAllCache = resultado; loadAllCacheEm = Date.now(); }
-  return resultado;
+  // Cache curto + dedupe: antes o cache so valia com p0=null e todas as
+  // rotas de Relatorios passam p, entao 20 usuarios = 20 loadAll simultaneos.
+  if (loadAllCache && Date.now() - loadAllCacheEm < 10000) {
+    return { p: p0 || loadAllCache.p, data: loadAllCache.data };
+  }
+  if (!loadAllVoando) {
+    loadAllVoando = loadAllSemCache(p0)
+      .then((resultado) => { loadAllCache = resultado; loadAllCacheEm = Date.now(); return resultado; })
+      .finally(() => { loadAllVoando = null; });
+  }
+  const resultado = await loadAllVoando;
+  return { p: p0 || resultado.p, data: resultado.data };
 }
 async function loadAllSemCache(p0) {
   const [p, tabs, dadosMensais, baixasRows, estoqueInternas, reqMes, plano, empsRows, pvRows] =

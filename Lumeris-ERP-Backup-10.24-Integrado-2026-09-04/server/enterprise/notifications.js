@@ -190,6 +190,7 @@ async function insertNotifications(client, { mutationId = "", actor = {}, events
     projects = Array.isArray(projectRows.rows[0]?.data) ? projectRows.rows[0].data : [];
   }
   let inserted = 0;
+  const linhas = [];
   for (const event of normalized) {
     const eventKey = `${String(mutationId || crypto.randomUUID())}:${event.eventKeySuffix}`;
     let projectName = event.projectName;
@@ -244,14 +245,24 @@ async function insertNotifications(client, { mutationId = "", actor = {}, events
         if (targetView === "estoque" && !recipientCanSeeStock(recipient)) targetView = "visualizacaoprojeto";
         if (targetView === "protocolos" && !recipientCanSeeProtocols(recipient)) targetView = "visualizacaoprojeto";
       }
-      const result = await client.query(`
-        insert into ${DB_SCHEMA}.app_notifications
-          (id,event_key,recipient_id,actor_id,actor_name,title,message,sector,event_type,entity_type,entity_id,project_id,project_name,target_view,details,created_at)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,now())
-        on conflict(event_key,recipient_id) do nothing
-      `, [crypto.randomUUID(), eventKey, String(recipient.id), actorId, actorName, notificationTitle, notificationMessage, event.sector, event.eventType, event.entityType, event.entityId, event.projectId, projectName || "", targetView, JSON.stringify(notificationDetails)]);
-      inserted += result.rowCount;
+      linhas.push([crypto.randomUUID(), eventKey, String(recipient.id), actorId, actorName, notificationTitle, notificationMessage, event.sector, event.eventType, event.entityType, event.entityId, event.projectId, projectName || "", targetView, JSON.stringify(notificationDetails)]);
     }
+  }
+  // Um INSERT em lote (era 1 por destinatario dentro da trava global de
+  // escrita: 19 inserts por evento com 20 usuarios).
+  // Fatias de 400 linhas: o Postgres limita 65.535 parametros por query.
+  for (let inicio = 0; inicio < linhas.length; inicio += 400) {
+    const fatia = linhas.slice(inicio, inicio + 400);
+    const cols = 15;
+    const valores = fatia.map((_, i) =>
+      `(${Array.from({ length: cols }, (_, j) => `$${i * cols + j + 1}${j === 14 ? "::jsonb" : ""}`).join(",")},now())`).join(",");
+    const result = await client.query(`
+      insert into ${DB_SCHEMA}.app_notifications
+        (id,event_key,recipient_id,actor_id,actor_name,title,message,sector,event_type,entity_type,entity_id,project_id,project_name,target_view,details,created_at)
+      values ${valores}
+      on conflict(event_key,recipient_id) do nothing
+    `, fatia.flat());
+    inserted += result.rowCount;
   }
   if (inserted) {
     await client.query("select pg_notify('lumeris_notifications_changed',$1)", [JSON.stringify({ type: "notifications:changed", actorId, mutationId: String(mutationId || ""), inserted })]);

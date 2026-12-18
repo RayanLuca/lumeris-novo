@@ -229,36 +229,44 @@ function centroNome(tab, r) {
 // ContasTitulos.montar: saldos dos projetos, contínua, ISS/IMS, custos a pagar
 // e lançamentos avulsos, com plano/parcelas/conc_link cruzados.
 async function montar(db, hoje) {
-  const p = await paramsMapa(db);
+  // Consultas independentes em paralelo: com 20 usuarios a lista de contas
+  // era a rota mais lenta (12 viagens sequenciais ao banco por abertura).
+  const tabelas = ["instalacao", "manutencao", "continua", "seguros", "custos"];
+  const [p, ...resto] = await Promise.all([
+    paramsMapa(db),
+    ...tabelas.map((t) => db.all(`SELECT * FROM ${t} ORDER BY id`)),
+    db.all("SELECT origem, ref FROM contas_parcelas WHERE baixa_data IS NOT NULL GROUP BY origem, ref"),
+    db.all("SELECT * FROM contas_plano"),
+    db.all("SELECT * FROM contas_parcelas ORDER BY n"),
+    db.all("SELECT id, nome FROM contas_fin"),
+    db.all("SELECT mov_id, origem, ref, n FROM conc_link WHERE origem<>'transferencia'"),
+    db.all("SELECT id, empresa FROM lancamentos"),
+  ]);
   const data = {};
-  for (const t of ["instalacao", "manutencao", "continua", "seguros", "custos"]) {
-    data[t] = await db.all(`SELECT * FROM ${t} ORDER BY id`);
-  }
-  const baixas = new Set(
-    (await db.all("SELECT origem, ref FROM contas_parcelas WHERE baixa_data IS NOT NULL GROUP BY origem, ref"))
-      .map((r) => k(r.origem, r.ref))
-  );
+  tabelas.forEach((t, i) => { data[t] = resto[i]; });
+  const baixas = new Set(resto[5].map((r) => k(r.origem, r.ref)));
   const planos = new Map();
-  for (const r of await db.all("SELECT * FROM contas_plano")) planos.set(k(r.origem, r.ref), r);
+  for (const r of resto[6]) planos.set(k(r.origem, r.ref), r);
   const parcs = new Map();
-  for (const r of await db.all("SELECT * FROM contas_parcelas ORDER BY n")) {
+  for (const r of resto[7]) {
     const kk = k(r.origem, r.ref);
     if (!parcs.has(kk)) parcs.set(kk, []);
     parcs.get(kk).push(r);
   }
   const cmap = new Map();
-  for (const r of await db.all("SELECT id, nome FROM contas_fin")) cmap.set(r.id, r.nome);
+  for (const r of resto[8]) cmap.set(r.id, r.nome);
   const links = new Map();
-  for (const r of await db.all("SELECT mov_id, origem, ref, n FROM conc_link WHERE origem<>'transferencia'")) {
+  for (const r of resto[9]) {
     links.set(`${k(r.origem, r.ref)}\u0000${Math.trunc(num(r.n))}`, r.mov_id);
   }
+  const lancEmpresas = resto[10];
   const ccmap = new Map();
   for (const t of Object.keys(FONTES)) for (const r of data[t]) ccmap.set(k(t, r.id), centroNome(t, r));
   const empBruta = new Map();
   for (const t of ["instalacao", "manutencao", "continua", "seguros", "custos"]) {
     for (const r of data[t]) empBruta.set(k(t === "custos" ? "custo" : t, r.id), r.empresa);
   }
-  for (const r of await db.all("SELECT id, empresa FROM lancamentos")) empBruta.set(k("lancamento", r.id), r.empresa);
+  for (const r of lancEmpresas) empBruta.set(k("lancamento", r.id), r.empresa);
 
   const out = [];
   function add(origem, ref, n, tipo, descr, cliente, valor, venc, empresa, a = {}) {
@@ -440,15 +448,17 @@ async function montar(db, hoje) {
 // Conciliacao.extratoUnificado: linhas do extrato permanente no formato do
 // cruzamento/fluxo. todos=false exclui arquivadas e transferência/ajuste.
 async function extratoUnificado(db, todos) {
-  const dp = await db.all("SELECT palavra, categoria FROM depara_extrato ORDER BY id");
+  const [dp, linkRows, rows] = await Promise.all([
+    db.all("SELECT palavra, categoria FROM depara_extrato ORDER BY id"),
+    db.all("SELECT mov_id, origem FROM conc_link"),
+    db.all("SELECT m.*, c.empresa AS conta_empresa, c.nome AS conta_nome FROM extrato_mov m " +
+      "JOIN contas_fin c ON c.id=m.conta_id ORDER BY m.data, m.id"),
+  ]);
   const links = new Map();
-  for (const r of await db.all("SELECT mov_id, origem FROM conc_link")) {
+  for (const r of linkRows) {
     if (!links.has(r.mov_id)) links.set(r.mov_id, []);
     links.get(r.mov_id).push(r.origem);
   }
-  const rows = await db.all(
-    "SELECT m.*, c.empresa AS conta_empresa, c.nome AS conta_nome FROM extrato_mov m " +
-    "JOIN contas_fin c ON c.id=m.conta_id ORDER BY m.data, m.id");
   const out = [];
   for (const r of rows) {
     const origens = links.get(r.id) || [];
@@ -613,7 +623,13 @@ async function itens(db) {
     boleto_empresas: [...prontas].sort(),
   };
 }
-const itensContas = () => itens(poolDb);
+let itensVoando = null;
+const itensContas = () => {
+  // Dedupe em voo (sem cache temporal): 20 aberturas simultaneas de
+  // Contas/Conciliacao compartilham um calculo so, sem dado velho.
+  if (!itensVoando) itensVoando = itens(poolDb).finally(() => { itensVoando = null; });
+  return itensVoando;
+};
 
 // conciliacao.lancamentos_com_status, recortada aos avulsos (GET /api/lancamentos).
 async function lancamentosLista() {
@@ -1028,6 +1044,9 @@ async function editarConta(origem, ref, d, quem, ip) {
     : ["fornecedor_cliente", "categoria", "centro_custos", "empresa", "observacao", "conta_id", "valor", "vencimento"];
   const campos = {};
   for (const chave of mapa) if (chave in d) campos[chave] = d[chave];
+  if ("valor" in campos && campos.valor !== null && campos.valor !== "" && !(Number(campos.valor) > 0)) {
+    throw new ApiError("Informe um valor maior que zero.");
+  }
   if (tab === "custos" && "fornecedor_cliente" in d && !("fornecedor" in campos)) {
     campos.fornecedor = d.fornecedor_cliente;
   }
