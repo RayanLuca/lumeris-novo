@@ -9,7 +9,10 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { query, one, int } = require("./database");
+// database.js é carregado sob demanda (só trilha/tipoConta usam): assim
+// proteger/abrirSegredo e as permissões importam só builtins do Node e
+// podem ser testados sem node_modules (pg) nem banco real.
+const db = () => require("./database");
 
 const ABAS = [
   ["comercial", "Comercial", "Relatórios"], ["financeiro", "DRE Financeiro", "Relatórios"],
@@ -56,43 +59,118 @@ function agoraIso(d = new Date()) {
 
 
 // ------------------------------------------------------------------ segredo cifrado (AES-256-GCM, formato v1: do Java)
-let chaveCache = null;
-function chaveSegredos() {
-  if (chaveCache) return chaveCache;
-  let k;
+// Na Vercel o disco é efêmero: sem LUMERIS_CHAVE válida NÃO se gera chave
+// em /tmp (ela sumiria no próximo deploy e nenhum segredo guardado
+// abriria de novo) — proteger/abrirSegredo lançam erro claro e nada é
+// guardado. Fora da Vercel (GK2/local), sem LUMERIS_CHAVE continua o
+// fallback atual: arquivo chave-segredos.bin (0600) na pasta de dados.
+function naVercel() {
+  return typeof process.env.VERCEL === "string" && process.env.VERCEL.trim() !== "";
+}
+function erroChave(mensagem, codigo) {
+  const e = new Error(mensagem);
+  e.code = codigo;
+  return e;
+}
+function erroChaveAusente() {
+  return erroChave(
+    "Falta definir LUMERIS_CHAVE na Vercel (Production e Preview) para guardar segredos " +
+    "cifrados de banco/fiscal: nenhum segredo foi guardado. Defina LUMERIS_CHAVE com " +
+    "32 bytes em base64 nas variáveis de ambiente da Vercel (Production e Preview), " +
+    "faça um novo deploy e cadastre o certificado/segredo de novo. Não se usa chave " +
+    "efêmera em /tmp: ela some no próximo deploy e os segredos guardados não abrem mais.",
+    "LUMERIS_CHAVE_AUSENTE");
+}
+function erroChaveInvalida(detalhe) {
+  const onde = naVercel()
+    ? "Corrija LUMERIS_CHAVE na Vercel (Production e Preview), faça um novo deploy e cadastre de novo."
+    : "Corrija a variável de ambiente ou remova-a para usar a chave local em " +
+      "$LUMERIS_DADOS/chave-segredos.bin (0600).";
+  return erroChave(
+    `LUMERIS_CHAVE inválida: ela precisa ser 32 bytes em base64 (${detalhe}) e nenhum ` +
+    `segredo foi guardado. ${onde} Trocar a chave depois impede abrir os segredos já ` +
+    "guardados com a chave anterior.",
+    "LUMERIS_CHAVE_INVALIDA");
+}
+/** Buffer de 32 bytes da LUMERIS_CHAVE, ou null se ela não está definida. Lança se definida e inválida. */
+function chaveDoAmbiente() {
   const env = process.env.LUMERIS_CHAVE;
-  if (env && env.trim()) {
-    k = Buffer.from(env.trim(), "base64");
-  } else {
-    const pasta = process.env.LUMERIS_DADOS || (process.env.VERCEL ? "/tmp/lumeris-dados" : path.join(process.cwd(), "dados"));
+  if (!env || !env.trim()) return null;
+  const texto = env.trim();
+  if (!/^[A-Za-z0-9+/=_-]+$/.test(texto)) {
+    throw erroChaveInvalida("o valor não é base64 válido");
+  }
+  const k = Buffer.from(texto.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  if (k.length !== 32) {
+    throw erroChaveInvalida(`o valor decodifica para ${k.length} bytes`);
+  }
+  return k;
+}
+/** true só se LUMERIS_CHAVE está definida e válida (não conta o fallback local). Nunca lança. */
+function chaveConfigurada() {
+  try {
+    return chaveDoAmbiente() !== null;
+  } catch {
+    return false;
+  }
+}
+let chaveCache = null; // { impressao, k } — impressao muda se o ambiente mudar
+function chaveSegredos() {
+  const impressao = [naVercel() ? "vercel" : "local",
+    (process.env.LUMERIS_CHAVE || "").trim(), process.env.LUMERIS_DADOS || ""].join("\0");
+  if (chaveCache && chaveCache.impressao === impressao) return chaveCache.k;
+  let k = chaveDoAmbiente(); // definida e inválida: erro claro, sem fallback silencioso
+  if (!k) {
+    if (naVercel()) throw erroChaveAusente();
+    const pasta = process.env.LUMERIS_DADOS || path.join(process.cwd(), "dados");
     const arq = path.join(pasta, "chave-segredos.bin");
-    if (fs.existsSync(arq)) k = fs.readFileSync(arq);
-    else {
+    if (fs.existsSync(arq)) {
+      k = fs.readFileSync(arq);
+      if (k.length !== 32) {
+        throw erroChave(
+          `A chave local dos segredos (${arq}) deve ter 32 bytes e nenhum segredo foi ` +
+          "guardado. Não apague nem troque esse arquivo sem migrar os segredos: os já " +
+          "guardados foram cifrados com ele.",
+          "LUMERIS_CHAVE_INVALIDA");
+      }
+    } else {
       k = crypto.randomBytes(32);
       fs.mkdirSync(pasta, { recursive: true });
       fs.writeFileSync(arq, k, { mode: 0o600 });
     }
   }
-  if (k.length !== 32) throw new Error("A chave dos segredos deve ter 32 bytes.");
-  chaveCache = k;
+  chaveCache = { impressao, k };
   return k;
+}
+/**
+ * Garante que dá para cifrar/decifrar segredos AGORA (lança o erro claro
+ * acima se não der). Chamar ANTES de consumir algo de uso único (ex.: o
+ * token provisório do Itaú) ou de gravar qualquer parte do cadastro.
+ * Fora da Vercel sem LUMERIS_CHAVE, isto cria a chave local (0600) se
+ * ainda não existir — o mesmo que proteger() faria.
+ */
+function exigirChaveSegredos() {
+  chaveSegredos();
+  return true;
 }
 function proteger(texto) {
   if (!texto) return "";
+  const chave = chaveSegredos(); // na Vercel sem LUMERIS_CHAVE: erro claro, nada guardado
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", chaveSegredos(), iv);
+  const c = crypto.createCipheriv("aes-256-gcm", chave, iv);
   const cif = Buffer.concat([c.update(String(texto), "utf8"), c.final(), c.getAuthTag()]);
   return "v1:" + Buffer.concat([iv, cif]).toString("base64");
 }
 function abrirSegredo(cifrado) {
   if (!cifrado) return "";
+  const chave = chaveSegredos(); // idem: falta de chave não vira "outra chave"
   if (!String(cifrado).startsWith("v1:")) {
     throw new Error("Segredo cifrado no Windows (sistema antigo): cadastre de novo neste sistema.");
   }
   try {
     const tudo = Buffer.from(String(cifrado).slice(3), "base64");
     const iv = tudo.subarray(0, 12), tag = tudo.subarray(tudo.length - 16), dados = tudo.subarray(12, tudo.length - 16);
-    const d = crypto.createDecipheriv("aes-256-gcm", chaveSegredos(), iv);
+    const d = crypto.createDecipheriv("aes-256-gcm", chave, iv);
     d.setAuthTag(tag);
     return Buffer.concat([d.update(dados), d.final()]).toString("utf8");
   } catch {
@@ -104,7 +182,7 @@ function abrirSegredo(cifrado) {
 // ------------------------------------------------------------------ trilha
 async function trilha(quem, ip, acao, tabela, ref, antes, depois) {
   try {
-    await query(
+    await db().query(
       "INSERT INTO trilha (quando, papel, ip, acao, tabela, ref, antes, depois) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
       [agoraIso(), quem || null, ip || null, acao, tabela || null, ref === null || ref === undefined ? null : String(ref),
        antes ? JSON.stringify(antes) : null, depois ? JSON.stringify(depois) : null]
@@ -208,9 +286,9 @@ async function tipoConta(origem, ref) {
   if (ORIGENS_PROJETO.includes(o)) return "receber";
   if (o === "custo") return "pagar";
   if (o === "lancamento") {
-    const id = int(ref);
+    const id = db().int(ref);
     if (id === null) return null;
-    const r = await one("SELECT tipo FROM lancamentos WHERE id=$1", [id]);
+    const r = await db().one("SELECT tipo FROM lancamentos WHERE id=$1", [id]);
     if (!r) return null;
     return r.tipo === "Pagar" ? "pagar" : r.tipo === "Receber" ? "receber" : null;
   }
@@ -314,5 +392,5 @@ async function usuarioPode(u, method, sub, body, query) {
 module.exports = {
   ABAS, CHAVES_ABAS, FUNCOES, CHAVES_FUNCOES, ApiError, Bloqueado,
   truthy, nivel, rotulo, papelRotas, usuarioPode, masterPode, podeOperacional,
-  trilha, proteger, abrirSegredo,
+  trilha, proteger, abrirSegredo, chaveConfigurada, exigirChaveSegredos, naVercel,
 };

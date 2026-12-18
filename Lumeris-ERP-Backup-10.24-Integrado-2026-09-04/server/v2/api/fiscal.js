@@ -7,14 +7,17 @@
 // -> {tratado:false} | {tratado:true, valor} | {tratado:true, arquivo}.
 // sub sem /api/v2/ (mesmo caminho das telas: fiscal/*).
 //
-// Limites (modo simulado, documentados): NÃO há emissão real, certificado
-// A1 utilizável, chamada à SEFAZ/prefeitura/provedor, tabelas oficiais RTC
-// nem conferência com Claude nesta versão. Sem integração ativa, emitir
-// deixa a nota "pronta" p/ emitir no site e registrar (como o Java sem
-// credencial); com integração ativa, emitir/consultar/distribuir/testar
-// devolvem erro claro preservando o estado. Certificado: só metadados
-// (arquivo/senha não são guardados). Token de provedor e segredo de
-// webhook são cifrados com proteger() (AES-256-GCM do auth-util).
+// Limites (documentados): certificado A1 é lido/validado e guardado
+// cifrado no Postgres (fiscal-a1.js); status/consulta/distribuição
+// SEFAZ e teste NFS-e rodam SÓ em homologação, com certificado válido e
+// integração configurada (fiscal-sefaz.js). EMISSÃO real continua
+// bloqueada pela flag FISCAL_EMISSAO_ATIVA (padrão desligada) e, mesmo
+// ligada, não está implementada/validada nesta fase: emitir devolve erro
+// claro preservando o estado. Sem integração ativa, emitir deixa a nota
+// "pronta" p/ emitir no site e registrar (como o Java sem credencial).
+// Sem tabelas oficiais RTC nem conferência com Claude nesta versão.
+// Token de provedor e segredo de webhook são cifrados com proteger()
+// (AES-256-GCM do auth-util), como o .pfx e a senha do certificado.
 // DANFE/DANFSe em PDF é simplificado em texto a partir do XML (sem o
 // layout oficial/código de barras). Arquivos em $LUMERIS_DADOS/fiscal/.
 // CADASTRO_NOTAS do Java (dados reais das empresas) NÃO foi copiado: a
@@ -27,6 +30,8 @@ const { query, one, all, transacao } = require("../core/database");
 const { ApiError, trilha, proteger, abrirSegredo } = require("../core/auth-util");
 const { truthy, ou, s, str, num, toInt, parseDate, hojeIso, normEmpresa, asList, asMap } = require("./_util");
 const R = require("./fiscal-regras");
+const A1 = require("./fiscal-a1");
+const SEFAZ = require("./fiscal-sefaz");
 const X = require("./fiscal-xml");
 const { xlsxGerar, xlsxLer } = require("./entrega-arquivos");
 
@@ -525,44 +530,53 @@ async function aplicarSugestoes() {
   return n;
 }
 
-// ------------------------------------------------------------------ certificado (só metadados)
+// ------------------------------------------------------------------ certificado A1
+// Leitura/validação/guarda cifrada em fiscal-a1.js. certificado() nunca
+// devolve pfx_cifrado nem senha_cifrada (sanitizarCertificado remove
+// qualquer coluna *cifrada*). Vencido: guarda e sinaliza, mas bloqueia
+// o uso em integração (salvarIntegracao/testar/distribuir conferem).
 async function certificado(emp) {
   const r = await one("SELECT * FROM fiscal_certificados WHERE empresa=$1", [normEmpresa(emp, "ILUMINAR")]);
-  if (!r) return null;
-  const d = { ...r };
-  delete d.senha_cifrada;
-  const venc = parseDate(d.valido_ate);
-  const hoje = hojeIso();
-  const dias = venc ? Math.round((Date.parse(venc) - Date.parse(hoje)) / 86400000) : null;
-  d.dias_para_vencer = dias;
-  d.situacao = venc && venc < hoje ? "vencido" : venc && dias <= 30 ? "vence_logo" : "ok";
-  return d;
+  return A1.sanitizarCertificado(r);
 }
 async function salvarCertificado(emp0, nomeArquivo, conteudoB64, senha) {
   const emp = normEmpresa(emp0, "ILUMINAR");
   if (!truthy(senha)) throw erro("Informe a senha do certificado.");
-  const na = s(nomeArquivo).toLowerCase();
-  if (!(na.endsWith(".pfx") || na.endsWith(".p12")))
-    throw erro("Envie o certificado A1 (arquivo .pfx ou .p12). O A3 (cartão/token) não permite emissão automática.");
-  let dados;
-  try {
-    dados = Buffer.from(s(conteudoB64), "base64");
-  } catch {
-    throw erro("Arquivo do certificado vazio ou inválido.");
-  }
-  if (!dados || dados.length < 500) throw erro("Arquivo do certificado vazio ou inválido.");
-  // Sem biblioteca p/ ler o A1 nesta versão: não guarda arquivo nem senha
-  // (nem fingimos validade). Erro claro, estado anterior preservado.
-  throw erro("O envio do certificado A1 ainda não está ligado nesta versão do sistema " +
-    "(sem leitura de .pfx/.p12): nada foi guardado. A emissão segue manual (emitir no site e registrar).");
+  A1.validarNomeArquivo(nomeArquivo);
+  const dados = Buffer.from(s(conteudoB64), "base64");
+  // Valida inteiro ANTES de gravar: senha errada/arquivo inválido/A3
+  // lança aqui e o certificado anterior fica preservado, nada guardado.
+  const linha = A1.prepararParaGuardar(dados, senha, nomeArquivo);
+  await query(
+    `INSERT INTO fiscal_certificados (empresa, arquivo, titular, cnpj, emissor, valido_de, valido_ate, senha_cifrada, pfx_cifrado, enviado_em)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     ON CONFLICT (empresa) DO UPDATE SET arquivo=EXCLUDED.arquivo, titular=EXCLUDED.titular,
+       cnpj=EXCLUDED.cnpj, emissor=EXCLUDED.emissor, valido_de=EXCLUDED.valido_de,
+       valido_ate=EXCLUDED.valido_ate, senha_cifrada=EXCLUDED.senha_cifrada,
+       pfx_cifrado=EXCLUDED.pfx_cifrado, enviado_em=EXCLUDED.enviado_em`,
+    [emp, linha.arquivo, linha.titular, linha.cnpj, linha.emissor, linha.valido_de,
+     linha.valido_ate, linha.senha_cifrada, linha.pfx_cifrado, agora()]);
+  return certificado(emp);
 }
 async function removerCertificado(emp0) {
   const emp = normEmpresa(emp0, "ILUMINAR");
   const c = await certificado(emp);
-  if (c && truthy(c.arquivo)) {
+  // Legado: arquivo local antigo é apagado; o marcador 'postgres-cifrado'
+  // não é caminho — o segredo some junto com a linha.
+  if (c && truthy(c.arquivo) && c.arquivo !== A1.ARQUIVO_MARCADOR) {
     try { fs.unlinkSync(s(c.arquivo)); } catch { /* missing_ok */ }
   }
   await query("DELETE FROM fiscal_certificados WHERE empresa=$1", [emp]);
+}
+// Material decifrado em memória p/ mTLS, já conferindo existência/validade.
+async function certificadoParaUso(emp) {
+  const r = await one("SELECT * FROM fiscal_certificados WHERE empresa=$1", [emp]);
+  if (!r || !truthy(r.pfx_cifrado))
+    throw erro("Envie o certificado A1 da empresa em Configuração fiscal antes de usar a integração.");
+  const meta = A1.sanitizarCertificado(r);
+  if (meta.situacao === "vencido")
+    throw erro(`O certificado A1 da empresa está vencido (validade até ${meta.valido_ate}): renove e envie o novo.`);
+  return { ...A1.abrirGuardado(r), meta };
 }
 
 // ------------------------------------------------------------------ integrações
@@ -621,8 +635,13 @@ async function salvarIntegracao(d) {
   const precisa = asList(pv.precisa);
   if (ativo === 1 && precisa.includes("token") && !truthy(token))
     throw erro("Este provedor precisa do token (chave da API) para ser ativado.");
-  if (ativo === 1 && precisa.includes("certificado") && !(await certificado(emp)))
-    throw erro("Envie o certificado A1 da empresa antes de ativar esta integração.");
+  if (ativo === 1 && precisa.includes("certificado")) {
+    const cert = await certificado(emp);
+    if (!cert || !cert.guardado_cifrado)
+      throw erro("Envie o certificado A1 da empresa antes de ativar esta integração.");
+    if (cert.situacao === "vencido")
+      throw erro(`O certificado A1 da empresa está vencido (validade até ${cert.valido_ate}): renove antes de ativar esta integração.`);
+  }
   const url = s(d.url_base).trim();
   await query(
     `INSERT INTO fiscal_integracoes (empresa, servico, provedor, ambiente, token_cifrado, url_base, webhook_segredo, ativo, atualizado_em)
@@ -1258,11 +1277,16 @@ async function emitir(nid, confirmado) {
         " e depois use “Registrar emitida”.",
     };
   }
-  // Integração ativa, mas sem adaptador real nesta versão: erro claro,
-  // estado preservado (não finge autorização nem marca enviada).
-  throw erro(`A integração de emissão (${asMap(PROVEDORES[s(ligada.provedor)]).nome}) está ativa, ` +
-    "mas a emissão automática ainda não está ligada nesta versão do sistema: a nota ficou como estava. " +
-    "Emita no site e use “Registrar emitida”, ou desative a integração em Configuração fiscal para o fluxo manual.");
+  // Integração ativa: emissão real bloqueada pela flag FISCAL_EMISSAO_ATIVA
+  // (e não implementada/validada nesta fase mesmo com a flag ligada).
+  // Erro claro, estado preservado (não finge autorização nem marca enviada).
+  try {
+    if (serv === "nfe") SEFAZ.emitirNfe(); else SEFAZ.emitirNfse();
+  } catch (e) {
+    throw erro(`A integração de emissão (${asMap(PROVEDORES[s(ligada.provedor)]).nome}) está ativa, mas ${e.message} ` +
+      "Ou desative a integração em Configuração fiscal para o fluxo manual.");
+  }
+  throw erro("Emissão automática indisponível: a nota ficou como estava.");
 }
 async function consultar(nid) {
   const n = await nota(nid);
@@ -1272,7 +1296,22 @@ async function consultar(nid) {
     throw erro("Esta empresa não tem a emissão ligada: confira a nota no site onde ela foi emitida.");
   if ([...ABERTAS, "enviada"].includes(n.status) && !truthy(asMap(n.servico).tentativa))
     return { mensagem: "Esta nota não tem envio pendente: pode conferir e emitir normalmente." };
-  throw erro("A consulta automática ainda não está ligada nesta versão do sistema: confira a nota no site onde ela foi emitida.");
+  // Consulta real só NF-e/SEFAZ em homologação, com chave e certificado.
+  if (serv !== "nfe" || ligada.provedor !== "sefaz")
+    throw erro("A consulta automática deste provedor ainda não está ligada nesta fase: confira a nota no site onde ela foi emitida.");
+  if (ligada.ambiente !== "homologacao")
+    throw erro("Nesta fase a consulta à SEFAZ só roda em homologação; produção continua manual (site da SEFAZ).");
+  if (dig(n.chave).length !== 44)
+    throw erro("Esta nota não tem chave de acesso (44 dígitos) registrada para consultar na SEFAZ.");
+  const cert = await certificadoParaUso(s(n.empresa));
+  const r = await SEFAZ.consultarNfe({
+    certificado: cert, ambiente: ligada.ambiente, urlBase: ligada.url_base || undefined, chave: n.chave,
+  });
+  await evento(nid, null, "consulta_sefaz", `Consulta SEFAZ (homologação): cStat ${r.cStat} – ${r.xMotivo}`);
+  return {
+    ok: r.ok, cStat: r.cStat, motivo: r.xMotivo, ambiente: r.ambiente,
+    mensagem: `SEFAZ (homologação): ${r.cStat} – ${r.xMotivo}`,
+  };
 }
 async function registrarEmitida(nid, d) {
   const n = await nota(nid);
@@ -1583,7 +1622,41 @@ async function distribuir(emp0) {
   if (!ligada)
     throw erro("Ative a integração de recebimento desta empresa (Configuração fiscal) para buscar as notas automaticamente. " +
       "Enquanto isso, importe os XML.");
-  throw erro("A busca automática de notas recebidas ainda não está ligada nesta versão do sistema. Enquanto isso, importe os XML.");
+  if (ligada.provedor !== "sefaz")
+    throw erro(`A busca automática pelo provedor ${asMap(PROVEDORES[s(ligada.provedor)]).nome} ainda não está ligada nesta fase ` +
+      "(só SEFAZ direto em homologação). Enquanto isso, importe os XML.");
+  if (ligada.ambiente !== "homologacao")
+    throw erro("Nesta fase a Distribuição DF-e só roda em homologação; produção continua manual. Enquanto isso, importe os XML.");
+  const cfg = await empresaCfg(emp);
+  const cert = await certificadoParaUso(emp);
+  const cnpj = dig(cfg.cnpj) || dig(cert.meta.cnpj);
+  const estado = await estadoDist(emp);
+  const r = await SEFAZ.distribuicaoDfe({
+    certificado: cert, ambiente: ligada.ambiente, urlBase: ligada.url_base || undefined,
+    cnpj, ultNsu: estado.ult_nsu, uf: cfg.uf,
+  });
+  // Documentos localizados NÃO são importados automaticamente nesta fase;
+  // por isso o ult_nsu só avança quando não há documento pendente de
+  // importação (cStat 137) — avançar sem importar pularia notas.
+  const novas = r.documentos.length;
+  const ultNsu = r.cStat === "137" && r.ultNSU ? r.ultNSU : (estado.ult_nsu || "0");
+  await query(
+    `INSERT INTO fiscal_dist (empresa, ult_nsu, max_nsu, cstat, motivo, novas, atualizado)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
+     ON CONFLICT (empresa) DO UPDATE SET ult_nsu=EXCLUDED.ult_nsu, max_nsu=EXCLUDED.max_nsu,
+       cstat=EXCLUDED.cstat, motivo=EXCLUDED.motivo, novas=EXCLUDED.novas, atualizado=EXCLUDED.atualizado`,
+    [emp, ultNsu, r.maxNSU, r.cStat, r.xMotivo, novas, agora()]);
+  await evento(null, null, "distribuicao_dfe",
+    `${emp}: Distribuição DF-e (homologação) cStat ${r.cStat} – ${r.xMotivo} (${novas} documento(s))`);
+  return {
+    ok: r.ok, cStat: r.cStat, motivo: r.xMotivo, ambiente: r.ambiente,
+    ult_nsu: ultNsu, max_nsu: r.maxNSU, novas,
+    documentos: r.documentos.map((d) => ({ nsu: d.nsu, schema: d.schema })),
+    mensagem: novas
+      ? `SEFAZ (homologação): ${novas} documento(s) localizado(s) (cStat ${r.cStat}). ` +
+        "A importação automática dos XML ainda não está ligada nesta fase: importe os XML e o NSU não foi avançado."
+      : `SEFAZ (homologação): ${r.cStat} – ${r.xMotivo}`,
+  };
 }
 async function marcarCredito(rid, vedado, motivo) {
   const r = await one("SELECT dados FROM fiscal_recebidas WHERE id=$1", [rid]);
@@ -2350,22 +2423,65 @@ async function configCompleta() {
     segredo_disponivel: true, distribuicao: dist,
   };
 }
-// Simulados (sem chamada externa nesta versão)
+// Teste/status SEFAZ: chamada real SÓ em homologação, com integração
+// SEFAZ ativa e certificado válido; fora disso devolve o motivo sem
+// chamar fora (produção nunca é consultada nesta fase).
 async function testarSefaz(emp) {
   const cfg = await empresaCfg(emp);
-  const motivo = "Teste com a SEFAZ não ligado nesta versão do sistema (sem certificado/chamada externa).";
-  await evento(null, null, "teste_sefaz", `${emp}: ${motivo} (${cfg.ambiente})`);
-  return { ok: false, cStat: null, motivo, ambiente: cfg.ambiente };
+  const integ = await integracao(emp, "nfe");
+  const ambiente = integ ? integ.ambiente : cfg.ambiente;
+  const responder = async (ok, cStat, motivo) => {
+    await evento(null, null, "teste_sefaz", corta(`${emp}: ${motivo} (${ambiente})`, 300));
+    return { ok, cStat, motivo, ambiente };
+  };
+  if (!integ || !truthy(integ.ativo) || integ.provedor !== "sefaz")
+    return responder(false, null,
+      "Integração SEFAZ de NF-e não ativa para esta empresa: ative em Configuração fiscal (provedor SEFAZ, homologação) para testar.");
+  if (ambiente !== "homologacao")
+    return responder(false, null,
+      "Nesta fase o teste com a SEFAZ só roda em homologação; produção continua manual.");
+  let cert;
+  try {
+    cert = await certificadoParaUso(emp);
+  } catch (e) {
+    return responder(false, null, e.message);
+  }
+  try {
+    const r = await SEFAZ.statusServicoNfe({
+      certificado: cert, ambiente, urlBase: integ.url_base || undefined, uf: cfg.uf,
+    });
+    return responder(r.ok, r.cStat, r.xMotivo || "Sem motivo devolvido pela SEFAZ.");
+  } catch (e) {
+    return responder(false, null, e.message);
+  }
 }
 async function statusSefaz() {
   const resultados = [];
   for (const emp of EMPRESAS) {
     for (const ambiente of ["homologacao", "producao"]) {
-      const motivo = "Consulta à SEFAZ não ligada nesta versão do sistema (sem certificado/chamada externa).";
+      const inicio = Date.now();
+      if (ambiente === "producao") {
+        const motivo = "Produção não é consultada nesta fase (só homologação com certificado).";
+        resultados.push({ empresa: emp, ambiente, ok: false, situacao: "bloqueado", cStat: null, motivo, ms: 0 });
+        await evento(null, null, "teste_sefaz", corta(`${emp} (${ambiente}): ${motivo}`, 300));
+        continue;
+      }
+      const integ = await integracao(emp, "nfe");
+      if (!integ || !truthy(integ.ativo) || integ.provedor !== "sefaz" || integ.ambiente !== "homologacao") {
+        const motivo = "Integração SEFAZ em homologação não ativa para esta empresa.";
+        resultados.push({
+          empresa: emp, ambiente, ok: false, situacao: "configuracao", cStat: null, motivo,
+          ms: Date.now() - inicio,
+        });
+        await evento(null, null, "teste_sefaz", corta(`${emp} (${ambiente}): ${motivo}`, 300));
+        continue;
+      }
+      const r = await testarSefaz(emp);
       resultados.push({
-        empresa: emp, ambiente, ok: false, situacao: "certificado", cStat: null, motivo, ms: 0,
+        empresa: emp, ambiente, ok: r.ok,
+        situacao: r.ok ? "ok" : r.cStat ? "sefaz" : "certificado",
+        cStat: r.cStat, motivo: r.motivo, ms: Date.now() - inicio,
       });
-      await evento(null, null, "teste_sefaz", corta(`${emp} (${ambiente}): ${motivo}`, 300));
     }
   }
   return { quando: `${hojeIso()}T${agora().slice(11)}`, resultados };
@@ -2546,5 +2662,6 @@ module.exports = {
     simularProjeto, agendaReforma, painel, opcoes, produtosConfig,
     salvarProduto, salvarRegra, regras, sugestoes, aplicarSugestoes,
     tomadores, salvarCliente, clienteDoProjeto, projetosParaNota,
+    certificado, salvarCertificado, removerCertificado, testarSefaz, statusSefaz, distribuir, consultar, emitir,
   },
 };

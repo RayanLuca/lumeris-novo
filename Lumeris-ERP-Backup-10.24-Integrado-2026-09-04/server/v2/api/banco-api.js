@@ -6,23 +6,37 @@
 // SEGURANÇA:
 // - Nenhuma chamada real a banco em teste: com LUMERIS_BANCO_SIMULADO=1 toda
 //   chamada externa é substituída por resposta local determinística (sem rede);
-//   o único ponto de rede (requisitar) recusa rodar em modo simulado.
+//   o único ponto de rede (requisitar) recusa rodar em modo simulado. Manter
+//   LUMERIS_BANCO_SIMULADO=1 até a homologação com o banco ser aprovada.
 // - Fora do simulado, integração só executa com credenciais configuradas no
-//   banco (banco_api/banco_cred); segredos ficam cifrados via auth.proteger e
-//   certificados/chaves em arquivos modo 600 na pasta de dados.
-// - Nunca logar segredo/token e nunca gravar resposta crua do banco em disco
-//   (o Java gravava itau_*.json para conferência; aqui isso NÃO é portado, e a
-//   coluna banco_boletos.resposta fica nula).
-// - Node não cria PFX: certificado fica como par PEM (.crt + .key, modo 600) e
-//   pfx_path aponta para o .crt; PFX antigo (Java) continua aceito na leitura
-//   (https aceita pfx+passphrase decifrada de pfx_senha_cifrada).
+//   banco (banco_api/banco_cred); segredos e o par PEM (certificado + chave)
+//   ficam CIFRADOS no PostgreSQL (segredo_cifrado, cert_cifrado,
+//   chave_cifrada — migração 008, AES-256-GCM via auth.proteger, chave
+//   LUMERIS_CHAVE do ambiente). Na Vercel, sem LUMERIS_CHAVE válida nada é
+//   guardado (erro claro, sem chave efêmera em /tmp) e o disco efêmero não
+//   guarda certificado/chave em claro. Fora da Vercel, o par PEM também é
+//   gravado em arquivo modo 600 na pasta de dados (fallback local) e
+//   credencial antiga só com arquivo continua sendo lida de lá.
+// - pfx_path é marcador/metadado compatível: 'postgres-cifrado' quando o
+//   material está nas colunas cifradas, ou o caminho do .crt local fora da
+//   Vercel. Na Vercel, credencial sem colunas cifradas não é utilizável:
+//   erro claro pedindo recadastrar o certificado.
+// - Nunca logar nem devolver segredo/certificado/chave em resposta de API
+//   (só metadados tem_certificado/certificado_cifrado/titular/valido_ate) e
+//   nunca gravar resposta crua do banco em disco (o Java gravava itau_*.json
+//   para conferência; aqui isso NÃO é portado, e a coluna
+//   banco_boletos.resposta fica nula).
+// - Node não cria PFX: certificado fica como par PEM (.crt + .key); PFX
+//   antigo (Java) continua aceito na leitura fora da Vercel (https aceita
+//   pfx+passphrase decifrada de pfx_senha_cifrada).
 const crypto = require("crypto");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
 const QRCode = require("qrcode");
 const { query, one, all, transacao } = require("../core/database");
-const { ApiError, trilha, proteger, abrirSegredo } = require("../core/auth-util");
+const { ApiError, trilha, proteger, abrirSegredo, exigirChaveSegredos, naVercel } =
+  require("../core/auth-util");
 const { truthy, ou, s, str, num, toInt, parseDate, hojeIso } = require("./_util");
 const { titulosConciliados, baixarInterno, round2, brl, poolDb } = require("./financeiro");
 
@@ -107,6 +121,51 @@ function gravarArquivo600(destino, conteudo) {
   try { fs.chmodSync(destino, 0o600); } catch { /* sistema sem chmod */ }
 }
 
+// ------------------------------------------------------------------ certificado cifrado no Postgres (migração 008)
+// pfx_path = MARCADOR_CIFRADO quando cert/chave estão nas colunas
+// cert_cifrado/chave_cifrada; fora da Vercel pfx_path pode ser o caminho
+// do .crt local (fallback) mesmo com as colunas cifradas preenchidas.
+const MARCADOR_CIFRADO = "postgres-cifrado";
+/** proteger() com o erro de chave virando ApiError (mensagem clara p/ tela). */
+function protegerBanco(texto) {
+  try {
+    return proteger(texto);
+  } catch (e) {
+    throw new ApiError(e.message);
+  }
+}
+function exigirChaveOuErro() {
+  try {
+    exigirChaveSegredos();
+  } catch (e) {
+    throw new ApiError(e.message);
+  }
+}
+/** PEM (Buffer ou texto) -> texto cifrado p/ cert_cifrado/chave_cifrada. */
+function cifrarPem(pem) {
+  const bytes = Buffer.isBuffer(pem) ? pem : Buffer.from(String(pem), "utf8");
+  // base64 dentro do cifrado: preserva os bytes exatos do PEM.
+  return protegerBanco(bytes.toString("base64"));
+}
+/** cert_cifrado/chave_cifrada -> PEM em memória (Buffer). Nunca logar. */
+function decifrarPem(cifrado) {
+  let aberto;
+  try {
+    aberto = abrirSegredo(s(cifrado));
+  } catch (e) {
+    throw new ApiError(e.message);
+  }
+  // Aceita também PEM cifrado direto (sem a camada base64).
+  if (aberto.includes("-----BEGIN ")) return Buffer.from(aberto, "utf8");
+  return Buffer.from(aberto, "base64");
+}
+const temParCifrado = (cred) => !!(cred && truthy(cred.cert_cifrado) && truthy(cred.chave_cifrada));
+const temArquivoCert = (cred) => !!(cred && truthy(cred.pfx_path) && s(cred.pfx_path) !== MARCADOR_CIFRADO);
+/** Certificado utilizável neste ambiente (na Vercel, só o par cifrado). */
+function temCertificado(cred, vercel = naVercel()) {
+  return temParCifrado(cred) || (!vercel && temArquivoCert(cred));
+}
+
 // ------------------------------------------------------------------ conta/banco
 function ehItau(banco) {
   const b = s(banco).toLowerCase();
@@ -135,41 +194,51 @@ async function cobrancaCfg(contaId) {
     especie: ou(d.especie, ESPECIE_PADRAO),
   };
 }
-async function credenciaisItau(contaId) {
-  const rows = await all(
-    "SELECT servico, client_id, titular, valido_ate, atualizado_em FROM banco_cred WHERE conta_id=$1", [contaId]);
-  const porServico = new Map(rows.map((r) => [r.servico, r]));
+/** Resumo público das credenciais Itaú: só metadados, nenhum segredo. */
+function resumoCredenciaisItau(rows, vercel = naVercel()) {
+  const porServico = new Map((rows || []).map((r) => [r.servico, r]));
   const out = {};
   for (const servico of Object.keys(SERVICOS)) {
     const r = porServico.get(servico) || null;
+    // Linhas do banco trazem só booleanos (tem_par_cifrado/tem_arquivo);
+    // linhas completas (teste) são resumidas pelos mesmos critérios.
+    const cifrado = r ? (r.tem_par_cifrado !== undefined ? truthy(r.tem_par_cifrado) : temParCifrado(r)) : false;
+    const arquivo = r ? (r.tem_arquivo !== undefined ? truthy(r.tem_arquivo) : temArquivoCert(r)) : false;
     out[servico] = {
       nome: SERVICOS[servico], ativa: !!r,
       client_id: r ? ou(r.client_id, "") : "",
+      tem_certificado: cifrado || (!vercel && arquivo),
+      certificado_cifrado: cifrado,
+      titular: r ? (r.titular ?? null) : null,
       valido_ate: r ? (r.valido_ate ?? null) : null,
       atualizado_em: r ? (r.atualizado_em ?? null) : null,
     };
   }
   return out;
 }
+async function credenciaisItau(contaId) {
+  // Nunca selecionar segredo_cifrado/cert_cifrado/chave_cifrada/pfx_path
+  // para a resposta: só os booleanos de presença.
+  const rows = await all(
+    "SELECT servico, client_id, titular, valido_ate, atualizado_em, " +
+    "(cert_cifrado IS NOT NULL AND chave_cifrada IS NOT NULL) AS tem_par_cifrado, " +
+    "(pfx_path IS NOT NULL AND pfx_path <> $2) AS tem_arquivo " +
+    "FROM banco_cred WHERE conta_id=$1", [contaId, MARCADOR_CIFRADO]);
+  return resumoCredenciaisItau(rows);
+}
 
-/** Situação da API da conta, sem nenhum segredo. */
-async function integracao(contaId) {
-  const conta = await contaFin(contaId);
-  const id = conta.id;
-  const derivado = bancoDerivado(conta.banco);
-  const r = await one("SELECT * FROM banco_api WHERE conta_id=$1", [id]);
-  const d = r || { conta_id: id, ativo: 0 };
-  const saldo = await one(
-    "SELECT data, saldo, bloqueado, limite, consultado_em FROM banco_saldo WHERE conta_id=$1 ORDER BY data DESC LIMIT 1",
-    [id]);
-  const out = {
+/** Resumo público da linha banco_api: só metadados, nenhum segredo. */
+function resumoIntegracao(d0, derivado, saldo, vercel = naVercel()) {
+  const d = d0 || {};
+  return {
     conta_id: d.conta_id,
     // Banco derivado de contas_fin.banco; só cai para o gravado se a conta não diz.
     banco: derivado === "inter" || derivado === "itau" ? derivado : (truthy(d.banco) ? d.banco : derivado),
     ambiente: ou(d.ambiente, "producao"),
     client_id: ou(d.client_id, ""),
     tem_segredo: truthy(d.segredo_cifrado),
-    tem_certificado: truthy(d.pfx_path),
+    tem_certificado: temCertificado(d, vercel),
+    certificado_cifrado: temParCifrado(d),
     titular: d.titular ?? null,
     valido_ate: d.valido_ate ?? null,
     conta_corrente: ou(d.conta_corrente, ""),
@@ -180,6 +249,18 @@ async function integracao(contaId) {
       ? { data: saldo.data, saldo: saldo.saldo, bloqueado: saldo.bloqueado, limite: saldo.limite, consultado_em: saldo.consultado_em }
       : null,
   };
+}
+/** Situação da API da conta, sem nenhum segredo. */
+async function integracao(contaId) {
+  const conta = await contaFin(contaId);
+  const id = conta.id;
+  const derivado = bancoDerivado(conta.banco);
+  const r = await one("SELECT * FROM banco_api WHERE conta_id=$1", [id]);
+  const d = r || { conta_id: id, ativo: 0 };
+  const saldo = await one(
+    "SELECT data, saldo, bloqueado, limite, consultado_em FROM banco_saldo WHERE conta_id=$1 ORDER BY data DESC LIMIT 1",
+    [id]);
+  const out = resumoIntegracao(d, derivado, saldo);
   if (derivado === "itau") {
     out.credenciais = await credenciaisItau(id);
     out.cobranca = await cobrancaCfg(id);
@@ -278,6 +359,8 @@ async function salvarInter(conta, body) {
     segredo_cifrado: atual.segredo_cifrado ?? null,
     pfx_path: atual.pfx_path ?? null,
     pfx_senha_cifrada: atual.pfx_senha_cifrada ?? null,
+    cert_cifrado: atual.cert_cifrado ?? null,
+    chave_cifrada: atual.chave_cifrada ?? null,
     titular: atual.titular ?? null,
     valido_ate: atual.valido_ate ?? null,
     conta_corrente: soDig(body.conta_corrente === null || body.conta_corrente === undefined
@@ -285,7 +368,7 @@ async function salvarInter(conta, body) {
     ativo: truthy(Object.prototype.hasOwnProperty.call(body, "ativo") ? body.ativo : atual.ativo) ? 1 : 0,
   };
   if (s(body.client_secret).trim() !== "") {
-    campos.segredo_cifrado = proteger(s(body.client_secret).trim());
+    campos.segredo_cifrado = protegerBanco(s(body.client_secret).trim());
   }
   const temCertNovo = truthy(body.crt_base64) && truthy(body.key_base64);
   let crtPem = null, keyPem = null;
@@ -303,27 +386,42 @@ async function salvarInter(conta, body) {
     campos.valido_ate = info.valido_ate;
   }
   // Ligar exige tudo; se faltar, nada é gravado (nem arquivo, nem banco).
-  if (campos.ativo === 1 && !(campos.client_id && campos.segredo_cifrado && (campos.pfx_path || temCertNovo))) {
+  // Na Vercel, certificado antigo só em arquivo não conta: recadastrar.
+  if (campos.ativo === 1 &&
+      !(campos.client_id && campos.segredo_cifrado && (temCertNovo || temCertificado(atual)))) {
     throw new ApiError("Para ligar, preencha Client ID, Client Secret e envie o certificado (.crt e .key) do Inter.");
   }
   if (temCertNovo) {
-    // Node não cria PFX: guarda o par PEM (600) e pfx_path aponta para o .crt.
-    const destinoCrt = path.join(dirBancos(), `conta_${id}.crt`);
-    const destinoKey = path.join(dirBancos(), `conta_${id}.key`);
-    gravarArquivo600(destinoCrt, crtPem);
-    gravarArquivo600(destinoKey, keyPem);
-    campos.pfx_path = destinoCrt;
+    // Cifra ANTES de gravar qualquer coisa: na Vercel sem LUMERIS_CHAVE
+    // válida, o erro claro sai daqui e nenhum segredo é guardado.
+    campos.cert_cifrado = cifrarPem(crtPem);
+    campos.chave_cifrada = cifrarPem(keyPem);
     campos.pfx_senha_cifrada = null;
+    if (naVercel()) {
+      // Disco efêmero: nada de PEM em claro em /tmp; só o marcador.
+      campos.pfx_path = MARCADOR_CIFRADO;
+    } else {
+      // Fora da Vercel mantém também o par PEM local (600) como fallback
+      // e pfx_path apontando para o .crt, como antes da migração 008.
+      const destinoCrt = path.join(dirBancos(), `conta_${id}.crt`);
+      const destinoKey = path.join(dirBancos(), `conta_${id}.key`);
+      gravarArquivo600(destinoCrt, crtPem);
+      gravarArquivo600(destinoKey, keyPem);
+      campos.pfx_path = destinoCrt;
+    }
   }
   await query(
     "INSERT INTO banco_api (conta_id, banco, ambiente, client_id, segredo_cifrado, pfx_path, pfx_senha_cifrada, " +
-    "conta_corrente, titular, valido_ate, ativo, atualizado_em) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) " +
+    "cert_cifrado, chave_cifrada, conta_corrente, titular, valido_ate, ativo, atualizado_em) " +
+    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) " +
     "ON CONFLICT(conta_id) DO UPDATE SET banco=excluded.banco, ambiente=excluded.ambiente, client_id=excluded.client_id, " +
     "segredo_cifrado=excluded.segredo_cifrado, pfx_path=excluded.pfx_path, pfx_senha_cifrada=excluded.pfx_senha_cifrada, " +
+    "cert_cifrado=excluded.cert_cifrado, chave_cifrada=excluded.chave_cifrada, " +
     "conta_corrente=excluded.conta_corrente, titular=excluded.titular, valido_ate=excluded.valido_ate, " +
     "ativo=excluded.ativo, atualizado_em=excluded.atualizado_em",
     [id, campos.banco, campos.ambiente, campos.client_id, campos.segredo_cifrado, campos.pfx_path,
-     campos.pfx_senha_cifrada, campos.conta_corrente, campos.titular, campos.valido_ate, campos.ativo, agoraIso()]);
+     campos.pfx_senha_cifrada, campos.cert_cifrado, campos.chave_cifrada, campos.conta_corrente,
+     campos.titular, campos.valido_ate, campos.ativo, agoraIso()]);
   TOKENS.delete(`inter:${id}`);
   return integracao(id);
 }
@@ -392,6 +490,9 @@ async function ativarItau(conta, servico, clientId0, token0) {
   if (!SERVICOS[servico]) throw new ApiError("Escolha qual API do Itaú esta credencial libera.");
   const clientId = s(clientId0).trim(), token = s(token0).trim();
   if (!clientId || !token) throw new ApiError("Cole a CREDENCIAL e o TOKEN que vieram no e-mail do Itaú.");
+  // Antes de consumir o token provisório (uso único, 7 dias): se não dá
+  // para cifrar/guardar o certificado que o Itaú vai gerar, para aqui.
+  exigirChaveOuErro();
   const [razao, cidade, uf] = await assuntoItau(conta);
   const { csrPem, chavePem } = gerarCsr([
     ["CN", clientId], ["OU", razao], ["L", cidade], ["ST", uf], ["C", "BR"],
@@ -421,16 +522,30 @@ async function ativarItau(conta, servico, clientId0, token0) {
     titular = info.titular;
     validoAte = info.valido_ate;
   }
-  const destinoCrt = path.join(dirBancos(), `itau_${conta.id}_${servico}.crt`);
-  const destinoKey = path.join(dirBancos(), `itau_${conta.id}_${servico}.key`);
-  gravarArquivo600(destinoCrt, crtPem.endsWith("\n") ? crtPem : `${crtPem}\n`);
-  gravarArquivo600(destinoKey, chavePem);
+  const crtFinal = crtPem.endsWith("\n") ? crtPem : `${crtPem}\n`;
+  // Cifra antes de gravar: segredo, certificado e chave vão cifrados
+  // para o Postgres (migração 008); na Vercel nenhum PEM em claro em disco.
+  const segredoCifrado = protegerBanco(segredo);
+  const certCifrado = cifrarPem(crtFinal);
+  const chaveCifrada = cifrarPem(chavePem);
+  let pfxPath = MARCADOR_CIFRADO;
+  if (!naVercel()) {
+    // Fora da Vercel mantém também o par PEM local (600) como fallback.
+    const destinoCrt = path.join(dirBancos(), `itau_${conta.id}_${servico}.crt`);
+    const destinoKey = path.join(dirBancos(), `itau_${conta.id}_${servico}.key`);
+    gravarArquivo600(destinoCrt, crtFinal);
+    gravarArquivo600(destinoKey, chavePem);
+    pfxPath = destinoCrt;
+  }
   await query(
-    "INSERT INTO banco_cred (conta_id, servico, client_id, segredo_cifrado, pfx_path, pfx_senha_cifrada, titular, valido_ate, atualizado_em) " +
-    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(conta_id, servico) DO UPDATE SET client_id=excluded.client_id, " +
+    "INSERT INTO banco_cred (conta_id, servico, client_id, segredo_cifrado, pfx_path, pfx_senha_cifrada, " +
+    "cert_cifrado, chave_cifrada, titular, valido_ate, atualizado_em) " +
+    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(conta_id, servico) DO UPDATE SET client_id=excluded.client_id, " +
     "segredo_cifrado=excluded.segredo_cifrado, pfx_path=excluded.pfx_path, pfx_senha_cifrada=excluded.pfx_senha_cifrada, " +
+    "cert_cifrado=excluded.cert_cifrado, chave_cifrada=excluded.chave_cifrada, " +
     "titular=excluded.titular, valido_ate=excluded.valido_ate, atualizado_em=excluded.atualizado_em",
-    [conta.id, servico, clientId, proteger(segredo), destinoCrt, null, titular, validoAte, agoraIso()]);
+    [conta.id, servico, clientId, segredoCifrado, pfxPath, null, certCifrado, chaveCifrada,
+     titular, validoAte, agoraIso()]);
   TOKENS.delete(`itau:${conta.id}|${servico}`);
   return credenciaisItau(conta.id);
 }
@@ -439,9 +554,11 @@ async function salvarItau(conta, body) {
   const id = conta.id;
   const querAtivar = s(body.token_temporario).trim() !== "";
   if (querAtivar) {
-    // Valida antes de gravar a cobrança para não consumir token à toa.
+    // Valida antes de gravar a cobrança para não consumir token à toa —
+    // inclusive a chave dos segredos (na Vercel, LUMERIS_CHAVE válida).
     if (!SERVICOS[s(body.servico)]) throw new ApiError("Escolha qual API do Itaú esta credencial libera.");
     if (!s(body.client_id).trim()) throw new ApiError("Cole a CREDENCIAL e o TOKEN que vieram no e-mail do Itaú.");
+    exigirChaveOuErro();
   }
   if (truthy(body.cobranca)) await salvarCobranca(id, body.cobranca);
   if (querAtivar) await ativarItau(conta, s(body.servico), body.client_id, body.token_temporario);
@@ -478,15 +595,40 @@ function abrirSegredoOuErro(cifrado) {
     throw new ApiError(e.message);
   }
 }
-/** Opções TLS a partir da credencial: par PEM (.crt+.key) ou PFX antigo + senha decifrada. */
+/**
+ * Opções TLS a partir da credencial, nesta ordem:
+ * 1. par PEM cifrado no Postgres (cert_cifrado/chave_cifrada), decifrado
+ *    só em memória — caminho normal na Vercel e fora dela;
+ * 2. fora da Vercel, arquivo local antigo (par .crt+.key ou PFX + senha
+ *    decifrada de pfx_senha_cifrada), para credencial só com arquivo;
+ * 3. na Vercel sem colunas cifradas: erro claro pedindo recadastrar
+ *    (arquivo em disco efêmero não é fonte confiável de certificado).
+ */
 function tlsDaCredencial(cred) {
-  const caminho = s(cred.pfx_path);
+  const c = cred || {};
+  if (temParCifrado(c)) {
+    return { cert: decifrarPem(c.cert_cifrado), key: decifrarPem(c.chave_cifrada) };
+  }
+  if (truthy(c.cert_cifrado) || truthy(c.chave_cifrada)) {
+    throw new ApiError(
+      "Certificado do banco incompleto no servidor (só metade do par cifrado): recadastre o certificado.");
+  }
+  if (naVercel()) {
+    throw new ApiError(
+      "Certificado do banco ainda não está guardado cifrado neste servidor (Vercel): " +
+      "recadastre o certificado para ele ficar cifrado no banco de dados — no Inter, envie " +
+      "o .crt e a .key de novo; no Itaú, gere a credencial de novo com um token provisório novo.");
+  }
+  const caminho = s(c.pfx_path);
+  if (!caminho || caminho === MARCADOR_CIFRADO) {
+    throw new ApiError("Certificado do banco não encontrado no servidor: envie o certificado de novo.");
+  }
   try {
     if (/\.(crt|pem)$/i.test(caminho)) {
       return { cert: fs.readFileSync(caminho), key: fs.readFileSync(caminho.replace(/\.(crt|pem)$/i, ".key")) };
     }
     const tls = { pfx: fs.readFileSync(caminho) };
-    if (truthy(cred.pfx_senha_cifrada)) tls.passphrase = abrirSegredoOuErro(cred.pfx_senha_cifrada);
+    if (truthy(c.pfx_senha_cifrada)) tls.passphrase = abrirSegredoOuErro(c.pfx_senha_cifrada);
     return tls;
   } catch (e) {
     if (e instanceof ApiError) throw e;
@@ -558,9 +700,14 @@ function msgBanco(resp) {
 }
 
 // ------------------------------------------------------------------ credenciais
+// Há algum certificado cadastrado (cifrado, arquivo ou marcador)? A
+// utilizabilidade/erro específico é de tlsDaCredencial (ex.: na Vercel
+// sem colunas cifradas, o erro pede recadastrar em vez de "sem credencial").
+const temAlgumCertificado = (cred) => !!(cred &&
+  (truthy(cred.cert_cifrado) || truthy(cred.chave_cifrada) || truthy(cred.pfx_path)));
 async function credInter(contaId) {
   const r = await one("SELECT * FROM banco_api WHERE conta_id=$1", [contaId]);
-  if (!r || !truthy(r.pfx_path) || !truthy(r.segredo_cifrado)) {
+  if (!r || !temAlgumCertificado(r) || !truthy(r.segredo_cifrado)) {
     throw new ApiError("Esta conta ainda não tem as credenciais da API do banco.");
   }
   return { ...r, segredo: abrirSegredoOuErro(r.segredo_cifrado) };
@@ -569,7 +716,7 @@ async function credItau(contaId, servico) {
   for (const serv of [servico, RESERVA[servico]]) {
     if (!serv) continue;
     const r = await one("SELECT * FROM banco_cred WHERE conta_id=$1 AND servico=$2", [contaId, serv]);
-    if (r && truthy(r.pfx_path) && truthy(r.segredo_cifrado)) {
+    if (r && temAlgumCertificado(r) && truthy(r.segredo_cifrado)) {
       return { ...r, segredo: abrirSegredoOuErro(r.segredo_cifrado), servico };
     }
   }
@@ -1507,4 +1654,11 @@ async function boletoPdf(id) {
 module.exports = {
   integracao, salvarIntegracao, sincronizar,
   emitirBoleto, consultarBoleto, cancelarBoleto, boletoPdf, _simulado,
+  // Só para teste unitário isolado (sem banco/rede): funções puras e o
+  // ponto único de rede. Não expor em rota.
+  _internos: {
+    MARCADOR_CIFRADO, cifrarPem, decifrarPem, temParCifrado, temArquivoCert,
+    temCertificado, tlsDaCredencial, requisitar,
+    resumoIntegracao, resumoCredenciaisItau,
+  },
 };
