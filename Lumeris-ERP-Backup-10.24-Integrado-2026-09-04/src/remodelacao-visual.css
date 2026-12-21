@@ -172,3 +172,69 @@ td{font-variant-numeric:tabular-nums}
   .topbar-actions>button{min-height:44px;padding:8px 12px}
   .sync-status{display:none!important}
 }
+
+/* ---------- Rank de Vendas: visual anterior à remodelação ----------
+   A pedido do Rayan (21/12/2026), só esta tela volta ao visual de antes
+   do PR #10. Escopo fechado: o painel de ranking em Vendas e a TV
+   Mês/Ano (.ranking-tv-screen), que compartilha os mesmos componentes.
+   Os valores abaixo são os que valiam antes desta camada (modern.css +
+   lumeris-reference.css); o resto da aplicação segue remodelado. */
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .panel,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .card{
+  background:var(--surface);border:1px solid var(--line)!important;
+  border-radius:var(--radius-card,13px)!important;box-shadow:var(--shadow)!important;
+  overflow-wrap:normal;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .panel:empty,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .card:empty{display:block}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .form-grid{gap:clamp(12px,1.8vw,20px)!important}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) label{color:#414b5c;font-weight:700}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) input,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) select,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) textarea{
+  min-height:39px;border:1px solid #dfe4ec!important;border-radius:9px!important;
+  background:#fff!important;color:#202a3a!important;box-shadow:none!important;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) input:focus,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) select:focus,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) textarea:focus{
+  border-color:#e5b900!important;box-shadow:0 0 0 3px rgba(255,196,0,.14)!important;outline:0!important;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .primary-btn{
+  background:linear-gradient(105deg,#ffda39 0%,#ffc400 100%)!important;color:#111318!important;
+  border:1px solid #efbd00!important;border-radius:9px!important;font-weight:900!important;
+  min-height:40px;padding:9px 16px;box-shadow:0 5px 14px rgba(255,196,0,.18)!important;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .primary-btn:hover:not(:disabled){
+  background:#f0b900!important;transform:none;box-shadow:0 7px 18px rgba(255,196,0,.23)!important;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .secondary-btn,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .ghost-btn{
+  background:#fff!important;color:#273244!important;border:1px solid #dfe4ec!important;
+  border-radius:9px!important;font-weight:750;min-height:40px;padding:9px 16px;
+  box-shadow:0 2px 6px rgba(18,27,43,.025)!important;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .secondary-btn:hover,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .ghost-btn:hover{
+  border-color:#d5b33e!important;color:#141a25!important;background:#fffdf5!important;
+}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) th{letter-spacing:.045em}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) td{font-variant-numeric:normal}
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .empty-state,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .empty,
+:where([data-sales-panel="ranking"],.ranking-tv-screen) .no-data{
+  border:0;border-radius:0;padding:0;text-align:inherit;color:inherit;background:transparent;
+}
+.ranking-tv-screen{overflow-x:hidden;overflow-y:auto}
+@media (max-width:1100px){
+  :where([data-sales-panel="ranking"],.ranking-tv-screen) .panel{padding:clamp(15px,1.5vw,22px)!important}
+}
+@media (max-width:760px){
+  :where([data-sales-panel="ranking"],.ranking-tv-screen) .panel,
+  :where([data-sales-panel="ranking"],.ranking-tv-screen) .card{
+    padding:13px!important;border-radius:11px!important;
+  }
+  :where([data-sales-panel="ranking"],.ranking-tv-screen) button{min-height:40px}
+  :where([data-sales-panel="ranking"],.ranking-tv-screen) .toolbar{display:flex!important}
+  :where([data-sales-panel="ranking"],.ranking-tv-screen) table{display:table}
+}
