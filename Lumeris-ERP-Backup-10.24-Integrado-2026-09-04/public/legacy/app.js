@@ -11239,6 +11239,7 @@ function renderDashboard() {
  renderUpcoming();
  renderInvoiceDashboardKpis();
  bindDashboardNavigation();
+ aplicarDashboardDadosNovos();
 }
 
 function dashboardPercentage(value, digits = 1) {
@@ -11307,6 +11308,16 @@ function renderDashboardSalesYearChart(period) {
    count: entries.length,
   };
  });
+ desenharDashboardAnoVendas(period, months);
+}
+
+function desenharDashboardAnoVendas(period, months) {
+ const chart = document.querySelector("#dashboardSalesYearChart");
+ const summary = document.querySelector("#dashboardSalesYearSummary");
+ const description = document.querySelector("#dashboardSalesYearDescription");
+ if (!chart || !summary || !description || !months.length) return;
+ const year = Number(period.slice(0, 4));
+ const currentMonthIndex = Number(period.slice(5, 7)) - 1;
  const annualTotal = sum(months.map((month) => month.total));
  const annualTarget = sum(months.map((month) => month.target));
  const comparableMonths = months.filter((month) => month.index <= currentMonthIndex);
@@ -11325,7 +11336,7 @@ function renderDashboardSalesYearChart(period) {
   const targetRatio = Math.max(0, Math.min(100, (month.target / maxValue) * 100));
   const isCurrent = month.index === currentMonthIndex;
   const isFuture = month.index > currentMonthIndex;
-  const detail = `${monthLabel(month.period)}: faturado ${money(month.total)}${month.target > 0 ? ` de meta ${money(month.target)}` : ""} · ${month.count} venda${month.count === 1 ? "" : "s"}`;
+  const detail = `${monthLabel(month.period)}: faturado ${money(month.total)}${month.target > 0 ? ` de meta ${money(month.target)}` : ""}${month.count == null ? "" : ` · ${month.count} venda${month.count === 1 ? "" : "s"}`}`;
   return `
    <article class="management-year-month${isCurrent ? " current" : ""}${isFuture ? " future" : ""}" title="${escapeHtml(detail)}" aria-label="${escapeHtml(detail)}">
     <span class="management-year-value">${dashboardCompactMoney(month.total)}</span>
@@ -11364,31 +11375,11 @@ function renderDashboardSalesManagement() {
   };
  });
 
- document.querySelector("#dashboardSalesPeriod").textContent = monthLabel(period);
- document.querySelector("#dashboardSalesGoal").textContent = money(monthlyTarget);
- document.querySelector("#dashboardSalesResult").textContent = money(total);
- document.querySelector("#dashboardSalesPercentage").textContent = dashboardPercentage(monthlyPercentage);
- document.querySelector("#dashboardSalesPercentage").classList.toggle("achieved", monthlyPercentage >= 100);
- document.querySelector("#dashboardSalesProgress").style.width = `${Math.min(100, monthlyPercentage)}%`;
- document.querySelector("#dashboardSalesGap").textContent = monthlyTarget > 0
-  ? total >= monthlyTarget ? `${money(total - monthlyTarget)} acima da meta mensal.` : `Faltam ${money(monthlyTarget - total)} para atingir a meta mensal.`
-  : "Defina a meta mensal no Rank Vendas.";
+ desenharDashboardMetaMes(period, monthlyTarget, total);
 
  renderDashboardSalesYearChart(period);
 
- document.querySelector("#dashboardSalesDecades").innerHTML = decades.map((decade) => {
-  const isCurrent = decade.number === currentDecade.number;
-  const tone = decade.percentage >= 100 ? "achieved" : isCurrent ? "current" : decade.number < currentDecade.number ? "attention" : "future";
-  return `
-   <article class="management-decade-card ${tone}">
-    <div><span>${decade.label}</span>${isCurrent ? "<b>Atual</b>" : ""}</div>
-    <small>Dias ${decade.start} a ${decade.end}</small>
-    <strong>${money(decade.sold)}</strong>
-    <div class="management-decade-numbers"><span>${dashboardPercentage(decade.percentage)} da meta da dezena</span><b>${decade.count} venda${decade.count === 1 ? "" : "s"}</b></div>
-    <div class="management-progress"><i style="width:${Math.min(100, decade.percentage)}%"></i></div>
-    <small>${dashboardPercentage(decade.contribution, 2)} da meta mensal · objetivo ${money(decade.target)}</small>
-   </article>`;
- }).join("");
+ desenharDashboardDezenas(decades, currentDecade);
 
  const target = state.salesTargets.find((item) => item.period === period);
  const sellerKeys = new Set([
@@ -11409,6 +11400,43 @@ function renderDashboardSalesManagement() {
   return { name, target: sellerTarget, total: sum(sellerEntries.map((item) => Number(item.amount || 0))), decades: decadeValues };
  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
 
+ desenharDashboardVendedores(sellers);
+ const generatedProposals = opportunitiesVisibleToCurrentUser().filter((opportunity) => String(opportunity.proposalFirstGeneratedAt || "").slice(0, 7) === period);
+ const proposalGroups = new Map(); generatedProposals.forEach((opportunity)=>{const name=opportunityOwnerDisplay(opportunity)||"Sem vendedor"; const row=proposalGroups.get(name)||{name,count:0}; row.count+=1; proposalGroups.set(name,row);});
+ desenharDashboardPropostas(generatedProposals.length, proposalGroups.values());
+ document.querySelector("#dashboardFlowSales").textContent = String(entries.length);
+}
+
+function desenharDashboardMetaMes(period, monthlyTarget, total) {
+ const monthlyPercentage = monthlyTarget > 0 ? (total / monthlyTarget) * 100 : 0;
+ document.querySelector("#dashboardSalesPeriod").textContent = monthLabel(period);
+ document.querySelector("#dashboardSalesGoal").textContent = money(monthlyTarget);
+ document.querySelector("#dashboardSalesResult").textContent = money(total);
+ document.querySelector("#dashboardSalesPercentage").textContent = dashboardPercentage(monthlyPercentage);
+ document.querySelector("#dashboardSalesPercentage").classList.toggle("achieved", monthlyPercentage >= 100);
+ document.querySelector("#dashboardSalesProgress").style.width = `${Math.min(100, monthlyPercentage)}%`;
+ document.querySelector("#dashboardSalesGap").textContent = monthlyTarget > 0
+  ? total >= monthlyTarget ? `${money(total - monthlyTarget)} acima da meta mensal.` : `Faltam ${money(monthlyTarget - total)} para atingir a meta mensal.`
+  : "Defina a meta mensal no Rank Vendas.";
+}
+
+function desenharDashboardDezenas(decades, currentDecade) {
+ document.querySelector("#dashboardSalesDecades").innerHTML = decades.map((decade) => {
+  const isCurrent = decade.number === currentDecade.number;
+  const tone = decade.percentage >= 100 ? "achieved" : isCurrent ? "current" : decade.number < currentDecade.number ? "attention" : "future";
+  return `
+   <article class="management-decade-card ${tone}">
+    <div><span>${decade.label}</span>${isCurrent ? "<b>Atual</b>" : ""}</div>
+    <small>Dias ${decade.start} a ${decade.end}</small>
+    <strong>${money(decade.sold)}</strong>
+    <div class="management-decade-numbers"><span>${dashboardPercentage(decade.percentage)} da meta da dezena</span><b>${decade.count} venda${decade.count === 1 ? "" : "s"}</b></div>
+    <div class="management-progress"><i style="width:${Math.min(100, decade.percentage)}%"></i></div>
+    <small>${dashboardPercentage(decade.contribution, 2)} da meta mensal · objetivo ${money(decade.target)}</small>${decade.nota ? `<small>${escapeHtml(decade.nota)}</small>` : ""}
+   </article>`;
+ }).join("");
+}
+
+function desenharDashboardVendedores(sellers) {
  document.querySelector("#dashboardSalesSellers").innerHTML = sellers.length ? `
   <div class="management-seller-head"><span>Vendedor</span><span>1ª dezena</span><span>2ª dezena</span><span>3ª dezena</span><span>Total do mês</span></div>
   ${sellers.map((seller) => `
@@ -11418,11 +11446,11 @@ function renderDashboardSalesManagement() {
     <div><strong>${money(seller.total)}</strong><small>${dashboardPercentage(seller.target > 0 ? (seller.total / seller.target) * 100 : 0, 2)} da meta</small></div>
    </article>`).join("")}`
   : emptyMessage("Nenhuma venda registrada no Rank Vendas para este mês.");
- const generatedProposals = opportunitiesVisibleToCurrentUser().filter((opportunity) => String(opportunity.proposalFirstGeneratedAt || "").slice(0, 7) === period);
- const proposalGroups = new Map(); generatedProposals.forEach((opportunity)=>{const name=opportunityOwnerDisplay(opportunity)||"Sem vendedor"; const row=proposalGroups.get(name)||{name,count:0}; row.count+=1; proposalGroups.set(name,row);});
- const proposalTotalEl=document.querySelector("#dashboardProposalTotal"); if(proposalTotalEl) proposalTotalEl.textContent=String(generatedProposals.length);
- const proposalSellersEl=document.querySelector("#dashboardProposalSellers"); if(proposalSellersEl) proposalSellersEl.innerHTML=[...proposalGroups.values()].sort((a,b)=>b.count-a.count).map((row)=>`<article class="management-proposal-seller"><span>${escapeHtml(row.name)}</span><strong>${row.count}</strong><small>proposta(s)</small></article>`).join("") || emptyMessage("Nenhuma proposta gerada neste mês.");
- document.querySelector("#dashboardFlowSales").textContent = String(entries.length);
+}
+
+function desenharDashboardPropostas(total, groups) {
+ const proposalTotalEl=document.querySelector("#dashboardProposalTotal"); if(proposalTotalEl) proposalTotalEl.textContent=String(total);
+ const proposalSellersEl=document.querySelector("#dashboardProposalSellers"); if(proposalSellersEl) proposalSellersEl.innerHTML=[...groups].sort((a,b)=>b.count-a.count).map((row)=>`<article class="management-proposal-seller"><span>${escapeHtml(row.name)}</span><strong>${row.count}</strong><small>proposta(s)</small></article>`).join("") || emptyMessage("Nenhuma proposta gerada neste mês.");
 }
 
 function renderDashboardProtocolManagement() {
@@ -11515,6 +11543,10 @@ function renderDashboardInstallationManagement() {
   return completed && completed >= currentMonthStart && completed <= currentMonthEnd;
  });
 
+ desenharDashboardInstalacao({ pending, unscheduled, waitingRelease, programmed, inProgress, late, postSaleLate, completedMonth });
+}
+
+function desenharDashboardInstalacao({ pending, unscheduled, waitingRelease, programmed, inProgress, late, postSaleLate, completedMonth }) {
  document.querySelector("#dashboardInstallationKpis").innerHTML = [
   dashboardManagementKpi("Pendentes", pending.length, "Serviços ainda não concluídos", pending.length ? "neutral" : "ok"),
   dashboardManagementKpi("Sem programação", unscheduled.length, "Sem data e equipe definidas", unscheduled.length ? "warn" : "ok"),
@@ -11545,6 +11577,178 @@ function renderDashboardInstallationManagement() {
   </ul>
   <small>${programmed.length + inProgress.length} serviço(s) já estão programados ou em execução.</small>`;
  document.querySelector("#dashboardFlowInstallations").textContent = String(pending.length);
+}
+
+// Dashboard com os dados novos. Desde a versão unificada, quem guarda as
+// vendas, o rank e as propostas é o CRM novo; as contas a pagar e a receber
+// ficam no Financeiro novo; os serviços ficam na Instalação nova. A tela é a
+// mesma: cada bloco só troca a fonte dos números quando a API responde. Se o
+// setor do usuário não tiver a tela (403) ou a API falhar, o bloco fica como
+// a App 1 desenhou. Estoque, Protocolos e saldos bancários continuam da App 1.
+// var (e não let/const): o boot pode desenhar o Dashboard antes desta linha
+// ser executada, e let/const dariam erro de acesso antes da inicialização.
+var DASHBOARD_V2_VALIDADE_MS = 60000;
+var dashboardV2Cache = null;
+var dashboardV2Busca = null;
+
+async function dashboardV2Get(caminho) {
+ try {
+  const res = await fetch("/api/v2/" + caminho, { credentials: "same-origin", headers: { "X-Lumeris": "1" } });
+  return res.ok ? await res.json() : null;
+ } catch (_) {
+  return null;
+ }
+}
+
+function dashboardV2Carregar() {
+ const period = todayIso.slice(0, 7);
+ const cache = dashboardV2Cache;
+ if (cache && cache.period === period && Date.now() - cache.em < DASHBOARD_V2_VALIDADE_MS) return Promise.resolve(cache);
+ if (!dashboardV2Busca) {
+  dashboardV2Busca = Promise.all([
+   dashboardV2Get(`crm/rank/tv?modo=mes&periodo=${period}`),
+   dashboardV2Get(`crm/rank/tv?modo=ano&periodo=${period.slice(0, 4)}`),
+   dashboardV2Get("contas"),
+   dashboardV2Get("obras/servicos"),
+  ]).then(([mes, ano, contas, servicos]) => {
+   dashboardV2Cache = { period, em: Date.now(), mes, ano, contas, servicos };
+   return dashboardV2Cache;
+  }).finally(() => { dashboardV2Busca = null; });
+ }
+ return dashboardV2Busca;
+}
+
+function aplicarDashboardDadosNovos() {
+ if (dashboardV2Cache) aplicarDashboardV2(dashboardV2Cache);
+ dashboardV2Carregar().then(aplicarDashboardV2).catch(() => {});
+}
+
+function aplicarDashboardV2(dados) {
+ if (!dados) return;
+ if (dados.mes) dashboardV2Comercial(dados.mes, dados.ano);
+ if (dados.contas) dashboardV2Financeiro(dados.contas);
+ if (dados.servicos) dashboardV2Instalacao(dados.servicos);
+}
+
+function dashboardV2Comercial(mes, ano) {
+ const period = /^\d{4}-\d{2}$/.test(mes.periodo || "") ? mes.periodo : todayIso.slice(0, 7);
+ const kpis = mes.kpis || {};
+ const monthlyTarget = Number(mes.meta?.meta || 0);
+ const total = Number(kpis.faturamento || 0);
+ desenharDashboardMetaMes(period, monthlyTarget, total);
+
+ if (Array.isArray(ano?.meses)) {
+  const year = String(ano.periodo || period.slice(0, 4));
+  desenharDashboardAnoVendas(period, ano.meses.map((m) => {
+   const monthPeriod = `${year}-${String(m.mes).padStart(2, "0")}`;
+   return {
+    index: Number(m.mes) - 1,
+    period: monthPeriod,
+    label: new Date(Number(year), Number(m.mes) - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),
+    total: Number(m.vendido || 0),
+    target: Number(m.meta || 0),
+    count: null,
+   };
+  }));
+ }
+
+ const dezenas = Array.isArray(mes.dezenas) ? mes.dezenas : [];
+ const ranking = Array.isArray(mes.ranking) ? mes.ranking : [];
+ const somaVendas = (lista) => lista.reduce((t, v) => t + Number(v.vendas || 0), 0);
+ const decades = dezenas.map((dz) => ({
+  number: Number(dz.numero),
+  label: dz.nome || `${dz.numero}ª dezena`,
+  start: dz.inicio,
+  end: dz.fim,
+  sold: Number(dz.vendido || 0),
+  count: somaVendas(dz.vendedores || []),
+  target: Number(dz.meta || 0),
+  percentage: Number(dz.pct || 0),
+  contribution: monthlyTarget > 0 ? (Number(dz.vendido || 0) / monthlyTarget) * 100 : 0,
+  nota: Number(dz.veio_da_anterior || 0) > 0 ? `Inclui ${money(dz.veio_da_anterior)} que passou da dezena anterior` : "",
+ }));
+ if (decades.length) desenharDashboardDezenas(decades, salesRankDecadeForPeriod(period));
+
+ desenharDashboardVendedores(ranking.map((r) => {
+  const target = Number(r.meta || 0);
+  return {
+   name: r.vendedor || "Sem vendedor",
+   target,
+   total: Number(r.valor || 0),
+   decades: dezenas.map((dz) => {
+    const sold = Number((dz.vendedores || []).find((v) => v.vendedor === r.vendedor)?.valor || 0);
+    return { sold, percentage: target > 0 ? (sold / target) * 100 : 0 };
+   }),
+  };
+ }));
+ desenharDashboardPropostas(Number(kpis.propostas || 0),
+  ranking.filter((r) => Number(r.propostas || 0) > 0).map((r) => ({ name: r.vendedor || "Sem vendedor", count: Number(r.propostas) })));
+ const fluxo = document.querySelector("#dashboardFlowSales");
+ if (fluxo) fluxo.textContent = String(Number(kpis.vendas || 0));
+}
+
+function dashboardV2Financeiro(contas) {
+ const itens = Array.isArray(contas.itens) ? contas.itens : [];
+ const mes = String(contas.hoje || todayIso).slice(0, 7);
+ const valor = (item) => Number(item.valor || 0);
+ const somar = (lista) => lista.reduce((t, item) => t + valor(item), 0);
+ const abertos = itens.filter((item) => item.status !== "Baixado");
+ const receber = abertos.filter((item) => item.tipo === "receber");
+ const pagar = abertos.filter((item) => item.tipo === "pagar");
+ const receberVencidoItems = receber.filter((item) => item.status === "Vencido");
+ const receberAberto = somar(receber);
+ const pagarAberto = somar(pagar);
+ const receberVencido = somar(receberVencidoItems);
+ const pagarVencido = somar(pagar.filter((item) => item.status === "Vencido"));
+ const realizadoMes = itens
+  .filter((item) => item.status === "Baixado" && String(item.baixa_data || "").slice(0, 7) === mes)
+  .reduce((t, item) => t + (item.tipo === "pagar" ? -valor(item) : valor(item)), 0);
+ const porTexto = (seletor, texto) => { const el = document.querySelector(seletor); if (el) el.textContent = texto; };
+ porTexto("#kpiReceberAberto", money(receberAberto));
+ porTexto("#kpiPagarAberto", money(pagarAberto));
+ porTexto("#kpiReceberVencido", `${money(receberVencido)} vencido`);
+ porTexto("#kpiReceberVencidoCard", money(receberVencido));
+ porTexto("#kpiReceberVencidoCount", `${receberVencidoItems.length} lançamento(s) vencido(s)`);
+ porTexto("#kpiPagarVencido", `${money(pagarVencido)} vencido`);
+ porTexto("#kpiSaldoPrevisto", money(receberAberto - pagarAberto));
+ porTexto("#kpiRealizadoMes", money(realizadoMes));
+ porTexto("#dashboardFlowReceivables", money(receberAberto));
+
+ const vencimento = (item) => String(item.data_efetiva || item.vencimento || "").slice(0, 10);
+ const comData = abertos.filter((item) => vencimento(item));
+ desenharFluxoSeisMeses(Array.from({ length: 6 }, (_, index) => {
+  const month = addMonths(startOfMonth(today), index);
+  const key = monthKey(month);
+  const doMes = comData.filter((item) => vencimento(item).slice(0, 7) === key);
+  return {
+   label: new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(month),
+   inTotal: somar(doMes.filter((item) => item.tipo === "receber")),
+   outTotal: somar(doMes.filter((item) => item.tipo === "pagar")),
+  };
+ }));
+ desenharProximosVencimentos(comData
+  .filter((item) => valor(item) > 0)
+  .sort((a, b) => vencimento(a).localeCompare(vencimento(b)))
+  .slice(0, 8)
+  .map((item) => ({ description: item.descricao || item.cod || "", amount: valor(item), dueDate: vencimento(item), person: item.cliente || "", type: item.tipo })));
+}
+
+function dashboardV2Instalacao(dados) {
+ const servicos = Array.isArray(dados.servicos) ? dados.servicos : [];
+ const semServico = Array.isArray(dados.projetos_sem_servico) ? dados.projetos_sem_servico : [];
+ const st = (item) => normalizeInstallationStatus(item.status);
+ const pendentes = servicos.filter((item) => !["concluida", "cancelada"].includes(st(item)));
+ // Projeto vendido que ainda não tem serviço aberto também está esperando programação.
+ const pending = [...pendentes, ...semServico];
+ const unscheduled = [...pendentes.filter((item) => st(item) === "sem_programacao"), ...semServico];
+ const waitingRelease = pendentes.filter((item) => st(item).startsWith("aguardando_"));
+ const programmed = pendentes.filter((item) => st(item) === "programada");
+ const inProgress = pendentes.filter((item) => st(item) === "em_andamento");
+ const late = pendentes.filter((item) => item.prazo_limite && String(item.prazo_limite).slice(0, 10) < todayIso);
+ const postSaleLate = servicos.filter((item) => item.posvenda_prazo && !item.posvenda_feito && String(item.posvenda_prazo).slice(0, 10) < todayIso);
+ const completedMonth = servicos.filter((item) => st(item) === "concluida" && item.data_conclusao
+  && String(item.data_conclusao).slice(0, 10) >= currentMonthStart && String(item.data_conclusao).slice(0, 10) <= currentMonthEnd);
+ desenharDashboardInstalacao({ pending, unscheduled, waitingRelease, programmed, inProgress, late, postSaleLate, completedMonth });
 }
 
 function bindDashboardNavigation() {
@@ -11750,6 +11954,10 @@ function renderCashflowBars() {
    outTotal: sum(tx.filter((item) => item.type === "pagar")),
   };
  });
+ desenharFluxoSeisMeses(rows);
+}
+
+function desenharFluxoSeisMeses(rows) {
  const max = Math.max(1, ...rows.flatMap((row) => [row.inTotal, row.outTotal]));
 
  document.querySelector("#cashflowBars").innerHTML = rows.map((row) => {
@@ -11771,13 +11979,17 @@ function renderUpcoming() {
  const upcoming = businessTransactions()
   .filter((item) => item.status === "aberto")
   .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-  .slice(0, 8);
+  .slice(0, 8)
+  .map((item) => ({ description: item.description, amount: item.amount, dueDate: item.dueDate, person: personName(item.personId), type: item.type }));
+ desenharProximosVencimentos(upcoming);
+}
 
+function desenharProximosVencimentos(upcoming) {
  document.querySelector("#upcomingList").innerHTML = upcoming.length ?
    upcoming.map((item) => `
    <article class="mini-item">
     <strong><span>${escapeHtml(item.description)}</span><span>${money(item.amount)}</span></strong>
-    <span class="muted">${formatDate(item.dueDate)} - ${personName(item.personId)} - ${item.type === "receber" ? "Receber" : "Pagar"}</span>
+    <span class="muted">${formatDate(item.dueDate)} - ${escapeHtml(item.person || "")} - ${item.type === "receber" ? "Receber" : "Pagar"}</span>
    </article>`).join("")
   : emptyMessage("Nenhum vencimento em aberto.");
 }
