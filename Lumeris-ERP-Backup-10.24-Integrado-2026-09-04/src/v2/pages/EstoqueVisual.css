@@ -1,0 +1,146 @@
+/* Visual da tela de estoque do zip (21/12/2026), escopado na aba Início da
+   tela v2 de Estoque e Requisições: banner, cards por categoria com foto e
+   saúde do saldo. Classes próprias (estv-) para não interferir nas demais
+   telas; cores e medidas seguem o Estoque.css da tela antiga. */
+
+.v2-app .estv-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px;
+  padding: 26px 28px;
+  color: #fff;
+  background:
+    linear-gradient(90deg, rgba(2, 6, 23, .82) 0%, rgba(2, 6, 23, .55) 55%, rgba(2, 6, 23, .18) 100%),
+    url('/assets/estoque-banner.jpg') center 57% / cover no-repeat;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .12);
+}
+.v2-app .estv-hero h2 {
+  margin: 3px 0 6px;
+  font-size: clamp(1.6rem, 2.4vw, 2.15rem);
+  line-height: 1.15;
+  letter-spacing: -.03em;
+  color: #fff;
+}
+.v2-app .estv-hero p {
+  max-width: 640px;
+  margin: 0;
+  color: rgba(255, 255, 255, .88);
+  font-size: .94rem;
+  line-height: 1.55;
+}
+.v2-app .estv-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f2c300;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.v2-app .estv-categorias-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.v2-app .estv-categorias-head h2 { margin: 3px 0 4px; }
+.v2-app .estv-categorias-head p { margin: 0; color: var(--muted); font-size: .9rem; }
+.v2-app .estv-legenda {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: .78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.v2-app .estv-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.v2-app .estv-legenda i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.v2-app .estv-legenda .health-good { color: #16a34a; }
+.v2-app .estv-legenda .health-warning { color: #ca8a04; }
+.v2-app .estv-legenda .health-urgent { color: #dc2626; }
+
+.v2-app .estv-grade {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.v2-app .estv-card {
+  position: relative;
+  min-height: 188px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 17px;
+  background: #111827;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .1);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  font: inherit;
+}
+.v2-app .estv-card:hover,
+.v2-app .estv-card:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, .16);
+}
+.v2-app .estv-card.health-good { border-color: #22c55e; }
+.v2-app .estv-card.health-warning { border-color: #eab308; }
+.v2-app .estv-card.health-urgent { border-color: #ef4444; }
+.v2-app .estv-foto {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  transition: transform .3s ease;
+}
+.v2-app .estv-card:hover .estv-foto { transform: scale(1.04); }
+.v2-app .estv-foto-eletrica { background-image: url('/assets/stock-categories/eletrica.jpg'); }
+.v2-app .estv-foto-estrutura { background-image: url('/assets/stock-categories/estrutura.jpg'); }
+.v2-app .estv-foto-modulos { background-image: url('/assets/stock-categories/modulos.jpg'); }
+.v2-app .estv-foto-epi { background-image: url('/assets/stock-categories/epi.jpg'); }
+.v2-app .estv-foto-limpeza { background-image: url('/assets/stock-categories/limpeza.jpg'); }
+.v2-app .estv-foto-uniforme { background-image: url('/assets/stock-categories/uniforme.jpg'); }
+.v2-app .estv-foto-escritorio { background-image: url('/assets/stock-categories/escritorio.jpg'); }
+.v2-app .estv-foto-carro { background-image: url('/assets/stock-categories/carro.jpg'); }
+.v2-app .estv-foto-copa { background-image: url('/assets/stock-categories/copa.jpg'); }
+.v2-app .estv-foto-diversos { background-image: url('/assets/stock-categories/diversos.jpg'); }
+.v2-app .estv-veu {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .05) 18%, rgba(2, 6, 23, .85) 100%);
+}
+.v2-app .estv-conteudo {
+  position: absolute;
+  inset: auto 15px 14px;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+}
+.v2-app .estv-kicker { font-size: .72rem; font-weight: 700; opacity: .85; }
+.v2-app .estv-conteudo > strong { margin: 2px 0; font-size: 1.05rem; }
+.v2-app .estv-valor { font-size: .78rem; opacity: .9; }
+.v2-app .estv-saude {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: .68rem;
+  opacity: .88;
+}
+.v2-app .estv-saude i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+@media (max-width: 1180px) {
+  .v2-app .estv-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .v2-app .estv-categorias-head { align-items: flex-start; flex-direction: column; }
+  .v2-app .estv-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2-app .estv-card { min-height: 160px; }
+  .v2-app .estv-hero { padding: 20px; }
+}
+@media (max-width: 480px) {
+  .v2-app .estv-grade { grid-template-columns: 1fr; }
+}
