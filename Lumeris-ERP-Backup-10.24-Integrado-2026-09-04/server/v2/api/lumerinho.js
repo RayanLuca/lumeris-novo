@@ -260,27 +260,84 @@ async function exigirRota(usuario, method, sub, body) {
 }
 
 // --------------------------------------------------------------- consultas
+/* Contas abertas até +7 dias, separadas em VENCIDAS (< hoje) e
+ * VENCENDO nos próximos 7 dias (hoje..+7): a consulta antiga juntava
+ * as vencidas de meses atrás no grupo "vencem essa semana". */
+function agruparContas(linhas, diaHoje) {
+  const vencidas = linhas.filter((l) => String(l.data).slice(0, 10) < diaHoje);
+  const proximos = linhas.filter((l) => String(l.data).slice(0, 10) >= diaHoje);
+  const total = (g) => g.reduce((s, l) => s + Number(l.valor || 0), 0);
+  return { vencidas, proximos, totalVencidas: total(vencidas), totalProximos: total(proximos) };
+}
 async function contasAbertas(ateDias) {
   const limite = somaDias(hoje(), ateDias);
   const parcelas = await all(
     `SELECT origem, ref, n, data_prevista, valor FROM contas_parcelas
-     WHERE baixa_data IS NULL AND data_prevista <= $1 ORDER BY data_prevista LIMIT 50`, [limite]);
+     WHERE baixa_data IS NULL AND data_prevista <= $1 ORDER BY data_prevista`, [limite]);
   const lanc = await all(
     `SELECT id, tipo, vencimento, valor, fornecedor_cliente FROM lancamentos
-     WHERE baixa_data IS NULL AND vencimento <= $1 ORDER BY vencimento LIMIT 50`, [limite]);
-  return { parcelas, lanc };
+     WHERE baixa_data IS NULL AND vencimento <= $1 ORDER BY vencimento`, [limite]);
+  return [
+    ...lanc.map((l) => ({ data: String(l.vencimento).slice(0, 10), valor: Number(l.valor || 0),
+      rotulo: `${l.tipo} ${brl(l.valor)} — ${l.fornecedor_cliente || "sem nome"}` })),
+    ...parcelas.map((p) => ({ data: String(p.data_prevista).slice(0, 10), valor: Number(p.valor || 0),
+      rotulo: `Parcela ${p.n} de ${brl(p.valor)} (${p.origem} ${p.ref})` })),
+  ].sort((a, b) => a.data.localeCompare(b.data));
+}
+function textoContasVencendo(linhas, diaHoje) {
+  const { vencidas, proximos, totalVencidas, totalProximos } = agruparContas(linhas, diaHoje);
+  if (!vencidas.length && !proximos.length)
+    return "Nenhuma conta vencida nem vencendo nos próximos 7 dias. 🎉";
+  const bloco = (titulo, grupo, total, verbo) => {
+    if (!grupo.length) return `${titulo}: nenhuma.`;
+    const lista = grupo.slice(0, 10)
+      .map((l) => `• ${l.rotulo} ${verbo} ${dataBr(l.data)}`).join("\n");
+    const resto = grupo.length > 10 ? `\n… e mais ${grupo.length - 10}.` : "";
+    return `${titulo}: ${grupo.length} conta(s), total ${brl(total)}:\n${lista}${resto}`;
+  };
+  return [
+    bloco("⚠️ Vencidas", vencidas, totalVencidas, "venceu"),
+    bloco(`📅 Vencendo nos próximos 7 dias (até ${dataBr(somaDias(diaHoje, 7))})`,
+      proximos, totalProximos, "vence"),
+  ].join("\n\n");
+}
+/* Estoque: MESMA fonte e MESMO critério do Dashboard (stockDashboardSummary
+ * em public/legacy/app.js): itens do estado da App 1 (stockItems em
+ * lumeris_realtime_v2.app_state_fields), ativo = active !== false,
+ * zerado = quantity <= 0, abaixo do mínimo = 0 < quantity < minQuantity.
+ * A consulta antiga lia só a tabela v2 estoque_itens (dado ainda não
+ * migrado em produção) e respondia "nenhum" contra 18/79 do Dashboard.
+ * Sem itens no estado legado (ex.: base só v2), cai para os itens
+ * calculados da tela de Estoque v2 (estoque-base.itensCalculados). */
+function classificarEstoque(itens) {
+  const ativos = (itens || []).filter((i) => i && i.ativo !== false);
+  return {
+    abaixo: ativos.filter((i) => Number(i.saldo) > 0 && Number(i.saldo) < Number(i.minimo || 0)),
+    zerados: ativos.filter((i) => Number(i.saldo) <= 0),
+  };
+}
+async function itensEstoque() {
+  try {
+    const { db: dbApp1 } = require("../../core/database");
+    const r = await dbApp1().query(
+      "SELECT data FROM lumeris_realtime_v2.app_state_fields WHERE field='stockItems'");
+    const legado = r.rows[0] && Array.isArray(r.rows[0].data) ? r.rows[0].data : [];
+    if (legado.length) {
+      return legado.map((i) => ({ nome: i.name || i.nome || "", unidade: i.unit || i.unidade || "",
+        saldo: Number(i.quantity || 0), minimo: Number(i.minQuantity || 0),
+        ativo: i.active !== false }));
+    }
+  } catch { /* sem estado legado acessível: usa a v2 abaixo */ }
+  const { itensCalculados, poolDb } = require("./estoque-base");
+  const its = await itensCalculados(poolDb);
+  return its.map((i) => ({ nome: i.nome, unidade: i.unidade || "", saldo: Number(i.saldo),
+    minimo: Number(i.minimo || 0), ativo: Number(i.ativo) !== 0 }));
 }
 const CONSULTAS = {
   async contas_vencendo(usuario) {
     exigirAba(usuario, ["pagar", "receber", "financeiro", "fluxo"], "contas a pagar/receber");
-    const { parcelas, lanc } = await contasAbertas(7);
-    const linhas = [
-      ...lanc.map((l) => `• ${l.tipo} ${brl(l.valor)} — ${l.fornecedor_cliente || "sem nome"} vence ${dataBr(l.vencimento)}`),
-      ...parcelas.map((p) => `• Parcela ${p.n} de ${brl(p.valor)} (${p.origem} ${p.ref}) vence ${dataBr(p.data_prevista)}`),
-    ].slice(0, 20);
-    return { texto: linhas.length
-      ? `Contas abertas vencendo até ${dataBr(somaDias(hoje(), 7))} (${linhas.length}):\n${linhas.join("\n")}`
-      : "Nenhuma conta aberta vencendo nos próximos 7 dias. 🎉",
+    const linhas = await contasAbertas(7);
+    return { texto: textoContasVencendo(linhas, hoje()),
       acoes: [{ rotulo: "Abrir Contas", tela: "contas" }] };
   },
   async inadimplentes(usuario) {
@@ -324,31 +381,24 @@ const CONSULTAS = {
   },
   async estoque_minimo(usuario) {
     exigirAba(usuario, ["estoque"], "estoque");
-    const itens = await all(
-      `SELECT i.nome, i.unidade, i.minimo,
-         i.saldo_inicial + COALESCE(e.qtd,0) - COALESCE(s.qtd,0) AS saldo
-       FROM estoque_itens i
-       LEFT JOIN (SELECT item_id, SUM(qtd) qtd FROM estoque_entradas GROUP BY item_id) e ON e.item_id=i.id
-       LEFT JOIN (SELECT item_id, SUM(qtd) qtd FROM estoque_saidas GROUP BY item_id) s ON s.item_id=i.id
-       WHERE i.ativo=1 AND i.minimo > 0
-         AND i.saldo_inicial + COALESCE(e.qtd,0) - COALESCE(s.qtd,0) < i.minimo
-       ORDER BY i.nome LIMIT 30`);
-    return { texto: itens.length
-      ? `${itens.length} item(ns) abaixo do mínimo:\n` +
-        itens.map((i) => `• ${i.nome}: saldo ${Number(i.saldo)} ${i.unidade || ""} (mínimo ${Number(i.minimo)})`).join("\n")
-      : "Nenhum item abaixo do mínimo. 🎉",
+    const { abaixo, zerados } = classificarEstoque(await itensEstoque());
+    if (!abaixo.length && !zerados.length)
+      return { texto: "📦 Nenhum item abaixo do mínimo nem zerado no estoque. 🎉",
+        acoes: [{ rotulo: "Abrir Estoque", tela: "estoque" }] };
+    const lista = (grupo) => grupo.slice(0, 15)
+      .map((i) => `• ${i.nome}: saldo ${Number(i.saldo)} ${i.unidade || ""} (mínimo ${Number(i.minimo)})`)
+      .join("\n") + (grupo.length > 15 ? `\n… e mais ${grupo.length - 15}.` : "");
+    const partes = [];
+    if (abaixo.length) partes.push(`📦 ${abaixo.length} item(ns) abaixo do mínimo:\n${lista(abaixo)}`);
+    if (zerados.length) partes.push(`🚫 ${zerados.length} item(ns) zerado(s):\n${lista(zerados)}`);
+    return { texto: partes.join("\n\n"),
       acoes: [{ rotulo: "Abrir Estoque", tela: "estoque" }] };
   },
   async estoque_item(usuario, params) {
     exigirAba(usuario, ["estoque"], "estoque");
-    const termo = "%" + String(params.item || "").trim() + "%";
-    const itens = await all(
-      `SELECT i.nome, i.unidade,
-         i.saldo_inicial + COALESCE(e.qtd,0) - COALESCE(s.qtd,0) AS saldo
-       FROM estoque_itens i
-       LEFT JOIN (SELECT item_id, SUM(qtd) qtd FROM estoque_entradas GROUP BY item_id) e ON e.item_id=i.id
-       LEFT JOIN (SELECT item_id, SUM(qtd) qtd FROM estoque_saidas GROUP BY item_id) s ON s.item_id=i.id
-       WHERE i.ativo=1 AND lower(i.nome) LIKE lower($1) ORDER BY i.nome LIMIT 10`, [termo]);
+    const termo = norm(params.item || "");
+    const itens = (await itensEstoque())
+      .filter((i) => i.ativo !== false && norm(i.nome).includes(termo)).slice(0, 10);
     return { texto: itens.length
       ? itens.map((i) => `• ${i.nome}: ${Number(i.saldo)} ${i.unidade || ""} em estoque`).join("\n")
       : `Não encontrei item com "${params.item}" no estoque.`,
@@ -673,4 +723,5 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
   throw new ApiError("Rota do Lumerinho não encontrada.", 404);
 }
 
-module.exports = { rotaLumerinho, interpretar, AJUDA };
+module.exports = { rotaLumerinho, interpretar, AJUDA,
+  agruparContas, textoContasVencendo, classificarEstoque };
