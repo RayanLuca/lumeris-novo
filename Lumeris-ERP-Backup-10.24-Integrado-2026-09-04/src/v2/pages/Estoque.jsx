@@ -5,6 +5,7 @@ import { BuscaDestino, CompraNota, RequisicaoRapida, Saude, opcoesDestino } from
 import { LeitorNota } from './EstoqueNota'
 import { Patrimonio, UsoInterno } from './EstoqueInterno'
 import Controle from './EstoqueControle'
+import './EstoqueVisual.css'
 
 // Estoque e Requisições: início, requisições de obra (retirada, devolução, entrada de mercadoria) e contagem/destinos.
 // 4/12/2026: o cadastro de itens e a lista de compras foram para Produtos; o controle financeiro, para Relatórios › Estoque.
@@ -36,6 +37,44 @@ function DestinoSelect({ opc, value, onChange, vazio = 'Sem vínculo (só baixa 
   )
 }
 
+
+// [estoque-visual-inicio]
+// Visual da tela de estoque do zip (banner + cards por categoria com foto e
+// saúde do saldo), aplicado sobre os dados atuais da tela v2. Função pura:
+// agrupa itens ativos por categoria, soma o valor em estoque e classifica a
+// saúde de cada item (urgente: saldo zerado/negativo; atenção: saldo no
+// mínimo ou abaixo dele; ok: acima do mínimo).
+function fotoCategoriaEstoque(categoria) {
+  const v = String(categoria || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (v.includes('eletrica') || v.includes('cabo') || v.includes('eletrico')) return 'eletrica'
+  if (v.includes('estrutura')) return 'estrutura'
+  if (v.includes('modulo') || v.includes('placa')) return 'modulos'
+  if (v.includes('epi') || v.includes('seguranca')) return 'epi'
+  if (v.includes('limpeza')) return 'limpeza'
+  if (v.includes('uniforme')) return 'uniforme'
+  if (v.includes('escritorio')) return 'escritorio'
+  if (v.includes('carro') || v.includes('veiculo')) return 'carro'
+  if (v.includes('copa')) return 'copa'
+  return 'diversos'
+}
+function agruparCategoriasEstoque(itens) {
+  const grupos = new Map()
+  ;(Array.isArray(itens) ? itens : []).filter((i) => i && i.ativo !== 0).forEach((i) => {
+    const categoria = String(i.categoria || '').trim() || 'Sem categoria'
+    if (!grupos.has(categoria)) grupos.set(categoria, { categoria, foto: fotoCategoriaEstoque(categoria), itens: 0, valor: 0, ok: 0, atencao: 0, urgente: 0 })
+    const g = grupos.get(categoria)
+    g.itens += 1
+    g.valor += (Number(i.saldo) || 0) * (Number(i.custo_medio) || 0)
+    if ((Number(i.saldo) || 0) <= 0) g.urgente += 1
+    else if (Number(i.minimo) > 0 && Number(i.saldo) <= Number(i.minimo)) g.atencao += 1
+    else g.ok += 1
+  })
+  return [...grupos.values()]
+    .map((g) => ({ ...g, nivel: g.urgente ? 'urgent' : g.atencao ? 'warning' : 'good' }))
+    .sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR'))
+}
+// [estoque-visual-fim]
+
 // Início: só 3 números, o que precisa de ação e o consumo do mês por projeto. Os detalhes ficam em Análises.
 function Inicio({ d, irPara, financeiro }) {
   const p = d.painel
@@ -55,14 +94,53 @@ function Inicio({ d, irPara, financeiro }) {
     negativos > 0 && { tom: 'bad', txt: <><b>{negativos} itens com saldo negativo</b> · saiu mais do que entrou: precisa de contagem</>, btn: 'Fazer contagem', ir: 'saude' },
     financeiro && p.sem_vinculo.destinos > 0 && { tom: 'info', txt: <><b>{p.sem_vinculo.destinos} destinos antigos sem projeto</b> · {brl(p.sem_vinculo.valor)} fora do custo das obras</>, btn: 'Vincular', ir: 'destinos' },
   ].filter(Boolean)
+  const categorias = agruparCategoriasEstoque(d.itens)
+  const abrirCategoria = (categoria) => {
+    try { localStorage.setItem('filtro_req', JSON.stringify({ cat: categoria === 'Sem categoria' ? '' : categoria })) } catch { /* ok */ }
+    irPara('saidas')
+  }
   return (
-    <div className="grid" style={{ gap: 14 }}>
+    <div className="grid estv" style={{ gap: 14 }}>
+      <header className="estv-hero">
+        <span className="estv-eyebrow">Controle operacional</span>
+        <h2>Estoque</h2>
+        <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
+      </header>
       <div className="grid g4">
         <Kpi label="Estoque de obra" value={brl(p.valor_total)} hint={`${nTipo('MATERIAL')} produtos que vão para obra`} />
         <Kpi label="Uso interno" value={brl(p.valor_uso_interno)} hint={`${nTipo('USO_INTERNO')} produtos · conta à parte`} />
         <Kpi label="Patrimônio" value={brl(p.valor_patrimonio)} hint={`${nTipo('PATRIMONIO')} produtos · valor de compra, sem depreciação`} />
         <Kpi label="Retiradas no mês" value={brl(p.saidas_mes)} hint={`${doMes.length} retiradas · compras no mês ${brl(p.entradas_mes)}`} />
       </div>
+      {categorias.length > 0 && (
+        <section className="estv-categorias" aria-labelledby="estv-categorias-titulo">
+          <div className="estv-categorias-head">
+            <div>
+              <span className="estv-eyebrow">Materiais por categoria</span>
+              <h2 id="estv-categorias-titulo">Navegue pelo estoque visualmente</h2>
+              <p>Selecione uma categoria para ver as retiradas dela e a situação de cada saldo.</p>
+            </div>
+            <div className="estv-legenda">
+              <span className="health-good"><i />Estoque saudável</span>
+              <span className="health-warning"><i />Acabando</span>
+              <span className="health-urgent"><i />Compra urgente</span>
+            </div>
+          </div>
+          <div className="estv-grade">
+            {categorias.map((g) => (
+              <button key={g.categoria} type="button" className={'estv-card health-' + g.nivel} onClick={() => abrirCategoria(g.categoria)}
+                aria-label={`Ver retiradas da categoria ${g.categoria}`}>
+                <span className={'estv-foto estv-foto-' + g.foto} aria-hidden="true" />
+                <span className="estv-veu" aria-hidden="true" />
+                <span className="estv-conteudo">
+                  <span className="estv-kicker">{g.itens} item(ns)</span>
+                  <strong>{g.categoria}</strong>
+                  <span className="estv-valor">{brl(g.valor)}</span>
+                  <span className="estv-saude"><i />{g.ok} ok · {g.atencao} atenção · {g.urgente} urgente</span>
+                </span>
+              </button>))}
+          </div>
+        </section>)}
       <div className="card est-acoes"><h2>O que precisa de atenção</h2>
         {acoes.length === 0 ? <div className="muted">Tudo em dia.</div> : acoes.map((a) => (
           <div key={a.ir} className={'est-acao ' + a.tom}><span className="est-ponto" /><span className="est-txt">{a.txt}</span>
