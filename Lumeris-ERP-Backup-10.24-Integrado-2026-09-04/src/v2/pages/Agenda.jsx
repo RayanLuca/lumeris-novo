@@ -15,6 +15,7 @@ const CORES = { 'Bancos': '#2F5D7C', 'Contas a pagar': '#B5551D', 'Contas a rece
   'Impostos': '#9C3D3D', 'Projetos': '#1F7A7A', 'Estoque': '#4E6E1E', 'Gestão': '#9A7000', 'Outros': '#6b6b63' }
 const cor = (c) => CORES[c] || CORES.Outros
 const textoRec = (i) => i.rec === 'unica' ? `Uma vez, em ${dateBR(i.data)}` : i.rec === 'anual' ? `Todo ano, em ${dateBR(i.data).slice(0, 5)}`
+  : i.rec === 'semanal' ? `Toda semana, ${(SEM[i.dia] || '').toLowerCase()}${i.ajuste === 'manter' ? '' : i.ajuste === 'adiar' ? ' (feriado: dia útil seguinte)' : ' (feriado: dia útil anterior)'}`
   : i.modo === 'ultimo_util' ? 'Todo mês, no último dia útil' : i.modo === 'dia_util' ? `Todo mês, no ${i.dia}º dia útil`
     : `Todo mês, no dia ${i.dia}${i.ajuste === 'manter' ? '' : i.ajuste === 'adiar' ? ' (fim de semana: dia útil seguinte)' : ' (fim de semana: dia útil anterior)'}`
 
@@ -30,6 +31,8 @@ function DonoCampo({ f, setF, d }) {
 function ItemModal({ it, d, onClose, salvo }) {
   const [f, setF] = useState({ rec: 'mensal', modo: 'dia', dia: 1, ajuste: 'antecipar', categoria: 'Outros', tela: '', ativo: 1, ...(it.bloqueio ? {} : { dono_id: d.ver !== 'todos' ? d.ver : d.eu }), ...it }), [erro, setErro] = useState('')
   const u = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  // ao trocar para "Toda semana", o dia passa a ser o dia da semana (sexta por padrão); ao sair, volta ao dia do mês
+  const uRec = (e) => { const rec = e.target.value; setF({ ...f, rec, dia: rec === 'semanal' ? (f.rec === 'semanal' ? f.dia : 4) : f.rec === 'semanal' ? 1 : f.dia }) }
   const trava = !!f.bloqueio
   async function salvar() {
     try { await api(f.id ? `agenda/itens/${f.id}` : 'agenda/itens', { method: f.id ? 'PUT' : 'POST', body: f }); salvo(trava ? 'Agenda travada para todos no período.' : f.id ? 'Compromisso alterado.' : 'Compromisso criado.') } catch (e) { setErro(e.message) }
@@ -54,9 +57,12 @@ function ItemModal({ it, d, onClose, salvo }) {
       <Field label="O que precisa ser feito *"><input value={f.titulo || ''} onChange={u('titulo')} placeholder="Ex.: Pedir os documentos do mês à contabilidade" autoFocus /></Field>
       <DonoCampo f={f} setF={setF} d={d} />
       <Field label="Categoria"><select value={f.categoria || 'Outros'} onChange={u('categoria')}>{d.categorias.map((c) => <option key={c}>{c}</option>)}</select></Field>
-      <Field label="Repete"><select value={f.rec} onChange={u('rec')}><option value="unica">Uma vez</option><option value="mensal">Todo mês</option><option value="anual">Todo ano</option></select></Field>
+      <Field label="Repete"><select value={f.rec} onChange={uRec}><option value="unica">Uma vez</option><option value="semanal">Toda semana</option><option value="mensal">Todo mês</option><option value="anual">Todo ano</option></select></Field>
       {f.rec === 'unica' && <><Field label="Hora (opcional)"><input type="time" step="900" value={f.hora_ini || ''} onChange={u('hora_ini')} /></Field><Field label="Até (opcional)"><input type="time" step="900" value={f.hora_fim || ''} onChange={u('hora_fim')} /></Field></>}
-      {f.rec !== 'mensal' ? <Field label={f.rec === 'anual' ? 'Data (dia e mês que repetem)' : 'Data'}><input type="date" value={f.data || ''} onChange={u('data')} /></Field> : <>
+      {f.rec === 'semanal' ? <>
+        <Field label="Dia da semana"><select value={f.dia ?? 4} onChange={u('dia')}>{SEM.map((n, k) => <option key={n} value={k}>{n}</option>)}</select></Field>
+        <Field label="Se cair em feriado"><select value={f.ajuste} onChange={u('ajuste')}><option value="antecipar">Antecipa para o dia útil anterior</option><option value="adiar">Adia para o dia útil seguinte</option><option value="manter">Mantém no dia</option></select></Field>
+      </> : f.rec !== 'mensal' ? <Field label={f.rec === 'anual' ? 'Data (dia e mês que repetem)' : 'Data'}><input type="date" value={f.data || ''} onChange={u('data')} /></Field> : <>
         <Field label="Quando no mês"><select value={f.modo} onChange={u('modo')}><option value="dia">Num dia fixo</option><option value="dia_util">No N-ésimo dia útil</option><option value="ultimo_util">No último dia útil</option></select></Field>
         {f.modo !== 'ultimo_util' && <Field label={f.modo === 'dia' ? 'Dia do mês (1 a 31)' : 'Qual dia útil (1º, 2º, 5º…)'}><input type="number" min="1" max={f.modo === 'dia' ? 31 : 23} value={f.dia ?? ''} onChange={u('dia')} /></Field>}
         {f.modo === 'dia' && <Field label="Se cair em fim de semana ou feriado"><select value={f.ajuste} onChange={u('ajuste')}><option value="antecipar">Antecipa para o dia útil anterior</option><option value="adiar">Adia para o dia útil seguinte</option><option value="manter">Mantém no dia</option></select></Field>}

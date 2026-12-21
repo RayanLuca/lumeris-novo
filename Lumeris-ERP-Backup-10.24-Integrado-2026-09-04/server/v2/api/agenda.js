@@ -1,6 +1,6 @@
 "use strict";
 // Agenda e cronograma semanal: porte fiel de rotina/Agenda.java (Aplicação 3).
-// Compromissos (única/mensal/anual), rotinas por dia da semana, feito/não
+// Compromissos (única/semanal/mensal/anual; semanal em 21/12/2026: "dia" = dia da semana, 0 = segunda), rotinas por dia da semana, feito/não
 // feito, agenda de cada login com a trava da agenda de todos e as tarefas do
 // CRM do responsável. Permissões internas do Java (Trilha.chefe/gestor/
 // funcao/naEquipe) reconstruídas a partir de `usuario` (linha processada de
@@ -16,7 +16,7 @@ const {
 
 const CATEGORIAS = ["Bancos", "Contas a pagar", "Contas a receber", "Faturamento", "Folha e RH", "Contabilidade",
   "Impostos", "Projetos", "Estoque", "Gestão", "Outros"];
-const RECS = ["unica", "mensal", "anual"];
+const RECS = ["unica", "semanal", "mensal", "anual"];
 const MODOS = ["dia", "dia_util", "ultimo_util"];
 const AJUSTES = ["antecipar", "adiar", "manter"];
 const TELAS = {};
@@ -214,6 +214,11 @@ async function salvarItem(ctx, d, iid0) {
   if (rec === "unica" || rec === "anual") {
     if (data === null) throw erro("Informe a data.");
     modo = "dia";
+  } else if (rec === "semanal") {
+    dia = parseLong(d.dia, "Informe o dia da semana.");
+    if (dia < 0 || dia > 6) throw erro("Dia da semana inválido.");
+    modo = "dia";
+    data = null;
   } else {
     if (!MODOS.includes(modo)) throw erro("Tipo de dia inválido.");
     if (modo !== "ultimo_util") {
@@ -317,6 +322,18 @@ function datasItem(it, de, ate, fer) {
       for (let ano = Number(lo.slice(0, 4)); ano <= Number(hi.slice(0, 4)); ano++) {
         out.push(isoDia(ano, mes, Math.min(dia, diasNoMes(ano, mes))));
       }
+    }
+  } else if (rec === "semanal") {
+    // uma semana antes e uma depois: o ajuste de feriado pode trazer a data para dentro (ou levar para fora) do período
+    const passo = s(it.ajuste) === "antecipar" ? -1 : s(it.ajuste) === "adiar" ? 1 : 0;
+    let d = somarDias(lo, -7);
+    d = somarDias(d, (((truthy(it.dia) ? toInt(it.dia) : 0) - wd(d)) % 7 + 7) % 7);
+    const limite = somarDias(hi, 7);
+    while (d <= limite) {
+      let x = d;
+      while (passo !== 0 && !util(x, fer)) x = somarDias(x, passo);
+      out.push(x);
+      d = somarDias(d, 7);
     }
   } else {
     let a = Number(lo.slice(0, 4)), m = Number(lo.slice(5, 7));
