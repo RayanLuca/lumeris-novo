@@ -1,0 +1,174 @@
+/* ============================================================
+   Remodelação visual Lumeris — camada final de design system.
+   Importada por último em src/main.jsx: padroniza cards, grades,
+   tabelas, formulários, modais, menu e responsividade sem mudar
+   regra de negócio, rotas ou textos. Marca: preto/azul-marinho,
+   dourado/amarelo Lumeris, branco.
+   ============================================================ */
+:root{
+  --lx-navy:#0b1220; --lx-navy-2:#111a2e; --lx-gold:#f5c400; --lx-gold-2:#d7a900;
+  --lx-bg:#f4f5f7; --lx-surface:#fff; --lx-ink:#161a22; --lx-muted:#5b6472;
+  --lx-line:#e3e6ec; --lx-radius:16px; --lx-radius-sm:10px;
+  --lx-shadow:0 1px 2px rgba(11,18,32,.05),0 8px 24px rgba(11,18,32,.06);
+  --lx-shadow-lg:0 4px 10px rgba(11,18,32,.08),0 20px 44px rgba(11,18,32,.14);
+  --lx-focus:0 0 0 3px rgba(245,196,0,.45);
+  --lx-gap:16px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--lx-bg);color:var(--lx-ink);font-feature-settings:"tnum" 1}
+img,svg,video,canvas{max-width:100%}
+::selection{background:rgba(245,196,0,.4)}
+
+/* ---------- foco visível e alvos de toque ---------- */
+:focus-visible{outline:2px solid var(--lx-gold-2);outline-offset:2px;border-radius:6px}
+button,a,input,select,textarea,[role="button"]{-webkit-tap-highlight-color:transparent}
+button:disabled,[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+
+/* ---------- casca / menu ---------- */
+.app-shell{background:var(--lx-bg)!important}
+.sidebar{background:linear-gradient(180deg,var(--lx-navy) 0%,var(--lx-navy-2) 100%)!important}
+.nav-item{border-radius:var(--lx-radius-sm)!important;min-height:40px;transition:background .15s,color .15s}
+.nav-item:hover{background:rgba(255,255,255,.08)!important}
+.nav-item.active,.nav-item[aria-current="page"]{background:rgba(245,196,0,.16)!important;color:#fff!important;box-shadow:inset 3px 0 0 var(--lx-gold)}
+.main{min-width:0}
+.topbar{backdrop-filter:saturate(1.4) blur(8px)}
+
+/* ---------- títulos e hierarquia ---------- */
+h1{letter-spacing:-.02em}
+.view>h1,.view>h2,.panel-head h2,.panel-head h3{letter-spacing:-.01em}
+.eyebrow,.stock-eyebrow{letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+
+/* ---------- cards: grade consistente, altura igual ---------- */
+.card,.panel,.kpi,.kcard,.sector-card,.opportunity-card,.financial-project-card,
+.stock-category-card,.stock-material-card,.crm-summary-card,.installation-kpi,
+.project-mini-kpi,.lanc-card,.mini-item,.person-item,.report-item{
+  background:var(--lx-surface);border:1px solid var(--lx-line)!important;
+  border-radius:var(--lx-radius)!important;box-shadow:var(--lx-shadow);
+  min-width:0;overflow-wrap:anywhere;
+}
+.card,.panel{padding:20px}
+.kpi-grid,.dashboard-kpis,.kcards,.stock-category-grid,.financial-project-grid,
+.report-grid,.management-grid,.project-charts-grid,.obra-cards,.inst-kpis,
+.financial-control-kpis,.project-cost-kpis,.project-cost-full-kpis,.project-cost-card-grid{
+  display:grid!important;gap:var(--lx-gap)!important;align-items:stretch;
+  grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))!important;
+}
+.kpi-grid>.card,.dashboard-kpis>.card,.kcards>.kcard{height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.kpi strong,.kpi .value,.kcard strong,.dashboard-kpis strong{
+  font-size:clamp(1.35rem,2.4vw,1.9rem);line-height:1.15;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.kpi small,.kpi .label,.kcard small{color:var(--lx-muted);font-weight:600}
+.card:empty,.panel:empty{display:none}
+
+/* estados vazios e carregamento */
+.empty-state,.empty,.no-data,[class*="empty-"]{
+  border:1.5px dashed var(--lx-line);border-radius:var(--lx-radius);
+  padding:28px 20px;text-align:center;color:var(--lx-muted);background:#fbfbfc;
+}
+.view-rendering{opacity:.55;transition:opacity .15s}
+
+/* ---------- botões ---------- */
+.primary-btn{background:var(--lx-gold)!important;color:#171200!important;border:1px solid var(--lx-gold-2)!important;
+  border-radius:var(--lx-radius-sm)!important;font-weight:700;min-height:42px;padding:10px 18px;
+  box-shadow:0 2px 8px rgba(215,169,0,.35);transition:transform .12s,box-shadow .12s,background .12s}
+.primary-btn:hover:not(:disabled){background:#ffd21f!important;transform:translateY(-1px)}
+.secondary-btn,.ghost-btn{border-radius:var(--lx-radius-sm)!important;min-height:42px;padding:10px 16px;font-weight:600}
+.danger-btn{border-radius:var(--lx-radius-sm)!important;min-height:42px}
+
+/* ---------- formulários ---------- */
+input,select,textarea{
+  border:1px solid var(--lx-line)!important;border-radius:var(--lx-radius-sm)!important;
+  background:#fff;color:var(--lx-ink);min-height:42px;padding:10px 12px;max-width:100%;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--lx-gold-2)!important;box-shadow:var(--lx-focus);outline:none}
+label{font-weight:600;color:var(--lx-ink)}
+.form-grid{gap:var(--lx-gap)!important}
+::placeholder{color:#9aa3b2}
+
+/* ---------- tabelas: rolagem contida, sem estourar a página ---------- */
+.table-wrap,[class*="table-container"],[class*="table-scroll"]{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:var(--lx-radius)}
+table{border-collapse:separate;border-spacing:0;max-width:100%}
+th{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--lx-muted);font-weight:700;text-align:left}
+th,td{padding:11px 14px;border-bottom:1px solid var(--lx-line);vertical-align:middle}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:#faf8ec}
+td{font-variant-numeric:tabular-nums}
+
+/* ---------- modais ---------- */
+.modal,[role="dialog"]{border-radius:20px!important;box-shadow:var(--lx-shadow-lg)!important;max-width:min(920px,calc(100vw - 32px))}
+.modal-backdrop,[class*="modal-overlay"]{backdrop-filter:blur(3px)}
+
+/* ---------- kanban / quadros ---------- */
+.kanban-board{display:grid;gap:var(--lx-gap);align-items:start;overflow-x:auto;padding-bottom:8px}
+.kanban-column{border-radius:var(--lx-radius);min-width:min(280px,85vw)}
+.opportunity-card{transition:box-shadow .15s,transform .15s}
+.opportunity-card:hover{box-shadow:var(--lx-shadow-lg);transform:translateY(-2px)}
+
+/* ---------- login ---------- */
+.login-screen{background:radial-gradient(60rem 40rem at 85% -10%,rgba(245,196,0,.22),transparent 60%),linear-gradient(160deg,var(--lx-navy),#1a2438)!important}
+.login-card{border-radius:24px!important;box-shadow:var(--lx-shadow-lg)!important;overflow:hidden}
+.login-submit{width:100%;min-height:48px;font-size:1rem}
+
+/* ---------- Lumerinho ---------- */
+#lumerinhoPanel{border-radius:20px!important;box-shadow:var(--lx-shadow-lg)!important;border:1px solid var(--lx-line);
+  width:min(400px,calc(100vw - 24px))!important;max-height:min(640px,calc(100dvh - 110px))!important}
+#lumerinhoFab{box-shadow:0 10px 28px rgba(11,18,32,.35)!important;min-width:56px;min-height:56px}
+
+/* ---------- TV Mês: não quebrar tela cheia ---------- */
+.ranking-tv-screen{overflow:hidden}
+.ranking-tv-screen .card{box-shadow:none}
+
+/* ---------- v2 ---------- */
+.v2-app .card{border-radius:var(--lx-radius)!important;box-shadow:var(--lx-shadow)}
+.v2-app table th,.v2-app table td{padding:11px 14px}
+
+/* ---------- tablet ---------- */
+@media (max-width:1100px){
+  .card,.panel{padding:18px}
+  .kpi-grid,.dashboard-kpis{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))!important}
+}
+/* ---------- celular ---------- */
+@media (max-width:760px){
+  :root{--lx-gap:12px}
+  body{overflow-x:hidden}
+  .main{padding:14px!important}
+  .card,.panel{padding:16px;border-radius:14px!important}
+  .kpi-grid,.dashboard-kpis,.kcards,.stock-category-grid,.report-grid{
+    grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))!important}
+  .form-grid,.split{grid-template-columns:1fr!important}
+  input,select,textarea{font-size:16px} /* evita zoom automático no iOS */
+  button,.nav-item{min-height:44px}
+  .toolbar,.filters,.filter-row,.crm-toolbar{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}
+  .toolbar>*:only-child,.filters>*:only-child{grid-column:1/-1}
+  table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .modal,[role="dialog"]{max-width:calc(100vw - 20px);max-height:calc(100dvh - 32px);overflow-y:auto}
+  #lumerinhoPanel{right:12px!important;left:12px!important;width:auto!important}
+  h1{font-size:1.45rem}
+}
+@media (max-width:420px){
+  .kpi-grid,.dashboard-kpis,.kcards{grid-template-columns:1fr 1fr!important}
+  .toolbar,.filters,.filter-row{grid-template-columns:1fr!important}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+@media print{
+  .sidebar,#lumerinhoFab,#lumerinhoPanel{display:none!important}
+  .card,.panel{box-shadow:none}
+}
+
+/* ---------- topbar: sem truncar usuário nem esticar ícones ---------- */
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.topbar-title-group{min-width:0;flex:1 1 220px}
+.topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.topbar-actions>button{flex:0 0 auto;width:auto;white-space:nowrap}
+.topbar .session-info,.topbar [class*="user-name"]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}
+@media (max-width:760px){
+  .topbar{gap:10px}
+  .topbar-client-search{flex:1 1 100%;order:3}
+  .topbar-actions{flex:1 1 100%}
+  .topbar-actions>button{min-height:44px;padding:8px 12px}
+  .sync-status{display:none!important}
+}
