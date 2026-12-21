@@ -6,6 +6,8 @@ import './lumeris-reference.css';
 import './layout-fixes.css';
 import './dark-theme.css';
 import './components/overlays/LegacyOverlays.css';
+import './remodelacao-visual.css';
+import './lumerinho-contexto.js';
 
 // 21/12/2026: #tv/... abre só a TV de vendas (tela cheia), sem carregar a App 1.
 const TvJanela = lazy(() => import('./v2/TvJanela'));
