@@ -22,7 +22,7 @@ const TIPOS_NEGOCIO = [
   ['seguro', 'Seguro', 'Seguro do sistema fotovoltaico.', 'Seguro · ISS'],
   ['monitoramento', 'Monitoramento', 'Acompanhamento da geração do sistema.', 'Monitoramento · IMS'],
 ]
-const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Precificação'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas'], ['financeiro', 'Pedir ao financeiro']]
+const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Proposta'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas'], ['financeiro', 'Pedir ao financeiro']]
 
 export function useOpcoes() {
   const [op, setOp] = useState(null)
@@ -341,6 +341,15 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (e === 'PERDIDO') { motivo = window.prompt('Motivo da perda:', o.motivo_perda || ''); if (!motivo || !motivo.trim()) return }
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { etapa: e, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); setO({ ...VAZIA, ...r }); setToast(`Etapa: ${NOMES_ETAPA[e]}.`) } catch (er) { setErro(er.message) }
   }
+  // 21/12/2026: PDF da proposta em qualquer etapa (a proposta salva mais recente desta oportunidade)
+  async function baixarProposta() {
+    try {
+      const sims = await api(`crm/oportunidades/${o.id}/simulacoes`)
+      const ult = [...sims].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
+      if (!ult) { setToast('Salve uma proposta antes de baixar o PDF.'); return }
+      download(`precificacao/orcamentos/${ult.id}/pdf`)
+    } catch (e) { setErro(e.message) }
+  }
   async function excluir() {
     if (!window.confirm(`Excluir a oportunidade de ${o.cliente_nome}? Conversas, tarefas e arquivos dela também saem.`)) return
     try { await api(`crm/oportunidades/${o.id}`, { method: 'DELETE' }); agendaMudou(); voltar() } catch (e) { setErro(e.message) }
@@ -376,15 +385,16 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {SECOES.map(([k, l], i) => <button key={k} type="button" className={(secao === k ? 'on' : '') + (feitoSec[k] ? ' ok' : '')} disabled={bloqueada(k)} onClick={() => setSecao(k)}>
           <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
         <div className="spacer" />
+        {o.id && (o.simulacoes || 0) > 0 && podePrecificar && <button type="button" className="btn op-vender" onClick={baixarProposta} title="A proposta salva mais recente desta oportunidade, em PDF">Baixar PDF da proposta</button>}
         {o.id && !ganho && !perdido && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>
       <section className="op-sec">
         {secao === 'tipo' && <SecTipo o={o} travado={ganho} escolher={escolherTipo} />}
         {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} />}
-        {secao === 'precificacao' && (o.tipo !== 'instalacao' ? <div><h2 className="op-h">Precificação</h2><div className="muted">A simulação de preço é feita para instalação. Para {op.tipos[o.tipo]?.toLowerCase()}, informe o valor estimado em Dados.</div></div>
-          : !podePrecificar ? <div><h2 className="op-h">Precificação</h2><div className="muted">A Precificação não foi liberada para o seu usuário. Peça ao responsável.</div></div>
-            : <div><h2 className="op-h">Precificação</h2><div className="sub">Cada simulação salva aqui fica ligada a esta oportunidade e aparece também na tela de Precificação.</div><Precificacao oportunidade={o} /></div>)}
+        {secao === 'precificacao' && (o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">A proposta com cálculo de preço é feita para instalação. Para {op.tipos[o.tipo]?.toLowerCase()}, informe o valor estimado em Dados.</div></div>
+          : !podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
+            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Baixar PDF da proposta para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
         {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} />}

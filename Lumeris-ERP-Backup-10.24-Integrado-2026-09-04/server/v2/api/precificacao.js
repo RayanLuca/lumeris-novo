@@ -820,7 +820,8 @@ async function listar(ctx) {
   for (const r of await all("SELECT * FROM precificacoes ORDER BY id DESC")) {
     const d = { ...r };
     const numero = ops.get(d.oportunidade_id);
-    d.oportunidade_numero = numero === undefined ? null : numero;
+    // venda feita: o IE do projeto; antes disso, o número da proposta (LE), se já saiu o PDF
+    d.oportunidade_numero = numero ? numero : (d.numero_proposta || null);
     d.entrada = jsonLer(str(ou(d.entrada, "{}")));
     const res0 = d.resultado;
     delete d.resultado;
@@ -906,9 +907,6 @@ async function impressao(oid) {
   const o = await ler(oid);
   const e = asMap(o.entrada), res = asMap(o.resultado);
   if (!truthy(res.opcoes)) throw new ApiError("Orçamento sem cálculo salvo: abra e salve de novo.");
-  const r = await one("SELECT dados FROM fiscal_empresas WHERE empresa=$1", [o.empresa]);
-  let ed;
-  try { ed = r ? jsonMapa(r.dados, "{}") : {}; } catch { ed = {}; }
   const partes = [];
   const l1 = `${s(ed.logradouro)} ${s(ed.numero)}`.trim();
   if (l1 !== "") partes.push(l1);
@@ -955,6 +953,65 @@ async function impressao(oid) {
     cartao, opcoes, recomendada: "completa", escolhida: o.opcao,
   };
 }
+// 21/12/2026: PDF da Proposta Comercial (modelo de 8 páginas). Só lê o que foi salvo; não recalcula nem altera nada.
+// Fatores mensais de geração do gerador de propostas antigo (public/legacy/app.js PROPOSAL_GENERATION_FACTORS).
+const FATORES_MES = [1.08, 1.03, 1.13, 0.97, 0.92, 0.80, 0.88, 0.90, 0.93, 1.11, 1.15, 1.12];
+async function pdfProposta(oid) {
+  const o = await ler(oid);
+  const e = asMap(o.entrada), res = asMap(o.resultado);
+  if (!truthy(res.opcoes)) throw new ApiError("Orçamento sem cálculo salvo: abra e salve de novo.");
+  const op = o.oportunidade_id ? await one(
+    "SELECT o.cliente_nome, o.cliente_id, o.cpf_cnpj, o.telefone, o.cidade, o.vendedor, v.id_projeto FROM crm_oportunidades o " +
+    "LEFT JOIN vendas v ON v.oportunidade_id=o.id WHERE o.id=$1 ORDER BY v.id DESC LIMIT 1", [o.oportunidade_id]) : null;
+  let tom = {};
+  if (op && op.cliente_id) {
+    const t0 = await one("SELECT cpf_cnpj, dados FROM fiscal_tomadores WHERE id=$1", [op.cliente_id]);
+    try { tom = t0 ? { ...jsonMapa(t0.dados, "{}"), cpf_cnpj: t0.cpf_cnpj } : {}; } catch { tom = {}; }
+  }
+  const at = s(o.atualizado_em);
+  let data = parseDate(at.slice(0, 10));
+  if (data === null) data = hojeIso();
+  // Número: LE 0001-12-26 reservado no 1º PDF; depois da venda, o IE do projeto.
+  const numero = await require("./crm").numeroProposta(o.id, o.oportunidade_id || null);
+  const valor = asMap(ou(res.valor, {}));
+  const opc = asMap(asMap(res.opcoes)[o.opcao] || asMap(res.opcoes).completa);
+  const endTom = [`${s(tom.logradouro)} ${s(tom.numero)}`.trim(), s(tom.bairro)].filter((x) => x !== "").join(" - ");
+  const cidade = (tom.municipio ? `${s(tom.municipio)}/${s(tom.uf)}` : "") || (op ? s(op.cidade) : "");
+  const kit = e.kit_snap && typeof e.kit_snap === "object" ? e.kit_snap : null;
+  const invs = kit && Array.isArray(kit.inversores) ? kit.inversores.filter((i) => num(i.kw) > 0) : [];
+  const kwTxt = (v) => `${String(Math.round(num(v) * 100) / 100).replace(".", ",")} kW`;
+  const inv0 = invs[0];
+  // Geração mês a mês: média do cálculo × fatores mensais do gerador antigo (Sorocaba).
+  // Consumo: sem campo; entra a média de geração (o sistema é dimensionado para o consumo).
+  const geracaoMes = num(valor.geracao_mes);
+  const geracao = FATORES_MES.map((x) => Math.round(geracaoMes * x));
+  const corpo = {
+    type: "LE", value: num(opc.preco), clientName: o.cliente,
+    proposal: {
+      code: numero, date: data, validity: `${validadeDias(e)} dias`,
+      clientName: o.cliente, clientDocument: s(ou(tom.cpf_cnpj, op ? op.cpf_cnpj : "")),
+      clientAddress: endTom, clientCityState: cidade, city: cidade,
+      powerKwp: num(res.kwp),
+      moduleBrand: kit ? s(kit.modulo_marca) : "", modulePowerWp: num(e.wp), moduleQuantity: num(e.modulos),
+      inverterBrand: inv0 ? [s(inv0.marca), s(inv0.modelo)].filter(Boolean).join(" ") : "",
+      inverterPower: inv0 ? kwTxt(inv0.kw) : (num(res.inversor_kw) > 0 ? kwTxt(res.inversor_kw) : ""),
+      inverterQuantity: inv0 ? num(inv0.qtd) || 1 : (num(res.inversor_kw) > 0 ? 1 : 0),
+      extraEquipment: invs.slice(1, 3).map((i) => ({ name: i.tipo === "micro" ? "MICROINVERSOR" : "INVERSOR SOLAR",
+        detail: [s(i.marca), s(i.modelo)].filter(Boolean).join(" "), extra: kwTxt(i.kw), quantity: String(num(i.qtd) || 1) })),
+      inverterWarranty: kit ? s(kit.garantia_inversor) : "",
+      roofType: kit ? s(kit.estrutura) : "",
+      serviceEntrance: "Conforme vistoria técnica",
+      monthlyConsumption: FATORES_MES.map(() => Math.round(geracao.reduce((x, y) => x + y, 0) / 12)),
+      monthlyGeneration: geracao,
+      investment: num(opc.preco), tariff: num(valor.tarifa),
+      paymentTerms: Object.prototype.hasOwnProperty.call(FORMAS_CLIENTE, str(ou(res.forma, "avista"))) ? FORMAS_CLIENTE[str(ou(res.forma, "avista"))] : "A negociar",
+      deliveryDeadline: "Após chegada do kit, até 15 dias úteis",
+    },
+  };
+  const pdf = await require("../../services/proposal-pdf").generateLevProposalPdf(corpo);
+  const nome = `Proposta ${numero} - ${o.cliente}`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120) + ".pdf";
+  return { contentType: "application/pdf", nome, buffer: pdf };
+}
 async function excluir(oid) {
   await query("DELETE FROM precificacoes WHERE id=$1", [oid]);
 }
@@ -987,6 +1044,9 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
   }
   if (sub2 === "orcamentos") {
     const temOid = oid !== null && oid !== 0;
+    if (partes.length === 4 && partes[3] === "pdf" && method === "GET" && temOid) {
+      return { tratado: true, arquivo: await pdfProposta(oid) };
+    }
     if (partes.length === 4 && partes[3] === "impressao" && method === "GET" && temOid) {
       return { tratado: true, valor: await impressao(oid) };
     }
@@ -1008,4 +1068,4 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
   throw new ApiError("Rota da Precificação não encontrada.", 404);
 }
 
-module.exports = { rotaPrecificacao, calcular };
+module.exports = { rotaPrecificacao, calcular, cfgValores };

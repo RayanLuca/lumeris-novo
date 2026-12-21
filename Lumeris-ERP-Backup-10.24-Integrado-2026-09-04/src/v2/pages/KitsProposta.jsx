@@ -1,0 +1,107 @@
+// Cadastro Kits Proposta (21/12/2026, bloco Projetos): kits montados pelo setor de Projetos para o vendedor escolher
+// na Proposta do CRM (Kit pronto = Sim). Potência e geração não se digitam: saem da composição.
+import { useCallback, useEffect, useState } from 'react'
+import { api, brl, dec } from '../lib'
+import { Badge, Field, Modal, useToast } from '../components/ui'
+
+const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
+const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
+  inclusos: 'Monitoramento / aterramento / string box ou proteção / homologação', custo: '', preco_promocional: '',
+  garantia_modulo: '15 anos / 30 anos', garantia_inversor: '10 anos', garantia_servico: '12 meses', ativo: true }
+const ESTRUTURAS = ['Colonial', 'Fibrocimento', 'Metálico', 'Laje', 'Solo', 'Carport']
+const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
+const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0
+
+function KitModal({ kit, onClose, salvo }) {
+  const [k, setK] = useState(() => ({ ...VAZIO, ...kit, inversores: (kit.inversores?.length ? kit.inversores : [INV0]).map((i) => ({ ...INV0, ...i, kw: String(i.kw ?? ''), qtd: String(i.qtd ?? '') })) }))
+  const [erro, setErro] = useState('')
+  const u = (c) => (e) => setK({ ...k, [c]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const ui = (i, c) => (e) => setK({ ...k, inversores: k.inversores.map((x, j) => (j === i ? { ...x, [c]: e.target.value } : x)) })
+  const kwp = (n(k.modulo_wp) * n(k.modulo_qtd)) / 1000
+  const invKw = k.inversores.reduce((a, i) => a + n(i.kw) * n(i.qtd), 0)
+  async function salvar() {
+    try {
+      const body = { ...k, inversores: k.inversores.map((i) => ({ ...i, kw: n(i.kw), qtd: Math.trunc(n(i.qtd)) })), modulo_wp: n(k.modulo_wp), modulo_qtd: Math.trunc(n(k.modulo_qtd)), custo: n(k.custo), preco_promocional: k.preco_promocional === '' || k.preco_promocional === null ? null : n(k.preco_promocional) }
+      await api(k.id ? `kits/${k.id}` : 'kits', { method: k.id ? 'PUT' : 'POST', body })
+      salvo(k.id ? 'Kit atualizado.' : 'Kit cadastrado.'); onClose()
+    } catch (e) { setErro(e.message) }
+  }
+  async function excluir() {
+    if (!window.confirm(`Excluir o kit "${k.nome}"? As propostas já salvas com ele continuam iguais.`)) return
+    try { await api(`kits/${k.id}`, { method: 'DELETE' }); salvo('Kit excluído.'); onClose() } catch (e) { setErro(e.message) }
+  }
+  return <Modal wide title={k.id ? k.nome : 'Novo kit'} onClose={onClose}
+    footer={<>{k.id && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={excluir}>Excluir</button>}<button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" onClick={salvar}>Salvar</button></>}>
+    {erro && <div className="err">{erro}</div>}
+    <div className="fields" style={{ gridTemplateColumns: '2fr 1fr' }}>
+      <Field label="Nome do kit *"><input value={k.nome} onChange={u('nome')} placeholder="Ex.: Opção 2 · 8 módulos colonial" autoFocus /></Field>
+      <Field label="Situação"><label className="row" style={{ gap: 6 }}><input type="checkbox" checked={k.ativo !== false} onChange={u('ativo')} /> Ativo (aparece na Proposta)</label></Field>
+    </div>
+    <div className="fgrp" style={{ marginTop: 10 }}><h4>Módulo</h4>
+      <div className="fields" style={{ gridTemplateColumns: '2fr 1fr 1fr' }}>
+        <Field label="Marca"><input value={k.modulo_marca} onChange={u('modulo_marca')} placeholder="Ex.: DAH Solar" /></Field>
+        <Field label="Potência (Wp) *"><input type="number" value={k.modulo_wp} onChange={u('modulo_wp')} /></Field>
+        <Field label="Quantidade *"><input type="number" min="1" value={k.modulo_qtd} onChange={u('modulo_qtd')} /></Field>
+      </div></div>
+    <div className="fgrp"><h4>Inversores</h4>
+      {k.inversores.map((i, j) => <div key={j} className="fields" style={{ gridTemplateColumns: '1.4fr 1.4fr 1fr 0.8fr 0.7fr auto', alignItems: 'end' }}>
+        <Field label="Marca"><input value={i.marca} onChange={ui(j, 'marca')} placeholder="Ex.: Auxsol" /></Field>
+        <Field label="Modelo"><input value={i.modelo} onChange={ui(j, 'modelo')} /></Field>
+        <Field label="Tipo"><select value={i.tipo} onChange={ui(j, 'tipo')}><option value="string">Inversor</option><option value="micro">Microinversor</option></select></Field>
+        <Field label="kW *"><input type="number" step="0.01" value={i.kw} onChange={ui(j, 'kw')} /></Field>
+        <Field label="Qtd *"><input type="number" min="1" value={i.qtd} onChange={ui(j, 'qtd')} /></Field>
+        <button className="link" style={{ color: 'var(--bad)', marginBottom: 8 }} disabled={k.inversores.length === 1} onClick={() => setK({ ...k, inversores: k.inversores.filter((_, x) => x !== j) })}>remover</button>
+      </div>)}
+      <button className="link" onClick={() => setK({ ...k, inversores: [...k.inversores, { ...INV0 }] })}>+ Outro inversor</button></div>
+    <div className="fgrp"><h4>Estrutura, cabos e inclusos</h4>
+      <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 2fr' }}>
+        <Field label="Estrutura"><input list="kit-estruturas" value={k.estrutura} onChange={u('estrutura')} /><datalist id="kit-estruturas">{ESTRUTURAS.map((e) => <option key={e} value={e} />)}</datalist></Field>
+        <Field label="Cabos"><input value={k.cabos} onChange={u('cabos')} /></Field>
+        <Field label="Inclusos"><input value={k.inclusos} onChange={u('inclusos')} /></Field>
+      </div></div>
+    <div className="fgrp"><h4>Valores e garantias</h4>
+      <div className="fields" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+        <Field label="Custo do kit (compra) *"><input type="number" step="0.01" value={k.custo} onChange={u('custo')} /></Field>
+        <Field label="Preço promocional"><input type="number" step="0.01" value={k.preco_promocional ?? ''} onChange={u('preco_promocional')} placeholder="opcional" /></Field>
+        <Field label="Garantia do módulo"><input value={k.garantia_modulo} onChange={u('garantia_modulo')} /></Field>
+        <Field label="Garantia do inversor"><input value={k.garantia_inversor} onChange={u('garantia_inversor')} /></Field>
+        <Field label="Garantia do serviço"><input value={k.garantia_servico} onChange={u('garantia_servico')} /></Field>
+      </div></div>
+    <div className="note info" style={{ marginTop: 8 }}>
+      Potência do kit: <b>{n2(kwp)} kWp</b> · inversores somam <b>{n2(invKw)} kW</b>{invKw > 0 && kwp > 0 && <> ({dec((kwp / invKw) * 100)}% de carregamento)</>}.
+      A geração mensal sai do fator da Configuração de propostas, igual à conta da Proposta.
+    </div>
+  </Modal>
+}
+
+export default function KitsProposta() {
+  const [lista, setLista] = useState(null), [erro, setErro] = useState(''), [ed, setEd] = useState(null), [q, setQ] = useState('')
+  const [toast, setToast] = useToast()
+  const carregar = useCallback(() => api('kits').then((r) => { setLista(r); setErro('') }).catch((e) => setErro(e.message)), [])
+  useEffect(() => { carregar() }, [carregar])
+  if (erro) return <div className="err">{erro}</div>
+  if (!lista) return <div className="empty">Carregando…</div>
+  const t = q.trim().toLowerCase()
+  const vis = lista.filter((k) => !t || [k.nome, k.modulo_marca, k.estrutura, ...k.inversores.map((i) => i.marca)].join(' ').toLowerCase().includes(t))
+  return <div className="grid" style={{ gap: 12 }}>
+    {toast}
+    {ed && <KitModal kit={ed} onClose={() => setEd(null)} salvo={(m) => { setToast(m); carregar() }} />}
+    <div className="card filtros"><div className="row">
+      <input type="search" placeholder="Buscar: nome, marca, estrutura…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 260px' }} />
+      <button className="btn gold" onClick={() => setEd({})}>+ Novo kit</button>
+    </div>
+      <div className="sub" style={{ marginTop: 6 }}>Os kits ativos aparecem na Proposta do CRM quando o vendedor marca <b>Kit pronto: Sim</b>. Alterar um kit não muda as propostas já salvas.</div></div>
+    <div className="card">{vis.length === 0 ? <div className="empty">{lista.length ? 'Nenhum kit com essa busca.' : 'Nenhum kit cadastrado. Clique em + Novo kit.'}</div>
+      : <div className="tablewrap"><table className="t">
+        <thead><tr><th>Kit</th><th>Módulos</th><th>Inversores</th><th>Estrutura</th><th className="num">Potência</th><th className="num">Geração</th><th className="num">Custo</th><th className="num">Promoção</th><th>Situação</th></tr></thead>
+        <tbody>{vis.map((k) => <tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => setEd(k)}>
+          <td><b>{k.nome}</b></td>
+          <td>{k.modulo_qtd} × {k.modulo_wp} W{k.modulo_marca && ` · ${k.modulo_marca}`}</td>
+          <td>{k.inversores.map((i) => `${i.qtd} × ${n2(i.kw)} kW${i.tipo === 'micro' ? ' (micro)' : ''}${i.marca ? ' ' + i.marca : ''}`).join(' + ')}</td>
+          <td>{k.estrutura}</td>
+          <td className="num">{n2(k.kwp)} kWp</td><td className="num">{k.geracao_mes} kWh/mês</td>
+          <td className="num">{brl(k.custo)}</td><td className="num">{k.preco_promocional ? brl(k.preco_promocional) : '–'}</td>
+          <td>{k.ativo ? <Badge tone="ok">Ativo</Badge> : <Badge>Inativo</Badge>}</td>
+        </tr>)}</tbody></table></div>}</div>
+  </div>
+}

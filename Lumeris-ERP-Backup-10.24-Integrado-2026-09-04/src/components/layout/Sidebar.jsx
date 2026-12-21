@@ -19,12 +19,14 @@ const MENU_UNIFICADO = [
     ["lss", "Seguro LSS", "LSS"],
     ["v2-rankvendas", "Rank de vendas", "RK"],
     ["v2-statusvendas", "Status Vendas", "SV"],   // 21/12/2026: espelho só de consulta do Status dos Projetos
-    ["v2-precificacao", "Precificação", "PC"],
+    ["v2-precificacao", "Proposta", "PR"],
     // 21/12/2026: "Vendas" saiu do menu; a venda consolidada no CRM alimenta o Rank e os Relatórios
   ]],
   ["Projetos", [
     ["protocolos", "Central de protocolos e concessionárias", "CP"],
     ["v2-visaogeral", "Status dos Projetos", "SP"],   // 21/12/2026: antes "Visualização Geral"
+    ["v2-kits", "Cadastro Kits Proposta", "KP"],
+    ["v2-homologacoes", "Homologações", "HO"],   // 21/12/2026: kits e homologações novos
     ["v2-bonificacao", "Bonificação operacional", "BO"],
   ]],
   ["Instalação", [

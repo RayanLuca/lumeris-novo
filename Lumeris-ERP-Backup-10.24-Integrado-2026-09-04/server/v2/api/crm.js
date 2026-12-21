@@ -315,7 +315,46 @@ async function maiorNumeroProjeto(db) {
       }
     }
   }
+  // 21/12/2026: números já reservados por propostas (LE 0001-12-26) entram no mesmo contador,
+  // para a venda que vier depois não repetir o número de uma proposta.
+  for (const sql of ["SELECT numero AS v FROM crm_oportunidades WHERE numero IS NOT NULL",
+    "SELECT numero_proposta AS v FROM precificacoes WHERE numero_proposta IS NOT NULL"]) {
+    for (const r of await db.all(sql)) {
+      const m = RE_LE.exec(str(r.v));
+      if (m) maior = Math.max(maior, Number(m[1]));
+    }
+  }
   return maior;
+}
+
+// Número da proposta: "LE 0001-12-26". Nasce no primeiro PDF da proposta e fica guardado na
+// proposta e na oportunidade; quando a venda é registrada vira "IE 0001-12-26" (mesmo número).
+const RE_LE = /^\s*LE\s+(\d+)-(\d{1,2})-(\d{2,4})\s*$/i;
+async function numeroProposta(precId, oportId) {
+  return transacao(async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
+    if (oportId) {
+      const v = await tx.one("SELECT id_projeto FROM vendas WHERE oportunidade_id=$1 AND id_projeto IS NOT NULL ORDER BY id DESC LIMIT 1", [oportId]);
+      if (v && str(v.id_projeto)) return str(v.id_projeto);
+    }
+    const p = await tx.one("SELECT numero_proposta FROM precificacoes WHERE id=$1", [precId]);
+    const op = oportId ? await tx.one("SELECT numero FROM crm_oportunidades WHERE id=$1", [oportId]) : null;
+    let n = op && RE_LE.test(str(op.numero)) ? str(op.numero).trim()
+      : (p && RE_LE.test(str(p.numero_proposta)) ? str(p.numero_proposta).trim() : "");
+    if (!n) {
+      const hoje = hojeIso();
+      const ano = Number(hoje.slice(0, 4)), mes = Number(hoje.slice(5, 7));
+      const k = await proximoNumero(tx, "IE", ano);
+      n = `LE ${String(k).padStart(4, "0")}-${mm(mes)}-${ano2(ano)}`;
+    }
+    if (p && str(p.numero_proposta).trim() !== n) {
+      await tx.query("UPDATE precificacoes SET numero_proposta=$1 WHERE id=$2", [n, precId]);
+    }
+    if (op && str(op.numero).trim() !== n) {
+      await tx.query("UPDATE crm_oportunidades SET numero=$1 WHERE id=$2", [n, oportId]);
+    }
+    return n;
+  });
 }
 async function numeracaoConfig(db) {
   const r = await db.one("SELECT valor FROM params WHERE chave=$1", [CHAVE_NUMERACAO]);
@@ -1276,7 +1315,10 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
     venda.cliente_id = clienteId;
     venda.id = await insertDinamico(tx, "vendas", venda);
     venda.mod_pagto = formas.length === 0 ? null : formas.join(", ");
-    venda.id_projeto = await montarId(tx, SIGLA[tipo], ou(o.criado_em, data));
+    const mLe = SIGLA[tipo] === "IE" ? RE_LE.exec(str(o.numero)) : null;
+    const idLe = mLe ? `IE ${mLe[1]}-${mLe[2]}-${mLe[3]}` : "";
+    const jaUsado = idLe ? await tx.one("SELECT 1 AS x FROM instalacao WHERE id_projeto=$1 LIMIT 1", [idLe]) : null;
+    venda.id_projeto = idLe && !jaUsado ? idLe : await montarId(tx, SIGLA[tipo], ou(o.criado_em, data));
     const dest = projetoDestino(o, venda, clienteId, parcelas);
     const ref = await insertProjeto(tx, dest.tab, dest.campos);
     if (parcelas.length > 0 && FP_ORIGENS.includes(dest.tab)) {
@@ -1919,6 +1961,7 @@ module.exports = {
   checarOp, painelObras,
   mudarStatusObra: (body, quem, ip, usuario) => mudarStatusObra(contexto(usuario, quem), quem, ip, body),
   montarId: (sigla, dataIso) => montarId(poolDb, sigla, dataIso),
+  numeroProposta,
   opcoesCrm: (usuario, quem) => opcoesCrm(contexto(usuario, quem)),
   vendedoresCrm, horaAgenda, checarTravaAgenda: (data, hora) => checarTravaAgenda(poolDb, data, hora),
   pessoasAgenda: (usuario, soEquipe) => pessoasAgenda(contexto(usuario), soEquipe),

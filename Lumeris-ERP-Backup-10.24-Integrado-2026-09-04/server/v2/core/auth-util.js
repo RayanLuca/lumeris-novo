@@ -213,12 +213,12 @@ function masterPode(method, path) {
 // a guarda libera por prefixo conhecido até o módulo entrar. Aba "só ver"
 // (abas_ver) vale só para GET, como no Java.
 const PREFIXOS_ABA = {
-  crm: ["crm"], vendas: ["crm"], campo: ["campo", "entrega"], obras: ["obras", "crm"],
-  instalacoes: ["obras"], protocolos: ["obras", "crm"], avisos: ["avisos", "crm"],
+  crm: ["crm"], vendas: ["crm"], campo: ["campo", "entrega"], obras: ["obras", "crm", "kits", "homologacoes"],
+  instalacoes: ["obras"], protocolos: ["obras", "crm", "kits", "homologacoes"], avisos: ["avisos", "crm"],
   comercial: ["comercial", "operacional"], financeiro: ["dre", "resumo", "kpis", "painel", "relatorio", "relatorios", "fluxo", "export", "banco", "contas", "instalacao", "manutencao", "pontes"],
   dre_contabil: ["dre-contabil", "relatorios"], planejamento: ["planejamento", "relatorios"],
   projeto360: ["instalacao", "manutencao", "estoque", "pessoas", "projeto-dre", "export", "pontes"],
-  precificacao: ["precificacao"], instalacao: ["instalacao", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
+  precificacao: ["precificacao", "kits"], instalacao: ["instalacao", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
   manutencao: ["manutencao", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
   continua: ["preventiva", "continua", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
   seguro: ["seguros", "forma-pagamento", "estoque", "crm", "fiscal", "comercial"],
@@ -385,6 +385,9 @@ async function podeOperacional(u, method, sub, body, query) {
     return false;
   }
   const head = p.split("/")[0];
+  // 21/12/2026: Kits e Homologações — o vendedor só lê (a aba obras dele é a do Status Vendas);
+  // grava quem é de Projetos, Engenharia ou Protocolos (aba protocolos)
+  if ((head === "kits" || head === "homologacoes") && method !== "GET") return abas.has("protocolos");
   return [...abas].some((aba) => (PREFIXOS_ABA[aba] || []).includes(head));
 }
 async function usuarioPode(u, method, sub, body, query) {

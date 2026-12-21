@@ -23,6 +23,8 @@ import { Avisos, Obras, Vendas } from './pages/Operacao'
 import RankVendas from './pages/RankVendas'
 import StatusProjetos from './pages/StatusProjetos'
 import Precificacao from './pages/Precificacao'
+import KitsProposta from './pages/KitsProposta'
+import Homologacoes from './pages/Homologacoes'
 import Instalacoes from './pages/Instalacoes'
 import Estoque, { EstoqueRelatorio } from './pages/Estoque'
 import Produtos from './pages/Produtos'
@@ -73,6 +75,8 @@ export const V2_VIEWS = {
   agenda: 'v2-agenda',
   avisos: 'v2-avisos',
   precificacao: 'v2-precificacao',
+  kits: 'v2-kits',                 // 21/12/2026: Projetos › Cadastro Kits Proposta
+  homologacoes: 'v2-homologacoes', // 21/12/2026: Projetos › Homologações
   instalacoes: 'v2-instalacoes',
   estoque: 'v2-estoque',
   produtos: 'v2-produtos',
@@ -253,6 +257,8 @@ export default function V2App() {
     agenda: <Agenda />,
     avisos: <Avisos />,
     precificacao: <Precificacao />,
+    kits: <KitsProposta />,
+    homologacoes: <Homologacoes />,
     instalacoes: <Instalacoes rota={rotaInstalacoes} />,
     estoque: <Estoque />,
     produtos: <Produtos />,

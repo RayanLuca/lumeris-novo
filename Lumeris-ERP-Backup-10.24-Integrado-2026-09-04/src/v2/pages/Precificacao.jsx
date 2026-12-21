@@ -1,12 +1,13 @@
 // Precificação de projetos de instalação (24/11/2026): piso (margem mínima), alvo (custo fixo + lucro), régua de mercado (R$/Wp),
 // teto pelo valor (payback do cliente) e 3 opções de proposta. O cálculo é do servidor (backend/lumeris/precificacao.py).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, brl, dateBR, dec, isNum, pct } from '../lib'
+import { api, brl, dateBR, dec, download, isNum, pct } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 
 const OPC = [['essencial', 'Essencial', 'Só o sistema'], ['completa', 'Completa', 'Sistema + monitoramento'], ['premium', 'Premium', 'Sistema + monitoramento + seguro + preventiva']]
 const ST = { ABERTO: 'Em negociação', FECHADO: 'Fechado', PERDIDO: 'Perdido' }
 const tomStatus = { ABERTO: 'warn', FECHADO: 'ok', PERDIDO: 'bad' }
+const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 // porcentagens: a tela mostra 0–100, o servidor recebe 0–1
 const p100 = (v) => (isNum(v) ? String(Math.round(v * 10000) / 100) : '')
 const p01 = (s) => (s === '' || s == null ? '' : Number(String(s).replace(',', '.')) / 100)
@@ -18,7 +19,7 @@ const Trava = ({ t }) => (TRAVA[t] ? <Badge tone={TRAVA[t][0]}>{TRAVA[t][1]}</Ba
 
 function novo(b) {
   const pd = b.padrao
-  return { cliente: '', empresa: b.empresa, modulos: '', wp: String(pd.wp || ''), equipe: pd.equipe, inversor_kw: '', km: '', kit: '', instalacao: '', material: '', material_externo: '', art: '',
+  return { kit_pronto: 'nao', kit_id: '', kit_snap: null, cliente: '', empresa: b.empresa, modulos: '', wp: String(pd.wp || ''), equipe: pd.equipe, inversor_kw: '', km: '', kit: '', instalacao: '', material: '', material_externo: '', art: '',
     comissao_pct: '', lucro_pct: p100(pd.lucro_pct), validade_dias: String(pd.validade_dias || 3), forma: 'avista', taxa_cartao: pd.taxa_cartao ? p100(pd.taxa_cartao) : '', tarifa: String(pd.tarifa), payback_max: String(pd.payback_max),
     adicionais: Object.fromEntries(Object.keys(b.adicionais_nomes).map((k) => [k, { venda: pd.adicionais[k].venda || '', custo: pd.adicionais[k].custo || '' }])) }
 }
@@ -31,14 +32,14 @@ function entrada(f) {
 }
 // volta do que foi salvo para o formulário
 function doSalvo(e) {
-  return { inversor_kw: '', km: '', forma: 'avista', validade_dias: 3, ...e, comissao_pct: p100(e.comissao_pct), lucro_pct: p100(e.lucro_pct), taxa_cartao: p100(e.taxa_cartao) || '',
+  return { kit_pronto: 'nao', kit_id: '', kit_snap: null, inversor_kw: '', km: '', forma: 'avista', validade_dias: 3, ...e, comissao_pct: p100(e.comissao_pct), lucro_pct: p100(e.lucro_pct), taxa_cartao: p100(e.taxa_cartao) || '',
     adicionais: Object.fromEntries(Object.entries(e.adicionais || {}).map(([k, a]) => [k, { venda: a.venda ?? '', custo: a.custo ?? '' }])) }
 }
 
 // régua: onde cada referência cai, do menor ao maior preço
-function Regua({ r }) {
+function Regua({ r, promo = null }) {
   const pts = [['Piso', r.piso.preco, 'var(--bad)'], ['Alvo', r.alvo.preco, 'var(--ink)'], ['Nossa mediana', r.mercado.preco_mediana, '#2F5D7C'],
-    ['Greener', r.mercado.preco_greener, '#6b6b63'], ['Teto (payback)', r.valor.teto, '#26774A']].filter((p) => isNum(p[1]) && p[1] > 0).sort((a, c) => a[1] - c[1])
+    ['Greener', r.mercado.preco_greener, '#6b6b63'], ['Teto (payback)', r.valor.teto, '#26774A'], ['Preço da promoção', promo, '#B5651D']].filter((p) => isNum(p[1]) && p[1] > 0).sort((a, c) => a[1] - c[1])
   const sug = r.sugerido.preco
   // escala até 35% acima do sugerido: o que passa disso (em geral o teto) fica na ponta, com seta
   const vals = [...pts.map((p) => p[1]), sug], lo = Math.min(...vals) * 0.97, hi = Math.min(Math.max(...vals) * 1.02, sug * 1.35)
@@ -56,52 +57,6 @@ function Regua({ r }) {
           {lado[i] ? <><div style={{ width: 2, height: 10, background: c, margin: '-10px auto 2px' }} />{l}<br />{brl(v)}</> : <>{l}<br />{brl(v)}<div style={{ width: 2, height: 10, background: c, margin: '2px auto 0' }} /></>}
         </div>))}
       <div style={{ position: 'absolute', left: x(sug) + '%', top: 30, width: 14, height: 14, marginLeft: -7, borderRadius: 7, background: 'var(--gold)', border: '2px solid var(--ink)' }} title={'Sugerido ' + brl(sug)} />
-    </div>
-  )
-}
-
-// proposta para o cliente (só aparece na impressão): dados vindos de /impressao, sem custos nem margens
-function Proposta({ p }) {
-  const e = p.empresa, s = p.sistema
-  return (
-    <div className="pz-print" data-imp="retrato" data-imp-margem="12">
-      <div className={'pp-topo' + (e.chave === 'LUMERIS' ? ' escuro' : '')}>
-        {e.chave === 'LUMERIS' ? <img src="./logo.png" alt={e.nome} /> : <div className="pp-nome">{e.nome}</div>}
-        <div className="pp-doc"><b>PROPOSTA COMERCIAL Nº {p.numero}</b><br />Data: {dateBR(p.data)} · Válida até {dateBR(p.validade_ate)} ({p.validade_dias} {p.validade_dias === 1 ? 'dia' : 'dias'})</div>
-      </div>
-      <div className="pp-emp">{e.razao}{e.cnpj && ` · CNPJ ${e.cnpj}`}{e.endereco && ` · ${e.endereco}`}{e.telefone && ` · ${e.telefone}`}{e.email && ` · ${e.email}`}</div>
-      <h1>Sistema de energia solar fotovoltaica</h1>
-      <div className="pp-cli">Cliente: <b>{p.cliente}</b></div>
-      <div className="pp-sis">
-        <div><span>Potência</span><b>{dec(s.kwp)} kWp</b></div>
-        <div><span>Módulos</span><b>{s.modulos} × {s.wp} W</b></div>
-        <div><span>Inversor</span><b>{dec(s.inversor_kw)} kW</b></div>
-        <div><span>Geração média estimada</span><b>{s.geracao_mes} kWh/mês</b></div>
-        <div><span>Economia estimada</span><b>{brl(s.economia_ano)}/ano</b></div>
-      </div>
-      <h2>Escolha a sua opção</h2>
-      <div className="pp-ops">
-        {p.opcoes.map((o) => (
-          <div key={o.chave} className={'pp-op' + (o.chave === p.recomendada ? ' rec' : '')}>
-            {o.chave === p.recomendada && <div className="pp-selo">RECOMENDADA</div>}
-            <div className="pp-opn">{o.nome}</div>
-            <div className="pp-opd">{o.descricao}</div>
-            <ul><li>Equipamentos, instalação e homologação</li>{o.inclui.map((i) => <li key={i}>{i} (1º ano)</li>)}</ul>
-            <div className="pp-preco">{brl(o.preco)}</div>
-            <div className="pp-pg">à vista / PIX / boleto</div>
-            {isNum(o.preco_cartao) && <div className="pp-pg">no cartão: <b>{brl(o.preco_cartao)}</b></div>}
-            <div className="pp-pb">Retorno do investimento em cerca de {dec(o.payback)} anos</div>
-          </div>))}
-      </div>
-      <div className="pp-obs">
-        Forma de pagamento: {p.forma}. Financiamento sujeito à aprovação de crédito da instituição financeira.<br />
-        A geração é uma estimativa ({s.geracao_mes} kWh/mês) e pode variar com o clima, sombreamento e inclinação do telhado. Economia calculada com a tarifa de {brl(s.tarifa)}/kWh.<br />
-        Não inclui alteração no padrão de entrada de energia. Valores válidos até {dateBR(p.validade_ate)}.
-      </div>
-      <div className="pp-ass">
-        <div><span />{e.nome}</div>
-        <div><span />{p.cliente} · aceite da proposta</div>
-      </div>
     </div>
   )
 }
@@ -148,19 +103,13 @@ export default function Precificacao({ oportunidade = null }) {
   const [edit, setEdit] = useState(null)            // orçamento salvo aberto: {id, opcao, status, projeto_id, obs}
   const [opcao, setOpcao] = useState('completa'), [status, setStatus] = useState('ABERTO'), [projeto, setProjeto] = useState(''), [obs, setObs] = useState('')
   const [erro, setErro] = useState(''), [toast, setToast] = useToast()
-  const [sujo, setSujo] = useState(false), [impr, setImpr] = useState(null)   // alterado depois de salvar · proposta a imprimir
+  const [sujo, setSujo] = useState(false)   // alterado depois de salvar
   const topo = useRef(null)
   const [cfg, setCfg] = useState(false)               // janela da Configuração de propostas
   const [vinc, setVinc] = useState(false)             // 21/12/2026: lista de orçamentos salvos sem oportunidade
+  const [kits, setKits] = useState([])                // 21/12/2026: Cadastro Kits Proposta (Projetos)
+  useEffect(() => { api('kits?ativos=1').then(setKits).catch(() => setKits([])) }, [])
 
-  // imprime depois que a proposta foi desenhada; o título vira o nome do PDF
-  useEffect(() => {
-    if (!impr) return
-    const antes = document.title
-    document.title = `Proposta ${impr.numero} - ${impr.cliente}`
-    const t = setTimeout(() => { window.print(); document.title = antes; setImpr(null) }, 150)
-    return () => { clearTimeout(t); document.title = antes }
-  }, [impr])
 
   const carregar = useCallback(() => api('precificacao').then((d) => { setB(d); return d }).catch((e) => setErro(e.message)), [])
   useEffect(() => { carregar().then((d) => d && setF(daOp(d))) }, [carregar]) // eslint-disable-line
@@ -184,9 +133,18 @@ export default function Precificacao({ oportunidade = null }) {
     setEdit(o); setF(doSalvo(o.entrada)); setOpcao(o.opcao || 'completa'); setStatus(o.status || 'ABERTO'); setProjeto(o.projeto_id ? String(o.projeto_id) : ''); setObs(o.obs || '')
     setSujo(false); topo.current?.scrollIntoView({ behavior: 'smooth' })
   }
-  async function imprimir() {
-    if (sujo) { setToast('Salve as alterações antes de imprimir: a proposta sai igual ao que está gravado.'); return }
-    try { setImpr(await api(`precificacao/orcamentos/${edit.id}/impressao`)) } catch (e) { setToast(e.message) }
+  function baixarPdf() {
+    if (sujo) { setToast('Salve as alterações antes de baixar: o PDF sai igual ao que está gravado.'); return }
+    download(`precificacao/orcamentos/${edit.id}/pdf`)
+  }
+  // Kit pronto: preenche módulos, Wp, inversor e custo do kit; os campos continuam editáveis
+  function escolherKit(id) {
+    const k = kits.find((x) => String(x.id) === String(id))
+    if (!k) { setF({ ...f, kit_id: '', kit_snap: null }); setSujo(true); return }
+    const snap = { id: k.id, nome: k.nome, modulo_marca: k.modulo_marca, inversores: k.inversores, estrutura: k.estrutura, cabos: k.cabos, inclusos: k.inclusos,
+      garantia_modulo: k.garantia_modulo, garantia_inversor: k.garantia_inversor, garantia_servico: k.garantia_servico, preco_promocional: k.preco_promocional }
+    setF({ ...f, kit_id: String(k.id), kit_snap: snap, modulos: String(k.modulo_qtd), wp: String(k.modulo_wp), inversor_kw: String(k.inversor_kw), kit: String(k.custo) })
+    setSujo(true)
   }
   async function salvar() {
     try {
@@ -194,7 +152,7 @@ export default function Precificacao({ oportunidade = null }) {
       const x = await api(edit ? `precificacao/orcamentos/${edit.id}` : 'precificacao/orcamentos', { method: edit ? 'PUT' : 'POST', body })
       const d = await carregar()
       setEdit({ ...(d.orcamentos.find((o) => o.id === x.id) || { id: x.id }) }); setSujo(false)
-      setToast(edit ? 'Orçamento atualizado.' : 'Orçamento salvo.')
+      setToast(edit ? 'Proposta atualizada.' : 'Proposta salva. Já dá para baixar o PDF.')
     } catch (e) { setToast(e.message) }
   }
   async function excluir() {
@@ -219,14 +177,22 @@ export default function Precificacao({ oportunidade = null }) {
   return (
     <div className="grid" style={{ gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }} ref={topo}>
       {toast}
-      {impr && <Proposta p={impr} />}
       {!oportunidade && <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn" onClick={() => setCfg(true)}>Configuração de propostas</button></div>}
       {cfg && <ConfigPropostas onClose={() => setCfg(false)} onSalvo={() => { setCfg(false); setToast('Configuração salva. Os próximos cálculos já usam os novos valores.'); carregar(); setF((x) => (x ? { ...x } : x)) }} />}
       <div className="grid pz-main">
         {/* ------------------------------------------------ entrada */}
         <div className="card">
-          <h2>{edit ? `Orçamento #${edit.id}` : 'Novo orçamento'}</h2>
+          <h2>{edit ? `Proposta #${edit.id}` : 'Nova proposta'}</h2>
           <div className="sub">Instalação. O preço é recalculado a cada mudança.</div>
+          <div className="fields" style={{ gridTemplateColumns: f.kit_pronto === 'sim' ? '0.8fr 2fr' : '1fr 1fr' }}>
+            <Field label="Kit pronto"><select value={f.kit_pronto} onChange={(e) => { setF({ ...f, kit_pronto: e.target.value, ...(e.target.value === 'nao' ? { kit_id: '', kit_snap: null } : {}) }); setSujo(true) }}>
+              <option value="nao">Não</option><option value="sim">Sim</option></select></Field>
+            {f.kit_pronto === 'sim' && <Field label="Kit (Projetos › Cadastro Kits Proposta)"><select value={f.kit_id} onChange={(e) => escolherKit(e.target.value)}>
+              <option value="">{kits.length ? '— escolha o kit —' : 'Nenhum kit cadastrado'}</option>
+              {kits.map((k) => <option key={k.id} value={k.id}>{k.nome} · {k.modulo_qtd} × {k.modulo_wp} W · {n2(k.kwp)} kWp{k.preco_promocional ? ` · promoção ${brl(k.preco_promocional)}` : ''}</option>)}</select></Field>}
+          </div>
+          {f.kit_pronto === 'sim' && f.kit_snap && <div className="muted" style={{ fontSize: 12, margin: '2px 0 8px' }}>
+            Preenchido pelo kit: {f.kit_snap.inversores.map((i) => `${i.qtd} × ${n2(i.kw)} kW${i.marca ? ' ' + i.marca : ''}`).join(' + ')} · estrutura {f.kit_snap.estrutura || '–'}. Pode ajustar os campos abaixo.</div>}
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <div style={{ gridColumn: '1 / -1' }}><Field label="Cliente *"><input value={f.cliente} onChange={u('cliente')} autoFocus /></Field></div>
             <Field label="Empresa"><select value={f.empresa} onChange={u('empresa')}>{b.empresas.map((e) => <option key={e}>{e}</option>)}</select></Field>
@@ -296,7 +262,7 @@ export default function Precificacao({ oportunidade = null }) {
                   <div className="muted" style={{ fontSize: 12.5 }}>{dec(r.kwp)} kWp · R$ {dec(r.sugerido.rwp)}/Wp · margem do projeto {pct(r.sugerido.margem)} − fixo {pct(r.fixo_pct)} = <b>lucro líquido {pct(r.sugerido.lucro_liquido)} ({brl(r.sugerido.lucro_reais)})</b>
                     {' · '}payback do cliente {anos(r.sugerido.payback)} ({r.valor.fator} kWh/kWp/mês)</div></div>
               </div>
-              <Regua r={r} />
+              <Regua r={r} promo={f.kit_pronto === 'sim' && f.kit_snap ? f.kit_snap.preco_promocional : null} />
               <div className={'note ' + (r.desconto.maximo > 0 ? 'info' : 'warn')} style={{ marginTop: 6 }}>
                 Cada <b>1% de desconto</b> tira <b>{brl(r.desconto.um_pct_reais)}</b> do lucro líquido ({pct(r.desconto.um_pct_do_lucro)} dele).{' '}
                 {r.desconto.maximo > 0 ? <>Desconto máximo até o piso: <b>{pct(r.desconto.maximo)}</b>.</> : <>O preço sugerido já é o piso: <b>sem espaço para desconto</b>.</>}
@@ -319,17 +285,17 @@ export default function Precificacao({ oportunidade = null }) {
             {r.sem_adicionais && <div className="note">As 3 opções estão iguais: preencha a venda e o custo dos <b>adicionais do 1º ano</b> (à esquerda). Ofereça sempre as 3: a do meio costuma ser a escolhida.</div>}
 
             <div className="card">
-              <div className="fields" style={{ gridTemplateColumns: '1fr 0.7fr 1.4fr 2fr' }}>
+              <div className="fields" style={{ gridTemplateColumns: '0.7fr 0.8fr 1.3fr 1.8fr' }}>
                 <Field label="Validade (dias)"><input type="number" min="1" max="90" value={f.validade_dias} onChange={u('validade_dias')} /></Field>
                 <Field label="Situação"><select value={status} onChange={(e) => setStatus(e.target.value)}>{Object.entries(ST).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
                 <Field label="Projeto de instalação (quando fechar)"><select value={projeto} onChange={(e) => setProjeto(e.target.value)}><option value="">—</option>{b.projetos.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}</select></Field>
                 <Field label={r.opcoes[opcao].trava === 'BLOQUEADO' ? 'Motivo da exceção (obrigatório)' : 'Observação'}><input value={obs} onChange={(e) => setObs(e.target.value)} /></Field>
               </div>
               <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-                {edit && <button className="link" style={{ marginRight: 'auto' }} onClick={limpar}>+ Novo orçamento</button>}
+                {edit && <button className="link" style={{ marginRight: 'auto' }} onClick={limpar}>+ Nova proposta</button>}
                 {edit && <button className="link" style={{ color: 'var(--bad)' }} onClick={excluir}>Excluir</button>}
-                {edit && <button className="btn" onClick={imprimir} title={sujo ? 'Salve as alterações antes de imprimir' : 'Proposta para o cliente: as 3 opções, sem custos nem margens'}>🖨 Imprimir proposta</button>}
-                <button className="btn gold" onClick={salvar} disabled={!f.cliente.trim()}>{edit ? 'Salvar alterações' : `Salvar orçamento · ${OPC.find((o) => o[0] === opcao)[1]} ${brl(r.opcoes[opcao].preco)}`}</button>
+                {edit && <button className="btn" onClick={baixarPdf} title={sujo ? 'Salve as alterações antes de baixar' : 'Proposta comercial em PDF, para imprimir ou enviar ao cliente'}>Baixar PDF da proposta</button>}
+                <button className="btn gold" onClick={salvar} disabled={!f.cliente.trim()}>{edit ? 'Salvar alterações' : `Salvar proposta · ${OPC.find((o) => o[0] === opcao)[1]} ${brl(r.opcoes[opcao].preco)}`}</button>
               </div>
             </div>
           </>}
