@@ -4,11 +4,11 @@ import './LumerinhoChatbot.css';
 export default function LumerinhoChatbot() {
   return (
     <div className="lumerinho-root" id="lumerinhoRoot" aria-live="polite">
-      <div className="lumerinho-panel hidden" id="lumerinhoPanel" role="dialog" aria-label="Lumerinho — status do kit">
+      <div className="lumerinho-panel hidden" id="lumerinhoPanel" role="dialog" aria-label="Lumerinho — agente do ERP">
         <header className="lumerinho-panel-head">
           <div>
             <strong>Lumerinho</strong>
-            <small>Status da entrega do kit</small>
+            <small>Agente de ação do ERP</small>
           </div>
           <button type="button" className="lumerinho-close" id="lumerinhoCloseBtn" aria-label="Fechar">×</button>
         </header>
@@ -18,7 +18,7 @@ export default function LumerinhoChatbot() {
           <input
             id="kitChatbotInput"
             type="text"
-            placeholder="Ex.: status do kit IE 1255"
+            placeholder="Ex.: alertas do dia"
             maxLength="200"
           />
           <button className="primary-btn lumerinho-send" type="submit">Enviar</button>
@@ -28,10 +28,10 @@ export default function LumerinhoChatbot() {
         type="button"
         className="lumerinho-fab"
         id="lumerinhoFab"
-        title="Lumerinho — consultar status do kit"
+        title="Lumerinho — agente de ação do ERP"
         aria-label="Abrir Lumerinho"
       >
-        <span className="lumerinho-fab-icon" aria-hidden="true">📦</span>
+        <span className="lumerinho-fab-icon" aria-hidden="true">🤖</span>
         <span className="lumerinho-fab-label">Lumerinho</span>
       </button>
     </div>

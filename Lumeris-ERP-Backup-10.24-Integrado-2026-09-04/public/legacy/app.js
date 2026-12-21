@@ -7942,7 +7942,39 @@ function appendKitChatBubble(role, text) {
  box.scrollTop = box.scrollHeight;
 }
 
-function handleKitChatbotSubmit(event) {
+async function lumerinhoApi(path, body) {
+ const res = await fetch("/api/v2/lumerinho/" + path, {
+  method: "POST", credentials: "same-origin",
+  headers: { "Content-Type": "application/json", "X-Lumeris": "1" },
+  body: JSON.stringify(body || {}),
+ });
+ const data = await res.json().catch(() => ({}));
+ if (!res.ok) throw new Error(data.erro || "O Lumerinho não conseguiu responder agora.");
+ return data;
+}
+function appendLumerinhoConfirmacao(token) {
+ const box = document.getElementById("kitChatbotMessages");
+ if (!box) return;
+ const div = document.createElement("div");
+ div.className = "kit-chat-bubble bot lumerinho-confirmacao";
+ const sim = document.createElement("button");
+ sim.type = "button"; sim.className = "primary-btn"; sim.textContent = "Confirmar lançamento";
+ const nao = document.createElement("button");
+ nao.type = "button"; nao.textContent = "Cancelar";
+ const responder = async (cancelar) => {
+  sim.disabled = nao.disabled = true;
+  try {
+   const r = await lumerinhoApi("confirmar", { token, cancelar });
+   appendKitChatBubble("bot", r.texto || "Pronto.");
+  } catch (e) { appendKitChatBubble("bot", e.message); }
+ };
+ sim.addEventListener("click", () => responder(false));
+ nao.addEventListener("click", () => responder(true));
+ div.append(sim, nao);
+ box.appendChild(div);
+ box.scrollTop = box.scrollHeight;
+}
+async function handleKitChatbotSubmit(event) {
  event.preventDefault();
  const input = document.getElementById("kitChatbotInput");
  if (!input) return;
@@ -7950,6 +7982,21 @@ function handleKitChatbotSubmit(event) {
  if (!raw) return;
  appendKitChatBubble("user", raw);
  input.value = "";
+ // Lumerinho Agente: consulta/lançamento com confirmação. Se o agente
+ // não entender, cai na consulta de status do kit de sempre.
+ try {
+  const r = await lumerinhoApi("comando", { texto: raw });
+  if (r && r.intencao && r.intencao !== "desconhecido") {
+   appendKitChatBubble("bot", r.texto || "");
+   if (r.confirmacao && r.confirmacao.token) appendLumerinhoConfirmacao(r.confirmacao.token);
+   return;
+  }
+ } catch (e) {
+  if (e && e.message && !/não conseguiu/.test(e.message)) {
+   appendKitChatBubble("bot", e.message);
+   return;
+  }
+ }
  const cleaned = raw
   .replace(/^(qual|como|me\s+fala|me\s+diga|status|situa[cç][aã]o|entrega|kit|do|da|de|o|a|projeto)\s+/gi, " ")
   .replace(/\s+/g, " ")
@@ -8005,7 +8052,7 @@ function initKitChatbot() {
  }
  const box = document.getElementById("kitChatbotMessages");
  if (box && !box.childElementCount) {
-  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 📦\nDigite o nome, código ou cliente do projeto para eu informar o status da entrega do kit (etapa, datas e observações).");
+  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 🤖\nPosso consultar (\"alertas do dia\", \"quais contas vencem essa semana?\"), lançar com a sua confirmação (\"cadastra o lead João, conta de R$ 800, Sorocaba\") e informar o status do kit pelo nome/código do projeto. Digite \"ajuda\" para ver exemplos.");
  }
 }
 
