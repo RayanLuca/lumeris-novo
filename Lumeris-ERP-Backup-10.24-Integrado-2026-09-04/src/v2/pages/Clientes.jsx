@@ -124,9 +124,9 @@ export default function Clientes() {
           <input type="search" placeholder="Buscar por nome ou CPF/CNPJ…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 260 }} />
           <button className="btn gold" onClick={() => setEd({})}>+ Novo cliente</button></div>
         <div className="sub" style={{ margin: '6px 0 10px' }}>Dados que a nota fiscal usa. Digite o CPF/CNPJ e o CEP: o resto vem preenchido. Clique no cliente para ver o histórico de projetos e serviços.</div>
-        <div className="tablewrap"><table className="t"><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Cidade</th><th>E-mail</th><th>Telefone</th><th>Atualizado</th></tr></thead><tbody>
-          {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => <tr key={c.id} className="click" onClick={() => setEd(c)}><td>{nomeExibicao(c.nome)}</td><td>{fmtDoc(c.cpf_cnpj || '')}</td><td>{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</td><td>{c.email}</td><td>{c.telefone}</td><td>{dateBR((c.atualizado_em || '').slice(0, 10))}</td></tr>)}
-          {lista.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 14 }}>Nenhum cliente encontrado.</td></tr>}
+        <div className="tablewrap"><table className="t"><thead><tr><th>ID</th><th>Nome</th><th>CPF/CNPJ</th><th>Cidade</th><th>E-mail</th><th>Telefone</th><th>Atualizado</th></tr></thead><tbody>
+          {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => <tr key={c.id} className="click" onClick={() => setEd(c)}><td><b>{String(c.id).padStart(5, '0')}</b></td><td>{nomeExibicao(c.nome)}</td><td>{fmtDoc(c.cpf_cnpj || '')}</td><td>{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</td><td>{c.email}</td><td>{c.telefone}</td><td>{dateBR((c.atualizado_em || '').slice(0, 10))}</td></tr>)}
+          {lista.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 14 }}>Nenhum cliente encontrado.</td></tr>}
         </tbody></table></div>
         {lista.length > 50 && <div className="row" style={{ marginTop: 8, gap: 8, alignItems: 'center' }}>
           <button className="btn sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>

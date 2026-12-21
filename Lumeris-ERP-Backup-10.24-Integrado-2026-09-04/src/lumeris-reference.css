@@ -203,9 +203,9 @@ button, input, select, textarea { font-family: inherit !important; }
 .sidebar .nav-item[data-view="dashboard"]::before { content: "▦"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="visualizacaoprojeto"]::before { content: "◇"; border: 0; font-size: 17px; }
 .sidebar .nav-item[data-view="crm"]::before, .sidebar .nav-item[data-view="v2-crm"]::before { content: "◎"; border: 0; font-size: 17px; }
-.sidebar .nav-item[data-view="rankvendas"]::before { content: "♛"; border: 0; font-size: 15px; }
+.sidebar .nav-item[data-view="rankvendas"]::before, .sidebar .nav-item[data-view="v2-rankvendas"]::before { content: "♛"; border: 0; font-size: 15px; }
 .sidebar .nav-item[data-view="vendas"]::before { content: "↗"; border: 0; font-size: 16px; }
-.sidebar .nav-item[data-view="statusvendas"]::before { content: "▤"; border: 0; font-size: 15px; }
+.sidebar .nav-item[data-view="statusvendas"]::before, .sidebar .nav-item[data-view="v2-statusvendas"]::before, .sidebar .nav-item[data-view="v2-vendas"]::before { content: "▤"; border: 0; font-size: 15px; }
 .sidebar .nav-item[data-view="financeirogeral"]::before { content: "▥"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="statusfinanceiro"]::before { content: "◷"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="receber"]::before { content: "↓"; border: 0; font-size: 17px; }

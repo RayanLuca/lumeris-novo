@@ -814,7 +814,8 @@ async function listar(ctx) {
   const proj = new Map();
   for (const r of tab(data, "instalacao")) proj.set(toInt(r.id), r);
   const ops = new Map();
-  for (const r of await all("SELECT id, numero FROM crm_oportunidades")) ops.set(r.id, r.numero);
+  // 21/12/2026: sem número OP; mostra o ID do projeto quando a oportunidade já virou venda
+  for (const r of await all("SELECT o.id, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id")) ops.set(r.id, r.id_projeto);
   const out = [];
   for (const r of await all("SELECT * FROM precificacoes ORDER BY id DESC")) {
     const d = { ...r };

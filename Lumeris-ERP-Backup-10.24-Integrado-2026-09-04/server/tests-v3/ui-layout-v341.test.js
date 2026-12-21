@@ -20,8 +20,8 @@ test('visualizacao geral fica junto do Dashboard e status ficam junto dos setore
   const sidebar = read('src/components/layout/Sidebar.jsx');
   const dashboard = sidebar.indexOf('["dashboard"');
   const overview = sidebar.indexOf('["visualizacaoprojeto"');
-  const rankVendas = sidebar.indexOf('["rankvendas"');
-  const statusVendas = sidebar.indexOf('["statusvendas"');
+  const rankVendas = sidebar.indexOf('["v2-rankvendas"');
+  const statusVendas = sidebar.indexOf('["v2-statusvendas"');
   for (const pos of [dashboard, overview, rankVendas, statusVendas]) assert.ok(pos >= 0);
   assert.ok(dashboard < overview);
   assert.ok(rankVendas < statusVendas);

@@ -138,7 +138,7 @@ function ClienteCampo({ o, setO, travado }) {
 function SecTipo({ o, travado, escolher }) {
   return <div>
     <h2 className="op-h">Qual é o negócio?</h2>
-    <div className="sub">É a primeira pergunta: define o que esta OP vira no Financeiro quando a venda for registrada.</div>
+    <div className="sub">É a primeira pergunta: define o que esta oportunidade vira no Financeiro quando a venda for registrada.</div>
     <div className="op-tipos">
       {TIPOS_NEGOCIO.map(([k, nome, desc, vira]) => <button key={k} type="button" disabled={travado && o.tipo !== k} className={'op-tipo' + (o.tipo === k ? ' on' : '')} onClick={() => !travado && escolher(k)}>
         <b>{nome}</b><span>{desc}</span><small>Vira: {vira}</small></button>)}
@@ -173,7 +173,7 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
     </div></div>
     <Field label="Observação"><textarea rows={3} value={o.obs || ''} onChange={u('obs')} /></Field>
     {!ganho && <div className="toolbar" style={{ marginTop: 12 }}><button className="btn pri" disabled={salvando} onClick={salvar}>{o.id ? 'Salvar alterações' : 'Abrir oportunidade'}</button>
-      {!o.id && <span className="muted">Ao abrir, a OP recebe o número e as outras etapas do menu ficam liberadas.</span>}</div>}
+      {!o.id && <span className="muted">Ao abrir a oportunidade, as outras etapas do menu ficam liberadas. O número do projeto nasce na venda.</span>}</div>}
   </fieldset>
 }
 
@@ -266,7 +266,7 @@ function SecConversas({ o, op, ganho, depois }) {
         </div>}
         <div className="op-bloco">
           <h4>Tarefas abertas {linha && <span className="muted">({linha.abertas.length})</span>}</h4>
-          {linha && linha.abertas.length === 0 && <div className="err" style={{ margin: 0 }}>{ganho ? 'Nenhuma.' : 'Sem próxima ação: agende a próxima ação para a OP não esfriar.'}</div>}
+          {linha && linha.abertas.length === 0 && <div className="err" style={{ margin: 0 }}>{ganho ? 'Nenhuma.' : 'Sem próxima ação: agende a próxima ação para a oportunidade não esfriar.'}</div>}
           {linha?.abertas.map((a) => { const atras = a.data && a.data < hoje(); return remarcar?.id === a.id
             ? <div key={a.id} className="op-tarefa"><div style={{ flex: 1, display: 'grid', gap: 6 }}><input value={remarcar.descricao} onChange={(e) => setRemarcar((r) => ({ ...r, descricao: e.target.value }))} />
               <div className="row"><input type="date" value={remarcar.data || ''} onChange={(e) => setRemarcar((r) => ({ ...r, data: e.target.value }))} /><input type="time" step="900" value={remarcar.hora || ''} onChange={(e) => setRemarcar((r) => ({ ...r, hora: e.target.value }))} />
@@ -295,7 +295,7 @@ function SecConversas({ o, op, ganho, depois }) {
 function SecFinanceiro({ o, ganho, depois, toast }) {
   const [pedido, setPedido] = useState(''), [erro, setErro] = useState('')
   async function pedir() {
-    try { await api(`crm/oportunidades/${o.id}/pedir-financeiro`, { method: 'POST', body: { texto: pedido } }); setPedido(''); toast('Pedido enviado ao financeiro (aparece em Comunicação e na linha do tempo da OP).'); depois() } catch (e) { setErro(e.message) }
+    try { await api(`crm/oportunidades/${o.id}/pedir-financeiro`, { method: 'POST', body: { texto: pedido } }); setPedido(''); toast('Pedido enviado ao financeiro (aparece em Comunicação e na linha do tempo da oportunidade).'); depois() } catch (e) { setErro(e.message) }
   }
   return <div>
     <h2 className="op-h">Pedir ao financeiro</h2>
@@ -342,7 +342,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { etapa: e, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); setO({ ...VAZIA, ...r }); setToast(`Etapa: ${NOMES_ETAPA[e]}.`) } catch (er) { setErro(er.message) }
   }
   async function excluir() {
-    if (!window.confirm(`Excluir a oportunidade ${o.numero || ''} de ${o.cliente_nome}? Conversas, tarefas e arquivos dela também saem.`)) return
+    if (!window.confirm(`Excluir a oportunidade de ${o.cliente_nome}? Conversas, tarefas e arquivos dela também saem.`)) return
     try { await api(`crm/oportunidades/${o.id}`, { method: 'DELETE' }); agendaMudou(); voltar() } catch (e) { setErro(e.message) }
   }
   const feitoSec = { tipo: !!o.tipo, dados: !!o.id, precificacao: (o.simulacoes || 0) > 0, arquivos: !!o.checklist?.conta_energia, conversas: !!o.proxima_acao, financeiro: false }
@@ -354,7 +354,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     <div className="op-topo">
       <button className="btn" onClick={voltar}>← Voltar ao CRM</button>
       <div className="op-tit">
-        <small>{o.numero || 'Nova oportunidade'}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}</small>
+        <small>{o.id_projeto || (o.id ? 'Oportunidade' : 'Nova oportunidade')}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}</small>
         <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
       </div>
       {o.id && <div className="op-resumo">
@@ -372,7 +372,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     {ganho && <div className="note info" style={{ marginBottom: 10 }}>Venda registrada (nº {o.venda_id}). O projeto e as parcelas estão no Financeiro; alterações, pelo financeiro.</div>}
     {perdido && <div className="note" style={{ marginBottom: 10 }}>Oportunidade perdida{o.motivo_perda ? `: ${o.motivo_perda}` : ''}. Para retomar, clique numa etapa acima.</div>}
     <div className="op-corpo">
-      <nav className="op-menu" aria-label="Etapas da OP">
+      <nav className="op-menu" aria-label="Etapas da oportunidade">
         {SECOES.map(([k, l], i) => <button key={k} type="button" className={(secao === k ? 'on' : '') + (feitoSec[k] ? ' ok' : '')} disabled={bloqueada(k)} onClick={() => setSecao(k)}>
           <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
         <div className="spacer" />
@@ -384,7 +384,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} />}
         {secao === 'precificacao' && (o.tipo !== 'instalacao' ? <div><h2 className="op-h">Precificação</h2><div className="muted">A simulação de preço é feita para instalação. Para {op.tipos[o.tipo]?.toLowerCase()}, informe o valor estimado em Dados.</div></div>
           : !podePrecificar ? <div><h2 className="op-h">Precificação</h2><div className="muted">A Precificação não foi liberada para o seu usuário. Peça ao responsável.</div></div>
-            : <div><h2 className="op-h">Precificação</h2><div className="sub">Cada simulação salva aqui fica ligada a esta OP e aparece também na tela de Precificação.</div><Precificacao oportunidade={o} /></div>)}
+            : <div><h2 className="op-h">Precificação</h2><div className="sub">Cada simulação salva aqui fica ligada a esta oportunidade e aparece também na tela de Precificação.</div><Precificacao oportunidade={o} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
         {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} />}
@@ -427,7 +427,7 @@ function filtrar(rows, f) {
     if (f.etapa && r.etapa !== f.etapa) return false
     if (f.projeto === 'com' && !r.venda_id) return false
     if (f.projeto === 'sem' && r.venda_id) return false
-    if (q && !semAcento([r.numero, r.titulo, r.cliente_nome, r.cpf_cnpj, r.telefone, r.email, r.cidade].join(' ')).includes(q)) return false
+    if (q && !semAcento([r.id_projeto, r.titulo, r.cliente_nome, r.cpf_cnpj, r.telefone, r.email, r.cidade].join(' ')).includes(q)) return false
     const v = isNum(r.valor_estimado) ? r.valor_estimado : 0
     if (min !== null && v < min) return false
     if (max !== null && v > max) return false
@@ -514,15 +514,15 @@ function Funil({ op }) {
         ? <Quadro colunas={op.etapas.map((e) => [e, NOMES_ETAPA[e]])} rows={lista} onOpen={abrir} onMove={mover}
           total={(l) => brl(l.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0))}
           cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
-            <div className="ktop"><div className="kid">{r.numero || '–'} · {r.vendedor || 'sem vendedor'}</div>{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
+            <div className="ktop"><div className="kid">{r.id_projeto ? `${r.id_projeto} · ` : ''}{r.vendedor || 'sem vendedor'}</div>{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
             <div className="kcli">{r.cliente_nome}</div>
             <div className="kmeta"><span>{op.tipos[r.tipo]}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
             {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
             {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
             {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
           </> }} />
-        : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>OP</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
-          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{r.numero || '–'}</td><td>{r.cliente_nome}</td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
+        : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
+          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{r.id_projeto || '–'}</td><td>{r.cliente_nome}</td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
             <td>{aberta ? (r.proxima_acao ? <span style={r.atrasada ? { color: 'var(--bad)' } : undefined}>{dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao}</span> : <span className="muted">nenhuma</span>) : '–'}</td>
             <td>{aberta ? falta(r).join(', ') || 'nada' : '–'}</td>

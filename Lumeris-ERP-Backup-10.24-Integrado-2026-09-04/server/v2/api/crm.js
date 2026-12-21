@@ -296,17 +296,70 @@ const FONTES_ID = {
 };
 const ano2 = (v) => { const t = str(v); return t.length > 2 ? t.slice(-2) : t; };
 
-async function proximoNumero(db, sigla, ano) {
+// 21/12/2026: uma sequência só para todos os projetos (IE, MN, MP, ISS, IMS),
+// sem zerar na virada do ano. O administrador indica de onde seguir
+// (crm/numeracao); o número nunca fica abaixo do maior que já existe.
+const SIGLAS_PROJETO = ["IE", "MN", "MP", "ISS", "IMS"];
+const CHAVE_NUMERACAO = "numeracao_projetos";
+async function maiorNumeroProjeto(db) {
   let maior = 0;
-  for (const [tab, col, prefixo] of FONTES_ID[sigla]) {
-    for (const r of await db.all(`SELECT ${col} AS v FROM ${tab} WHERE ${col} IS NOT NULL`)) {
-      const m = RE_ID.exec(str(r.v));
-      if (!m || ano2(m[4]) !== ano2(ano)) continue;
-      if (prefixo !== null && m[1].toUpperCase() !== prefixo) continue;
-      maior = Math.max(maior, Number(m[2]));
+  const vistos = new Set();
+  for (const sigla of SIGLAS_PROJETO) {
+    for (const [tab, col] of FONTES_ID[sigla]) {
+      if (vistos.has(`${tab}.${col}`)) continue;
+      vistos.add(`${tab}.${col}`);
+      for (const r of await db.all(`SELECT ${col} AS v FROM ${tab} WHERE ${col} IS NOT NULL`)) {
+        const m = RE_ID.exec(str(r.v));
+        if (!m || !SIGLAS_PROJETO.includes(m[1].toUpperCase())) continue;
+        maior = Math.max(maior, Number(m[2]));
+      }
     }
   }
-  return maior + 1;
+  return maior;
+}
+async function numeracaoConfig(db) {
+  const r = await db.one("SELECT valor FROM params WHERE chave=$1", [CHAVE_NUMERACAO]);
+  let cfg = {};
+  try { cfg = r && r.valor ? JSON.parse(r.valor) : {}; } catch { cfg = {}; }
+  const proximo = Math.trunc(Number(cfg.proximo) || 0);
+  return { proximo: proximo > 0 ? proximo : null };
+}
+async function proximoNumero(db, sigla, ano) {
+  if (sigla === "OP") {
+    let maior = 0;
+    for (const r of await db.all("SELECT numero AS v FROM crm_oportunidades WHERE numero IS NOT NULL")) {
+      const m = RE_ID.exec(str(r.v));
+      if (m && ano2(m[4]) === ano2(ano)) maior = Math.max(maior, Number(m[2]));
+    }
+    return maior + 1;
+  }
+  const maior = await maiorNumeroProjeto(db);
+  const cfg = await numeracaoConfig(db);
+  return Math.max(maior + 1, cfg.proximo || 1);
+}
+
+async function verNumeracao(ctx) {
+  const maior = await maiorNumeroProjeto(poolDb);
+  const cfg = await numeracaoConfig(poolDb);
+  return { maior_existente: maior, configurado: cfg.proximo, proximo: Math.max(maior + 1, cfg.proximo || 1),
+    pode_alterar: !!ctx.chefe };
+}
+async function salvarNumeracao(ctx, quem, ip, d) {
+  if (!ctx.chefe) throw new ApiError("Só o administrador altera a numeração dos projetos.", 403);
+  const proximo = Number(asMap(d).proximo);
+  if (!Number.isInteger(proximo) || proximo < 1) throw new ApiError("Informe um número inteiro maior que zero.");
+  await transacao(async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
+    const maior = await maiorNumeroProjeto(tx);
+    if (proximo <= maior) {
+      throw new ApiError(`Já existe projeto com o número ${maior}. O próximo precisa ser maior que ${maior}, para não duplicar.`);
+    }
+    const antes = await numeracaoConfig(tx);
+    await tx.query("INSERT INTO params (chave, valor) VALUES ($1,$2) ON CONFLICT (chave) DO UPDATE SET valor=excluded.valor",
+      [CHAVE_NUMERACAO, JSON.stringify({ proximo })]);
+    await registrarTrilha(tx, quem, ip, "alterar", "params", CHAVE_NUMERACAO, antes, { proximo });
+  });
+  return verNumeracao(ctx);
 }
 
 // VendasCrm.montarId: "IE 0001-12-26" / "ISS-001-12-2026".
@@ -370,8 +423,13 @@ async function ajudaVenda(db, rows) {
     "SELECT oportunidade_id, COUNT(*) AS n FROM precificacoes WHERE oportunidade_id IS NOT NULL GROUP BY oportunidade_id")) {
     sims.set(toInt(r.oportunidade_id), toInt(r.n));
   }
+  const projetoDaOp = new Map();
+  for (const r of await db.all("SELECT oportunidade_id, id_projeto FROM vendas WHERE oportunidade_id IS NOT NULL")) {
+    projetoDaOp.set(toInt(r.oportunidade_id), r.id_projeto);
+  }
   for (const r of rows) {
     const id = toInt(r.id);
+    r.id_projeto = projetoDaOp.has(id) ? projetoDaOp.get(id) : null;
     r.tarefas_abertas = pend.has(id) ? pend.get(id) : 0;
     const p = prox.get(id);
     r.proxima_acao = p ? p[0] : null;
@@ -552,7 +610,8 @@ async function criarOportunidade(ctx, quem, ip, d) {
     // Numeração OP sem duplicar sob concorrência (Db.comTrava do Java).
     await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
     await clienteDaOp(tx, o, quem, ip);
-    o.numero = await montarId(tx, "OP", ag);
+    // 21/12/2026: a oportunidade não tem mais número OP; o número nasce na venda (IE/MN/MP/ISS/IMS).
+    delete o.numero;
     const id = await insertDinamico(tx, "crm_oportunidades", o);
     await registrarTrilha(tx, quem, ip, "criar", "crm_oportunidades", id, null, o);
     return id;
@@ -884,7 +943,7 @@ async function linhaDoTempo(oportId) {
   }
   ev.push({
     quando: o.criado_em, tipo: "Abertura",
-    texto: `Oportunidade ${s(o.numero)} aberta`, por: o.criado_por, grupo: "sistema",
+    texto: "Oportunidade aberta", por: o.criado_por, grupo: "sistema",
   });
   const eventos = ev.filter((e) => truthy(e.quando));
   eventos.sort((a, b) => (str(a.quando) < str(b.quando) ? 1 : str(a.quando) > str(b.quando) ? -1 : 0));
@@ -1071,6 +1130,8 @@ async function clienteVenda(db, o, d) {
     const r = await db.one("SELECT id FROM fiscal_tomadores WHERE cpf_cnpj=$1", [doc]);
     if (r) return r.id;
   }
+  // 21/12/2026: toda venda fica ligada a um cliente do cadastro (ID fixo).
+  if (nome === "") throw new ApiError("Escolha o cliente do cadastro antes de registrar a venda.");
   const dados = {};
   for (const k of ["telefone", "email", "cidade"]) if (truthy(o[k])) dados[k] = o[k];
   const r = await db.one(
@@ -1118,7 +1179,7 @@ function projetoDestino(o, venda, clienteId, parcelas) {
   const base = {
     cliente: venda.cliente_nome, cliente_id: clienteId, empresa: venda.empresa,
     vendedor: venda.vendedor, mod_pagto: venda.mod_pagto,
-    observacao: `Venda nº ${venda.id} registrada no CRM (${truthy(o.numero) ? o.numero : `oportunidade ${o.id}`}).`,
+    observacao: `Venda nº ${venda.id} registrada no CRM.`,
   };
   if (tipo === "instalacao") {
     return { tab: "instalacao", campos: { ...base, id_projeto: venda.id_projeto, inicio: venda.data,
@@ -1246,11 +1307,11 @@ async function listarVendas(ctx, q) {
   const ano = truthy(q.ano) ? toInt(q.ano) : Number(hojeIso().slice(0, 4));
   const origem = new Map();
   for (const r of await all(
-    "SELECT v.id, v.destino_tab, v.destino_ref, v.oportunidade_id, v.forma, o.numero FROM vendas v " +
-    "LEFT JOIN crm_oportunidades o ON o.id=v.oportunidade_id WHERE v.destino_ref IS NOT NULL")) {
+    "SELECT v.id, v.destino_tab, v.destino_ref, v.oportunidade_id, v.forma, v.id_projeto FROM vendas v " +
+    "WHERE v.destino_ref IS NOT NULL")) {
     const tab = r.destino_tab === "preventiva" ? "continua" : str(r.destino_tab);
     origem.set(`${tab}:${toInt(r.destino_ref)}`, {
-      venda_id: r.id, oportunidade_id: r.oportunidade_id, op_numero: r.numero,
+      venda_id: r.id, oportunidade_id: r.oportunidade_id, op_numero: r.id_projeto,
       parcelas: parseJsonLista(r.forma).length,
     });
   }
@@ -1776,6 +1837,8 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
 
   if (head === "crm") {
     if (p1 === "opcoes" && method === "GET") return ok(await opcoesCrm(ctx));
+    if (p1 === "numeracao" && n === 2 && method === "GET") return ok(await verNumeracao(ctx));
+    if (p1 === "numeracao" && n === 2 && method === "PUT") return ok(await salvarNumeracao(ctx, quem, ip, corpo));
     if (p1 === "oportunidades") {
       if (n === 2) {
         if (method === "GET") return ok(await listarOportunidades(ctx, q));

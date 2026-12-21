@@ -536,7 +536,7 @@ async function tarefasCrm(de, ate, alvoAlvo, hoje) {
     return {
       tipo: "crm", ref: a.id, data: a.data,
       titulo: `${truthy(a.tipo) ? str(a.tipo) : "Tarefa"}: ${str(a.descricao)}`,
-      descricao: `${truthy(a.numero) ? str(a.numero) : "OP"} · ${str(a.cliente_nome)}`,
+      descricao: `CRM · ${str(a.cliente_nome)}`,   // 21/12/2026: sem número OP
       categoria: "CRM", responsavel: a.responsavel, tela: "crm", op_id: a.oportunidade_id,
       hora_ini: a.hora, feito, por: null, feito_em: a.feito_em, obs: null,
       atrasada: !feito && str(a.data) < hoje,

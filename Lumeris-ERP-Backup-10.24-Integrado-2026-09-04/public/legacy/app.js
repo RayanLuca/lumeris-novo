@@ -207,15 +207,15 @@ const MOCK_DESCRIPTIONS = {
 // administrador); configurações de banco/fiscal só administrador (canAccessView).
 const SECTOR_ALLOWED_VIEWS = {
  financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro", "lss","v2-agenda","v2-avisos","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-estoque-controle","v2-relatorios","v2-bonificacao","v2-preventiva","v2-clientes-fiscais"],
- comercial: ["crm", "v2-crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
- vendas: ["crm", "v2-crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
+ comercial: ["crm", "v2-crm", "v2-rankvendas", "v2-statusvendas", "v2-vendas", "clientes", "v2-clientes-fiscais", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
+ vendas: ["crm", "v2-crm", "v2-rankvendas", "v2-statusvendas", "v2-vendas", "clientes", "v2-clientes-fiscais", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
  projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360"],
  instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao","v2-agenda","v2-avisos","v2-instalacoes","v2-entregas","v2-presenca"],
  presencas: ["presencas","v2-agenda","v2-avisos","v2-presenca"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-projeto360","v2-precificacao"],
  estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto","v2-agenda","v2-avisos","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas"],
  protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusentregakit","v2-agenda","v2-avisos"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "v2-crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-precificacao","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-rh","v2-folha","v2-estoque-controle","v2-relatorios","v2-bonificacao","v2-parametros","v2-preventiva","v2-clientes-fiscais"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "v2-crm", "v2-rankvendas", "v2-statusvendas", "v2-vendas", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-precificacao","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-rh","v2-folha","v2-estoque-controle","v2-relatorios","v2-bonificacao","v2-parametros","v2-preventiva","v2-clientes-fiscais"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -1338,6 +1338,9 @@ const viewNames = {
  lss: "Seguro LSS",
  // telas da Aplicação 2 na versão unificada
  "v2-crm": "CRM",
+ "v2-rankvendas": "Rank de vendas",
+ "v2-statusvendas": "Status Vendas",
+ "v2-vendas": "Vendas",
  "v2-agenda": "Agenda e cronograma",
  "v2-avisos": "Comunicação",
  "v2-precificacao": "Precificação de instalação",
@@ -1370,7 +1373,7 @@ const viewNames = {
  "v2-bonificacao": "Bonificação operacional",
  "v2-parametros": "Parâmetros",
  "v2-preventiva": "Manutenção preventiva",
- "v2-clientes-fiscais": "Clientes fiscais",
+ "v2-clientes-fiscais": "Clientes",
 };
 
 function getDefaultCrmStages() {

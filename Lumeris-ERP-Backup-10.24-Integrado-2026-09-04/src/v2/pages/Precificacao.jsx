@@ -327,10 +327,10 @@ export default function Precificacao({ oportunidade = null }) {
 
       {/* ------------------------------------------------ orçamentos salvos: orçado × real */}
       <div className="card">
-        <h2>{oportunidade ? `Simulações da ${oportunidade.numero || 'oportunidade'}` : 'Orçamentos'}</h2>
+        <h2>{oportunidade ? `Simulações de ${oportunidade.cliente_nome || 'oportunidade'}` : 'Orçamentos'}</h2>
         <div className="sub">{orcs.length ? <>Fechados {fechados} de {decididos} decididos{decididos ? ` (${pct(fechados / decididos)})` : ''}. A margem real vem da DRE do projeto ligado: é ela que mostra se o preço está certo.</> : 'Os orçamentos salvos aparecem aqui.'}</div>
         {orcs.length > 0 && <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t">
-          <thead><tr><th>Data</th><th>OP</th><th>Cliente</th><th>Empresa</th><th>Opção</th><th className="num">Preço</th><th className="num">Margem orçada</th><th className="num">Lucro líquido</th><th>Situação</th><th>Projeto</th><th className="num">Margem real</th><th className="num">Diferença</th></tr></thead>
+          <thead><tr><th>Data</th><th>ID projeto</th><th>Cliente</th><th>Empresa</th><th>Opção</th><th className="num">Preço</th><th className="num">Margem orçada</th><th className="num">Lucro líquido</th><th>Situação</th><th>Projeto</th><th className="num">Margem real</th><th className="num">Diferença</th></tr></thead>
           <tbody>{orcs.map((o) => { const real = o.real?.margem, dif = isNum(real) && isNum(o.margem) ? real - o.margem : null; return (
             <tr key={o.id} className={edit?.id === o.id ? 'sel' : ''} style={{ cursor: 'pointer' }} onClick={() => abrir(o)}>
               <td>{dateBR((o.atualizado_em || '').slice(0, 10))}</td><td>{o.oportunidade_numero || '—'}</td><td>{o.cliente}</td><td>{o.empresa}</td><td>{(OPC.find((x) => x[0] === o.opcao) || [])[1]}</td>

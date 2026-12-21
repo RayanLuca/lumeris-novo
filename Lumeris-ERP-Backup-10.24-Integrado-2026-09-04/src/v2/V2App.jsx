@@ -19,7 +19,8 @@ import CrudPage from './components/CrudPage'
 import CustosBanner from './components/CustosBanner'
 import Agenda from './pages/Agenda'
 import Crm from './pages/Crm'
-import { Avisos } from './pages/Operacao'
+import { Avisos, Obras, Vendas } from './pages/Operacao'
+import RankVendas from './pages/RankVendas'
 import Precificacao from './pages/Precificacao'
 import Instalacoes from './pages/Instalacoes'
 import Estoque, { EstoqueRelatorio } from './pages/Estoque'
@@ -62,6 +63,10 @@ import './v2-extra.css'
 // página da Aplicação 2 -> view do menu unificado (ids únicos, prefixo v2-)
 export const V2_VIEWS = {
   crm: 'v2-crm',          // 21/12/2026: o CRM do menu é o da Aplicação 2 (página da oportunidade em 6 passos)
+  // 21/12/2026: Rank de vendas, Status Vendas e Vendas leem o CRM novo (a ponte já traz o que veio da App 1)
+  rankvendas: 'v2-rankvendas',
+  statusvendas: 'v2-statusvendas',
+  vendas: 'v2-vendas',
   agenda: 'v2-agenda',
   avisos: 'v2-avisos',
   precificacao: 'v2-precificacao',
@@ -177,8 +182,9 @@ export default function V2App() {
     if (['dre', 'painel', 'relatorio', 'kpis', 'comercial'].includes(pagina)) pagina = 'relatorios'
     if (pagina === 'bonus') pagina = 'bonificacao'
     if (pagina === 'seguros') pagina = 'seguro'
+    if (pagina === 'clientes') pagina = 'clientes_fiscais'   // 21/12/2026: Clientes do menu é o cadastro único da v2
     // telas que continuam sendo as da Aplicação 1
-    const app1 = { dashboard: 'dashboard', clientes: 'clientes', resumo: 'dashboard' }
+    const app1 = { dashboard: 'dashboard', resumo: 'dashboard' }
     // 'dados' (Dados e backup da App 2) não é tela na unificada: backup é
     // o Exportar/Importar do menu lateral (arquivo completo App 1 + v2,
     // importar só administrador). Aponta para lá com instrução clara.
@@ -234,6 +240,9 @@ export default function V2App() {
   )
   const telas = ctx && {
     crm: <Crm rota={rotaCrm} />,
+    rankvendas: <RankVendas />,
+    statusvendas: <Obras rota="obras/vendas" />,
+    vendas: <Vendas />,
     agenda: <Agenda />,
     avisos: <Avisos />,
     precificacao: <Precificacao />,

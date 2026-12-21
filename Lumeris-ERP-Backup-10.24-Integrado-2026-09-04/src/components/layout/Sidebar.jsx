@@ -11,11 +11,12 @@ const MENU_UNIFICADO = [
     ["v2-relatorios", "Relatórios", "RE"],
   ]],
   ["Vendas", [
-    ["clientes", "Clientes", "CL"],
+    ["v2-clientes-fiscais", "Clientes", "CL"],   // 21/12/2026: cadastro único (ID fixo); o CRM busca e cria aqui
     ["v2-crm", "CRM", "CR"],   // 21/12/2026: CRM novo (Aplicação 2); o antigo da App 1 saiu do menu
     ["lss", "Seguro LSS", "LSS"],
-    ["rankvendas", "Rank de vendas", "RK"],
-    ["statusvendas", "Status Vendas", "SV"],
+    ["v2-rankvendas", "Rank de vendas", "RK"],
+    ["v2-statusvendas", "Status Vendas", "SV"],
+    ["v2-vendas", "Vendas", "VE"],
     ["v2-precificacao", "Precificação", "PC"],
   ]],
   ["Rotina", [
@@ -53,7 +54,6 @@ const MENU_UNIFICADO = [
     ["v2-fiscal-emitidas", "Notas emitidas", "NE"],
     ["v2-fiscal-recebidas", "Notas recebidas", "NR"],
     ["v2-fiscal-config", "Configuração fiscal", "CFG"],
-    ["v2-clientes-fiscais", "Clientes fiscais", "CFI"],
   ]],
   ["Pessoas", [
     ["v2-rh", "RH e Pessoas", "RH"],

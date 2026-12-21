@@ -61,6 +61,36 @@ function corpoMensais({ formato, chave }, rows, original) {
   return chave ? { ...(ehObj(original) ? original : {}), [chave]: porMes } : porMes
 }
 
+// 21/12/2026: numeração única dos projetos (IE, MN, MP, ISS, IMS), sem zerar na virada do ano.
+// O administrador indica de onde seguir; o servidor recusa número que já exista.
+function NumeracaoProjetos() {
+  const [d, setD] = useState(null), [novo, setNovo] = useState(''), [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false)
+  const [toast, mostrar] = useToast()
+  const carregar = useCallback(() => { api('crm/numeracao').then((r) => { setD(r); setErro('') }).catch((e) => setErro(e.message)) }, [])
+  useEffect(carregar, [carregar])
+  const salvar = async () => {
+    setSalvando(true)
+    try { const r = await api('crm/numeracao', { method: 'PUT', body: { proximo: Number(novo) } }); setD(r); setNovo(''); mostrar('Numeração salva.') }
+    catch (e) { window.alert(e.message) } finally { setSalvando(false) }
+  }
+  return <div className="card">{toast}<h2>Numeração dos projetos</h2>
+    <div className="sub">Uma sequência só para todos os tipos (IE, MN, MP, ISS, IMS), que não volta a 1 na virada do ano. O número nasce quando a venda é registrada no CRM; o mês e o ano vêm da data em que a oportunidade foi aberta.</div>
+    {erro && <div className="err">{erro}</div>}
+    {!d ? (!erro && <div className="empty">Carregando…</div>) : <>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, margin: '12px 0' }}>
+        <div><small className="muted">Maior número já usado</small><div><b>{d.maior_existente || '–'}</b></div></div>
+        <div><small className="muted">Indicado pelo administrador</small><div><b>{d.configurado || '–'}</b></div></div>
+        <div><small className="muted">Próxima venda recebe</small><div><b>{String(d.proximo).padStart(4, '0')}</b> <span className="muted">(ex.: IE {String(d.proximo).padStart(4, '0')}-12-26)</span></div></div>
+      </div>
+      {d.pode_alterar ? <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+        <label className="field"><span>Seguir a partir do número</span><input type="number" min={d.maior_existente + 1} value={novo} onChange={(e) => setNovo(e.target.value)} placeholder={String(d.proximo)} /></label>
+        <button className="btn" disabled={!novo || salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+        <span className="muted">Precisa ser maior que {d.maior_existente}, para não duplicar projeto.</span>
+      </div> : <div className="muted">Só o administrador altera.</div>}
+    </>}
+  </div>
+}
+
 export default function Parametros() {
   const { ano, mesFech, meta, somenteLeitura } = useApp()
   const [aba, setAba] = useState('gerais')
@@ -100,9 +130,10 @@ export default function Parametros() {
   return <>
     {toast}
     <div className="noprint" style={{ marginBottom: 12 }}>
-      <Tabs value={aba} onChange={setAba} tabs={[['gerais', 'Parâmetros gerais'], ['mensais', 'Dados mensais']]} />
+      <Tabs value={aba} onChange={setAba} tabs={[['gerais', 'Parâmetros gerais'], ['mensais', 'Dados mensais'], ['numeracao', 'Numeração dos projetos']]} />
     </div>
 
+    {aba === 'numeracao' && <NumeracaoProjetos />}
     {aba === 'gerais' && <>
       <div className="card"><h2>Parâmetros gerais</h2>
         <div className="sub">Valores que alimentam relatórios e cálculos. Número digitado salva como número; true/false como sim/não.</div>

@@ -136,7 +136,7 @@ function Tarefa({ o, marcar, go, d, editar }) {
         {o.feito ? <div className="muted">Feito{o.por ? ` por ${o.por}` : ''}{o.feito_em ? ` em ${dateBR(o.feito_em.slice(0, 10))} às ${o.feito_em.slice(11, 16)}` : ''}</div>
           : o.descricao && <div className={'muted ag-desc' + (aberto ? ' aberto' : '')} onClick={() => setAberto(!aberto)} title="Clique para ver tudo">{o.descricao}</div>}
       </div>
-      {crm ? <button className="btn sm" onClick={() => go('crm')}>Abrir OP</button>
+      {crm ? <button className="btn sm" onClick={() => go('crm')}>Abrir no CRM</button>
         : <>{o.tela && d.telas[o.tela] && <button className="btn sm" onClick={() => go(o.tela)} title={`Abrir ${d.telas[o.tela]}`}>Abrir tela</button>}
           <button className="btn sm" onClick={() => editar(o)} aria-label="Editar">✎</button></>}
     </div>
@@ -210,7 +210,7 @@ export default function Agenda() {
       {travasHoje.map((t) => <FaixaTrava key={t.ref} t={t} d={d} editar={editar} />)}
       {d.atrasadas.filter((o) => o.data !== hoje).length > 0 && <div className="card"><h2>Atrasados</h2><div className="sub">Compromissos e tarefas do CRM que passaram da data e não foram concluídos.</div>
         {d.atrasadas.filter((o) => o.data !== hoje).map((o) => <Tarefa key={o.tipo + o.ref + o.data} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
-      {crmHoje.length > 0 && <div className="card"><h2>Tarefas do CRM</h2><div className="sub">Próximas ações das oportunidades. Concluir aqui conclui na OP.</div>{crmHoje.map((o) => <Tarefa key={'crm' + o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
+      {crmHoje.length > 0 && <div className="card"><h2>Tarefas do CRM</h2><div className="sub">Próximas ações das oportunidades. Concluir aqui conclui no CRM.</div>{crmHoje.map((o) => <Tarefa key={'crm' + o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
       {cal.length > 0 && <div className="card"><h2>Compromissos de hoje</h2><div className="sub">Vêm da agenda (calendário).</div>{cal.map((o) => <Tarefa key={o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
       <div className="card"><h2>Rotina de hoje</h2><div className="sub">Vem do cronograma semanal, na ordem dos horários.</div>
         {rot.map((o) => <div key={o.ref} className={!o.feito && min(o.hora_ini) <= agoraMin && agoraMin < min(o.hora_fim) ? 'ag-agora' : ''}><Tarefa o={o} marcar={marcar} go={go} d={d} editar={editar} /></div>)}

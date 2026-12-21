@@ -12,6 +12,11 @@ const TAB_NOME = { instalacao: 'Instalação', manutencao: 'Manutenção', preve
 // 8/12/2026: as vendas são as mesmas do Relatório comercial (projetos do Financeiro pela data de início, com a comissão
 // pela regra do vendedor). A que veio do CRM abre a OP de origem. O vendedor vê só as dele; administrador, master e quem
 // tem "Vendas e ranking de toda a equipe" veem todos.
+// unificado (21/12/2026): sem hash (é da App 1); abre o CRM novo na página da OP
+const abrirOp = (id) => {
+  window.LumerisSetView?.('v2-crm')
+  window.dispatchEvent(new CustomEvent('lumeris:v2-rota', { detail: { pagina: 'crm', rota: `crm/op/${id}` } }))
+}
 const pct = (v) => (v === null || v === undefined ? '–' : `${(v * 100).toFixed(0).replace('.', ',')}%`)
 export function Vendas({ podeCrm = true }) {
   const op = useOpcoes()
@@ -40,17 +45,17 @@ export function Vendas({ podeCrm = true }) {
     {aba === 'ranking' && !equipe && <div className="card">
       {eu ? <div className="rk-eu"><div className="rk-pos">{eu.posicao}º<small>de {eu.de} vendedores</small></div>
         <div className="rk-num"><div><small>Valor vendido</small><b>{brl(eu.valor)}</b></div><div><small>Vendas</small><b>{eu.vendas}</b></div><div><small>Comissão prevista</small><b>{brl(eu.comissao)}</b></div>
-          <div><small>OPs em andamento</small><b>{eu.abertas}</b></div><div><small>Ganhas / perdidas</small><b>{eu.ganhas} / {eu.perdidas}</b></div><div><small>Conversão</small><b>{pct(eu.conversao)}</b></div></div></div>
+          <div><small>Oportunidades em andamento</small><b>{eu.abertas}</b></div><div><small>Ganhas / perdidas</small><b>{eu.ganhas} / {eu.perdidas}</b></div><div><small>Conversão</small><b>{pct(eu.conversao)}</b></div></div></div>
         : <div className="muted">Nenhuma venda sua no período.</div>}
     </div>}
-    {aba === 'ranking' && equipe && <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>Posição</th><th>Vendedor</th><th className="num">Vendas</th><th className="num">Valor</th><th className="num">Ticket médio</th><th className="num">Módulos</th><th className="num">Comissão prevista</th><th className="num">OPs em andamento</th><th className="num">Ganhas</th><th className="num">Perdidas</th><th className="num">Conversão</th></tr></thead><tbody>
+    {aba === 'ranking' && equipe && <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>Posição</th><th>Vendedor</th><th className="num">Vendas</th><th className="num">Valor</th><th className="num">Ticket médio</th><th className="num">Módulos</th><th className="num">Comissão prevista</th><th className="num">Oportunidades em andamento</th><th className="num">Ganhas</th><th className="num">Perdidas</th><th className="num">Conversão</th></tr></thead><tbody>
       {rk.map((r) => <tr key={r.vendedor}><td><b>{r.posicao}º</b></td><td>{r.vendedor}</td><td className="num">{r.vendas}</td><td className="num"><b>{brl(r.valor)}</b></td><td className="num">{r.ticket ? brl(r.ticket) : '–'}</td>
         <td className="num">{r.modulos || '–'}</td><td className="num">{brl(r.comissao)}</td><td className="num">{r.abertas}</td><td className="num">{r.ganhas}</td><td className="num">{r.perdidas}</td><td className="num">{pct(r.conversao)}</td></tr>)}
       {rk.length === 0 && <tr><td colSpan={11} className="muted">Sem vendas no período.</td></tr>}
-    </tbody></table></div><div className="muted" style={{ marginTop: 8 }}>Mesmo número do Relatório comercial: projetos do Financeiro pela data de início; comissão pela regra de cada vendedor (Configurações comerciais). OPs: as abertas no CRM no período.</div></div>}
+    </tbody></table></div><div className="muted" style={{ marginTop: 8 }}>Mesmo número do Relatório comercial: projetos do Financeiro pela data de início; comissão pela regra de cada vendedor (Configurações comerciais). oportunidades: as abertas no CRM no período.</div></div>}
     {aba === 'vendas' && <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>Data</th><th>ID projeto</th><th>Cliente</th><th>Tipo</th><th>Empresa</th>{equipe && <th>Vendedor</th>}<th className="num">Valor</th><th className="num">Comissão</th><th>Origem</th></tr></thead><tbody>
       {doMes.map((v) => <tr key={v.tab + v.id}><td>{dateBR(v.data)}</td><td><b>{v.codigo || '–'}</b></td><td>{v.cliente}</td><td>{v.tipo_nome}</td><td>{v.empresa}</td>{equipe && <td>{v.vendedor}</td>}<td className="num">{brl(v.valor)}</td><td className="num">{brl(v.comissao)}</td>
-        <td>{v.oportunidade_id ? (podeCrm ? <button className="link" onClick={() => { window.location.hash = `crm/op/${v.oportunidade_id}` }}>{v.op_numero || 'OP'}</button> : v.op_numero || 'CRM') : <span className="muted">lançada no Financeiro</span>}</td></tr>)}
+        <td>{v.oportunidade_id ? (podeCrm ? <button className="link" onClick={() => abrirOp(v.oportunidade_id)}>Abrir no CRM</button> : 'CRM') : <span className="muted">lançada no Financeiro</span>}</td></tr>)}
       {doMes.length === 0 && <tr><td colSpan={9} className="muted">Nenhuma venda no período.</td></tr>}
     </tbody></table></div></div>}
   </div>
@@ -61,7 +66,10 @@ export function Vendas({ podeCrm = true }) {
 // como no ERP oficial: #obras/kit, #obras/instalacao...
 export function Obras({ rota = 'obras' }) {
   const op = useOpcoes()
-  const setorRota = rota.split('/')[1] || 'kit'
+  const setorRota0 = rota.split('/')[1] || 'kit'
+  // unificado (21/12/2026): a aba fica em estado (o hash é da App 1)
+  const [setorRota, setSetorRota] = useState(setorRota0)
+  useEffect(() => { setSetorRota(setorRota0) }, [setorRota0])
   const setor = ['vendas', 'kit', 'instalacao', 'homologacao'].includes(setorRota) ? setorRota : 'kit'
   const [rows, setRows] = useState(null), [erro, setErro] = useState('')
   const [toast, setToast] = useToast()
@@ -73,7 +81,7 @@ export function Obras({ rota = 'obras' }) {
   if (!op) return <div className="card">Carregando…</div>
   return <div>
     {toast}
-    <div className="card"><div className="toolbar"><Tabs tabs={[['vendas', 'Vendas'], ['kit', 'Entrega do kit'], ['instalacao', 'Instalação'], ['homologacao', 'Homologação']]} value={setor} onChange={(k) => { window.location.hash = `obras/${k}` }} />
+    <div className="card"><div className="toolbar"><Tabs tabs={[['vendas', 'Vendas'], ['kit', 'Entrega do kit'], ['instalacao', 'Instalação'], ['homologacao', 'Homologação']]} value={setor} onChange={setSetorRota} />
       <span className="muted" style={{ marginLeft: 'auto' }}>Arraste o cartão para mudar a etapa. Os projetos entram aqui quando a venda é registrada.</span></div>
       {erro && <div className="err">{erro}</div>}</div>
     {rows && <Quadro colunas={(op.setores[setor] || []).map((e) => [e, e.charAt(0) + e.slice(1).toLowerCase()])} rows={rows}
