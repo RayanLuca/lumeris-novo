@@ -207,15 +207,15 @@ const MOCK_DESCRIPTIONS = {
 // administrador); configurações de banco/fiscal só administrador (canAccessView).
 const SECTOR_ALLOWED_VIEWS = {
  financeiro: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "apisbancarias", "notasfiscais", "relatorios", "visualizarcustosprojeto", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusfinanceiro", "lss","v2-agenda","v2-avisos","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-estoque-controle","v2-relatorios","v2-bonificacao","v2-preventiva","v2-clientes-fiscais"],
- comercial: ["crm", "v2-crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
- vendas: ["crm", "v2-crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
+ comercial: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
+ vendas: ["crm", "clientes", "rankvendas", "vendas", "pessoas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "lss","v2-agenda","v2-avisos","v2-precificacao"],
  projetos: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360"],
  instaladores: ["instalacoes", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusinstalacao","v2-agenda","v2-avisos","v2-instalacoes","v2-entregas","v2-presenca"],
  presencas: ["presencas","v2-agenda","v2-avisos","v2-presenca"],
  engenharia: ["projetos", "visualizarcustosprojeto", "detalhecustoprojeto", "protocolos", "instalacoes", "estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-projeto360","v2-precificacao"],
  estoque: ["estoque", "visualizacaoprojeto", "detalhevisualizacaoprojeto","v2-agenda","v2-avisos","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas"],
  protocolos: ["protocolos", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusprotocolos", "statusentregakit","v2-agenda","v2-avisos"],
- diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "v2-crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-precificacao","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-rh","v2-folha","v2-estoque-controle","v2-relatorios","v2-bonificacao","v2-parametros","v2-preventiva","v2-clientes-fiscais"],
+ diretoria: ["financeirogeral", "detalhecustoprojeto", "contasfinanceiras", "receber", "pagar", "clientes", "pessoas", "banco", "notasfiscais", "relatorios", "projetos", "visualizarcustosprojeto", "protocolos", "instalacoes", "estoque", "crm", "rankvendas", "vendas", "visualizacaoprojeto", "detalhevisualizacaoprojeto", "statusvendas", "statusfinanceiro", "statusprotocolos", "statusinstalacao", "statusentregakit", "lss","v2-agenda","v2-avisos","v2-precificacao","v2-instalacoes","v2-estoque","v2-produtos","v2-fornecedores","v2-entregas","v2-presenca","v2-projeto360","v2-instalacao","v2-manutencao","v2-seguro","v2-monitoramento","v2-conciliacao","v2-pagar","v2-receber","v2-extrato","v2-custos","v2-fluxo","v2-fiscal","v2-fiscal-emitidas","v2-fiscal-recebidas","v2-rh","v2-folha","v2-estoque-controle","v2-relatorios","v2-bonificacao","v2-parametros","v2-preventiva","v2-clientes-fiscais"],
 };
 
 const SAVE_SCOPE_FIELDS = {
@@ -419,8 +419,6 @@ let rankingTvSellerCarouselTimer = null;
 let rankingTvSellerCarouselIndex = 0;
 let rankingTvSellerCarouselResizeBound = false;
 let rankingTvLastDataRefreshAt = null;
-let rankingTvAgendaCache = { period: "", items: [], fetchedAt: 0 };
-let rankingTvAgendaInFlight = false;
 
 // Ordem do funil é usada tanto para renderizar as colunas quanto para calcular
 // taxa de conversão por estágio nos relatórios. "ganho"/"perdido" são estágios
@@ -1337,7 +1335,6 @@ const viewNames = {
  usuarios: "Usuários",
  lss: "Seguro LSS",
  // telas da Aplicação 2 na versão unificada
- "v2-crm": "CRM",
  "v2-agenda": "Agenda e cronograma",
  "v2-avisos": "Comunicação",
  "v2-precificacao": "Precificação de instalação",
@@ -1617,9 +1614,6 @@ async function boot() {
     await loadSalesRankingTvStateFromServer();
    } catch (error) {
     console.warn("Não foi possível carregar o ranking da TV pelo servidor; usando cache disponível.", error);
-   }
-   if (new URLSearchParams(window.location.search).get("period") !== "year") {
-    await loadSalesTvAgenda(salesTvCalendarPeriod());
    }
    renderSalesRankingTvMode();
    startSalesRankingTvClock();
@@ -6976,30 +6970,16 @@ function setView(view) {
  document.querySelector("#newSaleBtn")?.classList.add("hidden");
  document.querySelector("#newTransactionBtn")?.classList.add("hidden");
  const signature=navigationDataSignature(),renderKey=String(view);
- if(navigationRenderCache.get(renderKey)!==signature || ["statusentregakit","statusinstalacao","statusvendas","statusfinanceiro","statusprotocolos"].includes(activeView)){
+ if(navigationRenderCache.get(renderKey)!==signature){
   if(pendingNavigationFrame)cancelAnimationFrame(pendingNavigationFrame);
-  // Feedback visual imediato: o usuário vê a tela trocar e um indicador de carga
-  // enquanto o render pesado (kanban, tabelas) ainda não terminou.
-  const activeSection = document.getElementById(activeView);
-  if (activeSection) activeSection.classList.add("view-rendering");
-  document.body.classList.add("view-switching");
   pendingNavigationFrame=requestAnimationFrame(()=>{
    pendingNavigationFrame=0;
    // Deixa o navegador pintar a nova tela antes de executar renderizações pesadas.
    // Isso elimina a sensação de que o clique "travou" durante cálculos/tabelas grandes.
    setTimeout(()=>{
-    if(currentRequestedView()!==view && document.body.dataset.view!==activeView){
-     document.body.classList.remove("view-switching");
-     activeSection?.classList.remove("view-rendering");
-     return;
-    }
-    try {
-     renderCurrentView(view);
-     navigationRenderCache.set(renderKey,navigationDataSignature());
-    } finally {
-     document.body.classList.remove("view-switching");
-     activeSection?.classList.remove("view-rendering");
-    }
+    if(currentRequestedView()!==view && document.body.dataset.view!==activeView)return;
+    renderCurrentView(view);
+    navigationRenderCache.set(renderKey,navigationDataSignature());
    },0);
   });
  }
@@ -7743,17 +7723,7 @@ function financialProjectKanbanStage(project) {
  return "status_pagamento";
 }
 function activeProjectsForStatus() {
- // Deduplica na leitura: projeto duplicado no estado (sync/migracao) virava
- // cartao e contador a mais nos quadros de status. Nao apaga dado nenhum.
- const vistos = new Set(), out = [];
- for (const project of state.projects) {
-  if (["cancelado"].includes(String(project.status || ""))) continue;
-  const chave = String(project.id || "").trim() || String(project.code || "").trim().toUpperCase();
-  if (chave && vistos.has(chave)) continue;
-  if (chave) vistos.add(chave);
-  out.push(project);
- }
- return out;
+ return state.projects.filter((project) => !["cancelado"].includes(String(project.status || "")));
 }
 function sectorStatusBoardId(sector) {
  return { vendas:"statusVendasKanban", financeiro:"statusFinanceiroKanban", instalacao:"statusInstalacaoKanban", entrega_kit:"statusEntregaKitKanban" }[sector] || "";
@@ -7776,16 +7746,15 @@ function bindSectorStatusSearch(sector) {
  const input = document.getElementById(sectorStatusSearchId(sector));
  if (input && input.dataset.sectorSearchBound !== "1") {
   input.dataset.sectorSearchBound = "1";
-  const renderBusca = () => (sector === "entrega_kit" ? renderKitDeliveryBoard() : renderSectorStatusBoard(sector));
-  input.addEventListener("input", renderBusca);
-  input.addEventListener("search", renderBusca);
+  input.addEventListener("input", () => renderSectorStatusBoard(sector));
+  input.addEventListener("search", () => renderSectorStatusBoard(sector));
  }
  const clear = document.querySelector(`[data-sector-search-clear="${sector}"]`);
  if (clear && clear.dataset.sectorSearchBound !== "1") {
   clear.dataset.sectorSearchBound = "1";
   clear.addEventListener("click", () => {
    if (input) input.value = "";
-   if (sector === "entrega_kit") renderKitDeliveryBoard(); else renderSectorStatusBoard(sector);
+   renderSectorStatusBoard(sector);
    input?.focus();
   });
  }
@@ -7985,7 +7954,10 @@ async function handleKitChatbotSubmit(event) {
  // Lumerinho Agente: consulta/lançamento com confirmação. Se o agente
  // não entender, cai na consulta de status do kit de sempre.
  try {
-  const r = await lumerinhoApi("comando", { texto: raw });
+  const contexto = { tela: location.hash || location.pathname,
+   registro: decodeURIComponent((location.hash || "").split("/").filter(Boolean).pop() || ""),
+   nome: document.title.replace(/\s*[-|].*$/, "").trim() };
+  const r = await lumerinhoApi("comando", { texto: raw, contexto });
   if (r && r.intencao && r.intencao !== "desconhecido") {
    appendKitChatBubble("bot", r.texto || "");
    if (r.confirmacao && r.confirmacao.token) appendLumerinhoConfirmacao(r.confirmacao.token);
@@ -8023,6 +7995,13 @@ function setLumerinhoOpen(open) {
  if (open) {
   const input = document.getElementById("kitChatbotInput");
   setTimeout(() => input?.focus(), 50);
+  if (!panel.dataset.alertasMostrados) {
+   panel.dataset.alertasMostrados = "1";
+   fetch("/api/v2/lumerinho/alertas", { credentials: "same-origin",
+    headers: { "X-Lumeris": "1" } })
+    .then((r) => r.json()).then((r) => { if (r && r.texto) appendKitChatBubble("bot", r.texto); })
+    .catch(() => {});
+  }
  }
 }
 
@@ -10626,13 +10605,6 @@ async function generateOpportunityProposalPdf() {
  if (!initialOpportunity.id || !state.opportunities.some((item) => item.id === initialOpportunity.id)) {
   toast("Selecione e salve uma oportunidade antes de gerar o PDF.");
   return;
- }
- // Garante pdf-lib + proposal-pdf (carregados em paralelo/background no boot)
- if (typeof window.LumerisEnsureProposalPdf === "function") {
-  try { await window.LumerisEnsureProposalPdf(); } catch (e) {
-   toast("Não foi possível carregar o gerador de PDF. Tente novamente.");
-   return;
-  }
  }
  const printWindow = window.open("", "_blank");
  if (!printWindow) return toast("Permita pop-ups para gerar a proposta.");
@@ -26658,9 +26630,6 @@ async function refreshSalesRankingTvMode() {
   } else {
    throw new Error("Endereço do servidor não configurado para atualizar o ranking da TV.");
   }
-  if (new URLSearchParams(window.location.search).get("period") !== "year") {
-   await loadSalesTvAgenda(salesTvCalendarPeriod());
-  }
   renderSalesRankingTvMode();
  } catch (error) {
   console.warn("Não foi possível atualizar o ranking da TV:", error);
@@ -27583,74 +27552,6 @@ function salesTvCalendarStatusLabel(status) {
  return status === "scheduled" ? "Data confirmada" : status === "uncertain" ? "Data incerta" : "Sem data";
 }
 
-// Agenda e cronograma na TV Mês: a API v2 já expande compromissos
-// recorrentes e rotinas semanais em `ocorrencias` para o período. Na TV
-// entram só compromissos (cal) e rotinas (rot), com título, horário e
-// responsável; tarefas do CRM ficam fora (dado de cliente não vai para a
-// tela de parede) e nenhuma descrição é exibida.
-// [tv-agenda-inicio]
-function salesTvAgendaNormalize(payload, period) {
- const ocorrencias = Array.isArray(payload?.ocorrencias) ? payload.ocorrencias : [];
- const itensPorRef = new Map((Array.isArray(payload?.itens) ? payload.itens : []).map((item) => [String(item?.id), item]));
- const horaValida = (valor) => (/^\d{2}:\d{2}/.test(String(valor || "")) ? String(valor).slice(0, 5) : "");
- return ocorrencias
-  .filter((ocorrencia) => (ocorrencia?.tipo === "cal" || ocorrencia?.tipo === "rot")
-   && String(ocorrencia?.data || "").slice(0, 7) === period
-   && String(ocorrencia?.titulo || "").trim() !== "")
-  .map((ocorrencia) => {
-   const cadastro = ocorrencia.tipo === "cal" ? itensPorRef.get(String(ocorrencia.ref)) : null;
-   return {
-    date: String(ocorrencia.data).slice(0, 10),
-    kind: ocorrencia.tipo === "rot" ? "rotina" : "agenda",
-    title: String(ocorrencia.titulo).trim(),
-    horaIni: horaValida(ocorrencia.hora_ini || cadastro?.hora_ini),
-    horaFim: horaValida(ocorrencia.hora_fim || cadastro?.hora_fim),
-    responsavel: String(ocorrencia.responsavel || cadastro?.responsavel || "").trim(),
-    bloqueio: Boolean(ocorrencia.bloqueio),
-   };
-  })
-  .sort((a, b) => a.date.localeCompare(b.date)
-   || (a.horaIni || "99:99").localeCompare(b.horaIni || "99:99")
-   || a.kind.localeCompare(b.kind)
-   || a.title.localeCompare(b.title, "pt-BR"));
-}
-// [tv-agenda-fim]
-
-function salesTvAgendaItems(period) {
- return rankingTvAgendaCache.period === period ? rankingTvAgendaCache.items : [];
-}
-
-// Busca a agenda do mês exibido na mesma sessão da TV, com cache de 60s
-// (o refresh da TV roda a cada 10s). Falha ou falta de permissão mantém o
-// que já estava na tela, sem erro visível para quem assiste.
-async function loadSalesTvAgenda(period) {
- if (!period || window.location.protocol === "file:" || rankingTvAgendaInFlight) return salesTvAgendaItems(period);
- if (rankingTvAgendaCache.period === period && Date.now() - rankingTvAgendaCache.fetchedAt < 60000) {
-  return rankingTvAgendaCache.items;
- }
- rankingTvAgendaInFlight = true;
- try {
-  const [year, month] = period.split("-").map(Number);
-  const lastDay = new Date(year, month, 0).getDate();
-  const url = `/api/v2/agenda?de=${period}-01&ate=${period}-${String(lastDay).padStart(2, "0")}&ver=todos`;
-  const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { "X-Lumeris": "1" } });
-  if (!response.ok) throw new Error(`Agenda respondeu ${response.status}.`);
-  const payload = await response.json();
-  rankingTvAgendaCache = { period, items: salesTvAgendaNormalize(payload, period), fetchedAt: Date.now() };
- } catch (error) {
-  console.warn("Não foi possível carregar a agenda da TV; mantendo ranking e serviços.", error);
-  if (rankingTvAgendaCache.period !== period) rankingTvAgendaCache = { period, items: [], fetchedAt: Date.now() };
- } finally {
-  rankingTvAgendaInFlight = false;
- }
- return salesTvAgendaItems(period);
-}
-
-function salesTvAgendaHoraLabel(item) {
- if (!item.horaIni) return "Dia todo";
- return item.horaFim ? `${item.horaIni} às ${item.horaFim}` : item.horaIni;
-}
-
 function renderSalesCalendarTvMode() {
  const params = new URLSearchParams(window.location.search);
  const mode = params.get("period") === "year" ? "year" : "month";
@@ -27679,14 +27580,6 @@ function renderSalesCalendarTvMode() {
    eventsByDate.get(key).push(item);
   });
  });
- const agendaItems = salesTvAgendaItems(period);
- const agendaByDate = new Map();
- agendaItems.forEach((item) => {
-  if (!agendaByDate.has(item.date)) agendaByDate.set(item.date, []);
-  agendaByDate.get(item.date).push(item);
- });
- const agendaCount = agendaItems.filter((item) => item.kind === "agenda").length;
- const rotinaCount = agendaItems.filter((item) => item.kind === "rotina").length;
  const dayNames = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
  const dayHead = dayNames.map((name) => `<div class="tvcal-weekday">${name}</div>`).join("");
  const dayCells = Array.from({ length: cellCount }, (_, index) => {
@@ -27694,24 +27587,15 @@ function renderSalesCalendarTvMode() {
   if (day < 1 || day > daysInMonth) return `<div class="tvcal-day tvcal-day-empty" aria-hidden="true"></div>`;
   const iso = salesTvCalendarDateIso(year, month, day);
   const events = (eventsByDate.get(iso) || []).slice().sort((a, b) => String(a.scheduleCertainty || "").localeCompare(String(b.scheduleCertainty || "")) || String(projectName(a.projectId)).localeCompare(String(projectName(b.projectId)), "pt-BR"));
-  const agendaDoDia = agendaByDate.get(iso) || [];
-  const serviceMarkup = events.map((item) => {
+  const eventMarkup = events.slice(0, 3).map((item) => {
    const status = salesTvCalendarRowStatus(item);
    const name = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço");
    const customer = installationScheduleCustomerLabel(item.customerId, state.projects.find((entry) => entry.id === item.projectId));
    return `<span class="tvcal-event tvcal-${status}" title="${escapeHtml(name)} · ${escapeHtml(customer)} · ${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}"><b>${escapeHtml(name)}</b><small>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}${status === "uncertain" ? " · INCERTA" : ""}</small><small class="tvcal-event-customer">Cliente: ${escapeHtml(customer)}</small></span>`;
-  });
-  const agendaMarkup = agendaDoDia.map((item) => {
-   const rotulo = item.bloqueio ? "Agenda travada" : item.kind === "rotina" ? "Rotina" : "Compromisso";
-   const detalhe = [salesTvAgendaHoraLabel(item), item.responsavel].filter(Boolean).join(" · ");
-   return `<span class="tvcal-event tvcal-${item.kind}" title="${escapeHtml(rotulo)} · ${escapeHtml(item.title)} · ${escapeHtml(detalhe)}"><b>${escapeHtml(item.title)}</b><small>${escapeHtml(rotulo)} · ${escapeHtml(detalhe)}</small></span>`;
-  });
-  const allMarkup = [...serviceMarkup, ...agendaMarkup];
-  const eventMarkup = allMarkup.slice(0, 3).join("");
-  const extra = allMarkup.length > 3 ? `<small class="tvcal-more">+${allMarkup.length - 3} item(ns)</small>` : "";
+  }).join("");
+  const extra = events.length > 3 ? `<small class="tvcal-more">+${events.length - 3} serviço(s)</small>` : "";
   const isToday = iso === todayIso;
-  const totalDoDia = events.length + agendaDoDia.length;
-  const ariaLabel = `Abrir detalhes do dia ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}${totalDoDia ? ` · ${events.length} serviço(s), ${agendaDoDia.length} compromisso(s)/rotina(s)` : " · sem serviços ou compromissos"}`;
+  const ariaLabel = `Abrir detalhes dos serviços de ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}${events.length ? ` · ${events.length} serviço(s)` : " · sem serviços agendados"}`;
   return `<button type="button" class="tvcal-day tvcal-day-button${isToday ? " tvcal-today" : ""}" data-tvcal-date="${iso}" aria-label="${escapeHtml(ariaLabel)}"><span class="tvcal-day-number">${day}${isToday ? `<span>HOJE</span>` : ""}</span><span class="tvcal-events">${eventMarkup}${extra}</span><span class="tvcal-day-open-hint">Ver detalhes</span></button>`;
  }).join("");
  const scheduledCount = rows.filter((row) => row.rowStatus === "scheduled").length;
@@ -27732,9 +27616,9 @@ function renderSalesCalendarTvMode() {
    </header>
    <main class="tvcal-main">
     <section class="tvcal-calendar-panel">
-     <div class="tvcal-calendar-heading"><div><h2>Agenda do mês</h2><p>Serviços, compromissos e rotinas previstos por dia</p></div><div class="tvcal-summary"><span class="tvcal-summary-green"><b>${scheduledCount}</b> confirmados</span><span class="tvcal-summary-yellow"><b>${uncertainCount}</b> incertos</span><span class="tvcal-summary-red"><b>${pendingCount}</b> sem data</span><span class="tvcal-summary-purple"><b>${agendaCount}</b> compromissos</span><span class="tvcal-summary-blue"><b>${rotinaCount}</b> rotinas</span></div></div>
+     <div class="tvcal-calendar-heading"><div><h2>Agenda do mês</h2><p>Serviços previstos por dia de execução</p></div><div class="tvcal-summary"><span class="tvcal-summary-green"><b>${scheduledCount}</b> confirmados</span><span class="tvcal-summary-yellow"><b>${uncertainCount}</b> incertos</span><span class="tvcal-summary-red"><b>${pendingCount}</b> sem data</span></div></div>
      <div class="tvcal-grid"><div class="tvcal-weekdays">${dayHead}</div><div class="tvcal-days" style="--tvcal-weeks:${cellCount / 7}">${dayCells}</div></div>
-     <div class="tvcal-legend"><span><i class="green"></i> Serviço com data confirmada</span><span><i class="yellow"></i> Serviço com data incerta</span><span><i class="red"></i> Serviço sem data definida</span><span><i class="purple"></i> Compromisso da agenda</span><span><i class="blue"></i> Rotina do cronograma</span></div>
+     <div class="tvcal-legend"><span><i class="green"></i> Data confirmada</span><span><i class="yellow"></i> Data incerta</span><span><i class="red"></i> Sem data definida</span></div>
     </section>
     <aside class="tvcal-sidebar"><div class="tvcal-sidebar-header"><div><span>VISÃO GERAL</span><h2>Projetos e serviços</h2></div><strong>${rows.length}</strong></div><div class="tvcal-sidebar-list">${sidebar}</div></aside>
    </main>
@@ -27756,8 +27640,7 @@ function openSalesTvCalendarDayDetails(dateIso) {
  const items = (Array.isArray(state.installations) ? state.installations : [])
   .filter((item) => (Array.isArray(item?.scheduledDates) && item.scheduledDates.length ? item.scheduledDates.includes(dateIso) : item?.scheduledDate === dateIso) && normalizeInstallationStatus(item.status) !== "cancelada")
   .sort((a, b) => String(projectName(a.projectId) || personName(a.customerId)).localeCompare(String(projectName(b.projectId) || personName(b.customerId)), "pt-BR"));
- const agendaDoDia = salesTvAgendaItems(dateIso.slice(0, 7)).filter((item) => item.date === dateIso);
- const serviceCards = items.map((item) => {
+ const cards = items.length ? items.map((item) => {
   const project = state.projects.find((entry) => entry.id === item.projectId);
   const title = installationScheduleProjectTitle(item.projectId, item.customerId, "Serviço sem título");
   const customer = installationScheduleCustomerLabel(item.customerId, project);
@@ -27767,19 +27650,11 @@ function openSalesTvCalendarDayDetails(dateIso) {
    <div class="tvcal-detail-card-head"><span class="tvcal-detail-status-dot"></span><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(installationTypeLabel(item.serviceType || "instalacao_projeto"))}</p></div><span class="tvcal-detail-status-label">${certainty === "incerta" ? "DATA INCERTA" : "DATA CONFIRMADA"}</span></div>
    <div class="tvcal-detail-fields"><div><small>Cliente</small><strong>${escapeHtml(customer)}</strong></div><div><small>Projeto</small><strong>${escapeHtml(title)}</strong></div><div><small>Equipe / responsável</small><strong>${escapeHtml(item.team || "Não definido")}</strong></div><div><small>Status do serviço</small><strong>${escapeHtml(installationStatusLabel(item.status || "sem_programacao"))}</strong></div><div class="tvcal-detail-notes"><small>Observações</small><p>${escapeHtml(notes)}</p></div></div>
   </article>`;
- }).join("");
- const agendaCards = agendaDoDia.map((item) => {
-  const rotulo = item.bloqueio ? "AGENDA TRAVADA" : item.kind === "rotina" ? "ROTINA DO CRONOGRAMA" : "COMPROMISSO DA AGENDA";
-  return `<article class="tvcal-detail-card tvcal-detail-${item.kind}">
-   <div class="tvcal-detail-card-head"><span class="tvcal-detail-status-dot"></span><div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(salesTvAgendaHoraLabel(item))}</p></div><span class="tvcal-detail-status-label">${rotulo}</span></div>
-   <div class="tvcal-detail-fields"><div><small>Horário</small><strong>${escapeHtml(salesTvAgendaHoraLabel(item))}</strong></div><div><small>Responsável</small><strong>${escapeHtml(item.responsavel || "Não definido")}</strong></div></div>
-  </article>`;
- }).join("");
- const cards = (serviceCards + agendaCards) || `<div class="tvcal-detail-empty"><strong>Nada previsto para este dia.</strong><span>Escolha outro dia do calendário para consultar serviços, compromissos e rotinas.</span></div>`;
+ }).join("") : `<div class="tvcal-detail-empty"><strong>Nenhum serviço agendado para este dia.</strong><span>Escolha outro dia do calendário para consultar os serviços previstos.</span></div>`;
  const overlay = document.createElement("div");
  overlay.className = "tvcal-details-overlay";
  overlay.id = "tvcalDetailsOverlay";
- overlay.innerHTML = `<section class="tvcal-details-dialog" role="dialog" aria-modal="true" aria-labelledby="tvcalDetailsTitle"><header class="tvcal-details-header"><div><span>DETALHES DA AGENDA</span><h2 id="tvcalDetailsTitle">${escapeHtml(dateLabel)}</h2><p>${items.length} ${items.length === 1 ? "serviço previsto" : "serviços previstos"} · ${agendaDoDia.length} ${agendaDoDia.length === 1 ? "compromisso/rotina" : "compromissos/rotinas"}</p></div><button type="button" class="tvcal-details-close" data-tvcal-details-close aria-label="Fechar detalhes">×</button></header><div class="tvcal-details-list">${cards}</div><footer class="tvcal-details-footer"><span><i class="green"></i> Confirmada</span><span><i class="yellow"></i> Incerta</span><span><i class="purple"></i> Compromisso</span><span><i class="blue"></i> Rotina</span><button type="button" class="tvcal-details-close-btn" data-tvcal-details-close>Fechar</button></footer></section>`;
+ overlay.innerHTML = `<section class="tvcal-details-dialog" role="dialog" aria-modal="true" aria-labelledby="tvcalDetailsTitle"><header class="tvcal-details-header"><div><span>DETALHES DA AGENDA</span><h2 id="tvcalDetailsTitle">${escapeHtml(dateLabel)}</h2><p>${items.length} ${items.length === 1 ? "serviço previsto" : "serviços previstos"}</p></div><button type="button" class="tvcal-details-close" data-tvcal-details-close aria-label="Fechar detalhes">×</button></header><div class="tvcal-details-list">${cards}</div><footer class="tvcal-details-footer"><span><i class="green"></i> Confirmada</span><span><i class="yellow"></i> Incerta</span><button type="button" class="tvcal-details-close-btn" data-tvcal-details-close>Fechar</button></footer></section>`;
  document.querySelector("#salesRankingTvScreen")?.appendChild(overlay);
  overlay.querySelectorAll("[data-tvcal-details-close]").forEach((button) => button.addEventListener("click", () => overlay.remove()));
  overlay.addEventListener("click", (event) => { if (event.target === overlay) overlay.remove(); });
