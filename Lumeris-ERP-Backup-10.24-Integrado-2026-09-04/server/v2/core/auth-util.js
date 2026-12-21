@@ -332,6 +332,9 @@ async function podeOperacional(u, method, sub, body, query) {
   if (method !== "GET") for (const a of u.abas_ver || []) abas.delete(a);
   if (["ping", "sessao", "logout", "meta", "acesso/minha-senha"].includes(p)) return true;
   if (p === "agenda" || p.startsWith("agenda/")) return true;
+  // Lumerinho Agente: qualquer logado conversa; cada intenção exige
+  // dentro do módulo a mesma aba/rota que a tela exige.
+  if (p === "lumerinho" || p.startsWith("lumerinho/")) return true;
   if (method === "GET" && (p === "params" || (p.startsWith("consulta/") && p.split("/").length === 3))) return true;
   if (p === "params" && method === "PUT") {
     const chaves = body && typeof body === "object" ? Object.keys(body) : [];

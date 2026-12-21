@@ -24,7 +24,8 @@ const obras = require("./api/obras");
 const agenda = require("./api/agenda");
 const precificacao = require("./api/precificacao");
 const relatorios = require("./api/relatorios"); // hub de Relatórios + Projeto 360° (migração 005)
-const pontes = require("./pontes"); // fase 4: pontes App 1<->v2, backup unificado, tabelas de projeto
+const pontes = require("./pontes");
+const lumerinho = require("./api/lumerinho"); // agente de ação (fases 1 e 2) // fase 4: pontes App 1<->v2, backup unificado, tabelas de projeto
 
 // Fase 3 (outra frente, em paralelo): entrega/fiscal/rh entram por
 // require opcional tolerante a ausência. Carregado preguiçosamente a
@@ -324,6 +325,7 @@ async function despachar(req, res) {
   // Despacho na mesma ordem do server/index.js do porte, com os módulos
   // da fase 3 (entrega/fiscal/rh) antes do financeiro, como no Java.
   const rotas = [
+    () => lumerinho.rotaLumerinho(method, sub, body, query, quem, ip, usuario),
     () => cadastros.rotaCadastros(method, sub, body, query, quem, ip),
     () => pessoas.rotaPessoas(method, sub, body, query),
     () => banco.rotaBanco(method, sub, body, query, quem, ip),
