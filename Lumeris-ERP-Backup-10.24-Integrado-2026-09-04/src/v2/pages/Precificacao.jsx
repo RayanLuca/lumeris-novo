@@ -151,6 +151,7 @@ export default function Precificacao({ oportunidade = null }) {
   const [sujo, setSujo] = useState(false), [impr, setImpr] = useState(null)   // alterado depois de salvar · proposta a imprimir
   const topo = useRef(null)
   const [cfg, setCfg] = useState(false)               // janela da Configuração de propostas
+  const [vinc, setVinc] = useState(false)             // 21/12/2026: lista de orçamentos salvos sem oportunidade
 
   // imprime depois que a proposta foi desenhada; o título vira o nome do PDF
   useEffect(() => {
@@ -203,6 +204,16 @@ export default function Precificacao({ oportunidade = null }) {
 
   const hist = b.adicionais_historico
   const orcs = oportunidade ? b.orcamentos.filter((o) => o.oportunidade_id === oportunidade.id) : b.orcamentos
+  // orçamentos salvos fora do CRM (sem oportunidade), os do mesmo cliente primeiro
+  const chaveCli = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+  const livres = oportunidade ? b.orcamentos.filter((o) => !o.oportunidade_id)
+    .sort((x, y) => (chaveCli(y.cliente) === chaveCli(oportunidade.cliente_nome)) - (chaveCli(x.cliente) === chaveCli(oportunidade.cliente_nome))) : []
+  async function vincular(o) {
+    try {
+      await api(`crm/oportunidades/${oportunidade.id}/vincular-orcamento`, { method: 'POST', body: { orcamento_id: o.id } })
+      await carregar(); setVinc(false); setToast(`Orçamento de ${o.cliente} ligado a esta oportunidade.`)
+    } catch (e) { setToast(e.message) }
+  }
   const fechados = orcs.filter((o) => o.status === 'FECHADO').length, decididos = orcs.filter((o) => o.status !== 'ABERTO').length
 
   return (
@@ -327,7 +338,13 @@ export default function Precificacao({ oportunidade = null }) {
 
       {/* ------------------------------------------------ orçamentos salvos: orçado × real */}
       <div className="card">
-        <h2>{oportunidade ? `Simulações de ${oportunidade.cliente_nome || 'oportunidade'}` : 'Orçamentos'}</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><h2 style={{ marginRight: 'auto' }}>{oportunidade ? `Simulações de ${oportunidade.cliente_nome || 'oportunidade'}` : 'Orçamentos'}</h2>
+          {oportunidade && <button className="btn" onClick={() => setVinc((x) => !x)}>Vincular orçamento salvo</button>}</div>
+        {vinc && <div className="tablewrap" style={{ maxHeight: 260, margin: '8px 0 12px' }}>{livres.length ? <table className="t">
+          <thead><tr><th>Data</th><th>Cliente</th><th>Empresa</th><th>Opção</th><th className="num">Preço</th><th>Situação</th><th /></tr></thead>
+          <tbody>{livres.map((o) => <tr key={o.id}><td>{dateBR((o.atualizado_em || '').slice(0, 10))}</td><td>{o.cliente}</td><td>{o.empresa}</td><td>{(OPC.find((x) => x[0] === o.opcao) || [])[1]}</td>
+            <td className="num">{brl(o.preco)}</td><td><Badge tone={tomStatus[o.status]}>{ST[o.status] || o.status}</Badge></td><td><button className="btn sm" onClick={() => vincular(o)}>Vincular</button></td></tr>)}</tbody></table>
+          : <div className="muted">Nenhum orçamento salvo sem oportunidade.</div>}</div>}
         <div className="sub">{orcs.length ? <>Fechados {fechados} de {decididos} decididos{decididos ? ` (${pct(fechados / decididos)})` : ''}. A margem real vem da DRE do projeto ligado: é ela que mostra se o preço está certo.</> : 'Os orçamentos salvos aparecem aqui.'}</div>
         {orcs.length > 0 && <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t">
           <thead><tr><th>Data</th><th>ID projeto</th><th>Cliente</th><th>Empresa</th><th>Opção</th><th className="num">Preço</th><th className="num">Margem orçada</th><th className="num">Lucro líquido</th><th>Situação</th><th>Projeto</th><th className="num">Margem real</th><th className="num">Diferença</th></tr></thead>

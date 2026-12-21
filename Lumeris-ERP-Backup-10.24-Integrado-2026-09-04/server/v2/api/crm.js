@@ -781,6 +781,25 @@ const simulacoes = (oportId) => all(
   "SELECT id, cliente, empresa, opcao, preco, margem, status, atualizado_em FROM precificacoes " +
   "WHERE oportunidade_id=$1 ORDER BY id DESC", [oportId]);
 
+// 21/12/2026: liga à oportunidade um orçamento salvo antes na tela de Precificação (sem oportunidade).
+// Só orçamento ainda livre; o que já é de outra oportunidade é recusado.
+async function vincularOrcamento(quem, ip, oportId, corpo) {
+  const oid = Math.trunc(Number(corpo && corpo.orcamento_id) || 0);
+  if (oid <= 0) throw new ApiError("Escolha o orçamento.");
+  return transacao(async (tx) => {
+    const r = await tx.one("SELECT id, cliente, oportunidade_id FROM precificacoes WHERE id=$1 FOR UPDATE", [oid]);
+    if (!r) throw new ApiError("Orçamento não encontrado.", 404);
+    const atual = r.oportunidade_id === null || r.oportunidade_id === undefined ? null : Number(r.oportunidade_id);
+    if (atual === oportId) return { ok: true };
+    if (atual !== null) {
+      throw new ApiError("Este orçamento já está ligado a outra oportunidade.");
+    }
+    await tx.query("UPDATE precificacoes SET oportunidade_id=$1 WHERE id=$2 AND oportunidade_id IS NULL", [oportId, oid]);
+    await registrarTrilha(tx, quem, ip, "vincular orçamento", "precificacoes", oid, { oportunidade_id: null }, { oportunidade_id: oportId });
+    return { ok: true };
+  });
+}
+
 // ================================================================== atividades
 const atividades = (oportId) => all(
   "SELECT * FROM crm_atividades WHERE oportunidade_id=$1 ORDER BY COALESCE(data, criado_em) DESC, id DESC",
@@ -1854,6 +1873,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));
         if (acao === "simulacoes" && method === "GET") return ok(await simulacoes(rid));
+        if (acao === "vincular-orcamento" && method === "POST") return ok(await vincularOrcamento(quem, ip, rid, corpo));
         if (acao === "atividades" && method === "GET") return ok(await atividades(rid));
         if (acao === "atividades" && method === "POST") return ok(await criarAtividade(ctx, rid, corpo));
         if (acao === "linha" && method === "GET") return ok(await linhaDoTempo(rid));

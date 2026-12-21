@@ -246,7 +246,7 @@ export default function V2App() {
   const telas = ctx && {
     crm: <Crm rota={rotaCrm} />,
     rankvendas: <RankVendas />,
-    statusvendas: <Obras rota="obras/vendas" />,
+    statusvendas: <StatusProjetos consulta />,   // 21/12/2026: espelho só de consulta do Status dos Projetos
     vendas: <Vendas />,
     statuskit: <Obras rota="obras/kit" />,
     visaogeral: <StatusProjetos rota={rotaVisao} />,

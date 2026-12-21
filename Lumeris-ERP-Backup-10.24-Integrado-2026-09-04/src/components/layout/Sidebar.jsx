@@ -5,40 +5,44 @@ import React, { useEffect, useState } from 'react';
 const MENU_UNIFICADO = [
   ["Principal", [
     ["dashboard", "Dashboard", "DB"],
-    ["v2-visaogeral", "Visualização Geral", "VG"],   // 21/12/2026: status dos projetos da v2 (lê o CRM novo)
     // Relatórios no Principal (não no Financeiro): no Lumeris Financeiro é a
     // tela de "Visão geral" — hub comercial/DRE/estoque, não só financeiro.
     ["v2-relatorios", "Relatórios", "RE"],
+  ]],
+  ["Rotina", [
+    ["v2-agenda", "Agenda", "AG"],
+    ["v2-avisos", "Comunicação", "CM"],
   ]],
   ["Vendas", [
     ["v2-clientes-fiscais", "Clientes", "CL"],   // 21/12/2026: cadastro único (ID fixo); o CRM busca e cria aqui
     ["v2-crm", "CRM", "CR"],   // 21/12/2026: CRM novo (Aplicação 2); o antigo da App 1 saiu do menu
     ["lss", "Seguro LSS", "LSS"],
     ["v2-rankvendas", "Rank de vendas", "RK"],
-    ["v2-statusvendas", "Status Vendas", "SV"],
-    ["v2-vendas", "Vendas", "VE"],
+    ["v2-statusvendas", "Status Vendas", "SV"],   // 21/12/2026: espelho só de consulta do Status dos Projetos
     ["v2-precificacao", "Precificação", "PC"],
+    // 21/12/2026: "Vendas" saiu do menu; a venda consolidada no CRM alimenta o Rank e os Relatórios
   ]],
-  ["Rotina", [
-    ["v2-agenda", "Agenda", "AG"],
-    ["v2-avisos", "Comunicação", "CM"],
+  ["Projetos", [
+    ["protocolos", "Central de protocolos e concessionárias", "CP"],
+    ["v2-visaogeral", "Status dos Projetos", "SP"],   // 21/12/2026: antes "Visualização Geral"
+    ["v2-bonificacao", "Bonificação operacional", "BO"],
   ]],
   ["Instalação", [
-    ["v2-instalacoes", "Instalação", "IN"],
-    ["v2-statuskit", "Status Entrega do Kit", "EK"],   // 21/12/2026: quadro novo (aba Entrega do kit)
+    ["v2-projeto360", "Projeto 360°", "P360"],
+    ["v2-instalacoes", "Instalações", "IN"],
+    ["v2-entregas", "Entrega técnica", "ET"],
     ["v2-estoque", "Estoque", "ES"],
     ["v2-produtos", "Produtos", "PD"],
     ["v2-fornecedores", "Fornecedores", "FO"],
-    ["v2-entregas", "Entrega técnica", "ET"],
-    ["v2-presenca", "Presenças", "PE"],
+    ["v2-presenca", "Controle de presença", "PE"],
+    // 21/12/2026: "Status Entrega do Kit" saiu do menu; o quadro segue como aba do Status dos Projetos
   ]],
   ["Financeiro", [
-    ["v2-projeto360", "Projeto 360°", "P360"],
     ["v2-instalacao", "Projetos instalação", "PI"],
     ["v2-manutencao", "Projetos manutenção", "PM"],
-    ["v2-seguro", "Seguro", "SG"],
-    ["v2-monitoramento", "Monitoramento", "MO"],
     ["v2-preventiva", "Manutenção preventiva", "MP"],
+    ["v2-seguro", "Seguros", "SG"],
+    ["v2-monitoramento", "Monitoramento", "MO"],
   ]],
   ["Banco", [
     ["v2-conciliacao", "Conciliação", "CB"],
@@ -58,7 +62,6 @@ const MENU_UNIFICADO = [
   ["Pessoas", [
     ["v2-rh", "RH e Pessoas", "RH"],
     ["v2-folha", "Folha de pagamento", "FP"],
-    ["v2-bonificacao", "Bonificação operacional", "BO"],
   ]],
   ["Configurações", [
     ["configpropostas", "Configuração de propostas", "CP", "navProposalSettings"],

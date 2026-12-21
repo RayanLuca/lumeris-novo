@@ -19,7 +19,7 @@ export default function DashboardPage() {
           </div>
           <div className={"management-area-actions"}>
             <span className={"management-period"} id={"dashboardSalesPeriod"}></span>
-            <button className={"secondary-btn"} type={"button"} data-dashboard-view={"rankvendas"}>
+            <button className={"secondary-btn"} type={"button"} data-dashboard-view={"v2-rankvendas"}>
               {"Abrir Rank Vendas"}
             </button>
           </div>

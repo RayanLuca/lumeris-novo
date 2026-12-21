@@ -20,7 +20,7 @@ const NOME_GRUPO = { kit: 'Kit', instalacao: 'Instalação', homologacao: 'Homol
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const nomeEtapa = (e) => e.charAt(0) + e.slice(1).toLowerCase()
 
-function Ficha({ id, depois }) {
+function Ficha({ id, depois, consulta = false, voltar = () => ir('obras') }) {
   const [f, setF] = useState(null), [ed, setEd] = useState(null), [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false)
   const carregar = () => api(`obras/projetos/${id}`).then((x) => { setF(x); setEd({ ...x.detalhes, compra_kit: x.projeto.compra_kit ?? '', etapa: x.etapa, data_homologacao: x.projeto.data_homologacao || '' }) }).catch((e) => setErro(e.message))
   useEffect(() => { carregar() }, [id]) // eslint-disable-line
@@ -36,12 +36,15 @@ function Ficha({ id, depois }) {
     } catch (e) { setErro(e.message) } finally { setSalvando(false) }
   }
   const idx = f.etapas.indexOf(ed.etapa)
+  // 21/12/2026: em Status Vendas a ficha é só consulta (fieldset desligado, sem Salvar)
   return <div className="sp-ficha">
+    {consulta && <div className="card toolbar"><button className="btn" onClick={voltar}>← Voltar para o quadro</button><span className="muted">Só consulta. Para alterar, use Projetos › Status dos Projetos.</span></div>}
+    <fieldset disabled={consulta} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <div className="card">
       <div className="prot-form-head">
         <div><h2>{p.id_projeto || `Projeto #${p.id}`} · {p.cliente}</h2>
           <small className="muted">{cap(p.empresa || '')}{p.vendedor ? ` · vendedor ${p.vendedor}` : ''} · início {dateBR(p.inicio)}{p.modulos ? ` · ${p.modulos} módulos` : ''} · status no Financeiro: <b>{p.status_projeto || '–'}</b></small></div>
-        <button className="btn" onClick={() => ir('obras')}>← Voltar para o quadro</button>
+        {!consulta && <button className="btn" onClick={voltar}>← Voltar para o quadro</button>}
       </div>
       {erro && <div className="err">{erro}</div>}
       <div className="sp-esteira">{f.etapas.map((e, i) => <button key={e} type="button" className={'sp-passo' + (i < idx ? ' feito' : i === idx ? ' atual' : '')} onClick={() => setEd((x) => ({ ...x, etapa: e }))}>
@@ -92,12 +95,15 @@ function Ficha({ id, depois }) {
           return <li key={i}><span className="muted">{dateBR(String(h.quando).slice(0, 10))} {String(h.quando).slice(11, 16)} · {h.papel}</span> {a.etapa ? nomeEtapa(a.etapa) : '–'} → <b>{d.etapa ? nomeEtapa(d.etapa) : '–'}</b>{d.origem ? <span className="muted"> ({d.origem})</span> : ''}</li> })}</ul></>}
       </section>
     </div>
-    <div className="card toolbar"><span style={{ marginLeft: 'auto' }} /><button className="btn" onClick={() => ir('obras')}>Cancelar</button><button className="btn pri" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar projeto'}</button></div>
+    </fieldset>
+    {!consulta && <div className="card toolbar"><span style={{ marginLeft: 'auto' }} /><button className="btn" onClick={voltar}>Cancelar</button><button className="btn pri" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar projeto'}</button></div>}
   </div>
 }
 
-export default function StatusProjetos({ rota = 'obras' }) {
-  const sub = rota.split('/')[1] || ''
+// consulta (21/12/2026): Status Vendas abre este mesmo quadro só para ver; a ficha abre aqui mesmo, sem mudar de tela.
+export default function StatusProjetos({ rota = 'obras', consulta = false }) {
+  const [aberto, setAberto] = useState(null)
+  const sub = consulta ? (aberto ? String(aberto) : '') : (rota.split('/')[1] || '')
   const [d, setD] = useState(null), [erro, setErro] = useState('')
   const [f, setF] = useState(() => { try { return { busca: '', empresa: '', vendedor: '', grupo: '', ocultar: true, ...JSON.parse(localStorage.getItem('spFiltros') || '{}') } } catch { return { busca: '', empresa: '', vendedor: '', grupo: '', ocultar: true } } })
   useEffect(() => { try { localStorage.setItem('spFiltros', JSON.stringify(f)) } catch { /* ok */ } }, [f])
@@ -109,7 +115,7 @@ export default function StatusProjetos({ rota = 'obras' }) {
     return (d?.projetos || []).filter((r) => (!q || semAcento([r.id_projeto, r.cliente, r.vendedor, r.kit_fornecedor].join(' ')).includes(q))
       && (!f.empresa || r.empresa === f.empresa) && (!f.vendedor || r.vendedor === f.vendedor) && (!f.grupo || r.grupo === f.grupo))
   }, [d, f])
-  if (/^\d+$/.test(sub)) return <>{toast}<Ficha id={Number(sub)} depois={setToast} /></>
+  if (/^\d+$/.test(sub)) return <>{toast}<Ficha id={Number(sub)} depois={setToast} consulta={consulta} voltar={consulta ? () => setAberto(null) : undefined} /></>
   if (!d) return <div className="card">{erro || 'Carregando…'}</div>
   const mover = async (r, etapa) => { try { await api(`obras/projetos/${r.vinc_ref}`, { method: 'PUT', body: { etapa } }); load() } catch (e) { setToast(e.message) } }
   const todos = d.projetos
@@ -118,7 +124,7 @@ export default function StatusProjetos({ rota = 'obras' }) {
   return <div>
     {toast}
     <div className="card">
-      <div className="panel-head"><div><h2>Status dos projetos</h2><small className="muted">Kit → instalação → homologação num quadro só. Clique no cartão para abrir a ficha; arraste para mudar a etapa.</small></div></div>
+      <div className="panel-head"><div><h2>{consulta ? 'Status Vendas' : 'Status dos projetos'}</h2><small className="muted">{consulta ? 'Espelho do Status dos Projetos, só para consulta. Clique no cartão para ver a ficha.' : 'Kit → instalação → homologação num quadro só. Clique no cartão para abrir a ficha; arraste para mudar a etapa.'}</small></div></div>
       {erro && <div className="err">{erro}</div>}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', margin: '6px 0 12px' }}>
         {[['', 'Todos os projetos', todos.length, 'Projetos de instalação no quadro'], ['kit', 'Kit', conta('kit'), 'Aguardando compra, comprado ou entregue'],
@@ -133,7 +139,7 @@ export default function StatusProjetos({ rota = 'obras' }) {
       </div>
     </div>
     <Quadro colunas={d.etapas.filter((e) => !f.grupo || d.grupos[e] === f.grupo).map((e) => [e, nomeEtapa(e)])} rows={lista} chave={(r) => r.vinc_ref}
-      onOpen={(r) => ir(`obras/${r.vinc_ref}`)} onMove={mover} vazio="Nenhum projeto nesta etapa"
+      onOpen={(r) => (consulta ? setAberto(r.vinc_ref) : ir(`obras/${r.vinc_ref}`))} onMove={consulta ? undefined : mover} vazio="Nenhum projeto nesta etapa"
       cartao={(r) => <>
         <div className="ktop"><div className="kid">{r.id_projeto || `#${r.vinc_ref}`}</div><span className="muted">{NOME_GRUPO[r.grupo]}</span></div>
         <div className="kcli">{r.cliente}</div>
