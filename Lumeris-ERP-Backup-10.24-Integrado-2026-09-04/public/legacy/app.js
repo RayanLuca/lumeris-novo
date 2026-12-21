@@ -11584,7 +11584,9 @@ function desenharDashboardInstalacao({ pending, unscheduled, waitingRelease, pro
 // ficam no Financeiro novo; os serviços ficam na Instalação nova. A tela é a
 // mesma: cada bloco só troca a fonte dos números quando a API responde. Se o
 // setor do usuário não tiver a tela (403) ou a API falhar, o bloco fica como
-// a App 1 desenhou. Estoque, Protocolos e saldos bancários continuam da App 1.
+// a App 1 desenhou. Notas fiscais do mês vêm do Fiscal novo. Estoque,
+// Protocolos e saldos bancários continuam da App 1 (saldos sobem junto com os
+// dados reais).
 // var (e não let/const): o boot pode desenhar o Dashboard antes desta linha
 // ser executada, e let/const dariam erro de acesso antes da inicialização.
 var DASHBOARD_V2_VALIDADE_MS = 60000;
@@ -11610,8 +11612,10 @@ function dashboardV2Carregar() {
    dashboardV2Get(`crm/rank/tv?modo=ano&periodo=${period.slice(0, 4)}`),
    dashboardV2Get("contas"),
    dashboardV2Get("obras/servicos"),
-  ]).then(([mes, ano, contas, servicos]) => {
-   dashboardV2Cache = { period, em: Date.now(), mes, ano, contas, servicos };
+   dashboardV2Get("fiscal/notas"),
+   dashboardV2Get("fiscal/recebidas"),
+  ]).then(([mes, ano, contas, servicos, notas, recebidas]) => {
+   dashboardV2Cache = { period, em: Date.now(), mes, ano, contas, servicos, notas, recebidas };
    return dashboardV2Cache;
   }).finally(() => { dashboardV2Busca = null; });
  }
@@ -11628,6 +11632,54 @@ function aplicarDashboardV2(dados) {
  if (dados.mes) dashboardV2Comercial(dados.mes, dados.ano);
  if (dados.contas) dashboardV2Financeiro(dados.contas);
  if (dados.servicos) dashboardV2Instalacao(dados.servicos);
+ if (Array.isArray(dados.notas) && Array.isArray(dados.recebidas) && dados.contas) dashboardV2Notas(dados.notas, dados.recebidas, dados.contas);
+}
+
+// Quadro "Notas fiscais e despesas do mês" com o Fiscal novo:
+// - faturado: notas autorizadas ou emitidas fora, pela data de emissão (NFS-e = serviço, NF-e = material);
+// - despesas com NF: notas recebidas no mês (menos as marcadas como operação não realizada);
+// - despesas sem NF: contas a pagar do mês que não vieram de nota recebida;
+// - NF emitidas não recebidas: por nota ligada a projeto, o menor entre o valor da nota e o que falta receber do projeto;
+// - NF recebidas não pagas: o que falta pagar das contas geradas pela nota recebida.
+function dashboardV2Notas(notas, recebidas, contas) {
+ const mes = String(contas.hoje || todayIso).slice(0, 7);
+ const itens = Array.isArray(contas.itens) ? contas.itens : [];
+ const valorNota = (n) => Number(n.valores?.total || 0);
+ const emitidas = notas.filter((n) => ["autorizada", "emitida_fora"].includes(n.status));
+ const doMes = emitidas.filter((n) => String(n.data_emissao || "").slice(0, 7) === mes);
+ const ehNfse = (n) => String(n.tipo || "").toUpperCase() === "NFSE";
+ const servico = doMes.filter(ehNfse).reduce((t, n) => t + valorNota(n), 0);
+ const material = doMes.filter((n) => !ehNfse(n)).reduce((t, n) => t + valorNota(n), 0);
+ const validas = recebidas.filter((r) => r.manifestacao !== "nao_realizada");
+ const despesasComNota = validas.filter((r) => String(r.emissao || "").slice(0, 7) === mes).reduce((t, r) => t + Number(r.valor || 0), 0);
+ const idsCusto = (r) => String(r.custo_ids || "").split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
+ const custosDeNota = new Set(validas.flatMap(idsCusto));
+ const pagarDoMes = itens.filter((i) => i.tipo === "pagar" && String(i.data_efetiva || i.vencimento || "").slice(0, 7) === mes);
+ const despesasSemNota = pagarDoMes.filter((i) => !(i.origem === "custo" && custosDeNota.has(String(i.ref)))).reduce((t, i) => t + Number(i.valor || 0), 0);
+ const abertoPor = (origem, ref) => itens
+  .filter((i) => i.origem === origem && String(i.ref) === String(ref) && i.status !== "Baixado")
+  .reduce((t, i) => t + Number(i.valor || 0), 0);
+ const restante = new Map();
+ let emitidasPendentes = 0;
+ emitidas.filter((n) => n.vinc_tab && n.vinc_ref != null).forEach((n) => {
+  const chave = `${n.vinc_tab}|${n.vinc_ref}`;
+  if (!restante.has(chave)) restante.set(chave, abertoPor(n.vinc_tab, n.vinc_ref));
+  const parte = Math.min(valorNota(n), restante.get(chave));
+  emitidasPendentes += parte;
+  restante.set(chave, restante.get(chave) - parte);
+ });
+ const recebidasPendentes = validas.reduce((t, r) => {
+  const aberto = idsCusto(r).reduce((s, id) => s + abertoPor("custo", id), 0);
+  return t + Math.min(Number(r.valor || 0), aberto);
+ }, 0);
+ const porTexto = (seletor, texto) => { const el = document.querySelector(seletor); if (el) el.textContent = texto; };
+ porTexto("#kpiInvoiceMonthTotal", money(servico + material));
+ porTexto("#kpiInvoiceServiceTotal", money(servico));
+ porTexto("#kpiInvoiceMaterialTotal", money(material));
+ porTexto("#kpiInvoiceExpenseTotal", money(despesasComNota));
+ porTexto("#kpiExpenseNoInvoice", money(despesasSemNota));
+ porTexto("#kpiInvoiceIssuedPending", money(emitidasPendentes));
+ porTexto("#kpiInvoiceReceivedPending", money(recebidasPendentes));
 }
 
 function dashboardV2Comercial(mes, ano) {
