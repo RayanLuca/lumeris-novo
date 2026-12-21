@@ -33,10 +33,11 @@ const SETOR_ABAS = {
   financeiro: ["financeiro", "dre_contabil", "planejamento", "instalacao", "manutencao", "continua", "seguro",
     "monitoramento", "projeto360", "conciliacao", "pagar", "receber", "extrato",
     "custos", "fluxo", "fiscal", "fiscal_emitidas", "fiscal_recebidas",
-    "clientes", "avisos"],
-  comercial: ["comercial", "crm", "vendas", "precificacao", "clientes", "avisos"],
+    "clientes", "avisos", "obras"],
+  // 21/12/2026: "obras" = Status Vendas e Visualização Geral novas (na App 1 esses setores já viam statusvendas/visualizacaoprojeto)
+  comercial: ["comercial", "crm", "vendas", "precificacao", "clientes", "avisos", "obras"],
   // Perfil-semente "Vendedor" da App 2.
-  vendas: ["crm", "vendas", "precificacao", "clientes", "avisos"],
+  vendas: ["crm", "vendas", "precificacao", "clientes", "avisos", "obras"],
   // Perfil-semente "Projetos e obras" + estoque (escopo projetos da
   // App 1 já alcança estoque) e presenças da equipe de obra.
   projetos: ["obras", "protocolos", "instalacoes", "entregas", "campo",

@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 const MENU_UNIFICADO = [
   ["Principal", [
     ["dashboard", "Dashboard", "DB"],
-    ["visualizacaoprojeto", "Visualização Geral", "VG"],
+    ["v2-visaogeral", "Visualização Geral", "VG"],   // 21/12/2026: status dos projetos da v2 (lê o CRM novo)
     // Relatórios no Principal (não no Financeiro): no Lumeris Financeiro é a
     // tela de "Visão geral" — hub comercial/DRE/estoque, não só financeiro.
     ["v2-relatorios", "Relatórios", "RE"],
@@ -25,7 +25,7 @@ const MENU_UNIFICADO = [
   ]],
   ["Instalação", [
     ["v2-instalacoes", "Instalação", "IN"],
-    ["statusentregakit", "Status Entrega do Kit", "EK"],
+    ["v2-statuskit", "Status Entrega do Kit", "EK"],   // 21/12/2026: quadro novo (aba Entrega do kit)
     ["v2-estoque", "Estoque", "ES"],
     ["v2-produtos", "Produtos", "PD"],
     ["v2-fornecedores", "Fornecedores", "FO"],

@@ -21,6 +21,7 @@ import Agenda from './pages/Agenda'
 import Crm from './pages/Crm'
 import { Avisos, Obras, Vendas } from './pages/Operacao'
 import RankVendas from './pages/RankVendas'
+import StatusProjetos from './pages/StatusProjetos'
 import Precificacao from './pages/Precificacao'
 import Instalacoes from './pages/Instalacoes'
 import Estoque, { EstoqueRelatorio } from './pages/Estoque'
@@ -67,6 +68,8 @@ export const V2_VIEWS = {
   rankvendas: 'v2-rankvendas',
   statusvendas: 'v2-statusvendas',
   vendas: 'v2-vendas',
+  statuskit: 'v2-statuskit',
+  visaogeral: 'v2-visaogeral',   // 21/12/2026: Visualização Geral = status dos projetos da v2
   agenda: 'v2-agenda',
   avisos: 'v2-avisos',
   precificacao: 'v2-precificacao',
@@ -124,6 +127,7 @@ export default function V2App() {
   const [ativa, setAtiva] = useState('') // view v2-* aberta agora ('' = nenhuma)
   const [rotaInstalacoes, setRotaInstalacoes] = useState('instalacoes')
   const [rotaCrm, setRotaCrm] = useState('crm')
+  const [rotaVisao, setRotaVisao] = useState('obras')
   const carregando = useRef(false)
 
   const papelRef = useRef(null)
@@ -162,6 +166,7 @@ export default function V2App() {
     const aoRota = (e) => {
       if (e.detail?.pagina === 'instalacoes') setRotaInstalacoes(e.detail.rota || 'instalacoes')
       if (e.detail?.pagina === 'crm') { setRotaCrm(e.detail.rota || 'crm'); window.scrollTo(0, 0) }
+      if (e.detail?.pagina === 'visaogeral') setRotaVisao(e.detail.rota || 'obras')
     }
     window.addEventListener('lumeris:authenticated', aoEntrar)
     window.addEventListener('lumeris:logged-out', aoSair)
@@ -243,6 +248,8 @@ export default function V2App() {
     rankvendas: <RankVendas />,
     statusvendas: <Obras rota="obras/vendas" />,
     vendas: <Vendas />,
+    statuskit: <Obras rota="obras/kit" />,
+    visaogeral: <StatusProjetos rota={rotaVisao} />,
     agenda: <Agenda />,
     avisos: <Avisos />,
     precificacao: <Precificacao />,

@@ -13,3 +13,6 @@ section.v2-app { background: transparent; }
 @media print {
   body.print-proj .v2-portal { display: block !important; }
 }
+
+/* 21/12/2026: janela da TV de vendas (#tv/...) */
+html.modo-tv, html.modo-tv body { background: #03070a; overflow: hidden; margin: 0; }

@@ -19,7 +19,7 @@ test('visualizacao geral fica junto do Dashboard e status ficam junto dos setore
   // financeiro/protocolos/instalação) saíram do menu.
   const sidebar = read('src/components/layout/Sidebar.jsx');
   const dashboard = sidebar.indexOf('["dashboard"');
-  const overview = sidebar.indexOf('["visualizacaoprojeto"');
+  const overview = sidebar.indexOf('["v2-visaogeral"');
   const rankVendas = sidebar.indexOf('["v2-rankvendas"');
   const statusVendas = sidebar.indexOf('["v2-statusvendas"');
   for (const pos of [dashboard, overview, rankVendas, statusVendas]) assert.ok(pos >= 0);

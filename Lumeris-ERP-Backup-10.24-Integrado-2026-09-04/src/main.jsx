@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './modern.css';
@@ -7,4 +7,7 @@ import './layout-fixes.css';
 import './dark-theme.css';
 import './components/overlays/LegacyOverlays.css';
 
-createRoot(document.getElementById('root')).render(<App />);
+// 21/12/2026: #tv/... abre só a TV de vendas (tela cheia), sem carregar a App 1.
+const TvJanela = lazy(() => import('./v2/TvJanela'));
+const ehTv = window.location.hash.startsWith('#tv/');
+createRoot(document.getElementById('root')).render(ehTv ? <Suspense fallback={null}><TvJanela /></Suspense> : <App />);
