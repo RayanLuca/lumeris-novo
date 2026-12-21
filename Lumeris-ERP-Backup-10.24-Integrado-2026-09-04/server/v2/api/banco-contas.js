@@ -13,7 +13,7 @@ const { ApiError } = require("../core/auth-util");
 const {
   truthy, ou, s, str, num, toInt, parseDate, hojeIso, diffDias, asList, asMap,
 } = require("./_util");
-const { titulosConciliados, baixasSemExtrato, round2, normTxt, poolDb } = require("./financeiro");
+const { titulosConciliados, baixasSemExtrato, baixasNoSaldo, round2, normTxt, poolDb } = require("./financeiro");
 
 const TIPOS_CONTA = ["Caixa", "Conta corrente", "Poupança", "Cartão de crédito", "Aplicação", "Outra"];
 const FORMAS = ["PIX", "Boleto", "Cartão de crédito", "Financiamento", "Transferência / TED", "Dinheiro", "Cheque", "Outra"];
@@ -117,7 +117,7 @@ async function sugestoesAuto(titulos) {
 // importação, saldo do banco e API.
 async function listarContas() {
   const { titulos } = await titulosConciliados(poolDb);
-  const baixas = await baixasSemExtrato(poolDb, titulos);
+  const baixas = await baixasNoSaldo(poolDb, await baixasSemExtrato(poolDb, titulos));   // saldo pelo extrato
   const auto = await sugestoesAuto(titulos);
   const links = new Set((await all("SELECT DISTINCT mov_id FROM conc_link")).map((r) => r.mov_id));
   const movsPorConta = new Map();

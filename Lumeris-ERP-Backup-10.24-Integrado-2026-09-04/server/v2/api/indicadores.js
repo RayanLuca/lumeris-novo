@@ -1518,7 +1518,7 @@ async function extratoECaixa(visao) {
     .filter((e) => expostas.has(e.conta_id) &&
       (visao === "TOTAL" || s(e.banco).toUpperCase() === visao));
   const { titulos } = await fin.titulosConciliados(fin.poolDb);
-  const baixas = (await fin.baixasSemExtrato(fin.poolDb, titulos))
+  const baixas = (await fin.baixasNoSaldo(fin.poolDb, await fin.baixasSemExtrato(fin.poolDb, titulos)))   // saldo pelo extrato
     .filter((b) => expostas.has(b.conta_id) &&
       (visao === "TOTAL" || s(b.empresa).toUpperCase() === visao));
   return { ext, baixas };

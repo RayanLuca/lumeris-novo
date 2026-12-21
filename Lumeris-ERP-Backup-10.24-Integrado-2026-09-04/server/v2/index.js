@@ -225,6 +225,43 @@ function responder(res, r) {
   return res.json(r.valor === undefined ? { ok: true } : r.valor);
 }
 
+// Envio repetido (clique duplo, reenvio do navegador), como no Financeiro
+// (server.py, ENVIO_JANELA): o mesmo POST (mesmo IP, pessoa, rota e dados) em
+// menos de 10 s é recusado com 409. A chave fica na tabela envios (vale para
+// todas as instâncias da Vercel) e o INSERT ... ON CONFLICT decide de forma
+// atômica. Se a rota falhar, a chave é apagada para poder tentar de novo.
+// Ficam de fora as rotas que só consultam ou que já tratam a repetição.
+const ENVIO_JANELA_MS = 10 * 1000;
+const ENVIO_ISENTOS = ["login", "logout", "fiscal/validar", "estoque/nf/ler", "backup", "importar", "contas/baixar",
+  "contas/baixar-lote", "fiscal/recebidas/distribuir", "fiscal/config/testar", "estoque/nf/fila"];
+function envioIsento(sub) {
+  return ENVIO_ISENTOS.some((p) => sub === p || sub.startsWith(p + "/")) ||
+    (sub.startsWith("banco/contas/") && sub.endsWith("/importar"));
+}
+function jsonOrdenado(v) {
+  if (Array.isArray(v)) return "[" + v.map(jsonOrdenado).join(",") + "]";
+  if (v && typeof v === "object") {
+    return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + jsonOrdenado(v[k])).join(",") + "}";
+  }
+  return JSON.stringify(v === undefined ? null : v);
+}
+async function registrarEnvio(chave, rota) {
+  const agora = Date.now();
+  const r = await query(
+    "INSERT INTO envios (chave, rota, criado) VALUES ($1, $2, $3) ON CONFLICT (chave) DO UPDATE SET criado=EXCLUDED.criado " +
+    "WHERE envios.criado < $4",
+    [chave, rota, new Date(agora).toISOString(), new Date(agora - ENVIO_JANELA_MS).toISOString()]);
+  if (Math.random() < 0.05) {          // limpeza de vez em quando: o que passou de um dia não serve mais
+    query("DELETE FROM envios WHERE criado < $1", [new Date(agora - 86400000).toISOString()]).catch(() => {});
+  }
+  return r.rowCount === 1;
+}
+// Rota falhou: esquece a chave para a pessoa poder tentar de novo na hora.
+// (Fora de despachar, onde "query" é o objeto da URL.)
+async function esquecerEnvio(chave) {
+  try { await query("DELETE FROM envios WHERE chave=$1", [chave]); } catch { /* não derruba o erro original */ }
+}
+
 async function despachar(req, res) {
   const method = req.method;
   // req.path já vem sem o prefixo /api/v2 (mount do Express).
@@ -310,11 +347,24 @@ async function despachar(req, res) {
     () => indicadores.rotaIndicadores(method, sub, body, query, { itensContas: financeiro.itensContas })
   );
 
-  for (const rota of rotas) {
-    const r = await rota();
-    if (r && r.tratado) return responder(res, r);
+  let chaveEnvio = null;
+  if (method === "POST" && !envioIsento(sub)) {
+    chaveEnvio = crypto.createHash("sha256").update(`${ip}|${quem}|${sub}|${jsonOrdenado(body)}`, "utf8").digest("hex");
+    if (!(await registrarEnvio(chaveEnvio, sub))) {
+      throw new ApiError("Este envio é igual a outro feito há poucos segundos e foi ignorado para não gravar em dobro. " +
+        "Se foi de propósito, aguarde alguns segundos e envie de novo.", 409);
+    }
   }
-  throw new ApiError(`Rota não encontrada (${sub}).`, 404);
+  try {
+    for (const rota of rotas) {
+      const r = await rota();
+      if (r && r.tratado) return responder(res, r);
+    }
+    throw new ApiError(`Rota não encontrada (${sub}).`, 404);
+  } catch (e) {
+    if (chaveEnvio) await esquecerEnvio(chaveEnvio);
+    throw e;
+  }
 }
 
 function middlewareV2(req, res) {

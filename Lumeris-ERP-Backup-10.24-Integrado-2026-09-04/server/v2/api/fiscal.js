@@ -547,6 +547,15 @@ async function salvarCertificado(emp0, nomeArquivo, conteudoB64, senha) {
   // Valida inteiro ANTES de gravar: senha errada/arquivo inválido/A3
   // lança aqui e o certificado anterior fica preservado, nada guardado.
   const linha = A1.prepararParaGuardar(dados, senha, nomeArquivo);
+  // Mesma trava do Financeiro (fiscal_cadastros.salvar_certificado): o A1 de
+  // uma empresa não pode ser guardado na outra (a nota sairia assinada pelo
+  // CNPJ errado). Sem CNPJ cadastrado ou sem CNPJ no certificado, não há o
+  // que comparar.
+  const cfgCnpj = s((await empresaCfg(emp)).cnpj).replace(/\D/g, "");
+  if (truthy(linha.cnpj) && cfgCnpj && s(linha.cnpj).replace(/\D/g, "") !== cfgCnpj) {
+    const nome = emp.charAt(0) + emp.slice(1).toLowerCase();
+    throw erro(`Este certificado é do CNPJ ${linha.cnpj}, diferente do cadastrado para ${nome}.`);
+  }
   await query(
     `INSERT INTO fiscal_certificados (empresa, arquivo, titular, cnpj, emissor, valido_de, valido_ate, senha_cifrada, pfx_cifrado, enviado_em)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)

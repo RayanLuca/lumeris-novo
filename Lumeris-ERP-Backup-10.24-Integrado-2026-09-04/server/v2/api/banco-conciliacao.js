@@ -12,7 +12,7 @@ const {
   asList, asMap,
 } = require("./_util");
 const {
-  titulosConciliados, baixasSemExtrato, baixarInterno, criarConta,
+  titulosConciliados, baixasSemExtrato, baixasNoSaldo, baixarInterno, criarConta,
   tabelasDelete, round2, brl, normTxt, poolDb,
 } = require("./financeiro");
 
@@ -662,7 +662,8 @@ async function contextoRelatorio() {
   }
   const movs = await all("SELECT * FROM extrato_mov ORDER BY data, id");
   const baixas = await baixasSemExtrato(poolDb, titulos);
-  return { titulos, hoje, contas, cmap, links, movs, baixas };
+  const baixasSaldo = await baixasNoSaldo(poolDb, baixas);       // saldo pelo extrato: o que entra no saldo
+  return { titulos, hoje, contas, cmap, links, movs, baixas, baixasSaldo };
 }
 
 function idsExpostas(ctx) {
@@ -828,7 +829,7 @@ function saldoAntes(ctx, fContas, fEmp, antesDe) {
   const cs = contasDoSaldo(ctx, fContas, fEmp);
   const idsOk = new Set(cs.map((c) => c.id));
   let tot = 0;
-  for (const b of ctx.baixas) {
+  for (const b of ctx.baixasSaldo) {
     if (idsOk.has(lng(b.conta_id)) && str(b.data) < antesDe) tot += num(b.valor);
   }
   for (const c of cs) tot += num(c.saldo_inicial);
@@ -848,7 +849,7 @@ function saldosMapa(ctx, fContas, fEmp, de) {
   for (const m of ctx.movs) {
     if (ids.has(m.conta_id)) ev.push([str(m.data), 0, m.id, m.id, num(m.valor)]);
   }
-  ctx.baixas.forEach((b, i) => {
+  ctx.baixasSaldo.forEach((b, i) => {
     if (ids.has(lng(b.conta_id))) ev.push([str(b.data), 1, i, b.chave, num(b.valor)]);
   });
   ev.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1] || a[2] - b[2]));

@@ -8,7 +8,7 @@
 // de conciliação vivem aqui (Conciliacao.conciliar com auto=false, como em
 // produção); contas/boleto/* é tratado em server/api/banco.js.
 const { query, one, all, transacao } = require("../core/database");
-const { ApiError, trilha } = require("../core/auth-util");
+const { ApiError, trilhaLinha } = require("../core/auth-util");
 const {
   truthy, ou, s, str, num, toInt, idDaRota, parseDate, diasNoMes, mm, isoDia,
   hojeIso, br, normEmpresa, asList, asMap, somarDias, diffDias,
@@ -497,6 +497,20 @@ async function baixasSemExtrato(db, titulos) {
   return out;
 }
 
+// BancoBase.baixas_no_saldo (regra do Financeiro desde 09/12/2026): o saldo da
+// conta anda pelo EXTRATO do banco. Das baixas sem extrato, só entram no saldo
+// as anteriores à primeira linha de extrato do banco importada na conta
+// (histórico do saldo de abertura) e as de conta sem extrato (Caixa físico).
+// Uma baixa dentro do período do extrato só muda o saldo quando a linha do
+// banco chegar e for conciliada.
+async function baixasNoSaldo(db, baixas) {
+  const inicio = new Map();
+  for (const r of await db.all("SELECT conta_id, MIN(data) AS ini FROM extrato_mov WHERE COALESCE(manual, 0)=0 GROUP BY conta_id")) {
+    if (r.ini !== null && r.ini !== undefined) inicio.set(toInt(r.conta_id), String(r.ini));
+  }
+  return baixas.filter((b) => !inicio.has(b.conta_id) || String(b.data) < inicio.get(b.conta_id));
+}
+
 // Conciliacao.conciliar com auto=false (produção): só vínculos gravados.
 // data_baixa do conciliado é a data da linha do extrato; lote com soma
 // diferente não concilia; vínculo para linha inexistente é "Nº inválido".
@@ -857,7 +871,8 @@ async function salvarPlano(origem, ref, d) {
 }
 
 // Contas.baixarInterno: baixa só por aqui (financeiro); data vazia desfaz.
-async function baixarInterno(origem, ref, n0, data, valor) {
+// aoGravar(ctx, n): opcional, roda dentro da mesma transação da baixa (trilha).
+async function baixarInterno(origem, ref, n0, data, valor, aoGravar) {
   if (!ORIGENS.includes(origem)) throw new ApiError("Item inválido.");
   const d = dataOk(data, "Data da baixa");
   const simples = {
@@ -879,6 +894,7 @@ async function baixarInterno(origem, ref, n0, data, valor) {
         await ctx.query("UPDATE continua SET status=$1, data_recebimento=$2 WHERE id=$3",
           [d !== null ? "PAGO" : "", d, rid]);
       }
+      if (aoGravar) await aoGravar(ctx, 0);
     });
     return 0;
   }
@@ -910,18 +926,20 @@ async function baixarInterno(origem, ref, n0, data, valor) {
         [origem, refS, n, d, v, d, v]
       );
     }
+    if (aoGravar) await aoGravar(ctx, n);
     return n;
   });
 }
-// Contas.baixar: a baixa fica na trilha (gravação separada, como no Java).
+// Contas.baixar: a baixa e a linha da trilha gravam na MESMA transação
+// (21/12/2026): se uma falhar, nenhuma fica. Antes a trilha ia depois, à
+// parte, e podia faltar o registro de quem deu a baixa.
 async function baixar(origem, ref, n, data, valor, quem, ip) {
-  const nReal = await baixarInterno(origem, ref, n, data, valor);
-  await trilha(quem, ip, truthy(data) ? "baixa" : "desfazer baixa", str(origem), ref, null, {
-    n: nReal !== 0 ? nReal : null,
-    data: truthy(data) ? data : null,
-    valor: valor === null || valor === undefined || valor === "" ? null : valor,
-  });
-  return nReal;
+  return baixarInterno(origem, ref, n, data, valor, (ctx, nReal) => ctx.query(...trilhaLinha(
+    quem, ip, truthy(data) ? "baixa" : "desfazer baixa", str(origem), ref, null, {
+      n: nReal !== 0 ? nReal : null,
+      data: truthy(data) ? data : null,
+      valor: valor === null || valor === undefined || valor === "" ? null : valor,
+    })));
 }
 // Contas.baixarLote: sequencial; se um item falha, os anteriores ficam baixados.
 async function baixarLote(itensLote, data, quem, ip) {
@@ -1625,6 +1643,6 @@ async function rotaFinanceiro(method0, sub, body0, queryParams0, quem, ip) {
 
 module.exports = {
   rotaFinanceiro, itensContas, garantirMesAtual, montar, titulosConciliados,
-  extratoUnificado, baixasSemExtrato, baixarInterno, criarConta, ajustarTitulo,
+  extratoUnificado, baixasSemExtrato, baixasNoSaldo, baixarInterno, criarConta, ajustarTitulo,
   tabelasDelete, round2, brl, normTxt, poolDb,
 };

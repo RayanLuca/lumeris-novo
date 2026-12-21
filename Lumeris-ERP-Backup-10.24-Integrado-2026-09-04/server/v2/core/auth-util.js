@@ -180,13 +180,17 @@ function abrirSegredo(cifrado) {
 
 
 // ------------------------------------------------------------------ trilha
+// SQL e parâmetros de uma linha da trilha: trilhaLinha serve para gravar
+// dentro de uma transação (tx.query(...trilhaLinha(...))), junto com o que
+// ela registra; trilha() grava sozinha e nunca derruba a operação.
+function trilhaLinha(quem, ip, acao, tabela, ref, antes, depois) {
+  return ["INSERT INTO trilha (quando, papel, ip, acao, tabela, ref, antes, depois) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+    [agoraIso(), quem || null, ip || null, acao, tabela || null, ref === null || ref === undefined ? null : String(ref),
+      antes ? JSON.stringify(antes) : null, depois ? JSON.stringify(depois) : null]];
+}
 async function trilha(quem, ip, acao, tabela, ref, antes, depois) {
   try {
-    await db().query(
-      "INSERT INTO trilha (quando, papel, ip, acao, tabela, ref, antes, depois) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-      [agoraIso(), quem || null, ip || null, acao, tabela || null, ref === null || ref === undefined ? null : String(ref),
-       antes ? JSON.stringify(antes) : null, depois ? JSON.stringify(depois) : null]
-    );
+    await db().query(...trilhaLinha(quem, ip, acao, tabela, ref, antes, depois));
   } catch (e) { console.error("trilha:", e.message); }
 }
 
@@ -392,5 +396,5 @@ async function usuarioPode(u, method, sub, body, query) {
 module.exports = {
   ABAS, CHAVES_ABAS, FUNCOES, CHAVES_FUNCOES, ApiError, Bloqueado,
   truthy, nivel, rotulo, papelRotas, usuarioPode, masterPode, podeOperacional,
-  trilha, proteger, abrirSegredo, chaveConfigurada, exigirChaveSegredos, naVercel,
+  trilha, trilhaLinha, proteger, abrirSegredo, chaveConfigurada, exigirChaveSegredos, naVercel,
 };
