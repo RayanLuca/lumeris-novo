@@ -42,20 +42,31 @@ const CAMPOS_EMPRESA = ["razao", "fantasia", "cnpj", "ie", "im", "regime", "crt"
   "logradouro", "numero", "complemento", "bairro", "municipio", "cod_municipio", "uf", "telefone", "email", "ambiente",
   "nfse_padrao", "nfse_serie", "nfse_proximo", "nfse_cod_servico", "nfse_cod_trib_nacional", "nfse_aliq_iss",
   "nfse_descricao", "cadastro_rev", "nfe_operacoes", "nfe_serie", "nfe_proximo", "nfe_natureza", "nfe_cfop_dentro", "nfe_cfop_fora", "nfe_cst",
-  "nfe_aliq_icms", "nfe_p_cred_sn", "nfse_p_tot_trib_sn", "retencoes", "cbs_pct", "ibs_pct", "ciencia_auto",
+  "nfe_aliq_icms", "nfe_p_cred_sn", "nfse_p_tot_trib_sn", "retencoes", "cbs_pct", "ibs_pct", "ciencia_auto", "emitir_sistema",
   "ibs_cbs_por_fora", "cbs_pct_2027", "sn_p_cbs", "sn_p_ibs", "sn_cativ", "nfe_contingencia", "difal_uf", "pis_cofins_saldo"];
 
-// Py.round: meio-para-par (HALF_EVEN) sobre o double, como o Java.
+// Py.round / f"{x:.Nf}" do Python: arredonda o valor binário EXATO do double,
+// empate meio-para-par. A versão anterior multiplicava por 10^casas antes e
+// errava casos como round(8000.005, 2), que no Python (notebook) dá 8000.01.
+function pyFmt(x, casas = 0) {
+  const v = Number(x);
+  if (!Number.isFinite(v)) return String(v);
+  if (v === 0) return (0).toFixed(casas);
+  const neg = v < 0;
+  const exato = Math.abs(v).toFixed(Math.min(100, casas + 60));
+  const [int, frac = ""] = exato.split(".");
+  const manter = frac.slice(0, casas), resto = frac.slice(casas);
+  let subir;
+  if (resto[0] > "5") subir = true;
+  else if (resto[0] < "5") subir = false;
+  else if (/[1-9]/.test(resto.slice(1))) subir = true;
+  else subir = Number((casas ? manter : int).slice(-1)) % 2 === 1;
+  let txt = (BigInt(int + manter) + (subir ? 1n : 0n)).toString().padStart(casas + 1, "0");
+  txt = casas ? `${txt.slice(0, -casas)}.${txt.slice(-casas)}` : txt;
+  return (neg && /[1-9]/.test(txt) ? "-" : "") + txt;
+}
 function pyRound(v, casas = 0) {
-  const f = 10 ** casas;
-  const x = v * f;
-  const piso = Math.floor(x);
-  const resto = x - piso;
-  let r;
-  if (resto > 0.5) r = piso + 1;
-  else if (resto < 0.5) r = piso;
-  else r = piso % 2 === 0 ? piso : piso + 1;
-  return r / f + 0.0;
+  return Number(pyFmt(v, casas)) + 0.0;
 }
 const r2 = (v) => pyRound(v + 0.0, 2);
 const dig = (v) => s(v).replace(/\D/g, "");
@@ -659,7 +670,7 @@ module.exports = {
   OPERACOES_NFE, FINALIDADES, CATEGORIAS_VENDA, CENTRO_VENDA,
   TEXTO_ISENCAO_SP, TEXTO_ISENCAO_PR, TEXTO_SIMPLES, MODELO_NFE_LUMERIS, MODELOS_INICIAIS,
   GERAIS, REGRA, CST_COM_BENEFICIO, NUMERICOS, CST_ST, CST_COM_ALIQ, ROTULOS,
-  pyRound, r2, dig, vazio, up, corta, fatia, ascii, title, g, cat, copia,
+  pyRound, pyFmt, r2, dig, vazio, up, corta, fatia, ascii, title, g, cat, copia,
   difalUf, difalItem, aliquotasIbsCbs, itensNfe, destinoNfe, temDifal,
   operacoesNfe, operacaoDaNota, cnpjOk, cpfOk, docOk, pendenciasEmpresa,
   fiscalProduto, calcular, padraoPisCofins, simplesCfg, aliqIcmsOperacao,

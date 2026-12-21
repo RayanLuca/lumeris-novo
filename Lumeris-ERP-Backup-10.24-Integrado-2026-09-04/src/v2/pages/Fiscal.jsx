@@ -525,9 +525,29 @@ function CfgCertificado({ emp, cert, ok, salvo }) {
 function CfgIntegracoes({ emp, d, salvo }) {
   const linhas = d.integracoes.filter((i) => i.empresa === emp)
   return <div className="grid" style={{ gap: 12 }}>
+    <EmitirPorEsteSistema emp={emp} d={d} salvo={salvo} />
     {/* a chave inclui a empresa: ao trocar Iluminar/Lumeris o cartão recomeça com os dados certos (antes ficava com os da outra) */}
     {linhas.map((i) => <LinhaIntegracao key={`${i.empresa}-${i.servico}-${i.atualizado_em || ''}`} i={i} d={d} salvo={salvo} />)}
     <div className="note info"><b>Webhooks:</b> o provedor avisa o sistema quando a nota é autorizada ou quando chega nota nova. Como o sistema roda neste computador, para receber avisos da internet é preciso um endereço público (ex.: um túnel seguro apontando para este computador). Sem isso, o sistema consulta o provedor de tempos em tempos (para a SEFAZ, no máximo a cada 1 hora).</div>
+  </div>
+}
+
+// Chave da emissão (decisão de 21/12/2026): desligada, este sistema só confere a nota e você emite no site (como hoje).
+// Ligada, a nota sai daqui pela integração de emissão ativa, com o certificado A1. Ligar só na virada, quando o
+// Financeiro do notebook parar de emitir por esta empresa: dois sistemas emitindo geram número repetido (E0014).
+function EmitirPorEsteSistema({ emp, d, salvo }) {
+  const cfg = d.empresas[emp] || {}
+  const [erro, setErro] = useState('')
+  async function mudar(v) {
+    if (v && !window.confirm(`Ligar a emissão das notas da ${cap(emp)} por este sistema?\n\nSó ligue quando o Financeiro do notebook parar de emitir por esta empresa e o "próximo número" estiver certo em Configuração fiscal.`)) return
+    try { await api(`fiscal/config/empresa/${emp}`, { method: 'PUT', body: { emitir_sistema: v } }); setErro(''); salvo(v ? 'Emissão por este sistema ligada.' : 'Emissão por este sistema desligada: emita no site e registre.') } catch (e) { setErro(e.message) }
+  }
+  return <div className="card">
+    <div className="row"><h2 style={{ margin: 0 }}>Emitir por este sistema</h2><Badge tone={cfg.emitir_sistema ? 'ok' : ''}>{cfg.emitir_sistema ? 'ligada' : 'desligada'}</Badge></div>
+    {erro && <div className="err" style={{ margin: '8px 0' }}>{erro}</div>}
+    <label className="row" style={{ gap: 6, marginTop: 8 }}><input type="checkbox" checked={!!cfg.emitir_sistema} onChange={(e) => mudar(e.target.checked)} />
+      Enviar as notas da {cap(emp)} direto para a SEFAZ / prefeitura (precisa do certificado A1 e da integração de emissão ativa)</label>
+    <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Desligada: o sistema confere a nota e você emite no site e usa “Registrar emitida”. Ligue só quando o Financeiro do notebook parar de emitir por esta empresa, para a numeração não repetir.</div>
   </div>
 }
 

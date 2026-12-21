@@ -33,6 +33,10 @@ const R = require("./fiscal-regras");
 const A1 = require("./fiscal-a1");
 const SEFAZ = require("./fiscal-sefaz");
 const X = require("./fiscal-xml");
+const NFE = require("./fiscal-nfe");
+const NFSE = require("./fiscal-nfse");
+const SOAPF = require("./fiscal-soap");
+const DSIG = require("./fiscal-dsig");
 const { xlsxGerar, xlsxLer } = require("./entrega-arquivos");
 
 const {
@@ -1257,6 +1261,321 @@ async function marcarProjeto(n, numero) {
   }
   await evento(n.id, null, "projeto", `Projeto marcado com NF emitida (${tab} #${n.vinc_ref}).`);
 }
+// ------------------------------------------------------------------ emissão pelo sistema
+// "Emitir por este sistema" (Configuração fiscal da empresa, padrão
+// DESLIGADO): só com ele ligado, a integração ativa e o A1 guardado o
+// sistema envia a nota (NF-e SEFAZ-SP, NFS-e Sistema Nacional ou
+// Prefeitura de Sorocaba). Desligado = fluxo manual de sempre (nota
+// "pronta" + "Registrar emitida"), para não haver numeração dupla com o
+// Financeiro do notebook (E0014) enquanto os dois existirem.
+// Montagem, assinatura e envio são o porte do Financeiro do notebook
+// (fiscal-nfe.js, fiscal-nfse.js, fiscal-soap.js, fiscal-dsig.js).
+async function emissaoDireta(emp, serv) {
+  const integ = await integracaoLigada(emp, serv);
+  if (!integ) return null;
+  const cfg = await empresaCfg(emp);
+  if (!truthy(cfg.emitir_sistema)) return null;
+  return { integ, cfg };
+}
+// A cópia herdou o número reservado de uma nota mais antiga da mesma empresa e tipo: a mais antiga é a dona.
+async function reservaCopiada(n, srv) {
+  for (const r of await all("SELECT id, servico FROM fiscal_notas WHERE empresa=$1 AND tipo=$2 AND id<$3", [n.empresa, n.tipo, n.id])) {
+    const o = jm(r.servico);
+    if (s(o.numero_reservado) === s(srv.numero_reservado) &&
+        s(ou(o.serie_reservada, "1")) === s(ou(srv.serie_reservada, "1"))) return true;
+  }
+  return false;
+}
+// Número da nota: reaproveita o já reservado (reenvio depois de rejeição) ou pega o próximo da empresa e avança,
+// numa transação com a linha da empresa travada (duas emissões ao mesmo tempo nunca pegam o mesmo número).
+async function reservarNumero(n, cfgChave, serieChave) {
+  let srv = asMap(n.servico);
+  if (truthy(srv.numero_reservado) && await reservaCopiada(n, srv)) {
+    srv = { ...srv };
+    for (const k of DO_ENVIO) delete srv[k];
+  }
+  if (truthy(srv.numero_reservado)) return [toInt(srv.numero_reservado), s(ou(srv.serie_reservada, "1"))];
+  const emp = s(n.empresa);
+  const [prox, serie] = await transacao(async (tx) => {
+    await tx.query("INSERT INTO fiscal_empresas (empresa, dados, atualizado_em) VALUES ($1,'{}',$2) ON CONFLICT (empresa) DO NOTHING", [emp, agora()]);
+    const r = await tx.one("SELECT dados FROM fiscal_empresas WHERE empresa=$1 FOR UPDATE", [emp]);
+    const dados = jm(r && r.dados);
+    const cfg = { ...(await empresaCfg(emp)), ...dados };
+    const p = Math.trunc(num(cfg[cfgChave]));
+    if (p <= 0)
+      throw erro(`Informe o próximo número em Configuração fiscal › ${cfgChave.startsWith("nfe") ? "NF-e" : "NFS-e"} ` +
+        "(o número seguinte ao da última nota emitida no site).");
+    const se = s(ou(cfg[serieChave], "1"));
+    dados[cfgChave] = String(p + 1);
+    await tx.query("UPDATE fiscal_empresas SET dados=$1, atualizado_em=$2 WHERE empresa=$3", [js({ ...cfg, ...dados }), agora(), emp]);
+    const novo = { ...srv, numero_reservado: p, serie_reservada: se };
+    await tx.query("UPDATE fiscal_notas SET servico=$1 WHERE id=$2", [js(novo), n.id]);
+    n.servico = novo;
+    return [p, se];
+  });
+  return [prox, serie];
+}
+async function liberarNumero(n) {
+  const srv = { ...asMap(n.servico) };
+  delete srv.numero_reservado; delete srv.serie_reservada;
+  await query("UPDATE fiscal_notas SET servico=$1 WHERE id=$2", [js(srv), n.id]);
+  n.servico = srv;
+}
+async function guardarTentativa(n, tentativa) {
+  const srv = { ...asMap(n.servico) };
+  delete srv.tentativa;
+  if (tentativa) srv.tentativa = tentativa;
+  await query("UPDATE fiscal_notas SET servico=$1 WHERE id=$2", [js(srv), n.id]);
+  n.servico = srv;
+}
+async function contextoEnvio(n, serv, ed) {
+  const cert = await certificadoParaUso(s(n.empresa));
+  const cred = SOAPF.credencial(cert);
+  const ctx = {
+    nota: n, cfg: ed.cfg, integ: ed.integ, ambiente: ed.integ.ambiente, cred,
+    assinar: (xml, tagNome, alg) => DSIG.assinar(xml, tagNome, cred.assinatura, alg),
+    rest: (m, u, c) => NFSE.restMtls(cred.tls, m, u, c),
+    reservarNumero: () => (serv === "nfe" ? reservarNumero(n, "nfe_proximo", "nfe_serie") : reservarNumero(n, "nfse_proximo", "nfse_serie")),
+    liberarNumero: () => liberarNumero(n),
+    guardarTentativa: (t) => guardarTentativa(n, t),
+  };
+  if (serv === "nfe") {
+    // devolução: dados da nota de venda referenciada (lidos antes, a montagem é síncrona)
+    const ref = dig(asMap(n.servico).ref_chave);
+    const o = ref ? await one("SELECT data_emissao, itens, servico FROM fiscal_notas WHERE chave=$1", [ref]) : null;
+    const orig = o ? { data_emissao: o.data_emissao, itens: asList(jl(o.itens, [])), servico: jm(o.servico) } : null;
+    ctx.notaReferenciada = (ch) => (ch === ref ? orig : null);
+    // ST retido da nota de compra (rejeição 938), por posição do item
+    const st = [];
+    for (const i of asList(n.itens).map(asMap)) st.push(["60", "500"].includes(dig(i.cst)) ? (await comStRetido(i))[0] : null);
+    ctx.stRetido = (i, idx) => (st[idx] ? { ...i, ...Object.fromEntries(
+      ["v_bc_st_ret", "p_st", "v_icms_substituto", "v_icms_st_ret"].map((k) => [k, st[idx][k]])) } : i);
+  }
+  return ctx;
+}
+function guardarXmlEmitido(n, r) {
+  if (!r.xml) return null;
+  const hoje = hojeIso();
+  const p = n.tipo === "NFE"
+    ? path.join(pastaFiscal("emitidas", s(n.empresa).toLowerCase()), `${hoje.slice(0, 7)}_nfe_${r.numero}_${r.chave}.xml`)
+    : path.join(pastaFiscal("emitidas", s(n.empresa).toLowerCase()), `${hoje.slice(0, 7)}_nfse_${r.numero}_${r.chave}.xml`);
+  gravarArquivo(p, r.xml);
+  return p;
+}
+// Nota autorizada pela integração: o mesmo que o "Registrar emitida" — marca o projeto; NF-e de venda sem projeto
+// dá baixa no estoque (com projeto o material sai pela retirada do projeto).
+async function posAutorizacao(nid) {
+  const n = await nota(nid);
+  if (truthy(n.vinc_tab) && truthy(n.vinc_ref)) {
+    await marcarProjeto(n, n.numero);
+  } else if (n.tipo === "NFE" && !truthy(asMap(n.servico).saidas_estoque) &&
+      toInt(operacaoDaNota(n, await empresaCfg(n.empresa)).tp) === 1) {
+    try {
+      await baixarEstoque(n, n.numero, parseDate(n.data_emissao) || hojeIso());
+    } catch (e) {
+      await evento(nid, null, "estoque", `Baixa no estoque NÃO feita: ${e.message} Faça a saída manualmente.`);
+    }
+  }
+}
+async function enviarNota(n, serv, ed) {
+  const ctx = await contextoEnvio(n, serv, ed);
+  if (serv === "nfe") return NFE.emitir(ctx);
+  const r = await NFSE.emitir(ctx);
+  delete r.dps_assinada;
+  return r;
+}
+
+// ------------------------------------------------------------------ recebimento pela SEFAZ e pelo Ambiente Nacional
+// Porte do sefaz.distribuir/manifestar e do adn.py do notebook. A busca não emite nada: roda em produção
+// (notas reais contra o CNPJ) quando a integração "Recebimento de notas" da empresa estiver ativa.
+const UMA_HORA = 3600 * 1000;
+const agoraSql = (ms) => isoLocalSql(new Date(ms === undefined ? Date.now() : ms));
+function isoLocalSql(d) {
+  const p = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+async function reservarDist(emp, minutos = 30) {
+  await query("INSERT INTO fiscal_dist (empresa, ult_nsu) VALUES ($1,'0') ON CONFLICT (empresa) DO NOTHING", [emp]);
+  const r = await query("UPDATE fiscal_dist SET em_uso_ate=$1 WHERE empresa=$2 AND (em_uso_ate IS NULL OR em_uso_ate<$3)",
+    [agoraSql(Date.now() + minutos * 60000), emp, agoraSql()]);
+  return r.rowCount === 1;
+}
+const liberarDist = (emp) => query("UPDATE fiscal_dist SET em_uso_ate=NULL WHERE empresa=$1", [emp]);
+async function gravarEstadoDist(emp, k) {
+  const cols = Object.keys(k);
+  await query(`UPDATE fiscal_dist SET ${cols.map((c, i) => `${c}=${i + 1}`).join(", ")}, atualizado=${cols.length + 1} WHERE empresa=${cols.length + 2}`,
+    [...cols.map((c) => k[c]), agora(), emp]);
+}
+async function guardarResumoSefaz(emp, xml) {
+  const ch = dig(SOAPF.texto(xml, "chNFe"));
+  if (!ch || await one("SELECT 1 AS x FROM fiscal_recebidas WHERE chave=$1", [ch])) return null;
+  const sit = { 1: "resumo", 2: "denegada", 3: "cancelada" }[SOAPF.texto(xml, "cSitNFe") || "1"] || "resumo";
+  const r = await one(
+    `INSERT INTO fiscal_recebidas (empresa, tipo, chave, numero, serie, emissao, emitente, emitente_cnpj, valor, situacao,
+     manifestacao, origem, dados, criado_em) VALUES ($1,'NFE',$2,$3,$4,$5,$6,$7,$8,$9,'pendente','sefaz','{}',$10) RETURNING id`,
+    [emp, ch, String(parseInt(ch.slice(25, 34), 10)), String(parseInt(ch.slice(22, 25), 10)), s(SOAPF.texto(xml, "dhEmi")).slice(0, 10),
+     SOAPF.texto(xml, "xNome"), SOAPF.texto(xml, "CNPJ") || SOAPF.texto(xml, "CPF"), num(SOAPF.texto(xml, "vNF")), sit, agora()]);
+  await evento(null, r.id, "sefaz", "Resumo recebido da SEFAZ (aguardando ciência para baixar o XML).");
+  return r.id;
+}
+async function guardarEventoSefaz(xml) {
+  const ch = dig(SOAPF.texto(xml, "chNFe"));
+  const tp = SOAPF.texto(xml, "tpEvento");
+  if (!ch) return;
+  const r = await one("SELECT id FROM fiscal_recebidas WHERE chave=$1", [ch]);
+  if (r && ["110111", "110112"].includes(tp)) {
+    await query("UPDATE fiscal_recebidas SET situacao='cancelada' WHERE id=$1", [r.id]);
+    await evento(null, r.id, "cancelada", "O emitente cancelou esta nota (evento recebido da SEFAZ).");
+  }
+}
+async function manifestarSefaz(emp, ambiente, chave, tipo, justificativa) {
+  const cfg = await empresaCfg(emp);
+  const cred = SOAPF.credencial(await certificadoParaUso(emp));
+  const cnpj = dig(cfg.cnpj) || dig(cred.cnpj);
+  const doc = SOAPF.docManifestacao(tipo, chave, cnpj, ambiente, justificativa, NFSE.isoLocal(new Date()), Math.floor(Date.now() / 1000));
+  const { resp } = await SOAPF.chamar(cred, "evento", ambiente, doc, "infEvento");
+  const r = SOAPF.lerRetornoEvento(resp);
+  if (!["135", "136", "573"].includes(r.cStat)) throw erro(`SEFAZ recusou a manifestação: ${r.cStat} – ${r.xMotivo}`);
+  return r;
+}
+async function distribuirSefaz(emp, integ, maxLotes = 10) {
+  const cfg = await empresaCfg(emp);
+  const cred = SOAPF.credencial(await certificadoParaUso(emp));
+  const cnpj = dig(cfg.cnpj) || dig(cred.cnpj);
+  const amb = integ.ambiente;
+  if (!(await reservarDist(emp)))
+    return { novas: 0, mensagem: "Já há uma consulta à SEFAZ em andamento para esta empresa. Aguarde ela terminar." };
+  try {
+    const est = await estadoDist(emp);
+    if (truthy(est.proxima) && est.proxima > agoraSql())
+      return { novas: 0, aguardar_ate: est.proxima, mensagem: `A SEFAZ só permite nova consulta às ${s(est.proxima).slice(11, 16)} (regra de 1 hora).` };
+    let ult = s(ou(est.ult_nsu, "0")), maxnsu = null, cstat = null, motivo = null;
+    let novas = 0, xmls = 0, ciencias = 0;
+    const resumos = [];
+    for (let k = 0; k < maxLotes; k++) {
+      const { resp } = await SOAPF.chamar(cred, "dist", amb, SOAPF.docDistribuicao(amb, cnpj, ult), null);
+      const r = SOAPF.lerDistribuicao(resp);
+      cstat = r.cStat; motivo = r.xMotivo;
+      if (cstat === "656") break;
+      if (!["137", "138"].includes(cstat)) throw erro(`SEFAZ: ${cstat} – ${motivo}`);
+      ult = r.ultNSU || ult; maxnsu = r.maxNSU || maxnsu;
+      for (const d of r.docs) {
+        if (d.schema.startsWith("resNFe")) {
+          const rid = await guardarResumoSefaz(emp, d.xml);
+          if (rid) { novas += 1; resumos.push(rid); }
+        } else if (d.schema.startsWith("procNFe")) {
+          const res = await salvarXmlRecebido(d.xml, "sefaz", emp);
+          if (res.id && !res.atualizada && !res.duplicada) novas += 1;
+          xmls += 1;
+        } else if (d.schema.startsWith("resEvento") || d.schema.startsWith("procEvento")) {
+          await guardarEventoSefaz(d.xml);
+        }
+      }
+      await gravarEstadoDist(emp, { ult_nsu: ult, max_nsu: maxnsu, cstat, motivo, novas });
+      if (cstat === "137" || (maxnsu && Number(ult) >= Number(maxnsu))) break;
+    }
+    const espera = ["137", "656"].includes(cstat) || (maxnsu && Number(ult) >= Number(maxnsu));
+    const prox = espera ? agoraSql(Date.now() + UMA_HORA) : null;
+    await gravarEstadoDist(emp, { ult_nsu: ult, max_nsu: maxnsu, cstat, motivo, novas, proxima: prox });
+    if ("ciencia_auto" in cfg ? truthy(cfg.ciencia_auto) : true) {
+      for (const rid of resumos) {
+        try {
+          const rr = await one("SELECT chave FROM fiscal_recebidas WHERE id=$1", [rid]);
+          await manifestarSefaz(emp, amb, rr.chave, "ciencia");
+          await query("UPDATE fiscal_recebidas SET manifestacao='ciencia' WHERE id=$1", [rid]);
+          await evento(null, rid, "manifestacao", "Ciencia da Operacao (automática).");
+          ciencias += 1;
+        } catch (e) {
+          await evento(null, rid, "erro", `Ciência automática não registrada: ${e.message}`);
+        }
+      }
+    }
+    await evento(null, null, "distribuicao", `${emp}: ${novas} novas, ${xmls} XML completos, ${ciencias} ciências · ${cstat} ${motivo} · NSU ${ult}/${maxnsu}`);
+    let msg = `${novas} nota(s) nova(s), ${xmls} XML completo(s)` + (ciencias ? `, ciência registrada em ${ciencias}` : "") + ".";
+    if (cstat === "656") msg = "A SEFAZ bloqueou a consulta por 1 hora (consumo indevido). O sistema tenta de novo sozinho depois.";
+    return { novas, xmls, ciencias, cStat: cstat, motivo, ult_nsu: ult, max_nsu: maxnsu, aguardar_ate: prox, mensagem: msg };
+  } finally {
+    await liberarDist(emp);
+  }
+}
+// NFS-e de serviços tomados pelo ADN (Ambiente de Dados Nacional), com o mesmo certificado.
+const ADN_BASE = { producao: "https://adn.nfse.gov.br/contribuintes", homologacao: "https://adn.producaorestrita.nfse.gov.br/contribuintes" };
+function lerNfseAdn(xml) {
+  const d = X.lerXmlNfse(xml);
+  const raiz = X.parseXml(xml);
+  const inf = X.iterPrimeiro(raiz, "infNFSe"), dps = X.iterPrimeiro(raiz, "infDPS");
+  return {
+    chave: d.chave, numero: d.numero, emissao: s(ou(d.dh_emi, d.dh_proc)).slice(0, 10), prestador: d.emit.nome,
+    prestador_doc: dig(d.emit.doc), tomador_doc: dig(d.toma.doc), valor: num(d.v_serv), descricao: d.descricao,
+    ibs: num(X.t(inf, "IBSCBS/totCIBS/gIBS/vIBSTot")), cbs: num(X.t(inf, "IBSCBS/totCIBS/gCBS/vCBS")),
+    simples: ["2", "3"].includes(X.t(dps, "prest/regTrib/opSimpNac")),
+  };
+}
+async function salvarNfseAdn(emp, cnpj, xml) {
+  const n = lerNfseAdn(xml);
+  if (n.chave && n.prestador_doc === cnpj) {
+    const r = await registrarXmlEmitida(xml, "adn");
+    return { id: r.id, emitida: true, nova: ["nova", "anexada"].includes(r.acao) };
+  }
+  if (!n.chave || n.tomador_doc !== cnpj) return null;
+  if (await one("SELECT 1 AS x FROM fiscal_recebidas WHERE chave=$1", [n.chave])) return null;
+  const p = path.join(pastaFiscal("recebidas", emp.toLowerCase()), `nfse_${n.chave}.xml`);
+  gravarArquivo(p, xml);
+  const dados = { descricao: n.descricao, ibs: n.ibs, cbs: n.cbs, ibs_cred_presumido: 0, cbs_cred_presumido: 0,
+    tem_ibs_cbs: !!(n.ibs || n.cbs), fornecedor_simples: n.simples, rev_credito: 2 };
+  const r = await one(
+    `INSERT INTO fiscal_recebidas (empresa, numero, serie, emissao, emitente, emitente_cnpj, valor, xml_path, dados,
+     tipo, chave, situacao, manifestacao, origem, criado_em) VALUES ($1,$2,NULL,$3,$4,$5,$6,$7,$8,'NFSE',$9,'completa','pendente','adn',$10) RETURNING id`,
+    [emp, n.numero, n.emissao, n.prestador, n.prestador_doc, n.valor, p, js(dados), n.chave, agora()]);
+  await evento(null, r.id, "xml", "NFS-e de serviço tomado recebida do Ambiente Nacional (ADN).");
+  return { id: r.id };
+}
+async function distribuirAdn(emp, ambiente, maxLotes = 20) {
+  const cfg = await empresaCfg(emp);
+  const cred = SOAPF.credencial(await certificadoParaUso(emp));
+  const cnpj = dig(cfg.cnpj) || dig(cred.cnpj);
+  const chaveNsu = `adn_ultimo_nsu_${emp}`, chaveEmit = `adn_emitidas_desde_inicio_${emp}`;
+  const r0 = await one("SELECT valor FROM params WHERE chave=$1", [chaveNsu]);
+  let nsu = r0 && truthy(r0.valor) ? Math.trunc(num(r0.valor)) : 0;
+  const refeito = !!(await one("SELECT valor FROM params WHERE chave=$1 AND COALESCE(valor,'')<>''", [chaveEmit]));
+  if (!refeito) nsu = 0;
+  const salvarParam = (k, v) => query("INSERT INTO params (chave, valor) VALUES ($1,$2) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [k, v]);
+  let novas = 0, emitidas = 0, lidos = 0;
+  for (let k = 0; k < maxLotes; k++) {
+    const [codigo, corpo] = await NFSE.restMtls(cred.tls, "GET", `${ADN_BASE[ambiente] || ADN_BASE.producao}/DFe/${nsu}?cnpjConsulta=${cnpj}&lote=true`, null);
+    let d = {};
+    try { d = JSON.parse(corpo || "{}"); } catch { d = {}; }
+    const status = s(NFSE.campo(d, "StatusProcessamento")).toUpperCase();
+    if (codigo === 404 || status.includes("NENHUM")) break;
+    if (codigo !== 200) {
+      const errs = asList(NFSE.campo(d, "Erros")).map((e) => s(NFSE.campo(e, "Descricao", "Mensagem") || e)).join("; ");
+      throw erro(`O Ambiente Nacional (ADN) recusou a consulta (HTTP ${codigo}${status ? `, ${status}` : ""}${errs ? `: ${errs}` : ""}). Tente mais tarde.`);
+    }
+    const lote = asList(NFSE.campo(d, "LoteDFe", "loteDFe", "documentos"));
+    if (!lote.length) break;
+    for (const doc of lote) {
+      lidos += 1;
+      nsu = Math.max(nsu, Math.trunc(num(NFSE.campo(doc, "NSU"))));
+      const tipo = s(ou(NFSE.campo(doc, "TipoDocumento"), "NFSE")).toUpperCase();
+      const b64 = NFSE.campo(doc, "ArquivoXml", "arquivoXml");
+      if (!b64 || tipo.includes("EVENTO")) continue;
+      let xml;
+      try {
+        const raw = Buffer.from(String(b64), "base64");
+        try { xml = zlib.gunzipSync(raw).toString("utf8"); } catch { xml = raw.toString("utf8"); }
+        const x = await salvarNfseAdn(emp, cnpj, xml);
+        if (x && x.emitida) { if (x.nova) emitidas += 1; } else if (x) novas += 1;
+      } catch { /* documento ilegível ou de outro CNPJ: segue o lote */ }
+    }
+    await salvarParam(chaveNsu, String(nsu));
+    if (lote.length < 50) break;
+  }
+  if (!refeito) { await salvarParam(chaveNsu, String(nsu)); await salvarParam(chaveEmit, "1"); }
+  return { novas, emitidas, lidos, ultimo_nsu: nsu,
+    mensagem: `Ambiente Nacional: ${novas} NFS-e de serviço tomado nova(s)` +
+      (emitidas ? ` e ${emitidas} NFS-e emitida(s) pela empresa trazida(s) para Notas emitidas.` : ".") };
+}
+
 async function emitir(nid, confirmado) {
   const n = await nota(nid);
   if (EMITIDAS.includes(n.status)) throw erro("Esta nota já foi emitida.");
@@ -1272,8 +1591,8 @@ async function emitir(nid, confirmado) {
       [js(val.valores), nid]);
     n.valores = val.valores;
   }
-  const ligada = await integracaoLigada(s(n.empresa), serv);
-  if (!ligada) {
+  const ed = await emissaoDireta(s(n.empresa), serv);
+  if (!ed) {
     if ((await mudarStatus(nid, "pronta", ABERTAS, null)) === 0)
       throw erro("Esta nota já foi emitida ou enviada.");
     await evento(nid, null, "validada",
@@ -1286,41 +1605,70 @@ async function emitir(nid, confirmado) {
         " e depois use “Registrar emitida”.",
     };
   }
-  // Integração ativa: emissão real bloqueada pela flag FISCAL_EMISSAO_ATIVA
-  // (e não implementada/validada nesta fase mesmo com a flag ligada).
-  // Erro claro, estado preservado (não finge autorização nem marca enviada).
+  // reserva: só quem trocar para "enviada" chama o provedor (a mesma nota nunca vai 2 vezes)
+  if ((await mudarStatus(nid, "enviada", ABERTAS, null)) === 0)
+    throw erro("Esta nota já está sendo enviada ou já foi emitida.");
+  let r;
   try {
-    if (serv === "nfe") SEFAZ.emitirNfe(); else SEFAZ.emitirNfse();
+    r = await enviarNota(n, serv, ed);
   } catch (e) {
-    throw erro(`A integração de emissão (${asMap(PROVEDORES[s(ligada.provedor)]).nome}) está ativa, mas ${e.message} ` +
-      "Ou desative a integração em Configuração fiscal para o fluxo manual.");
+    await mudarStatus(nid, n.status, ["enviada"], null);
+    throw e instanceof ApiError ? e : erro(e.message);
   }
-  throw erro("Emissão automática indisponível: a nota ficou como estava.");
+  const campos = {};
+  for (const k of ["numero", "chave", "protocolo", "retorno", "pdf_path", "data_emissao", "codigo_verificacao", "link"])
+    if (k in r && r[k] !== undefined) campos[k] = r[k];
+  const xp = guardarXmlEmitido(n, r);
+  if (xp) campos.xml_path = xp;
+  await mudarStatus(nid, r.status || "enviada", ["enviada"], campos);
+  await evento(nid, null, "enviada", r.retorno || "Enviada ao provedor.");
+  if (r.status === "autorizada") await posAutorizacao(nid);
+  const out = { ...r };
+  delete out.xml;
+  if (r.status === "autorizada" && !r.mensagem)
+    out.mensagem = `Autorizada: nº ${r.numero}` + (r.protocolo ? `, protocolo ${r.protocolo}` : "") +
+      ". Baixe o PDF na nota para enviar ao cliente.";
+  else if (r.status === "rejeitada") {
+    const den = s(r.retorno).startsWith("DENEGADA");
+    out.mensagem = "A nota NÃO foi autorizada. " + s(r.retorno) +
+      (den ? ` O nº ${r.numero} fica registrado como denegado na SEFAZ.` : " Corrija e emita de novo — o mesmo número é reaproveitado.");
+  }
+  return out;
 }
 async function consultar(nid) {
   const n = await nota(nid);
   const serv = n.tipo === "NFE" ? "nfe" : "nfse";
-  const ligada = await integracaoLigada(s(n.empresa), serv);
-  if (!ligada)
-    throw erro("Esta empresa não tem a emissão ligada: confira a nota no site onde ela foi emitida.");
-  if ([...ABERTAS, "enviada"].includes(n.status) && !truthy(asMap(n.servico).tentativa))
-    return { mensagem: "Esta nota não tem envio pendente: pode conferir e emitir normalmente." };
-  // Consulta real só NF-e/SEFAZ em homologação, com chave e certificado.
-  if (serv !== "nfe" || ligada.provedor !== "sefaz")
-    throw erro("A consulta automática deste provedor ainda não está ligada nesta fase: confira a nota no site onde ela foi emitida.");
-  if (ligada.ambiente !== "homologacao")
-    throw erro("Nesta fase a consulta à SEFAZ só roda em homologação; produção continua manual (site da SEFAZ).");
-  if (dig(n.chave).length !== 44)
-    throw erro("Esta nota não tem chave de acesso (44 dígitos) registrada para consultar na SEFAZ.");
-  const cert = await certificadoParaUso(s(n.empresa));
-  const r = await SEFAZ.consultarNfe({
-    certificado: cert, ambiente: ligada.ambiente, urlBase: ligada.url_base || undefined, chave: n.chave,
-  });
-  await evento(nid, null, "consulta_sefaz", `Consulta SEFAZ (homologação): cStat ${r.cStat} – ${r.xMotivo}`);
-  return {
-    ok: r.ok, cStat: r.cStat, motivo: r.xMotivo, ambiente: r.ambiente,
-    mensagem: `SEFAZ (homologação): ${r.cStat} – ${r.xMotivo}`,
-  };
+  const ed = await emissaoDireta(s(n.empresa), serv);
+  if (!ed) throw erro("Esta empresa não tem a emissão ligada: confira a nota no site onde ela foi emitida.");
+  if ([...ABERTAS, "enviada"].includes(n.status)) {
+    if (!truthy(asMap(n.servico).tentativa))
+      return { mensagem: "Esta nota não tem envio pendente: pode conferir e emitir normalmente." };
+    const ctx = await contextoEnvio(n, serv, ed);
+    let r;
+    try { r = serv === "nfe" ? await NFE.recuperar(ctx) : await NFSE.recuperar(ctx); } catch (e) { throw erro(e.message); }
+    if (!r)
+      return { mensagem: "A nota anterior NÃO chegou à " + (serv === "nfe" ? "SEFAZ" : "prefeitura/Sistema Nacional") +
+        ": pode emitir de novo com segurança." };
+    const campos = {};
+    for (const k of ["numero", "chave", "protocolo", "retorno", "data_emissao", "link"]) if (k in r && r[k] !== undefined) campos[k] = r[k];
+    const xp = guardarXmlEmitido(n, r);
+    if (xp) campos.xml_path = xp;
+    await mudarStatus(nid, "autorizada", [], campos);
+    await evento(nid, null, "enviada", r.retorno);
+    await posAutorizacao(nid);
+    return { mensagem: `A nota já estava autorizada: nº ${r.numero}. Registrada no sistema — não emita de novo.`, status: "autorizada" };
+  }
+  if (n.status === "autorizada" && truthy(n.chave)) {
+    const ctx = await contextoEnvio(n, serv, ed);
+    let r;
+    try { r = serv === "nfe" ? await NFE.consultar(ctx) : await NFSE.consultar(ctx); } catch (e) { throw erro(e.message); }
+    if (serv === "nfe") {
+      const txt = { 100: "autorizada", 101: "CANCELADA", 110: "DENEGADA", 150: "autorizada" }[s(r.cStat)] || "";
+      return { mensagem: `SEFAZ: ${r.cStat} – ${r.motivo}` + (txt ? ` (nota ${txt} lá).` : "") };
+    }
+    return { mensagem: "Sistema Nacional: " + s(r.retorno) };
+  }
+  return { mensagem: `Nota ${s(ou(STATUS[s(n.status)], n.status)).toLowerCase()}: nada a consultar.` };
 }
 async function registrarEmitida(nid, d) {
   const n = await nota(nid);
@@ -1368,9 +1716,25 @@ async function cancelar(nid, motivo0, desmarcarProjeto) {
   }
   if ((await mudarStatus(nid, "cancelada", [...EMITIDAS, "enviada"], { retorno: motivo.trim() })) === 0)
     throw erro("Esta nota já foi cancelada.");
+  const serv = n.tipo === "NFE" ? "nfe" : "nfse";
+  const ed = n.status === "autorizada" ? await emissaoDireta(s(n.empresa), serv) : null;
+  if (ed) {
+    try {
+      const ctx = await contextoEnvio(n, serv, ed);
+      if (serv === "nfe") await NFE.cancelar(ctx, motivo.trim());
+      else {
+        const rc = await NFSE.cancelar(ctx, motivo.trim());
+        if (rc.evento_xml) gravarArquivo(path.join(pastaFiscal("emitidas", s(n.empresa).toLowerCase()),
+          `${hojeIso().slice(0, 7)}_nfse_cancelamento_${dig(n.chave)}.xml`), rc.evento_xml);
+      }
+    } catch (e) {
+      await mudarStatus(nid, n.status, ["cancelada"], { retorno: n.retorno ?? null });
+      throw e instanceof ApiError ? e : erro(e.message);
+    }
+  }
   await evento(nid, null, "cancelada", `Cancelamento registrado: ${motivo.trim()}` +
-    (n.status === "autorizada"
-      ? " (registrado aqui; o envio do cancelamento à SEFAZ/prefeitura não está ligado nesta versão — cancele também no site)"
+    (n.status === "autorizada" && !ed
+      ? " (registrado aqui; a emissão por este sistema está desligada — cancele também no site)"
       : ""));
   const saidas = asList(asMap(n.servico).saidas_estoque);
   if (saidas.length) {
@@ -1381,11 +1745,22 @@ async function cancelar(nid, motivo0, desmarcarProjeto) {
     await query(`UPDATE ${n.vinc_tab} SET status_nf='NÃO EMITIDA' WHERE id=$1`, [toInt(n.vinc_ref)]);
   return nota(nid);
 }
-async function cartaCorrecao(nid) {
+async function cartaCorrecao(nid, texto) {
   const n = await nota(nid);
   if (n.tipo !== "NFE" || n.status !== "autorizada")
     throw erro("Carta de correção só para NF-e autorizada pelo sistema (NFS-e: cancele e emita outra).");
-  throw erro("A emissão de NF-e desta empresa não está ligada nesta versão: faça a carta de correção no site da SEFAZ.");
+  const ed = await emissaoDireta(s(n.empresa), "nfe");
+  if (!ed) throw erro("A emissão de NF-e desta empresa não está ligada: faça a carta de correção no site da SEFAZ.");
+  const cces = asList(asMap(n.servico).cce);
+  let r;
+  try { r = await NFE.cartaCorrecao(await contextoEnvio(n, "nfe", ed), texto, cces.length + 1); } catch (e) { throw erro(e.message); }
+  const p = path.join(pastaFiscal("emitidas", s(n.empresa).toLowerCase()), `cce_${dig(n.chave)}_${String(cces.length + 1).padStart(2, "0")}.xml`);
+  gravarArquivo(p, r.xml);
+  cces.push({ seq: cces.length + 1, texto: r.texto, protocolo: r.protocolo, data: agora(), xml_path: p });
+  const atual = await nota(nid);
+  await query("UPDATE fiscal_notas SET servico=$1 WHERE id=$2", [js({ ...asMap(atual.servico), cce: cces }), nid]);
+  await evento(nid, null, "cce", `Carta de correção nº ${cces.length} registrada (protocolo ${r.protocolo}): ${r.texto}`);
+  return nota(nid);
 }
 const UF_SEM_INUTILIZACAO = ["AC", "BA", "SP"];
 const SEM_INUTILIZACAO = "Em São Paulo não existe mais inutilização de NF-e desde 11/11/2026 (Ajuste SINIEF 40/2026, NT 2023.002): " +
@@ -1593,9 +1968,15 @@ async function manifestar(rid, tipo0, justificativa) {
     throw erro("Para 'Operação não realizada' escreva a justificativa (mínimo 15 caracteres).");
   const r = await one("SELECT * FROM fiscal_recebidas WHERE id=$1", [rid]);
   if (!r) throw erro("Nota não encontrada.");
+  const emp = s(ou(r.empresa, "ILUMINAR"));
+  const ligada = await integracaoLigada(emp, "recebimento");
+  const vaiSefaz = !!(ligada && ligada.provedor === "sefaz" && truthy(r.chave) && r.tipo !== "NFSE");
+  if (vaiSefaz) {
+    try { await manifestarSefaz(emp, ligada.ambiente, s(r.chave), tipo, justificativa); } catch (e) { throw e instanceof ApiError ? e : erro(e.message); }
+  }
   await query("UPDATE fiscal_recebidas SET manifestacao=$1 WHERE id=$2", [tipo, rid]);
   await evento(null, rid, "manifestacao",
-    `${MANIFESTACOES[tipo]} (registrada aqui; envio à SEFAZ quando a integração estiver ativa)`);
+    MANIFESTACOES[tipo] + (vaiSefaz ? "" : " (registrada aqui; envio à SEFAZ quando a integração estiver ativa)"));
 }
 async function gerarContasRecebida(rid, codigoDre) {
   const r = await one("SELECT * FROM fiscal_recebidas WHERE id=$1", [rid]);
@@ -1640,40 +2021,18 @@ async function distribuir(emp0) {
     throw erro("Ative a integração de recebimento desta empresa (Configuração fiscal) para buscar as notas automaticamente. " +
       "Enquanto isso, importe os XML.");
   if (ligada.provedor !== "sefaz")
-    throw erro(`A busca automática pelo provedor ${asMap(PROVEDORES[s(ligada.provedor)]).nome} ainda não está ligada nesta fase ` +
-      "(só SEFAZ direto em homologação). Enquanto isso, importe os XML.");
-  if (ligada.ambiente !== "homologacao")
-    throw erro("Nesta fase a Distribuição DF-e só roda em homologação; produção continua manual. Enquanto isso, importe os XML.");
-  const cfg = await empresaCfg(emp);
-  const cert = await certificadoParaUso(emp);
-  const cnpj = dig(cfg.cnpj) || dig(cert.meta.cnpj);
-  const estado = await estadoDist(emp);
-  const r = await SEFAZ.distribuicaoDfe({
-    certificado: cert, ambiente: ligada.ambiente, urlBase: ligada.url_base || undefined,
-    cnpj, ultNsu: estado.ult_nsu, uf: cfg.uf,
-  });
-  // Documentos localizados NÃO são importados automaticamente nesta fase;
-  // por isso o ult_nsu só avança quando não há documento pendente de
-  // importação (cStat 137) — avançar sem importar pularia notas.
-  const novas = r.documentos.length;
-  const ultNsu = r.cStat === "137" && r.ultNSU ? r.ultNSU : (estado.ult_nsu || "0");
-  await query(
-    `INSERT INTO fiscal_dist (empresa, ult_nsu, max_nsu, cstat, motivo, novas, atualizado)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)
-     ON CONFLICT (empresa) DO UPDATE SET ult_nsu=EXCLUDED.ult_nsu, max_nsu=EXCLUDED.max_nsu,
-       cstat=EXCLUDED.cstat, motivo=EXCLUDED.motivo, novas=EXCLUDED.novas, atualizado=EXCLUDED.atualizado`,
-    [emp, ultNsu, r.maxNSU, r.cStat, r.xMotivo, novas, agora()]);
-  await evento(null, null, "distribuicao_dfe",
-    `${emp}: Distribuição DF-e (homologação) cStat ${r.cStat} – ${r.xMotivo} (${novas} documento(s))`);
-  return {
-    ok: r.ok, cStat: r.cStat, motivo: r.xMotivo, ambiente: r.ambiente,
-    ult_nsu: ultNsu, max_nsu: r.maxNSU, novas,
-    documentos: r.documentos.map((d) => ({ nsu: d.nsu, schema: d.schema })),
-    mensagem: novas
-      ? `SEFAZ (homologação): ${novas} documento(s) localizado(s) (cStat ${r.cStat}). ` +
-        "A importação automática dos XML ainda não está ligada nesta fase: importe os XML e o NSU não foi avançado."
-      : `SEFAZ (homologação): ${r.cStat} – ${r.xMotivo}`,
-  };
+    throw erro(`A busca automática pelo provedor ${asMap(PROVEDORES[s(ligada.provedor)]).nome} não está ligada: ` +
+      "use a SEFAZ direto (certificado A1) ou importe os XML.");
+  let r;
+  try { r = await distribuirSefaz(emp, ligada); } catch (e) { throw e instanceof ApiError ? e : erro(e.message); }
+  // NFS-e de serviços tomados pelo Ambiente Nacional, com o mesmo certificado: falha aqui vira aviso
+  try {
+    const a = await distribuirAdn(emp, ligada.ambiente || "producao");
+    r = { ...r, nfse_novas: a.novas, mensagem: s(r.mensagem) + (r.mensagem ? " " : "") + a.mensagem };
+  } catch (e) {
+    r = { ...r, aviso_nfse: `NFS-e do Ambiente Nacional não buscadas agora: ${e.message}` };
+  }
+  return r;
 }
 async function marcarCredito(rid, vedado, motivo) {
   const r = await one("SELECT dados FROM fiscal_recebidas WHERE id=$1", [rid]);
@@ -2576,7 +2935,7 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
         case "cancelar": return tratado(await cancelar(nid, corpo.motivo, truthy(corpo.desmarcar_projeto)));
         case "consultar": return tratado(await consultar(nid));
         case "duplicar": return tratado({ id: await duplicar(nid) });
-        case "cce": return tratado(await cartaCorrecao(nid));
+        case "cce": return tratado(await cartaCorrecao(nid, corpo.texto));
         default: break;
       }
     }
