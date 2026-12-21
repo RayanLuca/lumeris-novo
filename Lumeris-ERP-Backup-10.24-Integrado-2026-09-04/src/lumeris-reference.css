@@ -202,7 +202,7 @@ button, input, select, textarea { font-family: inherit !important; }
 }
 .sidebar .nav-item[data-view="dashboard"]::before { content: "▦"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="visualizacaoprojeto"]::before { content: "◇"; border: 0; font-size: 17px; }
-.sidebar .nav-item[data-view="crm"]::before { content: "◎"; border: 0; font-size: 17px; }
+.sidebar .nav-item[data-view="crm"]::before, .sidebar .nav-item[data-view="v2-crm"]::before { content: "◎"; border: 0; font-size: 17px; }
 .sidebar .nav-item[data-view="rankvendas"]::before { content: "♛"; border: 0; font-size: 15px; }
 .sidebar .nav-item[data-view="vendas"]::before { content: "↗"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="statusvendas"]::before { content: "▤"; border: 0; font-size: 15px; }

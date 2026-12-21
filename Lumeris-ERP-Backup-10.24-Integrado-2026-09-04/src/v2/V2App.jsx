@@ -18,6 +18,7 @@ import { SCHEMAS } from './schemas'
 import CrudPage from './components/CrudPage'
 import CustosBanner from './components/CustosBanner'
 import Agenda from './pages/Agenda'
+import Crm from './pages/Crm'
 import { Avisos } from './pages/Operacao'
 import Precificacao from './pages/Precificacao'
 import Instalacoes from './pages/Instalacoes'
@@ -60,6 +61,7 @@ import './v2-extra.css'
 
 // página da Aplicação 2 -> view do menu unificado (ids únicos, prefixo v2-)
 export const V2_VIEWS = {
+  crm: 'v2-crm',          // 21/12/2026: o CRM do menu é o da Aplicação 2 (página da oportunidade em 6 passos)
   agenda: 'v2-agenda',
   avisos: 'v2-avisos',
   precificacao: 'v2-precificacao',
@@ -116,6 +118,7 @@ export default function V2App() {
   const [custosMes, setCustosMes] = useState(true)
   const [ativa, setAtiva] = useState('') // view v2-* aberta agora ('' = nenhuma)
   const [rotaInstalacoes, setRotaInstalacoes] = useState('instalacoes')
+  const [rotaCrm, setRotaCrm] = useState('crm')
   const carregando = useRef(false)
 
   const papelRef = useRef(null)
@@ -151,7 +154,10 @@ export default function V2App() {
     const aoEntrar = () => carregar()
     const aoSair = () => { setSessao(null); setMeta(null); setErro('') }
     const aoTrocarView = (e) => setAtiva(e.detail?.view || '')
-    const aoRota = (e) => { if (e.detail?.pagina === 'instalacoes') setRotaInstalacoes(e.detail.rota || 'instalacoes') }
+    const aoRota = (e) => {
+      if (e.detail?.pagina === 'instalacoes') setRotaInstalacoes(e.detail.rota || 'instalacoes')
+      if (e.detail?.pagina === 'crm') { setRotaCrm(e.detail.rota || 'crm'); window.scrollTo(0, 0) }
+    }
     window.addEventListener('lumeris:authenticated', aoEntrar)
     window.addEventListener('lumeris:logged-out', aoSair)
     window.addEventListener('lumeris:v2-view', aoTrocarView)
@@ -172,7 +178,7 @@ export default function V2App() {
     if (pagina === 'bonus') pagina = 'bonificacao'
     if (pagina === 'seguros') pagina = 'seguro'
     // telas que continuam sendo as da Aplicação 1
-    const app1 = { dashboard: 'dashboard', crm: 'crm', clientes: 'clientes', resumo: 'dashboard' }
+    const app1 = { dashboard: 'dashboard', clientes: 'clientes', resumo: 'dashboard' }
     // 'dados' (Dados e backup da App 2) não é tela na unificada: backup é
     // o Exportar/Importar do menu lateral (arquivo completo App 1 + v2,
     // importar só administrador). Aponta para lá com instrução clara.
@@ -185,6 +191,7 @@ export default function V2App() {
     const view = V2_VIEWS[pagina] || app1[pagina]
     if (!view) return
     if (pagina === 'instalacoes') setRotaInstalacoes('instalacoes')
+    if (pagina === 'crm') setRotaCrm(String(p).startsWith('crm/') ? String(p) : 'crm')
     if (typeof window.LumerisSetView === 'function') window.LumerisSetView(view)
     else document.querySelector(`.nav-item[data-view="${view}"]`)?.click()
   }, [])
@@ -226,6 +233,7 @@ export default function V2App() {
         : SCHEMAS[pg].prefixo ? (r) => r.filter((x) => String(x.numero || '').trim().toUpperCase().startsWith(SCHEMAS[pg].prefixo)) : undefined} />
   )
   const telas = ctx && {
+    crm: <Crm rota={rotaCrm} />,
     agenda: <Agenda />,
     avisos: <Avisos />,
     precificacao: <Precificacao />,

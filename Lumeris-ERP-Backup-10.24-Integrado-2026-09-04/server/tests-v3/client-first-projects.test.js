@@ -25,7 +25,8 @@ test("clientes têm tela própria acima do CRM e ID somente leitura", () => {
   assert.match(supplierPage, /id=\{"personType"\} value=\{"fornecedor"\}/);
   assert.doesNotMatch(supplierPage, /<option value=\{"cliente"\}/);
   // Menu unificado (fase 1): itens são [view, rótulo, curto] em MENU_UNIFICADO.
-  assert.ok(sidebar.indexOf('["clientes"') >= 0 && sidebar.indexOf('["clientes"') < sidebar.indexOf('["crm"'));
+  // 21/12/2026: o item CRM do menu é o da Aplicação 2 (view v2-crm)
+  assert.ok(sidebar.indexOf('["clientes"') >= 0 && sidebar.indexOf('["clientes"') < sidebar.indexOf('["v2-crm"'));
   assert.match(layout, /<ClientesPage \/>/);
   assert.match(app, /id: editingId \|\| crypto\.randomUUID\(\)/);
   assert.match(app, /fields\.publicId\.value = isClient \? person\.clientCode/);

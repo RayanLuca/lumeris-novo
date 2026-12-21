@@ -12,7 +12,7 @@ const MENU_UNIFICADO = [
   ]],
   ["Vendas", [
     ["clientes", "Clientes", "CL"],
-    ["crm", "CRM", "CR"],
+    ["v2-crm", "CRM", "CR"],   // 21/12/2026: CRM novo (Aplicação 2); o antigo da App 1 saiu do menu
     ["lss", "Seguro LSS", "LSS"],
     ["rankvendas", "Rank de vendas", "RK"],
     ["statusvendas", "Status Vendas", "SV"],

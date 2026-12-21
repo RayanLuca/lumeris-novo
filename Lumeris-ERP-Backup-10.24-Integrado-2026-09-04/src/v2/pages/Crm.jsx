@@ -35,7 +35,8 @@ const hoje = () => iso(new Date())
 const amanha = () => { const d = new Date(); d.setDate(d.getDate() + 1); return iso(d) }
 const somaMes = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setMonth(d.getMonth() + n); return iso(d) }
 const centavos = (v) => Math.round(Number(String(v).replace(',', '.')) * 100) || 0
-const irPara = (h) => { window.location.hash = h }
+// unificado (21/12/2026): sem hash (o hash é da App 1); quem troca a sub-rota (crm, crm/nova, crm/op/<id>/<seção>) é o V2App
+const irPara = (h) => { window.dispatchEvent(new CustomEvent('lumeris:v2-rota', { detail: { pagina: 'crm', rota: h } })) }
 // avisa o sino do topo que uma tarefa mudou (conta de hoje e atrasadas)
 const agendaMudou = () => window.dispatchEvent(new Event('agenda-mudou'))
 
@@ -314,7 +315,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const [toast, setToast] = useToast()
   const recarregar = () => api(`crm/oportunidades/${id}`).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
   useEffect(() => { if (!nova) recarregar() }, [id]) // eslint-disable-line
-  const setSecao = (s) => { setSecaoSt(s); if (!nova) window.history.replaceState(null, '', `#crm/op/${id}/${s}`) }
+  const setSecao = (s) => { setSecaoSt(s) }   // unificado: a seção fica só na tela (o hash do endereço é da App 1)
   if (!o) return <div className="card">{erro || 'Carregando…'}</div>
   const ganho = o.etapa === 'GANHO', perdido = o.etapa === 'PERDIDO'
   const voltar = () => irPara('crm')
