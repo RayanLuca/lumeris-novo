@@ -37,6 +37,7 @@ const NFE = require("./fiscal-nfe");
 const NFSE = require("./fiscal-nfse");
 const SOAPF = require("./fiscal-soap");
 const DSIG = require("./fiscal-dsig");
+const PDF = require("./fiscal-pdf");
 const { xlsxGerar, xlsxLer } = require("./entrega-arquivos");
 
 const {
@@ -820,6 +821,22 @@ async function vincularProjeto(tab0, ref, clienteId, quem, ip) {
   if (tab === "preventiva")
     await query("UPDATE continua SET cliente_id=$1 WHERE contrato_id=$2", [cid, rid]);
   await trilha(quem, ip, "editar", tab, rid, { cliente_id: antes.cliente_id }, { cliente_id: cid });
+  return { ok: true };
+}
+// Exclui uma nota em rascunho (notebook 9/12/2026). Nota emitida segue o cancelamento. A troca é atômica no
+// banco (só apaga se ainda for rascunho sem número, chave nem protocolo) e o antes fica na trilha.
+async function excluirRascunho(nid, quem, ip) {
+  const n = await nota(nid);
+  const recusa = "Só nota em rascunho pode ser excluída. Nota emitida segue o cancelamento.";
+  if (n.status !== "rascunho" || truthy(n.numero) || truthy(n.chave) || truthy(n.protocolo)) throw erro(recusa);
+  const antes = await one("SELECT * FROM fiscal_notas WHERE id=$1", [nid]);
+  await transacao(async (tx) => {
+    const r = await tx.query("DELETE FROM fiscal_notas WHERE id=$1 AND status='rascunho' AND COALESCE(numero,'')='' " +
+      "AND COALESCE(chave,'')='' AND COALESCE(protocolo,'')=''", [nid]);
+    if (r.rowCount !== 1) throw erro(recusa);
+    await tx.query("DELETE FROM fiscal_eventos WHERE nota_id=$1", [nid]);
+  });
+  await trilha(quem, ip, "fiscal: excluir rascunho", "fiscal_notas", nid, antes, null);
   return { ok: true };
 }
 async function excluirCliente(cid, quem, ip) {
@@ -1814,15 +1831,17 @@ async function projetosParaNota() {
   }
   return out;
 }
+// PDF da nota no layout do notebook (fiscal-pdf.js): DANFE/DANFSe do XML; emitida sai com a marca da empresa
+function pdfDaNota(xml, nfse, cancelada, marca) {
+  return nfse ? PDF.gerarDanfse(xml, cancelada, marca) : PDF.gerarDanfe(xml, cancelada, marca);
+}
+function pdfEmitidaDoXml(n) {
+  return pdfDaNota(fs.readFileSync(s(n.xml_path), "utf8"), n.tipo === "NFSE", n.status === "cancelada", n.empresa || null);
+}
 async function pdfEmitida(nid) {
   const n = await nota(nid);
   const nome = X.nomeArquivo(n.data_emissao, n.numero, asMap(n.tomador).nome, "pdf");
-  if (existeArquivo(n.xml_path)) {
-    const xml = fs.readFileSync(s(n.xml_path), "utf8");
-    const canc = n.status === "cancelada";
-    const linhas = n.tipo === "NFSE" ? X.linhasDanfseXml(xml, canc) : X.linhasDanfeXml(xml, canc);
-    return { buffer: X.pdfDeLinhas(linhas, nome), nome };
-  }
+  if (existeArquivo(n.xml_path)) return { buffer: pdfEmitidaDoXml(n), nome };
   if (existeArquivo(n.pdf_path)) return { buffer: fs.readFileSync(s(n.pdf_path)), nome };
   throw erro("Esta nota não tem XML nem PDF no sistema. Anexe o PDF em “Registrar emitida” ou baixe no site da nota.", 404);
 }
@@ -1942,19 +1961,17 @@ async function enviarEstoque(rid, enviar) {
   }
   return { ok: true };
 }
+function pdfRecebidaBuffer(r, cancelada) {
+  if (existeArquivo(r.xml_path)) return pdfDaNota(fs.readFileSync(s(r.xml_path), "utf8"), r.tipo === "NFSE", cancelada, null);
+  return PDF.gerarResumo(r, cancelada);
+}
 async function pdfRecebida(rid) {
   const r = await one("SELECT * FROM fiscal_recebidas WHERE id=$1", [rid]);
   if (!r) throw erro("Nota não encontrada.");
   const cancelada = r.situacao === "cancelada";
-  let linhas;
-  if (existeArquivo(r.xml_path) && r.tipo === "NFSE")
-    linhas = X.linhasDanfseXml(fs.readFileSync(s(r.xml_path), "utf8"), cancelada);
-  else if (existeArquivo(r.xml_path))
-    linhas = X.linhasDanfeXml(fs.readFileSync(s(r.xml_path), "utf8"), cancelada);
-  else
-    linhas = X.linhasResumoRecebida({ ...r, dados: jm(r.dados) }, cancelada);
+  const buffer = pdfRecebidaBuffer(r, cancelada);
   const nome = X.nomeArquivo(r.emissao, r.numero, r.emitente, "pdf");
-  return { buffer: X.pdfDeLinhas(linhas, nome), nome };
+  return { buffer, nome };
 }
 async function xmlRecebida(rid) {
   const r = await one("SELECT xml_path FROM fiscal_recebidas WHERE id=$1", [rid]);
@@ -2270,10 +2287,7 @@ async function planilhaNotas(mes) {
       let pdfNome = "";
       try {
         if (existeArquivo(n.xml_path)) {
-          const xml = fs.readFileSync(s(n.xml_path), "utf8");
-          const canc = n.status === "cancelada";
-          pdfNome = pdfAoLado(n.xml_path, canc, () => X.pdfDeLinhas(
-            n.tipo === "NFSE" ? X.linhasDanfseXml(xml, canc) : X.linhasDanfeXml(xml, canc), "nota"));
+          pdfNome = pdfAoLado(n.xml_path, n.status === "cancelada", () => pdfEmitidaDoXml(n));
         } else if (existeArquivo(n.pdf_path)) pdfNome = path.basename(s(n.pdf_path));
       } catch { pdfNome = "PDF não gerado"; }
       const nf = truthy(n.link) ? "Abrir nota"
@@ -2312,8 +2326,7 @@ async function planilhaRecebidas(mes) {
         xmlNome = path.basename(s(r.xml_path));
         try {
           const canc = r.situacao === "cancelada";
-          pdfNome = pdfAoLado(r.xml_path, canc, () => X.pdfDeLinhas(
-            r.tipo === "NFSE" ? X.linhasDanfseXml(xml, canc) : X.linhasDanfeXml(xml, canc), "nota"));
+          pdfNome = pdfAoLado(r.xml_path, canc, () => pdfRecebidaBuffer(r, canc));
         } catch { pdfNome = "PDF não gerado"; }
       }
       linhas.push([numeroPlanilha(r.numero), X.dataBr(s(r.emissao)), s(r.emitente),
@@ -2926,6 +2939,7 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
     }
     if (a3 === null) {
       if (method === "PUT") await salvarNota(corpo, nid);
+      if (method === "DELETE") return tratado(await excluirRascunho(nid, quem, ip));   // só rascunho, como no notebook
       return tratado(await nota(nid));
     }
     if (method === "POST") {
@@ -2947,11 +2961,10 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
       const n = await nota(nid);
       if (partes[4] === "danfe") {
         if (!existeArquivo(n.xml_path)) throw erro("XML autorizado não encontrado.", 404);
-        const xml = fs.readFileSync(s(n.xml_path), "utf8");
-        const canc = n.status === "cancelada";
-        const linhas = n.tipo === "NFSE" ? X.linhasDanfseXml(xml, canc) : X.linhasDanfeXml(xml, canc);
+        // como o notebook: este caminho sai sem a marca
+        const pdf = pdfDaNota(fs.readFileSync(s(n.xml_path), "utf8"), n.tipo === "NFSE", n.status === "cancelada", null);
         const nome = `${path.basename(s(n.xml_path)).replace(/\.[^.]*$/, "")}.pdf`;
-        return arquivo(X.pdfDeLinhas(linhas, nome), "application/pdf", nome);
+        return arquivo(pdf, "application/pdf", nome);
       }
       const caminhoArq = ["pdf", "xml"].includes(partes[4]) ? n[`${partes[4]}_path`] : null;
       if (!existeArquivo(caminhoArq)) throw erro("Arquivo não encontrado.", 404);

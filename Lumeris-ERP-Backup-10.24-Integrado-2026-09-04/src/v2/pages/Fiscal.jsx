@@ -109,6 +109,11 @@ export function FiscalEmitidas() {
   useEffect(() => { const t = sessionStorage.getItem('fiscal_nova'); if (t && opc) { sessionStorage.removeItem('fiscal_nova'); setWiz({ tipo: t }) } }, [opc])
   const feito = (msg) => { setToast(msg); load(); bump(); api('fiscal/opcoes').then(setOpc) }
   const [importando, setImportando] = useState(false)
+  // rascunho pode ser excluído (9/12/2026); o servidor recusa qualquer outra situação
+  async function excluir(n) {
+    if (!window.confirm('Excluir este rascunho? Não dá para desfazer.')) return
+    try { await api(`fiscal/notas/${n.id}`, { method: 'DELETE' }); feito('Rascunho excluído.') } catch (e) { window.alert(e.message) }
+  }
   // notas emitidas fora do sistema (25/11/2026): NF-e pelo XML; NFS-e chegam sozinhas na busca do Ambiente Nacional
   async function importarXml(files) {
     if (!files?.length) return
@@ -165,7 +170,8 @@ export function FiscalEmitidas() {
         <td className="muted">{n.vinc_tab ? (opc?.projetos.find((p) => p.valor === `${n.vinc_tab}:${n.vinc_ref}`)?.rotulo || `${n.vinc_tab} #${n.vinc_ref}`) : ''}</td>
         <td className="num">{money(n.valores?.total)}</td><td className="num">{money(n.tipo === 'NFE' ? n.valores?.icms : n.valores?.iss)}</td>
         <td><Badge tone={tomStatus[n.status]}>{n.status_rotulo}</Badge></td>
-        <td onClick={(e) => e.stopPropagation()}>{(n.pdf_path || n.xml_path) && <button className="btn sm gold" title={n.tipo === 'NFE' ? 'Nota em PDF (DANFE)' : 'Nota em PDF (DANFSe)'} onClick={() => download(`fiscal/notas/${n.id}/pdf`)}>PDF</button>}</td></tr>)}</Fragment>)}
+        <td onClick={(e) => e.stopPropagation()}>{(n.pdf_path || n.xml_path) && <button className="btn sm gold" title={n.tipo === 'NFE' ? 'Nota em PDF (DANFE)' : 'Nota em PDF (DANFSe)'} onClick={() => download(`fiscal/notas/${n.id}/pdf`)}>PDF</button>}
+          {n.status === 'rascunho' && !n.numero && <button className="btn sm" title="Excluir este rascunho" onClick={() => excluir(n)}>Excluir</button>}</td></tr>)}</Fragment>)}
       {lista && naTela.length === 0 && <tr><td colSpan={10} className="muted" style={{ padding: 14 }}>{ls.length ? `Nenhuma nota em ${rotMes(mesSel)}.` : 'Nenhuma nota. Escolha um modelo acima para emitir.'}</td></tr>}
     </tbody></table></div>
     {wiz && opc && <Emissor opc={opc} inicial={wiz} onClose={() => setWiz(null)} feito={(m, id) => { setWiz(null); feito(m); if (id) setDet(id) }} />}
