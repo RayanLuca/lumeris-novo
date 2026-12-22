@@ -1,24 +1,28 @@
 import React from 'react';
 import './LumerinhoChatbot.css';
 
-// Exemplos prontos das 6 coisas mais usadas (22/12/2026): clicar preenche
-// o comando para a pessoa só trocar nome/valor e enviar. Se faltar dado,
-// o Lumerinho pergunta só o que falta.
+// Botões das coisas mais usadas (22/12/2026): tocar já inicia a
+// conversa guiada — o Lumerinho pergunta uma coisa de cada vez, com
+// botões de resposta rápida, até ter tudo para criar.
 const EXEMPLOS = [
-  ['➕ Novo lead', 'novo lead Maria Silva, Sorocaba, conta de R$ 800'],
-  ['🧮 Proposta', 'proposta para Maria Silva, 10 módulos, kit de R$ 12000'],
-  ['📅 Agendar serviço', 'agenda instalação da Maria sexta às 9h'],
-  ['💸 Custo no projeto', 'lança custo de R$ 500 de frete no projeto da Maria'],
-  ['📦 Material no projeto', 'entrada de 10 módulos para o projeto da Maria'],
+  ['➕ Novo lead', 'novo lead'],
+  ['🧮 Proposta', 'gerar proposta'],
+  ['📅 Agendar serviço', 'agendar serviço'],
+  ['💸 Custo no projeto', 'lançar custo'],
+  ['📦 Entrada de material', 'entrada de material'],
+  ['🚚 Saída de material', 'saída de material'],
+  ['🧾 Lançar conta', 'lança conta'],
+  ['🙋 Presença', 'registra presença'],
   ['🏗️ Ver projetos', 'ver projetos'],
 ];
 
-function preencherExemplo(texto) {
+function iniciarExemplo(texto) {
   const input = document.getElementById('kitChatbotInput');
-  if (!input) return;
+  const form = document.getElementById('kitChatbotForm');
+  if (!input || !form) return;
   input.value = texto;
-  input.focus();
-  try { input.setSelectionRange(texto.length, texto.length); } catch (_) { /* ok */ }
+  if (form.requestSubmit) form.requestSubmit();
+  else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
 
 export default function LumerinhoChatbot() {
@@ -40,7 +44,7 @@ export default function LumerinhoChatbot() {
               type="button"
               className="lumerinho-exemplo"
               title={comando}
-              onClick={() => preencherExemplo(comando)}
+              onClick={() => iniciarExemplo(comando)}
             >
               {rotulo}
             </button>
@@ -51,7 +55,7 @@ export default function LumerinhoChatbot() {
           <input
             id="kitChatbotInput"
             type="text"
-            placeholder="Ex.: novo lead Maria, Sorocaba"
+            placeholder="Ex.: novo lead (eu pergunto o resto)"
             maxLength="200"
           />
           <button className="primary-btn lumerinho-send" type="submit">Enviar</button>

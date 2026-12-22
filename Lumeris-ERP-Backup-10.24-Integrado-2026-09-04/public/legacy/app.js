@@ -7986,20 +7986,40 @@ function appendLumerinhoConfirmacao(token) {
  box.appendChild(div);
  box.scrollTop = box.scrollHeight;
 }
-async function handleKitChatbotSubmit(event) {
- event.preventDefault();
- const input = document.getElementById("kitChatbotInput");
- if (!input) return;
- const raw = input.value.trim();
- if (!raw) return;
+function appendLumerinhoRespostasRapidas(pergunta) {
+ const box = document.getElementById("kitChatbotMessages");
+ if (!box || !pergunta) return;
+ const div = document.createElement("div");
+ div.className = "lumerinho-respostas-rapidas";
+ const botoes = (pergunta.opcoes || []).map((o) => ({
+  rotulo: o.rotulo, valor: o.valor || o.rotulo, secundaria: false,
+ }));
+ if (pergunta.pode_voltar) botoes.push({ rotulo: "↩ Voltar", valor: "volta", secundaria: true });
+ if (pergunta.opcional) botoes.push({ rotulo: "Pular", valor: "pula", secundaria: true });
+ botoes.push({ rotulo: "Cancelar", valor: "cancela", secundaria: true });
+ botoes.forEach((b) => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "lumerinho-resposta-rapida" + (b.secundaria ? " secundaria" : "");
+  btn.textContent = b.rotulo;
+  btn.addEventListener("click", () => {
+   div.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+   enviarTextoLumerinho(b.valor);
+  });
+  div.appendChild(btn);
+ });
+ box.appendChild(div);
+ box.scrollTop = box.scrollHeight;
+}
+async function enviarTextoLumerinho(raw) {
  appendKitChatBubble("user", raw);
- input.value = "";
  // Lumerinho Agente: consulta/lançamento com confirmação. Se o agente
  // não entender, cai na consulta de status do kit de sempre.
  try {
   const r = await lumerinhoApi("comando", { texto: raw });
   if (r && r.intencao && r.intencao !== "desconhecido") {
    appendKitChatBubble("bot", r.texto || "");
+   if (r.pergunta) appendLumerinhoRespostasRapidas(r.pergunta);
    if (r.confirmacao && r.confirmacao.token) appendLumerinhoConfirmacao(r.confirmacao.token);
    return;
   }
@@ -8024,6 +8044,15 @@ async function handleKitChatbotSubmit(event) {
   return;
  }
  appendKitChatBubble("bot", buildKitStatusReply(matches[0]));
+}
+async function handleKitChatbotSubmit(event) {
+ event.preventDefault();
+ const input = document.getElementById("kitChatbotInput");
+ if (!input) return;
+ const raw = input.value.trim();
+ if (!raw) return;
+ input.value = "";
+ await enviarTextoLumerinho(raw);
 }
 
 function setLumerinhoOpen(open) {
@@ -8064,7 +8093,7 @@ function initKitChatbot() {
  }
  const box = document.getElementById("kitChatbotMessages");
  if (box && !box.childElementCount) {
-  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 🤖\nPosso criar lead, gerar proposta, agendar serviço, lançar custo e material no projeto e mostrar os projetos — sempre pedindo sua confirmação antes de gravar. Toque num exemplo abaixo ou escreva do seu jeito: \"novo lead Maria, Sorocaba\", \"ver projetos\". Se faltar algum dado, eu pergunto só o que falta.");
+  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 🤖\nPosso criar lead, gerar proposta, agendar serviço, lançar custo e material no projeto e mostrar os projetos — sempre pedindo sua confirmação antes de gravar. Toque num botão abaixo que eu faço as perguntas rápidas, uma de cada vez, ou escreva do seu jeito: \"novo lead Maria, Sorocaba\", \"ver projetos\". Durante as perguntas: \"volta\" corrige, \"pula\" pula o opcional, \"cancela\" desiste.");
  }
 }
 
