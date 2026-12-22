@@ -37,3 +37,47 @@ test("comando completo não marca guiado", () => {
   assert.equal(r.params._guiado, undefined);
   assert.equal(r.params.modulos, 10);
 });
+
+const { valorDe, negocioDe, TIPOS_NEGOCIO } = require("../v2/api/lumerinho");
+
+test("lead: negócio dito no comando é reconhecido e não vira cidade/nome", () => {
+  const casos = [
+    ["novo lead Maria Silva, manutenção", "manutencao", "Maria Silva"],
+    ["novo lead João, manutenção preventiva, Itu", "preventiva", "João"],
+    ["novo lead Ana monitoramento", "monitoramento", "Ana"],
+    ["novo lead Pedro, seguro", "seguro", "Pedro"],
+    ["novo lead Luiza, instalação", "instalacao", "Luiza"],
+  ];
+  for (const [texto, negocio, nome] of casos) {
+    const r = interpretar(texto);
+    assert.equal(r.intencao, "criar_lead", texto);
+    assert.equal(r.params.negocio, negocio, texto);
+    assert.equal(r.params.cliente_nome, nome, texto);
+    assert.notEqual(r.params.cidade, "manutenção", texto);
+  }
+  assert.equal(interpretar("novo lead João, manutenção preventiva, Itu").params.cidade, "Itu");
+});
+
+test("lead guiado pergunta qual é o negócio com os tipos reais do CRM", async () => {
+  const passo = FLUXOS_GUIADOS.criar_lead.find((s) => s.campo === "negocio");
+  assert.ok(passo, "passo negocio existe");
+  assert.match(passo.pergunta, /Qual é o negócio/);
+  assert.equal(passo.opcional, true, "pode pular");
+  const opcoes = await passo.opcoes();
+  assert.deepEqual(opcoes.map((o) => o.valor),
+    ["instalacao", "manutencao", "preventiva", "seguro", "monitoramento"]);
+  assert.deepEqual(opcoes.map((o) => o.rotulo), Object.values(TIPOS_NEGOCIO));
+  // negócio vem depois do nome, antes da cidade
+  const campos = FLUXOS_GUIADOS.criar_lead.map((s) => s.campo);
+  assert.deepEqual(campos, ["cliente_nome", "negocio", "cidade", "conta_luz", "telefone"]);
+});
+
+test("valor digitado exato não arredonda nem troca pelo botão", () => {
+  assert.equal(valorDe("847,35"), 847.35);
+  assert.equal(valorDe("R$ 1.234,56"), 1234.56);
+  assert.equal(valorDe("17.499,90"), 17499.9);
+  assert.equal(valorDe("12000"), 12000);
+  assert.equal(valorDe("847.35"), 847.35);
+  assert.equal(valorDe("50"), 50);
+  assert.equal(negocioDe("manutencao preventiva"), "preventiva");
+});
