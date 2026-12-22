@@ -38,11 +38,17 @@ test('nenhuma tela do menu antigo some e nenhuma duplica', () => {
   assert.ok(views.includes('hoje'), 'menu sem a tela Hoje');
 });
 
-test('grupo Dinheiro tem as contas (antes o Financeiro não tinha conta nenhuma)', () => {
-  const bloco = sidebar.slice(sidebar.indexOf('["Dinheiro"'), sidebar.indexOf('["Gente"'));
-  for (const view of ['v2-pagar', 'v2-receber', 'v2-conciliacao', 'v2-relatorios']) {
-    assert.ok(bloco.includes(`"${view}"`), `Dinheiro sem ${view}`);
+test('sidebar voltou como era antes da Fase A, com Hoje como item normal', () => {
+  // 22/12/2026: Rayan pediu a sidebar anterior (43 itens/10 grupos);
+  // a tela Hoje fica só como item do grupo Principal.
+  for (const grupo of ['Principal', 'Rotina', 'Vendas', 'Projetos', 'Instalação',
+    'Financeiro', 'Banco', 'Fiscal', 'Pessoas', 'Configurações']) {
+    assert.ok(sidebar.includes(`["${grupo}", [`), `grupo antigo sumiu: ${grupo}`);
   }
+  assert.ok(!sidebar.includes('Mais opções'), 'menu simples da Fase A ainda presente');
+  const principal = sidebar.slice(sidebar.indexOf('["Principal"'), sidebar.indexOf('["Rotina"'));
+  assert.ok(principal.includes('["hoje", "Hoje"'), 'Hoje fora do grupo Principal');
+  assert.ok(principal.includes('["dashboard", "Dashboard"'), 'Dashboard fora do grupo Principal');
 });
 
 test('hoje é acessível a todos e é a tela inicial', () => {

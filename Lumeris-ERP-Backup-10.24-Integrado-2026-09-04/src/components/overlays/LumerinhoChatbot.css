@@ -176,3 +176,32 @@
     border-radius: 999px;
   }
 }
+
+.lumerinho-exemplos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem 0;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+
+.lumerinho-exemplo {
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.28rem 0.6rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.lumerinho-exemplo:hover,
+.lumerinho-exemplo:focus-visible {
+  border-color: #facc15;
+  outline: none;
+}
+
+[data-theme="dark"] .lumerinho-exemplo {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}

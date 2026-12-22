@@ -8064,7 +8064,7 @@ function initKitChatbot() {
  }
  const box = document.getElementById("kitChatbotMessages");
  if (box && !box.childElementCount) {
-  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 🤖\nPosso consultar (\"alertas do dia\", \"quais contas vencem essa semana?\"), lançar com a sua confirmação (\"cadastra o lead João, conta de R$ 800, Sorocaba\") e informar o status do kit pelo nome/código do projeto. Digite \"ajuda\" para ver exemplos.");
+  appendKitChatBubble("bot", "Olá! Eu sou o Lumerinho 🤖\nPosso criar lead, gerar proposta, agendar serviço, lançar custo e material no projeto e mostrar os projetos — sempre pedindo sua confirmação antes de gravar. Toque num exemplo abaixo ou escreva do seu jeito: \"novo lead Maria, Sorocaba\", \"ver projetos\". Se faltar algum dado, eu pergunto só o que falta.");
  }
 }
 
