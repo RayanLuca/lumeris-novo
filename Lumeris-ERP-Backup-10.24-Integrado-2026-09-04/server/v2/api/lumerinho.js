@@ -138,7 +138,8 @@ function negocioDe(textoNorm) {
 const AJUDA = [
   "Posso fazer por você, sempre pedindo confirmação antes de gravar. O básico:",
   "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\" (eu pergunto qual é o negócio: instalação, manutenção, preventiva, seguro ou monitoramento)",
-  "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\"",
+  "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\" (ao confirmar, eu devolvo o botão do arquivo para impressão em PDF)",
+  "• Imprimir proposta: \"arquivo para impressão da proposta da Maria\" / \"imprime a proposta da Maria\" / \"PDF da proposta da Maria\"",
   "• Agendar: \"agenda instalação da Maria sexta às 9h\"",
   "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
   "• Material: \"entrada de 10 módulos para o projeto da Maria\" / \"saiu 10 de cabo para a obra da Maria\"",
@@ -208,6 +209,25 @@ function interpretar(textoOriginal) {
     "mostrar um projeto": ["projeto_resumo", { termo: null }],
   }[t];
   if (pelado) return { intencao: pelado[0], params: { ...pelado[1], _guiado: true } };
+
+  /* Arquivo para impressão da proposta salva (22/12/2026, pedido do
+   * Rayan): o mesmo PDF oficial das telas de Proposta/CRM, pelo
+   * Lumerinho. Vem ANTES de gerar_proposta/precificacoes para
+   * "gera o arquivo para impressão da proposta da Maria" não virar
+   * proposta nova. Só leitura: devolve o botão do PDF; gerar o
+   * arquivo em si é o clique do usuário (como na tela). */
+  if (/\bproposta\b/.test(t) &&
+      /\b(impressao|imprimir|imprime|imprima|pdf|arquivo)\b/.test(t)) {
+    const idM = t.match(/\bproposta\s*#\s*(\d+)\b/) || t.match(/\bproposta\s+(\d+)\b/);
+    const termoM = original.match(
+      /proposta\s+(?:do|da|de|para)\s+(?:o\s+|a\s+)?(.+?)\s*\??$/i);
+    const termo = termoM
+      ? termoM[1].replace(/\s+(para\s+)?(impress[aã]o|imprimir|em\s+pdf|pdf)\s*$/i, "").trim()
+      : null;
+    return { intencao: "proposta_impressao", params: {
+      proposta_id: idM ? Number(idM[1]) : null,
+      termo: termo && !/^\d+$/.test(termo) ? termo : null } };
+  }
 
   // ---- escritas (fase 2) ----
   let m = original.match(/(?:cadastra(?:r)?|cria(?:r)?|adiciona(?:r)?|registra(?:r)?|novo|nova)?\s*(?:o\s+|um\s+)?lead\s*(?:novo\s*)?[:\-]?\s*(.*)$/i);
@@ -979,6 +999,14 @@ const indicadores = require("./indicadores");
 const comercial = require("./comercial");
 
 const like = (termo) => "%" + String(termo || "").trim() + "%";
+/* Botão do arquivo para impressão da proposta: o MESMO PDF oficial de
+ * 8 páginas do botão "Baixar PDF da proposta" das telas (Precificação
+ * e CRM novo). O painel abre/baixa em aba nova; a rota exige login e
+ * a mesma permissão da tela. */
+const acaoImpressaoProposta = (id) => ({
+  rotulo: "🖨️ Gerar arquivo para impressão (PDF)",
+  url: `/api/v2/precificacao/orcamentos/${Number(id)}/pdf`,
+});
 async function sincronizarPonte() {
   try { await require("../pontes").sincronizarSeNecessario("lumerinho-busca"); } catch { /* leitura segue */ }
 }
@@ -1204,6 +1232,49 @@ const CONSULTAS_NOVAS = {
       `• #${r.id} ${r.cliente} — ${brl(r.preco)} (${r.status}) ${dataBr(r.criado_em)}`)
       : "Nenhuma precificação encontrada.",
       acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }] };
+  },
+  /* Arquivo para impressão da proposta salva: acha a proposta do
+   * cliente e devolve o botão do PDF oficial. Mais de uma parecida
+   * vira pergunta numerada (não chuta); sem cliente, lista as mais
+   * recentes para escolher. Mesma aba da tela de Proposta. */
+  async proposta_impressao(usuario, p) {
+    exigirAba(usuario, ["precificacao"], "precificação/proposta");
+    const rotuloProposta = (r) =>
+      `#${r.id} ${r.cliente} — ${brl(r.preco)} (${r.status || "ABERTO"}) ${dataBr(r.criado_em)}`;
+    const devolver = (r) => ({ texto:
+      `🖨️ Proposta ${rotuloProposta(r)}.\n` +
+      "Toca no botão abaixo para gerar o arquivo para impressão (PDF oficial, igual ao da tela de Proposta).",
+      acoes: [acaoImpressaoProposta(r.id),
+        { rotulo: "Abrir Precificação", tela: "precificacao" }] });
+    if (p.proposta_id) {
+      const r = await one(`SELECT id,cliente,preco,status,criado_em
+        FROM precificacoes WHERE id=$1`, [Number(p.proposta_id)]);
+      if (!r) return { texto: `Não encontrei a proposta #${p.proposta_id}.`,
+        acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }] };
+      return devolver(r);
+    }
+    const rows = p.termo
+      ? await all(`SELECT id,cliente,preco,status,criado_em FROM precificacoes
+          WHERE cliente ILIKE $1 ORDER BY id DESC LIMIT 8`, [like(p.termo)])
+      : await all(`SELECT id,cliente,preco,status,criado_em FROM precificacoes
+          ORDER BY id DESC LIMIT 8`);
+    if (!rows.length) return { texto: p.termo
+      ? `Não encontrei proposta salva para "${p.termo}". Gera uma com "proposta para ${p.termo}, 10 módulos, kit de R$ 12000" que eu já devolvo o botão de imprimir.`
+      : "Ainda não tem proposta salva para imprimir.",
+      acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }] };
+    /* Uma só (ou a mais recente de um cliente com nome exato): direto. */
+    const exatas = p.termo
+      ? rows.filter((r) => norm(r.cliente) === norm(p.termo)) : [];
+    if (rows.length === 1) return devolver(rows[0]);
+    if (exatas.length === 1 && rows.every((r) => norm(r.cliente) === norm(p.termo)))
+      return devolver(rows[0]);
+    throw falta("proposta_id",
+      (p.termo ? `Achei ${rows.length} propostas para "${p.termo}". Qual delas você quer imprimir?`
+        : "Qual proposta você quer imprimir?") +
+      " Responde o número:\n" +
+      rows.map((r, i) => `${i + 1}. ${rotuloProposta(r)}`).join("\n"),
+      rows.map((r) => ({ rotulo: rotuloProposta(r),
+        patch: { proposta_id: r.id } })));
   },
   async entrega_tecnica(usuario, p) {
     exigirAba(usuario, ["entregas", "campo"], "entrega técnica");
@@ -1677,8 +1748,17 @@ const ESCRITAS_NOVAS = {
       const r = await precificacao.rotaPrecificacao("POST", "precificacao/orcamentos",
         payload.body, {}, ctx.quem, ctx.ip, ctx.usuario);
       const v = r.valor || {};
-      return `Proposta gerada${v.id ? " (#" + v.id + ")" : ""} para ${payload.cliente || "o cliente"}` +
-        `${payload.preco_txt || ""} Próximo passo: revisar na tela de Proposta (Precificação) e enviar ao cliente.`;
+      const texto = `Proposta gerada${v.id ? " (#" + v.id + ")" : ""} para ${payload.cliente || "o cliente"}` +
+        `${payload.preco_txt || ""} ` +
+        (v.id
+          ? "Toca no botão abaixo para gerar o arquivo para impressão (PDF), ou revisa na tela de Proposta (Precificação) antes de enviar ao cliente."
+          : "Próximo passo: revisar na tela de Proposta (Precificação) e enviar ao cliente.");
+      /* Arquivo para impressão direto na resposta (pedido do Rayan):
+       * o mesmo PDF oficial do botão das telas. */
+      return { texto, acoes: v.id
+        ? [acaoImpressaoProposta(v.id),
+           { rotulo: "Abrir Precificação", tela: "precificacao" }]
+        : [{ rotulo: "Abrir Precificação", tela: "precificacao" }] };
     },
     acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }],
   },
@@ -2282,11 +2362,19 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
     }
     const payload = JSON.parse(acao.payload || "{}");
     const resultado = await ESCRITAS[acao.intencao].executar(ctx, payload);
+    /* executar() pode devolver texto puro (padrão) ou { texto, acoes }
+     * com botões próprios da ação — ex.: o arquivo para impressão
+     * (PDF) da proposta recém-gerada. */
+    const resultadoTexto = typeof resultado === "string"
+      ? resultado : String((resultado && resultado.texto) || "Pronto.");
+    const resultadoAcoes = (resultado && Array.isArray(resultado.acoes) &&
+      resultado.acoes.length)
+      ? resultado.acoes : ESCRITAS[acao.intencao].acoes;
     await query(
       "UPDATE lumerinho_acoes SET status='confirmada', resultado=$1, confirmado_em=$2 WHERE id=$3",
-      [resultado, new Date().toISOString(), acao.id]);
-    return ok({ texto: "✅ " + resultado, intencao: acao.intencao,
-      acoes: ESCRITAS[acao.intencao].acoes });
+      [resultadoTexto, new Date().toISOString(), acao.id]);
+    return ok({ texto: "✅ " + resultadoTexto, intencao: acao.intencao,
+      acoes: resultadoAcoes });
   }
 
   if (partes[1] === "historico" && method === "GET") {

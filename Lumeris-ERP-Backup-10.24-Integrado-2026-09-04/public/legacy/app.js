@@ -7964,6 +7964,54 @@ async function lumerinhoApi(path, body) {
  if (!res.ok) throw new Error(data.erro || "O Lumerinho não conseguiu responder agora.");
  return data;
 }
+/* Ações que o servidor devolve junto da resposta (ex.: "🖨️ Gerar
+ * arquivo para impressão (PDF)" da proposta, "Abrir Precificação").
+ * url interna (/api/...) abre/baixa em aba nova; tela navega para a
+ * view correspondente do menu. Ação sem destino válido não vira
+ * botão morto. */
+function appendLumerinhoAcoes(acoes) {
+ const box = document.getElementById("kitChatbotMessages");
+ if (!box || !Array.isArray(acoes) || !acoes.length) return;
+ const aliases = {
+  contas: "contasfinanceiras", ranking: "rankvendas", obras: "instalacoes",
+  presencas: "v2-presenca", entregas: "v2-entregas", campo: "statusentregakit",
+  continua: "v2-preventiva", custos: "v2-custos", fiscal: "v2-fiscal",
+  avisos: "v2-avisos", agenda: "v2-agenda", precificacao: "v2-precificacao",
+  projeto360: "v2-projeto360", conciliacao: "v2-conciliacao",
+  fluxo: "v2-fluxo", relatorios: "relatorios", seguro: "v2-seguro",
+ };
+ const viewDaAcao = (tela) => {
+  const candidatos = [aliases[tela], tela, "v2-" + tela].filter(Boolean);
+  return candidatos.find((v) =>
+   document.querySelector(`.nav-item[data-view="${v}"]`)) || null;
+ };
+ const div = document.createElement("div");
+ div.className = "lumerinho-respostas-rapidas lumerinho-acoes";
+ let algum = false;
+ acoes.forEach((acao) => {
+  if (!acao || !acao.rotulo) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "lumerinho-resposta-rapida" +
+   (acao.url ? "" : " secundaria");
+  btn.textContent = acao.rotulo;
+  if (acao.url && /^\/api\//.test(String(acao.url))) {
+   btn.addEventListener("click", () =>
+    window.open(String(acao.url), "_blank", "noopener"));
+  } else if (acao.tela && viewDaAcao(acao.tela)) {
+   const view = viewDaAcao(acao.tela);
+   btn.addEventListener("click", () => {
+    setLumerinhoOpen(false);
+    setView(view);
+   });
+  } else return;
+  div.appendChild(btn);
+  algum = true;
+ });
+ if (!algum) return;
+ box.appendChild(div);
+ box.scrollTop = box.scrollHeight;
+}
 function appendLumerinhoConfirmacao(token) {
  const box = document.getElementById("kitChatbotMessages");
  if (!box) return;
@@ -7978,6 +8026,7 @@ function appendLumerinhoConfirmacao(token) {
   try {
    const r = await lumerinhoApi("confirmar", { token, cancelar });
    appendKitChatBubble("bot", r.texto || "Pronto.");
+   appendLumerinhoAcoes(r.acoes);
   } catch (e) { appendKitChatBubble("bot", e.message); }
  };
  sim.addEventListener("click", () => responder(false));
@@ -8021,6 +8070,7 @@ async function enviarTextoLumerinho(raw) {
    appendKitChatBubble("bot", r.texto || "");
    if (r.pergunta) appendLumerinhoRespostasRapidas(r.pergunta);
    if (r.confirmacao && r.confirmacao.token) appendLumerinhoConfirmacao(r.confirmacao.token);
+   else appendLumerinhoAcoes(r.acoes);
    return;
   }
  } catch (e) {
