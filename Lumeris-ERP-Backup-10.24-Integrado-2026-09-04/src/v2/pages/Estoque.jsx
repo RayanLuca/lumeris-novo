@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, brl, dateBR, isNum, money, useApp } from '../lib'
+import { readStockXlsxFile } from '../../utils/stockXlsxReader'
+import { parseStockSpreadsheetRows } from '../../utils/stockSpreadsheetRows'
 import { Badge, Empty, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import { BuscaDestino, CompraNota, RequisicaoRapida, Saude, opcoesDestino } from './EstoqueNovo'
 import { LeitorNota } from './EstoqueNota'
@@ -75,8 +77,105 @@ function agruparCategoriasEstoque(itens) {
 }
 // [estoque-visual-fim]
 
+// Planilha de controle atualizada (aba Base_Estoque): lê o .xlsx no
+// navegador, pede a prévia ao servidor e só grava após a confirmação.
+// Item fora da planilha é mantido; saldo vira ajuste pela diferença.
+function ImportarPlanilhaEstoque({ salvo, compacto = false }) {
+  const arquivoRef = useRef(null)
+  const [payload, setPayload] = useState(null)
+  const [previa, setPrevia] = useState(null)
+  const [erro, setErro] = useState('')
+  const [ocupado, setOcupado] = useState('')
+  const fechar = () => { if (!ocupado) { setPayload(null); setPrevia(null); setErro('') } }
+  const escolher = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setErro(''); setPrevia(null); setPayload(null); setOcupado('lendo')
+    try {
+      if (!/\.xlsx$/i.test(file.name || '')) {
+        throw new Error('Selecione a planilha Excel .xlsx no formato atual, com a aba Base_Estoque.')
+      }
+      const rows = await readStockXlsxFile(file)
+      const dados = parseStockSpreadsheetRows(rows, file.name)
+      setPayload(dados)
+      setOcupado('previa')
+      setPrevia(await api('estoque/importar-planilha/previa', { method: 'POST', body: dados }))
+    } catch (e) {
+      setErro(e.message || 'Não foi possível ler a planilha.')
+      setPayload({ arquivo: file.name, linhas: [] })
+    } finally { setOcupado('') }
+  }
+  const confirmar = async () => {
+    if (!payload || !previa?.validas) return
+    setErro(''); setOcupado('importando')
+    try {
+      const r = await api('estoque/importar-planilha', { method: 'POST', body: payload })
+      setPayload(null); setPrevia(null)
+      salvo(`Planilha importada: ${r.itens_criados} item(ns) novo(s), ${r.itens_atualizados} atualizado(s), ${r.ajustes_saldo} ajuste(s) de saldo. ${r.ausentes_mantidos} item(ns) fora da planilha foram mantidos.`)
+    } catch (e) { setErro(e.message || 'Não foi possível importar a planilha.') }
+    finally { setOcupado('') }
+  }
+  const lista = (titulo, itens, render) => itens?.length > 0 && (
+    <div style={{ marginTop: 12 }}>
+      <h3 style={{ margin: '0 0 6px' }}>{titulo} ({itens.length})</h3>
+      <div className="tablewrap" style={{ maxHeight: 220 }}>
+        <table className="t"><tbody>{itens.slice(0, 80).map(render)}</tbody></table>
+      </div>
+      {itens.length > 80 && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Mostrando 80 de {itens.length}.</div>}
+    </div>
+  )
+  return <>
+    <input ref={arquivoRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      style={{ display: 'none' }} onChange={escolher} aria-label="Planilha de estoque atualizada" />
+    <button type="button" className={'btn gold' + (compacto ? ' sm' : '')} disabled={!!ocupado}
+      onClick={() => arquivoRef.current?.click()}>
+      {ocupado === 'lendo' || ocupado === 'previa' ? 'Lendo planilha…' : '＋ Adicionar planilha de estoque atualizada'}
+    </button>
+    {(payload || erro) && (
+      <Modal wide title="Adicionar planilha de estoque atualizada" onClose={fechar}
+        footer={<>
+          <button className="btn" onClick={fechar} disabled={!!ocupado}>Cancelar</button>
+          <button className="btn gold" onClick={confirmar} disabled={!!ocupado || !previa?.validas}>
+            {ocupado === 'importando' ? 'Importando…' : 'Confirmar importação'}
+          </button>
+        </>}>
+        <div className="sub" style={{ marginBottom: 10 }}>
+          Arquivo: <b>{payload?.arquivo || 'planilha de estoque'}</b> · aba Base_Estoque.
+          Nada é gravado antes da confirmação. Item que não está na planilha é mantido como está.
+        </div>
+        {erro && <div className="err" role="alert">{erro}</div>}
+        {!previa && !erro && <div className="empty">Lendo a planilha e montando a prévia…</div>}
+        {previa && <>
+          <div className="grid g4">
+            <Kpi label="Itens válidos" value={previa.validas} hint={`${previa.total_linhas} linha(s) na planilha`} />
+            <Kpi label="Novos" value={previa.novos} hint="entram no cadastro" />
+            <Kpi label="Atualizados" value={previa.atualizados} hint={`${previa.ajustes_saldo} com ajuste de saldo`} />
+            <Kpi label="Sem alteração" value={previa.sem_alteracao} hint="já estavam iguais" />
+          </div>
+          <div className="note info" style={{ marginTop: 12 }}>
+            Saldo total da planilha: <b>{qtdFmt(previa.saldo_total_planilha)}</b> · valor pela planilha: <b>{brl(previa.valor_total_planilha)}</b>.
+            {previa.aviso_ausentes ? <> {previa.aviso_ausentes}</> : null}
+          </div>
+          {lista('Divergências e avisos', previa.divergencias, (x, i) => (
+            <tr key={i}><td>Linha {x.linha}</td><td>{x.codigo || '—'} · {x.nome}</td><td>{x.detalhe}</td></tr>))}
+          {lista('Linhas ignoradas', previa.ignoradas, (x, i) => (
+            <tr key={i}><td>Linha {x.linha}</td><td>{x.codigo || '—'} · {x.nome || 'sem item'}</td><td>{x.motivo}</td></tr>))}
+          {lista('Itens da planilha', previa.itens, (x) => (
+            <tr key={x.linha}>
+              <td>{x.codigo || '—'}</td><td>{x.nome}</td><td>{x.situacao}</td>
+              <td className="num">{x.saldo_sistema === null ? '—' : qtdFmt(x.saldo_sistema)} → {qtdFmt(x.saldo_planilha)}</td>
+              <td className="num">{brl(x.custo_planilha)}</td>
+            </tr>))}
+          {previa.ausentes_amostra?.length > 0 && lista('Fora da planilha, serão mantidos', previa.ausentes_amostra, (x, i) => (
+            <tr key={i}><td>{x.codigo || '—'}</td><td>{x.nome}</td><td className="num">saldo {qtdFmt(x.saldo)}</td></tr>))}
+        </>}
+      </Modal>)}
+  </>
+}
+
 // Início: só 3 números, o que precisa de ação e o consumo do mês por projeto. Os detalhes ficam em Análises.
-function Inicio({ d, irPara, financeiro }) {
+function Inicio({ d, irPara, financeiro, salvo }) {
   const p = d.painel
   const mes = hoje().slice(0, 7)
   const doMes = d.saidas.filter((s) => s.data?.startsWith(mes))
@@ -105,6 +204,7 @@ function Inicio({ d, irPara, financeiro }) {
         <span className="estv-eyebrow">Controle operacional</span>
         <h2>Estoque</h2>
         <p>Gerencie materiais, movimentações, níveis mínimos e necessidades de compra em um único lugar.</p>
+        {financeiro && <div style={{ marginTop: 12 }}><ImportarPlanilhaEstoque salvo={salvo} /></div>}
       </header>
       <div className="grid g4">
         <Kpi label="Estoque de obra" value={brl(p.valor_total)} hint={`${nTipo('MATERIAL')} produtos que vão para obra`} />
@@ -279,7 +379,7 @@ function Requisicoes({ itens, opc, saidas, pessoas, salvo, financeiro }) {
         <button className="btn" onClick={() => setEd(null)}>Cancelar</button><button className="btn pri" onClick={salvarEd}>Salvar</button></>}>
       {ed.nfe && <div className="note info">Baixa de uma NF-e de venda (Fiscal). {financeiro ? 'Se a venda for cancelada no Fiscal, o material volta sozinho para o estoque.' : 'Só o financeiro altera esta saída.'}</div>}
       {erroEd && <div className="err">{erroEd}</div>}
-      {ed.origem === 'planilha' && <div className="note warn">Veio da planilha: na próxima atualização em Dados e backup ela é recriada pela linha da planilha (as devoluções são mantidas). Para mudar o destino de vez, use a aba Destinos.</div>}
+      {ed.origem === 'planilha' && <div className="note warn">Veio da planilha: ao adicionar a planilha atualizada no Início do Estoque, o saldo é ajustado pela diferença (as devoluções são mantidas). Para mudar o destino de vez, use a aba Destinos.</div>}
       <div className="fields">
         <Field label="Data"><input type="date" value={ed.data} onChange={(e) => setEd({ ...ed, data: e.target.value })} /></Field>
         <Field label="Quem retirou"><input value={ed.quem || ''} onChange={(e) => setEd({ ...ed, quem: e.target.value })} /></Field>
@@ -503,8 +603,8 @@ export default function Estoque() {
     <div>
       {d.itens.length === 0 && (
         <div className="note info row" style={{ marginBottom: 12 }}>
-          <span>O estoque ainda está vazio. Suba a planilha de controle em Dados e backup ou cadastre os produtos em Produtos.</span>
-          <span className="spacer" />{meta.papel !== 'operador' && <button className="btn sm gold" onClick={() => go('dados')}>Ir para Dados e backup</button>}
+          <span>O estoque ainda está vazio. Adicione a planilha de estoque atualizada ou cadastre os produtos em Produtos.</span>
+          <span className="spacer" />{financeiro && <ImportarPlanilhaEstoque salvo={salvo} compacto />}
         </div>)}
       {d.fila.length > 0 && abaOk !== 'entradas' && <div className="note warn row" style={{ marginBottom: 12 }}><span><b>{d.fila.length} nota(s) de compra aguardando conferência</b> (enviadas pelo financeiro): {d.fila.map((x) => `NF ${x.numero} · ${x.fornecedor}`).slice(0, 3).join(' · ')}{d.fila.length > 3 ? '…' : ''}</span>
         <span className="spacer" /><button className="btn sm gold" onClick={() => { try { localStorage.setItem('aba_estoque_req', 'entradas') } catch { /* ok */ } irPara('entradas') }}>Conferir agora</button></div>}
@@ -513,7 +613,7 @@ export default function Estoque() {
         <div className="seg est-sub" role="tablist" aria-label={grupo[1]}>
           {grupo[2].map(([k, l]) => <button key={k} role="tab" aria-selected={abaOk === k} className={abaOk === k ? 'on' : ''} onClick={() => irSub(k)}>{l}</button>)}
         </div>)}
-      {abaOk === 'painel' && <Inicio d={d} irPara={irPara} financeiro={financeiro} />}
+      {abaOk === 'painel' && <Inicio d={d} irPara={irPara} financeiro={financeiro} salvo={salvo} />}
       {abaOk === 'saidas' && <Requisicoes itens={d.itens.filter((i) => i.tipo === 'MATERIAL')} opc={d.opcoes} saidas={d.saidas.filter((s) => !s.interno)} pessoas={d.pessoas} salvo={salvo} financeiro={financeiro} />}
       {abaOk === 'uso' && <UsoInterno itens={d.itens} opc={d.opcoes} saidas={d.saidas} pessoas={d.pessoas} salvo={salvo} />}
       {abaOk === 'patrimonio' && <Patrimonio itens={d.itens} salvo={salvo} refresh={d} />}
