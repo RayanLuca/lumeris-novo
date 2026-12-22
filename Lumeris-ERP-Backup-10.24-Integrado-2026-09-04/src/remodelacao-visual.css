@@ -257,6 +257,13 @@ td{font-variant-numeric:tabular-nums}
     max-height:100dvh !important;
     z-index:40;
   }
+  /* Sidebar fixa sai do fluxo do grid; sem isto o conteúdo (.main) é
+     colocado automaticamente na 1ª coluna (a da sidebar), fica escondido
+     atrás dela e a 2ª coluna sobra branca — tela branca (22/12/2026). */
+  #appShell:not(.hidden) > .main{
+    grid-column:2 !important;
+    min-width:0 !important;
+  }
 }
 @media (min-width:1181px){
   #appShell:not(.hidden) > .sidebar{width:244px !important}
