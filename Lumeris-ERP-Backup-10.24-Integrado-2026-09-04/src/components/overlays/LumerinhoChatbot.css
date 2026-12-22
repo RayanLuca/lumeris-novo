@@ -205,3 +205,37 @@
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.14);
 }
+
+.lumerinho-respostas-rapidas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-self: flex-start;
+  max-width: 96%;
+}
+.lumerinho-resposta-rapida {
+  border: 1px solid #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 999px;
+  padding: 0.32rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lumerinho-resposta-rapida:hover,
+.lumerinho-resposta-rapida:focus-visible {
+  background: #2563eb;
+  color: #fff;
+  outline: none;
+}
+.lumerinho-resposta-rapida.secundaria {
+  border-color: var(--border, #cbd5e1);
+  background: transparent;
+  color: inherit;
+  font-weight: 500;
+}
+[data-theme="dark"] .lumerinho-resposta-rapida {
+  background: rgba(37, 99, 235, 0.18);
+  color: #93c5fd;
+}

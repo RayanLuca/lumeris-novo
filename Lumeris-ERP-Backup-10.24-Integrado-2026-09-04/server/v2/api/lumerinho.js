@@ -113,7 +113,8 @@ const AJUDA = [
   "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
   "• Material: \"entrada de 10 módulos para o projeto da Maria\" / \"saiu 10 de cabo para a obra da Maria\"",
   "• Projetos: \"ver projetos\" / \"como está o projeto da Maria?\"",
-  "Se faltar algum dado eu pergunto só o que falta. Mais exemplos:",
+  "Se faltar algum dado eu pergunto só o que falta, uma coisa de cada vez, com botões de resposta rápida. Toque num exemplo do painel ou diga só \"novo lead\", \"gerar proposta\", \"agendar serviço\" que eu conduzo as perguntas. Durante as perguntas: \"volta\" corrige a anterior, \"pula\" pula o opcional, \"cancela\" desiste.",
+  "Mais exemplos:",
   "• \"alertas do dia\" / \"quais contas vencem essa semana?\"",
   "• \"quais leads estão sem retorno?\" / \"o que está abaixo do mínimo no estoque?\"",
   "• \"cadastra o lead João Silva, conta de R$ 800, Sorocaba\"",
@@ -150,6 +151,34 @@ function interpretar(textoOriginal) {
   if (/^(ajuda|help|o que voce (faz|pode)|comandos)\b/.test(t)) return { intencao: "ajuda" };
   if (/\balertas?\b/.test(t) || /\bresumo do dia\b/.test(t)) return { intencao: "alertas" };
 
+  /* Comandos "pelados" (botões do painel): iniciam a conversa guiada,
+   * que pergunta uma coisa de cada vez com respostas rápidas. */
+  const pelado = {
+    "nova proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
+    "cria proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
+    "criar proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
+    "gera proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
+    "gerar proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
+    "agendar servico": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
+    "agenda servico": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
+    "novo servico": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
+    "agendar": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
+    "lanca custo": ["custo_projeto", { descricao: null, valor: null, projeto: null, vencimento: null }],
+    "lancar custo": ["custo_projeto", { descricao: null, valor: null, projeto: null, vencimento: null }],
+    "custo no projeto": ["custo_projeto", { descricao: null, valor: null, projeto: null, vencimento: null }],
+    "novo custo": ["custo_projeto", { descricao: null, valor: null, projeto: null, vencimento: null }],
+    "entrada de material": ["entrada_estoque", { qtd: null, unidade: null, item: null, nf: null, fornecedor: null, projeto: null, preco_unit: null }],
+    "chegou material": ["entrada_estoque", { qtd: null, unidade: null, item: null, nf: null, fornecedor: null, projeto: null, preco_unit: null }],
+    "saida de material": ["saida_estoque", { qtd: null, item: null, projeto: null }],
+    "saiu material": ["saida_estoque", { qtd: null, item: null, projeto: null }],
+    "registra presenca": ["marcar_presenca", { nome: null, data: null }],
+    "marcar presenca": ["marcar_presenca", { nome: null, data: null }],
+    "presenca": ["marcar_presenca", { nome: null, data: null }],
+    "ver um projeto": ["projeto_resumo", { termo: null }],
+    "mostrar um projeto": ["projeto_resumo", { termo: null }],
+  }[t];
+  if (pelado) return { intencao: pelado[0], params: { ...pelado[1], _guiado: true } };
+
   // ---- escritas (fase 2) ----
   let m = original.match(/(?:cadastra(?:r)?|cria(?:r)?|adiciona(?:r)?|registra(?:r)?|novo|nova)?\s*(?:o\s+|um\s+)?lead\s*(?:novo\s*)?[:\-]?\s*(.*)$/i);
   if (m && /\blead\b/.test(t) && !/\b(parad|sem retorno|retorno|abert|move|mover|muda|mudar|passa|passar|busca|ficha)\b/.test(t)) {
@@ -181,7 +210,8 @@ function interpretar(textoOriginal) {
     const tipo = /\breceber\b/.test(t) ? "Receber" : "Pagar";
     const desc = (original.match(/conta\s+(?:a\s+(?:pagar|receber)\s+)?(?:de\s+)?(.+?)(?:\s+de\s+r\$|\s+r\$|\s+vencendo|\s+para\s+dia|\s+dia\s+\d|$)/i) || [])[1];
     return { intencao: "criar_conta", params: {
-      tipo, fornecedor_cliente: desc ? desc.trim() : null,
+      tipo, _tipo_informado: /\b(pagar|receber)\b/.test(t),
+      fornecedor_cliente: desc ? desc.trim() : null,
       valor: valorDe(original), vencimento: dataDe(t) } };
   }
   if ((/\bentrada\b/.test(t) && /\b(estoque|nf|fornecedor|projeto|obra)\b/.test(t)) ||
@@ -790,7 +820,8 @@ const ESCRITAS = {
         throw new ApiError("Faltou dado. Ex.: \"lança conta de energia de R$ 450 vencendo dia 25\".");
       }
       const body = { tipo: p.tipo, fornecedor_cliente: p.fornecedor_cliente,
-        valor: p.valor, vencimento: p.vencimento, observacao: "Via Lumerinho" };
+        valor: p.valor, vencimento: p.vencimento,
+        categoria: p.categoria || undefined, observacao: "Via Lumerinho" };
       await exigirRota(usuario, "POST", "contas/nova", body);
       return { body, resumo: `Lançar conta a ${p.tipo.toLowerCase()}: ${p.fornecedor_cliente}, ` +
         `${brl(p.valor)}, vencimento ${dataBr(p.vencimento)}. (Sem baixa/pagamento — só o lançamento.)` };
@@ -882,10 +913,10 @@ const ESCRITAS = {
         throw new ApiError("Achei mais de um funcionário parecido — me diz o nome completo:\n" +
           funcs.map((f) => `• ${f.nome}`).join("\n"));
       }
-      const body = { marcacoes: [{ func_id: funcs[0].id, data: p.data, situacao: "P",
+      const body = { marcacoes: [{ func_id: funcs[0].id, data: p.data || hoje(), situacao: "P",
         obs: "Via Lumerinho" }] };
       await exigirRota(usuario, "PUT", "pessoas/presenca", body);
-      return { body, resumo: `Registrar presença (P) de ${funcs[0].nome} em ${dataBr(p.data)}.` };
+      return { body, resumo: `Registrar presença (P) de ${funcs[0].nome} em ${dataBr(body.marcacoes[0].data)}.` };
     },
     async executar(ctx, payload) {
       await pessoas.rotaPessoas("PUT", "pessoas/presenca", payload.body, {});
@@ -1682,6 +1713,260 @@ const ESCRITAS_NOVAS = {
 };
 Object.assign(ESCRITAS, ESCRITAS_NOVAS);
 
+/* ===== Conversa guiada (22/12/2026) =====
+ * Pedido do Rayan: o Lumerinho pega as informações necessárias para
+ * criar cada coisa fazendo perguntas rápidas, uma de cada vez.
+ * - Só pergunta o que falta (o que veio no comando não é perguntado).
+ * - Resposta rápida: botões no painel (opções de dados reais quando
+ *   existem, respeitando a permissão) + texto livre sempre aceito.
+ * - Progresso (passo X de Y), "volta", "corrige <campo> para <valor>",
+ *   "pula" no opcional e "cancela" a qualquer momento.
+ * - Comando completo continua direto para o resumo, sem perguntas.
+ * - No fim, o resumo de sempre com Confirmar/Cancelar; nada grava sem
+ *   confirmar. O que foi assumido (padrão) aparece no resumo. */
+const opcoesFixas = (valores) => async () =>
+  valores.map((v) => ({ rotulo: String(v), valor: String(v) }));
+const opcoesDinheiro = (valores) => async () =>
+  valores.map((v) => ({ rotulo: brl(v).replace(",00", ""), valor: String(v) }));
+async function opcoesProjetos(usuario, patch) {
+  if (!temAba(usuario, ["obras", "instalacoes", "instalacao", "projeto360",
+    "financeiro", "estoque", "agenda", "visaogeral"])) return [];
+  const rows = await all(`SELECT id,id_projeto,cliente FROM instalacao
+    ORDER BY id DESC LIMIT 6`).catch(() => []);
+  return rows.map((r) => ({
+    rotulo: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
+    valor: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
+    patch: patch(r),
+  }));
+}
+const opcoesDatas = async () => {
+  const nomes = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  const proxSexta = dataDe("sexta");
+  return [
+    { rotulo: `Hoje (${dataBr(hoje())})`, valor: "hoje" },
+    { rotulo: `Amanhã (${dataBr(somaDias(hoje(), 1))})`, valor: "amanhã" },
+    { rotulo: `Sexta (${dataBr(proxSexta)})`, valor: "sexta" },
+  ];
+};
+const FLUXOS_GUIADOS = {
+  criar_lead: [
+    { campo: "cliente_nome", pergunta: "Qual é o nome do lead? Ex.: Maria Silva" },
+    { campo: "cidade", opcional: true, pergunta: "De qual cidade? (pode pular)",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["crm"])) return [];
+        const rows = await all(`SELECT cidade, COUNT(*) AS n FROM crm_oportunidades
+          WHERE COALESCE(cidade,'')<>'' GROUP BY cidade ORDER BY n DESC LIMIT 5`).catch(() => []);
+        return rows.map((r) => ({ rotulo: r.cidade, valor: r.cidade }));
+      } },
+    { campo: "conta_luz", opcional: true, tipo: "dinheiro",
+      pergunta: "Quanto vem na conta de luz dele? (pode pular)",
+      opcoes: opcoesDinheiro([300, 500, 800, 1000, 1500]) },
+    { campo: "telefone", opcional: true,
+      pergunta: "Qual é o WhatsApp/telefone? (pode pular)" },
+  ],
+  gerar_proposta: [
+    { campo: "cliente", pergunta: "Proposta para quem? Nome do cliente ou lead.",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["precificacao", "crm"])) return [];
+        const rows = await all(`SELECT cliente_nome FROM crm_oportunidades
+          ORDER BY atualizado_em DESC LIMIT 6`).catch(() => []);
+        return [...new Set(rows.map((r) => r.cliente_nome).filter(Boolean))]
+          .map((n) => ({ rotulo: n, valor: n }));
+      } },
+    { campo: "modulos", tipo: "numero", pergunta: "Quantos módulos?",
+      opcoes: opcoesFixas([6, 8, 10, 12, 14, 16, 20]) },
+    { campo: "kit", tipo: "dinheiro", pergunta: "Qual é o custo do kit?",
+      opcoes: opcoesDinheiro([8000, 10000, 12000, 15000, 20000]) },
+  ],
+  criar_compromisso: [
+    { campo: "tipo_servico", pergunta: "Que tipo de serviço?",
+      opcoes: opcoesFixas(["Instalação", "Visita", "Manutenção", "Vistoria", "Entrega"]) },
+    { campo: "cliente_termo", alt: ["projeto_id"],
+      pergunta: "Serviço de quem? Escolhe o projeto ou me diz o cliente.",
+      opcoes: (usuario) => opcoesProjetos(usuario,
+        (r) => ({ projeto_id: r.id, cliente_termo: r.cliente || "" })) },
+    { campo: "data", tipo: "data", pergunta: "Para qual dia?", opcoes: opcoesDatas },
+    { campo: "hora_ini", opcional: true, tipo: "hora",
+      pergunta: "Que horas? (pode pular)",
+      opcoes: opcoesFixas(["8h", "9h", "10h", "13h", "14h", "15h"]) },
+  ],
+  custo_projeto: [
+    { campo: "descricao", pergunta: "Custo de quê?",
+      opcoes: opcoesFixas(["frete", "material", "equipe", "combustível", "alimentação", "hospedagem"]) },
+    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor?",
+      opcoes: opcoesDinheiro([100, 250, 500, 1000, 2000]) },
+    { campo: "projeto", alt: ["projeto_id"], pergunta: "De qual projeto?",
+      opcoes: (usuario) => opcoesProjetos(usuario, (r) => ({ projeto_id: r.id })) },
+    { campo: "categoria", opcional: true,
+      pergunta: "Qual categoria? Se pular, eu deduzo pela descrição.",
+      opcoes: async (usuario, p) => {
+        const base = ["Transporte", "Material", "Mão de obra", "Combustível",
+          "Alimentação", "Hospedagem", "Equipamentos"];
+        let reais = [];
+        if (temAba(usuario, ["financeiro", "pagar", "receber"])) {
+          const rows = await all(`SELECT categoria, COUNT(*) AS n FROM lancamentos
+            WHERE COALESCE(categoria,'')<>'' GROUP BY categoria ORDER BY n DESC LIMIT 6`)
+            .catch(() => []);
+          reais = rows.map((r) => r.categoria);
+        }
+        return [...new Set([...reais, ...base])].slice(0, 7)
+          .map((c) => ({ rotulo: c, valor: c }));
+      } },
+    { campo: "vencimento", opcional: true, tipo: "data",
+      pergunta: "Vence quando? Se pular, fica para hoje.", opcoes: opcoesDatas },
+  ],
+  entrada_estoque: [
+    { campo: "item", alt: ["item_id"], pergunta: "Qual material chegou?",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["estoque"])) return [];
+        const rows = await all(`SELECT id,nome FROM estoque_itens
+          WHERE ativo=1 ORDER BY nome LIMIT 8`).catch(() => []);
+        return rows.map((r) => ({ rotulo: r.nome, valor: r.nome, patch: { item_id: r.id } }));
+      } },
+    { campo: "qtd", tipo: "numero", pergunta: "Qual a quantidade?",
+      opcoes: opcoesFixas([1, 2, 5, 10, 20, 50, 100]) },
+    { campo: "projeto", alt: ["projeto_id"], opcional: true,
+      pergunta: "É para algum projeto? (pode pular)",
+      opcoes: (usuario) => opcoesProjetos(usuario, (r) => ({ projeto_id: r.id })) },
+    { campo: "nf", opcional: true, pergunta: "Qual é o número da NF? (pode pular)" },
+    { campo: "fornecedor", opcional: true, pergunta: "De qual fornecedor? (pode pular)",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["estoque"])) return [];
+        const rows = await all(`SELECT nome FROM estoque_fornecedores
+          ORDER BY nome LIMIT 6`).catch(() => []);
+        return rows.map((r) => ({ rotulo: r.nome, valor: r.nome }));
+      } },
+  ],
+  saida_estoque: [
+    { campo: "item", alt: ["item_id"], pergunta: "Qual material vai sair?",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["estoque"])) return [];
+        const rows = await all(`SELECT id,nome FROM estoque_itens
+          WHERE ativo=1 ORDER BY nome LIMIT 8`).catch(() => []);
+        return rows.map((r) => ({ rotulo: r.nome, valor: r.nome, patch: { item_id: r.id } }));
+      } },
+    { campo: "qtd", tipo: "numero", pergunta: "Qual a quantidade?",
+      opcoes: opcoesFixas([1, 2, 5, 10, 20, 50, 100]) },
+    { campo: "projeto", alt: ["projeto_id"], pergunta: "Para qual projeto/obra?",
+      opcoes: (usuario) => opcoesProjetos(usuario, (r) => ({ projeto_id: r.id })) },
+  ],
+  criar_conta: [
+    { campo: "tipo", pergunta: "Conta a pagar ou a receber?",
+      opcoes: opcoesFixas(["Pagar", "Receber"]),
+      preenchido: (p) => !!p._tipo_informado },
+    { campo: "fornecedor_cliente", pergunta: "Conta de quem? Ex.: energia, aluguel, cliente João" },
+    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor?",
+      opcoes: opcoesDinheiro([100, 250, 500, 1000, 2000]) },
+    { campo: "vencimento", tipo: "data", pergunta: "Vence quando?", opcoes: opcoesDatas },
+    { campo: "categoria", opcional: true, pergunta: "Qual categoria? (pode pular)",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["financeiro", "pagar", "receber"])) return [];
+        const rows = await all(`SELECT categoria, COUNT(*) AS n FROM lancamentos
+          WHERE COALESCE(categoria,'')<>'' GROUP BY categoria ORDER BY n DESC LIMIT 6`)
+          .catch(() => []);
+        return rows.map((r) => ({ rotulo: r.categoria, valor: r.categoria }));
+      } },
+  ],
+  marcar_presenca: [
+    { campo: "nome", pergunta: "Presença de quem?",
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["presenca", "rh"])) return [];
+        const rows = await all(`SELECT nome FROM funcionarios
+          WHERE ativo=1 ORDER BY nome LIMIT 8`).catch(() => []);
+        return rows.map((r) => ({ rotulo: r.nome, valor: r.nome }));
+      } },
+    { campo: "data", opcional: true, tipo: "data",
+      pergunta: "De qual dia? Se pular, fica hoje.", opcoes: opcoesDatas },
+  ],
+  projeto_resumo: [
+    { campo: "termo", pergunta: "Qual projeto você quer ver?",
+      opcoes: (usuario) => opcoesProjetos(usuario,
+        (r) => ({ termo: r.id_projeto || String(r.id) })) },
+  ],
+};
+const passoPreenchido = (passo, p) => passo.preenchido
+  ? passo.preenchido(p)
+  : [passo.campo, ...(passo.alt || [])].some((c) =>
+      p[c] !== null && p[c] !== undefined && p[c] !== "");
+function passosAplicaveis(intencao, p) {
+  const passos = FLUXOS_GUIADOS[intencao] || [];
+  return p._guiado ? passos : passos.filter((s) => !s.opcional);
+}
+async function proximaPergunta(intencao, p, usuario) {
+  const passos = passosAplicaveis(intencao, p);
+  const respondidos = new Set(p._respondidos || []);
+  const pendentes = passos.filter((s) =>
+    !passoPreenchido(s, p) && !respondidos.has(s.campo));
+  const forcado = p._forcar_campo
+    ? passos.find((s) => s.campo === p._forcar_campo) : null;
+  const passo = forcado || pendentes[0];
+  if (!passo) return null;
+  const feitos = passos.filter((s) =>
+    passoPreenchido(s, p) || respondidos.has(s.campo)).length;
+  const numero = forcado
+    ? Math.min(passos.indexOf(passo) + 1, passos.length)
+    : Math.min(feitos + 1, passos.length);
+  let opcoes = [];
+  if (passo.opcoes) {
+    try { opcoes = await passo.opcoes(usuario, p); } catch { opcoes = []; }
+  }
+  const pergunta = `(passo ${numero} de ${passos.length}) ${passo.pergunta}` +
+    (opcoes.length ? "\n" + opcoes.map((o, i) => `${i + 1}. ${o.rotulo}`).join("\n") : "") +
+    `\nResponde tocando num botão ou escrevendo${passo.opcional ? "; \"pula\" para pular" : ""}` +
+    `${(p._historico || []).length ? "; \"volta\" para corrigir a anterior" : ""}; "cancela" desiste.`;
+  return { campo: passo.campo, pergunta, opcoes, opcional: !!passo.opcional,
+    progresso: { passo: numero, total: passos.length },
+    pode_voltar: !!(p._historico || []).length, tipo: passo.tipo || "texto" };
+}
+function interpretarResposta(passo, texto) {
+  const t = norm(texto);
+  if (!passo) return texto.trim();
+  if (passo.tipo === "numero") {
+    const v = Number((texto.match(/[\d.,]+/) || [])[0]?.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  }
+  if (passo.tipo === "dinheiro") return valorDe(texto);
+  if (passo.tipo === "data") return dataDe(t);
+  if (passo.tipo === "hora") return horaDe(t) || (/^\d{1,2}$/.test(t) ? horaDe(t + "h") : null);
+  if (passo.campo === "tipo_servico") {
+    const mapa = { instalacao: "instalacao", visita: "visita", manutencao: "manutencao",
+      vistoria: "vistoria", entrega: "entrega", reuniao: "reuniao", servico: "servico" };
+    return mapa[t.split(" ")[0]] || null;
+  }
+  if (passo.campo === "tipo") {
+    if (/receber/.test(t)) return "Receber";
+    if (/pagar/.test(t)) return "Pagar";
+    return null;
+  }
+  return texto.replace(/^(o|a|do|da|de|para)\s+/i, "").trim() || null;
+}
+const ALIASES_CAMPO = {
+  nome: ["cliente_nome", "nome", "cliente"], cliente: ["cliente", "cliente_nome", "cliente_termo"],
+  cidade: ["cidade"], conta: ["conta_luz"], telefone: ["telefone"], whatsapp: ["telefone"],
+  modulos: ["modulos"], kit: ["kit"], tipo: ["tipo_servico", "tipo"],
+  servico: ["tipo_servico"], projeto: ["projeto", "cliente_termo", "termo"],
+  data: ["data", "vencimento"], dia: ["data", "vencimento"], vencimento: ["vencimento", "data"],
+  hora: ["hora_ini"], horario: ["hora_ini"], descricao: ["descricao"], custo: ["descricao"],
+  valor: ["valor", "kit", "conta_luz"], categoria: ["categoria"],
+  material: ["item"], item: ["item"], quantidade: ["qtd"], qtd: ["qtd"],
+  nf: ["nf"], fornecedor: ["fornecedor"],
+};
+function textoAssumidos(intencao, p) {
+  const respondidos = new Set(p._respondidos || []);
+  const assumidos = [...(p._assumidos || [])];
+  if (intencao === "custo_projeto") {
+    if (!p.categoria) assumidos.push(`categoria ${categoriaCusto(p.descricao || "")} (deduzida)`);
+    if (!p.vencimento) assumidos.push(`vencimento hoje (${dataBr(hoje())})`);
+  }
+  if (intencao === "criar_compromisso" && !p.hora_ini && respondidos.has("hora_ini"))
+    assumidos.push("sem horário definido");
+  if (intencao === "criar_conta" && !p._tipo_informado && !respondidos.has("tipo"))
+    assumidos.push("conta a pagar");
+  if (intencao === "marcar_presenca" && !p.data)
+    assumidos.push(`data de hoje (${dataBr(hoje())})`);
+  return assumidos.length ? `\nAssumi: ${assumidos.join("; ")}.` : "";
+}
+
 
 // ------------------------------------------------------------------ rotas
 async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) {
@@ -1708,49 +1993,136 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
     if (!texto) throw new ApiError("Me manda um comando. " + AJUDA);
 
     /* Pergunta pendente: se eu perguntei o que faltava, esta mensagem é a
-     * resposta (número da opção, nome, valor, data...). Comando novo
-     * reconhecido substitui a pendência; "cancela" desiste. */
+     * resposta (botão, número da opção, nome, valor, data...). "volta"
+     * corrige a anterior, "pula" pula o opcional, "corrige <campo> para
+     * <valor>" ajusta um dado, "cancela" desiste. Comando novo
+     * reconhecido substitui a pendência. */
     await garantirTabela();
     const pendente = await one(
       `SELECT * FROM lumerinho_acoes WHERE usuario_id=$1 AND status='aguardando_dado'
        ORDER BY id DESC LIMIT 1`, [Number(usuario.id)]).catch(() => null);
     let interp = interpretar(texto);
+    const responderPergunta = async (intencaoQ, paramsQ, prefixo) => {
+      const pergunta = await proximaPergunta(intencaoQ, paramsQ, usuario);
+      if (!pergunta) return null;
+      const textoPergunta = (prefixo ? prefixo + "\n" : "") + pergunta.pergunta;
+      await auditar(usuario, texto, intencaoQ, "aguardando_dado",
+        textoPergunta, { params: paramsQ, falta: pergunta });
+      return ok({ texto: textoPergunta, intencao: intencaoQ,
+        aguardando_dado: true, pergunta });
+    };
     if (pendente && Date.now() - Date.parse(pendente.criado_em || 0) < 30 * 60 * 1000) {
-      if (/^(cancela|cancelar|deixa|esquece|para)\b/i.test(norm(texto))) {
+      const salvo = JSON.parse(pendente.payload || "{}");
+      const params = { ...(salvo.params || {}) };
+      const faltaAtual = salvo.falta || {};
+      const tNorm = norm(texto);
+      if (/^(cancela|cancelar|deixa|esquece|para)\b/.test(tNorm)) {
         await query("UPDATE lumerinho_acoes SET status='cancelada' WHERE id=$1", [pendente.id]);
         return ok({ texto: "Beleza, deixei pra lá. Nada foi gravado.", intencao: pendente.intencao });
       }
-      if (interp.intencao === "desconhecido" || /^\d+$/.test(texto)) {
-        const salvo = JSON.parse(pendente.payload || "{}");
-        const params = { ...(salvo.params || {}) };
-        const { campo, opcoes } = salvo.falta || {};
-        if (opcoes && opcoes.length) {
-          const n = Number((texto.match(/\d+/) || [])[0]);
-          const escolhida = (n >= 1 && n <= opcoes.length) ? opcoes[n - 1]
-            : opcoes.find((o) => norm(o.rotulo).includes(norm(texto)));
-          if (!escolhida) {
-            return ok({ texto: "Não entendi a escolha. Responde só o número:\n" +
-              opcoes.map((o, i) => `${i + 1}. ${o.rotulo}`).join("\n"),
-              intencao: pendente.intencao, aguardando_dado: true });
-          }
-          Object.assign(params, escolhida.patch || {});
-        } else if (campo === "modulos" || campo === "qtd") {
-          params[campo] = Number((texto.match(/[\d.,]+/) || [])[0]?.replace(",", ".")) || null;
-        } else if (campo === "kit" || campo === "valor") {
-          params[campo] = valorDe(texto);
-        } else if (campo === "data") {
-          params.data = dataDe(norm(texto));
-          const hora = horaDe(norm(texto));
-          if (hora && !params.hora_ini) params.hora_ini = hora;
-        } else {
-          params[campo] = texto.replace(/^(o|a|do|da|de|para)\s+/i, "").trim();
-          if (campo === "cliente_termo" && params.titulo &&
-              /^(instalação|instalacao|visita|manutenção|manutencao|vistoria|serviço|servico|entrega)\s*$/i.test(params.titulo)) {
-            params.titulo = `${params.titulo} ${params[campo]}`;
-          }
-        }
+      const ehResposta = interp.intencao === "desconhecido" || /^\d+$/.test(texto) ||
+        /^(volta|voltar|pula|pular|corrige|corrigir|troca|trocar)\b/.test(tNorm) ||
+        (faltaAtual.opcoes || []).some((o) => norm(o.rotulo) === tNorm || norm(o.valor || "") === tNorm);
+      if (ehResposta) {
         await query("UPDATE lumerinho_acoes SET status='respondida' WHERE id=$1", [pendente.id]);
-        interp = { intencao: pendente.intencao, params };
+        params._respondidos = [...(params._respondidos || [])];
+        params._historico = [...(params._historico || [])];
+        delete params._forcar_campo;
+        if (/^(volta|voltar)\b/.test(tNorm)) {
+          const anterior = params._historico.pop();
+          if (!anterior) {
+            const r = await responderPergunta(pendente.intencao, params,
+              "Ainda não tem resposta anterior para corrigir.");
+            if (r) return r;
+          } else {
+            const historicoRestante = params._historico;
+            Object.assign(params, anterior.params);
+            params._historico = historicoRestante;
+            params._respondidos = (params._respondidos || [])
+              .filter((c) => c !== anterior.campo);
+            params._forcar_campo = anterior.campo;
+            const r = await responderPergunta(pendente.intencao, params,
+              "Beleza, vamos corrigir. Responde de novo:");
+            if (r) return r;
+          }
+        } else if (/^(pula|pular)\b/.test(tNorm)) {
+          if (!faltaAtual.opcional) {
+            const r = await responderPergunta(pendente.intencao, params,
+              "Esse dado eu preciso para criar — não dá para pular.");
+            if (r) return r;
+          }
+          params._historico.push({ campo: faltaAtual.campo,
+            params: JSON.parse(JSON.stringify({ ...params, _historico: undefined })) });
+          if (!params._respondidos.includes(faltaAtual.campo))
+            params._respondidos.push(faltaAtual.campo);
+          interp = { intencao: pendente.intencao, params };
+        } else if (/^(corrige|corrigir|troca|trocar)\b/.test(tNorm)) {
+          const mCorr = tNorm.match(/^(?:corrige|corrigir|troca|trocar)\s+(?:o\s+|a\s+)?([a-z]+)\s+(?:para|por)\s+(.+)$/);
+          const candidatos = mCorr ? (ALIASES_CAMPO[mCorr[1]] || []) : [];
+          const passosFluxo = FLUXOS_GUIADOS[pendente.intencao] || [];
+          const passoCorr = passosFluxo.find((s) => candidatos.includes(s.campo));
+          if (!passoCorr) {
+            const r = await responderPergunta(pendente.intencao, params,
+              "Não sei corrigir esse campo. Tenta: \"corrige valor para 600\" ou \"volta\".");
+            if (r) return r;
+          } else {
+            const valorCorr = interpretarResposta(passoCorr,
+              texto.slice(texto.toLowerCase().indexOf(mCorr[2].split(" ")[0])));
+            if (valorCorr === null || valorCorr === "") {
+              const r = await responderPergunta(pendente.intencao, params,
+                "Não entendi o novo valor.");
+              if (r) return r;
+            } else {
+              params[passoCorr.campo] = valorCorr;
+              if (passoCorr.campo === "projeto") delete params.projeto_id;
+              if (passoCorr.campo === "item") delete params.item_id;
+              if (passoCorr.campo === "cliente_termo") delete params.projeto_id;
+              if (!params._respondidos.includes(passoCorr.campo))
+                params._respondidos.push(passoCorr.campo);
+              interp = { intencao: pendente.intencao, params };
+            }
+          }
+        } else {
+          const passoAtual = (FLUXOS_GUIADOS[pendente.intencao] || [])
+            .find((s) => s.campo === faltaAtual.campo) ||
+            { campo: faltaAtual.campo, tipo: faltaAtual.tipo };
+          const opcoes = faltaAtual.opcoes || [];
+          const n = Number((texto.match(/^\d+$/) || [])[0]);
+          const escolhida = (n >= 1 && n <= opcoes.length) ? opcoes[n - 1]
+            : opcoes.find((o) => norm(o.rotulo) === tNorm ||
+                norm(o.valor || "") === tNorm ||
+                (tNorm.length >= 3 && norm(o.rotulo).includes(tNorm)));
+          params._historico.push({ campo: faltaAtual.campo,
+            params: JSON.parse(JSON.stringify({ ...params, _historico: undefined })) });
+          if (escolhida && escolhida.patch) {
+            Object.assign(params, escolhida.patch);
+            if (params[faltaAtual.campo] === undefined && escolhida.valor)
+              params[faltaAtual.campo] = escolhida.valor;
+          } else {
+            const valorResp = interpretarResposta(passoAtual,
+              escolhida ? escolhida.valor : texto);
+            if (valorResp === null || valorResp === "") {
+              params._historico.pop();
+              params._forcar_campo = faltaAtual.campo;
+              const r = await responderPergunta(pendente.intencao, params,
+                "Não entendi a resposta. Tenta de novo, do seu jeito:");
+              if (r) return r;
+            }
+            params[faltaAtual.campo] = valorResp;
+            if (faltaAtual.campo === "data") {
+              const hora = horaDe(tNorm);
+              if (hora && !params.hora_ini) params.hora_ini = hora;
+            }
+            if (faltaAtual.campo === "tipo") params._tipo_informado = true;
+            if (faltaAtual.campo === "cliente_termo" && params.titulo &&
+                /^(instalação|instalacao|visita|manutenção|manutencao|vistoria|serviço|servico|entrega)\s*$/i.test(params.titulo)) {
+              params.titulo = `${params.titulo} ${valorResp}`;
+            }
+          }
+          if (!params._respondidos.includes(faltaAtual.campo))
+            params._respondidos.push(faltaAtual.campo);
+          interp = { intencao: pendente.intencao, params };
+        }
       } else {
         await query("UPDATE lumerinho_acoes SET status='substituida' WHERE id=$1", [pendente.id]);
       }
@@ -1777,6 +2149,33 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
       await auditar(usuario, texto, intencao, "consulta", r.texto.slice(0, 200));
       return ok({ ...r, intencao });
     }
+    /* Conversa guiada: faltou dado necessário (ou comando pelado dos
+     * botões), pergunta uma coisa de cada vez com resposta rápida.
+     * Comando completo não entra aqui e vai direto para o resumo. */
+    if (FLUXOS_GUIADOS[intencao] && params) {
+      const obrigatorios = (FLUXOS_GUIADOS[intencao] || []).filter((s) => !s.opcional);
+      const faltandoObrigatorio = obrigatorios
+        .some((s) => !passoPreenchido(s, params) &&
+          !(params._respondidos || []).includes(s.campo));
+      /* Pedido do zero (botão ou "cria lead"): conduz também os
+       * opcionais com "pula". Comando parcial: pergunta só o que falta
+       * do necessário e vai ao resumo, sem fricção extra. */
+      if (faltandoObrigatorio && obrigatorios.every((s) =>
+        !passoPreenchido(s, params))) params._guiado = true;
+      if (body && body.guiado) params._guiado = true;
+      if (contexto && contexto.nome && params._guiado &&
+          ["custo_projeto", "entrada_estoque", "saida_estoque"].includes(intencao) &&
+          !params.projeto && !params.projeto_id &&
+          /[A-Za-z]{1,4}-\d+/.test(String(contexto.nome))) {
+        params.projeto = String(contexto.nome);
+        params._assumidos = [...(params._assumidos || []),
+          `projeto ${contexto.nome} (da tela aberta)`];
+      }
+      if (params._guiado || faltandoObrigatorio) {
+        const r = await responderPergunta(intencao, params);
+        if (r) return r;
+      }
+    }
     try {
       if (CONSULTAS[intencao]) {
         const r = await CONSULTAS[intencao](usuario, params || {});
@@ -1785,6 +2184,7 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
       }
       if (ESCRITAS[intencao]) {
         const prep = await ESCRITAS[intencao].preparar(usuario, params || {});
+        prep.resumo += textoAssumidos(intencao, params || {});
         const token = crypto.randomBytes(18).toString("hex");
         await auditar(usuario, texto, intencao, "aguardando_confirmacao",
           prep.resumo, prep, token);
@@ -1794,9 +2194,17 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
       }
     } catch (e) {
       if (e && e.falta) {
+        /* Ambiguidade (mais de um projeto/material) também vira
+         * pergunta rápida com botões, dentro da conversa guiada. */
+        const passos = passosAplicaveis(intencao, params || {});
+        const pergunta = { campo: e.falta.campo, pergunta: e.falta.pergunta,
+          opcoes: e.falta.opcoes || [], opcional: false,
+          progresso: { passo: Math.max(passos.length, 1), total: Math.max(passos.length, 1) },
+          pode_voltar: !!((params || {})._historico || []).length, tipo: "texto" };
         await auditar(usuario, texto, intencao, "aguardando_dado",
-          e.falta.pergunta, { params: params || {}, falta: e.falta });
-        return ok({ texto: e.falta.pergunta, intencao, aguardando_dado: true });
+          pergunta.pergunta, { params: params || {}, falta: pergunta });
+        return ok({ texto: pergunta.pergunta, intencao,
+          aguardando_dado: true, pergunta });
       }
       throw e;
     }
@@ -1841,4 +2249,4 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
 }
 
 module.exports = { rotaLumerinho, interpretar, AJUDA,
-  agruparContas, textoContasVencendo, classificarEstoque };
+  agruparContas, textoContasVencendo, classificarEstoque, FLUXOS_GUIADOS };
