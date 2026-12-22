@@ -292,7 +292,7 @@ function SecConversas({ o, op, ganho, depois }) {
 }
 
 // ------------------------------------------------------------------ 6. pedir ao financeiro
-function SecFinanceiro({ o, ganho, depois, toast }) {
+function SecFinanceiro({ o, ganho, depois, toast, imprimir, temProposta, podePrecificar }) {
   const [pedido, setPedido] = useState(''), [erro, setErro] = useState('')
   async function pedir() {
     try { await api(`crm/oportunidades/${o.id}/pedir-financeiro`, { method: 'POST', body: { texto: pedido } }); setPedido(''); toast('Pedido enviado ao financeiro (aparece em Comunicação e na linha do tempo da oportunidade).'); depois() } catch (e) { setErro(e.message) }
@@ -303,6 +303,15 @@ function SecFinanceiro({ o, ganho, depois, toast }) {
     {erro && <div className="err">{erro}</div>}
     <textarea rows={5} style={{ width: '100%' }} value={pedido} disabled={ganho} onChange={(e) => setPedido(e.target.value)} placeholder="Ex.: cliente pede entrada de 20% e o resto em 10 vezes no boleto. Dá?" />
     <div className="toolbar" style={{ marginTop: 8 }}><button className="btn pri" disabled={!pedido.trim() || ganho} onClick={pedir}>Enviar ao financeiro</button></div>
+    <div className="op-bloco" style={{ marginTop: 16 }}>
+      <h4>Arquivo da proposta para impressão</h4>
+      <div className="muted" style={{ marginBottom: 8 }}>{!podePrecificar
+        ? 'A Proposta não foi liberada para o seu usuário. Peça ao responsável para liberar ou gerar o arquivo.'
+        : temProposta
+          ? 'Gera o PDF oficial da proposta salva mais recente desta oportunidade, para imprimir ou enviar ao cliente.'
+          : 'Ainda não há proposta salva nesta oportunidade. Salve uma na etapa 3 (Proposta) e o arquivo passa a ser gerado daqui.'}</div>
+      <button type="button" className="btn" onClick={imprimir}>🖨️ Gerar arquivo para impressão (PDF)</button>
+    </div>
   </div>
 }
 
@@ -343,10 +352,11 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   }
   // 21/12/2026: PDF da proposta em qualquer etapa (a proposta salva mais recente desta oportunidade)
   async function baixarProposta() {
+    if (!podePrecificar) { setToast('A Proposta não foi liberada para o seu usuário. Peça ao responsável para liberar ou gerar o arquivo.'); return }
     try {
       const sims = await api(`crm/oportunidades/${o.id}/simulacoes`)
       const ult = [...sims].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
-      if (!ult) { setToast('Salve uma proposta antes de baixar o PDF.'); return }
+      if (!ult) { setToast('Ainda não há proposta salva: salve uma na etapa 3 (Proposta) para gerar o arquivo de impressão.'); setSecao('precificacao'); return }
       download(`precificacao/orcamentos/${ult.id}/pdf`)
     } catch (e) { setErro(e.message) }
   }
@@ -385,7 +395,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {SECOES.map(([k, l], i) => <button key={k} type="button" className={(secao === k ? 'on' : '') + (feitoSec[k] ? ' ok' : '')} disabled={bloqueada(k)} onClick={() => setSecao(k)}>
           <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
         <div className="spacer" />
-        {o.id && (o.simulacoes || 0) > 0 && podePrecificar && <button type="button" className="btn op-vender" onClick={baixarProposta} title="A proposta salva mais recente desta oportunidade, em PDF">Baixar PDF da proposta</button>}
+        {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF)</button>}
         {o.id && !ganho && !perdido && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>
@@ -394,10 +404,10 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} />}
         {secao === 'precificacao' && (o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">A proposta com cálculo de preço é feita para instalação. Para {op.tipos[o.tipo]?.toLowerCase()}, informe o valor estimado em Dados.</div></div>
           : !podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
-            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Baixar PDF da proposta para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} /></div>)}
+            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
         {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
-        {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} />}
+        {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
       </section>
     </div>
     {vender && <VenderModal o={o} op={op} onClose={() => setVender(false)}
