@@ -51,7 +51,7 @@ test('visual usa banner e fotos que já existem no repositório, sem dado do zip
     assert.ok(fs.existsSync(path.join(root, 'public/assets/stock-categories', `${foto}.jpg`)), `asset ${foto}.jpg existe`);
   }
   assert.ok(fs.existsSync(path.join(root, 'public/assets/estoque-banner.jpg')), 'banner existe');
-  assert.ok(!tela.includes('.xlsx') && !css.includes('.xlsx'), 'planilha do zip fora');
+  assert.ok(tela.includes('Adicionar planilha de estoque atualizada') && !css.includes('.xlsx'), 'botão da planilha atualizada sem dado do zip no visual');
   assert.ok(!tela.includes('lumeris-stock-baseline'), 'baseline do zip fora');
 });
 

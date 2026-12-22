@@ -13,7 +13,7 @@ const { truthy, ou, s, str, num, toInt, parseDate, hojeIso, br, normEmpresa, asL
 const {
   PROJ_TABS, ROTULO_TAB, TIPOS, VIDA_UTIL_PADRAO, AJUSTE, PERDAS,
   DIAS_CONSUMO, DIAS_MIN, DIAS_MAX, DIAS_ALERTA,
-  round, round2, round4, norm, nomeFora, casaBusca, tipoDe, deGiro,
+  round, round2, round4, norm, nomeFora, casaBusca, tipoPadrao, tipoDe, deGiro,
   dataOk, agoraTxt, txtOuNulo, registrarTrilha, entradasPorItem, custoNoDia,
   duplicadasNF, itensCalculados, porId, saidasNfe, sincronizarProjetos,
   centroEspecial, resolverDestino, exigirProjeto, poolDb,
@@ -1443,6 +1443,282 @@ async function importarEstoque(body, quem, ip) {
   });
 }
 
+// ------------------------------------------------------------------ planilha atualizada
+// Botão "Adicionar planilha de estoque atualizada" (aba Base_Estoque):
+// a planilha é uma foto do saldo na data da importação. Item novo nasce com
+// esse saldo/custo; item existente recebe só a diferença como ajuste de
+// inventário (entrada/saída origem='planilha'), então reimportar a mesma
+// planilha não duplica e movimentações posteriores somam normalmente.
+// Item que não está na planilha NÃO é apagado nem zerado.
+function numeroPlanilha(v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  let t = String(v).trim().replace(/R\$/gi, "").replace(/\s/g, "");
+  if (!t || /^#/.test(t)) return null;
+  if (t.includes(",") && t.includes(".")) {
+    t = t.lastIndexOf(",") > t.lastIndexOf(".")
+      ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  } else t = t.replace(",", ".");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+function linhasPlanilhaEstoque(body) {
+  const d = asMap(body);
+  const brutas = Array.isArray(body) ? body : asList(ou(d.linhas, d.itens));
+  if (!brutas.length) {
+    throw new ApiError("A planilha não trouxe linhas. Confira se a aba Base_Estoque tem CÓDIGO, ITEM e SALDO ATUAL.");
+  }
+  if (brutas.length > 10000) throw new ApiError("A planilha ultrapassa o limite de 10.000 itens.");
+  const linhas = [], ignoradas = [], divergencias = [];
+  const vistosExatos = new Map(), vistosNome = new Map(), codigos = new Map();
+  brutas.forEach((o, indice) => {
+    const l = asMap(o);
+    const linha = Math.trunc(num(ou(l.linha, l.sourceRow))) || indice + 2;
+    const codigo = s(ou(l.codigo, l.internalCode)).trim();
+    const nome = s(ou(l.nome, l.name)).trim().replace(/\s+/g, " ");
+    const presente = (...vals) => vals.find((v) => v !== null && v !== undefined && v !== "");
+    const saldo = numeroPlanilha(presente(l.saldo, l.quantity, l.saldo_atual));
+    const custo = numeroPlanilha(presente(l.custo, l.custo_medio, l.averageCost));
+    const minimo = numeroPlanilha(presente(l.minimo, l.minQuantity));
+    const maximo = numeroPlanilha(presente(l.maximo, l.maxQuantity));
+    const categoria = s(l.categoria || l.category).trim().replace(/\s+/g, " ").toUpperCase() || null;
+    const unidade = txtOuNulo(s(l.unidade || l.unit).trim().toUpperCase());
+    const ignorar = (motivo) => ignoradas.push({ linha, codigo: codigo || null, nome: nome || null, motivo });
+    if (!nome && !codigo && saldo === null) return ignorar("linha vazia");
+    if (!nome) return ignorar("ITEM vazio");
+    if (saldo === null) return ignorar("SALDO ATUAL vazio ou inválido");
+    if (custo !== null && custo < 0) return ignorar("CUSTO MÉDIO negativo");
+    if (minimo !== null && minimo < 0) return ignorar("MÍN negativo");
+    if (maximo !== null && maximo < 0) return ignorar("MÁX negativo");
+    if (minimo !== null && maximo !== null && maximo > 0 && minimo > maximo) {
+      return ignorar("MÍN maior que MÁX");
+    }
+    const chaveExata = `${norm(codigo)}|${norm(nome)}`;
+    if (vistosExatos.has(chaveExata)) {
+      return ignorar(`duplicada da linha ${vistosExatos.get(chaveExata)} (mesmo código e item)`);
+    }
+    if (vistosNome.has(norm(nome))) {
+      return ignorar(`item repetido na planilha (linha ${vistosNome.get(norm(nome))}); códigos diferentes para o mesmo nome são ambíguos`);
+    }
+    vistosExatos.set(chaveExata, linha);
+    vistosNome.set(norm(nome), linha);
+    if (codigo) {
+      if (!codigos.has(norm(codigo))) codigos.set(norm(codigo), []);
+      codigos.get(norm(codigo)).push({ linha, nome });
+    }
+    if (saldo < 0) divergencias.push({ linha, codigo: codigo || null, nome, tipo: "saldo_negativo",
+      detalhe: `saldo negativo na planilha (${g(saldo)}); será importado como está` });
+    if (!codigo) divergencias.push({ linha, codigo: null, nome, tipo: "sem_codigo",
+      detalhe: "sem CÓDIGO; o casamento será pelo nome do item" });
+    linhas.push({ linha, codigo: codigo || null, nome, categoria,
+      minimo: minimo ?? 0, maximo: maximo ?? 0, saldo: round4(saldo),
+      custo: custo === null ? null : round4(custo), unidade });
+  });
+  for (const [codigo, usos] of codigos) {
+    if (usos.length > 1) {
+      divergencias.push({ linha: usos[0].linha, codigo, nome: usos.map((u) => u.nome).join(" · "),
+        tipo: "codigo_repetido",
+        detalhe: `código repetido em ${usos.length} itens diferentes (linhas ${usos.map((u) => u.linha).join(", ")}); cada item casa pelo nome` });
+    }
+  }
+  return { linhas, ignoradas, divergencias, totalLinhas: brutas.length };
+}
+
+function planoPlanilhaEstoque(body, existentes) {
+  const { linhas, ignoradas, divergencias, totalLinhas } = linhasPlanilhaEstoque(body);
+  const porNome = new Map(), porCodigo = new Map();
+  for (const it of existentes) {
+    if (!porNome.has(norm(it.nome))) porNome.set(norm(it.nome), []);
+    porNome.get(norm(it.nome)).push(it);
+    if (truthy(it.codigo)) {
+      if (!porCodigo.has(norm(it.codigo))) porCodigo.set(norm(it.codigo), []);
+      porCodigo.get(norm(it.codigo)).push(it);
+    }
+  }
+  const plano = [], casados = new Set();
+  for (const l of linhas) {
+    const peloNome = porNome.get(norm(l.nome)) || [];
+    const peloCodigo = l.codigo ? (porCodigo.get(norm(l.codigo)) || []) : [];
+    let item = peloNome.length === 1 ? peloNome[0] : null;
+    let casamento = item ? "nome" : null;
+    if (!item && peloNome.length > 1) {
+      ignoradas.push({ linha: l.linha, codigo: l.codigo, nome: l.nome,
+        motivo: "mais de um item no sistema com este nome; corrija o cadastro antes de importar" });
+      continue;
+    }
+    if (!item && peloCodigo.length === 1) { item = peloCodigo[0]; casamento = "codigo"; }
+    if (!item && peloCodigo.length > 1) {
+      ignoradas.push({ linha: l.linha, codigo: l.codigo, nome: l.nome,
+        motivo: "código repetido no sistema e nome não encontrado; casamento ambíguo" });
+      continue;
+    }
+    if (item && casados.has(item.id)) {
+      ignoradas.push({ linha: l.linha, codigo: l.codigo, nome: l.nome,
+        motivo: "outra linha da planilha já casou com este item do sistema" });
+      continue;
+    }
+    if (item) casados.add(item.id);
+    const avisos = [];
+    if (item && l.codigo && truthy(item.codigo) && norm(item.codigo) !== norm(l.codigo)) {
+      const dono = (porCodigo.get(norm(l.codigo)) || []).find((x) => x.id !== item.id);
+      avisos.push(dono
+        ? `código da planilha (${l.codigo}) já é de outro item; o código atual (${item.codigo}) será mantido`
+        : `código muda de ${item.codigo} para ${l.codigo}`);
+    }
+    if (item && casamento === "codigo" && norm(item.nome) !== norm(l.nome)) {
+      avisos.push(`nome muda de "${item.nome}" para "${l.nome}"`);
+    }
+    if (item && item.ativo === 0) avisos.push("item estava inativo e volta a ficar ativo");
+    const saldoSistema = item ? round4(num(item.saldo)) : 0;
+    const diferenca = round4(l.saldo - saldoSistema);
+    const cadastroMuda = !!item && (
+      (l.categoria && norm(item.categoria) !== norm(l.categoria)) ||
+      Math.abs(num(item.minimo) - l.minimo) > 1e-9 ||
+      Math.abs(num(item.maximo) - l.maximo) > 1e-9 ||
+      (l.unidade && norm(item.unidade) !== norm(l.unidade)) ||
+      item.ativo === 0 || avisos.length > 0);
+    plano.push({ ...l, item_id: item ? item.id : null, casamento,
+      saldo_sistema: item ? saldoSistema : null, diferenca,
+      custo_sistema: item ? round4(num(item.custo_medio)) : null,
+      novo: !item, cadastro_muda: cadastroMuda, avisos });
+    for (const detalhe of avisos) {
+      divergencias.push({ linha: l.linha, codigo: l.codigo, nome: l.nome, tipo: "cadastro", detalhe });
+    }
+  }
+  const ausentes = existentes.filter((it) => it.ativo !== 0 && !casados.has(it.id));
+  const novos = plano.filter((p) => p.novo).length;
+  const atualizados = plano.filter((p) => !p.novo && (p.cadastro_muda || Math.abs(p.diferenca) > 1e-9)).length;
+  return {
+    plano, ignoradas, divergencias, ausentes,
+    resumo: {
+      arquivo: s(asMap(body).arquivo || asMap(body).sourceFile).trim() || null,
+      total_linhas: totalLinhas,
+      validas: plano.length,
+      novos,
+      atualizados,
+      sem_alteracao: plano.length - novos - atualizados,
+      ajustes_saldo: plano.filter((p) => !p.novo && Math.abs(p.diferenca) > 1e-9).length,
+      ignoradas: ignoradas.length,
+      divergencias: divergencias.length,
+      ausentes: ausentes.length,
+      saldo_total_planilha: round4(plano.reduce((a, p) => a + p.saldo, 0)),
+      valor_total_planilha: round2(plano.reduce((a, p) => a + Math.max(p.saldo, 0) * num(p.custo), 0)),
+    },
+  };
+}
+
+function previaPublicaPlanilha(p) {
+  return {
+    ...p.resumo,
+    itens: p.plano.map((x) => ({ linha: x.linha, codigo: x.codigo, nome: x.nome,
+      categoria: x.categoria, minimo: x.minimo, maximo: x.maximo,
+      saldo_planilha: x.saldo, saldo_sistema: x.saldo_sistema, diferenca: x.diferenca,
+      custo_planilha: x.custo, custo_sistema: x.custo_sistema,
+      situacao: x.novo ? "novo" : (x.cadastro_muda || Math.abs(x.diferenca) > 1e-9 ? "atualizar" : "sem alteração"),
+      avisos: x.avisos })),
+    divergencias: p.divergencias,
+    ignoradas: p.ignoradas,
+    ausentes_amostra: p.ausentes.slice(0, 30).map((it) => ({
+      codigo: it.codigo || null, nome: it.nome, saldo: round4(num(it.saldo)) })),
+    aviso_ausentes: p.ausentes.length
+      ? `${p.ausentes.length} item(ns) do sistema não estão na planilha e serão mantidos como estão (nada é apagado nem zerado).`
+      : null,
+  };
+}
+
+async function previaPlanilhaEstoque(body) {
+  const existentes = await itensCalculados(poolDb);
+  return previaPublicaPlanilha(planoPlanilhaEstoque(body, existentes));
+}
+
+async function importarPlanilhaEstoque(body, quem, ip) {
+  const arquivo = s(asMap(body).arquivo || asMap(body).sourceFile).trim() || "planilha de estoque";
+  return transacao(async (ctx) => {
+    const existentes = await itensCalculados(ctx);
+    const p = planoPlanilhaEstoque(body, existentes);
+    if (!p.plano.length) {
+      throw new ApiError("Nenhuma linha válida para importar. Veja a prévia: confira CÓDIGO, ITEM e SALDO ATUAL na aba Base_Estoque.");
+    }
+    const data = hojeIso();
+    const centro = p.plano.some((x) => !x.novo && x.diferenca < -1e-9)
+      ? await centroEspecial(ctx, AJUSTE, null) : null;
+    const porIdExistente = new Map(existentes.map((it) => [it.id, it]));
+    const codigosUsados = new Map();
+    for (const it of existentes) if (truthy(it.codigo)) codigosUsados.set(norm(it.codigo), it.id);
+    let criados = 0, atualizados = 0, ajustes = 0, entradasAjuste = 0, saidasAjuste = 0;
+    for (const l of p.plano) {
+      if (l.novo) {
+        await ctx.query(
+          `INSERT INTO estoque_itens (codigo, nome, categoria, minimo, maximo, saldo_inicial,
+           custo_inicial, ativo, origem, tipo, unidade)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,1,'planilha',$8,$9)`,
+          [l.codigo, l.nome, l.categoria, l.minimo, l.maximo, l.saldo,
+           num(l.custo), tipoPadrao(l.categoria), l.unidade]);
+        criados += 1;
+        continue;
+      }
+      const atual = porIdExistente.get(l.item_id);
+      const sets = [], vals = [];
+      const poe = (coluna, valor) => { vals.push(valor); sets.push(`${coluna}=$${vals.length}`); };
+      if (l.casamento === "codigo" && norm(atual.nome) !== norm(l.nome)) poe("nome", l.nome);
+      if (l.codigo && norm(atual.codigo) !== norm(l.codigo)) {
+        const dono = codigosUsados.get(norm(l.codigo));
+        if (!dono || dono === atual.id) poe("codigo", l.codigo);
+      }
+      if (l.categoria) poe("categoria", l.categoria);
+      poe("minimo", l.minimo);
+      poe("maximo", l.maximo);
+      if (l.unidade) poe("unidade", l.unidade);
+      poe("ativo", 1);
+      vals.push(atual.id);
+      await ctx.query(`UPDATE estoque_itens SET ${sets.join(", ")} WHERE id=$${vals.length}`, vals);
+      if (l.cadastro_muda || Math.abs(l.diferenca) > 1e-9) atualizados += 1;
+      if (Math.abs(l.diferenca) <= 1e-9) continue;
+      ajustes += 1;
+      const custoAjuste = l.custo !== null && l.custo > 0 ? l.custo : num(atual.custo_medio);
+      const obs = `Planilha atualizada ${arquivo} (linha ${l.linha}): sistema ${g(l.saldo_sistema)}, planilha ${g(l.saldo)}`;
+      if (l.diferenca > 0) {
+        entradasAjuste += 1;
+        await ctx.query(
+          `INSERT INTO estoque_entradas (data, fornecedor, nf, item_id, qtd, preco_unit, origem, criado_em)
+           VALUES ($1,$2,NULL,$3,$4,$5,'planilha',$6)`,
+          [data, AJUSTE, atual.id, l.diferenca, custoAjuste, agoraTxt()]);
+      } else {
+        saidasAjuste += 1;
+        await ctx.query(
+          `INSERT INTO estoque_saidas (data, quem, destino_texto, item_id, qtd, custo_unit, valor,
+           vinc_tab, vinc_ref, centro_id, obs, origem, criado_em, lancado_por)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,NULL,$8,$9,'planilha',$10,$11)`,
+          [data, quem || "Importação de planilha", AJUSTE, atual.id, -l.diferenca,
+           custoAjuste, round2(-l.diferenca * custoAjuste), centro.id, obs,
+           agoraTxt(), quem || null]);
+      }
+    }
+    const resultado = {
+      arquivo, data,
+      total_linhas: p.resumo.total_linhas,
+      validas: p.resumo.validas,
+      itens_criados: criados,
+      itens_atualizados: atualizados,
+      sem_alteracao: p.resumo.sem_alteracao,
+      ajustes_saldo: ajustes,
+      entradas_ajuste: entradasAjuste,
+      saidas_ajuste: saidasAjuste,
+      ignoradas: p.ignoradas.length,
+      divergencias: p.divergencias.length,
+      ausentes_mantidos: p.ausentes.length,
+      saldo_total_planilha: p.resumo.saldo_total_planilha,
+      valor_total_planilha: p.resumo.valor_total_planilha,
+    };
+    await registrarTrilha(ctx, quem, ip, "adicionar planilha de estoque atualizada",
+      "estoque_itens", null, null, { ...resultado,
+        ignoradas_detalhe: p.ignoradas.slice(0, 50),
+        divergencias_detalhe: p.divergencias.slice(0, 50) });
+    return resultado;
+  });
+}
+
 // Conciliação: saldo do item contra a cadeia de movimentações recalculada
 // (abertura + entradas − saídas + devoluções), com alertas de NF duplicada.
 async function conciliacao(query) {
@@ -1486,5 +1762,6 @@ module.exports = {
   loteSaidas, contagem, aplicarMinmax, destinosLista, vincularDestinos, salvarCentro,
   pessoasAtivas, devolverLote, reposicao, produtoDetalhe, curvaAbc, patrimonioLista,
   patrimonioSugestoes, patrimonioMover, saidasInternas, requisicaoPorMes,
-  importarEstoque, conciliacao,
+  importarEstoque, previaPlanilhaEstoque, importarPlanilhaEstoque,
+  linhasPlanilhaEstoque, planoPlanilhaEstoque, conciliacao,
 };

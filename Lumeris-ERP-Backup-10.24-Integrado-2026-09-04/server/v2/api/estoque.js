@@ -98,7 +98,16 @@ async function rotaEstoque(method0, sub0, body0, queryParams0, quem, ip, usuario
   if (sub === "minmax" && method === "PUT") return ok(await core.aplicarMinmax(body, quem, ip));
   if (sub === "contagem" && method === "POST") return ok(await core.contagem(body, quem, ip));
   if (sub === "conciliacao") return ok(await core.conciliacao(query));
-  if (sub === "importar" && method === "POST") return ok(await core.importarEstoque(body, quem, ip));
+  if (sub === "importar" && method === "POST") {
+    if (papel !== "admin") throw new ApiError("Importar planilha de estoque é com o financeiro (administrador).", 403);
+    return ok(await core.importarEstoque(body, quem, ip));
+  }
+  if (sub === "importar-planilha") {
+    if (papel !== "admin") throw new ApiError("Adicionar planilha de estoque atualizada é com o financeiro (administrador).", 403);
+    if (method === "POST" && acao === "previa") return ok(await core.previaPlanilhaEstoque(body));
+    if (method === "POST" && !acao) return ok(await core.importarPlanilhaEstoque(body, quem, ip));
+    throw new ApiError("Use POST para a prévia ou para importar a planilha.", 405);
+  }
   if (sub === "busca") {
     const busca = s(query.busca || query.q || body.busca);
     const itens = (await core.itensLista({ busca })).slice(0, 100);
