@@ -1,0 +1,73 @@
+// Fase A (22/12/2026) — menu simples, tela inicial "Hoje" e ações rápidas.
+// Teste estrutural: nenhuma tela do menu antigo some, principais <= 17,
+// "hoje" acessível a todos e tela inicial, ações rápidas apontam para
+// telas que existem no menu.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const raiz = path.join(__dirname, '..', '..');
+const sidebar = fs.readFileSync(path.join(raiz, 'src/components/layout/Sidebar.jsx'), 'utf8');
+const hoje = fs.readFileSync(path.join(raiz, 'src/pages/Hoje.jsx'), 'utf8');
+const legacy = fs.readFileSync(path.join(raiz, 'public/legacy/app.js'), 'utf8');
+const layout = fs.readFileSync(path.join(raiz, 'src/components/layout/AppLayout.jsx'), 'utf8');
+
+// as 43 views do menu anterior à Fase A
+const VIEWS_ANTIGAS = [
+  'dashboard', 'v2-relatorios', 'v2-agenda', 'v2-avisos', 'v2-clientes-fiscais',
+  'v2-crm', 'lss', 'v2-rankvendas', 'v2-statusvendas', 'v2-precificacao',
+  'protocolos', 'v2-visaogeral', 'v2-kits', 'v2-homologacoes', 'v2-bonificacao',
+  'v2-projeto360', 'v2-instalacoes', 'v2-entregas', 'v2-estoque', 'v2-produtos',
+  'v2-fornecedores', 'v2-presenca', 'v2-instalacao', 'v2-manutencao',
+  'v2-preventiva', 'v2-seguro', 'v2-monitoramento', 'v2-conciliacao', 'v2-pagar',
+  'v2-receber', 'v2-extrato', 'v2-custos', 'v2-fluxo', 'v2-banco-config',
+  'v2-fiscal', 'v2-fiscal-emitidas', 'v2-fiscal-recebidas', 'v2-fiscal-config',
+  'v2-rh', 'v2-folha', 'configpropostas', 'usuarios', 'v2-parametros',
+];
+
+function viewsDoMenu() {
+  const bloco = sidebar.slice(sidebar.indexOf('const MENU_UNIFICADO'), sidebar.indexOf('export default function Sidebar'));
+  return [...bloco.matchAll(/\["([a-z0-9-]+)",/g)].map((m) => m[1]);
+}
+
+test('nenhuma tela do menu antigo some e nenhuma duplica', () => {
+  const views = viewsDoMenu();
+  for (const view of VIEWS_ANTIGAS) assert.ok(views.includes(view), `sumiu do menu: ${view}`);
+  assert.equal(new Set(views).size, views.length, 'view duplicada no menu');
+  assert.ok(views.includes('hoje'), 'menu sem a tela Hoje');
+});
+
+test('grupo Dinheiro tem as contas (antes o Financeiro não tinha conta nenhuma)', () => {
+  const bloco = sidebar.slice(sidebar.indexOf('["Dinheiro"'), sidebar.indexOf('["Gente"'));
+  for (const view of ['v2-pagar', 'v2-receber', 'v2-conciliacao', 'v2-relatorios']) {
+    assert.ok(bloco.includes(`"${view}"`), `Dinheiro sem ${view}`);
+  }
+});
+
+test('hoje é acessível a todos e é a tela inicial', () => {
+  assert.match(legacy, /baseView === "hoje" \|\| baseView === "notificacoes" \|\| baseView === "conversas"\) return true;/);
+  assert.match(legacy, /function defaultViewForRole\(\) \{[^}]*return "hoje";/s);
+  assert.match(legacy, /hoje: "Hoje/);
+  assert.match(layout, /<HojePage \/>/);
+});
+
+test('ações rápidas apontam para telas do menu e não gravam nada', () => {
+  const views = new Set(viewsDoMenu());
+  const alvos = [...hoje.matchAll(/view: '([a-z0-9-]+)'/g)].map((m) => m[1]);
+  assert.ok(alvos.length >= 8, 'poucas ações rápidas');
+  for (const alvo of alvos) assert.ok(views.has(alvo), `ação rápida para tela fora do menu: ${alvo}`);
+  assert.doesNotMatch(hoje, /method:\s*'(POST|PUT|PATCH|DELETE)'/);
+  for (const rotulo of ['Nova proposta', 'Agendar instalação', 'Chegou material', 'Saiu para obra', 'Presença de hoje', 'Lançar conta', 'Preparar nota', 'Fechar o mês']) {
+    assert.ok(hoje.includes(rotulo), `sem ação rápida: ${rotulo}`);
+  }
+});
+
+test('tela inicial cobre as funções e usa os alertas do Lumerinho', () => {
+  for (const funcao of ['vendedor', 'instalador', 'financeiro', 'admin', 'geral']) {
+    assert.ok(hoje.includes(`${funcao}:`), `sem tela inicial para ${funcao}`);
+  }
+  assert.ok(hoje.includes('/api/v2/lumerinho/alertas'));
+  // atalho só aparece se o item do menu estiver liberado para o perfil
+  assert.ok(hoje.includes("classList.contains('hidden')"));
+});

@@ -1,0 +1,100 @@
+/* Fase A (22/12/2026) — tela inicial "Hoje" + menu simples.
+   Camada final: não altera regra, só apresentação. Rank/TV intocados. */
+
+.sidebar .nav-item { height: auto; min-height: 0; }
+.nav-item-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: .62;
+  line-height: 1.25;
+}
+.sidebar-collapsed .nav-item-sub { display: none; }
+
+.nav-mais { margin: 2px 0 4px; }
+.nav-mais-btn {
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  opacity: .65;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+.nav-mais-btn::-webkit-details-marker { display: none; }
+.nav-mais-btn::after { content: " +"; }
+.nav-mais[open ] .nav-mais-btn::after { content: " −"; }
+.nav-mais-btn:hover { opacity: 1; }
+/* tela ativa dentro de "Mais opções": mostra o grupo sem precisar abrir */
+.nav-mais:has(.nav-item.active) > .nav-item { display: block; }
+.nav-item-mais { margin-left: 10px; width: calc(100% - 10px); }
+.sidebar-collapsed .nav-mais-btn { font-size: 0; text-align: center; padding: 6px 0; }
+.sidebar-collapsed .nav-mais-btn::after { content: "+"; font-size: 13px; }
+.sidebar-collapsed .nav-item-mais { margin-left: 0; width: 100%; }
+
+.hoje { display: grid; gap: 16px; padding: 4px 2px 24px; }
+.hoje-cabecalho {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  align-items: center; justify-content: space-between;
+}
+.hoje-cabecalho h2 { margin: 2px 0 0; font-size: clamp(22px, 3.4vw, 32px); }
+.hoje-cabecalho p { margin: 4px 0 0; opacity: .72; }
+.hoje-etiqueta {
+  display: inline-block; font-size: 11px; font-weight: 800;
+  letter-spacing: .09em; text-transform: uppercase;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--primary, #f5b301); color: #111;
+}
+.hoje-lumerinho {
+  border: 0; cursor: pointer; font-weight: 800;
+  padding: 12px 18px; border-radius: 14px; min-height: 48px;
+  background: var(--primary, #f5b301); color: #111;
+  box-shadow: 0 8px 20px rgba(0,0,0,.16);
+}
+.hoje-grade {
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.hoje-cartao {
+  border: 1px solid rgba(127,127,127,.25);
+  border-radius: 18px; padding: 18px;
+  background: var(--card-bg, rgba(127,127,127,.06));
+}
+.hoje-cartao h3 { margin: 0 0 12px; font-size: 17px; }
+.hoje-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hoje-lista button {
+  width: 100%; text-align: left; cursor: pointer;
+  display: block; padding: 12px 14px; min-height: 52px;
+  border: 1px solid rgba(127,127,127,.28); border-radius: 14px;
+  background: transparent; color: inherit; font: inherit;
+}
+.hoje-lista button:hover, .hoje-acao:hover { border-color: var(--primary, #f5b301); }
+.hoje-lista small, .hoje-acao small { display: block; opacity: .68; margin-top: 2px; }
+.hoje-lista strong, .hoje-acao strong { display: block; }
+.hoje-alertas-texto { white-space: pre-wrap; line-height: 1.55; font-size: 14px; }
+.hoje-vazio { opacity: .72; margin: 0; }
+.hoje-acoes-ajuda { margin: -6px 0 12px; opacity: .72; }
+.hoje-acoes-grade {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
+.hoje-acao {
+  cursor: pointer; text-align: left; display: block;
+  padding: 16px; min-height: 76px; border-radius: 16px;
+  border: 1px solid rgba(127,127,127,.28);
+  background: transparent; color: inherit; font: inherit;
+}
+.hoje-acao strong { font-size: 16px; }
+.hoje button:focus-visible, .nav-mais-btn:focus-visible {
+  outline: 3px solid var(--primary, #f5b301); outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .hoje-lumerinho { width: 100%; }
+  .hoje-acoes-grade { grid-template-columns: 1fr 1fr; }
+  .hoje-acao { min-height: 84px; padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hoje * { transition: none !important; }
+}

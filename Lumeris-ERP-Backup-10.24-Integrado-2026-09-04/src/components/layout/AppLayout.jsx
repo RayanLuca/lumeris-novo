@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import DashboardPage from '../../pages/Dashboard';
+import HojePage from '../../pages/Hoje';
 import CrmPage from '../../pages/Crm';
 import ClientesPage from '../../pages/Clientes';
 import ReceberPage from '../../pages/Receber';
@@ -51,6 +52,7 @@ export default function AppLayout() {
       <Sidebar />
       <main className="main">
         <Topbar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
+        <HojePage />
         <DashboardPage />
         <ClientesPage />
         <CrmPage />
