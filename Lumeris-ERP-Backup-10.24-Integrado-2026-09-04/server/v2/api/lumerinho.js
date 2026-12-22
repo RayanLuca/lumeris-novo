@@ -48,14 +48,24 @@ const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR",
 const dataBr = (iso) => (iso && /^\d{4}-\d{2}-\d{2}/.test(String(iso)))
   ? String(iso).slice(8, 10) + "/" + String(iso).slice(5, 7) + "/" + String(iso).slice(0, 4)
   : String(iso || "");
+/* Número digitado do jeito brasileiro, EXATO, sem arredondar nem trocar
+ * pelo botão mais próximo: "847,35" -> 847.35, "R$ 1.234,56" -> 1234.56,
+ * "17.499,90" -> 17499.90, "12000" -> 12000, "847.35" -> 847.35. */
+function numeroBR(bruto) {
+  let t = String(bruto || "").trim().replace(/\.$/, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const v = Number(t);
+  return Number.isFinite(v) ? v : null;
+}
 function valorDe(texto) {
   const limpo = String(texto).replace(/\b[A-Za-z]{1,4}-\d+\b/g, " ")
     .replace(/\bnf\s*[:#]?\s*[\w./-]+/gi, " ");
-  const m = limpo.match(/r\$\s*([\d.,]+)|([\d]{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais)?/i);
+  const m = limpo.match(/r\$\s*([\d.,]+)|(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+\.\d{1,2}|\d+(?:,\d{1,2})?)\s*(?:reais)?/i);
   if (!m) return null;
-  const bruto = (m[1] || m[2] || "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const v = Number(bruto);
-  return Number.isFinite(v) && v > 0 ? v : null;
+  const v = numeroBR(m[1] || m[2] || "");
+  return v !== null && v > 0 ? v : null;
 }
 const DIAS_SEMANA = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
 function dataDe(textoNorm) {
@@ -67,6 +77,10 @@ function dataDe(textoNorm) {
     const ano = br[3] ? (br[3].length === 2 ? "20" + br[3] : br[3]) : hoje().slice(0, 4);
     return `${ano}-${br[2].padStart(2, "0")}-${br[1].padStart(2, "0")}`;
   }
+  const meses = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6,
+    julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+  const ext = t.match(/\b(\d{1,2})\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/);
+  if (ext) return `${hoje().slice(0, 4)}-${String(meses[ext[2]]).padStart(2, "0")}-${ext[1].padStart(2, "0")}`;
   if (/\bhoje\b/.test(t)) return hoje();
   if (/\bamanha\b/.test(t)) return somaDias(hoje(), 1);
   for (const [nome, dow] of Object.entries(DIAS_SEMANA)) {
@@ -105,9 +119,25 @@ const BLOQUEIOS = [
   [/\b(apagar|apaga|excluir|exclui|deletar|remover)\b/, "Apagar registro"],
   [/\b(pix|transferir|transferencia|dado bancario|conta bancaria)\b/, "Movimentação/dado bancário"],
 ];
+/* Tipos de negócio REAIS do CRM (crm.js TIPOS / tela Crm.jsx
+ * TIPOS_NEGOCIO): são os únicos valores que a oportunidade aceita. */
+const TIPOS_NEGOCIO = {
+  instalacao: "Instalação", manutencao: "Manutenção",
+  preventiva: "Manutenção preventiva", seguro: "Seguro",
+  monitoramento: "Monitoramento",
+};
+function negocioDe(textoNorm) {
+  const t = String(textoNorm || "");
+  if (/\bpreventiva\b/.test(t)) return "preventiva";
+  if (/\bmanutencao\b/.test(t)) return "manutencao";
+  if (/\bmonitoramento\b/.test(t)) return "monitoramento";
+  if (/\bseguro\b/.test(t)) return "seguro";
+  if (/\binstalacao\b/.test(t)) return "instalacao";
+  return null;
+}
 const AJUDA = [
   "Posso fazer por você, sempre pedindo confirmação antes de gravar. O básico:",
-  "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\"",
+  "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\" (eu pergunto qual é o negócio: instalação, manutenção, preventiva, seguro ou monitoramento)",
   "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\"",
   "• Agendar: \"agenda instalação da Maria sexta às 9h\"",
   "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
@@ -183,13 +213,17 @@ function interpretar(textoOriginal) {
   let m = original.match(/(?:cadastra(?:r)?|cria(?:r)?|adiciona(?:r)?|registra(?:r)?|novo|nova)?\s*(?:o\s+|um\s+)?lead\s*(?:novo\s*)?[:\-]?\s*(.*)$/i);
   if (m && /\blead\b/.test(t) && !/\b(parad|sem retorno|retorno|abert|move|mover|muda|mudar|passa|passar|busca|ficha)\b/.test(t)) {
     const resto = (m[1] || "").trim();
+    const negocio = negocioDe(t);
     const nome = resto.split(/,| conta de| whatsapp| telefone| cidade|\s+em\s+[A-ZÀ-Þ]/i)[0]
-      .replace(/^(para|do|da|de)\s+/i, "").trim();
+      .replace(/^(para|do|da|de)\s+/i, "")
+      .replace(/\s+(manutenção preventiva|manutencao preventiva|instalação|instalacao|manutenção|manutencao|preventiva|seguro|monitoramento)\s*$/i, "")
+      .trim();
     const cidade = resto.split(",").map((x) => x.trim())
-      .find((x, i) => i > 0 && /^[A-Za-zÀ-ÿ ]+$/.test(x) && !/conta|whatsapp|telefone/i.test(x)) || null;
+      .find((x, i) => i > 0 && /^[A-Za-zÀ-ÿ ]+$/.test(x) &&
+        !/conta|whatsapp|telefone/i.test(x) && !negocioDe(norm(x))) || null;
     const tel = (resto.match(/(\(?\d{2}\)?\s?9?\d{4}[- ]?\d{4})/) || [])[1];
     return { intencao: "criar_lead", params: {
-      cliente_nome: nome, cidade: cidade || null,
+      cliente_nome: nome, negocio, cidade: cidade || null,
       telefone: tel || null, conta_luz: valorDe(resto) } };
   }
   // Custo/despesa vinculado a projeto: "lança custo de R$ 500 de frete
@@ -792,11 +826,12 @@ const ESCRITAS = {
   criar_lead: {
     async preparar(usuario, p) {
       if (!p.cliente_nome) throw falta("cliente_nome", PERGUNTAS.cliente_nome);
+      const negocio = TIPOS_NEGOCIO[p.negocio] ? p.negocio : "instalacao";
       const body = { cliente_nome: p.cliente_nome, cidade: p.cidade || undefined,
-        telefone: p.telefone || undefined, etapa: "LEAD",
+        telefone: p.telefone || undefined, etapa: "LEAD", tipo: negocio,
         obs: p.conta_luz ? `Conta de luz informada: ${brl(p.conta_luz)} (via Lumerinho)` : "Lead via Lumerinho" };
       await exigirRota(usuario, "POST", "crm/oportunidades", body);
-      return { body, resumo: `Criar lead "${p.cliente_nome}"${p.cidade ? " em " + p.cidade : ""}` +
+      return { body, resumo: `Criar lead "${p.cliente_nome}" (negócio: ${TIPOS_NEGOCIO[negocio]})${p.cidade ? " em " + p.cidade : ""}` +
         `${p.conta_luz ? ", conta de luz " + brl(p.conta_luz) : ""}` +
         `${p.telefone ? ", tel. " + p.telefone : ""} + tarefa de retorno para amanhã.` };
     },
@@ -810,7 +845,8 @@ const ESCRITAS = {
           {}, ctx.quem, ctx.ip, ctx.usuario);
         tarefa = " Tarefa de retorno criada na agenda para amanhã.";
       } catch { tarefa = " (Não consegui criar a tarefa de retorno na agenda.)"; }
-      return `Lead criado${op.numero ? " (" + op.numero + ")" : ""}: ${payload.body.cliente_nome}.${tarefa}`;
+      return `Lead criado${op.numero ? " (" + op.numero + ")" : ""}: ${payload.body.cliente_nome} ` +
+        `(negócio: ${TIPOS_NEGOCIO[payload.body.tipo] || payload.body.tipo || "Instalação"}).${tarefa}`;
     },
     acoes: [{ rotulo: "Abrir CRM", tela: "crm" }],
   },
@@ -1751,6 +1787,10 @@ const opcoesDatas = async () => {
 const FLUXOS_GUIADOS = {
   criar_lead: [
     { campo: "cliente_nome", pergunta: "Qual é o nome do lead? Ex.: Maria Silva" },
+    { campo: "negocio", opcional: true, perguntar: true,
+      pergunta: "Qual é o negócio? (pode pular, fica instalação)",
+      opcoes: async () => Object.entries(TIPOS_NEGOCIO)
+        .map(([valor, rotulo]) => ({ rotulo, valor })) },
     { campo: "cidade", opcional: true, pergunta: "De qual cidade? (pode pular)",
       opcoes: async (usuario) => {
         if (!temAba(usuario, ["crm"])) return [];
@@ -1759,7 +1799,7 @@ const FLUXOS_GUIADOS = {
         return rows.map((r) => ({ rotulo: r.cidade, valor: r.cidade }));
       } },
     { campo: "conta_luz", opcional: true, tipo: "dinheiro",
-      pergunta: "Quanto vem na conta de luz dele? (pode pular)",
+      pergunta: "Quanto vem na conta de luz dele? Toca num valor ou digita o exato, ex.: 847,35. (pode pular)",
       opcoes: opcoesDinheiro([300, 500, 800, 1000, 1500]) },
     { campo: "telefone", opcional: true,
       pergunta: "Qual é o WhatsApp/telefone? (pode pular)" },
@@ -1773,9 +1813,9 @@ const FLUXOS_GUIADOS = {
         return [...new Set(rows.map((r) => r.cliente_nome).filter(Boolean))]
           .map((n) => ({ rotulo: n, valor: n }));
       } },
-    { campo: "modulos", tipo: "numero", pergunta: "Quantos módulos?",
+    { campo: "modulos", tipo: "numero", pergunta: "Quantos módulos? Toca num número ou digita a quantidade exata.",
       opcoes: opcoesFixas([6, 8, 10, 12, 14, 16, 20]) },
-    { campo: "kit", tipo: "dinheiro", pergunta: "Qual é o custo do kit?",
+    { campo: "kit", tipo: "dinheiro", pergunta: "Qual é o custo do kit? Toca num valor ou digita o exato, ex.: 17.499,90.",
       opcoes: opcoesDinheiro([8000, 10000, 12000, 15000, 20000]) },
   ],
   criar_compromisso: [
@@ -1785,15 +1825,15 @@ const FLUXOS_GUIADOS = {
       pergunta: "Serviço de quem? Escolhe o projeto ou me diz o cliente.",
       opcoes: (usuario) => opcoesProjetos(usuario,
         (r) => ({ projeto_id: r.id, cliente_termo: r.cliente || "" })) },
-    { campo: "data", tipo: "data", pergunta: "Para qual dia?", opcoes: opcoesDatas },
+    { campo: "data", tipo: "data", pergunta: "Para qual dia? Toca num dia ou digita a data, ex.: 25/12.", opcoes: opcoesDatas },
     { campo: "hora_ini", opcional: true, tipo: "hora",
-      pergunta: "Que horas? (pode pular)",
+      pergunta: "Que horas? Toca numa hora ou digita a exata, ex.: 9:30. (pode pular)",
       opcoes: opcoesFixas(["8h", "9h", "10h", "13h", "14h", "15h"]) },
   ],
   custo_projeto: [
     { campo: "descricao", pergunta: "Custo de quê?",
       opcoes: opcoesFixas(["frete", "material", "equipe", "combustível", "alimentação", "hospedagem"]) },
-    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor?",
+    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor? Toca num valor ou digita o exato, ex.: 1.234,56.",
       opcoes: opcoesDinheiro([100, 250, 500, 1000, 2000]) },
     { campo: "projeto", alt: ["projeto_id"], pergunta: "De qual projeto?",
       opcoes: (usuario) => opcoesProjetos(usuario, (r) => ({ projeto_id: r.id })) },
@@ -1813,7 +1853,7 @@ const FLUXOS_GUIADOS = {
           .map((c) => ({ rotulo: c, valor: c }));
       } },
     { campo: "vencimento", opcional: true, tipo: "data",
-      pergunta: "Vence quando? Se pular, fica para hoje.", opcoes: opcoesDatas },
+      pergunta: "Vence quando? Toca num dia ou digita a data, ex.: 25/12. Se pular, fica para hoje.", opcoes: opcoesDatas },
   ],
   entrada_estoque: [
     { campo: "item", alt: ["item_id"], pergunta: "Qual material chegou?",
@@ -1823,7 +1863,7 @@ const FLUXOS_GUIADOS = {
           WHERE ativo=1 ORDER BY nome LIMIT 8`).catch(() => []);
         return rows.map((r) => ({ rotulo: r.nome, valor: r.nome, patch: { item_id: r.id } }));
       } },
-    { campo: "qtd", tipo: "numero", pergunta: "Qual a quantidade?",
+    { campo: "qtd", tipo: "numero", pergunta: "Qual a quantidade? Toca num número ou digita a exata, ex.: 37 ou 2,5.",
       opcoes: opcoesFixas([1, 2, 5, 10, 20, 50, 100]) },
     { campo: "projeto", alt: ["projeto_id"], opcional: true,
       pergunta: "É para algum projeto? (pode pular)",
@@ -1845,7 +1885,7 @@ const FLUXOS_GUIADOS = {
           WHERE ativo=1 ORDER BY nome LIMIT 8`).catch(() => []);
         return rows.map((r) => ({ rotulo: r.nome, valor: r.nome, patch: { item_id: r.id } }));
       } },
-    { campo: "qtd", tipo: "numero", pergunta: "Qual a quantidade?",
+    { campo: "qtd", tipo: "numero", pergunta: "Qual a quantidade? Toca num número ou digita a exata, ex.: 37 ou 2,5.",
       opcoes: opcoesFixas([1, 2, 5, 10, 20, 50, 100]) },
     { campo: "projeto", alt: ["projeto_id"], pergunta: "Para qual projeto/obra?",
       opcoes: (usuario) => opcoesProjetos(usuario, (r) => ({ projeto_id: r.id })) },
@@ -1855,9 +1895,9 @@ const FLUXOS_GUIADOS = {
       opcoes: opcoesFixas(["Pagar", "Receber"]),
       preenchido: (p) => !!p._tipo_informado },
     { campo: "fornecedor_cliente", pergunta: "Conta de quem? Ex.: energia, aluguel, cliente João" },
-    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor?",
+    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor? Toca num valor ou digita o exato, ex.: 1.234,56.",
       opcoes: opcoesDinheiro([100, 250, 500, 1000, 2000]) },
-    { campo: "vencimento", tipo: "data", pergunta: "Vence quando?", opcoes: opcoesDatas },
+    { campo: "vencimento", tipo: "data", pergunta: "Vence quando? Toca num dia ou digita a data, ex.: 25/12.", opcoes: opcoesDatas },
     { campo: "categoria", opcional: true, pergunta: "Qual categoria? (pode pular)",
       opcoes: async (usuario) => {
         if (!temAba(usuario, ["financeiro", "pagar", "receber"])) return [];
@@ -1890,7 +1930,7 @@ const passoPreenchido = (passo, p) => passo.preenchido
       p[c] !== null && p[c] !== undefined && p[c] !== "");
 function passosAplicaveis(intencao, p) {
   const passos = FLUXOS_GUIADOS[intencao] || [];
-  return p._guiado ? passos : passos.filter((s) => !s.opcional);
+  return p._guiado ? passos : passos.filter((s) => !s.opcional || s.perguntar);
 }
 async function proximaPergunta(intencao, p, usuario) {
   const passos = passosAplicaveis(intencao, p);
@@ -1912,7 +1952,9 @@ async function proximaPergunta(intencao, p, usuario) {
   }
   const pergunta = `(passo ${numero} de ${passos.length}) ${passo.pergunta}` +
     (opcoes.length ? "\n" + opcoes.map((o, i) => `${i + 1}. ${o.rotulo}`).join("\n") : "") +
-    `\nResponde tocando num botão ou escrevendo${passo.opcional ? "; \"pula\" para pular" : ""}` +
+    `\nResponde tocando num botão ou escrevendo do seu jeito` +
+    `${passo.tipo === "dinheiro" || passo.tipo === "numero" ? " (valor exato digitado vale, sem arredondar)" : ""}` +
+    `${passo.opcional ? "; \"pula\" para pular" : ""}` +
     `${(p._historico || []).length ? "; \"volta\" para corrigir a anterior" : ""}; "cancela" desiste.`;
   return { campo: passo.campo, pergunta, opcoes, opcional: !!passo.opcional,
     progresso: { passo: numero, total: passos.length },
@@ -1921,9 +1963,10 @@ async function proximaPergunta(intencao, p, usuario) {
 function interpretarResposta(passo, texto) {
   const t = norm(texto);
   if (!passo) return texto.trim();
+  if (passo.campo === "negocio") return negocioDe(t) || (TIPOS_NEGOCIO[t] ? t : null);
   if (passo.tipo === "numero") {
-    const v = Number((texto.match(/[\d.,]+/) || [])[0]?.replace(/\./g, "").replace(",", "."));
-    return Number.isFinite(v) && v > 0 ? v : null;
+    const v = numeroBR((texto.match(/[\d.,]+/) || [])[0]);
+    return v !== null && v > 0 ? v : null;
   }
   if (passo.tipo === "dinheiro") return valorDe(texto);
   if (passo.tipo === "data") return dataDe(t);
@@ -1943,7 +1986,8 @@ function interpretarResposta(passo, texto) {
 const ALIASES_CAMPO = {
   nome: ["cliente_nome", "nome", "cliente"], cliente: ["cliente", "cliente_nome", "cliente_termo"],
   cidade: ["cidade"], conta: ["conta_luz"], telefone: ["telefone"], whatsapp: ["telefone"],
-  modulos: ["modulos"], kit: ["kit"], tipo: ["tipo_servico", "tipo"],
+  modulos: ["modulos"], kit: ["kit"], negocio: ["negocio"],
+  tipo: ["tipo_servico", "tipo", "negocio"],
   servico: ["tipo_servico"], projeto: ["projeto", "cliente_termo", "termo"],
   data: ["data", "vencimento"], dia: ["data", "vencimento"], vencimento: ["vencimento", "data"],
   hora: ["hora_ini"], horario: ["hora_ini"], descricao: ["descricao"], custo: ["descricao"],
@@ -1960,6 +2004,8 @@ function textoAssumidos(intencao, p) {
   }
   if (intencao === "criar_compromisso" && !p.hora_ini && respondidos.has("hora_ini"))
     assumidos.push("sem horário definido");
+  if (intencao === "criar_lead" && !p.negocio)
+    assumidos.push("negócio instalação (padrão, não foi informado)");
   if (intencao === "criar_conta" && !p._tipo_informado && !respondidos.has("tipo"))
     assumidos.push("conta a pagar");
   if (intencao === "marcar_presenca" && !p.data)
@@ -2088,7 +2134,13 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
             { campo: faltaAtual.campo, tipo: faltaAtual.tipo };
           const opcoes = faltaAtual.opcoes || [];
           const n = Number((texto.match(/^\d+$/) || [])[0]);
-          const escolhida = (n >= 1 && n <= opcoes.length) ? opcoes[n - 1]
+          /* Valor/quantidade digitado é EXATO: "3" módulos é 3 (não a
+           * opção 3), "50" é R$ 50 (não o botão R$ 500). Botão clicado
+           * manda o próprio valor, então continua funcionando igual. */
+          const numericoExato = (faltaAtual.tipo === "numero" ||
+            faltaAtual.tipo === "dinheiro") && /^(r\$\s*)?[\d.,]+\s*(reais)?$/i.test(texto.trim());
+          const escolhida = numericoExato ? null
+            : (n >= 1 && n <= opcoes.length) ? opcoes[n - 1]
             : opcoes.find((o) => norm(o.rotulo) === tNorm ||
                 norm(o.valor || "") === tNorm ||
                 (tNorm.length >= 3 && norm(o.rotulo).includes(tNorm)));
@@ -2153,7 +2205,8 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
      * botões), pergunta uma coisa de cada vez com resposta rápida.
      * Comando completo não entra aqui e vai direto para o resumo. */
     if (FLUXOS_GUIADOS[intencao] && params) {
-      const obrigatorios = (FLUXOS_GUIADOS[intencao] || []).filter((s) => !s.opcional);
+      const obrigatorios = (FLUXOS_GUIADOS[intencao] || [])
+        .filter((s) => !s.opcional || s.perguntar);
       const faltandoObrigatorio = obrigatorios
         .some((s) => !passoPreenchido(s, params) &&
           !(params._respondidos || []).includes(s.campo));
@@ -2249,4 +2302,5 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
 }
 
 module.exports = { rotaLumerinho, interpretar, AJUDA,
-  agruparContas, textoContasVencendo, classificarEstoque, FLUXOS_GUIADOS };
+  agruparContas, textoContasVencendo, classificarEstoque, FLUXOS_GUIADOS,
+  TIPOS_NEGOCIO, negocioDe, valorDe, numeroBR };
