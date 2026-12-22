@@ -49,7 +49,9 @@ const dataBr = (iso) => (iso && /^\d{4}-\d{2}-\d{2}/.test(String(iso)))
   ? String(iso).slice(8, 10) + "/" + String(iso).slice(5, 7) + "/" + String(iso).slice(0, 4)
   : String(iso || "");
 function valorDe(texto) {
-  const m = String(texto).match(/r\$\s*([\d.,]+)|([\d]{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais)?/i);
+  const limpo = String(texto).replace(/\b[A-Za-z]{1,4}-\d+\b/g, " ")
+    .replace(/\bnf\s*[:#]?\s*[\w./-]+/gi, " ");
+  const m = limpo.match(/r\$\s*([\d.,]+)|([\d]{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais)?/i);
   if (!m) return null;
   const bruto = (m[1] || m[2] || "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
   const v = Number(bruto);
@@ -104,7 +106,14 @@ const BLOQUEIOS = [
   [/\b(pix|transferir|transferencia|dado bancario|conta bancaria)\b/, "Movimentação/dado bancário"],
 ];
 const AJUDA = [
-  "Posso consultar e lançar com confirmação. Exemplos:",
+  "Posso fazer por você, sempre pedindo confirmação antes de gravar. O básico:",
+  "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\"",
+  "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\"",
+  "• Agendar: \"agenda instalação da Maria sexta às 9h\"",
+  "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
+  "• Material: \"entrada de 10 módulos para o projeto da Maria\" / \"saiu 10 de cabo para a obra da Maria\"",
+  "• Projetos: \"ver projetos\" / \"como está o projeto da Maria?\"",
+  "Se faltar algum dado eu pergunto só o que falta. Mais exemplos:",
   "• \"alertas do dia\" / \"quais contas vencem essa semana?\"",
   "• \"quais leads estão sem retorno?\" / \"o que está abaixo do mínimo no estoque?\"",
   "• \"cadastra o lead João Silva, conta de R$ 800, Sorocaba\"",
@@ -142,15 +151,30 @@ function interpretar(textoOriginal) {
   if (/\balertas?\b/.test(t) || /\bresumo do dia\b/.test(t)) return { intencao: "alertas" };
 
   // ---- escritas (fase 2) ----
-  let m = original.match(/cadastra(?:r)?\s+(?:o\s+)?lead\s+(.+)/i);
-  if (m) {
-    const resto = m[1];
-    const nome = resto.split(/,| conta de| whatsapp| telefone| cidade/i)[0].trim();
-    const cidade = (resto.match(/,\s*([A-Za-zÀ-ÿ ]+?)\s*$/) || [])[1];
+  let m = original.match(/(?:cadastra(?:r)?|cria(?:r)?|adiciona(?:r)?|registra(?:r)?|novo|nova)?\s*(?:o\s+|um\s+)?lead\s*(?:novo\s*)?[:\-]?\s*(.*)$/i);
+  if (m && /\blead\b/.test(t) && !/\b(parad|sem retorno|retorno|abert|move|mover|muda|mudar|passa|passar|busca|ficha)\b/.test(t)) {
+    const resto = (m[1] || "").trim();
+    const nome = resto.split(/,| conta de| whatsapp| telefone| cidade|\s+em\s+[A-ZÀ-Þ]/i)[0]
+      .replace(/^(para|do|da|de)\s+/i, "").trim();
+    const cidade = resto.split(",").map((x) => x.trim())
+      .find((x, i) => i > 0 && /^[A-Za-zÀ-ÿ ]+$/.test(x) && !/conta|whatsapp|telefone/i.test(x)) || null;
     const tel = (resto.match(/(\(?\d{2}\)?\s?9?\d{4}[- ]?\d{4})/) || [])[1];
     return { intencao: "criar_lead", params: {
-      cliente_nome: nome, cidade: cidade ? cidade.trim() : null,
+      cliente_nome: nome, cidade: cidade || null,
       telefone: tel || null, conta_luz: valorDe(resto) } };
+  }
+  // Custo/despesa vinculado a projeto: "lança custo de R$ 500 de frete
+  // no projeto da Maria", "custo de frete 500 projeto Maria".
+  if (/\b(custo|despesa|gasto)\b/.test(t) && /\bprojeto\b/.test(t) &&
+      !/\b(quanto|qual|ver|mostra|consulta)\b/.test(t)) {
+    const projM = original.match(/projeto\s+(?:do|da|de)?\s*(.+?)(?:,|\s+vencendo|\s+dia\s+\d|$)/i);
+    const descM = original.match(/(?:custo|despesa|gasto)\s+(?:de\s+)?(?:r\$\s*[\d.,]+\s+)?(?:de\s+)?(.+?)\s+(?:no|para o|pro|ao)\s+projeto/i)
+      || original.match(/(?:custo|despesa|gasto)\s+(?:de\s+)?(.+?)\s+(?:r\$|[\d.,]+\s*(?:reais)?\s+)?(?:no\s+)?projeto/i);
+    return { intencao: "custo_projeto", params: {
+      descricao: descM ? descM[1].trim() : null,
+      valor: valorDe(original),
+      projeto: projM ? projM[1].trim() : null,
+      vencimento: dataDe(t) } };
   }
   m = t.match(/\b(?:lanca|lancar|cria|criar|registra|registrar)\b.*\bconta\b.*\b(pagar|receber)?\b/);
   if (m && /\bconta\b/.test(t)) {
@@ -160,23 +184,31 @@ function interpretar(textoOriginal) {
       tipo, fornecedor_cliente: desc ? desc.trim() : null,
       valor: valorDe(original), vencimento: dataDe(t) } };
   }
-  if (/\bentrada\b/.test(t) && /\b(estoque|nf|fornecedor)\b/.test(t) || /^entrada de\b/.test(t)) {
-    const qtd = (t.match(/entrada de\s+([\d.,]+)\s*([a-z]{1,3})?\s*(?:de\s+)?(.+?)(?:,|\s+nf\b|\s+fornecedor\b|$)/) || []);
+  if ((/\bentrada\b/.test(t) && /\b(estoque|nf|fornecedor|projeto|obra)\b/.test(t)) ||
+      /^entrada de\b/.test(t) || /^(chegou|chegaram|recebi|recebemos)\b/.test(t)) {
+    const qtd = (t.match(/(?:entrada de|chegou|chegaram|recebi|recebemos)\s+([\d.,]+)\s*(m|un|und|pc|kg|cx|kit)?(?=\s|$)\s*(?:de\s+)?(.+?)(?:,|\s+nf\b|\s+fornecedor\b|\s+para\s+(?:o\s+|a\s+)?(?:projeto|obra)\b|\s+pro\s+(?:projeto|obra)\b|$)/) || []);
     const nf = (original.match(/\bNF\s*[:#]?\s*([\w./-]+)/i) || [])[1];
-    const forn = (original.match(/fornecedor\s+(.+?)\s*$/i) || [])[1];
+    const forn = (original.match(/fornecedor\s+(.+?)(?:,|\s+para\s+|$)/i) || [])[1];
+    const projM = original.match(/(?:projeto|obra)\s+(?:do|da|de)?\s*(.+?)(?:,|\s+nf\b|\s+fornecedor\b|$)/i);
     return { intencao: "entrada_estoque", params: {
       qtd: qtd[1] ? Number(qtd[1].replace(/\./g, "").replace(",", ".")) : null,
       unidade: qtd[2] || null, item: qtd[3] ? qtd[3].trim() : null,
       nf: nf || null, fornecedor: forn ? forn.trim() : null,
+      projeto: projM ? projM[1].trim() : null,
       preco_unit: null } };
   }
   if (/\b(marca|marcar|agenda|agendar|cria|criar)\b/.test(t) &&
-      /\b(instalacao|reuniao|visita|compromisso|entrega|manutencao|vistoria)\b/.test(t)) {
+      /\b(instalacao|reuniao|visita|compromisso|entrega|manutencao|vistoria|servico)\b/.test(t)) {
     const titulo = original.replace(/^(marca|marcar|agenda|agendar|cria|criar)\s+/i, "")
       .replace(/\s+(segunda|terca|terça|quarta|quinta|sexta|sabado|sábado|domingo|hoje|amanhã|amanha)\b.*$/i, "")
       .replace(/\s+às?\s+\d{1,2}(:|h)\d{0,2}.*$/i, "").trim();
+    const tipoM = t.match(/\b(instalacao|visita|manutencao|vistoria|entrega|reuniao|servico)\b/);
+    const quemM = original.match(/(?:projeto|obra|cliente)\s+(?:do|da|de)?\s*(.+?)(?:,|(?=\s+(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo|hoje|amanhã|amanha)(?:\s|$))|\s+dia\s+\d|\s+às?\s+\d|$)/i)
+      || original.match(/\b(?:instalação|instalacao|visita|manutenção|manutencao|vistoria|entrega|reunião|reuniao|serviço|servico)\s+(?:do|da|de|para|pro|pra)\s+(?:o\s+|a\s+)?(.+?)(?:,|(?=\s+(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo|hoje|amanhã|amanha)(?:\s|$))|\s+dia\s+\d|\s+às?\s+\d|$)/i);
     return { intencao: "criar_compromisso", params: {
-      titulo: titulo || "Compromisso", data: dataDe(t), hora_ini: horaDe(t) } };
+      titulo: titulo || "Compromisso", data: dataDe(t), hora_ini: horaDe(t),
+      tipo_servico: tipoM ? tipoM[1] : null,
+      cliente_termo: quemM ? quemM[1].trim() : null } };
   }
   m = original.match(/registra(?:r)?\s+presen[çc]a\s+(?:do|da|de)\s+(.+?)(?:\s+hoje|\s+ontem|\s+dia\s+\d.*)?$/i);
   if (m) return { intencao: "marcar_presenca", params: {
@@ -198,7 +230,8 @@ function interpretar(textoOriginal) {
   if (m) return { intencao: "editar_conta", params: { termo: m[1].trim(),
     valor: /r\$|reais/.test(norm(m[2])) ? valorDe(m[2]) : null,
     vencimento: dataDe(norm(m[2])) } };
-  m = t.match(/saida de\s+([\d.,]+)\s*(?:[a-z]{1,3}\s+)?de\s+(.+?)\s+para\s+(?:o\s+)?(?:projeto\s+)?(.+)$/);
+  m = t.match(/saida de\s+([\d.,]+)\s*(?:[a-z]{1,3}\s+)?de\s+(.+?)\s+para\s+(?:o\s+|a\s+)?(?:projeto\s+|obra\s+)?(?:do\s+|da\s+|de\s+)?(.+)$/)
+    || t.match(/(?:saiu|sairam|manda|mandar|envia|enviar|retirada de|retira|retirar)\s+([\d.,]+)\s*(?:[a-z]{1,3}\s+)?(?:de\s+)?(.+?)\s+(?:para|pro|pra)\s+(?:o\s+|a\s+)?(?:projeto\s+|obra\s+)?(?:do\s+|da\s+|de\s+)?(.+)$/);
   if (m) return { intencao: "saida_estoque", params: {
     qtd: Number(m[1].replace(/\./g,"").replace(",",".")), item: m[2].trim(), projeto: m[3].trim() } };
   m = t.match(/devol(?:ve|ver|ucao de)\s+([\d.,]+)?\s*(?:de\s+)?(.+?)(?:\s+ao estoque|\s+para o estoque)?$/);
@@ -218,8 +251,17 @@ function interpretar(textoOriginal) {
   if (m) return { intencao: "fechar_venda", params: { termo: m[1].trim(),
     valor: valorDe(original),
     parcelas: Number((t.match(/\bem\s+(\d+)\s*x\b/)||[])[1] || 1) } };
-  m = original.match(/(?:gera|gerar|monta|montar|cria|criar)\s+(?:a\s+)?proposta\s+(?:para\s+)?(?:o\s+|a\s+)?(.+?)\s+com\s+(\d+)\s+m[óo]dulos/i);
-  if (m) return { intencao: "gerar_proposta", params: { cliente: m[1].trim(), modulos: Number(m[2]), kit: valorDe(original) } };
+  m = original.match(/(?:gera|gerar|monta|montar|cria|criar|faz|fazer|nova)?\s*(?:a\s+)?proposta\s+(?:para\s+)?(?:o\s+|a\s+)?(.+?)(?:\s+com\s+|\s*,\s*|\s+)(\d+)\s*m[óo]dulos/i)
+    || original.match(/(?:gera|gerar|monta|montar|cria|criar|faz|fazer|nova)\s+(?:a\s+)?proposta\s+(?:para\s+)?(?:o\s+|a\s+)?(.+)$/i)
+    || original.match(/^proposta\s+(?:para\s+)(?:o\s+|a\s+)?(.+)$/i);
+  if (m) {
+    const kitM = original.match(/kit\s+(?:de\s+)?(?:r\$\s*)?([\d.,]+)/i);
+    const cliente = m[1].replace(/,.*$/, "").replace(/\s+kit\b.*$/i, "").trim();
+    return { intencao: "gerar_proposta", params: {
+      cliente: cliente || null,
+      modulos: m[2] ? Number(m[2]) : null,
+      kit: kitM ? valorDe("R$ " + kitM[1]) : null } };
+  }
   if (/\bconcili/.test(t)) return { intencao: "conciliacao_assistida" };
   m = original.match(/(?:prepara|preparar|monta|montar)\s+(?:a\s+)?entrega(?:\s+t[ée]cnica)?\s+(?:do|da|de)\s+(.+)$/i);
   if (m) return { intencao: "preparar_entrega", params: { termo: m[1].trim() } };
@@ -227,6 +269,13 @@ function interpretar(textoOriginal) {
   // ---- consultas (fase 1) ----
 
   // ---- cobertura total: consultas ----
+  // Visualizar projetos em linguagem simples.
+  m = original.match(/^(?:ver|ve|mostra|mostrar|lista|listar|quais(?:\s+são|\s+sao)?)\s+(?:os\s+)?projetos?(?:\s+(?:do|da|de)\s+(.+?))?\??$/i)
+    || original.match(/^projetos?(?:\s+(?:em andamento|abertos|ativos))?\??$/i);
+  if (m) return { intencao: "projetos_lista", params: { termo: m[1] ? m[1].trim() : null } };
+  m = original.match(/(?:como\s+est[aá]|ver|ve|mostra|mostrar|status|situa[cç][aã]o)\s+(?:o\s+|a\s+)?projeto\s+(?:do|da|de)?\s*(.+?)\??$/i)
+    || original.match(/^projeto\s+(?:do|da|de)\s+(.+?)\??$/i);
+  if (m) return { intencao: "projeto_resumo", params: { termo: m[1].trim() } };
   m = original.match(/(?:busca|buscar|acha|achar|procura|procurar|ficha(?:\s+completa)?\s+(?:do|da|de)|tudo\s+(?:do|da|de|sobre)|como\s+esta\s+(?:o|a)?\s*(?:cliente|projeto|lead)?)\s+(.+?)\??$/i);
   if (m && /^(busca|buscar|acha|achar|procura|procurar|ficha|tudo|como)/.test(t))
     return { intencao: "busca_universal", params: { termo: m[1].replace(/\?$/,"").replace(/^(cliente|projeto|lead|fornecedor)\s+/i,"").trim() } };
@@ -362,6 +411,101 @@ async function exigirRota(usuario, method, sub, body) {
   if (!(await usuarioPode(usuario, method, sub, body || {}, {}))) {
     throw new ApiError("Seu usuário não tem permissão para essa ação nas telas, então o Lumerinho também não faz.", 403);
   }
+}
+
+/* ---- simplicidade (22/12/2026): perguntar só o que falta ----
+ * preparar()/consulta lança falta(campo, pergunta, opcoes?): a rota guarda
+ * a pendência em lumerinho_acoes (status aguardando_dado) e a próxima
+ * mensagem do mesmo usuário é a resposta. Com opcoes, a pergunta é
+ * numerada e a resposta é o número (ou parte do rótulo). */
+function falta(campo, pergunta, opcoes) {
+  const e = new ApiError(pergunta);
+  e.falta = { campo, pergunta, opcoes: opcoes || null };
+  return e;
+}
+const PERGUNTAS = {
+  cliente_nome: "Qual é o nome do lead? Ex.: Maria Silva",
+  cliente: "Proposta para quem? Me diz o nome do cliente ou lead.",
+  modulos: "Quantos módulos? Ex.: 10",
+  kit: "Qual é o custo do kit? Ex.: R$ 12000",
+  data: "Para qual dia? Ex.: sexta, amanhã ou 25/12",
+  cliente_termo: "Serviço de quem? Me diz o cliente ou o projeto.",
+  descricao: "Custo de quê? Ex.: frete, material, equipe",
+  valor: "Qual é o valor? Ex.: R$ 500",
+  projeto: "De qual projeto? Me diz o nome do cliente ou o código (ex.: IE-100).",
+  item: "Qual material? Me diz o nome do item como está no estoque.",
+  qtd: "Qual a quantidade? Ex.: 10",
+  termo: "De qual projeto? Me diz o nome do cliente ou o código (ex.: IE-100).",
+};
+/* Resolve projeto pelo nome do cliente/código; vários parecidos viram
+ * pergunta numerada em vez de chutar. patch: campo que recebe o id. */
+async function resolverProjeto(termo, patch) {
+  const campo = patch || "projeto_id";
+  const termoNorm = norm(termo);
+  const todos = await all(
+    `SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor,empresa
+     FROM instalacao ORDER BY COALESCE(id_projeto,''), id LIMIT 2000`);
+  const rows = todos.filter((r) =>
+    norm(r.cliente).includes(termoNorm) || norm(r.id_projeto).includes(termoNorm) ||
+    termoNorm.split(" ").every((tok) => norm(r.cliente).includes(tok))).slice(0, 6);
+  if (!rows.length) return null;
+  const exato = rows.find((r) => norm(r.id_projeto) === norm(termo) ||
+    norm(r.cliente) === norm(termo));
+  if (exato) return exato;
+  if (rows.length > 1) {
+    throw falta(campo, "Achei mais de um projeto parecido. Qual deles? Responde o número:\n" +
+      rows.map((r, i) => `${i + 1}. ${r.id_projeto || r.id} — ${r.cliente || ""} (${r.status_projeto || ""})`).join("\n"),
+      rows.map((r) => ({ rotulo: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
+        patch: { [campo]: r.id } })));
+  }
+  return rows[0];
+}
+async function projetoPorId(id) {
+  return one(`SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor,empresa
+    FROM instalacao WHERE id=$1`, [Number(id)]);
+}
+async function resolverItem(termo) {
+  const termoNorm = norm(termo);
+  const todos = await all(
+    `SELECT id,nome,unidade,saldo_inicial FROM estoque_itens
+     WHERE ativo=1 ORDER BY nome LIMIT 2000`);
+  const rows = todos.filter((r) => norm(r.nome).includes(termoNorm) ||
+    termoNorm.split(" ").every((tok) => norm(r.nome).includes(tok))).slice(0, 6);
+  if (!rows.length) return null;
+  const exato = rows.find((r) => norm(r.nome) === norm(termo));
+  if (exato) return exato;
+  if (rows.length > 1) {
+    throw falta("item_id", "Achei mais de um material parecido. Qual deles? Responde o número:\n" +
+      rows.map((r, i) => `${i + 1}. ${r.nome}`).join("\n"),
+      rows.map((r) => ({ rotulo: r.nome, patch: { item_id: r.id } })));
+  }
+  return rows[0];
+}
+async function itemPorId(id) {
+  return one("SELECT id,nome,unidade,saldo_inicial FROM estoque_itens WHERE id=$1", [Number(id)]);
+}
+async function saldoItem(itemId) {
+  const r = await one(
+    `SELECT COALESCE((SELECT saldo_inicial FROM estoque_itens WHERE id=$1),0)
+       + COALESCE((SELECT SUM(qtd) FROM estoque_entradas WHERE item_id=$1),0)
+       - COALESCE((SELECT SUM(qtd) FROM estoque_saidas WHERE item_id=$1),0)
+       + COALESCE((SELECT SUM(d.qtd) FROM estoque_devolucoes d
+                    JOIN estoque_saidas s ON s.id=d.saida_id WHERE s.item_id=$1),0) AS saldo`,
+    [Number(itemId)]).catch(() => null);
+  return r ? Number(r.saldo) : null;
+}
+const centroDoProjeto = (proj) => proj.id_projeto && proj.cliente
+  ? `${proj.id_projeto} - ${proj.cliente}` : (proj.id_projeto || proj.cliente || "");
+function categoriaCusto(descricao) {
+  const d = norm(descricao);
+  if (/frete|transporte|entrega|carreto/.test(d)) return "Transporte";
+  if (/combustivel|gasolina|diesel|pedagio/.test(d)) return "Combustível";
+  if (/material|cabo|modulo|inversor|estrutura|parafuso|conector/.test(d)) return "Material";
+  if (/equipe|mao de obra|instalador|diaria|terceiriz/.test(d)) return "Mão de obra";
+  if (/alimenta|almoco|lanche|marmita/.test(d)) return "Alimentação";
+  if (/hospedagem|hotel|pousada/.test(d)) return "Hospedagem";
+  if (/ferramenta|equipamento|aluguel/.test(d)) return "Equipamentos";
+  return "Custo do projeto";
 }
 
 // --------------------------------------------------------------- consultas
@@ -617,7 +761,7 @@ async function alertas(usuario) {
 const ESCRITAS = {
   criar_lead: {
     async preparar(usuario, p) {
-      if (!p.cliente_nome) throw new ApiError("Me diz o nome do lead. Ex.: \"cadastra o lead João Silva, conta de R$ 800, Sorocaba\".");
+      if (!p.cliente_nome) throw falta("cliente_nome", PERGUNTAS.cliente_nome);
       const body = { cliente_nome: p.cliente_nome, cidade: p.cidade || undefined,
         telefone: p.telefone || undefined, etapa: "LEAD",
         obs: p.conta_luz ? `Conta de luz informada: ${brl(p.conta_luz)} (via Lumerinho)` : "Lead via Lumerinho" };
@@ -660,20 +804,15 @@ const ESCRITAS = {
   },
   entrada_estoque: {
     async preparar(usuario, p) {
-      if (!p.item || !p.qtd) {
-        throw new ApiError("Faltou dado. Ex.: \"entrada de 1000 m de cabo solar, NF 9537, fornecedor Reicon\".");
-      }
+      if (!p.item && !p.item_id) throw falta("item", PERGUNTAS.item);
+      if (!p.qtd) throw falta("qtd", PERGUNTAS.qtd);
       exigirAba(usuario, ["estoque"], "estoque");
-      const itens = await all(
-        `SELECT id, nome, unidade FROM estoque_itens
-         WHERE ativo=1 AND lower(nome) LIKE lower($1) ORDER BY nome LIMIT 6`,
-        ["%" + p.item + "%"]);
-      if (!itens.length) throw new ApiError(`Não encontrei item de estoque com "${p.item}". Confira o nome na tela de Estoque.`);
-      if (itens.length > 1) {
-        throw new ApiError("Achei mais de um item parecido — me diz o nome exato:\n" +
-          itens.map((i) => `• ${i.nome}`).join("\n"));
-      }
-      const item = itens[0];
+      const item = p.item_id ? await itemPorId(p.item_id) : await resolverItem(p.item);
+      if (!item) throw new ApiError(`Não encontrei item de estoque com "${p.item}". Confira o nome na tela de Estoque ou me diz de outro jeito.`);
+      const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
+        : (p.projeto ? await resolverProjeto(p.projeto) : null);
+      if (p.projeto && !proj) throw new ApiError(
+        `Não encontrei o projeto "${p.projeto}" para vincular a entrada. Me diz o código (ex.: IE-100) ou o nome exato do cliente.`);
       let aviso = "";
       if (p.nf && p.fornecedor) {
         const dup = await one(
@@ -683,27 +822,46 @@ const ESCRITAS = {
       }
       const body = { item_id: item.id, qtd: p.qtd, preco_unit: p.preco_unit || 0,
         fornecedor: p.fornecedor || undefined, nf: p.nf ? String(p.nf) : undefined,
-        data: hoje(), origem: "lumerinho" };
+        data: hoje(),
+        origem: proj ? `lumerinho:projeto:${proj.id_projeto || proj.id}` : "lumerinho" };
       await exigirRota(usuario, "POST", "estoque/entradas", body);
-      return { body, resumo: `Entrada de estoque: ${p.qtd} ${item.unidade || p.unidade || ""} de ` +
-        `"${item.nome}"${p.nf ? ", NF " + p.nf : ""}${p.fornecedor ? ", fornecedor " + p.fornecedor : ""}.${aviso}` };
+      return { body, projeto_rotulo: proj ? `${proj.id_projeto || proj.id} (${proj.cliente || ""})` : null,
+        resumo: `Entrada de material: ${p.qtd} ${item.unidade || p.unidade || ""} de ` +
+        `"${item.nome}"${proj ? ` vinculada ao projeto ${proj.id_projeto || proj.id} (${proj.cliente || ""})` : ""}` +
+        `${p.nf ? ", NF " + p.nf : ""}${p.fornecedor ? ", fornecedor " + p.fornecedor : ""}.${aviso}` };
     },
     async executar(ctx, payload) {
       const r = await estoque.rotaEstoque("POST", "estoque/entradas", payload.body, {}, ctx.quem, ctx.ip, ctx.usuario);
-      return `Entrada registrada no estoque (id ${(r.valor && r.valor.id) || "?"}).`;
+      return `Entrada registrada no estoque (id ${(r.valor && r.valor.id) || "?"})` +
+        (payload.projeto_rotulo ? `, vinculada ao projeto ${payload.projeto_rotulo}.` : ".");
     },
     acoes: [{ rotulo: "Abrir Estoque", tela: "estoque" }],
   },
   criar_compromisso: {
     async preparar(usuario, p) {
-      if (!p.data) throw new ApiError("Me diz o dia. Ex.: \"marca instalação do cliente Y quinta às 9h\".");
+      if (!p.data) throw falta("data", PERGUNTAS.data);
+      if (!p.cliente_termo && !p.projeto_id &&
+          /^(instalação|instalacao|visita|manutenção|manutencao|vistoria|serviço|servico|entrega)\s*$/i.test(p.titulo || ""))
+        throw falta("cliente_termo", PERGUNTAS.cliente_termo);
+      const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
+        : (p.cliente_termo ? await resolverProjeto(p.cliente_termo) : null);
+      const tipos = { instalacao: "Instalação", visita: "Visita", manutencao: "Manutenção",
+        vistoria: "Vistoria", entrega: "Entrega", reuniao: "Reunião", servico: "Serviço" };
+      const tipoRotulo = tipos[p.tipo_servico] || null;
+      const titulo = proj && tipoRotulo
+        ? `${tipoRotulo} ${proj.id_projeto || proj.id} — ${proj.cliente || ""}`.trim()
+        : p.titulo;
       const conflito = p.hora_ini ? await one(
         `SELECT titulo FROM agenda_itens WHERE data=$1 AND ativo=1 AND hora_ini=$2 LIMIT 1`,
         [p.data, p.hora_ini]) : null;
-      const body = { titulo: p.titulo, data: p.data, hora_ini: p.hora_ini || undefined };
+      const body = { titulo, data: p.data, hora_ini: p.hora_ini || undefined,
+        categoria: tipoRotulo || undefined,
+        descricao: proj ? `Projeto ${proj.id_projeto || proj.id} — ${proj.cliente || ""} (via Lumerinho)`
+          : (p.cliente_termo ? `Cliente ${p.cliente_termo} (via Lumerinho)` : undefined) };
       await exigirRota(usuario, "POST", "agenda/itens", body);
-      return { body, resumo: `Criar compromisso "${p.titulo}" em ${dataBr(p.data)}` +
-        `${p.hora_ini ? " às " + p.hora_ini : ""}.` +
+      return { body, resumo: `Agendar "${titulo}" em ${dataBr(p.data)}` +
+        `${p.hora_ini ? " às " + p.hora_ini : ""}` +
+        (proj ? `, ligado ao projeto ${proj.id_projeto || proj.id}.` : ".") +
         (conflito ? `\n⚠️ Já existe "${conflito.titulo}" nesse dia/horário — confirme só se for de propósito.` : "") };
     },
     async executar(ctx, payload) {
@@ -847,6 +1005,69 @@ async function fichaCruzada(usuario, termo) {
 }
 
 const CONSULTAS_NOVAS = {
+  async projetos_lista(usuario, p) {
+    exigirAba(usuario, ["obras", "instalacoes", "instalacao", "projeto360", "visaogeral"], "projetos");
+    await sincronizarPonte();
+    const rows = await all(
+      `SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor FROM instalacao
+       ${p.termo ? "WHERE cliente ILIKE $1 OR COALESCE(id_projeto,'') ILIKE $1" : ""}
+       ORDER BY id DESC LIMIT 12`, p.termo ? [like(p.termo)] : []);
+    if (!rows.length) return { texto: p.termo
+      ? `Não encontrei projeto com "${p.termo}". Tenta o código (ex.: IE-100) ou "ver projetos".`
+      : "Nenhum projeto cadastrado ainda.",
+      acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
+    return { texto: `🏗️ Projetos (${rows.length}${rows.length === 12 ? "+" : ""}):` + "\n" +
+      rows.map((r) => `• ${r.id_projeto || r.id} — ${r.cliente || "sem cliente"} · ${r.status_projeto || ""}` +
+        `${r.venda_valor ? " · " + brl(r.venda_valor) : ""}`).join("\n") +
+      "\n\n" + 'Para ver um: "como está o projeto da Maria?"',
+      acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
+  },
+  async projeto_resumo(usuario, p) {
+    exigirAba(usuario, ["obras", "instalacoes", "instalacao", "projeto360", "visaogeral"], "projetos");
+    if (!p.termo && !p.projeto_id) throw falta("termo", PERGUNTAS.termo);
+    await sincronizarPonte();
+    const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
+      : await resolverProjeto(p.termo, "projeto_id");
+    if (!proj) return { texto: `Não encontrei projeto com "${p.termo}". ` +
+      'Tenta o código (ex.: IE-100), o nome completo ou "ver projetos".',
+      acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
+    const centro = centroDoProjeto(proj);
+    const parc = await one(
+      `SELECT COALESCE(SUM(CASE WHEN baixa_data IS NOT NULL THEN COALESCE(baixa_valor,valor) ELSE 0 END),0) AS recebido,
+              COALESCE(SUM(CASE WHEN baixa_data IS NULL THEN valor ELSE 0 END),0) AS aberto,
+              SUM(CASE WHEN baixa_data IS NULL AND data_prevista<$2 THEN 1 ELSE 0 END) AS vencidas
+       FROM contas_parcelas WHERE origem='instalacao' AND ref=$1`,
+      [String(proj.id), hoje()]).catch(() => ({}));
+    const custos = await one(
+      `SELECT COALESCE(SUM(valor),0) AS total, COUNT(*) AS n FROM custos WHERE centro_custos=$1`,
+      [centro]).catch(() => ({}));
+    const material = await one(
+      `SELECT COALESCE(SUM(valor),0) AS total, COUNT(*) AS n FROM estoque_saidas
+       WHERE vinc_tab='instalacao' AND vinc_ref=$1`, [proj.id]).catch(() => ({}));
+    const entradas = await one(
+      `SELECT COUNT(*) AS n FROM estoque_entradas WHERE origem=$1`,
+      [`lumerinho:projeto:${proj.id_projeto || proj.id}`]).catch(() => ({}));
+    const prox = await one(
+      `SELECT titulo,data,hora_ini FROM agenda_itens WHERE ativo=1 AND data>=$1
+         AND (titulo ILIKE $2 OR descricao ILIKE $2) ORDER BY data,hora_ini NULLS LAST LIMIT 1`,
+      [hoje(), like(proj.id_projeto || proj.cliente || "")]).catch(() => null);
+    let proxima = "Acompanhar o andamento na tela Status dos Projetos.";
+    if (prox) proxima = `${prox.titulo} em ${dataBr(prox.data)}${prox.hora_ini ? " às " + prox.hora_ini : ""}.`;
+    else if (String(proj.status_projeto || "").toUpperCase() === "CONCLUIDO" &&
+             !["EMITIDA", "EMITIDO"].includes(String(proj.status_nf || "").toUpperCase()))
+      proxima = "Projeto concluído: preparar a nota na tela Fiscal (eu não emito por comando).";
+    else if (Number(parc.vencidas || 0) > 0)
+      proxima = `Cobrar ${parc.vencidas} parcela(s) vencida(s) do cliente.`;
+    const linhas = [
+      `🏗️ ${proj.id_projeto || proj.id} — ${proj.cliente || "sem cliente"}`,
+      `• Status: ${proj.status_projeto || "sem status"}${proj.status_nf ? " · NF " + proj.status_nf : ""}`,
+      `• Venda: ${brl(proj.venda_valor)} · Recebido: ${brl(parc.recebido)} · Em aberto: ${brl(parc.aberto)}`,
+      `• Custos vinculados: ${brl(custos.total)} (${custos.n || 0} lançamento(s)) · Material da obra: ${brl(material.total)} (${material.n || 0} saída(s)${Number(entradas.n) ? ", " + entradas.n + " entrada(s) vinculada(s)" : ""})`,
+      `• Próxima ação: ${proxima}`,
+    ];
+    return { texto: linhas.join("\n"),
+      acoes: [{ rotulo: "Abrir Projeto 360°", tela: "projeto360" }] };
+  },
   async busca_universal(usuario, p) {
     if (!p.termo) throw new ApiError("Me diz o nome ou código. Ex.: \"busca João Silva\" ou \"ficha do cliente Maria\".");
     return { texto: await fichaCruzada(usuario, p.termo),
@@ -1209,21 +1430,25 @@ const ESCRITAS_NOVAS = {
   },
   saida_estoque: {
     async preparar(usuario, p) {
+      if (!p.item && !p.item_id) throw falta("item", PERGUNTAS.item);
+      if (!p.qtd) throw falta("qtd", PERGUNTAS.qtd);
+      if (!p.projeto && !p.projeto_id) throw falta("projeto", PERGUNTAS.projeto);
       exigirAba(usuario, ["estoque"], "estoque");
-      const itens = await all(`SELECT id,nome,unidade FROM estoque_itens
-        WHERE ativo=1 AND nome ILIKE $1 ORDER BY nome LIMIT 6`, [like(p.item)]);
-      if (!itens.length) throw new ApiError(`Não encontrei item com "${p.item}".`);
-      if (itens.length > 1) throw new ApiError("Mais de um item parecido — nome exato:\n" +
-        itens.map((i) => `• ${i.nome}`).join("\n"));
-      const proj = await one(`SELECT id,id_projeto,cliente FROM instalacao
-        WHERE cliente ILIKE $1 OR id_projeto ILIKE $1 ORDER BY id DESC LIMIT 1`, [like(p.projeto)]);
-      if (!proj) throw new ApiError(`Não encontrei o projeto "${p.projeto}" para a saída (a rota exige projeto vendido).`);
-      const body = { item_id: itens[0].id, qtd: p.qtd, data: hoje(),
+      const item = p.item_id ? await itemPorId(p.item_id) : await resolverItem(p.item);
+      if (!item) throw new ApiError(`Não encontrei item com "${p.item}". Confira o nome na tela de Estoque ou me diz de outro jeito.`);
+      const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
+        : await resolverProjeto(p.projeto);
+      if (!proj) throw new ApiError(`Não encontrei o projeto "${p.projeto}" para a saída (precisa ser projeto vendido). Me diz o código (ex.: IE-100) ou o nome exato do cliente.`);
+      const saldo = await saldoItem(item.id);
+      const aviso = saldo !== null && Number(p.qtd) > saldo
+        ? `\n⚠️ Saldo atual de "${item.nome}" é ${saldo} ${item.unidade || ""} — a saída de ${p.qtd} deixa o estoque negativo. Confirme só se a entrada ainda vai ser lançada.`
+        : "";
+      const body = { item_id: item.id, qtd: p.qtd, data: hoje(),
         destino: `instalacao:${proj.id}`, quem: usuario.nome || usuario.usuario || "",
         obs: "Via Lumerinho" };
       await exigirRota(usuario, "POST", "estoque/saidas", body);
-      return { body, resumo: `Saída de estoque: ${p.qtd} ${itens[0].unidade || ""} de "${itens[0].nome}" ` +
-        `para o projeto ${proj.id_projeto} (${proj.cliente || ""}).` };
+      return { body, resumo: `Saída de estoque (material): ${p.qtd} ${item.unidade || ""} de "${item.nome}" ` +
+        `para o projeto ${proj.id_projeto || proj.id} (${proj.cliente || ""}), vinculada ao custo da obra.${aviso}` };
     },
     async executar(ctx, payload) {
       await estoque.rotaEstoque("POST", "estoque/saidas", payload.body, {}, ctx.quem, ctx.ip, ctx.usuario);
@@ -1301,6 +1526,36 @@ const ESCRITAS_NOVAS = {
     },
     acoes: [{ rotulo: "Abrir Clientes", tela: "clientes" }],
   },
+  custo_projeto: {
+    async preparar(usuario, p) {
+      if (!p.descricao) throw falta("descricao", PERGUNTAS.descricao);
+      if (!p.valor) throw falta("valor", PERGUNTAS.valor);
+      if (!p.projeto && !p.projeto_id) throw falta("projeto", PERGUNTAS.projeto);
+      const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
+        : await resolverProjeto(p.projeto);
+      if (!proj) throw new ApiError(
+        `Não encontrei o projeto "${p.projeto}". Me diz o código (ex.: IE-100) ou o nome exato do cliente.`);
+      const categoria = p.categoria || categoriaCusto(p.descricao);
+      const vencimento = p.vencimento || hoje();
+      const body = { tipo: "Pagar", fornecedor_cliente: p.descricao,
+        descricao: `${p.descricao} — projeto ${proj.id_projeto || proj.id}`,
+        valor: p.valor, vencimento, categoria,
+        centro_custos: centroDoProjeto(proj),
+        observacao: "Custo vinculado ao projeto via Lumerinho" };
+      await exigirRota(usuario, "POST", "contas/nova", body);
+      return { body, projeto_rotulo: `${proj.id_projeto || proj.id} (${proj.cliente || ""})`,
+        resumo: `Lançar custo de ${brl(p.valor)} (${p.descricao}, categoria ${categoria}) ` +
+          `vinculado ao projeto ${proj.id_projeto || proj.id} (${proj.cliente || ""}), ` +
+          `conta a pagar vencendo ${dataBr(vencimento)}. (Sem baixa/pagamento — só o lançamento.)` };
+    },
+    async executar(ctx, payload) {
+      await financeiro.rotaFinanceiro("POST", "contas/nova", payload.body, {}, ctx.quem, ctx.ip);
+      return `Custo lançado e vinculado ao projeto ${payload.projeto_rotulo}: ` +
+        `${payload.body.fornecedor_cliente}, ${brl(payload.body.valor)}. ` +
+        `Aparece nas Contas a pagar e nos custos do projeto.`;
+    },
+    acoes: [{ rotulo: "Abrir Contas a pagar", tela: "contas" }],
+  },
   fechar_venda: {
     async preparar(usuario, p) {
       const op = await acharOportunidade(p.termo);
@@ -1331,8 +1586,9 @@ const ESCRITAS_NOVAS = {
   gerar_proposta: {
     async preparar(usuario, p) {
       exigirAba(usuario, ["precificacao"], "precificação");
-      if (!p.cliente || !p.modulos || !p.kit) throw new ApiError(
-        "Me diz cliente, módulos e custo do kit. Ex.: \"gera proposta para o João com 10 módulos e kit de R$ 12000 e kit de R$ 12000\".");
+      if (!p.cliente) throw falta("cliente", PERGUNTAS.cliente);
+      if (!p.modulos) throw falta("modulos", PERGUNTAS.modulos);
+      if (!p.kit) throw falta("kit", PERGUNTAS.kit);
       const entrada = { cliente: p.cliente, empresa: "ILUMINAR", modulos: p.modulos,
         kit: p.kit };
       const body = { entrada, opcao: "completa", status: "ABERTO",
@@ -1346,14 +1602,16 @@ const ESCRITAS_NOVAS = {
         const preco = v.preco ?? v.preco_final ?? (v.completa && v.completa.preco);
         if (preco) precoTxt = ` Preço calculado: ${brl(preco)}.`;
       } catch { /* cálculo é prévia; salvar recalcula no servidor */ }
-      return { body, resumo: `Gerar proposta (precificação) para ${p.cliente} com ${p.modulos} módulo(s), ` +
-        `salva como ABERTO para sua revisão.${precoTxt}` };
+      return { body, cliente: p.cliente, preco_txt: precoTxt,
+        resumo: `Gerar proposta para ${p.cliente}: ${p.modulos} módulo(s), kit de ${brl(p.kit)}.` +
+        `${precoTxt} Salva como ABERTO para sua revisão — nada é enviado ao cliente por comando.` };
     },
     async executar(ctx, payload) {
       const r = await precificacao.rotaPrecificacao("POST", "precificacao/orcamentos",
         payload.body, {}, ctx.quem, ctx.ip, ctx.usuario);
       const v = r.valor || {};
-      return `Proposta gerada${v.id ? " (#" + v.id + ")" : ""} e salva para revisão na tela de Precificação.`;
+      return `Proposta gerada${v.id ? " (#" + v.id + ")" : ""} para ${payload.cliente || "o cliente"}` +
+        `${payload.preco_txt || ""} Próximo passo: revisar na tela de Proposta (Precificação) e enviar ao cliente.`;
     },
     acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }],
   },
@@ -1448,7 +1706,55 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
         String(contexto.nome || contexto.registro));
     }
     if (!texto) throw new ApiError("Me manda um comando. " + AJUDA);
+
+    /* Pergunta pendente: se eu perguntei o que faltava, esta mensagem é a
+     * resposta (número da opção, nome, valor, data...). Comando novo
+     * reconhecido substitui a pendência; "cancela" desiste. */
+    await garantirTabela();
+    const pendente = await one(
+      `SELECT * FROM lumerinho_acoes WHERE usuario_id=$1 AND status='aguardando_dado'
+       ORDER BY id DESC LIMIT 1`, [Number(usuario.id)]).catch(() => null);
     let interp = interpretar(texto);
+    if (pendente && Date.now() - Date.parse(pendente.criado_em || 0) < 30 * 60 * 1000) {
+      if (/^(cancela|cancelar|deixa|esquece|para)\b/i.test(norm(texto))) {
+        await query("UPDATE lumerinho_acoes SET status='cancelada' WHERE id=$1", [pendente.id]);
+        return ok({ texto: "Beleza, deixei pra lá. Nada foi gravado.", intencao: pendente.intencao });
+      }
+      if (interp.intencao === "desconhecido" || /^\d+$/.test(texto)) {
+        const salvo = JSON.parse(pendente.payload || "{}");
+        const params = { ...(salvo.params || {}) };
+        const { campo, opcoes } = salvo.falta || {};
+        if (opcoes && opcoes.length) {
+          const n = Number((texto.match(/\d+/) || [])[0]);
+          const escolhida = (n >= 1 && n <= opcoes.length) ? opcoes[n - 1]
+            : opcoes.find((o) => norm(o.rotulo).includes(norm(texto)));
+          if (!escolhida) {
+            return ok({ texto: "Não entendi a escolha. Responde só o número:\n" +
+              opcoes.map((o, i) => `${i + 1}. ${o.rotulo}`).join("\n"),
+              intencao: pendente.intencao, aguardando_dado: true });
+          }
+          Object.assign(params, escolhida.patch || {});
+        } else if (campo === "modulos" || campo === "qtd") {
+          params[campo] = Number((texto.match(/[\d.,]+/) || [])[0]?.replace(",", ".")) || null;
+        } else if (campo === "kit" || campo === "valor") {
+          params[campo] = valorDe(texto);
+        } else if (campo === "data") {
+          params.data = dataDe(norm(texto));
+          const hora = horaDe(norm(texto));
+          if (hora && !params.hora_ini) params.hora_ini = hora;
+        } else {
+          params[campo] = texto.replace(/^(o|a|do|da|de|para)\s+/i, "").trim();
+          if (campo === "cliente_termo" && params.titulo &&
+              /^(instalação|instalacao|visita|manutenção|manutencao|vistoria|serviço|servico|entrega)\s*$/i.test(params.titulo)) {
+            params.titulo = `${params.titulo} ${params[campo]}`;
+          }
+        }
+        await query("UPDATE lumerinho_acoes SET status='respondida' WHERE id=$1", [pendente.id]);
+        interp = { intencao: pendente.intencao, params };
+      } else {
+        await query("UPDATE lumerinho_acoes SET status='substituida' WHERE id=$1", [pendente.id]);
+      }
+    }
     if (interp.intencao === "desconhecido") {
       const viaIa = await classificarComIA(texto);
       if (viaIa) interp = viaIa;
@@ -1464,26 +1770,35 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
     }
     if (intencao === "desconhecido") {
       await auditar(usuario, texto, intencao, "nao_entendido", "");
-      return ok({ texto: "Não entendi esse comando ainda.\n" + AJUDA, intencao });
+      return ok({ texto: "Não entendi esse comando ainda. Tenta um destes:\n" + AJUDA, intencao });
     }
     if (intencao === "alertas") {
       const r = await alertas(usuario);
       await auditar(usuario, texto, intencao, "consulta", r.texto.slice(0, 200));
       return ok({ ...r, intencao });
     }
-    if (CONSULTAS[intencao]) {
-      const r = await CONSULTAS[intencao](usuario, params || {});
-      await auditar(usuario, texto, intencao, "consulta", r.texto.slice(0, 200));
-      return ok({ ...r, intencao });
-    }
-    if (ESCRITAS[intencao]) {
-      const prep = await ESCRITAS[intencao].preparar(usuario, params || {});
-      const token = crypto.randomBytes(18).toString("hex");
-      await auditar(usuario, texto, intencao, "aguardando_confirmacao",
-        prep.resumo, prep, token);
-      return ok({ texto: prep.resumo + "\n\nConfirmo o lançamento?",
-        intencao, confirmacao: { token, resumo: prep.resumo },
-        acoes: ESCRITAS[intencao].acoes });
+    try {
+      if (CONSULTAS[intencao]) {
+        const r = await CONSULTAS[intencao](usuario, params || {});
+        await auditar(usuario, texto, intencao, "consulta", r.texto.slice(0, 200));
+        return ok({ ...r, intencao });
+      }
+      if (ESCRITAS[intencao]) {
+        const prep = await ESCRITAS[intencao].preparar(usuario, params || {});
+        const token = crypto.randomBytes(18).toString("hex");
+        await auditar(usuario, texto, intencao, "aguardando_confirmacao",
+          prep.resumo, prep, token);
+        return ok({ texto: prep.resumo + "\n\nConfirmo o lançamento?",
+          intencao, confirmacao: { token, resumo: prep.resumo },
+          acoes: ESCRITAS[intencao].acoes });
+      }
+    } catch (e) {
+      if (e && e.falta) {
+        await auditar(usuario, texto, intencao, "aguardando_dado",
+          e.falta.pergunta, { params: params || {}, falta: e.falta });
+        return ok({ texto: e.falta.pergunta, intencao, aguardando_dado: true });
+      }
+      throw e;
     }
     return ok({ texto: AJUDA, intencao: "ajuda" });
   }

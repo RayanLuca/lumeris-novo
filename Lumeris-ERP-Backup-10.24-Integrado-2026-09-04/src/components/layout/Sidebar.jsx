@@ -1,77 +1,78 @@
 import React, { useEffect, useState } from 'react';
 
 
-// Fase A (22/12/2026) — menu simples: uma porta por assunto, ~16 itens
-// principais visíveis; o resto continua acessível em "Mais opções" de cada
-// grupo (nenhuma tela some). Formato:
-// [grupo, [[view, rótulo simples, data-short, id?, subtítulo?], ...] principais,
-//          [[...], ...] mais opções]
-// Permissão continua decidida pelo legacy (canAccessView esconde o item);
-// aqui só muda a organização e o nome.
+// [grupo, [[view, rótulo, data-short, id?], ...]] — ordem da especificação.
+// 22/12/2026: sidebar restaurada como era antes da Fase A (pedido do
+// Rayan); a tela "Hoje" fica só como item normal do grupo Principal,
+// sem reorganizar o resto do menu.
 const MENU_UNIFICADO = [
-  ["Começo", [
-    ["hoje", "Hoje", "HJ", null, "o que fazer agora"],
-    ["v2-agenda", "Agenda", "AG", null, "compromissos e instalações"],
-  ], [
-    ["dashboard", "Visão geral", "DB", null, "dashboard"],
-    ["v2-avisos", "Avisos da equipe", "CM", null, "comunicação"],
+  ["Principal", [
+    ["hoje", "Hoje", "HJ"],
+    ["dashboard", "Dashboard", "DB"],
+    // Relatórios no Principal (não no Financeiro): no Lumeris Financeiro é a
+    // tela de "Visão geral" — hub comercial/DRE/estoque, não só financeiro.
+    ["v2-relatorios", "Relatórios", "RE"],
+  ]],
+  ["Rotina", [
+    ["v2-agenda", "Agenda", "AG"],
+    ["v2-avisos", "Comunicação", "CM"],
   ]],
   ["Vendas", [
-    ["v2-crm", "Clientes e leads", "CR", null, "CRM"],
-    ["v2-precificacao", "Propostas", "PR", null, "preço e proposta"],
-    ["v2-rankvendas", "Rank de vendas", "RK"],
-  ], [
-    ["v2-clientes-fiscais", "Cadastro de clientes", "CL"],
-    ["v2-statusvendas", "Status de vendas", "SV"],
+    ["v2-clientes-fiscais", "Clientes", "CL"],   // 21/12/2026: cadastro único (ID fixo); o CRM busca e cria aqui
+    ["v2-crm", "CRM", "CR"],   // 21/12/2026: CRM novo (Aplicação 2); o antigo da App 1 saiu do menu
     ["lss", "Seguro LSS", "LSS"],
-    ["v2-kits", "Kits de proposta", "KP"],
+    ["v2-rankvendas", "Rank de vendas", "RK"],
+    ["v2-statusvendas", "Status Vendas", "SV"],   // 21/12/2026: espelho só de consulta do Status dos Projetos
+    ["v2-precificacao", "Proposta", "PR"],
+    // 21/12/2026: "Vendas" saiu do menu; a venda consolidada no CRM alimenta o Rank e os Relatórios
   ]],
-  ["Projetos e obra", [
-    ["v2-visaogeral", "Projetos", "SP", null, "status de todos"],
-    ["v2-projeto360", "Projeto completo", "P360", null, "Projeto 360°"],
-    ["protocolos", "Concessionária", "CP", null, "protocolos"],
-  ], [
+  ["Projetos", [
+    ["protocolos", "Central de protocolos e concessionárias", "CP"],
+    ["v2-visaogeral", "Status dos Projetos", "SP"],   // 21/12/2026: antes "Visualização Geral"
+    ["v2-kits", "Cadastro Kits Proposta", "KP"],
+    ["v2-homologacoes", "Homologações", "HO"],   // 21/12/2026: kits e homologações novos
+    ["v2-bonificacao", "Bonificação operacional", "BO"],
+  ]],
+  ["Instalação", [
+    ["v2-projeto360", "Projeto 360°", "P360"],
     ["v2-instalacoes", "Instalações", "IN"],
     ["v2-entregas", "Entrega técnica", "ET"],
-    ["v2-instalacao", "Projetos de instalação", "PI"],
-    ["v2-manutencao", "Projetos de manutenção", "PM"],
+    ["v2-estoque", "Estoque", "ES"],
+    ["v2-produtos", "Produtos", "PD"],
+    ["v2-fornecedores", "Fornecedores", "FO"],
+    ["v2-presenca", "Controle de presença", "PE"],
+    // 21/12/2026: "Status Entrega do Kit" saiu do menu; o quadro segue como aba do Status dos Projetos
+  ]],
+  ["Financeiro", [
+    ["v2-instalacao", "Projetos instalação", "PI"],
+    ["v2-manutencao", "Projetos manutenção", "PM"],
     ["v2-preventiva", "Manutenção preventiva", "MP"],
-    ["v2-homologacoes", "Homologações", "HO"],
-    ["v2-bonificacao", "Bonificação", "BO"],
     ["v2-seguro", "Seguros", "SG"],
     ["v2-monitoramento", "Monitoramento", "MO"],
   ]],
-  ["Material", [
-    ["v2-estoque", "Estoque", "ES", null, "chegou, saiu e saldo"],
-    ["v2-fornecedores", "Compras e fornecedores", "FO"],
-  ], [
-    ["v2-produtos", "Produtos", "PD"],
-  ]],
-  ["Dinheiro", [
+  ["Banco", [
+    ["v2-conciliacao", "Conciliação", "CB"],
     ["v2-pagar", "Contas a pagar", "CP"],
     ["v2-receber", "Contas a receber", "CR"],
-    ["v2-conciliacao", "Banco", "CB", null, "conciliação do extrato"],
-    ["v2-relatorios", "Relatórios e fechamento", "RE", null, "resultado do mês (DRE)"],
-  ], [
-    ["v2-fiscal", "Notas fiscais", "PF", null, "painel fiscal"],
-    ["v2-fiscal-emitidas", "Notas emitidas", "NE"],
-    ["v2-fiscal-recebidas", "Notas recebidas", "NR"],
-    ["v2-extrato", "Extrato do banco", "EX"],
+    ["v2-extrato", "Extrato", "EX"],
     ["v2-custos", "Contas fixas", "CF"],
     ["v2-fluxo", "Fluxo de caixa", "FC"],
+    ["v2-banco-config", "Configurações", "BC"],
   ]],
-  ["Gente", [
-    ["v2-presenca", "Presença da equipe", "PE"],
-    ["v2-rh", "Equipe", "RH", null, "RH e pessoas"],
-  ], [
+  ["Fiscal", [
+    ["v2-fiscal", "Painel fiscal", "PF"],
+    ["v2-fiscal-emitidas", "Notas emitidas", "NE"],
+    ["v2-fiscal-recebidas", "Notas recebidas", "NR"],
+    ["v2-fiscal-config", "Configuração fiscal", "CFG"],
+  ]],
+  ["Pessoas", [
+    ["v2-rh", "RH e Pessoas", "RH"],
     ["v2-folha", "Folha de pagamento", "FP"],
   ]],
-  ["Ajustes", [], [
+  ["Configurações", [
     ["configpropostas", "Configuração de propostas", "CP", "navProposalSettings"],
     ["usuarios", "Usuários", "US", "navUsuarios"],
     ["v2-parametros", "Parâmetros", "PA"],
-    ["v2-banco-config", "Banco · configurações", "BC"],
-    ["v2-fiscal-config", "Notas · configuração", "CFG", null, "configuração fiscal"],
   ]],
 ];
 
@@ -106,10 +107,10 @@ export default function Sidebar() {
         {/* Menu único da versão unificada (grupos da especificação): telas da
             Aplicação 1 + telas da Aplicação 2 (views v2-*). As telas antigas
             substituídas saíram do menu; os componentes/legacy delas ficam. */}
-        {MENU_UNIFICADO.map(([grupo, itens, mais]) => (
+        {MENU_UNIFICADO.map(([grupo, itens]) => (
           <div className={"nav-group"} key={grupo}>
             <span className={"nav-group-title"}>{grupo}</span>
-            {itens.map(([view, rotulo, curto, id, sub]) => (
+            {itens.map(([view, rotulo, curto, id]) => (
               <button
                 key={view}
                 className={"nav-item" + (view === "hoje" ? " active" : "") + (id ? " hidden" : "")}
@@ -119,27 +120,8 @@ export default function Sidebar() {
                 type={"button"}
               >
                 {rotulo}
-                {sub ? <small className={"nav-item-sub"}>{sub}</small> : null}
               </button>
             ))}
-            {mais && mais.length ? (
-              <details className={"nav-mais"}>
-                <summary className={"nav-mais-btn"}>{"Mais opções"}</summary>
-                {mais.map(([view, rotulo, curto, id, sub]) => (
-                  <button
-                    key={view}
-                    className={"nav-item nav-item-mais" + (id ? " hidden" : "")}
-                    data-view={view}
-                    data-short={curto}
-                    id={id}
-                    type={"button"}
-                  >
-                    {rotulo}
-                    {sub ? <small className={"nav-item-sub"}>{sub}</small> : null}
-                  </button>
-                ))}
-              </details>
-            ) : null}
           </div>
         ))}
       </nav>
