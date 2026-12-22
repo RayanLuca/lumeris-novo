@@ -1302,6 +1302,7 @@ const els = {
 };
 
 const viewNames = {
+ hoje: "Hoje — o que fazer agora",
  dashboard: "Dashboard",
  notificacoes: "Central de notificações",
  conversas: "Conversas da equipe",
@@ -5463,7 +5464,7 @@ function canonicalView(view) {
 function canAccessView(view) {
  if (isAdmin()) return true;
  const baseView = canonicalView(view);
- if (baseView === "notificacoes" || baseView === "conversas") return true;
+ if (baseView === "hoje" || baseView === "notificacoes" || baseView === "conversas") return true;
  if (baseView === "configpropostas") return false;
  if (baseView === "usuarios") return false;
  if (baseView === "v2-banco-config" || baseView === "v2-fiscal-config") return false;
@@ -5471,6 +5472,9 @@ function canAccessView(view) {
 }
 
 function defaultViewForRole() {
+ // Fase A (22/12/2026): todo mundo entra pela tela "Hoje" (o que fazer agora
+ // por função); o Dashboard segue no menu para quem tem acesso.
+ return "hoje";
  if (isAdmin()) return "dashboard";
  const allowed = allowedViewsForSectors(currentUserSectors()).filter((view) => view !== "dashboard");
  // versão unificada: telas antigas substituídas saíram do menu; abrir numa que está no menu
@@ -7029,6 +7033,7 @@ function renderCurrentView(requestedView = currentRequestedView()) {
  const view = canonicalView(requestedView);
  if (view.startsWith("v2-")) return; // tela da Aplicação 2: quem renderiza é o React
  const renderers = {
+  hoje: () => {}, // Fase A: tela inicial React (src/pages/Hoje.jsx)
   notificacoes: () => {},
   conversas: () => {},
   dashboard: () => safeRender("dashboard", renderDashboard),
