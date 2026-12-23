@@ -894,6 +894,22 @@ async function rateio(ano, mes) {
   return out;
 }
 
+// Mão de obra própria por projeto, pela presença: { "tabela:id": { total, linhas: { código da DRE: custo } } }.
+// CLT na 26, cooperado na 25, diarista terceirizado na 20; outros (estágio) na 26.
+const LINHA_EQUIPE = { CLT: 26, COOPERADO: 25, TERCEIRIZADO: 20 };
+async function maoObraProjetos() {
+  const tipos = new Map((await all("SELECT id, tipo FROM funcionarios")).map((r) => [r.id, str(r.tipo || "CLT").toUpperCase()]));
+  const out = {};
+  for (const x of await rateio()) {
+    if (!/^[a-z]+:\d+$/.test(str(x.destino))) continue;
+    const cod = LINHA_EQUIPE[tipos.get(x.func_id)] || 26;
+    const d = (out[x.destino] = out[x.destino] || { total: 0, linhas: {} });
+    d.total = r2(d.total + x.valor);
+    d.linhas[cod] = r2((d.linhas[cod] || 0) + x.valor);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ contas da folha
 const diaFixo = (ano, mes, dia) => isoDia(ano, mes, Math.min(Math.max(Math.trunc(dia || 1), 1), diasNoMes(ano, mes)));
 function ultimoDiaUtil(ano, mes, fer) {
@@ -1548,7 +1564,7 @@ async function excluirRescisao(rid) {
 module.exports = {
   pyRound, r2, arred, jl, addMeses, paramsGet, feriadosSet, funcionariosTodos,
   regras, regrasMapa, inssEmpregado, irrfMensal, INSS_FAIXAS_2026,
-  contagem, calcularFuncionario, folha, folhaPublica, salvarAjusteFolha, rateio,
+  contagem, calcularFuncionario, folha, folhaPublica, salvarAjusteFolha, rateio, maoObraProjetos,
   feriasMes, salvarAjusteFerias, reciboFerias, dataPagamentoFerias,
   gerarContasFolha, planejarContasFolha, diaFixo, parNum,
   lerExtrato, classificarRubrica, resumoPessoa, importarContabil, registrosContabil,

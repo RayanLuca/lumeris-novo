@@ -5,6 +5,7 @@
 // bytes do notebook para o mesmo XML (teste fiscal-pdf-paridade). Toda conta e todo número seguem o Python:
 // mesma ordem das operações em ponto flutuante e formatação "%.2f" com o arredondamento do Python.
 const fs = require("fs");
+const zlib = require("zlib");
 const path = require("path");
 const { pyFmt } = require("./fiscal-regras");
 
@@ -211,21 +212,85 @@ function infoJpeg(b) {
   }
   throw new Error("JPEG sem tamanho (SOF).");
 }
-class Imagem {
-  // só JPEG (os logos da marca); o notebook também lê PNG, usado nas fotos da entrega técnica
-  constructor(dados, nome) {
-    const [w, h, comp] = infoJpeg(dados);
-    this.w = w; this.h = h;
-    this.tipo = "jpeg"; this.dados = dados; this.cores = { 1: "/DeviceGray", 4: "/DeviceCMYK" }[comp] || "/DeviceRGB";
-    this.alfa = null;
-    this.nome = nome;
+// (largura, altura, RGB, alfa ou null) de um PNG de 8 bits sem entrelaçamento (logos com fundo transparente)
+function decodificarPng(b) {
+  if (b.subarray(0, 8).toString("latin1") !== "\x89PNG\r\n\x1a\n") throw new Error("Não é um PNG.");
+  let pos = 8, w = 0, h = 0, prof, tipo, entrel, plte = null, trns = null;
+  const idat = [];
+  while (pos < b.length) {
+    const ln = b.readUInt32BE(pos), t = b.toString("latin1", pos + 4, pos + 8), corpo = b.subarray(pos + 8, pos + 8 + ln);
+    pos += 12 + ln;
+    if (t === "IHDR") { w = corpo.readUInt32BE(0); h = corpo.readUInt32BE(4); prof = corpo[8]; tipo = corpo[9]; entrel = corpo[12]; }
+    else if (t === "PLTE") plte = corpo;
+    else if (t === "tRNS") trns = corpo;
+    else if (t === "IDAT") idat.push(corpo);
+    else if (t === "IEND") break;
   }
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[tipo];
+  if (prof !== 8 || entrel || !ch) throw new Error("PNG não suportado (use 8 bits sem entrelaçamento).");
+  const raw = zlib.inflateSync(Buffer.concat(idat)), passo = w * ch, px = Buffer.alloc(passo * h);
+  for (let y = 0; y < h; y++) {
+    const filtro = raw[y * (passo + 1)], o = y * passo;
+    for (let k = 0; k < passo; k++) {
+      const a = k >= ch ? px[o + k - ch] : 0, c = y ? px[o - passo + k] : 0, d = y && k >= ch ? px[o - passo + k - ch] : 0;
+      let soma = 0;
+      if (filtro === 1) soma = a;
+      else if (filtro === 2) soma = c;
+      else if (filtro === 3) soma = (a + c) >> 1;
+      else if (filtro === 4) {
+        const p = a + c - d, pa = Math.abs(p - a), pb = Math.abs(p - c), pc = Math.abs(p - d);
+        soma = pa <= pb && pa <= pc ? a : pb <= pc ? c : d;
+      }
+      px[o + k] = raw[y * (passo + 1) + 1 + k] + soma;
+    }
+  }
+  const n = w * h, cores = Buffer.alloc(n * 3), alfa = Buffer.alloc(n, 255);
+  for (let i = 0; i < n; i++) {
+    const k = i * ch;
+    if (tipo === 3) {
+      const idx = px[k];
+      plte.copy(cores, i * 3, idx * 3, idx * 3 + 3);
+      if (trns && idx < trns.length) alfa[i] = trns[idx];
+    } else if (tipo === 0 || tipo === 4) {
+      cores.fill(px[k], i * 3, i * 3 + 3);
+      if (tipo === 4) alfa[i] = px[k + 1];
+    } else {
+      px.copy(cores, i * 3, k, k + 3);
+      if (tipo === 6) alfa[i] = px[k + 3];
+    }
+  }
+  return [w, h, cores, alfa.some((a) => a !== 255) ? alfa : null];
+}
+let _nImagem = 0;
+class Imagem {
+  constructor(dados, nome) {
+    this.original = dados;                       // o arquivo como veio (o PowerPoint usa direto)
+    if (dados[0] === 0xFF && dados[1] === 0xD8) {
+      const [w, h, comp] = infoJpeg(dados);
+      this.w = w; this.h = h;
+      this.tipo = "jpeg"; this.dados = dados; this.cores = { 1: "/DeviceGray", 4: "/DeviceCMYK" }[comp] || "/DeviceRGB";
+      this.alfa = null;
+    } else {
+      const [w, h, cores, alfa] = decodificarPng(dados);
+      this.w = w; this.h = h;
+      this.tipo = "rgb"; this.dados = zlib.deflateSync(cores); this.cores = "/DeviceRGB";
+      this.alfa = alfa ? zlib.deflateSync(alfa) : null;
+    }
+    this.nome = nome || `Im${++_nImagem}`;
+  }
+  get proporcao() { return this.h ? this.w / this.h : 1; }
 }
 function rgb(hexa) {
   const h = hexa.replace(/^#+/, "");
   return [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255);
 }
 const cor3 = (c) => `${f(c[0], 3)} ${f(c[1], 3)} ${f(c[2], 3)}`;
+function limitar(linhas, max) {
+  if (!max || linhas.length <= max) return linhas;
+  const l = linhas.slice(0, max);
+  l[max - 1] = l[max - 1].replace(/[ .,;]+$/, "") + "…";
+  return l;
+}
 class PaginaRica extends Pagina {
   constructor(tamanho = [A4[1], A4[0]]) { super(); this.tamanho = tamanho; this.imagens = new Map(); this.links = []; }
   _y(y) { return this.tamanho[1] - y; }
@@ -238,12 +303,34 @@ class PaginaRica extends Pagina {
     this.texto(x, y, txt, tam, negrito, alinhar, maxw);
     this.ops.push("0 g");
   }
-  imagem(img, x, y, w, h) {
+  traco(x1, y1, x2, y2, cor = "#000000", larg = 1) {
+    this.ops.push(`${cor3(rgb(cor))} RG ${f(larg, 2)} w ${f(x1, 2)} ${f(this._y(y1), 2)} m ${f(x2, 2)} ${f(this._y(y2), 2)} l S 0 G`);
+  }
+  // arco de Bézier (a "órbita" amarela da marca): [[x0,y0],[c1],[c2],[x1,y1]]
+  curva(pontos, cor, larg = 6) {
+    const [i, a, b, z] = pontos.map(([x, y]) => `${f(x, 2)} ${f(this._y(y), 2)}`);
+    this.ops.push(`${cor3(rgb(cor))} RG ${f(larg, 2)} w 1 J ${i} m ${a} ${b} ${z} c S 0 G 0 J`);
+  }
+  circulo(cx, cy, r, cor) {
+    const k = 0.5523 * r, y = this._y(cy), p = (a, b) => `${f(a, 2)} ${f(b, 2)}`;
+    this.ops.push(`${cor3(rgb(cor))} rg ${p(cx + r, y)} m ${p(cx + r, y + k)} ${p(cx + k, y + r)} ${p(cx, y + r)} c ` +
+      `${p(cx - k, y + r)} ${p(cx - r, y + k)} ${p(cx - r, y)} c ${p(cx - r, y - k)} ${p(cx - k, y - r)} ${p(cx, y - r)} c ` +
+      `${p(cx + k, y - r)} ${p(cx + r, y - k)} ${p(cx + r, y)} c f 0 g`);
+  }
+  // texto com quebra de linha; devolve o y logo abaixo do último
+  paragrafo(x, y, txt, tam, maxw, cor = "#333333", entre = 1.45, negrito = false, maxLinhas = null) {
+    const linhas = limitar(quebrar(txt, tam, maxw, negrito), maxLinhas);
+    linhas.forEach((ln, k) => this.escrever(x, y + tam + k * tam * entre, ln, tam, negrito, cor));
+    return y + tam + linhas.length * tam * entre;
+  }
+  // `cobrir` corta para preencher a caixa; senão a imagem cabe inteira, centralizada
+  imagem(img, x, y, w, h, cobrir = false) {
     this.imagens.set(img.nome, img);
-    const esc = Math.min(w / img.w, h / img.h);
+    const esc = (cobrir ? Math.max : Math.min)(w / img.w, h / img.h);
     const dw = img.w * esc, dh = img.h * esc;
     const dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
-    this.ops.push(`q ${f(dw, 2)} 0 0 ${f(dh, 2)} ${f(dx, 2)} ${f(this._y(dy + dh), 2)} cm /${img.nome} Do Q`);
+    const recorte = cobrir ? `${f(x, 2)} ${f(this._y(y + h), 2)} ${f(w, 2)} ${f(h, 2)} re W n ` : "";
+    this.ops.push(`q ${recorte}${f(dw, 2)} 0 0 ${f(dh, 2)} ${f(dx, 2)} ${f(this._y(dy + dh), 2)} cm /${img.nome} Do Q`);
   }
   link(x, y, w, h, url) { this.links.push([x, this._y(y + h), x + w, this._y(y), url]); }
   qr(x, y, lado, matriz, cor = "#000000") {
@@ -265,8 +352,11 @@ function montarRico(paginas, titulo = "Documento") {
   for (const p of paginas) {
     for (const [nome, img] of (p.imagens || new Map())) {
       if (xobj.has(nome)) continue;
+      let mascara = "";
+      if (img.alfa) mascara = ` /SMask ${add(Buffer.concat([B(`<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceGray ` +
+        `/BitsPerComponent 8 /Filter /FlateDecode /Length ${img.alfa.length} >>\nstream\n`), img.alfa, B("\nendstream")]))} 0 R`;
       xobj.set(nome, add(Buffer.concat([B(`<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace ${img.cores} ` +
-        `/BitsPerComponent 8 /Filter /DCTDecode /Length ${img.dados.length} >>\nstream\n`), img.dados, B("\nendstream")])));
+        `/BitsPerComponent 8 /Filter ${img.tipo === "jpeg" ? "/DCTDecode" : "/FlateDecode"}${mascara} /Length ${img.dados.length} >>\nstream\n`), img.dados, B("\nendstream")])));
     }
   }
   const pai = objs.length + 1 + paginas.reduce((a, p) => a + 2 + (p.links || []).length, 0);
@@ -1205,5 +1295,5 @@ function gerarDanfse(xml, cancelada = false, marca = null) {
 
 module.exports = {
   gerarDanfe, gerarDanfse, gerarResumo, paginasDanfe, paginasDanfse, lerXmlNfe, lerXmlNfse,
-  qrGerar, code128c, largura, quebrar, num, montarPdf, montarRico, Pagina, PaginaRica, tema,
+  qrGerar, code128c, largura, quebrar, num, montarPdf, montarRico, Pagina, PaginaRica, tema, Imagem, cortar, limitar, paginasDanfe, paginasDanfse,
 };

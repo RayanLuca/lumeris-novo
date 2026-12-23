@@ -1062,8 +1062,12 @@ async function relProjeto360(q, p) {
     fonteEstoque = "material do cadastro (sem requisições vinculadas)";
   }
   const externos = r2(num(r.material_externo));
-  const maoObra = def.tabela === "instalacao"
-    ? r2(indicadores.instalacaoEfetiva(r, p)) : r2(num(r.instalacao));
+  // terceiros (ou custo interno digitado) + equipe própria pela presença + bonificação operacional
+  const equipe = await indicadores.equipeProjeto(def.tabela, id);
+  const presenca = r2(Object.values(equipe.linhas || {}).reduce((t, v) => t + v, 0));
+  const bonificacao = r2(num(equipe.bonus));
+  const maoObra = r2((def.tabela === "instalacao"
+    ? indicadores.instalacaoEfetiva({ ...r, mao_obra: presenca }, p) : num(r.instalacao)) + presenca + bonificacao);
   const art = r2(num(r.art));
   const seguradora = r2(num(r.seguradora));
 
@@ -1071,11 +1075,11 @@ async function relProjeto360(q, p) {
   const carga = await indicadores.loadAll(p);
   let calc = null, dreProj = null;
   const tabCalc = def.tabela === "preventiva" ? null : def.tabela;
-  if (tabCalc === "instalacao") calc = indicadores.calcInstalacao({ ...r, mao_obra: 0, bonificacao: 0 }, p);
-  else if (tabCalc === "manutencao") calc = indicadores.calcManutencao({ ...r, mao_obra: 0 }, p);
+  if (tabCalc === "instalacao") calc = indicadores.calcInstalacao({ ...r, mao_obra: presenca, bonificacao }, p);
+  else if (tabCalc === "manutencao") calc = indicadores.calcManutencao({ ...r, mao_obra: presenca }, p);
   else if (tabCalc === "continua") calc = indicadores.calcContinua(r, p);
   if (["instalacao", "manutencao", "continua"].includes(tabCalc)) {
-    try { dreProj = indicadores.dreProjeto(carga, tabCalc, id); } catch { dreProj = null; }
+    try { dreProj = indicadores.dreProjeto(carga, tabCalc, id, equipe); } catch { dreProj = null; }
   }
   let impostos = 0, comissao = 0;
   if (calc) {

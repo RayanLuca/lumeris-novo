@@ -4954,8 +4954,8 @@ body:has(#opportunityDialog[open]) #crm {
     text-shadow: none !important;
   }
 
-  html,
-  body {
+  html:not(:has(.v2-app.active)),
+  body:not(:has(.v2-app.active)) {
     background: #fff !important;
     color: #111 !important;
     font-size: 9px !important;
@@ -4964,11 +4964,11 @@ body:has(#opportunityDialog[open]) #crm {
 
   .sidebar,
   .topbar-actions,
-  .toolbar,
-  .row-actions,
+  .toolbar:not(.v2-app *),
+  .row-actions:not(.v2-app *),
   .toast,
-  dialog,
-  button {
+  dialog:not(.v2-app *),
+  button:not(.v2-app *) {
     display: none !important;
   }
 
@@ -5005,32 +5005,32 @@ body:has(#opportunityDialog[open]) #crm {
     margin: 2px 0 6px !important;
   }
 
-  .panel,
-  .kpi,
+  .panel:not(.v2-app *),
+  .kpi:not(.v2-app *),
   .table-wrap {
     box-shadow: none !important;
     border-color: #bbb !important;
     break-inside: avoid;
   }
 
-  .panel {
+  .panel:not(.v2-app *) {
     padding: 8px !important;
     margin-bottom: 6px !important;
     border-radius: 4px !important;
   }
 
-  .panel-head {
+  .panel-head:not(.v2-app *) {
     display: block !important;
     margin-bottom: 5px !important;
   }
 
-  .panel h2,
-  .panel-head h2 {
+  .panel h2:not(.v2-app *),
+  .panel-head h2:not(.v2-app *) {
     font-size: 11px !important;
     margin: 0 0 4px !important;
   }
 
-  .kpi-grid,
+  .kpi-grid:not(.v2-app *),
   .report-kpis,
   .report-grid,
   .project-report-grid,
@@ -5041,18 +5041,18 @@ body:has(#opportunityDialog[open]) #crm {
     gap: 5px !important;
   }
 
-  .kpi {
+  .kpi:not(.v2-app *) {
     min-height: 0 !important;
     padding: 7px !important;
     border-radius: 4px !important;
   }
 
-  .kpi span,
-  .kpi small {
+  .kpi span:not(.v2-app *),
+  .kpi small:not(.v2-app *) {
     font-size: 8px !important;
   }
 
-  .kpi strong {
+  .kpi strong:not(.v2-app *) {
     font-size: 14px !important;
     margin-top: 3px !important;
   }
@@ -5079,12 +5079,12 @@ body:has(#opportunityDialog[open]) #crm {
     padding: 7px !important;
   }
 
-  table {
+  table:not(.v2-app *) {
     font-size: 8px !important;
   }
 
-  th,
-  td {
+  th:not(.v2-app *),
+  td:not(.v2-app *) {
     padding: 4px 5px !important;
   }
 

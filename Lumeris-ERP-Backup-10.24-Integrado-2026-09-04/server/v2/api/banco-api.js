@@ -34,6 +34,7 @@ const fs = require("fs");
 const https = require("https");
 const path = require("path");
 const QRCode = require("qrcode");
+const { PaginaRica, montarRico } = require("./fiscal-pdf");
 const { query, one, all, transacao } = require("../core/database");
 const { ApiError, trilha, proteger, abrirSegredo, exigirChaveSegredos, naVercel } =
   require("../core/auth-util");
@@ -1421,60 +1422,24 @@ function linhaFmt(ld) {
   return `${d.slice(0, 5)}.${d.slice(5, 10)} ${d.slice(10, 15)}.${d.slice(15, 21)} ` +
     `${d.slice(21, 26)}.${d.slice(26, 32)} ${d[32]} ${d.slice(33)}`;
 }
-// Largura aproximada Helvetica (unidades de 1000/em) para truncar e alinhar.
-function larguraTexto(txt, tam, negrito) {
-  let w = 0;
-  for (const c of String(txt)) {
-    if ("ilj.,:;'|! ".includes(c)) w += c === " " ? 278 : 278;
-    else if ("mwMW".includes(c)) w += 889;
-    else if (c >= "0" && c <= "9") w += 556;
-    else if (c >= "A" && c <= "Z") w += 667;
-    else w += 500;
-  }
-  return (w / 1000) * tam * (negrito ? 1.03 : 1);
-}
-function cortarTexto(txt, tam, negrito, maxW) {
-  let t = s(txt);
-  if (!maxW || larguraTexto(t, tam, negrito) <= maxW) return t;
-  while (t.length && larguraTexto(`${t}...`, tam, negrito) > maxW) t = t.slice(0, -1);
-  return t ? `${t}...` : "";
-}
-const escaparPdf = (txt) => s(txt)
-  .replace(/[^\x20-\x7e\xa0-\xff]/g, "?")
-  .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-
 function montarPdfBoleto(b, cfg, beneficiario) {
   const A4 = [595.28, 841.89];
   const X = 30, W = A4[0] - 60;
-  const ops = [];
-  const Y = (yTop) => (A4[1] - yTop).toFixed(2);
-  const num2 = (v) => Number(v).toFixed(2);
-  function texto(x, yTop, txt, tam = 9, negrito = false, alinhar = "e", maxW = 0) {
-    const t = cortarTexto(txt, tam, negrito, maxW);
-    if (!t) return;
-    const xx = alinhar === "d" ? x - larguraTexto(t, tam, negrito) : x;
-    ops.push(`BT /${negrito ? "F2" : "F1"} ${tam} Tf ${num2(xx)} ${Y(yTop)} Td (${escaparPdf(t)}) Tj ET`);
-  }
-  function linha(x1, y1, x2, y2, esp = 0.5) {
-    ops.push(`${esp} w ${num2(x1)} ${Y(y1)} m ${num2(x2)} ${Y(y2)} l S`);
-  }
-  function ret(x, yTop, w, h, esp = 0.5) {
-    ops.push(`${esp} w ${num2(x)} ${Y(yTop + h)} ${num2(w)} ${num2(h)} re S`);
-  }
-  function retCheio(x, yTop, w, h) {
-    ops.push(`${num2(x)} ${Y(yTop + h)} ${num2(w)} ${num2(h)} re f`);
-  }
+  const p = new PaginaRica(A4);
+  const texto = (x, y, txt, tam = 9, negrito = false, alinhar = "e", maxW = 0) => p.texto(x, y, s(txt), tam, negrito, alinhar, maxW);
+  const linha = (x1, y1, x2, y2, esp = 0.5) => p.linha(x1, y1, x2, y2, esp);
+  const ret = (x, y, w, h, esp = 0.5) => p.ret(x, y, w, h, null, esp);
   function campo(x, y, w, h, rot, val, negrito = false, alinhar = "e", tam = 9) {
     ret(x, y, w, h);
-    texto(x + 3, y + 8, rot, 5.5, false, "e", w - 6);
-    texto(alinhar === "d" ? x + w - 3 : x + 3, y + h - 5, val, tam, negrito, alinhar, w - 6);
+    texto(x + 3, y + 7, rot, 5.5, false, "e", w - 6);
+    texto(alinhar === "d" ? x + w - 3 : x + 3, y + h - 4, val, tam, negrito, alinhar, w - 6);
   }
   function cabecalho(y, tituloDir) {
-    texto(X, y + 17, "Itaú", 16, true);
+    texto(X, y + 16, "Itaú", 16, true);
     linha(X + 52, y + 2, X + 52, y + 22, 1.2);
     texto(X + 58, y + 17, "341-7", 13, true);
     linha(X + 104, y + 2, X + 104, y + 22, 1.2);
-    texto(X + W, y + 17, tituloDir, tituloDir === "Recibo do Pagador" ? 9 : 10.5, true, "d", W - 110);
+    texto(X + W, y + 16, tituloDir, tituloDir === "Recibo do Pagador" ? 9 : 10.5, true, "d", W - 110);
     linha(X, y + 24, X + W, y + 24, 1.0);
   }
   const pag = asMap(b.pagador);
@@ -1504,19 +1469,8 @@ function montarPdfBoleto(b, cfg, beneficiario) {
   if (truthy(b.pix_emv)) {
     let esq = X;
     try {
-      const qr = QRCode.create(str(b.pix_emv), { errorCorrectionLevel: "M" });
-      const n = qr.modules.size, dados = qr.modules.data;
-      const lado = 92, cel = lado / n;
-      for (let i = 0; i < n; i++) {
-        let j = 0;
-        while (j < n) {
-          if (!dados[i * n + j]) { j++; continue; }
-          let fim = j;
-          while (fim < n && dados[i * n + fim]) fim++;
-          retCheio(X + j * cel, y + i * cel, (fim - j) * cel, cel);
-          j = fim;
-        }
-      }
+      const { size, data } = QRCode.create(str(b.pix_emv), { errorCorrectionLevel: "M" }).modules;
+      p.qr(X, y, 92, Array.from({ length: size }, (_, i) => Array.from(data.slice(i * size, (i + 1) * size))));
       esq = X + 104;
     } catch { esq = X; /* EMV longo demais para QR: fica só o copia e cola */ }
     texto(esq, y + 12, "Pague com Pix: aponte a câmera do app do banco para o QR Code", 9, true, "e", X + W - esq);
@@ -1567,72 +1521,28 @@ function montarPdfBoleto(b, cfg, beneficiario) {
   if (truthy(cfg.juros_mes_pct)) instr.push(`Juros de ${str(cfg.juros_mes_pct).replace(".", ",")}% ao mês após o vencimento.`);
   instr.push("Não receber valor diferente do documento.");
   ret(X, y, col, 72);
-  texto(X + 3, y + 8, "Instruções (texto de responsabilidade do beneficiário)", 5.5, false, "e", col - 6);
-  instr.forEach((t, i) => texto(X + 3, y + 21 + i * 11, t, 8, false, "e", col - 6));
+  texto(X + 3, y + 7, "Instruções (texto de responsabilidade do beneficiário)", 5.5, false, "e", col - 6);
+  instr.forEach((t, i) => texto(X + 3, y + 20 + i * 11, t, 8, false, "e", col - 6));
   ["(-) Desconto / Abatimento", "(+) Mora / Multa", "(=) Valor Cobrado"].forEach((rot, i) => {
     campo(X + col, y + i * 24, W - col, 24, rot, "");
   });
   y += 72;
   ret(X, y, W, 40);
-  texto(X + 3, y + 8, "Pagador", 5.5);
-  texto(X + 40, y + 10, `${s(pag.nome)} - ${docFmt(pag.doc)}`, 8.5, true, "e", W - 50);
-  texto(X + 40, y + 21, `${s(pag.logradouro)} - ${s(pag.bairro)}`, 8, false, "e", W - 50);
+  texto(X + 3, y + 7, "Pagador", 5.5);
+  texto(X + 40, y + 9, `${s(pag.nome)} - ${docFmt(pag.doc)}`, 8.5, true, "e", W - 50);
+  texto(X + 40, y + 20, `${s(pag.logradouro)} - ${s(pag.bairro)}`, 8, false, "e", W - 50);
   const cep = s(pag.cep);
-  texto(X + 40, y + 32,
+  texto(X + 40, y + 31,
     `${cep.length > 5 ? `${cep.slice(0, 5)}-${cep.slice(5)}` : `${cep}-`} - ${s(pag.cidade)} - ${s(pag.uf)}`,
     8, false, "e", W - 50);
   y += 40;
-  texto(X + W, y + 10, "Ficha de Compensação - Autenticação mecânica", 6, false, "d");
+  texto(X + W, y + 9, "Ficha de Compensação - Autenticação mecânica", 6, false, "d");
   const cb = soDig(b.codigo_barras);
   if (cb.length === 44) {
-    const larguras = largurasI25(cb);
-    const totalUnidades = [...larguras].reduce((acc, c) => acc + Number(c), 0);
-    const unidade = Math.min(0.72, 360 / totalUnidades);
-    let bx = X;
-    for (let i = 0; i < larguras.length; i++) {
-      const w = Number(larguras[i]) * unidade;
-      if (i % 2 === 0) retCheio(bx, y + 14, w, 36); // ímpares são espaços
-      bx += w;
-    }
+    p.barras(X, y + 14, 36, largurasI25(cb), 0.72);
   }
 
-  // ---------------- objetos PDF + xref (offsets em bytes, latin1/WinAnsi)
-  const conteudo = Buffer.from(`0 0 0 rg 0 0 0 RG\n${ops.join("\n")}\n`, "latin1");
-  const objetos = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4[0]} ${A4[1]}] ` +
-      "/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-    null, // stream de conteúdo
-    `<< /Title (Boleto ${escaparPdf(str(b.nosso_numero))}) >>`,
-  ];
-  const partes = [Buffer.from("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", "latin1")];
-  const offsets = [0];
-  let pos = partes[0].length;
-  objetos.forEach((obj, i) => {
-    offsets.push(pos);
-    let buf;
-    if (obj === null) {
-      buf = Buffer.concat([
-        Buffer.from(`6 0 obj\n<< /Length ${conteudo.length} >>\nstream\n`, "latin1"),
-        conteudo,
-        Buffer.from("endstream\nendobj\n", "latin1"),
-      ]);
-    } else {
-      buf = Buffer.from(`${i + 1} 0 obj\n${obj}\nendobj\n`, "latin1");
-    }
-    partes.push(buf);
-    pos += buf.length;
-  });
-  let xref = `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objetos.length; i++) {
-    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  }
-  xref += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${pos}\n%%EOF\n`;
-  partes.push(Buffer.from(xref, "latin1"));
-  return Buffer.concat(partes);
+  return montarRico([p], `Boleto ${str(b.nosso_numero)}`);
 }
 
 async function boletoPdf(id) {

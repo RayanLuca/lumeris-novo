@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, cap, Ctx, MESES_LONGOS } from './lib'
 import { SCHEMAS } from './schemas'
 import CrudPage from './components/CrudPage'
+import { ligarImpressao } from './impressao'
 import CustosBanner from './components/CustosBanner'
 import Agenda from './pages/Agenda'
 import Crm from './pages/Crm'
@@ -40,7 +41,7 @@ import BancoConfig from './pages/BancoConfig'
 import { FiscalConfig, FiscalEmitidas, FiscalPainel, FiscalRecebidas } from './pages/Fiscal'
 import Rh from './pages/Rh'
 import FolhaPagamento from './pages/FolhaPagamento'
-import Relatorios from './pages/Relatorios'
+import Relatorios from './pages/RelatoriosAbas'
 import ClientesFiscais from './pages/Clientes'
 import Bonificacao from './pages/Bonificacao'
 import Parametros from './pages/Parametros'
@@ -62,6 +63,8 @@ import './tema-oficial.css'
 import './modulos-oficial.css'
 import './tema-escuro.css'
 import './v2-extra.css'
+
+ligarImpressao()
 
 // página da Aplicação 2 -> view do menu unificado (ids únicos, prefixo v2-)
 export const V2_VIEWS = {

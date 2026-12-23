@@ -6,11 +6,10 @@
 // nomes digitados nas compras ligam ao cadastro. Pedido de compra:
 // AGUARDANDO -> APROVADO -> ENVIADO -> RECEBIDO, ou CANCELADO; aprovar é
 // de quem não é operador; só o aguardando pode ser alterado; o pedido
-// NÃO gera conta a pagar. PDFs à mão, sem biblioteca (mesmo padrão do
-// boleto em banco-api.js: A4, Helvetica/Helvetica-Bold WinAnsi, objetos +
-// xref com offsets em bytes latin1) replicando doc/PdfRico.PaginaRica.
+// NÃO gera conta a pagar. PDFs no motor de fiscal-pdf.js.
 const { one, all, transacao } = require("../core/database");
 const { ApiError } = require("../core/auth-util");
+const { PaginaRica, montarRico } = require("./fiscal-pdf");
 const { truthy, ou, s, str, num, hojeIso, br, asList, asMap } = require("./_util");
 const {
   round2, norm, nomeFora, dataOk, agoraTxt, txtOuNulo, inteiroOuNull,
@@ -545,156 +544,12 @@ async function pedidoObter(id) {
   return r[0];
 }
 
-// ============================================================ PDF (doc/Pdf.java + PdfRico)
+// ------------------------------------------------------------------ PDF do pedido e da requisição
 const A4 = [595.28, 841.89];
-const LARGURAS = (() => {
-  const chars = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
-  const base = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278];
-  const resto = [278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
-    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556,
-    278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334,
-    260, 334, 584];
-  const w = [...base, ...Array(10).fill(556), ...resto];
-  const mapa = new Map();
-  for (let i = 0; i < chars.length; i++) mapa.set(chars[i], w[i]);
-  return mapa;
-})();
-const SEM_ACENTO_DE = "ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäéèêëíìîïóòôõöúùûüçñºª°";
-const SEM_ACENTO_PARA = "AAAAAEEEEIIIIOOOOOUUUUCNaaaaaeeeeiiiiooooouuuucnoao";
-
-function larguraTexto(txt, tam, negrito) {
-  const t = txt === null || txt === undefined ? "None" : String(txt);
-  let w = 0;
-  for (const c of t) {
-    let x = LARGURAS.get(c);
-    if (x === undefined) {
-      const k = SEM_ACENTO_DE.indexOf(c);
-      x = k >= 0 ? (LARGURAS.get(SEM_ACENTO_PARA[k]) || 556) : 556;
-    }
-    w += x;
-  }
-  return (w * tam / 1000) * (negrito ? 1.04 : 1);
-}
-function cortarTexto(txt0, tam, maxw, negrito) {
-  let txt = txt0 === null || txt0 === undefined ? "" : String(txt0);
-  if (larguraTexto(txt, tam, negrito) <= maxw) return txt;
-  while (txt !== "" && larguraTexto(`${txt}…`, tam, negrito) > maxw) txt = txt.slice(0, -1);
-  return `${txt}…`;
-}
-function quebrarTexto(txt0, tam, maxw, negrito) {
-  const txt = txt0 === null || txt0 === undefined ? "" : String(txt0);
-  const out = [];
-  for (const par of txt.replace(/\r/g, "").split("\n")) {
-    let linha = "";
-    for (const p0 of par.split(" ")) {
-      let p = p0;
-      const t = linha !== "" ? `${linha} ${p}` : p;
-      if (larguraTexto(t, tam, negrito) <= maxw) { linha = t; continue; }
-      if (linha !== "") out.push(linha);
-      while (larguraTexto(p, tam, negrito) > maxw) {
-        let k = p.length;
-        while (k > 1 && larguraTexto(p.slice(0, k), tam, negrito) > maxw) k -= 1;
-        out.push(p.slice(0, k));
-        p = p.slice(k);
-      }
-      linha = p;
-    }
-    out.push(linha);
-  }
-  return out;
-}
-// WinAnsi (cp1252) como o Pdf.pdfTxt: escapa \ ( ) e mapeia os sinais
-// fora do latin1; o resto fora de \x20-\x7e\xa0-\xff vira "?".
-const CP1252 = { "…": "\x85", "—": "\x97", "–": "\x96", "‘": "\x91", "’": "\x92", "“": "\x93", "”": "\x94", "•": "\x95" };
-const escaparPdf = (txt) => String(txt === null || txt === undefined ? "" : txt)
-  .replace(/[…—–‘’“”•]/g, (c) => CP1252[c])
-  .replace(/[^\x20-\x7e\xa0-\xff\n\r\t]/g, "?")
-  .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)")
-  .replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, " ");
-const f2 = (v) => Number(v).toFixed(2);
-const corRgb = (hex) => {
-  const h = hex.startsWith("#") ? hex.slice(1) : hex;
-  return [0, 2, 4].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(" ");
-};
-
-// PaginaRica A4 retrato: coordenadas de cima para baixo.
-class Pagina {
-  constructor() { this.ops = []; }
-  y(v) { return A4[1] - v; }
-  caixa(x, y, w, h, corHex, borda, larg = 0.8) {
-    this.ops.push(`${corRgb(corHex)} rg ${f2(x)} ${f2(this.y(y + h))} ${f2(w)} ${f2(h)} re f 0 g`);
-    if (borda) {
-      this.ops.push(`${corRgb(borda)} RG ${f2(larg)} w ${f2(x)} ${f2(this.y(y + h))} ${f2(w)} ${f2(h)} re S 0 G`);
-    }
-  }
-  traco(x1, y1, x2, y2, corHex, larg) {
-    this.ops.push(`${corRgb(corHex)} RG ${f2(larg)} w ${f2(x1)} ${f2(this.y(y1))} m ${f2(x2)} ${f2(this.y(y2))} l S 0 G`);
-  }
-  escrever(x, y, txt0, tam, negrito = false, corHex = "#1E1E1E", alinhar = "e", maxw = 0) {
-    let txt = txt0 === null || txt0 === undefined ? "" : String(txt0);
-    if (maxw > 0) txt = cortarTexto(txt, tam, maxw, negrito);
-    const w = larguraTexto(txt, tam, negrito);
-    let xx = x;
-    if (alinhar === "d") xx -= w;
-    else if (alinhar === "c") xx -= w / 2;
-    this.ops.push(`${corRgb(corHex)} rg`);
-    this.ops.push(`BT /${negrito ? "F2" : "F1"} ${f2(tam)} Tf ${f2(xx)} ${f2(this.y(y))} Td (${escaparPdf(txt)}) Tj ET`);
-    this.ops.push("0 g");
-  }
-  paragrafo(x, y, txt, tam, maxw, corHex = "#333333", entre = 1.45, negrito = false) {
-    const linhas = quebrarTexto(txt, tam, maxw, negrito);
-    linhas.forEach((linha, k) =>
-      this.escrever(x, y + tam + k * tam * entre, linha, tam, negrito, corHex, "e", 0));
-    return y + tam + linhas.length * tam * entre;
-  }
-}
-
-// Objetos + xref (offsets em bytes, latin1/WinAnsi), como banco-api.js.
-function montarPdf(paginas, titulo) {
-  const n = paginas.length;
-  const kids = paginas.map((_, i) => `${6 + 2 * i} 0 R`).join(" ");
-  const objetos = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-  ];
-  paginas.forEach((pg, i) => {
-    objetos.push(null); // stream de conteúdo (5 + 2i)
-    objetos.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f2(A4[0])} ${f2(A4[1])}] ` +
-      `/Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`);
-  });
-  objetos.push(`<< /Title (${escaparPdf(titulo)}) >>`);
-  const infoId = objetos.length;
-  const partes = [Buffer.from("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", "latin1")];
-  const offsets = [0];
-  let pos = partes[0].length;
-  objetos.forEach((obj, i) => {
-    offsets.push(pos);
-    let buf;
-    if (obj === null) {
-      const conteudo = Buffer.from(paginas[(i - 4) / 2].ops.join("\n"), "latin1");
-      buf = Buffer.concat([
-        Buffer.from(`${i + 1} 0 obj\n<< /Length ${conteudo.length} >>\nstream\n`, "latin1"),
-        conteudo,
-        Buffer.from("\nendstream\nendobj\n", "latin1"),
-      ]);
-    } else {
-      buf = Buffer.from(`${i + 1} 0 obj\n${obj}\nendobj\n`, "latin1");
-    }
-    partes.push(buf);
-    pos += buf.length;
-  });
-  let xref = `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objetos.length; i++) {
-    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  }
-  xref += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${pos}\n%%EOF\n`;
-  partes.push(Buffer.from(xref, "latin1"));
-  return Buffer.concat(partes);
-}
-
+const novaPagina = () => new PaginaRica(A4);
+// unidade por extenso no cadastro vira a sigla: a coluna é estreita e encostava na quantidade
+const SIGLAS = { UNIDADE: "UN", UNIDADES: "UN", METRO: "M", METROS: "M", PECA: "PC", "PEÇA": "PC", CAIXA: "CX", ROLO: "RL", BARRA: "BR", PACOTE: "PCT", QUILO: "KG", LITRO: "L" };
+const unidadeTxt = (u) => { const x = s(u).trim(); return SIGLAS[x.toUpperCase()] || x || "UN"; };
 function docFmt(v) {
   const d = s(v).replace(/\D/g, "");
   if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
@@ -741,7 +596,7 @@ async function pedidoPdf(id) {
   const [W, H] = A4, M = 40;
   const paginas = [];
   let pg = null, y = 0;
-  const nova = () => { pg = new Pagina(); paginas.push(pg); y = M; };
+  const nova = () => { pg = novaPagina(); paginas.push(pg); y = M; };
   const cabecalho = () => {
     pg.caixa(M, y, W - 2 * M, 18, "#1E1E1E");
     const cols = [
@@ -790,7 +645,7 @@ async function pedidoPdf(id) {
     if (k % 2 === 1) pg.caixa(M, y - 4, W - 2 * M, 16, "#FAFAFA");
     pg.escrever(M + 6, y + 8, s(it.codigo), 8.5, false, "#1E1E1E", "e", 60);
     pg.escrever(M + 70, y + 8, it.nome, 8.5, false, "#1E1E1E", "e", W - 2 * M - 280);
-    pg.escrever(W - M - 200, y + 8, ou(it.unidade, "UN"), 8.5, false, "#1E1E1E", "e", 0);
+    pg.escrever(W - M - 200, y + 8, unidadeTxt(it.unidade), 8.5, false, "#1E1E1E", "e", 26);
     pg.escrever(W - M - 150, y + 8, qtdTxt(it.qtd), 8.5, false, "#1E1E1E", "d", 0);
     pg.escrever(W - M - 80, y + 8, brlTxt(it.preco_unit), 8.5, false, "#1E1E1E", "d", 0);
     pg.escrever(W - M - 6, y + 8, brlTxt(it.total), 8.5, false, "#1E1E1E", "d", 0);
@@ -822,7 +677,7 @@ async function pedidoPdf(id) {
       8, false, "#666666", "e", 0);
   }
   return {
-    buffer: montarPdf(paginas, `Pedido de compra ${numero}`),
+    buffer: montarRico(paginas, `Pedido de compra ${numero}`),
     nome: `pedido_compra_${numero}.pdf`,
     contentType: "application/pdf",
   };
@@ -876,7 +731,7 @@ async function retiradaPdf(idsCsv) {
   const [W, H] = A4, M = 40;
   const paginas = [];
   let pg = null, y = 0;
-  const nova = () => { pg = new Pagina(); paginas.push(pg); y = M; };
+  const nova = () => { pg = novaPagina(); paginas.push(pg); y = M; };
   const cab = () => {
     pg.caixa(M, y, W - 2 * M, 18, "#1E1E1E");
     const cols = [
@@ -914,7 +769,7 @@ async function retiradaPdf(idsCsv) {
     if (k % 2 === 1) pg.caixa(M, y - 4, W - 2 * M, 16, "#FAFAFA");
     pg.escrever(M + 6, y + 8, s(l.item_codigo), 8.5, false, "#1E1E1E", "e", 70);
     pg.escrever(M + 80, y + 8, l.item, 8.5, false, "#1E1E1E", "e", W - 2 * M - 220);
-    pg.escrever(W - M - 120, y + 8, ou(l.unidade, "UN"), 8.5, false, "#1E1E1E", "e", 0);
+    pg.escrever(W - M - 120, y + 8, unidadeTxt(l.unidade), 8.5, false, "#1E1E1E", "e", 34);
     pg.escrever(W - M - 60, y + 8, qtdTxt(l.qtd), 8.5, false, "#1E1E1E", "d", 0);
     pg.caixa(W - M - 20, y - 1, 10, 10, "#FFFFFF", "#888888", 0.8);
     y += 16;
@@ -937,7 +792,7 @@ async function retiradaPdf(idsCsv) {
   const rot = truthy(s0.destino_rotulo) ? str(s0.destino_rotulo) : "material";
   const nome = `requisicao_${dl[0]}_${rot.slice(0, 20).trim().replace(/ /g, "_").replace(/\//g, "-")}.pdf`;
   return {
-    buffer: montarPdf(paginas, "Requisição de material"),
+    buffer: montarRico(paginas, "Requisição de material"),
     nome,
     contentType: "application/pdf",
   };

@@ -843,10 +843,7 @@ function limpaServico(d, parcial) {
 }
 
 async function listarServicos(db) {
-  // Tabelas.maoObra (custo da equipe própria pela presença/folha) ainda não
-  // foi portado no Node (pessoas rateio/folha fora de fase; indicadores.js
-  // também zera mao_obra): custo_proprio sai 0 até esse gancho existir.
-  const maoObra = {};
+  const maoObra = await require("./rh-folha").maoObraProjetos(); // equipe própria, pela presença
   const hoje = hojeIso();
   const rows = await db.all(
     "SELECT * FROM servicos ORDER BY COALESCE(data_prevista, data_entrada) DESC, id DESC");
@@ -876,7 +873,7 @@ async function listarServicos(db) {
     x.posvenda_atrasado = pv && antesDeHoje(x.posvenda_prazo);
     x.sem_programacao = aberto && !truthy(x.data_prevista) && !truthy(x.responsavel);
     x.custo_proprio = truthy(x.vinc_tab)
-      ? round2(maoObra[`${x.vinc_tab}:${toInt(x.vinc_ref)}`] || 0) : 0;
+      ? round2((maoObra[`${x.vinc_tab}:${toInt(x.vinc_ref)}`] || {}).total || 0) : 0;
   }
   const com = new Set(rows.filter((r) => truthy(r.vinc_tab))
     .map((r) => `${r.vinc_tab}:${toInt(r.vinc_ref)}`));

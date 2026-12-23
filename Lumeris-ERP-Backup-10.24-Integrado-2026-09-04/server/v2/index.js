@@ -24,6 +24,7 @@ const obras = require("./api/obras");
 const agenda = require("./api/agenda");
 const precificacao = require("./api/precificacao");
 const kitsHomologacoes = require("./api/kits-homologacoes");
+const { rotaRelatoriosNotebook } = require("./api/relatorios-notebook"); // Comercial, semanal/mensal, DRE contábil e planejamento
 const relatorios = require("./api/relatorios"); // hub de Relatórios + Projeto 360° (migração 005)
 const pontes = require("./pontes");
 const lumerinho = require("./api/lumerinho"); // agente de ação (fases 1 e 2) // fase 4: pontes App 1<->v2, backup unificado, tabelas de projeto
@@ -337,6 +338,7 @@ async function despachar(req, res) {
     () => agenda.rotaAgenda(method, sub, body, query, quem, ip, usuario),
     () => precificacao.rotaPrecificacao(method, sub, body, query, quem, ip, usuario),
     () => kitsHomologacoes.rotaKitsHomologacoes(method, sub, body, query, quem, ip),
+    () => rotaRelatoriosNotebook(method, sub, body, query),
     () => relatorios.rotaRelatorios(method, sub, body, query, quem, ip, usuario),
     () => pontes.rotaPontes(method, sub, body, query, quem, ip, usuario),
   ];

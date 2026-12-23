@@ -42,7 +42,7 @@ const CATEGORIA_CODIGO_FIXO = {
 const ehSimples = (regime) => s(regime).trim().toLowerCase().startsWith("simples");
 
 // Params.get: valores crus + numéricos convertidos + _pis/_simples das empresas.
-// _notas (fiscal) segue gancho vazio; _regras_com vem do módulo comercial
+// _notas = impostos reais de cada projeto, das notas emitidas; _regras_com vem do módulo comercial
 // (Fase 7), como o gancho Params.regrasComerciais do Java.
 async function paramsGet() {
   const out = {};
@@ -78,10 +78,14 @@ async function paramsGet() {
   out._pis = pis;
   out._simples = simples;
   out._regras_com = await require("./comercial").regrasParams();
+  out._notas = await require("./fiscal").impostosPorProjeto();
   return out;
 }
 // Params.tela: sem os impostos internos por projeto (_notas nunca entra aqui).
-const paramsTela = paramsGet;
+async function paramsTela() {
+  const { _notas, ...out } = await paramsGet();
+  return out;
+}
 
 async function paramsSet(valores) {
   await transacao(async (ctx) => {

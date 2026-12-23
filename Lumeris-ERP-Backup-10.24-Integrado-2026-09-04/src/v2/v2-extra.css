@@ -16,3 +16,27 @@ section.v2-app { background: transparent; }
 
 /* 21/12/2026: janela da TV de vendas (#tv/...) */
 html.modo-tv, html.modo-tv body { background: #03070a; overflow: hidden; margin: 0; }
+
+/* 23/12/2026: impressão igual à do sistema do notebook (impressao.js) */
+.v2-app .imp-titulo { display: none; }
+@media print {
+  body:has(.v2-app.active) { background: #fff !important; }
+  body:has(.v2-app.active) :is(html, #root, #appShell, .main) { height: auto !important; max-height: none !important; overflow: visible !important; display: block !important; margin: 0 !important; padding: 0 !important; }
+  .v2-app .imp-titulo { display: block; margin: 0 0 8px; }
+  .v2-app .imp-titulo p { margin: 0; font-size: 11px; color: #6c7788; }
+  .v2-app .imp-titulo h1 { margin: 0; font-size: 18px; color: #0D0C0A; }
+  body.print-proj #root, body.print-proj .toast { display: none !important; }
+  /* o Chrome mede as regras de celular pelo papel em pé: tabela não vira bloco com rolagem na folha */
+  .v2-app table { display: table !important; overflow: visible !important; }
+  .v2-app .tablewrap { min-height: 0 !important; }
+  .v2-app .t .thl { color: #4c5769 !important; }
+  .v2-app .t .thb { display: none !important; }
+  .v2-app table td :is(div, span, small, p):not(.badge) { font-size: inherit !important; }
+  .v2-app table td select { min-width: 86px; }
+  .v2-app td button.nao-imprime { display: none !important; }
+}
+body.imprimindo .v2-app :is(th, td) { overflow-wrap: normal; word-break: normal; }
+.v2-imp .imp-escolha .modal { padding: 0; overflow: hidden; }
+.v2-imp .imp-op { width: 100%; max-width: none; box-sizing: border-box; margin: 0; }
+.v2-imp .imp-op input { width: 16px; height: 16px; min-height: 0; margin: 0; flex: none; }
+.v2-imp .imp-op b { font-size: 14px; }

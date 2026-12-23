@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, brl, cap, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
 import { Badge, Kpi } from '../components/ui'
-import { arr, ehObj, fmtCelula, fracao, num, pick, rotulo, TabelaGenerica } from './Relatorios'
+import { arr, ehObj, fmtCelula, fracao, num, pick, rotulo, TabelaGenerica } from '../lib/generico'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { extrairCodigoProjeto } from '../lib/codigoProjeto'
 
