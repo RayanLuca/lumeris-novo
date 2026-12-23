@@ -31,6 +31,15 @@ const {
 } = require("./_util");
 const { registrarTrilha } = require("./estoque-base");
 const { round2 } = require("./financeiro");
+const { extrairCodigoProjeto } = require("./projeto-codigo");
+// Identificação visível do projeto = código comercial (MN/LE/LSS...), nunca
+// APP1 interno; nome sem o código embutido. Só exibição, dado intacto.
+function identProjeto(obj, chaveCodigo) {
+  const e = extrairCodigoProjeto(obj[chaveCodigo], obj.cliente);
+  obj[chaveCodigo] = e.codigo || null;
+  if (e.nome) obj.cliente = e.nome;
+  return obj;
+}
 
 const poolDb = { one, all };
 const ok = (valor) => ({ tratado: true, valor });
@@ -237,7 +246,7 @@ async function listarProjetos(db, q) {
       const ds = dataEstrita(desde);
       dias = ds ? diffDias(ds, hoje) : null;
     }
-    out.push({
+    out.push(identProjeto({
       vinc_tab: "instalacao", vinc_ref: r.id, id_projeto: r.id_projeto, cliente: r.cliente, cliente_id: r.cliente_id,
       empresa: r.empresa, vendedor: r.vendedor, data: r.inicio, modulos: r.modulos,
       compra_kit: r.compra_kit, status_projeto: r.status_projeto, homologado: r.homologado,
@@ -248,7 +257,7 @@ async function listarProjetos(db, q) {
       kit_previsao: d.kit_previsao === undefined ? null : d.kit_previsao,
       inst_agendada: d.inst_agendada === undefined ? null : d.inst_agendada,
       protocolos: prots.get(id) || [],
-    });
+    }, "id_projeto"));
   }
   await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), out);
   return out;
@@ -277,6 +286,7 @@ async function fichaProjeto(db, ref) {
     "compra_kit", "status_projeto", "homologado", "data_homologacao", "data_conclusao", "equipe"]) {
     proj[k] = p[k] === undefined ? null : p[k];
   }
+  identProjeto(proj, "id_projeto");
   return {
     projeto: proj, etapa: await etapaAtual(db, ref), detalhes: await detalhesProjeto(db, ref),
     protocolos: prots, servicos: servs, historico: hist, fornecedores: forn, etapas: ETAPAS,
@@ -388,13 +398,13 @@ async function painelObras(setor) {
     for (const r of await all(
       `SELECT id, id_projeto, cliente, empresa, vendedor, ${campoData} AS data FROM ${tab} ORDER BY id DESC`)) {
       const sRow = st.get(`${tab}:${toInt(r.id)}`) || null;
-      out.push({
+      out.push(identProjeto({
         vinc_tab: tab, vinc_ref: r.id, id_projeto: r.id_projeto, cliente: r.cliente,
         empresa: r.empresa, vendedor: r.vendedor, data: r.data,
         coluna: sRow ? sRow.etapa : SETORES[setor][0],
         obs: sRow ? sRow.obs : null, por: sRow ? sRow.por : null,
         atualizado_em: sRow ? sRow.atualizado_em : null,
-      });
+      }, "id_projeto"));
     }
   }
   return out;
@@ -633,7 +643,7 @@ async function listarProtocolos(db) {
     r.tom = PROT_TOM[s(r.status)] || "";
     const p = typeof r.vinc_tab === "string" && PROT_TABS.includes(r.vinc_tab) && truthy(r.vinc_ref)
       ? vinculados.get(`${r.vinc_tab}:${toInt(r.vinc_ref)}`) || null : null;
-    r.projeto = p ? p.cod : null;
+    r.projeto = p ? (extrairCodigoProjeto(p.cod, p.cliente).codigo || extrairCodigoProjeto(p.cod, p.cliente).nome || null) : null;
     r.cliente_id = p ? p.cliente_id : null;
     r.cliente = truthy(r.cliente_nome) ? r.cliente_nome : (p ? p.cliente : null);
     const prazo = truthy(r.prazo) ? dataEstrita(r.prazo) : null;
@@ -728,10 +738,10 @@ async function opcoesProtocolos(usuario) {
     for (const r of await all(
       `SELECT id, id_projeto, cliente, cliente_id, NULL::text AS cidade FROM ${tab} ` +
       "ORDER BY id DESC LIMIT 800")) {
-      projetos.push({
+      projetos.push(identProjeto({
         vinc_tab: tab, vinc_ref: r.id, codigo: r.id_projeto, cliente: r.cliente,
         cliente_id: r.cliente_id, cidade: r.cidade,
-      });
+      }, "codigo"));
     }
   }
   // Permissão fina do Java: chefe/gestor escolhe qualquer responsável;
@@ -875,10 +885,10 @@ async function listarServicos(db) {
     "SELECT id, id_projeto, cliente, cliente_id, inicio, modulos, status_projeto FROM instalacao ORDER BY id DESC")) {
     const sp = s(r.status_projeto).toUpperCase();
     if (com.has(`instalacao:${toInt(r.id)}`) || sp === "EXECUTADO" || sp === "FINALIZADO") continue;
-    sem.push({
+    sem.push(identProjeto({
       vinc_tab: "instalacao", vinc_ref: r.id, id_projeto: r.id_projeto,
       cliente: r.cliente, cliente_id: r.cliente_id, inicio: r.inicio, modulos: r.modulos,
-    });
+    }, "id_projeto"));
   }
   await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), rows);
   await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), sem);
@@ -890,7 +900,7 @@ async function opcoesServicos() {
   for (const tab of SERV_TABS) {
     for (const r of await all(
       `SELECT id, id_projeto, cliente FROM ${tab} ORDER BY id DESC LIMIT 800`)) {
-      projetos.push({ vinc_tab: tab, vinc_ref: r.id, codigo: r.id_projeto, cliente: r.cliente });
+      projetos.push(identProjeto({ vinc_tab: tab, vinc_ref: r.id, codigo: r.id_projeto, cliente: r.cliente }, "codigo"));
     }
   }
   return {

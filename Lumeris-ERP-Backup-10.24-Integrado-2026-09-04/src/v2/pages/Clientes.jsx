@@ -57,7 +57,7 @@ function Historico({ id }) {
     <h4>Histórico de projetos e serviços · {h.qtd} {h.qtd === 1 ? 'registro' : 'registros'} · {brl(h.total)}</h4>
     {h.qtd === 0 ? <div className="muted">Nenhum projeto ligado. Ligue pelo campo “Cliente (cadastro)” dentro do projeto.</div>
       : <div className="tablewrap"><table className="t"><thead><tr><th>Data</th><th>Projeto</th><th>Tipo</th><th>Nome no projeto</th><th>Empresa</th><th className="num">Valor</th></tr></thead><tbody>
-        {h.projetos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(rotaProjeto(p))} title="Abrir este projeto"><td>{dateBR(p.data)}</td><td>{p.codigo}</td><td>{p.tipo}</td><td>{p.cliente}</td><td>{p.empresa}</td><td className="num">{brl(p.valor)}</td></tr>)}
+        {h.projetos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(rotaProjeto(p))} title="Abrir este projeto"><td>{dateBR(p.data)}</td><td>{p.codigo || p.cliente}</td><td>{p.tipo}</td><td>{p.cliente}</td><td>{p.empresa}</td><td className="num">{brl(p.valor)}</td></tr>)}
       </tbody></table></div>}
   </div>
 }
@@ -127,7 +127,7 @@ function SemVinculo({ clientes, mudou }) {
     {lista.length === 0 ? <div className="cli-vazio"><b>Tudo vinculado</b>Todos os projetos estão ligados a um cliente.</div>
       : <div className="cli-linhas">
         {lista.map((p) => <div key={p.tab + p.id} className="cli-linha">
-          <span className="cli-codigo">{p.codigo || `#${p.id}`}</span>
+          <span className="cli-codigo">{p.codigo || 'Sem código'}</span>
           <span className="cli-tipo">{p.tipo}{p.data ? ` · ${dateBR(p.data)}` : ''}</span>
           <span className="cli-nome-proj" title={p.cliente || ''}>{p.cliente || 'Sem nome no projeto'}</span>
           <span className="cli-valor num">{brl(p.valor)}</span>
@@ -149,7 +149,7 @@ function ServicosDoCliente({ c, podeValor, onAbrir }) {
   return <div className={`cli-servicos${podeValor ? '' : ' sem-valor'}`}>
     <div className="cli-serv-cab" aria-hidden="true"><span>Projeto</span><span>Serviço</span><span>Status</span><span>Data</span><span>Vigência até</span>{podeValor && <span className="num">Valor</span>}</div>
     {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Abrir este projeto">
-      <span className="cli-codigo">{p.codigo || `#${p.id}`}</span>
+      <span className="cli-codigo">{p.codigo || p.cliente || 'Sem código'}</span>
       <span className="cli-tipo">{p.tipo}</span>
       <span className={classeStatus(p.status)}>{p.status || 'Sem status'}</span>
       <span className="cli-data">{p.data ? dateBR(p.data) : '—'}</span>

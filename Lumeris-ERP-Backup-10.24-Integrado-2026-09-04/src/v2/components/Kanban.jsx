@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { brl, dateBR, isNum } from '../lib'
 import { Badge, statusTone } from './ui'
+import { extrairCodigoProjeto } from '../lib/codigoProjeto'
 
 // Margem oficial do projeto (resultado com impostos ÷ venda, igual à DRE do projeto): verde acima de 30%, amarelo de 20,1% a 30%, vermelho até 20% (conta com 1 casa decimal)
 function Margem({ v, sim }) {
@@ -36,14 +37,14 @@ export default function Kanban({ rows: todas, schema, onOpen, onMove, onDre, onR
             onDrop={(e) => { e.preventDefault(); setSobre(null); const id = Number(e.dataTransfer.getData('text/plain')); const r = rows.find((x) => x.id === id); if (r && colDe(r) !== k) onMove(r, k) }}>
             <header><b>{titulo}</b><span>{lista.length}</span>{total !== null && <small>{brl(total)}</small>}</header>
             <div className="kcards">
-              {lista.map((r) => (
+              {lista.map((r) => { const ident = extrairCodigoProjeto(r[idK], r.cliente); return (
                 <article key={r.id} className="kcard" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', String(r.id))} onClick={() => onOpen(r)} tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && onOpen(r)}>
                   <div className="ktop">
-                    <div className="kid">{r[idK]}</div>
+                    <div className="kid">{ident.codigo || ident.nome || r[idK]}</div>
                     {kb.margem && <Margem v={r.margem} sim={r.impostos_simulados} />}
                   </div>
-                  <div className="kcli">{r.cliente}</div>
+                  <div className="kcli">{ident.nome}</div>
                   <div className="kmeta">
                     {valorK && <span>{brl(r[valorK])}</span>}
                     {kb.data && r[kb.data] && <span>{kb.dataRot ? kb.dataRot + ' ' : ''}{dateBR(r[kb.data])}</span>}
@@ -60,7 +61,7 @@ export default function Kanban({ rows: todas, schema, onOpen, onMove, onDre, onR
                     {onDre && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={(e) => { e.stopPropagation(); onDre(r) }}>DRE</button>}
                   </div>
                 </article>
-              ))}
+              )})}
               {lista.length === 0 && <div className="kvazio">{schema.vigencia && k === 'RENOVACAO' ? 'Os contratos chegam aqui sozinhos, 30 dias antes do fim da vigência' : 'Arraste um cartão para cá'}</div>}
             </div>
           </section>
