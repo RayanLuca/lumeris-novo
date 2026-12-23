@@ -1,6 +1,8 @@
-// Cadastro de clientes (26/11/2026): os mesmos clientes da nota fiscal (fiscal_tomadores). O projeto se liga ao cliente
-// (campo "Cliente (cadastro)"); o nome digitado no projeto fica como está. O cliente mostra o histórico de projetos e
-// serviços, e a nota do projeto puxa os dados dele. CPF/CNPJ e CEP preenchem o resto ao sair do campo.
+// Clientes e serviços (23/12/2026, pedido do Rayan): cada cliente mostra todos os
+// projetos/serviços que pertencem a ele. Um cliente pode ter vários projetos; um
+// projeto tem no máximo um cliente (cliente_id é coluna única). Cadastro é o mesmo
+// da nota fiscal (fiscal_tomadores); projeto sem cliente fica no card de vínculo,
+// sem dono inventado. CPF/CNPJ e CEP preenchem o resto ao sair do campo.
 import { useEffect, useState } from 'react'
 import { api, brl, dateBR, preencherCep, preencherCnpj, useApp } from '../lib'
 import { Field, Modal, useToast } from '../components/ui'
@@ -109,25 +111,63 @@ function SemVinculo({ clientes, mudou }) {
   </div>
 }
 
+function ServicosDoCliente({ c, podeValor }) {
+  const { go } = useApp()
+  if (!c.servicos || c.servicos.length === 0)
+    return <div className="muted" style={{ padding: '8px 2px' }}>Nenhum serviço ou projeto ligado a este cliente ainda.</div>
+  return <div className="tablewrap"><table className="t"><thead><tr><th>Projeto</th><th>Serviço</th><th>Status</th><th>Data</th><th>Vigência até</th>{podeValor && <th className="num">Valor</th>}</tr></thead><tbody>
+    {c.servicos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(TELA[p.tab])} title="Abrir a tela do projeto">
+      <td><b>{p.codigo || `#${p.id}`}</b></td><td>{p.tipo}</td><td>{p.status || '—'}</td><td>{dateBR(p.data)}</td>
+      <td>{p.proxima_data ? dateBR(p.proxima_data) : '—'}</td>{podeValor && <td className="num">{brl(p.valor)}</td>}</tr>)}
+  </tbody></table></div>
+}
+
 export default function Clientes() {
-  const [lista, setLista] = useState([]), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null), [pagina, setPagina] = useState(0)
+  const [dados, setDados] = useState(null), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null), [pagina, setPagina] = useState(0), [aberto, setAberto] = useState(null), [erro, setErro] = useState('')
   const [toast, setToast] = useToast()
-  const load = () => api(`fiscal/tomadores?todos=1&q=${encodeURIComponent(q)}`).then(setLista)
+  const load = () => api(`fiscal/tomadores/servicos?q=${encodeURIComponent(q)}`).then((d) => { setDados(d); setErro('') }).catch((e) => setErro(e.message))
   const loadTodos = () => api('fiscal/tomadores?todos=1').then(setTodos)
   useEffect(() => { setPagina(0); const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
   useEffect(() => { loadTodos() }, [])
   const mudou = (m) => { if (m) setToast(m); load(); loadTodos() }
+  const lista = dados ? dados.clientes : []
+  const resumo = dados ? dados.resumo : null
+  const podeValor = dados ? dados.pode_ver_valor : false
   return (
     <div className="rel-pagina">
       <div className="card">
-        <div className="row"><h2 style={{ margin: 0 }}>Clientes</h2><span className="spacer" />
-          <input type="search" placeholder="Buscar por nome ou CPF/CNPJ…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 260 }} />
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}><h2 style={{ margin: 0 }}>Clientes e serviços</h2><span className="spacer" />
+          <input type="search" placeholder="Buscar cliente, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300, maxWidth: '100%' }} />
           <button className="btn gold" onClick={() => setEd({})}>+ Novo cliente</button></div>
-        <div className="sub" style={{ margin: '6px 0 10px' }}>Dados que a nota fiscal usa. Digite o CPF/CNPJ e o CEP: o resto vem preenchido. Clique no cliente para ver o histórico de projetos e serviços.</div>
-        <div className="tablewrap"><table className="t"><thead><tr><th>ID</th><th>Nome</th><th>CPF/CNPJ</th><th>Cidade</th><th>E-mail</th><th>Telefone</th><th>Atualizado</th></tr></thead><tbody>
-          {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => <tr key={c.id} className="click" onClick={() => setEd(c)}><td><b>{String(c.id).padStart(5, '0')}</b></td><td>{nomeExibicao(c.nome)}</td><td>{fmtDoc(c.cpf_cnpj || '')}</td><td>{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</td><td>{c.email}</td><td>{c.telefone}</td><td>{dateBR((c.atualizado_em || '').slice(0, 10))}</td></tr>)}
-          {lista.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 14 }}>Nenhum cliente encontrado.</td></tr>}
-        </tbody></table></div>
+        <div className="sub" style={{ margin: '6px 0 10px' }}>Cada cliente com todos os projetos e serviços dele. Um cliente pode ter vários projetos; cada projeto pertence a um cliente só. Toque no cliente para ver os serviços e no serviço para abrir o projeto.</div>
+        {resumo && <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <span className="muted"><b>{resumo.clientes}</b> clientes</span>
+          <span className="muted"><b>{resumo.servicos}</b> serviços/projetos ligados</span>
+          <span className="muted"><b>{resumo.clientes_sem_servico}</b> sem serviço ainda</span>
+          <span className="muted"><b>{resumo.sem_cliente}</b> projetos sem cliente vinculado</span>
+        </div>}
+        {erro && <div className="err">{erro}</div>}
+        {!dados && !erro && <div className="muted" style={{ padding: 14 }}>Carregando clientes e serviços…</div>}
+        {dados && lista.length === 0 && <div className="muted" style={{ padding: 14 }}>Nenhum cliente encontrado.</div>}
+        <div>
+          {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => {
+            const expandido = aberto === c.id
+            return <div key={c.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)', padding: '10px 2px' }}>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button className="btn sm" aria-expanded={expandido} onClick={() => setAberto(expandido ? null : c.id)}>{expandido ? '▾' : '▸'}</button>
+                <button className="btn sm" style={{ fontWeight: 700 }} onClick={() => setAberto(expandido ? null : c.id)}>{nomeExibicao(c.nome)}</button>
+                <span className="muted">{c.qtd_servicos} {c.qtd_servicos === 1 ? 'serviço' : 'serviços'}</span>
+                {podeValor && c.qtd_servicos > 0 && <span className="muted">{brl(c.total_servicos)}</span>}
+                <span className="muted">{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</span>
+                <span className="muted">{fmtDoc(c.cpf_cnpj || '')}</span>
+                <span className="spacer" />
+                <button className="btn sm" onClick={() => setEd(c)}>Editar cadastro</button>
+              </div>
+              {(c.email || c.telefone) && <div className="muted" style={{ marginLeft: 'clamp(0px, 6vw, 44px)' }}>{[c.email, c.telefone].filter(Boolean).join(' · ')}</div>}
+              {expandido && <div style={{ margin: '8px 0 4px clamp(0px, 6vw, 44px)' }}><ServicosDoCliente c={c} podeValor={podeValor} /></div>}
+            </div>
+          })}
+        </div>
         {lista.length > 50 && <div className="row" style={{ marginTop: 8, gap: 8, alignItems: 'center' }}>
           <button className="btn sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>
           <span className="muted">{pagina * 50 + 1}–{Math.min(lista.length, pagina * 50 + 50)} de {lista.length} clientes</span>
