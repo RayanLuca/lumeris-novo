@@ -30060,12 +30060,69 @@ async function exportBackup() {
  }
 }
 
+// Backup geral do Financeiro do notebook: não substitui nada, junta (POST /api/v2/backup/juntar). Primeiro a
+// prévia, que não grava; só depois do OK é que grava.
+async function juntarFinanceiroNotebook(text) {
+ const pedir = async (extra) => {
+  const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  let binario = "";
+  for (let i = 0; i < bytes.length; i += 32768) binario += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  const response = await fetchWithTimeout("/api/v2/backup/juntar", {
+   method: "POST",
+   headers: { "Content-Type": "application/json", "X-Lumeris": "1" },
+   credentials: "same-origin",
+   cache: "no-store",
+   body: JSON.stringify({ gz: btoa(binario), ...extra }),
+  }, 60000);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.erro || result.message || `Falha HTTP ${response.status}`);
+  return result;
+ };
+ toast("Conferindo o backup do Financeiro. Nada é gravado nesta etapa...");
+ const previa = await pedir({ aplicar: false });
+ const t = previa.total;
+ const linhas = [
+  "PRÉVIA DA JUNÇÃO DO FINANCEIRO DO NOTEBOOK",
+  `Backup gerado em: ${previa.exportado_em || "-"}`,
+  "",
+  `Registros no arquivo: ${t.notebook}`,
+  `Entram como novos: ${t.novas}`,
+  `Juntam com um registro que já existe aqui: ${t.juntadas}`,
+  `Mudaram desde a última importação: ${t.atualizadas}`,
+  `Já estavam iguais: ${t.iguais}`,
+  `Não entram porque apontam para algo já apagado no notebook: ${t.sem_dono}`,
+  "",
+  "PARA CONFERIR",
+  ...(previa.pendencias.length ? previa.pendencias.map((p) => `- ${p.detalhe}`) : ["- nada"]),
+  "",
+  "NÃO ENTRAM",
+  ...previa.nao_juntadas.map((n) => `- ${n.tabela}: ${n.linhas} (${n.motivo})`),
+  "",
+  "POR TABELA (no arquivo / novas / juntadas / mudaram / iguais / não entram)",
+  ...Object.entries(previa.tabelas).filter(([, r]) => r.notebook).map(([nome, r]) => `- ${nome}: ${r.notebook} / ${r.novas} / ${r.juntadas} / ${r.atualizadas} / ${r.iguais} / ${r.sem_dono}`),
+ ];
+ download(`previa-financeiro-notebook-${todayIso}.txt`, linhas.join("\r\n"), "text/plain;charset=utf-8");
+ if (!window.confirm(`Juntar o Financeiro do notebook?\n\n${t.novas} registros novos, ${t.juntadas + t.atualizadas} atualizados, ${previa.pendencias.length} pontos para conferir.\nNada do que já está aqui é apagado.\n\nA prévia completa foi baixada: leia antes de confirmar.`)) {
+  toast("Nada foi gravado. A prévia ficou nos seus downloads.");
+  return;
+ }
+ const feito = await pedir({ aplicar: true, confirmacao: "juntar-backup-financeiro" });
+ toast(`Financeiro do notebook juntado: ${feito.total.novas} registros novos e ${feito.total.juntadas + feito.total.atualizadas} atualizados.`);
+}
+
 async function importBackup(event) {
  const file = event.target.files?.[0];
  if (!file) return;
  if (!isAdmin()) {
   toast("Somente administradores podem restaurar backups.");
   event.target.value = "";
+  return;
+ }
+ const conteudo = await file.text();
+ if (/"origem":\s*"Lumeris Financeiro \(notebook\)"/.test(conteudo.slice(0, 1000))) {
+  event.target.value = "";
+  try { await juntarFinanceiroNotebook(conteudo); }
+  catch (error) { toast(`O Financeiro do notebook não foi juntado: ${error.message}`); }
   return;
  }
  if (!SHEETS_ENDPOINT) {
@@ -30092,7 +30149,7 @@ async function importBackup(event) {
   clearSyncBatch();
   saveSyncOutbox();
 
-  const text = await file.text();
+  const text = conteudo;
   let parsed;
   try {
    parsed = JSON.parse(text);

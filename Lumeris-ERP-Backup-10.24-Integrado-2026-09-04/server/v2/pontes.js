@@ -1260,6 +1260,12 @@ async function rotaPontes(method, sub, body, queryParams, quem, ip, usuario) {
         throw e;
       }
     }
+    // junta o backup geral do Financeiro do notebook sem apagar nada daqui (juntar.js); sem aplicar, só a prévia
+    if (partes[1] === "juntar" && method === "POST") {
+      const { juntar, CONFIRMACAO } = require("./juntar");
+      if (corpo.aplicar && corpo.confirmacao !== CONFIRMACAO) throw new ApiError(`Confirme com confirmacao='${CONFIRMACAO}'.`);
+      return ok(await juntar(corpo, { quem, ip, aplicar: corpo.aplicar === true }));
+    }
     throw new ApiError("Rota não encontrada.", 404);
   }
 
