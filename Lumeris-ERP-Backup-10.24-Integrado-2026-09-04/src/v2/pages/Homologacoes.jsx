@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, dateBR } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 const TOM = { DOCUMENTOS: 'warn', SOLICITACAO: 'warn', PARECER: 'ok', VISTORIA: 'warn', MEDIDOR: 'warn', CONCLUIDA: 'ok', PENDENCIA: 'bad' }
@@ -77,7 +78,8 @@ export default function Homologacoes() {
   if (erro) return <div className="err">{erro}</div>
   if (!lista || !op) return <div className="empty">Carregando…</div>
   const t = q.trim().toLowerCase()
-  const vis = lista.filter((h) => (!t || [h.cliente_nome, h.protocolo, h.id_projeto, h.cidade, h.uc].join(' ').toLowerCase().includes(t))
+  const vis = lista.filter((h) => (!t || casaCodigoCliente(q, h) ||
+    [h.cliente_nome, h.cliente_codigo, h.protocolo, h.id_projeto, h.cidade, h.uc].join(' ').toLowerCase().includes(t))
     && (filtro === 'todas' || (filtro === 'atrasadas' ? h.atrasada : filtro === 'concluidas' ? h.etapa === 'CONCLUIDA' : h.etapa !== 'CONCLUIDA')))
   const cont = (f) => lista.filter(f).length
   return <div className="grid" style={{ gap: 12 }}>
@@ -89,7 +91,7 @@ export default function Homologacoes() {
         <div key={l} className="card kpi"><div className="lab">{l}</div><div className={'val' + (l === 'Atrasadas' && v ? ' neg' : '')}>{v}</div></div>)}
     </div>
     <div className="card filtros"><div className="row">
-      <input type="search" placeholder="Buscar: cliente, protocolo, projeto, UC…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 260px' }} />
+      <input type="search" placeholder="Buscar: cliente, ID L001, protocolo, projeto, UC…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 260px' }} />
       <span className="seg" role="group" aria-label="Filtro">{[['abertas', 'Em andamento'], ['atrasadas', 'Atrasadas'], ['concluidas', 'Homologadas'], ['todas', 'Todas']].map(([k, l]) =>
         <button key={k} type="button" className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}</button>)}</span>
       <button className="btn gold" onClick={() => setEd({})}>+ Nova homologação</button>

@@ -4,6 +4,7 @@ import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import { CfgProdutos } from './FiscalProdutos'
 import { CartaCorrecao, CfgNfeExtra, CreditoRecebida, PainelReforma } from './FiscalReforma'
 import { CamposFiscais, CfgOperacoes, ConfirmarEmissao, EMP, Emissor, FiscalModelos, PADRAO, SeloNota, TIPO, cap, corNota, destino, fmtDoc, operacaoDe } from './FiscalEmissor'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 // Bloco Fiscal: painel, notas emitidas (NFS-e municipal/nacional e NF-e), notas recebidas e configuração
 // (dados fiscais, certificado A1, integrações). Sem integração ativa a nota é preparada/validada aqui, emitida no site
@@ -98,7 +99,7 @@ function EmpresaProntidao({ e, go }) {
 
 // ================================================================== NOTAS EMITIDAS
 export function FiscalEmitidas() {
-  const [f, setF] = useState({ empresa: '', tipo: '', status: '' }), [mesSel, setMesSel] = useState(mesAtual())
+  const [f, setF] = useState({ empresa: '', tipo: '', status: '' }), [mesSel, setMesSel] = useState(mesAtual()), [buscaNota, setBuscaNota] = useState('')
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString()
   const [lista, load, erro] = useFiscal('fiscal/notas' + (qs ? '?' + qs : ''))
   const [opc, setOpc] = useState(null)
@@ -127,7 +128,10 @@ export function FiscalEmitidas() {
     setImportando(false)
   }
   if (erro) return <div className="err">{erro}</div>
-  const ls = lista || [], mes = mesAtual()
+  const lsBruta = lista || [], mes = mesAtual()
+  const qNota = buscaNota.trim().toLowerCase()
+  const ls = !qNota ? lsBruta : lsBruta.filter((n) => casaCodigoCliente(buscaNota, n) ||
+    `${n.numero || ''} ${n.tomador?.nome || ''} ${n.cliente_codigo || ''} ${n.tomador?.cpf_cnpj || ''}`.toLowerCase().includes(qNota))
   const dataNota = (n) => n.data_emissao || n.criado_em                // sem emissão (rascunho/pronta): mês em que foi criada
   const emitida = (n) => ['autorizada', 'emitida_fora'].includes(n.status)
   const meses = mesesDa(ls, dataNota)
@@ -154,6 +158,8 @@ export function FiscalEmitidas() {
     </div>
     <div className="row" style={{ marginBottom: 10 }}>
       <SeletorMes meses={meses} valor={mesSel} onChange={setMesSel} />
+      <input type="search" placeholder="Buscar nota: cliente, ID L001, nº ou CPF/CNPJ…" value={buscaNota}
+        onChange={(e) => setBuscaNota(e.target.value)} style={{ minWidth: 260 }} aria-label="Buscar nota" />
       <button className="btn sm gold" title="Relação das notas do mês em Excel: uma aba por empresa, com o tipo (Serviço / Produto) e os links do PDF e da nota"
         onClick={() => download(`fiscal/planilha-notas?mes=${mesSel || mes}`)}>Exportar Excel{mesSel ? '' : ` (${rotMes(mes)})`}</button>
       <label className={'btn sm' + (importando ? ' disabled' : '')} title="Notas emitidas fora do sistema: escolha os XML (NF-e autorizada ou evento de cancelamento). As NFS-e chegam sozinhas pelo Buscar notas, com as recebidas.">

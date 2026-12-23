@@ -1037,8 +1037,9 @@ function calcSeguros(r) {
 }
 
 async function listaProjeto(nome) {
+  const { enriquecerCodigos } = require("./api/cliente-codigo");
   const p = await paramsGet();
-  const rows = await all(`SELECT * FROM ${nome} ORDER BY id`);
+  const rows = await enriquecerCodigos(all, await all(`SELECT * FROM ${nome} ORDER BY id`)); // cliente_codigo p/ buscar por L001
   // resumo de contas (recebido/desconto) para instalacao/manutencao/seguros
   const extra = new Map();
   if (["instalacao", "manutencao", "seguros"].includes(nome)) {

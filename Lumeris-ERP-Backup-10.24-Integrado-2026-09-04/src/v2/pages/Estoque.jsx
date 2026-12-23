@@ -8,6 +8,7 @@ import { LeitorNota } from './EstoqueNota'
 import { Patrimonio, UsoInterno } from './EstoqueInterno'
 import Controle from './EstoqueControle'
 import './EstoqueVisual.css'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 // Estoque e Requisições: início, requisições de obra (retirada, devolução, entrada de mercadoria) e contagem/destinos.
 // 4/12/2026: o cadastro de itens e a lista de compras foram para Produtos; o controle financeiro, para Relatórios › Estoque.
@@ -337,7 +338,7 @@ function Requisicoes({ itens, opc, saidas, pessoas, salvo, financeiro }) {
     if (!window.confirm(`Desfazer a devolução de ${qtdFmt(x.qtd)} em ${dateBR(x.data)}?`)) return
     try { await api(`estoque/devolucoes/${x.id}`, { method: 'DELETE' }); setEd(null); salvo('Devolução desfeita.') } catch (e) { setErroEd(e.message) }
   }
-  const lista = saidas.filter((s) => casa([s.item, s.item_codigo, s.quem, s.destino_texto, s.destino_rotulo, s.obs, dateBR(s.data), catDe[s.item_id]], q)
+  const lista = saidas.filter((s) => (casaCodigoCliente(q, s) || casa([s.item, s.item_codigo, s.quem, s.destino_texto, s.destino_rotulo, s.cliente_codigo, s.obs, dateBR(s.data), catDe[s.item_id]], q))
     && (!de || s.data >= de) && (!ate || s.data <= ate)
     && (!fDest || (fDest === 'sem' ? !s.destino : fDest === 'dev' ? s.devolvido > 0 : s.destino === fDest))
     && (!fCat || catDe[s.item_id] === fCat) && (!fOrig || s.origem === fOrig))
@@ -348,7 +349,7 @@ function Requisicoes({ itens, opc, saidas, pessoas, salvo, financeiro }) {
     <RequisicaoRapida itens={itens} opc={opc} saidas={saidas} pessoas={pessoas} salvo={salvo} />
     <div className="card filtros" style={{ marginBottom: 10 }}>
       <div className="row">
-        <input type="search" placeholder="Pesquisar: item, código, projeto, cliente, pessoa, data…" value={q} onChange={(e) => setFiltro({ q: e.target.value })} style={{ flex: '1 1 320px' }} autoFocus />
+        <input type="search" placeholder="Pesquisar: item, código, projeto, cliente, ID L001, pessoa, data…" value={q} onChange={(e) => setFiltro({ q: e.target.value })} style={{ flex: '1 1 320px' }} autoFocus />
         <Periodo de={de} ate={ate} onChange={(a, b) => setFiltro({ de: a, ate: b })} />
       </div>
       <div className="row" style={{ marginTop: 8 }}>

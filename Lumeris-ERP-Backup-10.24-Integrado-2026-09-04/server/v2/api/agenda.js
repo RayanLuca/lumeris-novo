@@ -516,7 +516,7 @@ function filtro(al) {
 }
 
 async function tarefasCrm(de, ate, alvoAlvo, hoje) {
-  let sql = "SELECT a.*, o.numero, o.cliente_nome FROM crm_atividades a JOIN crm_oportunidades o ON o.id=a.oportunidade_id " +
+  let sql = "SELECT a.*, o.numero, o.cliente_nome, o.cliente_id FROM crm_atividades a JOIN crm_oportunidades o ON o.id=a.oportunidade_id " +
     "WHERE COALESCE(a.agendada, CASE WHEN a.feito_em IS NULL THEN 1 ELSE 0 END)=1 AND a.data IS NOT NULL " +
     "AND ((a.data BETWEEN $1 AND $2) OR (a.feito_em IS NULL AND a.data < $3))";
   const args = [de, ate, hoje];
@@ -531,6 +531,7 @@ async function tarefasCrm(de, ate, alvoAlvo, hoje) {
   }
   let rows;
   try { rows = await all(`${sql} ORDER BY a.data, a.hora, a.id`, args); } catch { return []; }
+  await require("./cliente-codigo").enriquecerCodigos(all, rows);
   return rows.map((a) => {
     const feito = truthy(a.feito_em);
     return {
@@ -538,6 +539,7 @@ async function tarefasCrm(de, ate, alvoAlvo, hoje) {
       titulo: `${truthy(a.tipo) ? str(a.tipo) : "Tarefa"}: ${str(a.descricao)}`,
       descricao: `CRM · ${str(a.cliente_nome)}`,   // 21/12/2026: sem número OP
       categoria: "CRM", responsavel: a.responsavel, tela: "crm", op_id: a.oportunidade_id,
+      cliente_codigo: a.cliente_codigo || null, cliente_codigo_legado: a.cliente_codigo_legado || null,
       hora_ini: a.hora, feito, por: null, feito_em: a.feito_em, obs: null,
       atrasada: !feito && str(a.data) < hoje,
     };
@@ -614,6 +616,24 @@ async function periodo(ctx, de0, ate0, hoje, diasAtraso, ver) {
   for (const r of await all("SELECT data, nome FROM feriados WHERE data BETWEEN $1 AND $2", [de, ate])) {
     fers[str(r.data)] = r.nome;
   }
+  try {
+    const { mapaCodigos } = require("./cliente-codigo");
+    const mapa = await mapaCodigos(all);
+    const porNome = [];
+    for (const r of await all("SELECT id, nome FROM fiscal_tomadores")) {
+      const c = mapa.get(Number(r.id));
+      if (c && str(r.nome).trim().length >= 4) porNome.push([str(r.nome).trim().toUpperCase(), c]);
+    }
+    for (const o of [...ocs, ...atrasadas, ...cal]) {
+      if (o.cliente_codigo) continue;
+      const texto = `${str(o.titulo)} ${str(o.descricao)}`.toUpperCase();
+      const achou = porNome.filter(([nome]) => texto.includes(nome));
+      if (achou.length === 1) {
+        o.cliente_codigo = achou[0][1].codigo;
+        o.cliente_codigo_legado = achou[0][1].legado;
+      }
+    }
+  } catch { /* agenda segue sem código */ }
   return {
     hoje, de, ate, itens: cal, rotinas: rot, ocorrencias: ocs, atrasadas, feriados: fers,
     categorias: CATEGORIAS, telas: TELAS, chefe: ctx.chefe,

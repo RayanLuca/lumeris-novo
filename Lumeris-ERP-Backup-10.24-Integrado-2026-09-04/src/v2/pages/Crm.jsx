@@ -10,6 +10,7 @@ import { api, brl, cap, dateBR, download, isNum } from '../lib'
 import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
@@ -124,7 +125,7 @@ function ClienteCampo({ o, setO, travado }) {
       <button type="button" className="link" onClick={() => setNovo(false)}>buscar no cadastro</button></div></Field>)
   return (
     <Field label="Cliente do cadastro *"><div style={{ position: 'relative' }}>
-      <input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite o nome ou o CPF/CNPJ" />
+      <input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite o nome, o ID L001 ou o CPF/CNPJ" />
       {(lista.length > 0 || busca.trim().length >= 2) && <div className="card" style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, padding: 4, maxHeight: 220, overflow: 'auto' }}>
         {lista.map((c) => <button type="button" key={c.id} className="link" style={{ display: 'block', width: '100%', textAlign: 'left', padding: '5px 8px' }}
           onClick={() => setO((x) => ({ ...x, cliente_id: c.id, cliente_nome: c.nome, cpf_cnpj: c.cpf_cnpj || '', telefone: x.telefone || c.telefone || '', email: x.email || c.email || '', cidade: x.cidade || c.municipio || '' }))}>
@@ -447,7 +448,8 @@ function filtrar(rows, f) {
     if (f.etapa && r.etapa !== f.etapa) return false
     if (f.projeto === 'com' && !r.venda_id) return false
     if (f.projeto === 'sem' && r.venda_id) return false
-    if (q && !semAcento([r.id_projeto, r.titulo, r.cliente_nome, r.cpf_cnpj, r.telefone, r.email, r.cidade].join(' ')).includes(q)) return false
+    if (q && !casaCodigoCliente(f.busca, r) &&
+      !semAcento([r.id_projeto, r.titulo, r.cliente_nome, r.cliente_codigo, r.cliente_codigo_legado, r.cpf_cnpj, r.telefone, r.email, r.cidade].join(' ')).includes(q)) return false
     const v = isNum(r.valor_estimado) ? r.valor_estimado : 0
     if (min !== null && v < min) return false
     if (max !== null && v > max) return false
@@ -506,7 +508,7 @@ function Funil({ op }) {
           <Field label="Responsável"><select value={f.vendedor} onChange={u('vendedor')}><option value="">Todos</option>{vendedores.map((v) => <option key={v}>{v}</option>)}</select></Field>
           <Field label="Etapa"><select value={f.etapa} onChange={u('etapa')}><option value="">Todas</option>{op.etapas.map((e) => <option key={e} value={e}>{NOMES_ETAPA[e]}</option>)}</select></Field>
           <Field label="Projeto"><select value={f.projeto} onChange={u('projeto')}><option value="">Todos</option><option value="com">Com projeto (venda registrada)</option><option value="sem">Sem projeto</option></select></Field>
-          <Field label="Busca rápida"><input type="search" value={f.busca} onChange={u('busca')} placeholder="Cliente, empresa, telefone, oportunidade" /></Field>
+          <Field label="Busca rápida"><input type="search" value={f.busca} onChange={u('busca')} placeholder="Cliente, ID L001, empresa, telefone, oportunidade" /></Field>
           <Field label="Valor mínimo"><input type="number" min="0" step="0.01" value={f.vmin} onChange={u('vmin')} placeholder="0,00" /></Field>
           <Field label="Valor máximo"><input type="number" min="0" step="0.01" value={f.vmax} onChange={u('vmax')} placeholder="0,00" /></Field>
           <Field label="Filtrar período por"><select value={f.modo} onChange={u('modo')}><option value="fechamento">Data de fechamento</option><option value="criacao">Data de criação</option></select></Field>

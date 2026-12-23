@@ -255,7 +255,7 @@ async function listaProjetos() {
   const [feitasRows, ...porTab] = await Promise.all([
     all("SELECT vinc_tab, vinc_ref, gerado_em, atualizado_em FROM entregas_tecnicas"),
     ...tabs.map(([tab, [kCod, kConc]]) => {
-      const cols = `id, ${kCod}, cliente, empresa, ${kConc}` + (tab === "instalacao" ? ", status_projeto" : "");
+      const cols = `id, ${kCod}, cliente, cliente_id, empresa, ${kConc}` + (tab === "instalacao" ? ", status_projeto" : "");
       return all(`SELECT ${cols} FROM ${tab} ORDER BY id DESC`);
     }),
   ]);
@@ -268,13 +268,14 @@ async function listaProjetos() {
       const concl = truthy(r[kConc]) ? "CONCLUÍDA" : "EM ANDAMENTO";
       out.push({
         tab, id: r.id, tipo: tab === "instalacao" ? "Instalação" : "Manutenção",
-        codigo: s(r[kCod]).trim(), cliente: s(r.cliente).trim(), empresa: s(r.empresa).toUpperCase(),
+        codigo: s(r[kCod]).trim(), cliente: s(r.cliente).trim(), cliente_id: r.cliente_id, empresa: s(r.empresa).toUpperCase(),
         conclusao: r[kConc] ?? null, obra: tab === "instalacao" ? ou(r.status_projeto, concl) : concl,
         entrega: e && truthy(e.gerado_em) ? "gerada" : e ? "em preenchimento" : "",
         gerado_em: e ? e.gerado_em ?? null : null,
       });
     }
   });
+  await require("./cliente-codigo").enriquecerCodigos(all, out);
   return out;
 }
 

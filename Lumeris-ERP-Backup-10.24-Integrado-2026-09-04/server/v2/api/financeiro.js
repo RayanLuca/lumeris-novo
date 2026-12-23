@@ -260,6 +260,24 @@ async function montar(db, hoje) {
     links.set(`${k(r.origem, r.ref)}\u0000${Math.trunc(num(r.n))}`, r.mov_id);
   }
   const lancEmpresas = resto[10];
+  // ID do cliente (L001) para pesquisar nas contas: pelo cliente ligado
+  // ao projeto da origem; lançamento avulso, pelo nome único no cadastro.
+  const codCliente = new Map(), codPorNome = new Map();
+  try {
+    const { mapaCodigos } = require("./cliente-codigo");
+    const mapa = await mapaCodigos(db.all.bind(db));
+    for (const t of tabelas) for (const r of data[t]) {
+      const c = mapa.get(Number(r.cliente_id));
+      if (c) codCliente.set(k(t, r.id), c);
+    }
+    const nomes = await db.all("SELECT id, nome FROM fiscal_tomadores");
+    const contNome = new Map();
+    for (const r of nomes) contNome.set(s(r.nome).trim().toUpperCase(), (contNome.get(s(r.nome).trim().toUpperCase()) || 0) + 1);
+    for (const r of nomes) {
+      const chave = s(r.nome).trim().toUpperCase();
+      if (contNome.get(chave) === 1 && mapa.get(Number(r.id))) codPorNome.set(chave, mapa.get(Number(r.id)));
+    }
+  } catch { /* sem cadastro de clientes, contas seguem sem código */ }
   const ccmap = new Map();
   for (const t of Object.keys(FONTES)) for (const r of data[t]) ccmap.set(k(t, r.id), centroNome(t, r));
   const empBruta = new Map();
@@ -301,6 +319,8 @@ async function montar(db, hoje) {
       origem, ref, n, tipo,
       descricao: descr,
       cliente: cliente ?? null,
+      cliente_codigo: (codCliente.get(k(origem, ref)) || codPorNome.get(s(cliente).trim().toUpperCase()) || {}).codigo || null,
+      cliente_codigo_legado: (codCliente.get(k(origem, ref)) || codPorNome.get(s(cliente).trim().toUpperCase()) || {}).legado || null,
       valor: round2(valor),
       valor_contrato: a.contrato ?? null,
       vencimento: venc ?? null,

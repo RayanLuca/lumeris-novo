@@ -77,7 +77,7 @@ export default function Extrato() {
             <button className="btn sm" onClick={() => setRef(deslocar(modo, ref, 1))} aria-label="Próximo">›</button>
           </>}
           {modo === 'intervalo' && <><input type="date" value={de} onChange={(e) => setDe(e.target.value)} /> até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></>}
-          <input className="busca" placeholder="Pesquisar por descrição, cliente, valor…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="busca" placeholder="Pesquisar por descrição, cliente, ID L001, valor…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className={'btn' + (mais ? ' on' : '')} onClick={() => setMais(!mais)}>Mais filtros {(sit !== 'todas' || cat || cc || !semExtrato) ? '•' : ''}</button>
         </div>
         {mais && (

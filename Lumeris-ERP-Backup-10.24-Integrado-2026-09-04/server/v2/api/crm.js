@@ -530,6 +530,7 @@ async function listarOportunidades(ctx, q) {
     rows = filtradas;
   }
   await ajudaVenda(poolDb, rows);
+  await require("./cliente-codigo").enriquecerCodigos(all, rows); // busca por L001
   return rows;
 }
 

@@ -165,7 +165,7 @@ function homSaida(r) {
   const atrasada = !!(previsto && previsto < hojeIso() && !["CONCLUIDA", "DOCUMENTOS", "PARECER"].includes(r.etapa));
   const docs = r.documentos || {};
   return {
-    id: Number(r.id), cliente_nome: r.cliente_nome, oportunidade_id: r.oportunidade_id === null ? null : Number(r.oportunidade_id),
+    id: Number(r.id), cliente_nome: r.cliente_nome, cliente_id: r.cliente_id ?? null, oportunidade_id: r.oportunidade_id === null ? null : Number(r.oportunidade_id),
     id_projeto: r.id_projeto, endereco: r.endereco, cidade: r.cidade, distribuidora: r.distribuidora, uc: r.uc,
     kit_id: r.kit_id === null ? null : Number(r.kit_id), kit_nome: r.kit_nome || null,
     potencia_kwp: r.potencia_kwp === null ? null : Number(r.potencia_kwp),
@@ -175,9 +175,12 @@ function homSaida(r) {
     portal: DISTRIBUIDORAS[r.distribuidora] || "", criado_em: r.criado_em, atualizado_em: r.atualizado_em,
   };
 }
-const SEL_HOM = "SELECT h.*, k.nome AS kit_nome FROM homologacoes h LEFT JOIN kits_proposta k ON k.id=h.kit_id";
+const SEL_HOM = "SELECT h.*, k.nome AS kit_nome, o.cliente_id AS cliente_id FROM homologacoes h " +
+  "LEFT JOIN kits_proposta k ON k.id=h.kit_id LEFT JOIN crm_oportunidades o ON o.id=h.oportunidade_id";
 async function listarHom() {
-  return (await all(`${SEL_HOM} ORDER BY (h.etapa='CONCLUIDA'), h.atualizado_em DESC`)).map(homSaida);
+  const rows = (await all(`${SEL_HOM} ORDER BY (h.etapa='CONCLUIDA'), h.atualizado_em DESC`)).map(homSaida);
+  await require("./cliente-codigo").enriquecerCodigos(all, rows);
+  return rows;
 }
 async function lerHom(id) {
   const r = await one(`${SEL_HOM} WHERE h.id=$1`, [id]);

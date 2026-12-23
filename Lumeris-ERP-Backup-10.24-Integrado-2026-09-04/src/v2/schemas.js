@@ -11,7 +11,7 @@ const MOD = ['PIX', 'BOLETO', 'CARTÃO', '50% + 50%', '60% + 40%', 'FIN-PROPRIO'
 
 export const SCHEMAS = {
   instalacao: {
-    titulo: 'Projetos instalação', singular: 'projeto', chave: 'id_projeto', busca: ['id_projeto', 'cliente'],
+    titulo: 'Projetos instalação', singular: 'projeto', chave: 'id_projeto', busca: ['id_projeto', 'cliente', 'cliente_codigo', 'cliente_codigo_legado'],
     grupos: ['Contrato', 'Forma de pagamento', 'Repasse do kit', 'Custos', 'Resultado'],
     lista: ['id_projeto', 'cliente', 'inicio', 'mod_pagto', 'venda_valor', 'status_projeto', 'status_nf', 'valor_nf', 'data_conclusao'],
     kanban: { k: 'status_projeto', cols: STATUS_PROJ.map((s) => [s, s]), data: 'inicio', margem: true }, parcelas: true,
@@ -60,7 +60,7 @@ export const SCHEMAS = {
     ],
   },
   manutencao: {
-    titulo: 'Projetos manutenção', singular: 'projeto', chave: 'id_projeto', busca: ['id_projeto', 'cliente'],
+    titulo: 'Projetos manutenção', singular: 'projeto', chave: 'id_projeto', busca: ['id_projeto', 'cliente', 'cliente_codigo', 'cliente_codigo_legado'],
     grupos: ['Contrato', 'Forma de pagamento', 'Custos', 'Resultado'],
     lista: ['id_projeto', 'cliente', 'data', 'mod_pagto', 'venda_valor', 'status_fin', 'status_nf', 'valor_nf', 'data_conclusao'],
     kanban: { k: 'status_fin', cols: STATUS_PROJ.map((s) => [s, s]), data: 'data', margem: true }, parcelas: true,
@@ -101,7 +101,7 @@ export const SCHEMAS = {
   },
   // 23/11/2026: um cartão por contrato (tabela "preventiva"); as parcelas são os boletos (tabela "continua"), com o nº da NF
   continua: {
-    titulo: 'Manutenção Preventiva', singular: 'contrato', chave: 'id_contrato', busca: ['id_contrato', 'cliente'], tabela: 'preventiva',
+    titulo: 'Manutenção Preventiva', singular: 'contrato', chave: 'id_contrato', busca: ['id_contrato', 'cliente', 'cliente_codigo', 'cliente_codigo_legado'], tabela: 'preventiva',
     grupos: ['Contrato', 'Parcelas', 'Custos', 'Resultado'],
     lista: ['id_contrato', 'cliente', 'venda_valor', 'vig_inicio', 'vig_fim', 'etapa', 'parcelas_txt', 'total_recebido', 'a_receber', 'margem'],
     kanban: { k: 'etapa', cols: ETAPAS_VIG.slice(0, 4).map((e) => [e, ROT_PREV[e]]), data: 'vig_fim', dataRot: 'até', ocultar: ['RENOVADO', 'PROXIMO'], margem: true },
@@ -137,7 +137,7 @@ export const SCHEMAS = {
     ],
   },
   seguros: {
-    titulo: 'Seguro e monitoramento', singular: 'seguro', chave: 'numero', busca: ['numero', 'cliente'],
+    titulo: 'Seguro e monitoramento', singular: 'seguro', chave: 'numero', busca: ['numero', 'cliente', 'cliente_codigo', 'cliente_codigo_legado'],
     grupos: ['Contrato', 'Forma de pagamento', 'Custos', 'Resultado'],
     lista: ['numero', 'cliente', 'valor', 'vig_inicio', 'vig_fim', 'etapa', 'status_nf', 'mod_pagto'],
     kanban: { k: 'etapa', cols: ETAPAS_VIG.slice(0, 4).map((e) => [e, ROT_SEG[e]]), data: 'vig_fim', dataRot: 'até', ocultar: ['RENOVADO', 'PROXIMO'] }, parcelas: true,

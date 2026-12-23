@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, brl, cap, dateBR } from '../lib'
 import { Badge, Field, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 // unificado (21/12/2026): sem hash (é da App 1). Quadro/ficha trocam por evento; Instalações e Protocolos abrem pelo menu.
 const ir = (h) => {
@@ -112,7 +113,8 @@ export default function StatusProjetos({ rota = 'obras', consulta = false }) {
   useEffect(() => { if (!/^\d+$/.test(sub)) load() }, [sub, f.ocultar]) // eslint-disable-line
   const lista = useMemo(() => {
     const q = semAcento(f.busca.trim())
-    return (d?.projetos || []).filter((r) => (!q || semAcento([r.id_projeto, r.cliente, r.vendedor, r.kit_fornecedor].join(' ')).includes(q))
+    return (d?.projetos || []).filter((r) => (!q || casaCodigoCliente(f.busca, r) ||
+      semAcento([r.id_projeto, r.cliente, r.cliente_codigo, r.vendedor, r.kit_fornecedor].join(' ')).includes(q))
       && (!f.empresa || r.empresa === f.empresa) && (!f.vendedor || r.vendedor === f.vendedor) && (!f.grupo || r.grupo === f.grupo))
   }, [d, f])
   if (/^\d+$/.test(sub)) return <>{toast}<Ficha id={Number(sub)} depois={setToast} consulta={consulta} voltar={consulta ? () => setAberto(null) : undefined} /></>
@@ -132,7 +134,7 @@ export default function StatusProjetos({ rota = 'obras', consulta = false }) {
           <button key={l} type="button" className={'prot-kpi' + (f.grupo === g ? ' on' : '')} onClick={() => setF((x) => ({ ...x, grupo: g }))}><span>{l}</span><b>{n}</b><small className="muted">{h}</small></button>)}
       </div>
       <div className="crm-filtros-grade">
-        <Field label="Busca"><input type="search" value={f.busca} onChange={(e) => setF((x) => ({ ...x, busca: e.target.value }))} placeholder="Projeto, cliente, vendedor, fornecedor" /></Field>
+        <Field label="Busca"><input type="search" value={f.busca} onChange={(e) => setF((x) => ({ ...x, busca: e.target.value }))} placeholder="Projeto, cliente, ID L001, vendedor, fornecedor" /></Field>
         <Field label="Unidade"><select value={f.empresa} onChange={(e) => setF((x) => ({ ...x, empresa: e.target.value }))}><option value="">Todas</option><option value="ILUMINAR">Iluminar</option><option value="LUMERIS">Lumeris</option></select></Field>
         <Field label="Vendedor"><select value={f.vendedor} onChange={(e) => setF((x) => ({ ...x, vendedor: e.target.value }))}><option value="">Todos</option>{vendedores.map((v) => <option key={v}>{v}</option>)}</select></Field>
         <label className="check" style={{ alignSelf: 'end', paddingBottom: 8 }}><input type="checkbox" checked={f.ocultar} onChange={(e) => setF((x) => ({ ...x, ocultar: e.target.checked }))} /> Esconder homologados já finalizados</label>

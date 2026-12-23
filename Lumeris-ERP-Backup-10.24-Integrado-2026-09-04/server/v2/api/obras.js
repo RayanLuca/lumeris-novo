@@ -222,7 +222,7 @@ async function listarProjetos(db, q) {
   const hoje = hojeIso();
   const out = [];
   for (const r of await db.all(
-    "SELECT id, id_projeto, cliente, empresa, vendedor, inicio, modulos, compra_kit, " +
+    "SELECT id, id_projeto, cliente, cliente_id, empresa, vendedor, inicio, modulos, compra_kit, " +
     "status_projeto, homologado, data_homologacao, data_conclusao, equipe " +
     "FROM instalacao ORDER BY id DESC")) {
     const id = toInt(r.id);
@@ -238,7 +238,7 @@ async function listarProjetos(db, q) {
       dias = ds ? diffDias(ds, hoje) : null;
     }
     out.push({
-      vinc_tab: "instalacao", vinc_ref: r.id, id_projeto: r.id_projeto, cliente: r.cliente,
+      vinc_tab: "instalacao", vinc_ref: r.id, id_projeto: r.id_projeto, cliente: r.cliente, cliente_id: r.cliente_id,
       empresa: r.empresa, vendedor: r.vendedor, data: r.inicio, modulos: r.modulos,
       compra_kit: r.compra_kit, status_projeto: r.status_projeto, homologado: r.homologado,
       data_homologacao: r.data_homologacao, entrega_tecnica: r.data_conclusao, equipe: r.equipe,
@@ -250,6 +250,7 @@ async function listarProjetos(db, q) {
       protocolos: prots.get(id) || [],
     });
   }
+  await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), out);
   return out;
 }
 
@@ -606,7 +607,7 @@ async function projetosVinculadosProt(db, rows) {
       .map((r) => toInt(r.vinc_ref)))];
     if (!refs.length) continue;
     for (const r of await db.all(
-      `SELECT id, ${CAMPO_CODIGO_PROT[tab]} AS cod, cliente FROM ${tab} ` +
+      `SELECT id, ${CAMPO_CODIGO_PROT[tab]} AS cod, cliente, cliente_id FROM ${tab} ` +
       `WHERE id IN (${refs.map((_, i) => `$${i + 1}`).join(",")})`, refs)) {
       mapa.set(`${tab}:${toInt(r.id)}`, r);
     }
@@ -633,6 +634,7 @@ async function listarProtocolos(db) {
     const p = typeof r.vinc_tab === "string" && PROT_TABS.includes(r.vinc_tab) && truthy(r.vinc_ref)
       ? vinculados.get(`${r.vinc_tab}:${toInt(r.vinc_ref)}`) || null : null;
     r.projeto = p ? p.cod : null;
+    r.cliente_id = p ? p.cliente_id : null;
     r.cliente = truthy(r.cliente_nome) ? r.cliente_nome : (p ? p.cliente : null);
     const prazo = truthy(r.prazo) ? dataEstrita(r.prazo) : null;
     r.dias_prazo = prazo ? diffDias(hoje, prazo) : null;
@@ -643,6 +645,7 @@ async function listarProtocolos(db) {
     r.parado = !!movData && (ca === "aberto" || ca === "atrasado") &&
       diffDias(movData, hoje) > PROT_PARADO_DIAS;
   }
+  await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), rows);
   return rows;
 }
 
@@ -845,8 +848,8 @@ async function listarServicos(db) {
     if (!refs.length) continue;
     const marcas = refs.map((_, i) => `$${i + 1}`).join(",");
     const sql = tab === "instalacao"
-      ? `SELECT id, id_projeto, cliente, modulos FROM instalacao WHERE id IN (${marcas})`
-      : `SELECT id, id_projeto, cliente, NULL::double precision AS modulos FROM ${tab} WHERE id IN (${marcas})`;
+      ? `SELECT id, id_projeto, cliente, cliente_id, modulos FROM instalacao WHERE id IN (${marcas})`
+      : `SELECT id, id_projeto, cliente, cliente_id, NULL::double precision AS modulos FROM ${tab} WHERE id IN (${marcas})`;
     for (const r of await db.all(sql, refs)) vinculados.set(`${tab}:${toInt(r.id)}`, r);
   }
   const antesDeHoje = (data) => truthy(data) && str(data) < hoje;
@@ -854,6 +857,7 @@ async function listarServicos(db) {
     const p = typeof x.vinc_tab === "string" && SERV_TABS.includes(x.vinc_tab) && truthy(x.vinc_ref)
       ? vinculados.get(`${x.vinc_tab}:${toInt(x.vinc_ref)}`) || null : null;
     x.projeto = p ? p.id_projeto : null;
+    x.cliente_id = p ? p.cliente_id : null;
     x.cliente = truthy(x.cliente) ? x.cliente : (p ? p.cliente : null);
     const aberto = !SERV_FECHADOS.has(s(x.status));
     x.atrasado = aberto && antesDeHoje(x.prazo_limite);
@@ -868,14 +872,16 @@ async function listarServicos(db) {
     .map((r) => `${r.vinc_tab}:${toInt(r.vinc_ref)}`));
   const sem = [];
   for (const r of await db.all(
-    "SELECT id, id_projeto, cliente, inicio, modulos, status_projeto FROM instalacao ORDER BY id DESC")) {
+    "SELECT id, id_projeto, cliente, cliente_id, inicio, modulos, status_projeto FROM instalacao ORDER BY id DESC")) {
     const sp = s(r.status_projeto).toUpperCase();
     if (com.has(`instalacao:${toInt(r.id)}`) || sp === "EXECUTADO" || sp === "FINALIZADO") continue;
     sem.push({
       vinc_tab: "instalacao", vinc_ref: r.id, id_projeto: r.id_projeto,
-      cliente: r.cliente, inicio: r.inicio, modulos: r.modulos,
+      cliente: r.cliente, cliente_id: r.cliente_id, inicio: r.inicio, modulos: r.modulos,
     });
   }
+  await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), rows);
+  await require("./cliente-codigo").enriquecerCodigos(db.all.bind(db), sem);
   return { servicos: rows, projetos_sem_servico: sem };
 }
 
