@@ -785,6 +785,10 @@ function linhaProjeto(tab, r) {
     tab, id: r.id, codigo: ou(r[c[0]], ""), cliente: ou(r.cliente, ""),
     data: ou(r[c[1]], ""), valor: num(r[c[2]]), tipo,
     empresa: ou(r.empresa, ""), cliente_id: r.cliente_id,
+    // Clientes e serviços (23/12/2026): status/etapa e próxima data que
+    // já existem na linha do projeto (vigência do contrato/seguro).
+    status: ou(r.status_projeto, "") || ou(r.status_fin, ""),
+    proxima_data: ou(r.vig_fim, ""),
   };
 }
 async function projetosDoCliente(cid) {
@@ -807,6 +811,76 @@ async function projetosSemCliente() {
       out.push(linhaProjeto(tab, r));
   out.sort((a, b) => s(b.data).localeCompare(s(a.data)));
   return out;
+}
+// Clientes e serviços (23/12/2026, pedido do Rayan): um cliente pode ter
+// vários projetos/serviços; um projeto tem no máximo um cliente — a regra
+// já é estrutural, cliente_id é coluna única em cada tabela de projeto.
+// Só leitura sobre os dados existentes: projeto sem cliente (ou com
+// cliente_id apontando para cadastro que não existe) vai para
+// sem_cliente, sem inventar dono. Valor só para quem já vê valor nas
+// telas comerciais/financeiras; sem permissão vai null.
+const ABAS_VALOR_CLIENTES = ["financeiro", "comercial", "vendas", "fiscal"];
+function podeVerValorClientes(usuario) {
+  const u = usuario || {};
+  if (u.tipo === "admin" || u.tipo === "master") return true;
+  const abas = new Set(u.abas || []);
+  return ABAS_VALOR_CLIENTES.some((a) => abas.has(a));
+}
+function agruparClientesServicos(clientes, projetos, opcoes) {
+  const o = opcoes || {};
+  const podeValor = o.podeValor !== false;
+  const busca = nomeChave(o.q || "");
+  const casa = (texto) => busca === "" || nomeChave(texto).includes(busca);
+  const idsClientes = new Set((clientes || []).map((c) => Number(c.id)));
+  const porCliente = new Map();
+  const semCliente = [];
+  for (const p of projetos || []) {
+    const cid = p.cliente_id === null || p.cliente_id === undefined || p.cliente_id === "" ? null : Number(p.cliente_id);
+    const linha = { ...p, valor: podeValor ? num(p.valor) : null };
+    if (cid !== null && idsClientes.has(cid)) {
+      if (!porCliente.has(cid)) porCliente.set(cid, []);
+      porCliente.get(cid).push(linha);
+    } else if (s(p.cliente).trim() !== "" || cid !== null) {
+      semCliente.push(linha);
+    }
+  }
+  const ordena = (a, b) => s(b.data).localeCompare(s(a.data));
+  const lista = [];
+  for (const c of clientes || []) {
+    const servicos = (porCliente.get(Number(c.id)) || []).sort(ordena);
+    const achou = casa(c.nome) || casa(c.cpf_cnpj) || casa(c.municipio)
+      || servicos.some((p) => casa(p.codigo) || casa(p.tipo) || casa(p.cliente) || casa(p.status));
+    if (!achou) continue;
+    lista.push({
+      ...c,
+      servicos,
+      qtd_servicos: servicos.length,
+      total_servicos: podeValor ? pyRound(servicos.reduce((t, x) => t + num(x.valor), 0), 2) : null,
+    });
+  }
+  lista.sort((a, b) => nomeChave(a.nome).localeCompare(nomeChave(b.nome)));
+  const sem = semCliente
+    .filter((p) => casa(p.codigo) || casa(p.tipo) || casa(p.cliente) || casa(p.status))
+    .sort(ordena);
+  return {
+    clientes: lista,
+    sem_cliente: sem,
+    pode_ver_valor: podeValor,
+    resumo: {
+      clientes: lista.length,
+      clientes_com_servico: lista.filter((c) => c.qtd_servicos > 0).length,
+      clientes_sem_servico: lista.filter((c) => c.qtd_servicos === 0).length,
+      servicos: lista.reduce((t, c) => t + c.qtd_servicos, 0),
+      sem_cliente: sem.length,
+    },
+  };
+}
+async function clientesServicos(q, usuario) {
+  const clientes = await tomadores("", 2000);
+  const projetos = [];
+  for (const tab of Object.keys(TABS_CLIENTE))
+    for (const r of await all(`SELECT * FROM ${tab}`)) projetos.push(linhaProjeto(tab, r));
+  return agruparClientesServicos(clientes, projetos, { q, podeValor: podeVerValorClientes(usuario) });
 }
 async function vincularProjeto(tab0, ref, clienteId, quem, ip) {
   const tab = s(tab0);
@@ -2894,6 +2968,7 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
     case "painel": return tratado(await painel(q.mes));
     case "opcoes": return tratado(await opcoes());
     case "tomadores": {
+      if (a2 === "servicos") return tratado(await clientesServicos(q.q, usuario));
       if (a2 === "sem-vinculo") return tratado(await projetosSemCliente());
       if (a2 === "vincular" && method === "POST")
         return tratado(await vincularProjeto(corpo.tab, num(ou(corpo.ref, 0)), corpo.cliente_id, quem, ip));
@@ -3051,6 +3126,7 @@ module.exports = {
     simularProjeto, agendaReforma, painel, opcoes, produtosConfig,
     salvarProduto, salvarRegra, regras, sugestoes, aplicarSugestoes,
     tomadores, salvarCliente, clienteDoProjeto, projetosParaNota,
+    agruparClientesServicos, podeVerValorClientes, clientesServicos,
     certificado, salvarCertificado, removerCertificado, testarSefaz, statusSefaz, distribuir, consultar, emitir,
   },
 };

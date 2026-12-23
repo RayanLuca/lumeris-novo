@@ -1,0 +1,89 @@
+"use strict";
+/* Clientes e serviços (23/12/2026): um cliente com vários projetos, um
+ * projeto com no máximo um cliente, projeto sem cliente separado e
+ * valor só com permissão. Agrupamento puro, dados sintéticos. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+
+process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://teste:teste@localhost:5432/teste";
+const fiscal = require("../v2/api/fiscal.js");
+const { agruparClientesServicos, podeVerValorClientes } = fiscal._internos;
+const raiz = path.join(__dirname, "..", "..");
+const ler = (p) => fs.readFileSync(path.join(raiz, p), "utf8");
+
+const clientes = [
+  { id: 1, nome: "Maria Silva", cpf_cnpj: "12345678901", municipio: "Sorocaba", uf: "SP" },
+  { id: 2, nome: "João Souza", cpf_cnpj: "", municipio: "Itu", uf: "SP" },
+  { id: 3, nome: "Ana Sem Projeto", cpf_cnpj: "", municipio: "", uf: "" },
+];
+const projetos = [
+  { tab: "instalacao", id: 10, codigo: "IE-100", tipo: "Instalação", cliente: "Maria Silva", cliente_id: 1, data: "2026-12-01", valor: 30000, status: "Em instalação" },
+  { tab: "manutencao", id: 11, codigo: "IM-200", tipo: "Manutenção", cliente: "Maria Silva", cliente_id: 1, data: "2026-12-10", valor: 1500, status: "Aberto" },
+  { tab: "seguros", id: 12, codigo: "IMS-300", tipo: "Monitoramento", cliente: "João Souza", cliente_id: 2, data: "2026-11-01", valor: 1200, status: "", proxima_data: "2027-11-01" },
+  { tab: "instalacao", id: 13, codigo: "IE-400", tipo: "Instalação", cliente: "Cliente Solto", cliente_id: null, data: "2026-12-05", valor: 20000, status: "" },
+  { tab: "preventiva", id: 14, codigo: "IP-500", tipo: "Manutenção Preventiva", cliente: "Fantasma", cliente_id: 999, data: "2026-12-06", valor: 900, status: "" },
+];
+
+test("cliente com 2+ projetos agrupados e contagem/total certos", () => {
+  const r = agruparClientesServicos(clientes, projetos, {});
+  const maria = r.clientes.find((c) => c.id === 1);
+  assert.equal(maria.qtd_servicos, 2);
+  assert.equal(maria.total_servicos, 31500);
+  assert.deepEqual(maria.servicos.map((p) => p.codigo), ["IM-200", "IE-100"]);
+  assert.equal(r.resumo.servicos, 3);
+  assert.equal(r.resumo.clientes_com_servico, 2);
+});
+
+test("cliente sem projeto aparece com zero serviços", () => {
+  const r = agruparClientesServicos(clientes, projetos, {});
+  const ana = r.clientes.find((c) => c.id === 3);
+  assert.equal(ana.qtd_servicos, 0);
+  assert.deepEqual(ana.servicos, []);
+  assert.equal(r.resumo.clientes_sem_servico, 1);
+});
+
+test("projeto sem cliente e cliente_id órfão vão para sem_cliente, sem dono inventado", () => {
+  const r = agruparClientesServicos(clientes, projetos, {});
+  assert.deepEqual(r.sem_cliente.map((p) => p.codigo).sort(), ["IE-400", "IP-500"]);
+  assert.equal(r.resumo.sem_cliente, 2);
+  for (const c of r.clientes)
+    assert.ok(!c.servicos.some((p) => ["IE-400", "IP-500"].includes(p.codigo)));
+});
+
+test("busca acha por cliente, código do projeto e tipo de serviço", () => {
+  assert.deepEqual(agruparClientesServicos(clientes, projetos, { q: "maria" }).clientes.map((c) => c.id), [1]);
+  assert.deepEqual(agruparClientesServicos(clientes, projetos, { q: "IE-100" }).clientes.map((c) => c.id), [1]);
+  assert.deepEqual(agruparClientesServicos(clientes, projetos, { q: "monitoramento" }).clientes.map((c) => c.id), [2]);
+  assert.equal(agruparClientesServicos(clientes, projetos, { q: "solto" }).sem_cliente.length, 1);
+  assert.equal(agruparClientesServicos(clientes, projetos, { q: "ninguem" }).clientes.length, 0);
+});
+
+test("sem permissão de valor, valor e total vão null", () => {
+  const r = agruparClientesServicos(clientes, projetos, { podeValor: false });
+  assert.equal(r.pode_ver_valor, false);
+  for (const c of r.clientes) {
+    assert.equal(c.total_servicos, null);
+    for (const p of c.servicos) assert.equal(p.valor, null);
+  }
+  for (const p of r.sem_cliente) assert.equal(p.valor, null);
+});
+
+test("podeVerValorClientes: admin e abas comerciais/financeiras sim, resto não", () => {
+  assert.equal(podeVerValorClientes({ tipo: "admin", abas: [] }), true);
+  assert.equal(podeVerValorClientes({ tipo: "operacional", abas: ["clientes", "comercial"] }), true);
+  assert.equal(podeVerValorClientes({ tipo: "operacional", abas: ["clientes", "financeiro"] }), true);
+  assert.equal(podeVerValorClientes({ tipo: "operacional", abas: ["clientes"] }), false);
+  assert.equal(podeVerValorClientes(null), false);
+});
+
+test("tela e rota de Clientes e serviços existem", () => {
+  const tela = ler("src/v2/pages/Clientes.jsx");
+  const rotas = ler("server/v2/api/fiscal.js");
+  assert.match(tela, /Clientes e serviços/);
+  assert.match(tela, /fiscal\/tomadores\/servicos/);
+  assert.match(tela, /Nenhum serviço ou projeto ligado/);
+  assert.match(rotas, /a2 === "servicos"/);
+  assert.match(rotas, /clientesServicos\(q\.q, usuario\)/);
+});
