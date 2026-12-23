@@ -8,7 +8,9 @@
 section.v2-app { background: transparent; }
 /* Barra de filtro (visão/ano/fechamento) que na Aplicação 2 ficava no topo. */
 .v2-app .v2-filtro { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
-.v2-app .v2-filtro .ctl { display: flex; align-items: center; gap: 8px; }
+.v2-app .v2-filtro .ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.v2-app .v2-filtro .ctl > * { flex: none; }
+.v2-app .v2-filtro .ctl select { width: auto; }
 /* DRE do projeto (portal): na impressão o .v2-app da tela some, o portal fica. */
 @media print {
   body.print-proj .v2-portal { display: block !important; }
