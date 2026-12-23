@@ -106,7 +106,7 @@ const isNumeric = (t) => ['money', 'calc-money', 'int', 'num', 'calc-pct', 'comi
 const semValor = (x) => x === null || x === undefined || x === ''
 const valorCol = (c, r) => (!semValor(r[c.k]) ? r[c.k] : c.t === 'comissao' ? r.comissao_calc : c.t === 'nf' ? r.valor_nf_calc : r[c.k])
 
-export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovoConsumido, extraFilter, extraBar, rowsHook, nomeBotao, podeNovo = true }) {
+export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovoConsumido, abrirId, onAbrirConsumido, onVoltarOrigem, extraFilter, extraBar, rowsHook, nomeBotao, podeNovo = true }) {
   const { visao, meta, refreshKey, bump, ano } = useApp()
   const [rows, setRows] = useState(null)
   const [erro, setErro] = useState('')
@@ -172,6 +172,16 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
   }
   const fechar = () => { setEdit(null); setErro(''); setFp(null) }
   useEffect(() => { if (novoInicial) { abrir({ ...defaults, ...novoInicial }); onNovoConsumido && onNovoConsumido() } }, [novoInicial]) // eslint-disable-line
+  // Vindo de Clientes e serviços: abre direto dentro do projeto selecionado
+  // assim que a lista carrega; fechar oferece voltar para a grade de clientes.
+  const [veioDeOrigem, setVeioDeOrigem] = useState(false)
+  useEffect(() => {
+    if (!abrirId || !rows) return
+    const r = rows.find((x) => Number(x.id) === Number(abrirId))
+    if (r) { abrir({ ...r }, r.id); setVeioDeOrigem(true) }
+    else setErro('O projeto selecionado não foi encontrado nesta tela. Ele pode ter sido excluído ou estar em outra empresa/visão.')
+    onAbrirConsumido && onAbrirConsumido()
+  }, [abrirId, rows]) // eslint-disable-line
 
   const hasAlert = schema.cols.some((c) => c.k === 'alerta')
   const cols = schema.cols.filter((c) => !hidden.has(c.k))
@@ -517,6 +527,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
             {edit.id && schema.vigencia && !cur.renovado_para && ['VIGENTE', 'RENOVACAO', 'FINALIZADO'].includes(cur.etapa) &&
               <button className="btn gold" onClick={() => abrirRenovar(cur)}>Renovar</button>}
             {fp && fp.dirty && <span className="muted" style={{ marginRight: 'auto' }}>Forma de pagamento alterada: clique em Salvar para gravar.</span>}
+            {veioDeOrigem && onVoltarOrigem && <button className="btn" onClick={() => { fechar(); setVeioDeOrigem(false); onVoltarOrigem() }}>← Voltar aos clientes</button>}
             <button className="btn" onClick={fechar}>Cancelar</button>
             <button className="btn pri" onClick={save}>Salvar</button></>}>
           {schema.grupos.length > 1 && <Tabs tabs={schema.grupos.map((g) => [g, g])} value={aba} onChange={setAba} />}

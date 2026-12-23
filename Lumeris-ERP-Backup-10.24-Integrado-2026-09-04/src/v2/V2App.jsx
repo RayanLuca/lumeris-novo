@@ -132,6 +132,7 @@ export default function V2App() {
   const [rotaInstalacoes, setRotaInstalacoes] = useState('instalacoes')
   const [rotaCrm, setRotaCrm] = useState('crm')
   const [rotaVisao, setRotaVisao] = useState('obras')
+  const [abrirProjeto, setAbrirProjeto] = useState(null) // {pagina, id}: abrir direto dentro do projeto (vindo de Clientes e serviços)
   const carregando = useRef(false)
 
   const papelRef = useRef(null)
@@ -207,6 +208,10 @@ export default function V2App() {
     if (!view) return
     if (pagina === 'instalacoes') setRotaInstalacoes('instalacoes')
     if (pagina === 'crm') setRotaCrm(String(p).startsWith('crm/') ? String(p) : 'crm')
+    // 'instalacao/123' etc.: a tela de destino abre o registro 123 já dentro dele
+    const idProjeto = String(p || '').split('/')[1]
+    if (['instalacao', 'manutencao', 'continua', 'seguro', 'monitoramento'].includes(pagina) && /^\d+$/.test(idProjeto || ''))
+      setAbrirProjeto({ pagina, id: Number(idProjeto) })
     if (typeof window.LumerisSetView === 'function') window.LumerisSetView(view)
     else document.querySelector(`.nav-item[data-view="${view}"]`)?.click()
   }, [])
@@ -242,6 +247,9 @@ export default function V2App() {
   }
   const crud = (pg) => (
     <CrudPage key={pg} tabela={SCHEMAS[pg].tabela || pg} schema={SCHEMAS[pg]} defaults={dataCrud[pg]}
+      abrirId={abrirProjeto && abrirProjeto.pagina === pg ? abrirProjeto.id : null}
+      onAbrirConsumido={() => setAbrirProjeto(null)}
+      onVoltarOrigem={() => go('clientes')}
       extraBar={pg === 'custos' ? (
         <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={custosMes} onChange={(e) => setCustosMes(e.target.checked)} /> Só {MESES_LONGOS[ctx.mesFech - 1]}/{ctx.ano}</label>) : null}
       rowsHook={pg === 'custos' && custosMes ? (r) => r.filter((x) => x.ano === ctx.ano && x.mes === ctx.mesFech)
