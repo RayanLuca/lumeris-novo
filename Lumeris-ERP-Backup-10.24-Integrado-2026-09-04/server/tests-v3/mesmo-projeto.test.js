@@ -71,6 +71,24 @@ test("vira um só, e a ponte não cria de novo", { skip: semBanco }, async (t) =
   await confere("depois de mexer no projeto e sincronizar");
   assert.equal((await J.juntar(arq, opc)).total.novas, 0);
   await confere("depois de repetir");
+
+  // apareceu outro projeto do mesmo serviço e a equipe lançou a obra nele: o andamento vai para o que fica
+  estado.projects.push({ id: "p5", name: "LEV 0166-11-26 - Gil Tavares", customerId: "c2", contractValue: 900, status: "ativo" });
+  await store.importFullBackup(estado, { ...admin, mutationId: "m3" });
+  await P.sincronizar({});
+  const novo = (await v2.one("SELECT id_v2 FROM ligacao_app1 WHERE tipo='projeto' AND id_app1='p5'")).id_v2;
+  const fica = (await v2.one("SELECT id_v2 FROM ligacao_app1 WHERE tipo='projeto' AND id_app1='p2'")).id_v2;
+  await v2.query("UPDATE projeto_detalhes SET kit_entrega='2026-11-30', atualizado_por='Equipe' WHERE vinc_ref=$1", [novo]);
+  await v2.query("INSERT INTO obra_status (vinc_tab, vinc_ref, setor, etapa, por) VALUES ('instalacao',$1,'projeto','KIT ENTREGUE','Equipe')", [novo]);
+  // com lançamento da equipe também no que fica, ninguém é sobrescrito: os dois ficam
+  await v2.query("INSERT INTO obra_status (vinc_tab, vinc_ref, setor, etapa, por) VALUES ('instalacao',$1,'projeto','OUTRA','Equipe')", [fica]);
+  assert.equal((await J.juntar(arq, opc)).pendencias.filter((p) => p.codigo === "projeto_preso").length, 1);
+  await v2.query("DELETE FROM obra_status WHERE vinc_ref=$1", [fica]);
+  assert.equal((await J.juntar(arq, opc)).pendencias.filter((p) => p.codigo === "projeto_preso").length, 0);
+  await P.sincronizar({});
+  await confere("depois de unir o repetido com obra");
+  assert.equal((await v2.one("SELECT kit_entrega FROM projeto_detalhes WHERE vinc_ref=$1", [fica])).kit_entrega, "2026-11-30");
+  assert.equal((await v2.one("SELECT etapa FROM obra_status WHERE vinc_ref=$1", [fica])).etapa, "KIT ENTREGUE");
   const c = await P.projetoConsolidado("p1");
   assert.equal(c.financeiro.parcelas_total, 700);
   // apagado no Financeiro daqui: o projeto volta a ser espelhado
