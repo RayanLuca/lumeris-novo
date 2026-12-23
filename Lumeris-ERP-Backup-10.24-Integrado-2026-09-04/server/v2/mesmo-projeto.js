@@ -51,6 +51,22 @@ const USOS = [
   ["contas_parcelas", "origem='instalacao' AND ref=$1::text AND (conta_id IS NOT NULL OR banco IS NOT NULL)"],
 ];
 
+// Andamento da obra lançado no projeto repetido (kit, etapa): vai para o registro que fica, e o repetido pode sair.
+// Só quando não há mais nada em cima dele e o que fica não tem lançamento da equipe no mesmo lugar.
+const DA_OBRA = new Set(["obra_status", "projeto_detalhes"]);
+async function levarObra(ctx, de, para, usos) {
+  if (!usos.every((t) => DA_OBRA.has(t))) return false;
+  if (await ctx.one("SELECT 1 AS x FROM projeto_detalhes WHERE vinc_ref=$1::bigint AND atualizado_por IS DISTINCT FROM 'ponte-app1' LIMIT 1", [para])) return false;
+  if (await ctx.one(`SELECT 1 AS x FROM obra_status a JOIN obra_status b ON b.setor=a.setor AND b.vinc_tab='instalacao' AND b.vinc_ref=$2::bigint
+    WHERE a.vinc_tab='instalacao' AND a.vinc_ref=$1::bigint LIMIT 1`, [de, para])) return false;
+  if (usos.includes("projeto_detalhes")) {
+    await ctx.query("DELETE FROM projeto_detalhes WHERE vinc_ref=$1::bigint", [para]);
+    await ctx.query("UPDATE projeto_detalhes SET vinc_ref=$2::bigint WHERE vinc_ref=$1::bigint", [de, para]);
+  }
+  await ctx.query("UPDATE obra_status SET vinc_ref=$2::bigint WHERE vinc_tab='instalacao' AND vinc_ref=$1::bigint", [de, para]);
+  return true;
+}
+
 // Antes de juntar: acha os pares e retira parcelas e linhas que a ponte tinha espelhado.
 // Devolve { lugar: Map(linha do notebook -> id da instalacao daqui), pares: [...], presos: [...] }
 async function reconhecer(ctx, tabelas, projetos, mapa) {
@@ -92,6 +108,8 @@ async function reconhecer(ctx, tabelas, projetos, mapa) {
       if (!proprio && ocupados.has(id)) continue;
       const usos = [];
       for (const [t, onde] of USOS) if (await ctx.one(`SELECT 1 AS x FROM ${t} WHERE ${onde} LIMIT 1`, [id])) usos.push(t);
+      const fica = jaMapeado && String(jaMapeado.destino_id);
+      if (usos.length && !proprio && c.tab === "instalacao" && espelhos.has(fica) && await levarObra(ctx, id, fica, usos)) usos.length = 0;
       if (usos.length && !(proprio && jaMapeado)) {
         presos.push({ l, tab: c.tab, detalhe: `${nome}: parece o mesmo de ${c.espelho.id_projeto} (${c.espelho.cliente}), mas já há lançamentos feitos aqui (${usos.join(", ")}). Os dois ficaram.` });
         continue;
