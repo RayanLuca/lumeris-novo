@@ -8,6 +8,7 @@ import { api, brl, dateBR, preencherCep, preencherCnpj, useApp } from '../lib'
 import { Field, Modal, useToast } from '../components/ui'
 import { fmtDoc } from './FiscalEmissor'
 import '../relatorios.css'
+import './Clientes.css'
 
 const VAZIO = { nome: '', cpf_cnpj: '', ie: '', ind_ie: '9', im: '', email: '', telefone: '', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', cod_municipio: '', uf: '' }
 const TELA = { instalacao: 'instalacao', manutencao: 'manutencao', preventiva: 'continua', seguros: 'seguro' }
@@ -22,6 +23,20 @@ export function nomeExibicao(nome) {
     const dec = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     return dec.includes('�') ? t : dec
   } catch { return t }
+}
+
+// Cor discreta do selo de status, só apresentação: o texto continua o do cadastro.
+export function classeStatus(status) {
+  const t = String(status || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (/conclu|finaliz|entreg|ativ|vigente|homologad|aprovad/.test(t)) return 'badge ok'
+  if (/cancel|vencid|atrasad|inadimpl|suspens|reprovad/.test(t)) return 'badge bad'
+  if (/andamento|aguard|pendente|execu|instalando|programad/.test(t)) return 'badge warn'
+  return 'badge info'
+}
+function iniciais(nome) {
+  const partes = nomeExibicao(nome).trim().split(/\s+/).filter(Boolean)
+  if (!partes.length) return '?'
+  return (partes[0][0] + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase()
 }
 
 function Historico({ id }) {
@@ -95,17 +110,22 @@ function SemVinculo({ clientes, mudou }) {
     try { await api('fiscal/tomadores/vincular', { method: 'POST', body: { tab: p.tab, ref: p.id, cliente_id: cid } }); load(); mudou() } catch (e) { setErro(e.message) }
   }
   if (!lista) return null
-  return <div className="card">
-    <h2>Projetos sem cliente ligado · {lista.length}</h2>
+  return <div className="card cli-semvinculo">
+    <h2>Projetos sem cliente ligado {lista.length > 0 && <span className="badge warn">{lista.length} para vincular</span>}</h2>
     <div className="sub">Escolha o cliente do cadastro ou cadastre a partir do nome do projeto. Os que tinham o nome igual a um cliente já foram ligados sozinhos.</div>
     {erro && <div className="err">{erro}</div>}
-    {lista.length === 0 ? <div className="muted">Todos os projetos estão ligados.</div>
-      : <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t"><thead><tr><th>Data</th><th>Projeto</th><th>Tipo</th><th>Nome no projeto</th><th className="num">Valor</th><th style={{ width: 320 }}>Cliente do cadastro</th></tr></thead><tbody>
-        {lista.map((p) => <tr key={p.tab + p.id}><td>{dateBR(p.data)}</td><td>{p.codigo}</td><td>{p.tipo}</td><td>{p.cliente}</td><td className="num">{brl(p.valor)}</td>
-          <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            <select value="" onChange={(e) => e.target.value && ligar(p, Number(e.target.value))} style={{ flex: 1, minWidth: 0 }}><option value="">Escolher…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
-            <button className="btn sm" onClick={() => setNovo(p)}>+ Cadastrar</button></div></td></tr>)}
-      </tbody></table></div>}
+    {lista.length === 0 ? <div className="cli-vazio"><b>Tudo vinculado</b>Todos os projetos estão ligados a um cliente.</div>
+      : <div className="cli-linhas">
+        {lista.map((p) => <div key={p.tab + p.id} className="cli-linha">
+          <span className="cli-codigo">{p.codigo || `#${p.id}`}</span>
+          <span className="cli-tipo">{p.tipo}{p.data ? ` · ${dateBR(p.data)}` : ''}</span>
+          <span className="cli-nome-proj" title={p.cliente || ''}>{p.cliente || 'Sem nome no projeto'}</span>
+          <span className="cli-valor num">{brl(p.valor)}</span>
+          <span className="cli-ligar">
+            <select aria-label={`Cliente do projeto ${p.codigo || p.id}`} value="" onChange={(e) => e.target.value && ligar(p, Number(e.target.value))}><option value="">Escolher cliente…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{nomeExibicao(c.nome)}</option>)}</select>
+            <button className="btn sm" onClick={() => setNovo(p)}>+ Cadastrar</button></span>
+        </div>)}
+      </div>}
     {novo && <ClienteModal c={{ nome: String(novo.cliente || '').replace(/\s*\([^)]*\)\s*$/, '') }} onClose={() => setNovo(null)}
       onSalvo={async (m, id) => { const p = novo; setNovo(null); if (id) await ligar(p, id); mudou(m) }} />}
   </div>
@@ -114,12 +134,18 @@ function SemVinculo({ clientes, mudou }) {
 function ServicosDoCliente({ c, podeValor }) {
   const { go } = useApp()
   if (!c.servicos || c.servicos.length === 0)
-    return <div className="muted" style={{ padding: '8px 2px' }}>Nenhum serviço ou projeto ligado a este cliente ainda.</div>
-  return <div className="tablewrap"><table className="t"><thead><tr><th>Projeto</th><th>Serviço</th><th>Status</th><th>Data</th><th>Vigência até</th>{podeValor && <th className="num">Valor</th>}</tr></thead><tbody>
-    {c.servicos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(TELA[p.tab])} title="Abrir a tela do projeto">
-      <td><b>{p.codigo || `#${p.id}`}</b></td><td>{p.tipo}</td><td>{p.status || '—'}</td><td>{dateBR(p.data)}</td>
-      <td>{p.proxima_data ? dateBR(p.proxima_data) : '—'}</td>{podeValor && <td className="num">{brl(p.valor)}</td>}</tr>)}
-  </tbody></table></div>
+    return <div className="cli-sem-servico">Nenhum serviço ou projeto ligado a este cliente ainda.</div>
+  return <div className={`cli-servicos${podeValor ? '' : ' sem-valor'}`}>
+    <div className="cli-serv-cab" aria-hidden="true"><span>Projeto</span><span>Serviço</span><span>Status</span><span>Data</span><span>Vigência até</span>{podeValor && <span className="num">Valor</span>}</div>
+    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => go(TELA[p.tab])} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(TELA[p.tab]) } }} title="Abrir a tela do projeto">
+      <span className="cli-codigo">{p.codigo || `#${p.id}`}</span>
+      <span className="cli-tipo">{p.tipo}</span>
+      <span className={classeStatus(p.status)}>{p.status || 'Sem status'}</span>
+      <span className="cli-data">{p.data ? dateBR(p.data) : '—'}</span>
+      <span className="cli-data cli-vigencia">{p.proxima_data ? <><span className="cli-ate">até </span>{dateBR(p.proxima_data)}</> : '—'}</span>
+      {podeValor && <span className="cli-valor num">{brl(p.valor)}</span>}
+    </div>)}
+  </div>
 }
 
 export default function Clientes() {
@@ -134,41 +160,57 @@ export default function Clientes() {
   const resumo = dados ? dados.resumo : null
   const podeValor = dados ? dados.pode_ver_valor : false
   return (
-    <div className="rel-pagina">
+    <div className="rel-pagina cli-pagina">
       <div className="card">
-        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}><h2 style={{ margin: 0 }}>Clientes e serviços</h2><span className="spacer" />
-          <input type="search" placeholder="Buscar cliente, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300, maxWidth: '100%' }} />
-          <button className="btn gold" onClick={() => setEd({})}>+ Novo cliente</button></div>
-        <div className="sub" style={{ margin: '6px 0 10px' }}>Cada cliente com todos os projetos e serviços dele. Um cliente pode ter vários projetos; cada projeto pertence a um cliente só. Toque no cliente para ver os serviços e no serviço para abrir o projeto.</div>
-        {resumo && <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          <span className="muted"><b>{resumo.clientes}</b> clientes</span>
-          <span className="muted"><b>{resumo.servicos}</b> serviços/projetos ligados</span>
-          <span className="muted"><b>{resumo.clientes_sem_servico}</b> sem serviço ainda</span>
-          <span className="muted"><b>{resumo.sem_cliente}</b> projetos sem cliente vinculado</span>
+        <div className="cli-topo">
+          <div>
+            <h2>Clientes e serviços</h2>
+            <p className="sub cli-sub">Cada cliente com todos os projetos e serviços dele. Um cliente pode ter vários projetos; cada projeto pertence a um cliente só.</p>
+          </div>
+          <div className="cli-acoes">
+            <input className="cli-busca" type="search" aria-label="Buscar cliente, CPF/CNPJ ou código do projeto" placeholder="Buscar cliente, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="btn gold cli-novo" onClick={() => setEd({})}>+ Novo cliente</button>
+          </div>
+        </div>
+        {resumo && <div className="cli-resumo">
+          <div className="cli-stat"><b>{resumo.clientes}</b><span>Clientes</span></div>
+          <div className="cli-stat"><b>{resumo.servicos}</b><span>Serviços ligados</span></div>
+          <div className="cli-stat"><b>{resumo.clientes_sem_servico}</b><span>Sem serviço ainda</span></div>
+          <div className={`cli-stat${resumo.sem_cliente > 0 ? ' alerta' : ''}`}><b>{resumo.sem_cliente}</b><span>Projetos sem cliente</span></div>
         </div>}
         {erro && <div className="err">{erro}</div>}
-        {!dados && !erro && <div className="muted" style={{ padding: 14 }}>Carregando clientes e serviços…</div>}
-        {dados && lista.length === 0 && <div className="muted" style={{ padding: 14 }}>Nenhum cliente encontrado.</div>}
-        <div>
+        {!dados && !erro && <div className="cli-carregando"><div className="cli-spinner" aria-hidden="true" />Carregando clientes e serviços…</div>}
+        {dados && lista.length === 0 && <div className="cli-vazio">
+          <b>{q ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado ainda'}</b>
+          {q ? <>Nada bate com “{q}”. Confira a busca ou cadastre um cliente novo.</> : 'Cadastre o primeiro cliente para ligar os projetos e serviços dele.'}
+          {q && <div><button className="btn sm" onClick={() => setQ('')}>Limpar busca</button></div>}
+        </div>}
+        <div className="cli-lista">
           {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => {
             const expandido = aberto === c.id
-            return <div key={c.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)', padding: '10px 2px' }}>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <button className="btn sm" aria-expanded={expandido} onClick={() => setAberto(expandido ? null : c.id)}>{expandido ? '▾' : '▸'}</button>
-                <button className="btn sm" style={{ fontWeight: 700 }} onClick={() => setAberto(expandido ? null : c.id)}>{nomeExibicao(c.nome)}</button>
-                <span className="muted">{c.qtd_servicos} {c.qtd_servicos === 1 ? 'serviço' : 'serviços'}</span>
-                {podeValor && c.qtd_servicos > 0 && <span className="muted">{brl(c.total_servicos)}</span>}
-                <span className="muted">{c.municipio ? `${c.municipio}/${c.uf || ''}` : ''}</span>
-                <span className="muted">{fmtDoc(c.cpf_cnpj || '')}</span>
-                <span className="spacer" />
-                <button className="btn sm" onClick={() => setEd(c)}>Editar cadastro</button>
+            const meta = [c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', fmtDoc(c.cpf_cnpj || ''), c.telefone, c.email].filter(Boolean).join(' · ')
+            return <section key={c.id} className={`cli-bloco${expandido ? ' aberto' : ''}`}>
+              <div className="cli-cab">
+                <div className="cli-abrir" role="button" tabIndex={0} aria-expanded={expandido} onClick={() => setAberto(expandido ? null : c.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAberto(expandido ? null : c.id) } }} title={expandido ? 'Esconder os serviços' : 'Ver os serviços deste cliente'}>
+                  <span className="cli-avatar" aria-hidden="true">{iniciais(c.nome)}</span>
+                  <span className="cli-quem">
+                    <span className="cli-nome">{nomeExibicao(c.nome)}</span>
+                    {meta && <span className="cli-meta">{meta}</span>}
+                  </span>
+                  <span className="cli-contagem">
+                    <b>{c.qtd_servicos}</b>
+                    <span>{c.qtd_servicos === 1 ? 'serviço' : 'serviços'}</span>
+                    {podeValor && c.qtd_servicos > 0 && <span className="cli-total">{brl(c.total_servicos)}</span>}
+                  </span>
+                  <span className="cli-seta" aria-hidden="true">{expandido ? '▾' : '▸'}</span>
+                </div>
+                <button className="btn sm cli-editar" onClick={() => setEd(c)}>Editar cadastro</button>
               </div>
-              {(c.email || c.telefone) && <div className="muted" style={{ marginLeft: 'clamp(0px, 6vw, 44px)' }}>{[c.email, c.telefone].filter(Boolean).join(' · ')}</div>}
-              {expandido && <div style={{ margin: '8px 0 4px clamp(0px, 6vw, 44px)' }}><ServicosDoCliente c={c} podeValor={podeValor} /></div>}
-            </div>
+              {expandido && <ServicosDoCliente c={c} podeValor={podeValor} />}
+            </section>
           })}
         </div>
-        {lista.length > 50 && <div className="row" style={{ marginTop: 8, gap: 8, alignItems: 'center' }}>
+        {lista.length > 50 && <div className="cli-paginacao">
           <button className="btn sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>
           <span className="muted">{pagina * 50 + 1}–{Math.min(lista.length, pagina * 50 + 50)} de {lista.length} clientes</span>
           <button className="btn sm" disabled={(pagina + 1) * 50 >= lista.length} onClick={() => setPagina(pagina + 1)}>Próxima</button>

@@ -84,6 +84,14 @@ test("tela e rota de Clientes e serviços existem", () => {
   assert.match(tela, /Clientes e serviços/);
   assert.match(tela, /fiscal\/tomadores\/servicos/);
   assert.match(tela, /Nenhum serviço ou projeto ligado/);
+  // visual clean (23/12/2026): bloco por cliente, resumo e serviços em linhas
+  const css = ler("src/v2/pages/Clientes.css");
+  assert.match(tela, /cli-resumo/);
+  assert.match(tela, /cli-bloco/);
+  assert.match(tela, /cli-servico/);
+  assert.match(tela, /classeStatus/);
+  assert.match(css, /tabular-nums/);
+  assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(rotas, /a2 === "servicos"/);
   assert.match(rotas, /clientesServicos\(q\.q, usuario\)/);
 });
