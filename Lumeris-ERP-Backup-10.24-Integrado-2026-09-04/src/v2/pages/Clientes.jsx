@@ -76,7 +76,7 @@ export function ClienteModal({ c, onClose, onSalvo }) {
     try {
       const r = await api('fiscal/tomadores', { method: 'POST', body: ed })
       const lig = r.projetos_ligados ? ` ${r.projetos_ligados} projeto(s) com o mesmo nome foram ligados a ele.` : ''
-      onSalvo((ed.id ? 'Cliente atualizado.' : 'Cliente incluído.') + lig, r.id)
+      onSalvo((ed.id ? 'Cliente atualizado.' : `Cliente incluído${r.codigo_lumeris ? ` com o ID ${r.codigo_lumeris}` : ''}.`) + lig, r.id)
     } catch (e) { setErro(e.message) }
   }
   async function excluir() {
@@ -89,6 +89,7 @@ export function ClienteModal({ c, onClose, onSalvo }) {
       {erro && <div className="err">{erro}</div>}
       {info && <div className="note info" style={{ marginBottom: 8 }}>{info}</div>}
       <div className="fields">
+        <Field label="ID do cliente (imutável)"><input value={ed.codigo_lumeris || 'Gerado ao salvar'} readOnly disabled title="Gerado na criação e nunca muda, mesmo alterando o nome" /></Field>
         <Field label="CPF ou CNPJ (o CNPJ preenche o resto)"><input autoFocus value={ed.cpf_cnpj} onChange={u('cpf_cnpj')} onBlur={(e) => aoSairDoc(e.target.value)} /></Field>
         <Field label="Nome / razão social *"><input value={ed.nome} onChange={u('nome')} /></Field>
         <Field label="E-mail (recebe a nota)"><input value={ed.email} onChange={u('email')} /></Field>
@@ -131,7 +132,7 @@ function SemVinculo({ clientes, mudou }) {
           <span className="cli-nome-proj" title={p.cliente || ''}>{p.cliente || 'Sem nome no projeto'}</span>
           <span className="cli-valor num">{brl(p.valor)}</span>
           <span className="cli-ligar">
-            <select aria-label={`Cliente do projeto ${p.codigo || p.id}`} value="" onChange={(e) => e.target.value && ligar(p, Number(e.target.value))}><option value="">Escolher cliente…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{nomeExibicao(c.nome)}</option>)}</select>
+            <select aria-label={`Cliente do projeto ${p.codigo || p.id}`} value="" onChange={(e) => e.target.value && ligar(p, Number(e.target.value))}><option value="">Escolher cliente…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.codigo_lumeris ? `${c.codigo_lumeris} · ` : ''}{nomeExibicao(c.nome)}</option>)}</select>
             <button className="btn sm" onClick={() => setNovo(p)}>+ Cadastrar</button></span>
         </div>)}
       </div>}
@@ -162,7 +163,7 @@ function ServicosDoCliente({ c, podeValor, onAbrir }) {
 // projetos dele; selecionar um projeto abre a tela dele para mexer. Fechar
 // volta para a grade sem perder busca nem posição.
 function JanelaCliente({ c, podeValor, onClose, onEditar }) {
-  const meta = [c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', fmtDoc(c.cpf_cnpj || ''), c.telefone, c.email].filter(Boolean).join(' · ')
+  const meta = [c.codigo_lumeris, c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', fmtDoc(c.cpf_cnpj || ''), c.telefone, c.email].filter(Boolean).join(' · ')
   return (
     <Modal title={nomeExibicao(c.nome)} onClose={onClose} wide
       footer={<><button className="btn" style={{ marginRight: 'auto' }} onClick={() => onEditar(c)}>Editar cadastro</button><button className="btn pri" onClick={onClose}>Fechar</button></>}>
@@ -197,7 +198,7 @@ export default function Clientes() {
         <h2>Seus clientes, projeto a projeto</h2>
         <p>Cada cliente tem o card dele. Toque no card para abrir a janelinha com os projetos e selecionar qual você quer mexer.</p>
         <div className="cli-acoes">
-          <input className="cli-busca" type="search" aria-label="Buscar cliente, CPF/CNPJ ou código do projeto" placeholder="Buscar cliente, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="cli-busca" type="search" aria-label="Buscar cliente, ID L001, CPF/CNPJ ou código do projeto" placeholder="Buscar cliente, ID L001, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn gold cli-novo" onClick={() => setEd({})}>+ Novo cliente</button>
         </div>
       </header>
@@ -224,7 +225,7 @@ export default function Clientes() {
                 <span className="cli-veu" aria-hidden="true" />
                 <span className="cli-avatar" aria-hidden="true">{iniciais(c.nome)}</span>
                 <span className="cli-card-conteudo">
-                  <span className="cli-kicker">{c.qtd_servicos} {c.qtd_servicos === 1 ? 'projeto' : 'projetos'}</span>
+                  <span className="cli-kicker">{c.codigo_lumeris ? <b className="cli-id">{c.codigo_lumeris}</b> : null}{c.codigo_lumeris ? ' · ' : ''}{c.qtd_servicos} {c.qtd_servicos === 1 ? 'projeto' : 'projetos'}</span>
                   <strong>{nomeExibicao(c.nome)}</strong>
                   {meta && <span className="cli-card-meta">{meta}</span>}
                   {podeValor && tem && <span className="cli-card-valor">{brl(c.total_servicos)}</span>}
