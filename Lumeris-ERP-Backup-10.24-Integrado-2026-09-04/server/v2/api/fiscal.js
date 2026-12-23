@@ -689,10 +689,13 @@ function limparTomador(d) {
 async function tomadores(q, limite) {
   const texto = `%${s(q).trim()}%`;
   const rows = await all(
-    "SELECT * FROM fiscal_tomadores WHERE nome ILIKE $1 OR cpf_cnpj ILIKE $1 ORDER BY nome LIMIT $2",
+    "SELECT * FROM fiscal_tomadores WHERE nome ILIKE $1 OR cpf_cnpj ILIKE $1 OR codigo_lumeris ILIKE $1 ORDER BY nome LIMIT $2",
     [texto, limite]);
   return rows.map((r) => ({
-    ...jm(r.dados), id: r.id, nome: r.nome, cpf_cnpj: r.cpf_cnpj, atualizado_em: r.atualizado_em,
+    // codigo_lumeris (L001) vem da coluna, nunca do JSON de dados: é o ID
+    // imutável do cliente, gerado pelo banco (migração 011).
+    ...jm(r.dados), id: r.id, nome: r.nome, cpf_cnpj: r.cpf_cnpj,
+    codigo_lumeris: r.codigo_lumeris || null, atualizado_em: r.atualizado_em,
   }));
 }
 async function guardarTomador(tom) {
@@ -700,7 +703,7 @@ async function guardarTomador(tom) {
   if (nome === "") return;
   const dd = {};
   for (const [k, val] of Object.entries(asMap(tom)))
-    if (!["id", "nome", "cpf_cnpj"].includes(k)) dd[k] = val;
+    if (!["id", "nome", "cpf_cnpj", "codigo_lumeris"].includes(k)) dd[k] = val;
   await transacao(async (tx) => {
     const r = await tx.one(
       `SELECT id FROM fiscal_tomadores
@@ -765,17 +768,18 @@ async function salvarCliente(body, quem, ip) {
       "UPDATE fiscal_tomadores SET nome=$1, cpf_cnpj=$2, dados=$3, atualizado_em=$4 WHERE id=$5",
       [tom.nome, doc === "" ? null : doc, js(dd), agora(), cid]);
     await trilha(quem, ip, "editar", "fiscal_tomadores", cid, antes, { ...tom, cpf_cnpj: doc });
-    return { ok: true, id: cid };
+    // o ID L001 não muda na edição, mesmo se vier outro no corpo do pedido
+    return { ok: true, id: cid, codigo_lumeris: antes.codigo_lumeris || null };
   }
   const gr = { ...tom, cpf_cnpj: doc };
   await guardarTomador(gr);
   const r = await one(
-    `SELECT id FROM fiscal_tomadores
+    `SELECT id, codigo_lumeris FROM fiscal_tomadores
      WHERE (cpf_cnpj=$1 AND $1<>'') OR (nome=$2 AND COALESCE(cpf_cnpj,'')='')
      ORDER BY atualizado_em DESC LIMIT 1`, [doc, tom.nome]);
   await trilha(quem, ip, "criar", "fiscal_tomadores", r ? r.id : null, null, gr);
   const ligados = r ? await vincularPorNome(r.id) : 0;
-  return { ok: true, id: r ? r.id : null, projetos_ligados: ligados };
+  return { ok: true, id: r ? r.id : null, codigo_lumeris: r ? r.codigo_lumeris : null, projetos_ligados: ligados };
 }
 function linhaProjeto(tab, r) {
   const c = TABS_CLIENTE[tab];
@@ -848,7 +852,7 @@ function agruparClientesServicos(clientes, projetos, opcoes) {
   const lista = [];
   for (const c of clientes || []) {
     const servicos = (porCliente.get(Number(c.id)) || []).sort(ordena);
-    const achou = casa(c.nome) || casa(c.cpf_cnpj) || casa(c.municipio)
+    const achou = casa(c.nome) || casa(c.cpf_cnpj) || casa(c.municipio) || casa(c.codigo_lumeris)
       || servicos.some((p) => casa(p.codigo) || casa(p.tipo) || casa(p.cliente) || casa(p.status));
     if (!achou) continue;
     lista.push({

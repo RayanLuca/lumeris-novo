@@ -14,8 +14,8 @@ const raiz = path.join(__dirname, "..", "..");
 const ler = (p) => fs.readFileSync(path.join(raiz, p), "utf8");
 
 const clientes = [
-  { id: 1, nome: "Maria Silva", cpf_cnpj: "12345678901", municipio: "Sorocaba", uf: "SP" },
-  { id: 2, nome: "João Souza", cpf_cnpj: "", municipio: "Itu", uf: "SP" },
+  { id: 1, codigo_lumeris: "L001", nome: "Maria Silva", cpf_cnpj: "12345678901", municipio: "Sorocaba", uf: "SP" },
+  { id: 2, codigo_lumeris: "L002", nome: "João Souza", cpf_cnpj: "", municipio: "Itu", uf: "SP" },
   { id: 3, nome: "Ana Sem Projeto", cpf_cnpj: "", municipio: "", uf: "" },
 ];
 const projetos = [
@@ -118,4 +118,24 @@ test("selecionar projeto abre dentro dele, nos 4 tipos (23/12/2026)", () => {
   assert.match(crud, /Voltar aos clientes/);
   // busca guardada para a volta à grade
   assert.match(tela, /buscaGuardada/);
+});
+
+test("busca acha pelo ID imutável L001 e a migração 011 trava a troca", () => {
+  assert.deepEqual(agruparClientesServicos(clientes, projetos, { q: "L001" }).clientes.map((c) => c.id), [1]);
+  assert.deepEqual(agruparClientesServicos(clientes, projetos, { q: "l002" }).clientes.map((c) => c.id), [2]);
+  const mig = ler("server/v2/migrations/011_cliente_codigo_lumeris.sql");
+  assert.match(mig, /ADD COLUMN IF NOT EXISTS codigo_lumeris/);
+  assert.match(mig, /CREATE SEQUENCE IF NOT EXISTS fiscal_tomadores_codigo_seq/);
+  assert.match(mig, /row_number\(\) OVER \(ORDER BY id\)/);
+  assert.match(mig, /CREATE UNIQUE INDEX IF NOT EXISTS fiscal_tomadores_codigo_lumeris_idx/);
+  assert.match(mig, /NEW\.codigo_lumeris := OLD\.codigo_lumeris/);
+  assert.match(mig, /EXECUTE PROCEDURE fiscal_tomadores_codigo_imutavel/);
+  assert.doesNotMatch(mig, /EXECUTE FUNCTION|CREATE OR REPLACE TRIGGER/);
+  const tela = ler("src/v2/pages/Clientes.jsx");
+  assert.match(tela, /cli-id/);
+  assert.match(tela, /ID do cliente \(imutável\)/);
+  assert.match(tela, /readOnly disabled/);
+  const rotas = ler("server/v2/api/fiscal.js");
+  assert.match(rotas, /codigo_lumeris ILIKE/);
+  assert.match(rotas, /"codigo_lumeris"\]\.includes\(k\)/);
 });
