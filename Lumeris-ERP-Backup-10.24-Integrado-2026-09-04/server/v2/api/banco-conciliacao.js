@@ -1,4 +1,5 @@
 "use strict";
+const { filtraBusca } = require("../../core/busca");
 // Banco — conciliação, extrato e fluxo (Fase 5): porte de banco/
 // BancoConciliacao.java (sugestões, conciliar, desvincular, buscar, tela),
 // Banco.java (novoLancamento, transferencia) e BancoRelatorios.java
@@ -359,11 +360,10 @@ async function buscarTitulos(queryParams) {
     const m = await movOuErro(q.mov_id);
     if (!tipo) tipo = num(m.valor) > 0 ? "receber" : "pagar";
   }
-  const qn = normTxt(q.q);
   const abertos = !(q.abertos === 0 || q.abertos === "0" || q.abertos === false ||
     q.abertos === "false" || q.abertos === "False");
   const out = [];
-  for (const t of titulos) {
+  for (const t of filtraBusca(titulos, q.q, (x) => [x.cliente, x.descricao, x.categoria, num(x.valor), x.cod])) {
     if (t.link_mov !== null && t.link_mov !== undefined) continue;
     if (truthy(t.sem_valor)) continue;
     if (tipo && tipo !== t.tipo) continue;
@@ -373,8 +373,6 @@ async function buscarTitulos(queryParams) {
     if (truthy(q.ate) && (!truthy(d) || str(d) > str(q.ate))) continue;
     if (q.valor !== null && q.valor !== undefined && q.valor !== "" &&
         Math.abs(num(t.valor) - Math.abs(num(q.valor))) > 0.01) continue;
-    if (qn !== "" && !normTxt(`${str(t.cliente)} ${str(t.descricao)} ${s(t.categoria)} ` +
-        `${str(t.valor)} ${s(t.cod)}`).includes(qn)) continue;
     out.push(resumoTitulo(t, null));
     if (out.length >= 60) break;
   }
@@ -585,7 +583,6 @@ async function telaConciliacao(contaId, queryParams) {
   const contasFin = new Map((await all("SELECT * FROM contas_fin")).map((r) => [r.id, r]));
   const contaPorMov = new Map(
     (await all("SELECT id, conta_id FROM extrato_mov")).map((r) => [r.id, r.conta_id]));
-  const qn = normTxt(q.q);
   let pendentes = 0, arqTotal = 0, sugeridas = 0;
   for (const m of movs) {
     if (!truthy(m.arquivado) && !links.has(m.id)) pendentes++;
@@ -593,7 +590,7 @@ async function telaConciliacao(contaId, queryParams) {
     if (sug.has(m.id) && sug.get(m.id).auto && !links.has(m.id)) sugeridas++;
   }
   const cards = [];
-  for (const m of movs) {
+  for (const m of filtraBusca(movs, q.q, (x) => [x.descricao, num(x.valor)])) {
     const ligado = links.has(m.id);
     const v = num(m.valor);
     if (tab === "pendentes" && (ligado || truthy(m.arquivado) !== arquivados)) continue;
@@ -601,7 +598,6 @@ async function telaConciliacao(contaId, queryParams) {
     if (tipo === "pagamentos" && v >= 0) continue;
     if (truthy(q.de) && str(m.data) < str(q.de)) continue;
     if (truthy(q.ate) && str(m.data) > str(q.ate)) continue;
-    if (qn !== "" && !normTxt(`${str(m.descricao)} ${str(m.valor)}`).includes(qn)) continue;
     const c = {
       id: m.id,
       conta_id: m.conta_id,
@@ -875,11 +871,10 @@ async function extrato(queryParams) {
   const de = truthy(filtros.de) ? str(filtros.de) : "0000-01-01";
   const ate = truthy(filtros.ate) ? str(filtros.ate) : "9999-12-31";
   const sit = truthy(filtros.situacao) ? str(filtros.situacao).toLowerCase() : "todas";
-  const q = normTxt(filtros.q);
   const incluirSem = !falso("sem_extrato" in filtros ? filtros.sem_extrato : "1");
   const fContas = idsFiltro(filtroContas(filtros));
   const fEmp = fEmpDe(filtros);
-  const sel = [];
+  let sel = [];
   for (const l of linhasRelatorio(ctx, filtros)) {
     if (truthy(l.arquivado) && sit !== "arquivado") continue;
     const data = str(l.data);
@@ -892,11 +887,10 @@ async function extrato(queryParams) {
     if (sit === "deposito" && !["Depósito", "Retirada"].includes(st)) continue;
     if (sit === "aberto" && !["Em aberto", "Vencido"].includes(st)) continue;
     if (sit === "nao_conciliado" && st !== "Não conciliado") continue;
-    if (q !== "" && !require("./cliente-codigo").casaCodigo(filtros.q, l.cliente_codigo, l.cliente_codigo_legado) &&
-        !normTxt(`${str(l.resumo)} ${str(l.cliente)} ${str(l.cliente_codigo)} ${str(l.categoria)} ` +
-        `${str(l.banco_desc)} ${str(l.valor)} ${str(l.conta)}`).includes(q)) continue;
     sel.push(l);
   }
+  sel = [...filtraBusca(sel, filtros.q, (l) => [l.resumo, l.cliente, l.cliente_codigo, l.categoria, l.banco_desc, num(l.valor), l.conta],
+    (l) => require("./cliente-codigo").casaCodigo(filtros.q, l.cliente_codigo, l.cliente_codigo_legado))];
   sel.sort((a, b) => {
     const da = str(a.data), db = str(b.data);
     if (da !== db) return da < db ? -1 : 1;

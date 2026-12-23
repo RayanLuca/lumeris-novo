@@ -5,6 +5,7 @@ import { CfgProdutos } from './FiscalProdutos'
 import { CartaCorrecao, CfgNfeExtra, CreditoRecebida, PainelReforma } from './FiscalReforma'
 import { CamposFiscais, CfgOperacoes, ConfirmarEmissao, EMP, Emissor, FiscalModelos, PADRAO, SeloNota, TIPO, cap, corNota, destino, fmtDoc, operacaoDe } from './FiscalEmissor'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 // Bloco Fiscal: painel, notas emitidas (NFS-e municipal/nacional e NF-e), notas recebidas e configuração
 // (dados fiscais, certificado A1, integrações). Sem integração ativa a nota é preparada/validada aqui, emitida no site
@@ -129,9 +130,7 @@ export function FiscalEmitidas() {
   }
   if (erro) return <div className="err">{erro}</div>
   const lsBruta = lista || [], mes = mesAtual()
-  const qNota = buscaNota.trim().toLowerCase()
-  const ls = !qNota ? lsBruta : lsBruta.filter((n) => casaCodigoCliente(buscaNota, n) ||
-    `${n.numero || ''} ${n.tomador?.nome || ''} ${n.cliente_codigo || ''} ${n.tomador?.cpf_cnpj || ''}`.toLowerCase().includes(qNota))
+  const ls = filtraBusca(lsBruta, buscaNota, (n) => [n.numero, n.tomador?.nome, n.cliente_codigo, n.tomador?.cpf_cnpj], (n) => casaCodigoCliente(buscaNota, n))
   const dataNota = (n) => n.data_emissao || n.criado_em                // sem emissão (rascunho/pronta): mês em que foi criada
   const emitida = (n) => ['autorizada', 'emitida_fora'].includes(n.status)
   const meses = mesesDa(ls, dataNota)

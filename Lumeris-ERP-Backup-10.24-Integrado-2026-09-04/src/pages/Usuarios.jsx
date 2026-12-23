@@ -1,5 +1,8 @@
 import React from 'react';
 import './Usuarios.css';
+import '../acessos.js';
+
+const { MODULOS } = window.LumerisAcessos;
 
 export default function UsuariosPage() {
   return (
@@ -63,52 +66,31 @@ export default function UsuariosPage() {
               </option>
             </select>
           </label>
-          <fieldset className={"sector-access-box"}>
+          <fieldset className={"sector-access-box user-access-box"} id={"userAccessBox"}>
             <legend>
-              {"Acessos por setor"}
+              {"Acessos por módulo"}
             </legend>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"financeiro"} defaultChecked />
-              {" Financeiro "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"comercial"} defaultChecked />
-              {" Comercial "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"vendas"} defaultChecked />
-              {" Vendas "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"projetos"} defaultChecked />
-              {" Projetos "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"instaladores"} defaultChecked />
-              {" Instaladores "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"presencas"} />
-              {" Presença de equipe "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"engenharia"} defaultChecked />
-              {" Engenharia "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"estoque"} defaultChecked />
-              {" Estoque "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"protocolos"} defaultChecked />
-              {" Protocolos "}
-            </label>
-            <label className={"checkbox-line"}>
-              <input type={"checkbox"} data-user-sector={"diretoria"} defaultChecked />
-              {" Diretoria "}
-            </label>
+            <small className={"muted user-access-help"}>
+              {"Marque o módulo para liberar tudo dele, ou só as funcionalidades que a pessoa usa. O que não estiver marcado não aparece no menu nem abre."}
+            </small>
+            <div className={"user-access-grid"}>
+              {MODULOS.map(([modulo, funcionalidades]) => (
+                <div className={"user-access-module"} key={modulo}>
+                  <label className={"checkbox-line user-access-title"}>
+                    <input type={"checkbox"} data-user-module={modulo} />
+                    {" "}{modulo}
+                  </label>
+                  {funcionalidades.map(([chave, nome]) => (
+                    <label className={"checkbox-line"} key={chave}>
+                      <input type={"checkbox"} data-user-view={chave} data-module={modulo} />
+                      {" "}{nome}
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </div>
             <small className={"muted"}>
-              {"O gerente comercial visualiza todas as oportunidades do time. O administrador acessa todos os setores automaticamente."}
+              {"Só o administrador tem: Dashboard, Configurações do banco, Configuração fiscal, Configuração de propostas e Usuários. O gerente comercial vê as oportunidades de todo o time."}
             </small>
           </fieldset>
           <label className={"checkbox-line"}>

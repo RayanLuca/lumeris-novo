@@ -6,6 +6,7 @@ import { api, brl, cap, dateBR } from '../lib'
 import { Badge, Field, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 // unificado (21/12/2026): sem hash (é da App 1). Quadro/ficha trocam por evento; Instalações e Protocolos abrem pelo menu.
 const ir = (h) => {
@@ -18,7 +19,6 @@ const ir = (h) => {
   if (h.startsWith('protocolos')) window.LumerisSetView?.('protocolos')
 }
 const NOME_GRUPO = { kit: 'Kit', instalacao: 'Instalação', homologacao: 'Homologação' }
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const nomeEtapa = (e) => e.charAt(0) + e.slice(1).toLowerCase()
 
 function Ficha({ id, depois, consulta = false, voltar = () => ir('obras') }) {
@@ -112,10 +112,8 @@ export default function StatusProjetos({ rota = 'obras', consulta = false }) {
   const load = () => api(`obras/projetos${f.ocultar ? '?ocultar_finalizados=1' : ''}`).then(setD).catch((e) => setErro(e.message))
   useEffect(() => { if (!/^\d+$/.test(sub)) load() }, [sub, f.ocultar]) // eslint-disable-line
   const lista = useMemo(() => {
-    const q = semAcento(f.busca.trim())
-    return (d?.projetos || []).filter((r) => (!q || casaCodigoCliente(f.busca, r) ||
-      semAcento([r.id_projeto, r.cliente, r.cliente_codigo, r.vendedor, r.kit_fornecedor].join(' ')).includes(q))
-      && (!f.empresa || r.empresa === f.empresa) && (!f.vendedor || r.vendedor === f.vendedor) && (!f.grupo || r.grupo === f.grupo))
+    return filtraBusca(d?.projetos, f.busca, (r) => [r.id_projeto, r.cliente, r.cliente_codigo, r.vendedor, r.kit_fornecedor], (r) => casaCodigoCliente(f.busca, r))
+      .filter((r) => (!f.empresa || r.empresa === f.empresa) && (!f.vendedor || r.vendedor === f.vendedor) && (!f.grupo || r.grupo === f.grupo))
   }, [d, f])
   if (/^\d+$/.test(sub)) return <>{toast}<Ficha id={Number(sub)} depois={setToast} consulta={consulta} voltar={consulta ? () => setAberto(null) : undefined} /></>
   if (!d) return <div className="card">{erro || 'Carregando…'}</div>

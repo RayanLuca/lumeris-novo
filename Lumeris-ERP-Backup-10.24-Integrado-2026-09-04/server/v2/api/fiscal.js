@@ -699,19 +699,15 @@ function limparTomador(d) {
   return out;
 }
 async function tomadores(q, limite) {
-  const texto = `%${s(q).trim()}%`;
   // ID do cliente como pesquisa: L001, l01 e 001 acham o mesmo cliente,
   // pelo código novo ou pelo da Aplicação 1 (dados.codigo_cliente).
-  const { numeroCodigo, formasCodigo, SQL_CODIGO_LEGADO } = require("./cliente-codigo");
-  const nCod = numeroCodigo(q);
-  // dados é TEXT (JSON como texto): SQL_CODIGO_LEGADO extrai o código
-  // sem operador jsonb e sem falhar em registro com JSON inválido.
-  const rows = await all(
-    "SELECT * FROM fiscal_tomadores WHERE nome ILIKE $1 OR cpf_cnpj ILIKE $1 " +
-    `OR codigo_lumeris ILIKE $1 OR COALESCE(${SQL_CODIGO_LEGADO},'') ILIKE $1 ` +
-    "OR upper(COALESCE(codigo_lumeris,'')) = ANY($3) " +
-    `OR upper(COALESCE(${SQL_CODIGO_LEGADO},'')) = ANY($3) ORDER BY nome LIMIT $2`,
-    [texto, limite, nCod === null ? [] : formasCodigo(nCod)]);
+  // Nome e documento pela busca inteligente (sem acento, palavras em qualquer ordem, um erro de digitação).
+  const { casaCodigo } = require("./cliente-codigo");
+  const { filtraBusca } = require("../../core/busca");
+  const todos = await all("SELECT * FROM fiscal_tomadores ORDER BY nome");
+  const legado = (r) => (jm(r.dados) || {}).codigo_cliente;
+  const rows = filtraBusca(todos, q, (r) => [r.nome, r.cpf_cnpj, r.codigo_lumeris, legado(r)],
+    (r) => casaCodigo(q, r.codigo_lumeris, legado(r))).slice(0, limite);
   return rows.map((r) => ({
     // codigo_lumeris (L001) vem da coluna, nunca do JSON de dados: é o ID
     // imutável do cliente, gerado pelo banco (migração 011).
@@ -859,8 +855,9 @@ function podeVerValorClientes(usuario) {
 function agruparClientesServicos(clientes, projetos, opcoes) {
   const o = opcoes || {};
   const podeValor = o.podeValor !== false;
-  const busca = nomeChave(o.q || "");
-  const casa = (texto) => busca === "" || nomeChave(texto).includes(busca);
+  const { filtraBusca } = require("../../core/busca");
+  const { casaCodigo } = require("./cliente-codigo");
+  const doServico = (p) => [p.codigo, p.tipo, p.cliente, p.status];
   const idsClientes = new Set((clientes || []).map((c) => Number(c.id)));
   const porCliente = new Map();
   const semCliente = [];
@@ -876,13 +873,11 @@ function agruparClientesServicos(clientes, projetos, opcoes) {
   }
   const ordena = (a, b) => s(b.data).localeCompare(s(a.data));
   const lista = [];
-  for (const c of clientes || []) {
+  const achados = filtraBusca(clientes, o.q, (c) => [c.nome, c.cpf_cnpj, c.municipio, c.codigo_lumeris, c.codigo_cliente,
+    ...(porCliente.get(Number(c.id)) || []).flatMap(doServico)],
+  (c) => casaCodigo(o.q, c.codigo_lumeris, c.codigo_cliente));
+  for (const c of achados) {
     const servicos = (porCliente.get(Number(c.id)) || []).sort(ordena);
-    const { casaCodigo } = require("./cliente-codigo");
-    const achou = casa(c.nome) || casa(c.cpf_cnpj) || casa(c.municipio) || casa(c.codigo_lumeris)
-      || casa(c.codigo_cliente) || casaCodigo(o.q, c.codigo_lumeris, c.codigo_cliente)
-      || servicos.some((p) => casa(p.codigo) || casa(p.tipo) || casa(p.cliente) || casa(p.status));
-    if (!achou) continue;
     lista.push({
       ...c,
       servicos,
@@ -891,9 +886,7 @@ function agruparClientesServicos(clientes, projetos, opcoes) {
     });
   }
   lista.sort((a, b) => nomeChave(a.nome).localeCompare(nomeChave(b.nome)));
-  const sem = semCliente
-    .filter((p) => casa(p.codigo) || casa(p.tipo) || casa(p.cliente) || casa(p.status))
-    .sort(ordena);
+  const sem = [...filtraBusca(semCliente, o.q, doServico)].sort(ordena);
   return {
     clientes: lista,
     sem_cliente: sem,

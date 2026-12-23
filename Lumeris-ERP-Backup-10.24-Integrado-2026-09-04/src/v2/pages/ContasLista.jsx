@@ -6,6 +6,7 @@ import { bateEmpresa } from '../lib/empresa'
 import CategoriaDre, { valorCategoria } from '../components/CategoriaDre'
 import { baixarCSV, deslocar, hojeISO, intervalo, num2, rotuloPeriodo } from './bancoUtil'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 const addMes = (s, k) => { const [y, m, d] = s.split('-').map(Number); const t = new Date(y, m - 1 + k, 1); const ult = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(Math.min(d, ult)).padStart(2, '0')}` }
 function gerar(valor, n, primeira) {
@@ -64,7 +65,7 @@ export default function ContasLista({ tipo }) {
   const [ini, fim] = intervalo(modo, ref, de, ate)
   const chave = (i) => `${i.origem}|${i.ref}|${i.n}`
 
-  const base = useMemo(() => (d ? d.itens.filter((i) => {
+  const base = useMemo(() => (d ? filtraBusca(d.itens.filter((i) => {
     if (i.tipo !== tipo) return false
     if (!bateEmpresa(i.empresa, visao, i.sem_empresa)) return false
     const dt = i.status === 'Baixado' ? (i.baixa_data || i.data_efetiva) : i.data_efetiva
@@ -77,10 +78,8 @@ export default function ContasLista({ tipo }) {
     if (fCc && (i.centro_custos || '') !== fCc) return false
     if (fConta && String(i.conta_id || '') !== fConta) return false
     if (fOrigem && i.origem !== fOrigem) return false
-    const q = busca.trim().toLowerCase()
-    return !q || casaCodigoCliente(busca, i) ||
-      `${i.cliente || ''} ${i.cliente_codigo || ''} ${i.descricao || ''} ${i.categoria || ''} ${i.centro_custos || ''} ${i.banco || ''} ${i.cod || ''} ${i.valor}`.toLowerCase().includes(q)
-  }) : []), [d, tipo, visao, ini, fim, fCat, fCc, fConta, fOrigem, busca])
+    return true
+  }), busca, (i) => [i.cliente, i.cliente_codigo, i.descricao, i.categoria, i.centro_custos, i.banco, i.cod, i.valor, i.vencimento, i.data], (i) => casaCodigoCliente(busca, i)) : []), [d, tipo, visao, ini, fim, fCat, fCc, fConta, fOrigem, busca])
 
   const soma = (f) => base.filter(f).reduce((s, i) => s + i.valor, 0)
   const cnt = (f) => base.filter(f).length

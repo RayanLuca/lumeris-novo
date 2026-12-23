@@ -123,7 +123,7 @@ test("topbar client search finds projects by linked customer and opens their pro
   assert.match(topbar, /lumeris:search-client-projects/);
   assert.match(topbar, /lumeris:open-client-project-search-result/);
   assert.match(app, /window\.addEventListener\("lumeris:search-client-projects"/);
-  assert.match(app, /projectSearchHaystack\(project\)\.includes\(normalizedQuery\)/);
+  assert.match(app, /buscaFiltra\(state\.projects, query, \(project\) => projectSearchHaystack\(project\)\)/);
   assert.match(app, /projectCountByCustomer\.has\(String\(person\.id\)\)/);
   assert.match(app, /openProjectOverviewFullDetail\(project\.id\)/);
   assert.match(styles, /\.topbar-client-search-results/);

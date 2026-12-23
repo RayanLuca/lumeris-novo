@@ -325,6 +325,21 @@ const NUNCA = ["acesso", "trilha", "backup", "importar", "dados-mensais", "categ
   "empresas", "custos_modelo", "lancamentos"];
 const PARAMS_TELA = ["ano", "mes_fechamento"];
 
+// Acesso por funcionalidade: só passa a rota que está na lista da funcionalidade marcada. As travas que
+// valem para qualquer usuário que não é administrador (configuração fiscal, credencial de banco,
+// centros de custo) continuam.
+async function podePorTelas(u, abas, method, p, body, query) {
+  if (p === "fiscal/config" || p.startsWith("fiscal/config/")) return false;
+  if (method === "PUT" && p.startsWith("banco/contas/") && p.endsWith("/api")) return false;
+  if (method !== "GET" && (p === "banco/centros-custo" || p.startsWith("banco/centros-custo/"))) return false;
+  if (!require("../acessos-rotas").rotaLiberada(u.telas, method, p)) return false;
+  if (method !== "GET" && p.startsWith("contas")) return contasOk(abas, p, body);
+  if (p === "projeto-dre" || p === "export/projeto-dre.xlsx") {
+    return (ABAS_DO_PROJETO[s(query && query.tab)] || []).some((a) => abas.has(a));
+  }
+  return true;
+}
+
 async function podeOperacional(u, method, sub, body, query) {
   const p = String(sub).replace(/^\/+|\/+$/g, "");
   const todas = new Set(u.abas || []);
@@ -338,9 +353,10 @@ async function podeOperacional(u, method, sub, body, query) {
   if (method === "GET" && (p === "params" || (p.startsWith("consulta/") && p.split("/").length === 3))) return true;
   if (p === "params" && method === "PUT") {
     const chaves = body && typeof body === "object" ? Object.keys(body) : [];
-    return todas.size > 0 && chaves.length > 0 && chaves.every((k) => PARAMS_TELA.includes(k));
+    return (todas.size > 0 || (u.telas || []).length > 0) && chaves.length > 0 && chaves.every((k) => PARAMS_TELA.includes(k));
   }
   if (NUNCA.includes(p.split("/")[0])) return false;
+  if (u.telas) return podePorTelas(u, abas, method, p, body, query);
   // Hub de Relatórios + Projeto 360° (relatorios/*): só quem tem a aba
   // financeiro — na unificada, setor financeiro, diretoria (todas as
   // abas) e administrador (que nem passa por aqui). Vale leitura e

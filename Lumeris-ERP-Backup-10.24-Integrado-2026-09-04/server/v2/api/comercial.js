@@ -146,7 +146,7 @@ async function paramsComercial() {
 const LEGADO = "Legado (sem vendedor)";
 const TIPOS = {
   instalacao: "Instalação", manutencao: "Manutenção", preventiva: "Manutenção Preventiva",
-  seguro: "Seguro", monitoramento: "Monitoramento",
+  seguro: "Seguro", monitoramento: "Monitoramento", material: "Venda de material",
 };
 
 // Comercial.chave: sem acento, maiúsculo, espaços simples.
@@ -199,6 +199,7 @@ function comissaoEfetiva(r, p, tab = "instalacao", dataVenda = null, base = null
   return (base === null ? num(r.venda_valor) : base) * taxa;
 }
 
+const { ehVendaMaterial } = require("./projeto-codigo");
 // Comercial.vendas: vendas do ano (ano=null: todos) pela data de INÍCIO do
 // projeto, nas 4 tabelas do Financeiro.
 async function vendasComercial(ano, p0, db = poolDb) {
@@ -233,7 +234,7 @@ async function vendasComercial(ano, p0, db = poolDb) {
     add("instalacao", "instalacao", r, r.inicio, r.venda_valor, r.id_projeto, r.status_projeto, padrao);
   }
   for (const r of await db.all("SELECT * FROM manutencao")) {
-    add("manutencao", "manutencao", r, r.data, r.venda_valor, r.id_projeto, r.status_fin, padrao);
+    add("manutencao", ehVendaMaterial(r.id_projeto) ? "material" : "manutencao", r, r.data, r.venda_valor, r.id_projeto, r.status_fin, padrao);
   }
   for (const r of await db.all("SELECT * FROM preventiva")) {
     add("continua", "preventiva", r, ou(r.vig_inicio, r.primeiro_vencimento), r.venda_valor,

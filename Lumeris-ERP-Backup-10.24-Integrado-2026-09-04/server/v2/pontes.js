@@ -238,7 +238,7 @@ async function espelharUsuarios(ctx, users, lig, contagem, avisos) {
   for (const r of await ctx.all("SELECT id, usuario FROM acesso_usuarios")) existentes.set(r.usuario, r.id);
   for (const u of users) {
     if (!u || !u.id || !texto(u.username)) { contagem.ignorados++; continue; }
-    const usuario = usuarioDe({ sub: u.id, username: u.username, name: u.name, role: u.role, sectors: u.sectors });
+    const usuario = usuarioDe({ sub: u.id, username: u.username, name: u.name, role: u.role, sectors: u.sectors, views: u.views });
     const dono = existentes.get(usuario.usuario);
     if (dono !== undefined && dono !== usuario.id) {
       contagem.ignorados++;

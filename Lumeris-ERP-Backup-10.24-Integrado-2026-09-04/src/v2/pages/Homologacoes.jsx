@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, dateBR } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 const TOM = { DOCUMENTOS: 'warn', SOLICITACAO: 'warn', PARECER: 'ok', VISTORIA: 'warn', MEDIDOR: 'warn', CONCLUIDA: 'ok', PENDENCIA: 'bad' }
@@ -77,10 +78,8 @@ export default function Homologacoes() {
   useEffect(() => { carregar() }, [carregar])
   if (erro) return <div className="err">{erro}</div>
   if (!lista || !op) return <div className="empty">Carregando…</div>
-  const t = q.trim().toLowerCase()
-  const vis = lista.filter((h) => (!t || casaCodigoCliente(q, h) ||
-    [h.cliente_nome, h.cliente_codigo, h.protocolo, h.id_projeto, h.cidade, h.uc].join(' ').toLowerCase().includes(t))
-    && (filtro === 'todas' || (filtro === 'atrasadas' ? h.atrasada : filtro === 'concluidas' ? h.etapa === 'CONCLUIDA' : h.etapa !== 'CONCLUIDA')))
+  const vis = filtraBusca(lista, q, (h) => [h.cliente_nome, h.cliente_codigo, h.protocolo, h.id_projeto, h.cidade, h.uc], (h) => casaCodigoCliente(q, h))
+    .filter((h) => (filtro === 'todas' || (filtro === 'atrasadas' ? h.atrasada : filtro === 'concluidas' ? h.etapa === 'CONCLUIDA' : h.etapa !== 'CONCLUIDA')))
   const cont = (f) => lista.filter(f).length
   return <div className="grid" style={{ gap: 12 }}>
     {toast}

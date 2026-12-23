@@ -136,6 +136,6 @@ test("busca acha pelo ID imutável L001 e a migração 011 trava a troca", () =>
   assert.match(tela, /ID do cliente \(imutável\)/);
   assert.match(tela, /readOnly disabled/);
   const rotas = ler("server/v2/api/fiscal.js");
-  assert.match(rotas, /codigo_lumeris ILIKE/);
+  assert.match(rotas, /casaCodigo\(q, r\.codigo_lumeris, legado\(r\)\)/);
   assert.match(rotas, /"codigo_lumeris"\]\.includes\(k\)/);
 });

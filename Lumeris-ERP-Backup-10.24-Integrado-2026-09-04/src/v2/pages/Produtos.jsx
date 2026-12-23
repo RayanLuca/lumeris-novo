@@ -4,14 +4,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, brl, dateBR, download, isNum, money, useApp } from '../lib'
 import { Badge, Field, Kpi, Modal, useToast } from '../components/ui'
+import { filtraBusca } from '../lib/busca'
 import { Carrinho } from './EstoqueNovo'
 
 // 4/12/2026: estoque de obra, uso interno e patrimônio são contas separadas (cada uma com sua aba em Estoque e Requisições)
 export const TIPOS = [['MATERIAL', 'Estoque de obra'], ['USO_INTERNO', 'Uso interno'], ['PATRIMONIO', 'Patrimônio']]
 export const rotuloTipo = (t) => (TIPOS.find((x) => x[0] === t) || [, 'Estoque de obra'])[1]
 const q3 = (v) => (isNum(v) ? (Number.isInteger(v) ? String(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })) : '')
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-const casa = (campos, q) => { const t = semAcento(q).split(/\s+/).filter(Boolean); if (!t.length) return true; const a = semAcento(campos.join(' ')); return t.every((w) => a.includes(w)) }
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const nPed = (id) => String(id).padStart(4, '0')
 
@@ -47,7 +46,7 @@ function Ficha({ id }) {
 function Cadastro({ itens, opc, forns, salvo, financeiro }) {
   const [q, setQ] = useState(''), [cat, setCat] = useState(''), [st, setSt] = useState(''), [tp, setTp] = useState('')
   const [ed, setEd] = useState(null), [erro, setErro] = useState('')
-  const lista = itens.filter((i) => casa([i.nome, i.codigo, i.categoria], q) && (!cat || i.categoria === cat) && (!tp || i.tipo === tp)
+  const lista = filtraBusca(itens, q, (i) => [i.nome, i.codigo, i.categoria]).filter((i) => (!cat || i.categoria === cat) && (!tp || i.tipo === tp)
     && (!st || (st === 'comprar' ? i.abaixo_min : st === 'zerado' ? i.zerado : st === 'excesso' ? i.acima_max : i.ativo === 0)))
   async function salvar() {
     try {
@@ -112,7 +111,7 @@ function BuscaFornecedor({ forns, value, onChange, onNovo, disabled }) {
   const [q, setQ] = useState(''), [aberto, setAberto] = useState(false), [novo, setNovo] = useState(null), [erro, setErro] = useState('')
   const atual = forns.find((x) => x.id === Number(value))
   const dig = q.replace(/\D/g, '')
-  const lista = forns.filter((x) => x.ativo !== 0 && (casa([x.nome, x.fantasia, x.cidade], q) || (dig.length >= 3 && (x.cnpj || '').includes(dig)))).slice(0, 40)
+  const lista = filtraBusca(forns.filter((x) => x.ativo !== 0), q, (x) => [x.nome, x.fantasia, x.cidade, x.cnpj]).slice(0, 40)
   const fmt = (c) => (c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
   async function cadastrar() {
     try { const r = await api('estoque/fornecedores', { method: 'POST', body: novo }); await onNovo(r.id); onChange(r.id); setNovo(null); setQ(''); setErro('') } catch (e) { setErro(e.message) }

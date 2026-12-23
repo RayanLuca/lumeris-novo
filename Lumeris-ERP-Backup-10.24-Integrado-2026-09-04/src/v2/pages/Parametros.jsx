@@ -61,33 +61,28 @@ function corpoMensais({ formato, chave }, rows, original) {
   return chave ? { ...(ehObj(original) ? original : {}), [chave]: porMes } : porMes
 }
 
-// 21/12/2026: numeração única dos projetos (IE, MN, MP, ISS, IMS), sem zerar na virada do ano.
-// O administrador indica de onde seguir; o servidor recusa número que já exista.
+// 23/12/2026: uma sequência por tipo de venda. O administrador indica de onde seguir; número já usado é pulado.
 function NumeracaoProjetos() {
-  const [d, setD] = useState(null), [novo, setNovo] = useState(''), [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false)
+  const [d, setD] = useState(null), [novo, setNovo] = useState({}), [erro, setErro] = useState(''), [salvando, setSalvando] = useState('')
   const [toast, mostrar] = useToast()
   const carregar = useCallback(() => { api('crm/numeracao').then((r) => { setD(r); setErro('') }).catch((e) => setErro(e.message)) }, [])
   useEffect(carregar, [carregar])
-  const salvar = async () => {
-    setSalvando(true)
-    try { const r = await api('crm/numeracao', { method: 'PUT', body: { proximo: Number(novo) } }); setD(r); setNovo(''); mostrar('Numeração salva.') }
-    catch (e) { window.alert(e.message) } finally { setSalvando(false) }
+  const salvar = async (sigla) => {
+    setSalvando(sigla)
+    try { const r = await api('crm/numeracao', { method: 'PUT', body: { sigla, proximo: Number(novo[sigla]) } }); setD(r); setNovo((x) => ({ ...x, [sigla]: '' })); mostrar('Numeração salva.') }
+    catch (e) { window.alert(e.message) } finally { setSalvando('') }
   }
-  return <div className="card">{toast}<h2>Numeração dos projetos</h2>
-    <div className="sub">Uma sequência só para todos os tipos (IE, MN, MP, ISS, IMS), que não volta a 1 na virada do ano. O número nasce quando a venda é registrada no CRM; o mês e o ano vêm da data em que a oportunidade foi aberta.</div>
+  return <div className="card">{toast}<h2>Numeração das vendas</h2>
+    <div className="sub">Cada tipo de venda tem a sua sequência, que não volta a 1 na virada do ano. O número nasce quando a venda é registrada no CRM (na instalação, quando sai o primeiro PDF da proposta); o mês e o ano vêm da data em que a oportunidade foi aberta. Número que já existe é pulado.</div>
     {erro && <div className="err">{erro}</div>}
-    {!d ? (!erro && <div className="empty">Carregando…</div>) : <>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, margin: '12px 0' }}>
-        <div><small className="muted">Maior número já usado</small><div><b>{d.maior_existente || '–'}</b></div></div>
-        <div><small className="muted">Indicado pelo administrador</small><div><b>{d.configurado || '–'}</b></div></div>
-        <div><small className="muted">Próxima venda recebe</small><div><b>{String(d.proximo).padStart(4, '0')}</b> <span className="muted">(ex.: IE {String(d.proximo).padStart(4, '0')}-12-26)</span></div></div>
-      </div>
-      {d.pode_alterar ? <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
-        <label className="field"><span>Seguir a partir do número</span><input type="number" min={d.maior_existente + 1} value={novo} onChange={(e) => setNovo(e.target.value)} placeholder={String(d.proximo)} /></label>
-        <button className="btn" disabled={!novo || salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-        <span className="muted">Precisa ser maior que {d.maior_existente}, para não duplicar projeto.</span>
-      </div> : <div className="muted">Só o administrador altera.</div>}
-    </>}
+    {!d ? (!erro && <div className="empty">Carregando…</div>) : <div className="tablewrap"><table className="t">
+      <thead><tr><th>Tipo de venda</th><th>Próxima venda recebe</th>{d.pode_alterar && <th>Mudar o próximo número</th>}</tr></thead>
+      <tbody>{d.tipos.map((x) => <tr key={x.sigla}><td>{x.nome}</td><td><b>{x.exemplo}</b></td>
+        {d.pode_alterar && <td><div className="row" style={{ gap: 8 }}>
+          <input type="number" min="1" style={{ width: 110 }} aria-label={`Próximo número de ${x.nome}`} value={novo[x.sigla] || ''} placeholder={String(x.proximo)} onChange={(e) => setNovo((n) => ({ ...n, [x.sigla]: e.target.value }))} />
+          <button className="btn sm" disabled={!novo[x.sigla] || !!salvando} onClick={() => salvar(x.sigla)}>{salvando === x.sigla ? 'Salvando…' : 'Salvar'}</button></div></td>}</tr>)}</tbody>
+    </table></div>}
+    {d && !d.pode_alterar && <div className="muted">Só o administrador altera.</div>}
   </div>
 }
 
@@ -130,7 +125,7 @@ export default function Parametros() {
   return <>
     {toast}
     <div className="noprint" style={{ marginBottom: 12 }}>
-      <Tabs value={aba} onChange={setAba} tabs={[['gerais', 'Parâmetros gerais'], ['mensais', 'Dados mensais'], ['numeracao', 'Numeração dos projetos']]} />
+      <Tabs value={aba} onChange={setAba} tabs={[['gerais', 'Parâmetros gerais'], ['mensais', 'Dados mensais'], ['numeracao', 'Numeração das vendas']]} />
     </div>
 
     {aba === 'numeracao' && <NumeracaoProjetos />}

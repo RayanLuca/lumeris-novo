@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { filtraBusca } from '../v2/lib/busca';
 import './Communications.css';
 
 async function api(path, options = {}) {
@@ -242,7 +243,7 @@ export default function ConversationsPage() {
   useEffect(() => { messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages.length, selectedId]);
 
   const selectedConversation = conversations.find((item) => item.id === selectedId) || null;
-  const filteredConversations = useMemo(() => conversations.filter((item) => `${item.title} ${item.projectName} ${(item.members || []).map((member) => member.name).join(' ')}`.toLowerCase().includes(search.toLowerCase())), [conversations, search]);
+  const filteredConversations = useMemo(() => filtraBusca(conversations, search, (item) => [item.title, item.projectName, ...(item.members || []).map((member) => member.name)]), [conversations, search]);
 
   async function createConversation(event) {
     event.preventDefault();

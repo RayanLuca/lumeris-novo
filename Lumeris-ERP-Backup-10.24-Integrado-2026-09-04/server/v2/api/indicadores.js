@@ -39,6 +39,7 @@ const { all, transacao } = require("../core/database");
 const { ApiError } = require("../core/auth-util");
 const { paramsGet } = require("./cadastros");
 const estoqueCore = require("./estoque-core");
+const { ehVendaMaterial } = require("./projeto-codigo");
 const {
   truthy, ou, s, str, toFloat, toInt, parseDate, diasNoMes, mm, isoDia,
   somarDias, diffDias, hojeIso, normEmpresa, asList, asMap,
@@ -638,7 +639,7 @@ function collect(p, data, ano, soReais = true, rastro = null) {
     const emp = empresaDo(r, p, null);
     de({ tipo: "projeto", tab: "manutencao", id: r.id, rotulo: rot(r.id_projeto, r.cliente),
       data: d, regra: "entrega técnica (data de conclusão)" });
-    add(emp, 2, d, num(r.venda_valor));
+    add(emp, ehVendaMaterial(r.id_projeto) ? 64 : 2, d, num(r.venda_valor));
     if (temTerceiro(r.equipe)) add(emp, 20, d, num(r.instalacao));
     add(emp, 15, d, num(r.material), true);
     add(emp, 16, d, num(r.material_externo), true);
@@ -1057,7 +1058,7 @@ const REGRA_LINHA = {
   7: "ICMS das NF-e (de projeto, no mês da entrega técnica; sem projeto, no mês da emissão). Devolução estorna.",
   8: "PIS/COFINS calculado: alíquota da empresa (Lucro Real) sobre o valor das notas do mês. Simples não tem.",
   9: "ISS das NFS-e dos projetos, no mês da entrega técnica. A partir do corte de impostos, só de nota emitida no sistema.",
-  64: "NF-e de venda de mercadoria sem projeto, no mês da emissão.",
+  64: "Venda de material (MAT) concluída e NF-e de venda de mercadoria sem projeto, no mês da emissão.",
   68: "Nota de repasse do kit dos projetos de instalação, no mês da entrega técnica.",
   28: "Comissão dos projetos no mês da entrega técnica (Preventiva: boleto pago; seguro: data do registro). Taxa do vendedor "
     + "na regra comercial em vigor na data da venda (Comercial › Configurações); comissão digitada no projeto vale.",
@@ -1275,7 +1276,7 @@ async function computeKpis(carga, visao0, ano0, dreResult, itens) {
   for (const r of asList(data.manutencao)) {
     if (!inVisao(r, visao, p, null)) continue;
     let m = mesDe(parseDate(r.data_conclusao), ano);
-    if (m !== null) entreguesMan[m]++;
+    if (m !== null && !ehVendaMaterial(r.id_projeto)) entreguesMan[m]++;
     m = mesDe(parseDate(r.data), ano);
     if (m !== null) {
       bookings[m] += num(r.venda_valor);

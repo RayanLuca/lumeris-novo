@@ -9,12 +9,12 @@ import { Patrimonio, UsoInterno } from './EstoqueInterno'
 import Controle from './EstoqueControle'
 import './EstoqueVisual.css'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { casaBusca, filtraBusca } from '../lib/busca'
 
 // Estoque e Requisições: início, requisições de obra (retirada, devolução, entrada de mercadoria) e contagem/destinos.
 // 4/12/2026: o cadastro de itens e a lista de compras foram para Produtos; o controle financeiro, para Relatórios › Estoque.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const qtdFmt = (v) => (isNum(v) ? (Number.isInteger(v) ? String(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })) : '')
-const busca = (txt, q) => !q.trim() || String(txt || '').toLowerCase().includes(q.trim().toLowerCase())
 
 function ItemPicker({ itens, value, onChange }) {
   const atual = itens.find((i) => i.id === Number(value))
@@ -266,8 +266,6 @@ function Inicio({ d, irPara, financeiro, salvo }) {
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
 // ---- pesquisa: várias palavras (todas precisam aparecer), sem diferença de acento e maiúscula
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const casa = (campos, q) => { const t = semAcento(q).split(/\s+/).filter(Boolean); if (!t.length) return true; const alvo = semAcento(campos.join(' ')); return t.every((w) => alvo.includes(w)) }
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 function Periodo({ de, ate, onChange }) {
   const atalho = (k) => {
@@ -338,7 +336,7 @@ function Requisicoes({ itens, opc, saidas, pessoas, salvo, financeiro }) {
     if (!window.confirm(`Desfazer a devolução de ${qtdFmt(x.qtd)} em ${dateBR(x.data)}?`)) return
     try { await api(`estoque/devolucoes/${x.id}`, { method: 'DELETE' }); setEd(null); salvo('Devolução desfeita.') } catch (e) { setErroEd(e.message) }
   }
-  const lista = saidas.filter((s) => (casaCodigoCliente(q, s) || casa([s.item, s.item_codigo, s.quem, s.destino_texto, s.destino_rotulo, s.cliente_codigo, s.obs, dateBR(s.data), catDe[s.item_id]], q))
+  const lista = filtraBusca(saidas, q, (s) => [s.item, s.item_codigo, s.quem, s.destino_texto, s.destino_rotulo, s.cliente_codigo, s.obs, s.data, catDe[s.item_id]], (s) => casaCodigoCliente(q, s)).filter((s) => true
     && (!de || s.data >= de) && (!ate || s.data <= ate)
     && (!fDest || (fDest === 'sem' ? !s.destino : fDest === 'dev' ? s.devolvido > 0 : s.destino === fDest))
     && (!fCat || catDe[s.item_id] === fCat) && (!fOrig || s.origem === fOrig))
@@ -425,7 +423,7 @@ function Devolucoes({ saidas, opc, pessoas, salvo }) {
     setBusy(false)
   }
   const feitas = saidas.flatMap((s) => (s.devolucoes || []).map((x) => ({ ...x, s })))
-    .filter((x) => casa([x.s.item, x.s.item_codigo, x.quem, x.s.destino_rotulo, x.s.destino_texto, x.obs, dateBR(x.data)], q) && (!per[0] || x.data >= per[0]) && (!per[1] || x.data <= per[1]))
+    .filter((x) => casaBusca(q, [x.s.item, x.s.item_codigo, x.quem, x.s.destino_rotulo, x.s.destino_texto, x.obs, x.data]) && (!per[0] || x.data >= per[0]) && (!per[1] || x.data <= per[1]))
     .sort((a, b) => (a.data < b.data ? 1 : -1))
   async function desfazer(x) {
     if (!window.confirm(`Desfazer a devolução de ${qtdFmt(x.qtd)} × ${x.s.item} em ${dateBR(x.data)}?`)) return
@@ -476,7 +474,7 @@ function Entradas({ itens, opc, entradas, salvo, inicial, limparInicial, finance
     if (!window.confirm(`Excluir a compra de ${qtdFmt(e.qtd)} × ${e.item}?`)) return
     try { await api(`estoque/entradas/${e.id}`, { method: 'DELETE' }); salvo('Compra excluída.') } catch (err) { setErro(err.message) }
   }
-  const lista = entradas.filter((e) => casa([e.item, e.item_codigo, e.fornecedor, e.nf, dateBR(e.data)], q) && (!per[0] || e.data >= per[0]) && (!per[1] || e.data <= per[1]))
+  const lista = filtraBusca(entradas, q, (e) => [e.item, e.item_codigo, e.fornecedor, e.nf, e.data]).filter((e) => (!per[0] || e.data >= per[0]) && (!per[1] || e.data <= per[1]))
   return <>
     <LeitorNota itens={itens} opc={opc} salvo={salvo} />
     <CompraNota key={inicial ? 'rep' : 'livre'} itens={itens} entradas={entradas} salvo={salvo} inicial={inicial} limparInicial={limparInicial} />
@@ -498,7 +496,7 @@ function Destinos({ destinos, opc, salvo }) {
   async function vincular(lista, msg) {
     try { await api('estoque/destinos', { method: 'PUT', body: { lista } }); salvo(msg) } catch (e) { window.alert(e.message) }
   }
-  const lista = destinos.filter((d) => (!so || !d.vinculado) && casa([d.texto, d.rotulo], q))
+  const lista = filtraBusca(destinos, q, (d) => [d.texto, d.rotulo]).filter((d) => !so || !d.vinculado)
   const fortes = destinos.filter((d) => !d.vinculado && d.sugestao?.forte)
   return <>
     <div className="note info" style={{ marginBottom: 10 }}>Cada texto de destino da planilha (coluna Projeto/Obra) pode ser ligado a um projeto ou a um centro interno. O vínculo vale para todas as requisições com esse texto e para as próximas atualizações da planilha. O sistema sugere o projeto pelo <b>número</b> (mesmo com prefixo ou mês diferentes) e pelo <b>nome do cliente</b>. Sem vínculo, a requisição só baixa o estoque.</div>

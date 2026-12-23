@@ -9,6 +9,7 @@ import ParcelasPreventiva, { salvarParcelas } from './ParcelasPreventiva'
 import { bateEmpresa } from '../lib/empresa'
 import { ClienteModal } from '../pages/Clientes'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 import { extrairCodigoProjeto, identificacaoProjeto } from '../lib/codigoProjeto'
 
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -72,7 +73,7 @@ function cmp(a, b) {
 
 function FiltroCol({ col, valores, sel, onSel, sort, onSort, onClose }) {
   const [busca, setBusca] = useState('')
-  const lista = valores.filter((v) => v.toLowerCase().includes(busca.trim().toLowerCase()))
+  const lista = filtraBusca(valores, busca, (v) => v)
   const marcado = (v) => (sel ? sel.has(v) : true)
   function alternar(v) {
     const n = new Set(sel || valores)
@@ -199,12 +200,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
     if (visao !== 'TOTAL' && schema.cols.some((c) => c.k === 'empresa')) r = r.filter((x) => bateEmpresa(x.empresa, visao))
     if (extraFilter) r = r.filter(extraFilter)
     if (soAlerta) r = r.filter((x) => x.alerta === 'NEGATIVO')
-    if (q.trim()) {
-      const s = q.trim().toLowerCase()
-      r = r.filter((x) => casaCodigoCliente(q, x) ||
-        identificacaoProjeto(x.id_projeto ?? x.id_contrato ?? x.numero, x.cliente).toLowerCase().includes(s) ||
-        schema.busca.some((k) => String(x[k] ?? '').toLowerCase().includes(s)))
-    }
+    r = filtraBusca(r, q, (x) => [identificacaoProjeto(x.id_projeto ?? x.id_contrato ?? x.numero, x.cliente), ...schema.busca.map((k) => x[k])], (x) => casaCodigoCliente(q, x))
     if (mf && mesF) r = r.filter(noMesF)
     if (etapaCol && etapa) r = r.filter((x) => rank(x[etapaCol.k]) === etapasL.indexOf(etapa) && (x[etapaCol.k] || etapa === etapasL[0]))
     for (const [k, selSet] of Object.entries(colF)) {

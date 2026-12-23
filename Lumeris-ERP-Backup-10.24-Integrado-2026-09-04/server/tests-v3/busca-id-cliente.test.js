@@ -106,9 +106,9 @@ test("código legado sai de dados TEXT sem operador jsonb (erro 283E34)", () => 
   const { SQL_CODIGO_LEGADO } = require("../v2/api/cliente-codigo.js");
   assert.match(SQL_CODIGO_LEGADO, /substring\(COALESCE\(dados::text,''\) from/);
   assert.match(SQL_CODIGO_LEGADO, /codigo_cliente/);
+  assert.match(ler("server/v2/api/cliente-codigo.js"), /SQL_CODIGO_LEGADO/);
   for (const arquivo of ["server/v2/api/cliente-codigo.js", "server/v2/api/fiscal.js"]) {
     const fonte = ler(arquivo);
     assert.doesNotMatch(fonte, /dados->>'codigo_cliente'/, arquivo);
-    assert.match(fonte, /SQL_CODIGO_LEGADO/, arquivo);
   }
 });

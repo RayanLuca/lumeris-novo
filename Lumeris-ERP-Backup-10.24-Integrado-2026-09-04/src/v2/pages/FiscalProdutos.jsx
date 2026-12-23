@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, brl, download, fileToBase64, money } from '../lib'
 import { Badge, Field, Modal } from '../components/ui'
+import { filtraBusca } from '../lib/busca'
 
 // Produtos da NF-e e regras fiscais (modelo Conta Azul, 17/11/2026).
 // Regra efetiva de cada campo: exceção do produto > regra do NCM mais específica > padrão da empresa (só PIS/COFINS).
@@ -201,9 +202,8 @@ export function CfgProdutos({ emp = 'ILUMINAR', remoto, salvo }) {
   useEffect(() => { carregar() }, [])
   const linhas = useMemo(() => {
     if (!d) return []
-    const t = q.trim().toUpperCase()
-    return d.produtos.map((p) => ({ ...p, r: p.regra[emp] })).filter((p) => (!t || `${p.codigo || ''} ${p.nome} ${p.dados.ncm || ''}`.toUpperCase().includes(t))
-      && (filtro === 'todos' || (filtro === 'falta' ? p.r.pendencias.length > 0 : p.r.pendencias.length === 0)))
+    return filtraBusca(d.produtos, q, (p) => [p.codigo, p.nome, p.dados.ncm]).map((p) => ({ ...p, r: p.regra[emp] }))
+      .filter((p) => (filtro === 'todos' || (filtro === 'falta' ? p.r.pendencias.length > 0 : p.r.pendencias.length === 0)))
   }, [d, q, filtro, emp])
   if (erro && !d) return <div className="err">{erro}</div>
   if (!d) return <div className="empty">Carregando…</div>

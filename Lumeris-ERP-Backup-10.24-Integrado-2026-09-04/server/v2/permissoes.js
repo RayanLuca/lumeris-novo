@@ -25,6 +25,9 @@
 // abas_ver fica vazio: a App 1 não tem "só ver" por setor; quem tem a
 // aba pode escrever nela (como nos escopos da App 1).
 const { CHAVES_ABAS, CHAVES_FUNCOES } = require("./core/auth-util");
+// 23/12/2026: usuário com acesso por funcionalidade (campo views) não passa pelos setores.
+const { telasDe } = require("../../src/acessos");
+const PORTELA = require("./acessos-rotas");
 
 const SETOR_ABAS = {
   // Espelha o perfil-semente "Financeiro" da App 2 + painel fiscal.
@@ -82,11 +85,17 @@ function usuarioDe(auth) {
   const a = auth || {};
   const setores = Array.isArray(a.sectors) ? a.sectors.map((x) => String(x).trim().toLowerCase()).filter(Boolean) : [];
   const administrador = String(a.role || "") === "administrador";
+  const telas = telasDe(a);
   const abas = new Set();
   const funcoes = new Set();
   if (administrador) {
     for (const aba of CHAVES_ABAS) abas.add(aba);
     for (const f of CHAVES_FUNCOES) funcoes.add(f);
+  } else if (telas) {
+    for (const k of telas) {
+      for (const aba of PORTELA.ABAS[k] || []) abas.add(aba);
+      for (const f of PORTELA.FUNCOES[k] || []) funcoes.add(f);
+    }
   } else {
     for (const setor of setores) {
       for (const aba of SETOR_ABAS[setor] || []) abas.add(aba);
@@ -102,6 +111,8 @@ function usuarioDe(auth) {
     abas: CHAVES_ABAS.filter((aba) => abas.has(aba)),
     abas_ver: [],
     funcoes: CHAVES_FUNCOES.filter((f) => funcoes.has(f)),
+    // lista fechada de funcionalidades, ou null quando o acesso é por setor
+    telas,
     gestor: 0,
     areas: [],
     equipe_mais: [],

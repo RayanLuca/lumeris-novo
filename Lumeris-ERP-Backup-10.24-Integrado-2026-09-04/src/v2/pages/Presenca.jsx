@@ -3,6 +3,7 @@ import { api, MESES_LONGOS, useApp } from '../lib'
 import { Modal, useToast } from '../components/ui'
 import { rotuloTipo } from '../components/PessoasParam'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 // Controle de presença.
 //  • Dia (celular): um cartão por pessoa, botões grandes; o local vem sugerido (último local da pessoa ou Escritório).
@@ -26,8 +27,7 @@ const fmtMin = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '
 function LocalPicker({ destinos, value, onChange }) {
   const [q, setQ] = useState('')
   const sel = new Set(value || [])
-  const t = q.trim().toLowerCase()
-  const lista = destinos.filter((d) => !t || casaCodigoCliente(q, d) || `${d.rotulo} ${d.cliente_codigo || ''}`.toLowerCase().includes(t))
+  const lista = filtraBusca(destinos, q, (d) => [d.rotulo, d.cliente_codigo], (d) => casaCodigoCliente(q, d))
   const toggle = (v) => { const n = new Set(sel); n.has(v) ? n.delete(v) : n.add(v); onChange([...n]) }
   return (
     <div className="lp">

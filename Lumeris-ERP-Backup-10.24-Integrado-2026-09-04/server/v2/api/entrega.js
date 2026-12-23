@@ -164,7 +164,7 @@ async function sugestoesPastas(tab, ref, busca, usuario) {
     } catch { /* pasta sem acesso */ }
     for (const d of cands) {
       const nome = path.basename(d);
-      if ((cod && nome.includes(cod)) || (termo.length >= 3 && nome.toLowerCase().includes(termo))) {
+      if ((cod && nome.includes(cod)) || (termo.length >= 3 && require("../../core/busca").casaBusca(termo, nome))) {
         out.push({ pasta: relativo(base, d), nome, grupo: d !== d1 ? path.basename(d1) : "" });
       }
       if (out.length >= 30) return out;

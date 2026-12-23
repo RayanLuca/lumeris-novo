@@ -7,13 +7,16 @@
 // campo de código (id_projeto/id_contrato/numero) ou embutido no começo do
 // nome gravado no projeto ("MN 356-11-26 Laercio", "00 MN 030-1-24 Santa
 // Casa"). Só exibição e busca: nenhum dado gravado é alterado aqui.
-const SIGLAS = ["IEV", "IEP", "LEV", "LMN", "LSS", "ISS", "IMS", "IE", "MN", "MP", "LE"];
+const SIGLAS = ["IEV", "IEP", "LEV", "LMN", "LSS", "ISS", "IMS", "MAT", "IE", "MN", "MP", "LE"];
 const RE_SIGLA = SIGLAS.join("|");
 // código inteiro no campo: "MN 356-11-26", "IE-100", "LSS 12-1-26"
 const RE_CAMPO = new RegExp(`^\\s*(${RE_SIGLA})[\\s-]*(\\d+(?:-\\d{1,2}-\\d{2,4})?)\\s*$`, "i");
 // código embutido no nome: exige a data curta para não confundir com palavra
 const RE_NOME = new RegExp(`(^|[^A-Za-z0-9])(${RE_SIGLA})[\\s-]*(\\d{1,5}-\\d{1,2}-\\d{2,4})(?![0-9-])`, "i");
 const RE_APP1 = /^\s*APP1-[0-9A-Fa-f]{4,}\s*$/;
+
+// venda de material (MAT 0103-12-26): fica na tabela de manutenções e a sigla separa nos relatórios
+const ehVendaMaterial = (codigo) => /^\s*MAT[\s-]*\d/i.test(String(codigo || ""));
 
 const txt = (v) => String(v === null || v === undefined ? "" : v).trim();
 
@@ -47,4 +50,4 @@ function rotuloProjeto(codigo, nome) {
   return e.codigo || e.nome || "";
 }
 
-module.exports = { extrairCodigoProjeto, identificacaoProjeto, rotuloProjeto };
+module.exports = { ehVendaMaterial, extrairCodigoProjeto, identificacaoProjeto, rotuloProjeto };

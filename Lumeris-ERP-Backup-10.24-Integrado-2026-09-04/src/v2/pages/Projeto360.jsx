@@ -8,11 +8,11 @@ import { api, brl, cap, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
 import { Badge, Kpi } from '../components/ui'
 import { arr, ehObj, fmtCelula, fracao, num, pick, rotulo, TabelaGenerica } from '../lib/generico'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 import { extrairCodigoProjeto } from '../lib/codigoProjeto'
 
 const n = (v) => Number(v) || 0
 const tomMargem = (m) => (m === null || m === undefined ? ['', '–'] : m > 0.30 ? ['ok', 'Boa'] : m > 0.20 ? ['warn', 'Atenção'] : ['bad', 'Baixa'])
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 function montar(tab, r) {
   const inst = tab === 'instalacao'
@@ -140,9 +140,7 @@ export default function Projeto360() {
       .then(([inst, man, saidas, rateio, escala]) => { setD({ projetos: [...inst.map((r) => montar('instalacao', r)), ...man.map((r) => montar('manutencao', r))].filter((p) => p.venda > 0), saidas, rateio, escala }); setErro('') })
       .catch((e) => setErro(e.message))
   }, [refreshKey])
-  const lista = useMemo(() => (d ? d.projetos.filter((p) => (visao === 'TOTAL' || p.emp === visao) && (mesFim ? String(p.fim || '').slice(0, 7) === mesFim : !soAbertos || p.st !== 'FINALIZADO' || p.chave === sel)
-    && (!q.trim() || casaCodigoCliente(q, p) ||
-      semAcento(`${p.codigo} ${p.cli} ${p.cliente_codigo || ''}`).includes(semAcento(q.trim())))).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])
+  const lista = useMemo(() => (d ? filtraBusca(d.projetos, q, (p) => [p.codigo, p.cli, p.cliente_codigo], (p) => casaCodigoCliente(q, p)).filter((p) => (visao === 'TOTAL' || p.emp === visao) && (mesFim ? String(p.fim || '').slice(0, 7) === mesFim : !soAbertos || p.st !== 'FINALIZADO' || p.chave === sel)).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])
   const mesesFim = useMemo(() => { const c = {}; (d ? d.projetos : []).forEach((p) => { if ((visao === 'TOTAL' || p.emp === visao) && p.fim) { const k = String(p.fim).slice(0, 7); c[k] = (c[k] || 0) + 1 } }); return Object.entries(c).sort((a, b) => (a[0] < b[0] ? 1 : -1)) }, [d, visao])
   // consolidado novo do projeto selecionado; se a rota falhar, a ficha segue
   // com os dados das rotas atuais (fallback) e só avisa discretamente

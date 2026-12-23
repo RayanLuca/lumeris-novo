@@ -11,6 +11,7 @@ import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
@@ -22,6 +23,7 @@ const TIPOS_NEGOCIO = [
   ['preventiva', 'Manutenção preventiva', 'Contrato de visitas periódicas, com boletos mensais.', 'Manutenção Preventiva · MP'],
   ['seguro', 'Seguro', 'Seguro do sistema fotovoltaico.', 'Seguro · ISS'],
   ['monitoramento', 'Monitoramento', 'Acompanhamento da geração do sistema.', 'Monitoramento · IMS'],
+  ['material', 'Venda de material', 'Só material, sem serviço (cabos, inversor, placas avulsas).', 'Projetos manutenção · MAT'],
 ]
 const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Proposta'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas'], ['financeiro', 'Pedir ao financeiro']]
 
@@ -432,7 +434,6 @@ export default function Crm({ podePrecificar = true, rota = 'crm' }) {
 // filtros do CRM no padrão do ERP oficial (8/12/2026): ficam lembrados neste computador
 const FILTRO_VAZIO = { empresa: '', tipo: '', vendedor: '', etapa: '', projeto: '', busca: '', vmin: '', vmax: '', modo: 'fechamento', de: '', ate: '', pendente: false, parado: false }
 const DIAS_SEM_MOV = 15
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const diasDesde = (d) => (d ? Math.floor((Date.now() - new Date(String(d).slice(0, 10) + 'T12:00:00').getTime()) / 86400000) : null)
 const fechada = (r) => ['GANHO', 'PERDIDO'].includes(r.etapa)
 // "fechamento" = dia em que a OP foi ganha ou perdida; "criação" = dia em que foi aberta
@@ -440,16 +441,15 @@ const dataFiltro = (r, modo) => String((modo === 'criacao' ? r.criado_em : fecha
 const parada = (r) => !fechada(r) && (diasDesde(r.atualizado_em || r.etapa_desde || r.criado_em) ?? 0) > DIAS_SEM_MOV
 
 function filtrar(rows, f) {
-  const q = semAcento(f.busca.trim()), min = f.vmin === '' ? null : Number(f.vmin), max = f.vmax === '' ? null : Number(f.vmax)
-  return rows.filter((r) => {
+  const min = f.vmin === '' ? null : Number(f.vmin), max = f.vmax === '' ? null : Number(f.vmax)
+  const achados = filtraBusca(rows, f.busca, (r) => [r.cliente_nome, r.titulo, r.id_projeto, r.numero, r.cliente_codigo, r.cliente_codigo_legado, r.cpf_cnpj, r.telefone, r.email, r.cidade, r.vendedor], (r) => casaCodigoCliente(f.busca, r))
+  return achados.filter((r) => {
     if (f.empresa && r.empresa !== f.empresa) return false
     if (f.tipo && r.tipo !== f.tipo) return false
     if (f.vendedor && r.vendedor !== f.vendedor) return false
     if (f.etapa && r.etapa !== f.etapa) return false
     if (f.projeto === 'com' && !r.venda_id) return false
     if (f.projeto === 'sem' && r.venda_id) return false
-    if (q && !casaCodigoCliente(f.busca, r) &&
-      !semAcento([r.id_projeto, r.titulo, r.cliente_nome, r.cliente_codigo, r.cliente_codigo_legado, r.cpf_cnpj, r.telefone, r.email, r.cidade].join(' ')).includes(q)) return false
     const v = isNum(r.valor_estimado) ? r.valor_estimado : 0
     if (min !== null && v < min) return false
     if (max !== null && v > max) return false
@@ -502,13 +502,17 @@ function Funil({ op }) {
     <div>
       {toast}
       <div className="card crm-filtros">
+        <div className="crm-procura">
+          <input type="search" value={f.busca} onChange={u('busca')} aria-label="Procurar cliente no CRM" autoComplete="off"
+            placeholder="Procurar cliente: escreva o nome, telefone, CPF/CNPJ, cidade ou nº da proposta" />
+          {f.busca.trim() && <span className="muted">{lista.length === 1 ? '1 encontrado' : `${lista.length} encontrados`}</span>}
+        </div>
         <div className="crm-filtros-grade">
           <Field label="Unidade"><select value={f.empresa} onChange={u('empresa')}><option value="">Todas</option>{op.empresas.map((e) => <option key={e} value={e}>{cap(e)}</option>)}</select></Field>
           <Field label="Pipeline"><select value={f.tipo} onChange={u('tipo')}><option value="">Todos</option>{Object.entries(op.tipos).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
           <Field label="Responsável"><select value={f.vendedor} onChange={u('vendedor')}><option value="">Todos</option>{vendedores.map((v) => <option key={v}>{v}</option>)}</select></Field>
           <Field label="Etapa"><select value={f.etapa} onChange={u('etapa')}><option value="">Todas</option>{op.etapas.map((e) => <option key={e} value={e}>{NOMES_ETAPA[e]}</option>)}</select></Field>
           <Field label="Projeto"><select value={f.projeto} onChange={u('projeto')}><option value="">Todos</option><option value="com">Com projeto (venda registrada)</option><option value="sem">Sem projeto</option></select></Field>
-          <Field label="Busca rápida"><input type="search" value={f.busca} onChange={u('busca')} placeholder="Cliente, ID L001, empresa, telefone, oportunidade" /></Field>
           <Field label="Valor mínimo"><input type="number" min="0" step="0.01" value={f.vmin} onChange={u('vmin')} placeholder="0,00" /></Field>
           <Field label="Valor máximo"><input type="number" min="0" step="0.01" value={f.vmax} onChange={u('vmax')} placeholder="0,00" /></Field>
           <Field label="Filtrar período por"><select value={f.modo} onChange={u('modo')}><option value="fechamento">Data de fechamento</option><option value="criacao">Data de criação</option></select></Field>

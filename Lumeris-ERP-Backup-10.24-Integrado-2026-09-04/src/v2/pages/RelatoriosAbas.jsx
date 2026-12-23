@@ -37,11 +37,15 @@ export const FINANCEIRO = [
 const EH_FIN = new Set(FINANCEIRO.map((r) => r[0]))
 export const EH_RELATORIO = new Set(['comercial', 'dre_contabil', 'planejamento', 'estoque_controle', ...EH_FIN])
 
+// acesso por funcionalidade: cada aba de Relatórios pode ser liberada sozinha
+const CHAVE_ACESSO = { comercial: 'rel-comercial', financeiro: 'rel-financeiro', dre_contabil: 'rel-contabil', planejamento: 'rel-planejamento', estoque_controle: 'rel-estoque' }
+const liberados = (usuario) => (usuario?.telas ? RELATORIOS.filter(([k]) => usuario.telas.includes(CHAVE_ACESSO[k])) : RELATORIOS)
+
 export function AbasRelatorios({ atual }) {
-  const { go } = useContext(Ctx)
+  const { go, usuario } = useContext(Ctx)
   const grupo = EH_FIN.has(atual) ? 'financeiro' : atual
   return <div className="rel-abas">
-    <Tabs tabs={RELATORIOS} value={grupo} onChange={(k) => go(k === 'financeiro' ? 'dre' : k)} />
+    <Tabs tabs={liberados(usuario)} value={grupo} onChange={(k) => go(k === 'financeiro' ? 'dre' : k)} />
     {grupo === 'financeiro' && <div style={{ marginTop: 6 }}><Tabs tabs={FINANCEIRO} value={atual} onChange={go} /></div>}
   </div>
 }
@@ -62,6 +66,9 @@ export default function RelatoriosAbas() {
     setPg(k)
   }, [sair])
   const ctx = useMemo(() => ({ ...app, go, navegar: go }), [app, go])
-  const Tela = TELAS[pg]
-  return <Ctx.Provider value={ctx}><AbasRelatorios atual={pg} /><Tela /></Ctx.Provider>
+  const lista = liberados(app.usuario).map(([k]) => k)
+  const grupo = EH_FIN.has(pg) ? 'financeiro' : pg
+  const atual = lista.includes(grupo) || !lista.length ? pg : lista[0] === 'financeiro' ? 'dre' : lista[0]
+  const Tela = TELAS[atual]
+  return <Ctx.Provider value={ctx}><AbasRelatorios atual={atual} /><Tela /></Ctx.Provider>
 }

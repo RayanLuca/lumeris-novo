@@ -1171,3 +1171,7 @@ dialog::backdrop { background: rgba(8,12,20,.56); backdrop-filter: blur(3px); }
   white-space: nowrap !important;
   border: 0 !important;
 }
+
+/* O que o usuário não pode abrir não aparece no menu (23/12/2026: o display:flex do item anulava o hidden). */
+#appShell .sidebar .nav-item.hidden,
+#appShell .sidebar .nav-group.hidden { display: none !important; }

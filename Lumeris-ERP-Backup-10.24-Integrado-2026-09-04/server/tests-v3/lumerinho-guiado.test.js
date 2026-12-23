@@ -65,7 +65,7 @@ test("lead guiado pergunta qual é o negócio com os tipos reais do CRM", async 
   assert.equal(passo.opcional, true, "pode pular");
   const opcoes = await passo.opcoes();
   assert.deepEqual(opcoes.map((o) => o.valor),
-    ["instalacao", "manutencao", "preventiva", "seguro", "monitoramento"]);
+    ["instalacao", "manutencao", "preventiva", "seguro", "monitoramento", "material"]);
   assert.deepEqual(opcoes.map((o) => o.rotulo), Object.values(TIPOS_NEGOCIO));
   // negócio vem depois do nome, antes da cidade
   const campos = FLUXOS_GUIADOS.criar_lead.map((s) => s.campo);

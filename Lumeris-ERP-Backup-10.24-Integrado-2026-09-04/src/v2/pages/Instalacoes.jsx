@@ -5,10 +5,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, brl, dateBR } from '../lib'
 import { Badge, Field, useToast } from '../components/ui'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 const ir = (h) => { window.dispatchEvent(new CustomEvent('lumeris:v2-rota', { detail: { pagina: 'instalacoes', rota: h } })) } // unificado: sem hash, quem troca a sub-rota é o V2App
 const hojeIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` }
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const TOM_ST = { concluida: 'ok', cancelada: 'bad', em_andamento: 'warn', programada: 'warn', pendente: 'bad' }
 const FILTRO_VAZIO = { de: '', ate: '', tipo: '', status: '', busca: '', kpi: '' }
 const VAZIO = { vinc: '', cliente: '', tipo: 'instalacao_projeto', equipe_tipo: '', responsavel: '', status: 'sem_programacao', data_entrada: '', prazo_limite: '', data_prevista: '', data_certa: 0, data_conclusao: '', placas: '', custo_terceiro: '', posvenda_prazo: '', posvenda_feito: '', obs: '', conclusao: '' }
@@ -102,10 +102,10 @@ export default function Instalacoes({ rota = 'instalacoes' }) {
   const rows = d?.servicos || []
   const doPeriodo = useMemo(() => rows.filter((r) => !(f.de || f.ate) || [r.data_entrada, r.data_prevista, r.data_conclusao].some((x) => dentro(x, f.de, f.ate))), [rows, f.de, f.ate])
   const lista = useMemo(() => {
-    const q = semAcento(f.busca.trim()), k = KPIS.find(([c]) => c === f.kpi)
-    return doPeriodo.filter((r) => (!f.tipo || r.tipo === f.tipo) && (!f.status || r.status === f.status)
-      && (!q || casaCodigoCliente(f.busca, r) ||
-        semAcento([r.cliente, r.cliente_codigo, r.projeto, r.responsavel, op?.status[r.status]].join(' ')).includes(q)) && (!k || k[2](r, f)))
+    const k = KPIS.find(([c]) => c === f.kpi)
+    return filtraBusca(doPeriodo, f.busca, (r) => [r.cliente, r.cliente_codigo, r.projeto, r.responsavel, op?.status[r.status]], (r) => casaCodigoCliente(f.busca, r))
+      .filter((r) => (!f.tipo || r.tipo === f.tipo) && (!f.status || r.status === f.status)
+      && (!k || k[2](r, f)))
   }, [doPeriodo, f, op])
   if (!d || !op) return <div className="card">{erro || 'Carregando…'}</div>
   const depois = (msg) => { setToast(msg); load() }
