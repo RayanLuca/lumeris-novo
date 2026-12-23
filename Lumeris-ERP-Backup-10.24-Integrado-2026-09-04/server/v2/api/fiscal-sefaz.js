@@ -82,9 +82,7 @@ function montarOpcoesMtls(certificado) {
   const lido = A1.lerCertificadoA1(certificado.pfx, certificado.senha);
   if (lido.vencido)
     throw erro(`O certificado A1 está vencido (validade até ${lido.valido_ate}): renove antes de usar a integração.`);
-  const opcoes = { cert: lido.certificadoPem, key: lido.chavePem, minVersion: "TLSv1.2" };
-  if (lido.cadeiaPem.length) opcoes.ca = lido.cadeiaPem;
-  return opcoes;
+  return A1.opcoesTls(lido);
 }
 function criarAgenteMtls(certificado) {
   return new https.Agent({ ...montarOpcoesMtls(certificado), keepAlive: false });

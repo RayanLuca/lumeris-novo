@@ -70,8 +70,7 @@ const EVENTOS = {
 function credencial(certificado) {
   const lido = A1.lerCertificadoA1(certificado.pfx, certificado.senha);
   if (lido.vencido) throw new Error(`O certificado A1 está vencido (validade até ${lido.valido_ate}): renove e envie o novo.`);
-  const tls = { cert: lido.certificadoPem, key: lido.chavePem, minVersion: "TLSv1.2", maxVersion: "TLSv1.2" };
-  if (lido.cadeiaPem && lido.cadeiaPem.length) tls.ca = lido.cadeiaPem;
+  const tls = { ...A1.opcoesTls(lido), maxVersion: "TLSv1.2" };
   return { tls, assinatura: { chavePem: lido.chavePem, certPem: lido.certificadoPem }, cnpj: lido.cnpj || null };
 }
 

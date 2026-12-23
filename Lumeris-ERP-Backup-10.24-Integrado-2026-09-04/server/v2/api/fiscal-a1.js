@@ -35,7 +35,9 @@
 const crypto = require("crypto");
 const forge = require("node-forge");
 const { ApiError, proteger, abrirSegredo } = require("../core/auth-util");
+const tls = require("node:tls");
 const { cnpjOk } = require("./fiscal-regras");
+const { RAIZES_ICP, INTERMEDIARIAS } = require("./fiscal-icp");
 
 const erro = (msg, status) => new ApiError(msg, status || 400);
 const ARQUIVO_MARCADOR = "postgres-cifrado";
@@ -79,6 +81,15 @@ function extrairCnpj(cert) {
   return null;
 }
 const isoData = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : null);
+
+// Opções TLS do mTLS. A cadeia do .pfx vai junto do certificado do cliente (é o que se apresenta); ela não pode
+// ir em "ca", que substitui toda a lista de confiança e faz recusar os sites do governo.
+function opcoesTls(lido) {
+  return {
+    cert: [lido.certificadoPem, ...(lido.cadeiaPem || [])].join("\n"), key: lido.chavePem,
+    ca: [...tls.rootCertificates, ...RAIZES_ICP, ...INTERMEDIARIAS], minVersion: "TLSv1.2",
+  };
+}
 
 // Abre o PKCS#12 com a senha e devolve metadados + PEMs (uso interno:
 // mTLS/assinatura). Nunca devolva certificadoPem/chavePem para a tela.
@@ -284,6 +295,6 @@ function verificarAssinaturaXml(xmlAssinado, certificadoPem) {
 module.exports = {
   ARQUIVO_MARCADOR, TAMANHO_MAX_BYTES,
   validarNomeArquivo, lerCertificadoA1, prepararParaGuardar, abrirGuardado,
-  sanitizarCertificado, situacaoCertificado, extrairCnpj,
+  sanitizarCertificado, situacaoCertificado, extrairCnpj, opcoesTls,
   assinarXmlEnveloped, verificarAssinaturaXml,
 };
