@@ -9,6 +9,7 @@ import ParcelasPreventiva, { salvarParcelas } from './ParcelasPreventiva'
 import { bateEmpresa } from '../lib/empresa'
 import { ClienteModal } from '../pages/Clientes'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { extrairCodigoProjeto, identificacaoProjeto } from '../lib/codigoProjeto'
 
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const lerLS = (k, def) => { try { return localStorage.getItem(k) || def } catch { return def } }
@@ -105,7 +106,13 @@ const isCalc = (t) => t.startsWith('calc')
 const isNumeric = (t) => ['money', 'calc-money', 'int', 'num', 'calc-pct', 'comissao', 'estoque', 'nf'].includes(t)
 // valor exibido na lista: comissão / valor NF vazios = automáticos (o servidor devolve comissao_calc / valor_nf_calc)
 const semValor = (x) => x === null || x === undefined || x === ''
-const valorCol = (c, r) => (!semValor(r[c.k]) ? r[c.k] : c.t === 'comissao' ? r.comissao_calc : c.t === 'nf' ? r.valor_nf_calc : r[c.k])
+const valorCol = (c, r) => {
+  // Identificação do projeto é o código comercial (MN/LE/LSS...), nunca APP1
+  if (c.k === 'id_projeto' || c.k === 'id_contrato') { const e = extrairCodigoProjeto(r[c.k], r.cliente); return e.codigo || e.nome || r[c.k] }
+  if (c.k === 'cliente' && (r.id_projeto !== undefined || r.id_contrato !== undefined))
+    return extrairCodigoProjeto(r.id_projeto ?? r.id_contrato, r.cliente).nome
+  return !semValor(r[c.k]) ? r[c.k] : c.t === 'comissao' ? r.comissao_calc : c.t === 'nf' ? r.valor_nf_calc : r[c.k]
+}
 
 export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovoConsumido, abrirId, onAbrirConsumido, onVoltarOrigem, extraFilter, extraBar, rowsHook, nomeBotao, podeNovo = true }) {
   const { visao, meta, refreshKey, bump, ano } = useApp()
@@ -195,6 +202,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
     if (q.trim()) {
       const s = q.trim().toLowerCase()
       r = r.filter((x) => casaCodigoCliente(q, x) ||
+        identificacaoProjeto(x.id_projeto ?? x.id_contrato ?? x.numero, x.cliente).toLowerCase().includes(s) ||
         schema.busca.some((k) => String(x[k] ?? '').toLowerCase().includes(s)))
     }
     if (mf && mesF) r = r.filter(noMesF)
@@ -522,7 +530,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
         </div>
       )}
       {edit && (
-        <Modal title={(edit.id ? `Editar ${schema.singular}` : `Novo ${schema.singular}`) + (cur[schema.chave] ? ` · ${cur[schema.chave]}${cur.cliente ? ' – ' + cur.cliente : ''}` : '')}
+        <Modal title={(edit.id ? `Editar ${schema.singular}` : `Novo ${schema.singular}`) + (cur[schema.chave] ? ` · ${identificacaoProjeto(cur[schema.chave], cur.cliente)}` : '')}
           onClose={fechar} wide={temFp}
           footer={<>
             {edit.id && <button className="btn danger" onClick={remove} style={{ marginRight: 'auto' }}>Excluir</button>}

@@ -39,6 +39,7 @@ const SOAPF = require("./fiscal-soap");
 const DSIG = require("./fiscal-dsig");
 const PDF = require("./fiscal-pdf");
 const { xlsxGerar, xlsxLer } = require("./entrega-arquivos");
+const { extrairCodigoProjeto } = require("./projeto-codigo");
 
 const {
   EMPRESAS, SERVICOS, STATUS, EMITIDAS, ABERTAS, MANIFESTACOES, PROVEDORES,
@@ -796,8 +797,11 @@ function linhaProjeto(tab, r) {
   const c = TABS_CLIENTE[tab];
   let tipo = c[3];
   if (tab === "seguros") tipo = up(s(r.numero).trim()).startsWith("IMS") ? "Monitoramento" : "Seguro";
+  // Identificação do projeto é o código comercial (MN/LE/LSS...), nunca o
+  // APP1 interno; nome exibido sem o código embutido. Dado gravado intacto.
+  const ident = extrairCodigoProjeto(ou(r[c[0]], ""), ou(r.cliente, ""));
   return {
-    tab, id: r.id, codigo: ou(r[c[0]], ""), cliente: ou(r.cliente, ""),
+    tab, id: r.id, codigo: ident.codigo, cliente: ident.nome,
     data: ou(r[c[1]], ""), valor: num(r[c[2]]), tipo,
     empresa: ou(r.empresa, ""), cliente_id: r.cliente_id,
     // Clientes e serviços (23/12/2026): status/etapa e próxima data que

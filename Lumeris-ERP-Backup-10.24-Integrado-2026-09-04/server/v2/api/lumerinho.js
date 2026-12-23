@@ -34,6 +34,10 @@ const financeiro = require("./financeiro");
 const estoque = require("./estoque");
 const agenda = require("./agenda");
 const pessoas = require("./pessoas");
+const { rotuloProjeto, identificacaoProjeto } = require("./projeto-codigo");
+// Rótulo visível do projeto: código comercial (MN/LE/LSS...), nunca APP1.
+const rotuloProj = (r) => rotuloProjeto(r && r.id_projeto, r && r.cliente) || String((r && r.id) || "");
+const identProj = (r) => identificacaoProjeto(r && r.id_projeto, r && r.cliente);
 
 // ------------------------------------------------------------------ util
 const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -533,16 +537,16 @@ async function resolverProjeto(termo, patch) {
   const { casaCodigo } = require("./cliente-codigo");
   const rows = todos.filter((r) =>
     casaCodigo(termo, r.cliente_codigo, r.cliente_codigo_legado) ||
-    norm(r.cliente).includes(termoNorm) || norm(r.id_projeto).includes(termoNorm) ||
+    norm(r.cliente).includes(termoNorm) || norm(identProj(r)).includes(termoNorm) ||
     termoNorm.split(" ").every((tok) => norm(r.cliente).includes(tok))).slice(0, 6);
   if (!rows.length) return null;
-  const exato = rows.find((r) => norm(r.id_projeto) === norm(termo) ||
+  const exato = rows.find((r) => norm(identProj(r)) === norm(termo) ||
     norm(r.cliente) === norm(termo));
   if (exato) return exato;
   if (rows.length > 1) {
     throw falta(campo, "Achei mais de um projeto parecido. Qual deles? Responde o número:\n" +
-      rows.map((r, i) => `${i + 1}. ${r.id_projeto || r.id} — ${r.cliente || ""} (${r.status_projeto || ""})`).join("\n"),
-      rows.map((r) => ({ rotulo: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
+      rows.map((r, i) => `${i + 1}. ${rotuloProj(r)} (${r.status_projeto || ""})`).join("\n"),
+      rows.map((r) => ({ rotulo: `${rotuloProj(r)}`,
         patch: { [campo]: r.id } })));
   }
   return rows[0];
@@ -802,7 +806,7 @@ const CONSULTAS = {
        WHERE status_projeto='CONCLUIDO' AND COALESCE(status_nf,'')=''`);
     return { texto: (rows.length || Number(semStatus.n))
       ? `Projetos concluídos com nota pendente: ${rows.length + Number(semStatus.n)}` +
-        (rows.length ? "\n" + rows.slice(0, 15).map((r) => `• ${r.id_projeto || ""} ${r.cliente || ""} — ${r.status_nf}`).join("\n") : "") +
+        (rows.length ? "\n" + rows.slice(0, 15).map((r) => `• ${rotuloProj(r)} — ${r.status_nf}`).join("\n") : "") +
         "\n(Eu listo, mas não emito: a emissão continua no seu clique na tela Fiscal.)"
       : "Nenhum projeto concluído com nota pendente. 🎉",
       acoes: [{ rotulo: "Abrir Fiscal", tela: "fiscal" }] };
@@ -915,9 +919,9 @@ const ESCRITAS = {
         data: hoje(),
         origem: proj ? `lumerinho:projeto:${proj.id_projeto || proj.id}` : "lumerinho" };
       await exigirRota(usuario, "POST", "estoque/entradas", body);
-      return { body, projeto_rotulo: proj ? `${proj.id_projeto || proj.id} (${proj.cliente || ""})` : null,
+      return { body, projeto_rotulo: proj ? `${rotuloProj(proj)}` : null,
         resumo: `Entrada de material: ${p.qtd} ${item.unidade || p.unidade || ""} de ` +
-        `"${item.nome}"${proj ? ` vinculada ao projeto ${proj.id_projeto || proj.id} (${proj.cliente || ""})` : ""}` +
+        `"${item.nome}"${proj ? ` vinculada ao projeto ${rotuloProj(proj)}` : ""}` +
         `${p.nf ? ", NF " + p.nf : ""}${p.fornecedor ? ", fornecedor " + p.fornecedor : ""}.${aviso}` };
     },
     async executar(ctx, payload) {
@@ -939,19 +943,19 @@ const ESCRITAS = {
         vistoria: "Vistoria", entrega: "Entrega", reuniao: "Reunião", servico: "Serviço" };
       const tipoRotulo = tipos[p.tipo_servico] || null;
       const titulo = proj && tipoRotulo
-        ? `${tipoRotulo} ${proj.id_projeto || proj.id} — ${proj.cliente || ""}`.trim()
+        ? `${tipoRotulo} ${rotuloProj(proj)}`.trim()
         : p.titulo;
       const conflito = p.hora_ini ? await one(
         `SELECT titulo FROM agenda_itens WHERE data=$1 AND ativo=1 AND hora_ini=$2 LIMIT 1`,
         [p.data, p.hora_ini]) : null;
       const body = { titulo, data: p.data, hora_ini: p.hora_ini || undefined,
         categoria: tipoRotulo || undefined,
-        descricao: proj ? `Projeto ${proj.id_projeto || proj.id} — ${proj.cliente || ""} (via Lumerinho)`
+        descricao: proj ? `Projeto ${rotuloProj(proj)} (via Lumerinho)`
           : (p.cliente_termo ? `Cliente ${p.cliente_termo} (via Lumerinho)` : undefined) };
       await exigirRota(usuario, "POST", "agenda/itens", body);
       return { body, resumo: `Agendar "${titulo}" em ${dataBr(p.data)}` +
         `${p.hora_ini ? " às " + p.hora_ini : ""}` +
-        (proj ? `, ligado ao projeto ${proj.id_projeto || proj.id}.` : ".") +
+        (proj ? `, ligado ao projeto ${identProj(proj)}.` : ".") +
         (conflito ? `\n⚠️ Já existe "${conflito.titulo}" nesse dia/horário — confirme só se for de propósito.` : "") };
     },
     async executar(ctx, payload) {
@@ -1042,7 +1046,7 @@ async function buscarEntidades(usuario, termo) {
     for (const r of await all(`SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor FROM instalacao
       WHERE cliente ILIKE $1 OR COALESCE(id_projeto,'') ILIKE $1 OR cliente_id=$2
       ORDER BY id DESC LIMIT 6`, [q, cliCod ? cliCod.id : -1]))
-      achados.push({ tipo: "Projeto", id: r.id, nome: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
+      achados.push({ tipo: "Projeto", id: r.id, nome: `${rotuloProj(r)}`,
         detalhe: `${r.status_projeto || ""}${r.status_nf ? " · NF " + r.status_nf : ""}${r.venda_valor ? " · " + brl(r.venda_valor) : ""}` });
   });
   await tentar(["estoque"], async () => {
@@ -1086,10 +1090,10 @@ async function fichaCruzada(usuario, termo) {
       [cliente.id, like(cliente.nome)]);
     if (ops.length) partes.push("Oportunidades:\n" + lista(ops, (o) =>
       `• ${o.numero || ""} ${o.etapa}${o.valor_estimado ? " " + brl(o.valor_estimado) : ""}`));
-    const projs = await all(`SELECT id_projeto,status_projeto,status_nf,venda_valor FROM instalacao
+    const projs = await all(`SELECT id_projeto,cliente,status_projeto,status_nf,venda_valor FROM instalacao
       WHERE cliente_id=$1 OR cliente ILIKE $2 ORDER BY id DESC LIMIT 6`, [cliente.id, like(cliente.nome)]);
     if (projs.length) partes.push("Projetos:\n" + lista(projs, (p) =>
-      `• ${p.id_projeto} ${p.status_projeto || ""}${p.status_nf ? " · NF " + p.status_nf : ""}${p.venda_valor ? " · " + brl(p.venda_valor) : ""}`));
+      `• ${identProj(p)} ${p.status_projeto || ""}${p.status_nf ? " · NF " + p.status_nf : ""}${p.venda_valor ? " · " + brl(p.venda_valor) : ""}`));
   }
   if (projeto && temAba(usuario, ["receber", "financeiro"])) {
     const parc = await all(`SELECT n,data_prevista,valor,baixa_data FROM contas_parcelas
@@ -1122,7 +1126,7 @@ const CONSULTAS_NOVAS = {
       : "Nenhum projeto cadastrado ainda.",
       acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
     return { texto: `🏗️ Projetos (${rows.length}${rows.length === 12 ? "+" : ""}):` + "\n" +
-      rows.map((r) => `• ${r.id_projeto || r.id} — ${r.cliente || "sem cliente"} · ${r.status_projeto || ""}` +
+      rows.map((r) => `• ${rotuloProj(r)} · ${r.status_projeto || ""}` +
         `${r.venda_valor ? " · " + brl(r.venda_valor) : ""}`).join("\n") +
       "\n\n" + 'Para ver um: "como está o projeto da Maria?"',
       acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
@@ -1164,7 +1168,7 @@ const CONSULTAS_NOVAS = {
     else if (Number(parc.vencidas || 0) > 0)
       proxima = `Cobrar ${parc.vencidas} parcela(s) vencida(s) do cliente.`;
     const linhas = [
-      `🏗️ ${proj.id_projeto || proj.id} — ${proj.cliente || "sem cliente"}`,
+      `🏗️ ${rotuloProj(proj)}`,
       `• Status: ${proj.status_projeto || "sem status"}${proj.status_nf ? " · NF " + proj.status_nf : ""}`,
       `• Venda: ${brl(proj.venda_valor)} · Recebido: ${brl(parc.recebido)} · Em aberto: ${brl(parc.aberto)}`,
       `• Custos vinculados: ${brl(custos.total)} (${custos.n || 0} lançamento(s)) · Material da obra: ${brl(material.total)} (${material.n || 0} saída(s)${Number(entradas.n) ? ", " + entradas.n + " entrada(s) vinculada(s)" : ""})`,
@@ -1358,7 +1362,7 @@ const CONSULTAS_NOVAS = {
       WHERE origem='instalacao' AND ref=$1 AND baixa_data IS NOT NULL`, [String(proj.id)]);
     const aberto = await one(`SELECT COALESCE(SUM(valor),0) AS t, COUNT(*) AS n FROM contas_parcelas
       WHERE origem='instalacao' AND ref=$1 AND baixa_data IS NULL`, [String(proj.id)]);
-    return { texto: `🎯 Projeto 360° — ${proj.id_projeto} ${proj.cliente || ""} (${proj.status_projeto || ""}):` +
+    return { texto: `🎯 Projeto 360° — ${rotuloProj(proj)} (${proj.status_projeto || ""}):` +
       `\n• Venda: ${brl(proj.venda_valor)}` +
       (custo !== null ? `\n• Custo total: ${brl(custo)}` : "") +
       (margem !== null ? `\n• Margem: ${Number(margem).toLocaleString("pt-BR")}` : "") +
@@ -1471,7 +1475,7 @@ const CONSULTAS_NOVAS = {
       ORDER BY i.id DESC LIMIT 15`);
     return { texto: rows.length
       ? "🔀 Projetos concluídos com pendência (conta aberta e/ou nota):\n" + lista(rows, (r) =>
-        `• ${r.id_projeto} ${r.cliente || ""} — ${r.abertas} parcela(s) aberta(s), NF ${r.status_nf || "pendente"}`)
+        `• ${rotuloProj(r)} — ${r.abertas} parcela(s) aberta(s), NF ${r.status_nf || "pendente"}`)
       : "Nenhum projeto concluído com conta aberta ou nota pendente. 🎉",
       acoes: [{ rotulo: "Abrir Obras", tela: "obras" }] };
   },
@@ -1596,7 +1600,7 @@ const ESCRITAS_NOVAS = {
         obs: "Via Lumerinho" };
       await exigirRota(usuario, "POST", "estoque/saidas", body);
       return { body, resumo: `Saída de estoque (material): ${p.qtd} ${item.unidade || ""} de "${item.nome}" ` +
-        `para o projeto ${proj.id_projeto || proj.id} (${proj.cliente || ""}), vinculada ao custo da obra.${aviso}` };
+        `para o projeto ${rotuloProj(proj)}, vinculada ao custo da obra.${aviso}` };
     },
     async executar(ctx, payload) {
       await estoque.rotaEstoque("POST", "estoque/saidas", payload.body, {}, ctx.quem, ctx.ip, ctx.usuario);
@@ -1686,14 +1690,14 @@ const ESCRITAS_NOVAS = {
       const categoria = p.categoria || categoriaCusto(p.descricao);
       const vencimento = p.vencimento || hoje();
       const body = { tipo: "Pagar", fornecedor_cliente: p.descricao,
-        descricao: `${p.descricao} — projeto ${proj.id_projeto || proj.id}`,
+        descricao: `${p.descricao} — projeto ${identProj(proj)}`,
         valor: p.valor, vencimento, categoria,
         centro_custos: centroDoProjeto(proj),
         observacao: "Custo vinculado ao projeto via Lumerinho" };
       await exigirRota(usuario, "POST", "contas/nova", body);
-      return { body, projeto_rotulo: `${proj.id_projeto || proj.id} (${proj.cliente || ""})`,
+      return { body, projeto_rotulo: `${rotuloProj(proj)}`,
         resumo: `Lançar custo de ${brl(p.valor)} (${p.descricao}, categoria ${categoria}) ` +
-          `vinculado ao projeto ${proj.id_projeto || proj.id} (${proj.cliente || ""}), ` +
+          `vinculado ao projeto ${rotuloProj(proj)}, ` +
           `conta a pagar vencendo ${dataBr(vencimento)}. (Sem baixa/pagamento — só o lançamento.)` };
     },
     async executar(ctx, payload) {
@@ -1821,12 +1825,12 @@ const ESCRITAS_NOVAS = {
         {}, {}, "", "", usuario).catch(() => null);
       const dadosAtuais = (atual && atual.valor && (atual.valor.dados || atual.valor)) || {};
       const dados = { ...dadosAtuais,
-        resumo: dadosAtuais.resumo || `Entrega técnica do projeto ${proj.id_projeto} (${proj.cliente || ""}), preparada via Lumerinho para revisão.`,
+        resumo: dadosAtuais.resumo || `Entrega técnica do projeto ${rotuloProj(proj)}, preparada via Lumerinho para revisão.`,
         data: dadosAtuais.data || hoje() };
       const body = { dados, carregado_em: atual && atual.valor ? atual.valor.carregado_em : undefined };
       await exigirRota(usuario, "PUT", `entrega/instalacao/${proj.id}`, body);
       return { proj_id: proj.id, body,
-        resumo: `Preparar entrega técnica do projeto ${proj.id_projeto} (${proj.cliente || ""}): ` +
+        resumo: `Preparar entrega técnica do projeto ${rotuloProj(proj)}: ` +
           `monta o rascunho com materiais e notas do projeto para sua revisão. PDF não é gerado por comando.` };
     },
     async executar(ctx, payload) {
@@ -1860,8 +1864,8 @@ async function opcoesProjetos(usuario, patch) {
   const rows = await all(`SELECT id,id_projeto,cliente FROM instalacao
     ORDER BY id DESC LIMIT 6`).catch(() => []);
   return rows.map((r) => ({
-    rotulo: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
-    valor: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
+    rotulo: `${rotuloProj(r)}`,
+    valor: `${rotuloProj(r)}`,
     patch: patch(r),
   }));
 }

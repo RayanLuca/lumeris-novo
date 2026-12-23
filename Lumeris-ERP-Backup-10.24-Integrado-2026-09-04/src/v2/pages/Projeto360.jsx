@@ -8,6 +8,7 @@ import { api, brl, cap, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
 import { Badge, Kpi } from '../components/ui'
 import { arr, ehObj, fmtCelula, fracao, num, pick, rotulo, TabelaGenerica } from './Relatorios'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { extrairCodigoProjeto } from '../lib/codigoProjeto'
 
 const n = (v) => Number(v) || 0
 const tomMargem = (m) => (m === null || m === undefined ? ['', '–'] : m > 0.30 ? ['ok', 'Boa'] : m > 0.20 ? ['warn', 'Atenção'] : ['bad', 'Baixa'])
@@ -20,7 +21,8 @@ function montar(tab, r) {
     ['Comissão', n(r.comissao_calc)], ['ART / engenharia', n(r.art)], ['Impostos (ISS)', n(inst ? r.iss : r.imposto)], ['Imposto s/ venda (PIS/COFINS ou Simples)', n(r.pis_cofins)]].filter((x) => x[1] > 0.005)
   const custo = n(r.custo_total) + n(r.pis_cofins), resto = Math.round((custo - comp.reduce((a, x) => a + x[1], 0)) * 100) / 100
   if (resto > 1) comp.push(['Outros custos', resto])
-  return { chave: `${tab}:${r.id}`, tab, rid: r.id, id: r.id_projeto, cli: r.cliente, cliente_codigo: r.cliente_codigo, cliente_codigo_legado: r.cliente_codigo_legado, tipo: inst ? 'Instalação' : 'Manutenção', st: String((inst ? r.status_projeto : r.status_fin) || '').toUpperCase(),
+  const ident = extrairCodigoProjeto(r.id_projeto, r.cliente)
+  return { chave: `${tab}:${r.id}`, tab, rid: r.id, id: r.id_projeto, codigo: ident.codigo || ident.nome, cli: ident.nome, cliente_codigo: r.cliente_codigo, cliente_codigo_legado: r.cliente_codigo_legado, tipo: inst ? 'Instalação' : 'Manutenção', st: String((inst ? r.status_projeto : r.status_fin) || '').toUpperCase(),
     emp: r.empresa, venda: n(r.venda_valor), custo, margem: r.margem ?? null,
     margemSimulada: fracao(pick(r, ['margem_simulada', 'margem_prevista', 'margem_meta'])),
     comp, equipe: r.equipe, nf: r.status_nf, inicio: r.inicio || r.data, fim: r.data_conclusao,
@@ -140,7 +142,7 @@ export default function Projeto360() {
   }, [refreshKey])
   const lista = useMemo(() => (d ? d.projetos.filter((p) => (visao === 'TOTAL' || p.emp === visao) && (mesFim ? String(p.fim || '').slice(0, 7) === mesFim : !soAbertos || p.st !== 'FINALIZADO' || p.chave === sel)
     && (!q.trim() || casaCodigoCliente(q, p) ||
-      semAcento(`${p.id} ${p.cli} ${p.cliente_codigo || ''}`).includes(semAcento(q.trim())))).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])
+      semAcento(`${p.codigo} ${p.cli} ${p.cliente_codigo || ''}`).includes(semAcento(q.trim())))).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])
   const mesesFim = useMemo(() => { const c = {}; (d ? d.projetos : []).forEach((p) => { if ((visao === 'TOTAL' || p.emp === visao) && p.fim) { const k = String(p.fim).slice(0, 7); c[k] = (c[k] || 0) + 1 } }); return Object.entries(c).sort((a, b) => (a[0] < b[0] ? 1 : -1)) }, [d, visao])
   // consolidado novo do projeto selecionado; se a rota falhar, a ficha segue
   // com os dados das rotas atuais (fallback) e só avisa discretamente
@@ -165,7 +167,7 @@ export default function Projeto360() {
     <div className="card filtros noprint" style={{ marginBottom: 12 }}><div className="row">
       <input type="search" placeholder="Buscar projeto, cliente ou ID L001…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
       <select value={p ? p.chave : ''} onChange={(e) => escolher(e.target.value)} style={{ flex: '2 1 320px' }} aria-label="Projeto">
-        {lista.map((x) => <option key={x.chave} value={x.chave}>{x.id} · {(x.cli || '').slice(0, 44)} ({cap(x.st)})</option>)}</select>
+        {lista.map((x) => <option key={x.chave} value={x.chave}>{x.codigo} · {(x.cli || '').slice(0, 44)} ({cap(x.st)})</option>)}</select>
       <select value={mesFim} onChange={(e) => setMesFim(e.target.value)} aria-label="Concluídos em" title="Mostra só os projetos com data de conclusão no mês escolhido">
         <option value="">Concluídos em: qualquer mês</option>
         {mesesFim.map(([k, qt]) => <option key={k} value={k}>Concluídos em {MESES_LONGOS[Number(k.slice(5)) - 1].toLowerCase()}/{k.slice(0, 4)} ({qt})</option>)}</select>
@@ -201,7 +203,7 @@ export default function Projeto360() {
   return <>
     {barra}
     <div className="card">
-      <div className="row" style={{ gap: 6 }}><h2 style={{ margin: 0 }}>{p.id} · {p.cli}</h2><span className="spacer" />
+      <div className="row" style={{ gap: 6 }}><h2 style={{ margin: 0 }}>{p.codigo} · {p.cli}</h2><span className="spacer" />
         <button className="btn sm noprint" onClick={() => go('estoque')}>Requisitar material</button><button className="btn sm noprint" onClick={() => go('presenca')}>Escalar equipe</button>
         <button className="btn sm noprint" onClick={() => go(p.tab)}>Abrir cadastro</button><button className="btn sm noprint" onClick={() => window.print()}>Imprimir</button></div>
       <div className="row" style={{ gap: 6, marginTop: 6 }}><Badge>{p.tipo}</Badge><Badge>{p.emp}</Badge><Badge tone="info">{cap(p.st)}</Badge>{p.equipe && <Badge>equipe {p.equipe.toLowerCase()}</Badge>}
