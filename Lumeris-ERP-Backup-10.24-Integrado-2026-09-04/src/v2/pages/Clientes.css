@@ -90,3 +90,54 @@
   .v2-app .cli-editar { order: 3; width: 100%; justify-content: center; min-height: 38px; }
   .v2-app .cli-servicos { padding: 6px 10px 10px; }
 }
+
+/* Cards por cliente no estilo da tela de Estoque (23/12/2026, pedido do
+   Rayan): hero escuro, grade de cards escuros radius 17 com hover que
+   levanta, kicker/valor/linha de saúde como os cards de categoria do
+   Estoque (EstoqueVisual.css). Clicar abre a janelinha com os projetos. */
+.v2-app .cli-hero { position: relative; overflow: hidden; border-radius: 17px; padding: 26px 28px; color: #fff; margin-bottom: 14px;
+  background: linear-gradient(90deg, rgba(2,6,23,.92) 0%, rgba(2,6,23,.78) 55%, rgba(2,6,23,.55) 100%), radial-gradient(600px 300px at 85% 0%, rgba(242,195,0,.35), transparent 60%), #111827;
+  box-shadow: 0 8px 22px rgba(15,23,42,.12); }
+.v2-app .cli-eyebrow { display: inline-flex; align-items: center; gap: 6px; color: #f2c300; font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.v2-app .cli-hero h2 { margin: 3px 0 6px; font-size: 34px; line-height: 1.15; letter-spacing: -.03em; color: #fff; }
+.v2-app .cli-hero p { max-width: 640px; margin: 0; color: rgba(255,255,255,.88); font-size: .94rem; line-height: 1.55; }
+.v2-app .cli-hero .cli-acoes { margin: 16px 0 0; justify-content: flex-start; }
+.v2-app .cli-hero .cli-busca { width: 420px; min-height: 42px; border-radius: 10px; }
+
+.v2-app .cli-grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.v2-app .cli-card { position: relative; min-height: 188px; overflow: hidden; border: 2px solid transparent; border-radius: 17px; background: #111827;
+  box-shadow: 0 8px 22px rgba(15,23,42,.1); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.v2-app .cli-card:hover, .v2-app .cli-card:focus-within { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(15,23,42,.16); }
+.v2-app .cli-card.com-projetos { border-color: #22c55e; }
+.v2-app .cli-card.sem-projeto { border-color: #eab308; }
+.v2-app .cli-card-abrir { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; min-height: 184px; padding: 64px 15px 14px; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; box-sizing: border-box; }
+.v2-app .cli-veu { position: absolute; inset: 0; background: radial-gradient(320px 200px at 85% 0%, rgba(242,195,0,.28), transparent 65%), linear-gradient(180deg, rgba(0,0,0,.05) 18%, rgba(2,6,23,.88) 100%); }
+.v2-app .cli-card .cli-avatar { position: absolute; top: 14px; left: 15px; width: 44px; height: 44px; background: rgba(242,195,0,.18); color: #f2c300; border: 1px solid rgba(242,195,0,.45); }
+.v2-app .cli-card-conteudo { position: relative; display: flex; flex-direction: column; color: #fff; min-width: 0; }
+.v2-app .cli-kicker { font-size: .72rem; font-weight: 700; opacity: .85; }
+.v2-app .cli-card-conteudo > strong { margin: 2px 0; font-size: 1.05rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.v2-app .cli-card-meta { font-size: .8rem; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-app .cli-card-valor { font-size: .82rem; font-weight: 700; opacity: .95; font-variant-numeric: tabular-nums; }
+.v2-app .cli-saude { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: .68rem; opacity: .88; }
+.v2-app .cli-saude i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.v2-app .cli-card.com-projetos .cli-saude { color: #86efac; }
+.v2-app .cli-card.sem-projeto .cli-saude { color: #fde047; }
+.v2-app .cli-card-editar { position: absolute; top: 12px; right: 12px; z-index: 2; background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+.v2-app .cli-card-editar:hover { background: rgba(255,255,255,.22); }
+
+/* Janelinha de projetos do cliente */
+.v2-app .cli-janela-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--muted); font-size: 13px; }
+.v2-app .cli-janela-contagem { font-weight: 750; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.v2-app .cli-janela-ajuda { margin: 6px 0 2px; }
+.v2-app .modal .cli-servicos { border-top: 0; background: none; padding: 2px 0 4px; }
+.v2-app .modal .cli-sem-servico { border-top: 0; background: var(--paper, #f3f4f0); border-radius: 10px; }
+
+@media (max-width: 1180px) { .v2-app .cli-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .v2-app .cli-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2-app .cli-card { min-height: 160px; }
+  .v2-app .cli-hero { padding: 20px; }
+  .v2-app .cli-hero .cli-busca { width: auto; flex: 1; min-width: 0; }
+}
+@media (max-width: 480px) { .v2-app .cli-grade { grid-template-columns: 1fr; } }
+.v2-app .cli-novo, .v2-app .cli-card-editar { display: inline-block; }
