@@ -131,13 +131,14 @@ function SemVinculo({ clientes, mudou }) {
   </div>
 }
 
-function ServicosDoCliente({ c, podeValor }) {
+function ServicosDoCliente({ c, podeValor, onAbrir }) {
   const { go } = useApp()
+  const abrir = (p) => { if (onAbrir) onAbrir(); go(TELA[p.tab]) }
   if (!c.servicos || c.servicos.length === 0)
     return <div className="cli-sem-servico">Nenhum serviço ou projeto ligado a este cliente ainda.</div>
   return <div className={`cli-servicos${podeValor ? '' : ' sem-valor'}`}>
     <div className="cli-serv-cab" aria-hidden="true"><span>Projeto</span><span>Serviço</span><span>Status</span><span>Data</span><span>Vigência até</span>{podeValor && <span className="num">Valor</span>}</div>
-    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => go(TELA[p.tab])} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(TELA[p.tab]) } }} title="Abrir a tela do projeto">
+    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Abrir a tela do projeto">
       <span className="cli-codigo">{p.codigo || `#${p.id}`}</span>
       <span className="cli-tipo">{p.tipo}</span>
       <span className={classeStatus(p.status)}>{p.status || 'Sem status'}</span>
@@ -148,8 +149,26 @@ function ServicosDoCliente({ c, podeValor }) {
   </div>
 }
 
+// Janelinha do cliente (23/12/2026, pedido do Rayan): clicar no card abre os
+// projetos dele; selecionar um projeto abre a tela dele para mexer. Fechar
+// volta para a grade sem perder busca nem posição.
+function JanelaCliente({ c, podeValor, onClose, onEditar }) {
+  const meta = [c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', fmtDoc(c.cpf_cnpj || ''), c.telefone, c.email].filter(Boolean).join(' · ')
+  return (
+    <Modal title={nomeExibicao(c.nome)} onClose={onClose} wide
+      footer={<><button className="btn" style={{ marginRight: 'auto' }} onClick={() => onEditar(c)}>Editar cadastro</button><button className="btn pri" onClick={onClose}>Fechar</button></>}>
+      <div className="cli-janela-meta">
+        {meta && <span>{meta}</span>}
+        <span className="cli-janela-contagem">{c.qtd_servicos} {c.qtd_servicos === 1 ? 'projeto' : 'projetos'}{podeValor && c.qtd_servicos > 0 ? ` · ${brl(c.total_servicos)}` : ''}</span>
+      </div>
+      <p className="sub cli-janela-ajuda">Selecione o projeto que você quer abrir e mexer.</p>
+      <ServicosDoCliente c={c} podeValor={podeValor} onAbrir={onClose} />
+    </Modal>
+  )
+}
+
 export default function Clientes() {
-  const [dados, setDados] = useState(null), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null), [pagina, setPagina] = useState(0), [aberto, setAberto] = useState(null), [erro, setErro] = useState('')
+  const [dados, setDados] = useState(null), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null), [pagina, setPagina] = useState(0), [janela, setJanela] = useState(null), [erro, setErro] = useState('')
   const [toast, setToast] = useToast()
   const load = () => api(`fiscal/tomadores/servicos?q=${encodeURIComponent(q)}`).then((d) => { setDados(d); setErro('') }).catch((e) => setErro(e.message))
   const loadTodos = () => api('fiscal/tomadores?todos=1').then(setTodos)
@@ -159,19 +178,19 @@ export default function Clientes() {
   const lista = dados ? dados.clientes : []
   const resumo = dados ? dados.resumo : null
   const podeValor = dados ? dados.pode_ver_valor : false
+  const POR_PAGINA = 24
   return (
     <div className="rel-pagina cli-pagina">
-      <div className="card">
-        <div className="cli-topo">
-          <div>
-            <h2>Clientes e serviços</h2>
-            <p className="sub cli-sub">Cada cliente com todos os projetos e serviços dele. Um cliente pode ter vários projetos; cada projeto pertence a um cliente só.</p>
-          </div>
-          <div className="cli-acoes">
-            <input className="cli-busca" type="search" aria-label="Buscar cliente, CPF/CNPJ ou código do projeto" placeholder="Buscar cliente, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <button className="btn gold cli-novo" onClick={() => setEd({})}>+ Novo cliente</button>
-          </div>
+      <header className="cli-hero">
+        <span className="cli-eyebrow">Clientes e serviços</span>
+        <h2>Seus clientes, projeto a projeto</h2>
+        <p>Cada cliente tem o card dele. Toque no card para abrir a janelinha com os projetos e selecionar qual você quer mexer.</p>
+        <div className="cli-acoes">
+          <input className="cli-busca" type="search" aria-label="Buscar cliente, CPF/CNPJ ou código do projeto" placeholder="Buscar cliente, CPF/CNPJ ou código do projeto…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn gold cli-novo" onClick={() => setEd({})}>+ Novo cliente</button>
         </div>
+      </header>
+      <div className="card">
         {resumo && <div className="cli-resumo">
           <div className="cli-stat"><b>{resumo.clientes}</b><span>Clientes</span></div>
           <div className="cli-stat"><b>{resumo.servicos}</b><span>Serviços ligados</span></div>
@@ -185,38 +204,34 @@ export default function Clientes() {
           {q ? <>Nada bate com “{q}”. Confira a busca ou cadastre um cliente novo.</> : 'Cadastre o primeiro cliente para ligar os projetos e serviços dele.'}
           {q && <div><button className="btn sm" onClick={() => setQ('')}>Limpar busca</button></div>}
         </div>}
-        <div className="cli-lista">
-          {lista.slice(pagina * 50, pagina * 50 + 50).map((c) => {
-            const expandido = aberto === c.id
-            const meta = [c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', fmtDoc(c.cpf_cnpj || ''), c.telefone, c.email].filter(Boolean).join(' · ')
-            return <section key={c.id} className={`cli-bloco${expandido ? ' aberto' : ''}`}>
-              <div className="cli-cab">
-                <div className="cli-abrir" role="button" tabIndex={0} aria-expanded={expandido} onClick={() => setAberto(expandido ? null : c.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAberto(expandido ? null : c.id) } }} title={expandido ? 'Esconder os serviços' : 'Ver os serviços deste cliente'}>
-                  <span className="cli-avatar" aria-hidden="true">{iniciais(c.nome)}</span>
-                  <span className="cli-quem">
-                    <span className="cli-nome">{nomeExibicao(c.nome)}</span>
-                    {meta && <span className="cli-meta">{meta}</span>}
-                  </span>
-                  <span className="cli-contagem">
-                    <b>{c.qtd_servicos}</b>
-                    <span>{c.qtd_servicos === 1 ? 'serviço' : 'serviços'}</span>
-                    {podeValor && c.qtd_servicos > 0 && <span className="cli-total">{brl(c.total_servicos)}</span>}
-                  </span>
-                  <span className="cli-seta" aria-hidden="true">{expandido ? '▾' : '▸'}</span>
-                </div>
-                <button className="btn sm cli-editar" onClick={() => setEd(c)}>Editar cadastro</button>
+        <div className="cli-grade">
+          {lista.slice(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA).map((c) => {
+            const meta = [c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', c.telefone || c.email].filter(Boolean).join(' · ')
+            const tem = c.qtd_servicos > 0
+            return <article key={c.id} className={`cli-card ${tem ? 'com-projetos' : 'sem-projeto'}`}>
+              <div className="cli-card-abrir" role="button" tabIndex={0} onClick={() => setJanela(c)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setJanela(c) } }} aria-label={`Ver os projetos de ${nomeExibicao(c.nome)}`}>
+                <span className="cli-veu" aria-hidden="true" />
+                <span className="cli-avatar" aria-hidden="true">{iniciais(c.nome)}</span>
+                <span className="cli-card-conteudo">
+                  <span className="cli-kicker">{c.qtd_servicos} {c.qtd_servicos === 1 ? 'projeto' : 'projetos'}</span>
+                  <strong>{nomeExibicao(c.nome)}</strong>
+                  {meta && <span className="cli-card-meta">{meta}</span>}
+                  {podeValor && tem && <span className="cli-card-valor">{brl(c.total_servicos)}</span>}
+                  <span className="cli-saude"><i aria-hidden="true" />{tem ? 'Toque para ver os projetos' : 'Sem projeto ainda'}</span>
+                </span>
               </div>
-              {expandido && <ServicosDoCliente c={c} podeValor={podeValor} />}
-            </section>
+              <button type="button" className="btn sm cli-card-editar" onClick={() => setEd(c)}>Editar</button>
+            </article>
           })}
         </div>
-        {lista.length > 50 && <div className="cli-paginacao">
+        {lista.length > POR_PAGINA && <div className="cli-paginacao">
           <button className="btn sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>
-          <span className="muted">{pagina * 50 + 1}–{Math.min(lista.length, pagina * 50 + 50)} de {lista.length} clientes</span>
-          <button className="btn sm" disabled={(pagina + 1) * 50 >= lista.length} onClick={() => setPagina(pagina + 1)}>Próxima</button>
+          <span className="muted">{pagina * POR_PAGINA + 1}–{Math.min(lista.length, pagina * POR_PAGINA + POR_PAGINA)} de {lista.length} clientes</span>
+          <button className="btn sm" disabled={(pagina + 1) * POR_PAGINA >= lista.length} onClick={() => setPagina(pagina + 1)}>Próxima</button>
         </div>}
       </div>
       <SemVinculo clientes={todos} mudou={mudou} />
+      {janela && <JanelaCliente c={janela} podeValor={podeValor} onClose={() => setJanela(null)} onEditar={(c) => { setJanela(null); setEd(c) }} />}
       {ed && <ClienteModal c={ed} onClose={() => setEd(null)} onSalvo={(m) => { setEd(null); mudou(m) }} />}
       {toast}
     </div>
