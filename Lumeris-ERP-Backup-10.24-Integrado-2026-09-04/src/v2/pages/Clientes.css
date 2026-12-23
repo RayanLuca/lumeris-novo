@@ -1,0 +1,92 @@
+/* Clientes e serviços — visual clean (23/12/2026, pedido do Rayan).
+   Escopado em .cli-* para não vazar para outras telas. Só apresentação:
+   regra, rota e permissão continuam as mesmas. */
+.v2-app .cli-topo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.v2-app .cli-topo h2 { margin: 0; }
+.v2-app .cli-sub { margin: 4px 0 0; max-width: 640px; }
+.v2-app .cli-acoes { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.v2-app .cli-busca { width: 340px; max-width: 100%; min-height: 38px; padding: 8px 12px; font-size: 14px; }
+.v2-app .cli-novo { flex: none; min-height: 38px; padding: 8px 16px; font-weight: 700; }
+
+.v2-app .cli-resumo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0 14px; }
+.v2-app .cli-stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--paper, #f3f4f0); min-width: 0; }
+.v2-app .cli-stat b { display: block; font-size: 22px; line-height: 1.15; font-weight: 750; font-variant-numeric: tabular-nums; }
+.v2-app .cli-stat span { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.v2-app .cli-stat.alerta { background: var(--warn-bg); border-color: var(--warn); }
+.v2-app .cli-stat.alerta b { color: var(--warn); }
+
+.v2-app .cli-lista { display: grid; gap: 10px; }
+.v2-app .cli-bloco { border: 1px solid var(--line); border-radius: 12px; background: var(--card, #fff); overflow: hidden; }
+.v2-app .cli-bloco.aberto { border-color: var(--gold-deep); box-shadow: 0 1px 6px rgba(20, 19, 15, .08); }
+.v2-app .cli-cab { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.v2-app .cli-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; padding: 2px; cursor: pointer; font: inherit; color: inherit; border-radius: 8px; }
+.v2-app .cli-abrir:focus-visible, .v2-app .cli-servico:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+.v2-app .cli-avatar { flex: none; width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--gold-soft); color: var(--gold-deep); font-weight: 800; font-size: 15px; letter-spacing: .02em; }
+.v2-app .cli-quem { flex: 1; min-width: 0; }
+.v2-app .cli-nome { display: block; font-size: 16px; font-weight: 750; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-app .cli-meta { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.v2-app .cli-contagem { flex: none; text-align: right; }
+.v2-app .cli-contagem b { display: block; font-size: 17px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.v2-app .cli-contagem span { display: block; font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.v2-app .cli-contagem .cli-total { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--ink-2); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.v2-app .cli-seta { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--ink-2); font-size: 13px; }
+.v2-app .cli-editar { flex: none; }
+
+.v2-app .cli-servicos { border-top: 1px solid var(--line); background: var(--paper, #f3f4f0); padding: 6px 14px 10px; }
+.v2-app .cli-serv-cab, .v2-app .cli-servico { display: grid; align-items: center; gap: 6px 14px; grid-template-columns: 118px minmax(130px, 1fr) 150px 104px 118px 128px; }
+.v2-app .cli-servicos.sem-valor .cli-serv-cab, .v2-app .cli-servicos.sem-valor .cli-servico { grid-template-columns: 118px minmax(130px, 1fr) 150px 104px 118px; }
+.v2-app .cli-serv-cab { padding: 8px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.v2-app .cli-serv-cab .num, .v2-app .cli-servico .num { text-align: right; }
+.v2-app .cli-servico { width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; margin-top: 6px; cursor: pointer; }
+.v2-app .cli-servico:hover { border-color: var(--gold-deep); }
+.v2-app .cli-codigo { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v2-app .cli-tipo { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-app .cli-data { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v2-app .cli-valor { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v2-app .cli-servico .badge { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.v2-app .cli-vazio { border: 1.5px dashed var(--line); border-radius: 12px; padding: 26px 18px; text-align: center; color: var(--muted); }
+.v2-app .cli-vazio b { display: block; color: var(--ink-2); font-size: 15px; margin-bottom: 4px; }
+.v2-app .cli-vazio .btn { margin-top: 12px; }
+.v2-app .cli-sem-servico { border-top: 1px solid var(--line); background: var(--paper, #f3f4f0); padding: 14px; color: var(--muted); font-size: 13.5px; }
+.v2-app .cli-carregando { padding: 30px 18px; text-align: center; color: var(--muted); }
+.v2-app .cli-spinner { width: 26px; height: 26px; margin: 0 auto 10px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold-deep); animation: cli-gira .8s linear infinite; }
+@keyframes cli-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .v2-app .cli-spinner { animation: none; } }
+
+.v2-app .cli-paginacao { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; font-variant-numeric: tabular-nums; }
+
+.v2-app .cli-semvinculo h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.v2-app .cli-linhas { display: grid; gap: 8px; margin-top: 10px; max-height: 460px; overflow-y: auto; padding-right: 2px; }
+.v2-app .cli-linha { display: grid; grid-template-columns: 118px minmax(120px, .8fr) minmax(160px, 1.2fr) 128px minmax(240px, 1fr); gap: 6px 14px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; background: var(--card, #fff); }
+.v2-app .cli-linha .cli-nome-proj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.v2-app .cli-ligar { display: flex; gap: 6px; min-width: 0; }
+.v2-app .cli-ligar select { flex: 1; min-width: 0; min-height: 34px; }
+
+@media (max-width: 900px) {
+  .v2-app .cli-serv-cab { display: none; }
+  .v2-app .cli-servico, .v2-app .cli-servicos.sem-valor .cli-servico { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "codigo valor" "tipo status" "data vigencia"; row-gap: 3px; padding: 10px 12px; }
+  .v2-app .cli-codigo { grid-area: codigo; }
+  .v2-app .cli-valor { grid-area: valor; }
+  .v2-app .cli-tipo { grid-area: tipo; }
+  .v2-app .cli-servico .badge { grid-area: status; justify-self: end; }
+  .v2-app .cli-data { grid-area: data; font-size: 12.5px; color: var(--muted); }
+  .v2-app .cli-vigencia { grid-area: vigencia; font-size: 12.5px; color: var(--muted); text-align: right; }
+  .v2-app .cli-linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "codigo valor" "nome nome" "ligar ligar"; }
+  .v2-app .cli-linha .cli-codigo { grid-area: codigo; }
+  .v2-app .cli-linha .cli-valor { grid-area: valor; }
+  .v2-app .cli-linha .cli-nome-proj { grid-area: nome; white-space: normal; }
+  .v2-app .cli-linha .cli-ligar { grid-area: ligar; }
+  .v2-app .cli-linha .cli-tipo { display: none; }
+}
+@media (max-width: 640px) {
+  .v2-app .cli-acoes { margin-left: 0; width: 100%; }
+  .v2-app .cli-busca { flex: 1; width: auto; min-width: 0; }
+  .v2-app .cli-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2-app .cli-cab { flex-wrap: wrap; padding: 12px; }
+  .v2-app .cli-avatar { width: 38px; height: 38px; }
+  .v2-app .cli-nome { font-size: 15px; white-space: normal; }
+  .v2-app .cli-meta { white-space: normal; }
+  .v2-app .cli-editar { order: 3; width: 100%; justify-content: center; min-height: 38px; }
+  .v2-app .cli-servicos { padding: 6px 10px 10px; }
+}
