@@ -30098,6 +30098,9 @@ async function juntarFinanceiroNotebook(text) {
   `Já estavam iguais: ${t.iguais}`,
   `Não entram porque apontam para algo já apagado no notebook: ${t.sem_dono}`,
   "",
+  "O MESMO SERVIÇO NOS DOIS LUGARES: vira um só, com os valores do Financeiro (o projeto continua em Projetos)",
+  ...(previa.religados?.length ? previa.religados.map((r) => `- ${r}`) : ["- nenhum"]),
+  "",
   "PARA CONFERIR",
   ...(previa.pendencias.length ? previa.pendencias.map((p) => `- ${p.detalhe}`) : ["- nada"]),
   "",
@@ -30108,7 +30111,7 @@ async function juntarFinanceiroNotebook(text) {
   ...Object.entries(previa.tabelas).filter(([, r]) => r.notebook).map(([nome, r]) => `- ${nome}: ${r.notebook} / ${r.novas} / ${r.juntadas} / ${r.atualizadas} / ${r.iguais} / ${r.sem_dono}`),
  ];
  download(`previa-financeiro-notebook-${todayIso}.txt`, linhas.join("\r\n"), "text/plain;charset=utf-8");
- if (!window.confirm(`Juntar o Financeiro do notebook?\n\n${t.novas} registros novos, ${t.juntadas + t.atualizadas} atualizados, ${previa.pendencias.length} pontos para conferir.\nNada do que já está aqui é apagado.\n\nA prévia completa foi baixada: leia antes de confirmar.`)) {
+ if (!window.confirm(`Juntar o Financeiro do notebook?\n\n${t.novas} registros novos, ${t.juntadas + t.atualizadas} atualizados, ${previa.pendencias.length} pontos para conferir.\n${previa.religados?.length || 0} projetos repetidos passam a contar uma vez só, com os valores do Financeiro. Nada mais do que já está aqui é apagado.\n\nA prévia completa foi baixada: leia antes de confirmar.`)) {
   toast("Nada foi gravado. A prévia ficou nos seus downloads.");
   return;
  }

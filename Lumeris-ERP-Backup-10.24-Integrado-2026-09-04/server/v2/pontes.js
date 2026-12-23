@@ -106,6 +106,7 @@ const indicadores = require("./api/indicadores");
 const { registrarTrilha } = require("./api/estoque-base");
 const { usuarioDe } = require("./permissoes");
 const store = require("../core/state-store");
+const { DONO_FINANCEIRO } = require("./mesmo-projeto");
 const { db: dbApp1 } = require("../core/database");
 
 const ok = (valor) => ({ tratado: true, valor });
@@ -389,8 +390,21 @@ async function sincronizar(opcoes = {}) {
 
     // projetos -> instalacao
     const projetoV2 = new Map();
+    // projeto cujo dono é o registro vindo do Financeiro (juntar.js): não espelha de novo, nem as parcelas
+    const doFinanceiro = new Map(); // idApp1 -> { tab, id }
+    const existentes = { instalacao: new Set(), manutencao: new Set() };
+    for (const tab of Object.keys(existentes)) for (const r of await ctx.all(`SELECT id FROM ${tab}`)) existentes[tab].add(String(r.id));
     for (const pr of projects) {
       if (!pr || !pr.id) { relatorio.projetos.ignorados++; continue; }
+      const dono = lig.get(`projeto:${pr.id}`);
+      if (dono && dono.hash === DONO_FINANCEIRO) {
+        if (existentes[dono.tabela_v2]?.has(String(dono.id_v2))) {
+          doFinanceiro.set(String(pr.id), { tab: dono.tabela_v2, id: dono.id_v2 });
+          relatorio.projetos.inalterados++;
+          continue;
+        }
+        lig.delete(`projeto:${pr.id}`); // registro apagado: volta a espelhar
+      }
       const pessoa = pessoaPorId.get(String(pr.customerId || pr.personId || pr.clientId || ""));
       const venda = vendaPorId.get(String(pr.saleId || ""));
       const oportunidade = oportunidadePorId.get(String(pr.opportunityId || venda?.opportunityId || ""));
@@ -431,7 +445,8 @@ async function sincronizar(opcoes = {}) {
       const oportV2 = oportunidadeV2.get(String(v.opportunityId || ""));
       if (!oportV2) { relatorio.vendas.ignorados++; continue; }
       const pessoa = pessoaPorId.get(String(v.personId || ""));
-      const projV2 = projetoV2.get(String(v.projectId || ""));
+      const espelhado = projetoV2.get(String(v.projectId || ""));
+      const destino = doFinanceiro.get(String(v.projectId || "")) || (espelhado ? { tab: "instalacao", id: espelhado } : null);
       const idV2 = await itemSeguro(ctx, relatorio.vendas, relatorio.avisos, `venda ${v.id}`, async () => {
         const id = await espelharLinha(ctx, lig, "venda", v.id, "vendas", {
         oportunidade_id: oportV2,
@@ -442,14 +457,14 @@ async function sincronizar(opcoes = {}) {
         cliente_nome: texto(pessoa?.name),
         valor: num(v.total),
         vendedor: texto(v.seller || v.vendedor || oportunidadePorId.get(String(v.opportunityId || ""))?.owner),
-        destino_tab: projV2 ? "instalacao" : null,
-        destino_ref: projV2 ?? null,
+        destino_tab: destino ? destino.tab : null,
+        destino_ref: destino ? destino.id : null,
         status: "REGISTRADA",
         obs: texto(v.description || v.notes),
         criado_por: "ponte-app1",
         criado_em: texto(v.createdAt) || agoraIso(),
-        id_projeto: projV2
-          ? (await ctx.one("SELECT id_projeto FROM instalacao WHERE id=$1", [projV2]))?.id_projeto ?? null
+        id_projeto: destino
+          ? (await ctx.one(`SELECT id_projeto FROM ${destino.tab === "manutencao" ? "manutencao" : "instalacao"} WHERE id=$1`, [destino.id]))?.id_projeto ?? null
           : null,
         }, relatorio.vendas);
         // liga a oportunidade espelhada à venda (campo da v2, fora do hash)
@@ -546,7 +561,7 @@ async function refletirBaixas(estadoOpcional) {
               COALESCE(SUM(CASE WHEN p.baixa_data IS NOT NULL
                                 THEN COALESCE(p.baixa_valor, p.valor) ELSE 0 END),0) AS recebido
        FROM ligacao_app1 l
-       JOIN contas_parcelas p ON p.origem='instalacao' AND p.ref = l.id_v2::text
+       JOIN contas_parcelas p ON p.origem=l.tabela_v2 AND p.ref = l.id_v2::text
        WHERE l.tipo='projeto'
        GROUP BY l.id_app1, l.id_v2`);
     const quitados = projetos.filter((r) =>
@@ -610,15 +625,16 @@ async function projetoConsolidado(idApp1) {
   if (!projeto && !lig) throw new ApiError("Projeto não encontrado na Aplicação 1 nem na ponte.", 404);
   const out = { projeto_app1: projeto, ligacao: lig, instalacao: null, parcelas: [], entrega: null, estoque: null };
   if (lig) {
-    out.instalacao = await one("SELECT * FROM instalacao WHERE id=$1", [lig.id_v2]);
+    const tab = lig.tabela_v2 === "manutencao" ? "manutencao" : "instalacao";
+    out.instalacao = await one(`SELECT * FROM ${tab} WHERE id=$1`, [lig.id_v2]);
     out.parcelas = await all(
-      "SELECT * FROM contas_parcelas WHERE origem='instalacao' AND ref=$1 ORDER BY n", [String(lig.id_v2)]);
+      "SELECT * FROM contas_parcelas WHERE origem=$2 AND ref=$1 ORDER BY n", [String(lig.id_v2), tab]);
     out.entrega = await one(
-      "SELECT id, gerado_em, atualizado_em FROM entregas_tecnicas WHERE vinc_tab='instalacao' AND vinc_ref=$1",
-      [lig.id_v2]);
+      "SELECT id, gerado_em, atualizado_em FROM entregas_tecnicas WHERE vinc_tab=$2 AND vinc_ref=$1",
+      [lig.id_v2, tab]);
     const est = await one(
       `SELECT COUNT(*) AS saidas, COALESCE(SUM(valor),0) AS valor FROM estoque_saidas
-       WHERE vinc_tab='instalacao' AND vinc_ref=$1`, [lig.id_v2]);
+       WHERE vinc_tab=$2 AND vinc_ref=$1`, [lig.id_v2, tab]);
     out.estoque = { saidas: num(est?.saidas), valor: round2(num(est?.valor)) };
   }
   const total = out.parcelas.reduce((a, p) => a + num(p.valor), 0);

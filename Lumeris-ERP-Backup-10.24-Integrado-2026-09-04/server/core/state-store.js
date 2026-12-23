@@ -2179,13 +2179,13 @@ async function importFullBackup(payload = {}, actor = {}) {
     const physicalFields = [...prepared.fields.keys()];
     await client.query(`delete from ${T.fields}`);
     await client.query(`delete from ${T.changes}`);
-    for (const [field, value] of prepared.fields) {
-      validateDomainValue(field, value, field === "stockItems" ? {allowNegativeQuantity:true} : {});
-      await client.query(`insert into ${T.fields}(field,data,revision,updated_at) values($1,$2::jsonb,$3,now())`, [field, JSON.stringify(value), nextRevision]);
-    }
-    for (const field of physicalFields) {
-      await client.query(`insert into ${T.changes}(revision,field) values($1,$2) on conflict do nothing`, [nextRevision, field]);
-    }
+    for (const [field, value] of prepared.fields) validateDomainValue(field, value, field === "stockItems" ? {allowNegativeQuantity:true} : {});
+    // de uma vez: campo a campo eram centenas de idas ao banco, perto do limite de 60 s da Vercel
+    await client.query(
+      `insert into ${T.fields}(field,data,revision,updated_at) select f, d::jsonb, $3, now() from unnest($1::text[], $2::text[]) as x(f, d)`,
+      [physicalFields, physicalFields.map((field) => JSON.stringify(prepared.fields.get(field))), nextRevision]
+    );
+    await client.query(`insert into ${T.changes}(revision,field) select $1, f from unnest($2::text[]) as x(f) on conflict do nothing`, [nextRevision, physicalFields]);
     await client.query(`update ${T.meta} set revision=$1,updated_at=now() where id=1`, [nextRevision]);
     await client.query(
       `insert into ${T.mutations}(mutation_id,revision,client_id,actor_id,actor_name,actor_username,scopes,changed_fields)
@@ -2210,6 +2210,8 @@ async function importFullBackup(payload = {}, actor = {}) {
     };
     await client.query("select pg_notify('lumeris_state_changed',$1)", [JSON.stringify(event)]);
     const data = await getStateForActor(null, String(actor.actorId || ""), false, client, "administrador");
+    // Tabelas do Financeiro do mesmo arquivo: se falharem, nada deste backup fica gravado.
+    if (typeof actor.antesDeConfirmar === "function") await actor.antesDeConfirmar();
     return { ok:true, committed:true, mutationId, operationCount:physicalFields.length, restoredFields:physicalFields.length, restoredLogicalFields:prepared.logicalFields.length, backupRevision:previousRevision, data, ...finalMeta };
   });
 }

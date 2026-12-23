@@ -16,6 +16,9 @@ const zlib = require("zlib");
 const { transacao, SCHEMA } = require("./core/database");
 const { ApiError } = require("./core/auth-util");
 const { registrarTrilha } = require("./api/estoque-base");
+const { reconhecer, religar } = require("./mesmo-projeto");
+const store = require("../core/state-store");
+const { db: dbApp1 } = require("../core/database");
 
 const ORIGEM = "Lumeris Financeiro (notebook)";
 const CONFIRMACAO = "juntar-backup-financeiro";
@@ -125,7 +128,8 @@ const CHAVES = {
   entregas_tecnicas: [(l) => junto(l.vinc_tab, l.vinc_ref)],
   estoque_centros: [(l) => junto(norm(l.nome))],
   estoque_fornecedores: [(l) => (digitos(l.cnpj) ? "d" + digitos(l.cnpj) : null), (l) => (digitos(l.cnpj) ? null : junto("n", norm(l.nome)))],
-  estoque_itens: [(l) => junto(String(l.nome ?? "").trim().toUpperCase())],
+  // a segunda pega o item que só difere no espaço ("CABO  4MM"): repetido, somaria saldo em dobro
+  estoque_itens: [(l) => junto(String(l.nome ?? "").trim().toUpperCase()), (l) => junto(String(l.nome ?? "").replace(/\s+/g, "").toUpperCase())],
   estoque_nf: [(l) => junto(l.chave), (l) => junto(digitos(l.cnpj), String(l.numero ?? "").replace(/^0+/, ""))],
   extrato_import: [(l) => junto(l.conta_id, l.arquivo, l.criado_em)],
   extrato_mov: [(l) => junto(l.conta_id, l.data, l.valor, norm(l.descricao) || "-", l.doc || "-")],
@@ -253,6 +257,16 @@ class Tradutor {
 // ------------------------------------------------------------------ a junção
 class Desfazer extends Error {}
 
+async function projetosApp1() {
+  try {
+    const estado = await store.getStateForActor(["projects"], "", false, dbApp1(), "administrador");
+    return Array.isArray(estado.projects) ? estado.projects : [];
+  } catch (e) {
+    if (e.code === "42P01" || e.code === "3F000") return [];   // Aplicação 1 ainda sem tabelas neste banco
+    throw e;
+  }
+}
+
 async function juntar(corpo, { quem, ip, aplicar }) {
   const v2 = abrir(corpo);
   let relatorio;
@@ -304,6 +318,9 @@ async function executar(ctx, v2, quem, ip) {
 
   const mapa = new Map();
   for (const r of await ctx.all("SELECT * FROM mapa_migracao")) mapa.set(`${r.entidade}\n${r.origem_id}`, r);
+  // o mesmo serviço nos dois lados vira um só (mesmo-projeto.js); tem de vir antes de ler o que já está aqui
+  const mesmos = await reconhecer(ctx, tabelas, await projetosApp1(), mapa);
+  for (const p of mesmos.presos) pendencias.push({ codigo: "projeto_preso", tabela: p.tab, origem_id: String(p.l.id), detalhe: p.detalhe });
   const tr = new Tradutor(tabelas);
   const planos = new Map();
 
@@ -321,6 +338,12 @@ async function executar(ctx, v2, quem, ip) {
       const antes = mapa.get(`${t}\n${l.id}`);
       if (antes && porId.has(antes.destino_id)) {
         plano.destino.set(l, porId.get(antes.destino_id).id); plano.como.set(l, "mapa"); tomados.add(antes.destino_id);
+      }
+    }
+    if (t === "instalacao") {
+      for (const [l, aqui] of mesmos.lugar) {
+        if (plano.destino.has(l) || tomados.has(String(aqui))) continue;
+        plano.destino.set(l, aqui); plano.como.set(l, "chave"); tomados.add(String(aqui));
       }
     }
     // sem chave própria: a linha inteira é a chave (só junta o que é idêntico)
@@ -407,6 +430,8 @@ async function executar(ctx, v2, quem, ip) {
   }
   for (const [onde, n] of tr.orfas) pendencias.push({ codigo: "sem_dono", tabela: onde.split(".")[0], detalhe: `${n} registro(s) em ${onde} apontavam para algo que já não existe no notebook.` });
   conferirProjetos(tabelas, planos, tr, pendencias);
+  await religar(ctx, mesmos.pares, (t, l) => planos.get(t).destino.get(l), agora());
+  const religados = mesmos.pares.map((p) => `${p.nome} = ${p.espelho.id_projeto} (${p.espelho.cliente}${p.espelho.venda_valor ? `, R$ ${Number(p.espelho.venda_valor).toFixed(2).replace(".", ",")}` : ""})`);
 
   await ctx.query(
     `INSERT INTO mapa_migracao SELECT * FROM jsonb_populate_recordset(NULL::mapa_migracao, $1::jsonb)
@@ -414,7 +439,7 @@ async function executar(ctx, v2, quem, ip) {
        lote_id=EXCLUDED.lote_id, atualizado_em=EXCLUDED.atualizado_em`, [JSON.stringify(novoMapa)]);
   const soma = (k) => Object.values(resumo).reduce((a, r) => a + r[k], 0);
   const total = Object.fromEntries(["notebook", "novas", "juntadas", "atualizadas", "iguais", "sem_dono"].map((k) => [k, soma(k)]));
-  const relatorio = { exportado_em: v2.exportadoEm || null, total, tabelas: resumo, nao_juntadas: naoJuntadas, pendencias };
+  const relatorio = { exportado_em: v2.exportadoEm || null, total, tabelas: resumo, nao_juntadas: naoJuntadas, pendencias, religados };
   await ctx.query("INSERT INTO migracao_lotes (lote_id, fonte, fonte_sha256, modo, iniciado_em, terminado_em, relatorio) VALUES ($1,$2,$3,'juntar',$4,$5,$6)",
     [lote, ORIGEM, hashDe(v2.tabelas), inicio, agora(), JSON.stringify(relatorio)]);
   for (const p of pendencias) {
@@ -438,8 +463,10 @@ function conferirProjetos(tabelas, planos, tr, pendencias) {
       if (planos.get(t).como.get(l) !== "nova") continue;
       const mesmo = t === "manutencao" ? porCodigo.get(codigo(l.id_projeto)) : null;
       if (codigo(l.id_projeto) && mesmo) anotar("projeto_nas_duas_listas", t, l, `${nome}: é manutenção no notebook e já está aqui em Projetos instalação.`);
-      else if (porCliente.has(norm(l.cliente))) {
-        anotar("projeto_parecido", t, l, `${nome}: já há projeto deste cliente aqui com outro código (${porCliente.get(norm(l.cliente)).map((x) => x.id_projeto).slice(0, 4).join(", ")}).`);
+      else {                                       // mesmo cliente e valor quase igual: só uma pessoa sabe dizer
+        const perto = (porCliente.get(norm(l.cliente)) || []).filter((x) => Number(x.venda_valor) > 0 && Number(l.venda_valor) > 0 &&
+          Math.abs(x.venda_valor - l.venda_valor) <= 0.1 * l.venda_valor);
+        if (perto.length) anotar("projeto_parecido", t, l, `${nome} (${l.venda_valor}): aqui há projeto do mesmo cliente com valor próximo (${perto.map((x) => `${x.id_projeto}: ${x.venda_valor}`).join(", ")}).`);
       }
     }
   }

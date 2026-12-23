@@ -354,10 +354,10 @@ app.post("/api/admin/import-backup",async(req,res,next)=>{try{
  const payload={...bruto}; delete payload.lumerisV2;
  if(lumerisV2){await v2.garantirBanco();pontes.validarBackupV2(lumerisV2);}
  const mutationId=String(body.mutationId||require("crypto").randomUUID());
- const result=await store.importFullBackup(payload,{mutationId,clientId:String(body.clientId||""),actorId:req.auth.sub,actorName:req.auth.name,actorUsername:req.auth.username,actorRole:req.auth.role});
  let backupV2={restaurado:false,motivo:"backup antigo da Aplicação 1 (sem lumerisV2); tabelas v2 mantidas"};
- if(lumerisV2){
-  backupV2=await pontes.importarBackupV2(lumerisV2);
+ const result=await store.importFullBackup(payload,{antesDeConfirmar:lumerisV2?async()=>{backupV2=await pontes.importarBackupV2(lumerisV2);}:null,mutationId,clientId:String(body.clientId||""),actorId:req.auth.sub,actorName:req.auth.name,actorUsername:req.auth.username,actorRole:req.auth.role});
+ if(lumerisV2&&result.duplicate)backupV2={restaurado:true,motivo:"este envio já tinha sido gravado"};
+ else if(lumerisV2&&backupV2.restaurado){
   // Religa App 1 <-> v2 já restaurados (hashes/status); falha aqui não
   // desfaz a restauração, só adia para a próxima leitura/sincronização.
   try{backupV2.ponte=await pontes.sincronizar({motivo:"pos-import-backup"});}
