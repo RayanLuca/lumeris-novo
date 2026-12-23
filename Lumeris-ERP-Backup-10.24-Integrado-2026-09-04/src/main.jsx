@@ -8,6 +8,8 @@ import './dark-theme.css';
 import './components/overlays/LegacyOverlays.css';
 import './remodelacao-visual.css';
 import './lumerinho-contexto.js';
+import './acessos.js';
+import './v2/lib/busca.js';   // busca inteligente também para as telas antigas (window.LumerisBusca)
 
 // 21/12/2026: #tv/... abre só a TV de vendas (tela cheia), sem carregar a App 1.
 const TvJanela = lazy(() => import('./v2/TvJanela'));

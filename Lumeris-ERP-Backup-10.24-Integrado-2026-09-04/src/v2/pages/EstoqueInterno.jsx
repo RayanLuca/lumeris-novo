@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, brl, dateBR, download, isNum, money } from '../lib'
 import { Field, Kpi } from '../components/ui'
+import { filtraBusca } from '../lib/busca'
 import { Carrinho, TIPOS_CONTA } from './EstoqueNovo'
 
 const q3 = (v) => (isNum(v) ? (Number.isInteger(v) ? String(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })) : '')
@@ -37,7 +38,7 @@ export function UsoInterno({ itens, opc, saidas, pessoas = [], salvo }) {
     } catch (e) { setErro(e.message) }
     setBusy(false)
   }
-  const feitas = saidas.filter((s) => s.interno && [s.item, s.centro_custos, s.quem, s.obs].join(' ').toLowerCase().includes(q.toLowerCase()))
+  const feitas = filtraBusca(saidas.filter((s) => s.interno), q, (s) => [s.item, s.centro_custos, s.quem, s.obs, s.data])
   async function excluir(s) {
     if (!window.confirm(`Excluir a retirada de ${q3(s.qtd)} × ${s.item} em ${dateBR(s.data)}? O material volta para o uso interno e sai da DRE.`)) return
     try { await api(`estoque/saidas/${s.id}`, { method: 'DELETE' }); salvo('Retirada excluída.') } catch (e) { window.alert(e.message) }

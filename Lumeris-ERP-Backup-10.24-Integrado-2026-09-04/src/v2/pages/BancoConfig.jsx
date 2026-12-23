@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, useApp } from '../lib'
 import { Field, Modal, Tabs, useToast } from '../components/ui'
 import CrudPage from '../components/CrudPage'
+import { filtraBusca } from '../lib/busca'
 import { SCHEMAS } from '../schemas'
 
 const NATUREZAS = ['Receita', 'Variável', 'Fixo', 'Outras', 'Financeiro', 'Imposto s/ lucro']
@@ -33,7 +34,7 @@ function Centros() {
       setEd(null); load(); bump()
     } catch (e) { setToast(e.message) }
   }
-  const vis = (lista || []).filter((c) => !q || c.nome.toLowerCase().includes(q.toLowerCase()))
+  const vis = filtraBusca(lista, q, (c) => c.nome)
   return (
     <div className="card">
       <h2>Centros de custo</h2>

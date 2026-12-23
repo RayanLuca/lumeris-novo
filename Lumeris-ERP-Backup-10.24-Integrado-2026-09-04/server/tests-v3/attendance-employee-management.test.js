@@ -123,9 +123,12 @@ test("somente o setor presença habilita a tela e a sincronização da equipe", 
   const installerScope = viewAccess.match(/instaladores:\s*\[([^\]]*)\]/)?.[1] || "";
   const presenceScope = viewAccess.match(/presencas:\s*\[([^\]]*)\]/)?.[1] || "";
 
-  assert.match(page, /data-user-sector=\{"presencas"\}/);
-  assert.match(page, /Presença de equipe/);
-  assert.doesNotMatch(page.match(/data-user-sector=\{"presencas"\}[^>]*>/)?.[0] || "", /defaultChecked/);
+  // 23/12/2026: o cadastro marca funcionalidades (src/acessos.js), e nada vem marcado de fábrica
+  const acessos = require("../../src/acessos");
+  assert.ok(acessos.CHAVES.includes("v2-presenca"));
+  assert.doesNotMatch(page, /defaultChecked=\{true\}[^>]*data-user-view|data-user-view[^>]*defaultChecked/);
+  assert.equal(auth.canScope({ role: "usuario", views: ["v2-presenca"] }, "presencas"), true);
+  assert.equal(auth.canScope({ role: "usuario", views: ["v2-instalacoes"] }, "presencas"), false);
   assert.doesNotMatch(projectScope, /presencas/);
   assert.doesNotMatch(installerScope, /presencas/);
   assert.match(presenceScope, /"presencas"/);

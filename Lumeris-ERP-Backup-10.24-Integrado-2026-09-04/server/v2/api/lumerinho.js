@@ -128,10 +128,11 @@ const BLOQUEIOS = [
 const TIPOS_NEGOCIO = {
   instalacao: "Instalação", manutencao: "Manutenção",
   preventiva: "Manutenção preventiva", seguro: "Seguro",
-  monitoramento: "Monitoramento",
+  monitoramento: "Monitoramento", material: "Venda de material",
 };
 function negocioDe(textoNorm) {
   const t = String(textoNorm || "");
+  if (/\bvenda de materia(l|is)\b/.test(t)) return "material";
   if (/\bpreventiva\b/.test(t)) return "preventiva";
   if (/\bmanutencao\b/.test(t)) return "manutencao";
   if (/\bmonitoramento\b/.test(t)) return "monitoramento";

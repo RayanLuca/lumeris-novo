@@ -609,7 +609,8 @@ const els = {
  userPasswordLabel: document.querySelector("#userPasswordLabel"),
  toggleUserPasswordBtn: document.querySelector("#toggleUserPasswordBtn"),
  userRole: document.querySelector("#userRole"),
- userSectorFields: Array.from(document.querySelectorAll("[data-user-sector]")),
+ userViewFields: Array.from(document.querySelectorAll("[data-user-view]")),
+ userModuleFields: Array.from(document.querySelectorAll("[data-user-module]")),
  userActive: document.querySelector("#userActive"),
  usersList: document.querySelector("#usersList"),
  invoiceForm: document.querySelector("#invoiceForm"),
@@ -1752,7 +1753,13 @@ function bindEvents() {
  els.userForm.addEventListener("submit", saveUser);
  els.userAvatarFile?.addEventListener("change", handleUserAvatarFileChange);
  els.removeUserAvatarBtn?.addEventListener("click", () => setUserAvatarPreview(""));
- els.userRole.addEventListener("change", updateUserSectorUi);
+ els.userRole.addEventListener("change", updateUserAccessUi);
+ els.userViewFields.forEach((field) => field.addEventListener("change", updateUserAccessUi));
+ els.userModuleFields.forEach((field) => field.addEventListener("change", () => {
+  els.userViewFields.filter((item) => item.dataset.module === field.dataset.userModule).forEach((item) => { item.checked = field.checked; });
+  updateUserAccessUi();
+ }));
+ updateUserAccessUi();
  els.toggleUserPasswordBtn.addEventListener("click", toggleUserPasswordVisibility);
  els.userPassword.value = "";
  enhanceSearchableSelect(els.opportunityPerson, { placeholder: "Digite o nome do cliente" });
@@ -5194,7 +5201,7 @@ function getSession() {
 }
 
 function setSession(user) {
- const safeUser = { id:String(user?.id||""), username:String(user?.username||""), name:String(user?.name||user?.username||""), role:String(user?.role||"usuario"), sectors:Array.isArray(user?.sectors)?user.sectors:[], active:user?.active!==false };
+ const safeUser = { id:String(user?.id||""), username:String(user?.username||""), name:String(user?.name||user?.username||""), role:String(user?.role||"usuario"), sectors:Array.isArray(user?.sectors)?user.sectors:[], ...(Array.isArray(user?.views)?{views:user.views}:{}), active:user?.active!==false };
  try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
  sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ userId: safeUser.id, username: safeUser.username, user: safeUser }));
 }
@@ -5431,6 +5438,8 @@ function enforceMaintenanceMode() {
 
 function normalizeUserSectors(user) {
  if (user.role === "administrador") return DEFAULT_USER_SECTORS.slice();
+ const telas = LumerisAcessos.telasDe(user);
+ if (telas) return LumerisAcessos.setoresDasTelas(telas);
  if (user.role === "gerente_comercial") {
   const selected = Array.isArray(user.sectors)
    ? user.sectors.filter((sector) => SECTOR_ALLOWED_VIEWS[sector])
@@ -5463,6 +5472,8 @@ function canonicalView(view) {
 
 function canAccessView(view) {
  if (isAdmin()) return true;
+ const telas = LumerisAcessos.telasDe(currentSessionUser());
+ if (telas) return LumerisAcessos.podeTela(telas, view);
  const baseView = canonicalView(view);
  if (baseView === "hoje" || baseView === "notificacoes" || baseView === "conversas") return true;
  if (baseView === "configpropostas") return false;
@@ -5493,6 +5504,8 @@ function guardViewAccess(view) {
 
 function userAccessLabel(user) {
  if (user.role === "administrador") return "Administrador";
+ const telas = LumerisAcessos.telasDe(user);
+ if (telas) return `${user.role === "gerente_comercial" ? "Gerente comercial - " : ""}${LumerisAcessos.resumo(telas)}`;
  const sectors = normalizeUserSectors(user)
   .map((sector) => SECTOR_LABELS[sector] || sector)
   .join(", ") || "Sem setor";
@@ -5706,24 +5719,32 @@ async function handleLogout() {
  showLogin();
 }
 
-function selectedUserSectors() {
- return els.userSectorFields.filter((field) => field.checked).map((field) => field.dataset.userSector);
+// Funcionalidades marcadas no cadastro. Usuário antigo (por setor) abre com a tradução do que ele já vê.
+function selectedUserViews() {
+ return els.userViewFields.filter((field) => field.checked).map((field) => field.dataset.userView);
 }
 
-function setUserSectorFields(sectors) {
- const selected = new Set(sectors);
- els.userSectorFields.forEach((field) => {
-  field.checked = selected.has(field.dataset.userSector);
- });
+function userViewsForForm(user) {
+ const setores = normalizeUserSectors(user);
+ return LumerisAcessos.telasDe(user) || LumerisAcessos.telasDosSetores(setores, allowedViewsForSectors(setores));
 }
 
-function updateUserSectorUi() {
+function setUserViewFields(views) {
+ const selected = new Set(views);
+ els.userViewFields.forEach((field) => { field.checked = selected.has(field.dataset.userView); });
+ updateUserAccessUi();
+}
+
+function updateUserAccessUi() {
  const isAdministrator = els.userRole.value === "administrador";
- const isManager = els.userRole.value === "gerente_comercial";
- els.userSectorFields.forEach((field) => {
-  const managerRequiredSector = isManager && ["comercial", "vendas"].includes(field.dataset.userSector);
-  field.disabled = isAdministrator || managerRequiredSector;
-  if (isAdministrator || managerRequiredSector) field.checked = true;
+ document.querySelector("#userAccessBox")?.classList.toggle("acesso-total", isAdministrator);
+ els.userViewFields.forEach((field) => { field.disabled = isAdministrator; });
+ els.userModuleFields.forEach((field) => {
+  const itens = els.userViewFields.filter((item) => item.dataset.module === field.dataset.userModule);
+  const marcados = itens.filter((item) => item.checked).length;
+  field.disabled = isAdministrator;
+  field.checked = isAdministrator || marcados === itens.length;
+  field.indeterminate = !isAdministrator && marcados > 0 && marcados < itens.length;
  });
 }
 
@@ -5960,7 +5981,7 @@ function renderEmployeeAllocations() {
    const employeeName = attendanceEmployeeName(item.employeeId);
    const projectName = attendanceProjectName(item.projectId);
    const searchableText = normalizeText([employeeName, projectName, item.location, item.lead, item.notes].join(" "));
-   if (!searchableText.includes(query)) return false;
+   if (!buscaCasa(query, searchableText)) return false;
   }
   return true;
  }).sort((a,b)=>String(b.date || "").localeCompare(String(a.date || "")) || attendanceEmployeeName(a.employeeId).localeCompare(attendanceEmployeeName(b.employeeId),"pt-BR"));
@@ -6466,15 +6487,13 @@ async function saveUser(event) {
   return;
  }
 
- const sectors = els.userRole.value === "administrador"
-  ? DEFAULT_USER_SECTORS.slice()
-  : els.userRole.value === "gerente_comercial"
-   ? [...new Set(["comercial", "vendas", ...selectedUserSectors()])]
-   : selectedUserSectors();
- if (els.userRole.value !== "administrador" && !sectors.length) {
-  toast("Selecione pelo menos um setor para o usuário.");
+ const isAdministrator = els.userRole.value === "administrador";
+ const views = isAdministrator ? null : selectedUserViews();
+ if (views && !views.length) {
+  toast("Marque pelo menos uma funcionalidade para o usuário.");
   return;
  }
+ const sectors = isAdministrator ? DEFAULT_USER_SECTORS.slice() : LumerisAcessos.setoresDasTelas(views);
 
  let passwordHash = existing?.passwordHash || "";
  let salt = existing?.salt || "";
@@ -6492,6 +6511,7 @@ async function saveUser(event) {
   salt,
   role: els.userRole.value,
   sectors,
+  views,
   active: els.userActive.checked,
   createdAt: existing?.createdAt || new Date().toISOString(),
   updatedAt: new Date().toISOString(),
@@ -6515,8 +6535,7 @@ async function saveUser(event) {
   els.userPassword.value = "";
   setUserPasswordVisibility(false);
   els.userActive.checked = true;
-  setUserSectorFields(DEFAULT_ENABLED_USER_SECTORS);
-  updateUserSectorUi();
+  setUserViewFields([]);
   renderUsers();
   updateSessionUi();
   toast(`Usuário salvo e sincronizado · revisão ${confirmation.revision}.`);
@@ -6569,8 +6588,7 @@ async function handleUserAction(action, id) {
   els.userPasswordLabel.textContent = "Nova senha";
   setUserPasswordVisibility(false);
   els.userRole.value = user.role;
-  setUserSectorFields(normalizeUserSectors(user));
-  updateUserSectorUi();
+  setUserViewFields(userViewsForForm(user));
   els.userActive.checked = user.active;
   return;
  }
@@ -7234,7 +7252,7 @@ function renderLssPolicies() {
   .filter(({ policy, status }) => {
    const matchesFilter = filter === "todas" || (filter === "active" ? status.key === "active" || status.key === "expiring" : status.key === filter);
     const text = [policy.personName, personName(policy.personId), policy.insurer, policy.policyNumber, policy.serviceOrder, policy.city, policy.brokerage, policy.projectName, policy.opportunityNumber, policy.contact, policy.spreadsheetNotes].join(" ").toLocaleLowerCase("pt-BR");
-   return matchesFilter && (!query || text.includes(query));
+   return matchesFilter && (!query || buscaCasa(query, text));
   })
   .sort((a, b) => String(a.policy.endDate || "9999-12-31").localeCompare(String(b.policy.endDate || "9999-12-31")));
  if (!rows.length) {
@@ -7782,7 +7800,7 @@ function sectorStatusProjectMatchesSearch(project, sector) {
  if (!search) return true;
  const customer = state.people.find((person) => String(person?.id || "") === String(project?.customerId || ""));
  const haystack = `${projectSearchHaystack(project)} ${normalizeText(customer?.name || "")}`.trim();
- return haystack.includes(search);
+ return buscaCasa(search, haystack);
 }
 function bindSectorStatusSearch(sector) {
  const input = document.getElementById(sectorStatusSearchId(sector));
@@ -9106,7 +9124,7 @@ function filteredOpportunities() {
    && (els.crmStageFilter.value === "todos" || !els.crmStageFilter.value || item.stageId === els.crmStageFilter.value)
    && (els.crmProjectFilter.value === "todos" || item.projectId === els.crmProjectFilter.value)
    && matchesDateRange
-   && (!search || haystack.includes(search))
+   && (!search || buscaCasa(search, haystack))
    && (!minValue || Number(item.value || 0) >= minValue)
    && (!maxValue || Number(item.value || 0) <= maxValue)
    && (!els.crmPendingOnly.checked || item.pendingActivity || isActivityDue(item))
@@ -12305,7 +12323,7 @@ function matchesTransaction(item, search, statusFilter) {
  const sourceValues = Object.values(item.sourceData || {}).join(" ");
  const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${personClientCode(item.personId)} ${item?.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
  const status = isOverdue(item) ? "vencido" : item.status;
- return (!search || haystack.includes(search)) && (statusFilter === "todos" || statusFilter === status);
+ return (!search || buscaCasa(search, haystack)) && (statusFilter === "todos" || statusFilter === status);
 }
 
 function statusBadge(item) {
@@ -12405,7 +12423,7 @@ function renderSales() {
  renderSalesCrmInbox();
  const search = document.querySelector("#salesSearch").value.toLowerCase().trim();
  const sales = state.sales
-  .filter((sale) => `${sale.description} ${sale.category} ${personName(sale.personId)} ${personClientCode(sale.personId)}`.toLowerCase().includes(search))
+  .filter((sale) => buscaCasa(search, `${sale.description} ${sale.category} ${personName(sale.personId)} ${personClientCode(sale.personId)}`))
   .sort((a, b) => b.saleDate.localeCompare(a.saleDate));
 
  const salesTable = document.querySelector("#salesTable");
@@ -14933,7 +14951,7 @@ function projectSearchHaystack(project) {
 
 function projectNameMatchesSearch(project, search) {
  const normalizedSearch = normalizeText(search);
- return !normalizedSearch || projectSearchHaystack(project).includes(normalizedSearch);
+ return !normalizedSearch || buscaCasa(normalizedSearch, projectSearchHaystack(project));
 }
 
 window.addEventListener("lumeris:search-client-projects", (event) => {
@@ -14947,10 +14965,9 @@ window.addEventListener("lumeris:search-client-projects", (event) => {
    const customerId = String(project.customerId || "");
    if (customerId) projectCountByCustomer.set(customerId, (projectCountByCustomer.get(customerId) || 0) + 1);
   });
-  const clients = state.people
+  const clients = buscaFiltra(state.people
    .filter((person) => person.type === "cliente" || person.type === "ambos")
-   .filter((person) => projectCountByCustomer.has(String(person.id)))
-   .filter((person) => normalizeText([person.name, person.clientCode, person.code, person.document, person.phone, person.email].filter(Boolean).join(" ")).includes(normalizedQuery))
+   .filter((person) => projectCountByCustomer.has(String(person.id))), query, (person) => [person.name, person.clientCode, person.code, person.document, person.phone, person.email])
    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"))
    .slice(0, 5);
   clients.forEach((person) => {
@@ -14961,8 +14978,7 @@ window.addEventListener("lumeris:search-client-projects", (event) => {
     description: `${person.clientCode ? person.clientCode + " · " : ""}${projectCountByCustomer.get(String(person.id))} projeto(s) · Abrir projetos do cliente`,
    });
   });
-  state.projects
-   .filter((project) => projectSearchHaystack(project).includes(normalizedQuery))
+  buscaFiltra(state.projects, query, (project) => projectSearchHaystack(project))
    .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "pt-BR"))
    .slice(0, 7)
    .forEach((project) => {
@@ -15169,6 +15185,17 @@ function projectInstallSituation(project, installation) {
  if (installation.status === "em_execucao") return "em_execucao";
  if (installation.status === "concluida") return "concluido";
  return "nao_iniciado";
+}
+
+// Busca inteligente (src/v2/lib/busca.js): sem acento, palavras em qualquer ordem, CPF/telefone sem pontuação.
+function buscaCasa(termo, texto) {
+ const regra = window.LumerisBusca;
+ return regra ? regra.casaBusca(termo, texto) : normalizeText(texto).includes(normalizeText(termo));
+}
+// Lista inteira: se nada bater exatamente, aceita um erro de digitação.
+function buscaFiltra(lista, termo, textoDe) {
+ const regra = window.LumerisBusca;
+ return regra ? regra.filtraBusca(lista, termo, textoDe) : lista.filter((item) => buscaCasa(termo, textoDe(item)));
 }
 
 function normalizeText(value) {
@@ -15898,7 +15925,7 @@ function matchesProtocolFilters(protocol) {
    protocol.city,
    protocol.notes,
   ].join(" "));
-  if (!haystack.includes(search)) return false;
+  if (!buscaCasa(search, haystack)) return false;
  }
  return true;
 }
@@ -15937,7 +15964,7 @@ function statusProtocolMatchesProjectSearch(protocol) {
   project?.address?.city,
   protocol?.city,
  ].filter(Boolean).join(" "));
- return haystack.includes(search);
+ return buscaCasa(search, haystack);
 }
 function statusProtocolRows() {
  const rows = Array.isArray(state.protocols) ? state.protocols : [];
@@ -16995,7 +17022,7 @@ function renderInstallationSchedulerItems() {
  const list = document.querySelector("#installationScheduleItems");
  if (!list) return;
  const search = normalizeText(document.querySelector("#installationScheduleSearch")?.value || "");
- const rows = installationScheduleSelectableRows().filter((row) => !search || normalizeText(`${row.name} ${row.detail} ${row.status}`).includes(search));
+ const rows = installationScheduleSelectableRows().filter((row) => !search || buscaCasa(search, `${row.name} ${row.detail} ${row.status}`));
  const count = document.querySelector("#installationScheduleItemCount");
  if (count) count.textContent = `${rows.length} ${rows.length === 1 ? "item" : "itens"}`;
  if (!rows.length) {
@@ -17960,7 +17987,7 @@ function installationMatchesFilters(item) {
   item.materials,
   item.notes,
  ].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
- if (search && !haystack.includes(search)) return false;
+ if (search && !buscaCasa(search, haystack)) return false;
  if (!installationMatchesPeriod(item, start, end)) return false;
  if (type !== "todos" && item.serviceType !== type) return false;
  if (statuses.length && !statuses.some((status) => status === "atrasada"
@@ -18789,7 +18816,7 @@ function renderProjectCostsFinance(){
   refreshSearchableSelect(projectSelect);
  }
  const filterProject=projectSelect?.value||"todos",filterStatus=document.querySelector("#projectCostFinanceStatus")?.value||"todos",projectSearch=normalizeText(document.querySelector("#projectCostFinanceSearch")?.value||"");
- const rows=companyProjects.map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||normalizeText(projectLabel(row.project)).includes(projectSearch)).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
+ const rows=companyProjects.map(projectCostSnapshot).filter((row)=>filterProject==="todos"||row.project.id===filterProject).filter((row)=>filterStatus==="todos"||row.status===filterStatus).filter((row)=>!projectSearch||buscaCasa(projectSearch, projectLabel(row.project))).sort((a,b)=>({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[a.status]??9)-({estourado:0,maximo:1,atencao:2,sem_orcamento:3,saudavel:4}[b.status]??9)||b.realizedCost-a.realizedCost);
  const all=companyProjects.map(projectCostSnapshot),totalBudget=sum(all.map((row)=>row.budget)),totalCost=sum(all.map((row)=>row.realizedCost)),invoiceTotal=sum(all.map((row)=>row.invoiceTotal)),openPayable=sum(all.map((row)=>row.summary.payable)),over=all.filter((row)=>row.status==="estourado").length;
  const kpis=document.querySelector("#projectCostFinanceKpis");if(kpis)kpis.innerHTML=[projectCostKpiMarkup("Valor total dos projetos",money(totalBudget),`${all.length} projeto(s)`),projectCostKpiMarkup("Custo realizado",money(totalCost),totalBudget?`${(totalCost/totalBudget*100).toFixed(1)}% do valor dos projetos`:"Sem valor contratado"),projectCostKpiMarkup("Notas fiscais",money(invoiceTotal),"NF de despesa vinculadas"),projectCostKpiMarkup("A pagar",money(openPayable),"Compromissos em aberto"),projectCostKpiMarkup("Acima do orçamento",String(over),"Projeto(s) críticos")].join("");
  const count=document.querySelector("#projectCostFinanceCount");if(count)count.textContent=`${rows.length} projeto(s)`;
@@ -20380,7 +20407,7 @@ function filteredBankMovements() {
   .filter((item) => {
    const haystack = `${item.description} ${item.bankId} ${item.accountId} ${item.documentNumber} ${item.category} ${bankMovementProjectLabel(item)}`.toLowerCase();
    return (
-    (!search || haystack.includes(search)) &&
+    (!search || buscaCasa(search, haystack)) &&
     (status === "todos" || bankStatus(item) === status) &&
     (accountFilter === "todas" || bankAccountKey(item) === accountFilter) &&
     (categoryFilter === "todas" || bankMovementCategories(item).includes(categoryFilter)) &&
@@ -26441,7 +26468,7 @@ function renderFollowUpList() {
    const haystack = [person?.name, person?.clientCode, item.company, item.title, item.number, item.phone, item.email, item.owner]
     .filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
    const normalizedSearch = search.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-   return haystack.includes(normalizedSearch);
+   return buscaCasa(normalizedSearch, haystack);
   });
  const rows = activeOpportunities
   .map((opportunity) => ({ opportunity, lastInteraction: latestInteractionFor(opportunity.id) }))
@@ -28763,7 +28790,7 @@ function renderInvoices() {
   .filter((item) => item.kind === currentInvoiceKind)
   .filter((item) => selectedCompany === "todos" || invoiceBusinessUnit(item) === selectedCompany)
   .filter((item) => rangeIsValid && isInPeriod(item.issueDate, period.start, period.end))
-  .filter((item) => `${item.number} ${personName(item.personId)} ${personClientCode(item.personId)} ${item.description} ${businessUnitLabel(invoiceBusinessUnit(item))}`.toLowerCase().includes(search))
+  .filter((item) => buscaCasa(search, `${item.number} ${personName(item.personId)} ${personClientCode(item.personId)} ${item.description} ${businessUnitLabel(invoiceBusinessUnit(item))}`))
   .sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""));
 
  els.invoiceList.innerHTML = invoices.length ?
@@ -28914,7 +28941,7 @@ function renderPersonDirectory(category, searchSelector, listSelector) {
   : (person) => person.type === "fornecedor" || person.type === "ambos";
  const people = state.people
   .filter((person) => matchesCategory(person)
-   && `${person.clientCode || ""} ${person.id} ${person.name} ${person.phone} ${person.cpf} ${person.cnpj} ${person.document} ${person.contact}`.toLowerCase().includes(search))
+   && buscaCasa(search, [person.clientCode, person.name, person.phone, person.cpf, person.cnpj, person.document, person.contact]))
   .sort((a, b) => a.name.localeCompare(b.name));
 
  list.innerHTML = people.length ? people.map((person) => `

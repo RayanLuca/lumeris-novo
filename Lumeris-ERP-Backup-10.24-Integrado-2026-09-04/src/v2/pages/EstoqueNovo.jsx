@@ -2,18 +2,17 @@
 import { useMemo, useState } from 'react'
 import { api, brl, dateBR, download, isNum, money } from '../lib'
 import { Badge, Field, Kpi, Modal } from '../components/ui'
+import { casaBusca, filtraBusca } from '../lib/busca'
 
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const q3 = (v) => (isNum(v) ? (Number.isInteger(v) ? String(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })) : '')
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-const casa = (txt, q) => { const t = semAcento(q).split(/\s+/).filter(Boolean), a = semAcento(txt); return t.every((w) => a.includes(w)) }
 
 export function DestinoSelect({ opc, value, onChange, vazio = 'Escolha o projeto ou centro…', soAbertos, filtro = '', semAntigos }) {
-  const ok = (p) => (!soAbertos || p.status !== 'FINALIZADO' || p.valor === value) && (!filtro.trim() || p.valor === value || casa(p.rotulo, filtro))
+  const ok = (p) => (!soAbertos || p.status !== 'FINALIZADO' || p.valor === value) && (!filtro.trim() || p.valor === value || casaBusca(filtro, p.rotulo))
   const inst = opc.projetos.filter((p) => p.tipo === 'Instalação' && ok(p)), man = opc.projetos.filter((p) => p.tipo === 'Manutenção' && ok(p))
   // "Projetos antigos" e "Ajuste de inventário" não são para retirada do dia a dia
   const centros = opc.centros.filter((c) => c.ativo !== 0 && (!semAntigos || !['Projetos antigos', 'Ajuste de inventário'].includes(c.nome) || `centro:${c.id}` === value)
-    && (!filtro.trim() || `centro:${c.id}` === value || casa(c.nome, filtro)))
+    && (!filtro.trim() || `centro:${c.id}` === value || casaBusca(filtro, c.nome)))
   return (
     <select value={value || ''} onChange={(e) => onChange(e.target.value)}>
       <option value="">{vazio}</option>
@@ -36,7 +35,7 @@ export function opcoesDestino(opc, { soAbertos, semAntigos, centros = true } = {
 export function BuscaDestino({ opcoes, value, onChange, placeholder = 'Digite o número do projeto ou o cliente (ex.: 1085, Flávio)', extra }) {
   const [q, setQ] = useState(''), [aberto, setAberto] = useState(false)
   const atual = opcoes.find((o) => o.valor === value)
-  const lista = q.trim() ? opcoes.filter((o) => casa(`${o.rotulo} ${o.grupo}`, q)).slice(0, 12) : opcoes.slice(0, 12)
+  const lista = q.trim() ? filtraBusca(opcoes, q, (o) => [o.rotulo, o.grupo]).slice(0, 12) : opcoes.slice(0, 12)
   const escolher = (o) => { onChange(o.valor); setQ(''); setAberto(false) }
   if (atual) return <div className="row" style={{ gap: 8 }}><b>{atual.rotulo}</b><span className="muted">{atual.grupo}</span><button className="btn sm" onClick={() => onChange('')}>Trocar</button></div>
   return <div style={{ position: 'relative' }}>
@@ -57,7 +56,7 @@ export const TIPOS_CONTA = [['MATERIAL', 'Estoque de obra'], ['USO_INTERNO', 'Us
 // busca de item + lista (carrinho); `preco` liga a coluna de preço unitário (compra); `comTipo` mostra a conta de cada item
 export function Carrinho({ itens, cart, setCart, preco, precoPadrao, comTipo }) {
   const [q, setQ] = useState('')
-  const res = q.trim() ? itens.filter((i) => i.ativo !== 0 && casa(`${i.nome} ${i.codigo || ''} ${i.categoria || ''}`, q) && !cart.some((c) => c.item_id === i.id)).slice(0, 10) : []
+  const res = q.trim() ? filtraBusca(itens, q, (i) => [i.nome, i.codigo, i.categoria]).filter((i) => i.ativo !== 0 && !cart.some((c) => c.item_id === i.id)).slice(0, 10) : []
   const add = (i) => { setCart([...cart, { item_id: i.id, qtd: 1, preco_unit: preco ? (precoPadrao ? precoPadrao(i) : '') : undefined, ...(comTipo ? { tipo: i.tipo } : {}) }]); setQ('') }
   const upd = (k, campo, v) => setCart(cart.map((c, j) => (j === k ? { ...c, [campo]: v } : c)))
   const it = (id) => itens.find((i) => i.id === id) || {}
@@ -285,7 +284,7 @@ export function Saude({ itens, rep, destinos, salvo, irPara }) {
       setCont(null); salvo(r.ajustados ? `Contagem gravada: ${r.ajustados} ajustes (${r.sobras} sobra(s), ${r.faltas} falta(s)), ${brl(r.valor)} no valor do estoque.` : 'Contagem conferida: nenhum ajuste necessário.')
     } catch (e) { window.alert(e.message) }
   }
-  const listaCont = cont ? itens.filter((i) => i.ativo !== 0 && (cont.so === 'neg' ? i.saldo < 0 : cont.so === 'mov' ? (i.entradas || i.saidas) : true) && casa(`${i.nome} ${i.codigo || ''} ${i.categoria || ''}`, cont.q)).slice(0, 400) : []
+  const listaCont = cont ? filtraBusca(itens, cont.q, (i) => [i.nome, i.codigo, i.categoria]).filter((i) => i.ativo !== 0 && (cont.so === 'neg' ? i.saldo < 0 : cont.so === 'mov' ? (i.entradas || i.saidas) : true)).slice(0, 400) : []
   const preenchidos = cont ? Object.values(cont.valores).filter((v) => v !== '').length : 0
   return <>
     <div className="grid g3" style={{ marginBottom: 12 }}>

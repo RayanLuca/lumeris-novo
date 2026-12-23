@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, brl, dec } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
+import { filtraBusca } from '../lib/busca'
 
 const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
 const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
@@ -81,8 +82,7 @@ export default function KitsProposta() {
   useEffect(() => { carregar() }, [carregar])
   if (erro) return <div className="err">{erro}</div>
   if (!lista) return <div className="empty">Carregando…</div>
-  const t = q.trim().toLowerCase()
-  const vis = lista.filter((k) => !t || [k.nome, k.modulo_marca, k.estrutura, ...k.inversores.map((i) => i.marca)].join(' ').toLowerCase().includes(t))
+  const vis = filtraBusca(lista, q, (k) => [k.nome, k.modulo_marca, k.estrutura, ...k.inversores.map((i) => i.marca)])
   return <div className="grid" style={{ gap: 12 }}>
     {toast}
     {ed && <KitModal kit={ed} onClose={() => setEd(null)} salvo={(m) => { setToast(m); carregar() }} />}

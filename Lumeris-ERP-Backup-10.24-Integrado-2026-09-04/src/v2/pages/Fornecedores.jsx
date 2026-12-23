@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, brl, dateBR, money, preencherCnpj, useApp } from '../lib'
 import { Badge, Field, Kpi, Modal, useToast } from '../components/ui'
+import { filtraBusca } from '../lib/busca'
 
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-const casa = (campos, q) => { const t = semAcento(q).split(/\s+/).filter(Boolean); if (!t.length) return true; const a = semAcento(campos.join(' ')); return t.every((w) => a.includes(w)) }
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fmtDoc = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || '') }
 
@@ -69,7 +68,7 @@ function Cadastro({ salvo, recarga }) {
   useEffect(() => { carregar() }, [carregar, recarga])
   if (erro) return <div className="err">{erro}</div>
   if (!lista) return <div className="empty">Carregando…</div>
-  const vis = lista.filter((f) => casa([f.nome, f.fantasia, f.cnpj, f.contato, ...(f.nomes || [])], q)
+  const vis = filtraBusca(lista, q, (f) => [f.nome, f.fantasia, f.cnpj, f.contato, ...(f.nomes || [])]).filter((f) => true
     && (so === 'todos' || (so === 'compras' ? f.total > 0 || f.entradas_estoque > 0 : so === 'mercadoria' ? f.mercadoria > 0 : so === 'servico' ? f.servico > 0 : f.ativo === 0)))
   const soma = (k) => vis.reduce((a, f) => a + (f[k] || 0), 0)
   const atalho = (k) => setPer(k === 'ano' ? [`${h.getFullYear()}-01-01`, ymd(h)] : k === '12' ? [ymd(new Date(h.getFullYear() - 1, h.getMonth(), h.getDate())), ymd(h)] : k === 'mes' ? [ymd(new Date(h.getFullYear(), h.getMonth(), 1)), ymd(h)] : ['', ''])

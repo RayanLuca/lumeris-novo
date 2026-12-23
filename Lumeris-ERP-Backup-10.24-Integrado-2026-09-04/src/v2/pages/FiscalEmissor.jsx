@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, brl, money, preencherCep, preencherCnpj } from '../lib'
 import { Badge, Field, Modal } from '../components/ui'
+import { filtraBusca } from '../lib/busca'
 import { ProdutoFiscal } from './FiscalProdutos'
 
 // Emissão em página inteira a partir de MODELOS de nota: os dados fiscais e códigos ficam gravados no modelo
@@ -186,14 +187,12 @@ function maisMeses(iso, k) {
 }
 
 // Projeto (centro de custo) com busca, como na conciliação: digita código, cliente ou tipo e a lista filtra
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
 function BuscaProjeto({ projs, valor, onChange, className }) {
   const atual = projs.find((p) => p.valor === valor)
   const [q, setQ] = useState(''), [aberto, setAberto] = useState(false), [foco, setFoco] = useState(0)
   const caixa = useRef(null)
   useEffect(() => { const h = (e) => { if (caixa.current && !caixa.current.contains(e.target)) setAberto(false) }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h) }, [])
-  const termos = semAcento(q).split(/\s+/).filter(Boolean)
-  const lista = projs.filter((p) => { const t = semAcento(`${p.rotulo} ${p.codigo} ${p.cliente} ${p.tipo} ${p.empresa}`); return termos.every((x) => t.includes(x)) }).slice(0, 80)
+  const lista = filtraBusca(projs, q, (p) => [p.rotulo, p.codigo, p.cliente, p.tipo, p.empresa]).slice(0, 80)
   const escolher = (v) => { onChange(v); setQ(''); setAberto(false) }
   const tecla = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setAberto(true); setFoco(Math.min(foco + 1, lista.length - 1)) }

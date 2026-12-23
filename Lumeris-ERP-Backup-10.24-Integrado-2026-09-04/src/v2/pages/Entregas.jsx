@@ -7,6 +7,7 @@ import { Badge } from '../components/ui'
 import EntregaTecnica from '../components/EntregaTecnica'
 import CampoApp from '../components/CampoApp'
 import { casaCodigoCliente } from '../lib/codigoCliente'
+import { filtraBusca } from '../lib/busca'
 
 export default function Entregas() {
   const { meta } = useApp()
@@ -25,12 +26,10 @@ export default function Entregas() {
   useEffect(() => { carregar() }, []) // eslint-disable-line
   if (erro) return <div className="err">{erro}</div>
   if (!lista) return <div className="muted">Carregando…</div>
-  const q = busca.trim().toLowerCase()
   const concluida = (p) => /CONCLU|EXECUTAD|FINALIZ/.test(p.obra || '')
   const doCampo = (p) => campo[`${p.tab}:${p.id}`]
-  const vis2 = lista.filter((p) => (!q || casaCodigoCliente(busca, p) ||
-    `${p.codigo} ${p.cliente} ${p.cliente_codigo || ''}`.toLowerCase().includes(q))
-    && (filtro === 'todas' || (filtro === 'geradas' ? p.entrega === 'gerada' : filtro === 'campo' ? !!doCampo(p) && p.entrega !== 'gerada' : concluida(p) && p.entrega !== 'gerada')))
+  const vis2 = filtraBusca(lista, busca, (p) => [p.codigo, p.cliente, p.cliente_codigo], (p) => casaCodigoCliente(busca, p))
+    .filter((p) => (filtro === 'todas' || (filtro === 'geradas' ? p.entrega === 'gerada' : filtro === 'campo' ? !!doCampo(p) && p.entrega !== 'gerada' : concluida(p) && p.entrega !== 'gerada')))
   const n = { pendentes: lista.filter((p) => concluida(p) && p.entrega !== 'gerada').length, geradas: lista.filter((p) => p.entrega === 'gerada').length,
     campo: lista.filter((p) => doCampo(p) && p.entrega !== 'gerada').length }
   return <>

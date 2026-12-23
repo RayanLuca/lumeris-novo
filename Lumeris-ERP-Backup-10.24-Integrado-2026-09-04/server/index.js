@@ -98,12 +98,14 @@ function forbidden(res){ return res.status(403).json({ok:false,error:"scope_forb
 function requireScope(req,res,scope){ return auth.canScope(req.auth,scope) ? true : (forbidden(res),false); }
 function requireAnyScope(req,res,scopes){ return scopes.some((scope)=>auth.canScope(req.auth,scope)) ? true : (forbidden(res),false); }
 const GLOBAL_PROJECT_OVERVIEW_FIELDS = ["projects","people","projectSectorStatuses","materialRequests","protocols","protocolHistory","installations"];
+const acessos = require("../src/acessos");
 function visibleFields(authRecord){
  if(String(authRecord?.role||"")==="administrador") return null;
  const scopes=Object.keys(store.SCOPE_FIELDS).filter((scope)=>auth.canScope(authRecord,scope));
  // Usuários são necessários como referências de responsável/vendedor em vários módulos.
  // A lista é somente leitura fora do módulo Configurações; as gravações continuam protegidas por escopo.
- const readOnlyExtras=[...GLOBAL_PROJECT_OVERVIEW_FIELDS,"users"];
+ const telas=acessos.telasDe(authRecord);
+ const readOnlyExtras=[...(!telas||acessos.usaProjetos(telas)?GLOBAL_PROJECT_OVERVIEW_FIELDS:[]),"users"];
  // Instalação precisa consultar o catálogo para solicitar materiais, mas a escrita continua protegida pelo escopo Estoque.
  if(auth.canScope(authRecord,"projetos")) readOnlyExtras.push("stockItems");
  return [...new Set([...(store.fieldsForScopes(scopes)||[]),...readOnlyExtras])];

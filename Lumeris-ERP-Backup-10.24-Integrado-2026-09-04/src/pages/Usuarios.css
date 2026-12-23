@@ -67,3 +67,18 @@
 .user-avatar-upload { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); cursor: pointer; font-weight: 700; }
 .user-avatar-upload input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
 .user-avatar-actions small { max-width: 360px; }
+
+/* Acessos por módulo e funcionalidade (23/12/2026) */
+.user-access-box { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; min-width: 0; }
+.user-access-box legend { font-weight: 700; padding: 0; }
+.user-access-help { display: block; margin: 4px 0 10px; }
+.user-access-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.user-access-module { display: grid; align-content: start; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+#userForm .user-access-module .checkbox-line { display: flex; align-items: center; gap: 8px; min-height: 0; margin: 0; padding: 4px 0; font-size: 13px; font-weight: 500; line-height: 1.3; }
+#userForm .user-access-module .checkbox-line input { flex: 0 0 auto; width: 16px !important; height: 16px !important; min-height: 0 !important; margin: 0; }
+#userForm .user-access-module .user-access-title { padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 700; }
+.user-access-box.acesso-total .user-access-grid { opacity: .55; }
+/* nome inteiro numa linha e os acessos embaixo */
+#usuarios .person-item strong { display: block; }
+#usuarios .person-item strong span { display: block; }
+#usuarios .person-item strong span + span { font-size: 12px; font-weight: 500; }

@@ -63,7 +63,7 @@ function createBusinessMediator({ store, auth }) {
   });
 
   mediator.register("people.upsert", async (payload, context) => {
-    const allowed = ["crm", "financeiro", "protocolo", "projetos"].some((scope) => auth.canScope(context.auth, scope));
+    const allowed = ["crm", "financeiro", "protocolo", "projetos", "lss"].some((scope) => auth.canScope(context.auth, scope));
     if (!allowed) throw businessError("scope_forbidden", 403);
     const person = payload.person || payload.value || {};
     if (!person || !String(person.name || "").trim()) throw businessError("person_name_required");

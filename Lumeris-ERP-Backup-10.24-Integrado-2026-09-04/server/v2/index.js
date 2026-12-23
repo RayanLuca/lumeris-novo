@@ -95,6 +95,7 @@ function sessaoTela(usuario, local) {
       usuario: usuario.usuario,
       tipo: usuario.tipo,
       abas: usuario.abas,
+      telas: usuario.telas || null,
       abas_ver: usuario.abas_ver || [],
       funcoes: usuario.funcoes || [],
       nivel: authUtil.nivel(usuario),
