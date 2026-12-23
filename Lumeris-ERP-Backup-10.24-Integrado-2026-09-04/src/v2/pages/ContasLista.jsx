@@ -5,6 +5,7 @@ import { Badge, Empty, Field, Icon, Modal, useToast } from '../components/ui'
 import { bateEmpresa } from '../lib/empresa'
 import CategoriaDre, { valorCategoria } from '../components/CategoriaDre'
 import { baixarCSV, deslocar, hojeISO, intervalo, num2, rotuloPeriodo } from './bancoUtil'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const addMes = (s, k) => { const [y, m, d] = s.split('-').map(Number); const t = new Date(y, m - 1 + k, 1); const ult = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(Math.min(d, ult)).padStart(2, '0')}` }
 function gerar(valor, n, primeira) {
@@ -77,7 +78,8 @@ export default function ContasLista({ tipo }) {
     if (fConta && String(i.conta_id || '') !== fConta) return false
     if (fOrigem && i.origem !== fOrigem) return false
     const q = busca.trim().toLowerCase()
-    return !q || `${i.cliente || ''} ${i.descricao || ''} ${i.categoria || ''} ${i.centro_custos || ''} ${i.banco || ''} ${i.cod || ''} ${i.valor}`.toLowerCase().includes(q)
+    return !q || casaCodigoCliente(busca, i) ||
+      `${i.cliente || ''} ${i.cliente_codigo || ''} ${i.descricao || ''} ${i.categoria || ''} ${i.centro_custos || ''} ${i.banco || ''} ${i.cod || ''} ${i.valor}`.toLowerCase().includes(q)
   }) : []), [d, tipo, visao, ini, fim, fCat, fCc, fConta, fOrigem, busca])
 
   const soma = (f) => base.filter(f).reduce((s, i) => s + i.valor, 0)

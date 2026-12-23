@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, dateBR, MESES_LONGOS, useApp } from '../lib'
 import { Badge, Field, Modal, Tabs, useToast } from '../components/ui'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const SEM = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'], SEM3 = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -160,6 +161,7 @@ export default function Agenda() {
   const [d, setD] = useState(null), [erro, setErro] = useState('')
   const [edItem, setEdItem] = useState(null), [edRot, setEdRot] = useState(null), [mover, setMover] = useState(null)
   const [toast, setToast] = useToast()
+  const [buscaAg, setBuscaAg] = useState('')
   const arrasto = useRef(null)
   const ir = (a) => { setAba(a); try { localStorage.setItem('aba_agenda', a) } catch { /* ok */ } }
 
@@ -188,7 +190,9 @@ export default function Agenda() {
     try { await api(`agenda/rotinas/${r.id}`, { method: 'PUT', body: { dia_semana, hora_ini, hora_fim, a_partir: sempre ? null : sem0 } }); salvo(`“${r.titulo}” movida para ${SEM[dia_semana].toLowerCase()}, ${hora_ini} às ${hora_fim}.`) } catch (e) { setErro(e.message); setMover(null) }
   }
 
-  const porDia = useMemo(() => { const m = {}; (d ? d.ocorrencias : []).forEach((o) => (m[o.data] = m[o.data] || []).push(o)); return m }, [d])
+  const casaAg = (o) => { const q = buscaAg.trim().toLowerCase(); return !q || casaCodigoCliente(buscaAg, o) ||
+    `${o.titulo || ''} ${o.descricao || ''} ${o.responsavel || ''} ${o.cliente_codigo || ''}`.toLowerCase().includes(q) }
+  const porDia = useMemo(() => { const m = {}; (d ? d.ocorrencias.filter(casaAg) : []).forEach((o) => (m[o.data] = m[o.data] || []).push(o)); return m }, [d, buscaAg]) // eslint-disable-line
   if (erro && !d) return <div className="err">{erro}</div>
   if (!d) return <div className="empty">Carregando…</div>
   const vazio = d.itens.filter((i) => !i.bloqueio).length === 0 && d.rotinas.length === 0
@@ -208,8 +212,8 @@ export default function Agenda() {
           {total > 0 && <div className="ag-prog"><i style={{ width: `${Math.min(100, (feitas / total) * 100)}%` }} /></div>}</div>
       </div>
       {travasHoje.map((t) => <FaixaTrava key={t.ref} t={t} d={d} editar={editar} />)}
-      {d.atrasadas.filter((o) => o.data !== hoje).length > 0 && <div className="card"><h2>Atrasados</h2><div className="sub">Compromissos e tarefas do CRM que passaram da data e não foram concluídos.</div>
-        {d.atrasadas.filter((o) => o.data !== hoje).map((o) => <Tarefa key={o.tipo + o.ref + o.data} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
+      {d.atrasadas.filter((o) => o.data !== hoje && casaAg(o)).length > 0 && <div className="card"><h2>Atrasados</h2><div className="sub">Compromissos e tarefas do CRM que passaram da data e não foram concluídos.</div>
+        {d.atrasadas.filter((o) => o.data !== hoje && casaAg(o)).map((o) => <Tarefa key={o.tipo + o.ref + o.data} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
       {crmHoje.length > 0 && <div className="card"><h2>Tarefas do CRM</h2><div className="sub">Próximas ações das oportunidades. Concluir aqui conclui no CRM.</div>{crmHoje.map((o) => <Tarefa key={'crm' + o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
       {cal.length > 0 && <div className="card"><h2>Compromissos de hoje</h2><div className="sub">Vêm da agenda (calendário).</div>{cal.map((o) => <Tarefa key={o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
       <div className="card"><h2>Rotina de hoje</h2><div className="sub">Vem do cronograma semanal, na ordem dos horários.</div>
@@ -242,7 +246,7 @@ export default function Agenda() {
     </div>
     <div className="card noprint" style={{ marginTop: 14 }}><h2>Compromissos cadastrados</h2><div className="sub">Clique para editar. Dê dois cliques num dia do calendário para criar um compromisso naquela data.</div>
       <div className="tablewrap"><table className="t"><thead><tr><th>Compromisso</th><th>Quando</th><th>Categoria</th><th>Agenda de</th><th>Situação</th></tr></thead><tbody>
-        {d.itens.map((i) => <tr key={i.id} className={'click' + (i.ativo ? '' : ' vazio')} onClick={() => (!i.bloqueio || d.pode_travar) && setEdItem(i)}><td><b>{i.bloqueio ? 'Agenda travada: ' : ''}{i.titulo}</b>{i.descricao && <div className="muted ag-desc">{i.descricao}</div>}</td>
+        {d.itens.filter(casaAg).map((i) => <tr key={i.id} className={'click' + (i.ativo ? '' : ' vazio')} onClick={() => (!i.bloqueio || d.pode_travar) && setEdItem(i)}><td><b>{i.bloqueio ? 'Agenda travada: ' : ''}{i.titulo}</b>{i.descricao && <div className="muted ag-desc">{i.descricao}</div>}</td>
           <td>{i.bloqueio ? `${dateBR(i.data)}${i.ate_data && i.ate_data !== i.data ? ` a ${dateBR(i.ate_data)}` : ''}${i.hora_ini ? `, ${i.hora_ini} às ${i.hora_fim}` : ', o dia todo'}` : textoRec(i)}{i.fim ? <div className="muted">até {dateBR(i.fim)}</div> : null}</td>
           <td><span className="ag-cat" style={{ background: cor(i.categoria) }}>{i.categoria}</span></td><td>{i.responsavel}</td><td>{i.ativo ? <Badge tone="ok">ativo</Badge> : <Badge>pausado</Badge>}</td></tr>)}
         {d.itens.length === 0 && <tr><td colSpan={5} className="muted" style={{ padding: 14 }}>Nenhum compromisso cadastrado ainda.</td></tr>}
@@ -307,6 +311,11 @@ export default function Agenda() {
       {vazio && minha && d.chefe && <div className="note info row noprint" style={{ marginBottom: 12 }}><span>A agenda e o cronograma estão vazios. Você pode começar do zero ou carregar um <b>modelo sugerido</b> com as rotinas do financeiro (conciliação, contas a pagar e a receber, estoque, NFs, fechamento semanal…) e ajustar os dias e horários depois.</span><span className="spacer" /><button className="btn gold" onClick={() => modelo('tudo')}>Carregar modelo sugerido</button></div>}
       {vazio && !d.chefe && <div className="note info noprint" style={{ marginBottom: 12 }}>Esta é a sua agenda. Crie seus compromissos em Agenda (calendário) e suas rotinas no Cronograma semanal; as tarefas do CRM entram aqui sozinhas.</div>}
       {erro && <div className="err" style={{ marginBottom: 10 }}>{erro}</div>}
+      <div className="row noprint" style={{ marginBottom: 10 }}>
+        <input type="search" placeholder="Buscar na agenda: cliente, ID L001, compromisso ou responsável…" value={buscaAg}
+          onChange={(e) => setBuscaAg(e.target.value)} style={{ flex: '1 1 320px' }} aria-label="Buscar na agenda" />
+        {buscaAg.trim() && <span className="muted">{d.ocorrencias.filter(casaAg).length} compromisso(s)/tarefa(s) no período</span>}
+      </div>
       <Tabs value={aba} onChange={ir} tabs={[['hoje', `Hoje${total - feitas > 0 ? ` (${total - feitas})` : ''}`], ['cal', 'Agenda (calendário)'], ['semana', 'Cronograma semanal']]} />
       {aba === 'hoje' && telaHoje}{aba === 'cal' && telaCal}{aba === 'semana' && telaSem}
       {edItem && <ItemModal it={edItem} d={d} onClose={() => setEdItem(null)} salvo={salvo} />}

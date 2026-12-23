@@ -159,12 +159,15 @@ async function destinos() {
   const out = [{ valor: ESCRITORIO, rotulo: "Escritório", curto: "ESC", tipo: "Escritório" }];
   for (const t of ["instalacao", "manutencao"]) {
     const st = t === "instalacao" ? "projeto" : "fin";
-    for (const r of await all(`SELECT id, id_projeto, cliente, status_${st} AS st FROM ${t} ORDER BY id DESC`)) {
+    const linhas = await require("./cliente-codigo").enriquecerCodigos(all,
+      await all(`SELECT id, id_projeto, cliente, cliente_id, status_${st} AS st FROM ${t} ORDER BY id DESC`));
+    for (const r of linhas) {
       const rotulo = `${s(r.id_projeto)} ${s(r.cliente)}`.trim();
       const partes = rotulo.split(" ");
       const curto = `${partes[0]} ${rotulo.includes(" ") ? partes[1] : ""}`.trim();
       out.push({
-        valor: `${t}:${r.id}`, rotulo, tipo: t === "instalacao" ? "Instalação" : "Manutenção",
+        valor: `${t}:${r.id}`, rotulo, cliente_codigo: r.cliente_codigo, cliente_codigo_legado: r.cliente_codigo_legado,
+        tipo: t === "instalacao" ? "Instalação" : "Manutenção",
         status: r.st, curto,
       });
     }

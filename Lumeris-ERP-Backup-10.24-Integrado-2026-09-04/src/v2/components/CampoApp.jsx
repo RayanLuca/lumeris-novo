@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib'
 import { Badge, Field, Modal, useToast } from './ui'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const quando = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}` : '—')
 
@@ -177,8 +178,8 @@ function Pessoas({ projetos, link, onMudou }) {
       </Modal>}
       {proj && <Modal wide title={`Projetos de ${proj.p.nome}`} onClose={() => setProj(null)}
         footer={<><span className="hint" style={{ marginRight: 'auto' }}>{proj.sel.size} marcado(s)</span><button className="btn" onClick={() => setProj(null)}>Cancelar</button><button className="btn pri" onClick={salvarProj}>Salvar</button></>}>
-        <input placeholder="Buscar por código ou cliente" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ width: '100%', marginBottom: 8 }} />
-        <div style={{ maxHeight: 420, overflow: 'auto' }}>{abertos.filter((p) => !q || `${p.codigo} ${p.cliente}`.toLowerCase().includes(q) || proj.sel.has(`${p.tab}:${p.id}`)).map((p) => {
+        <input placeholder="Buscar por código, cliente ou ID L001" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ width: '100%', marginBottom: 8 }} />
+        <div style={{ maxHeight: 420, overflow: 'auto' }}>{abertos.filter((p) => !q || casaCodigoCliente(busca, p) || `${p.codigo} ${p.cliente} ${p.cliente_codigo || ''}`.toLowerCase().includes(q) || proj.sel.has(`${p.tab}:${p.id}`)).map((p) => {
           const k = `${p.tab}:${p.id}`
           return <label key={k} className="row" style={{ gap: 8, padding: '5px 0', borderBottom: '1px solid var(--line-2)' }}>
             <input type="checkbox" checked={proj.sel.has(k)} onChange={(e) => { const s = new Set(proj.sel); e.target.checked ? s.add(k) : s.delete(k); setProj({ ...proj, sel: s }) }} />

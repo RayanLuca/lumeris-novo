@@ -8,6 +8,7 @@ import EstoqueProjeto from './EstoqueProjeto'
 import ParcelasPreventiva, { salvarParcelas } from './ParcelasPreventiva'
 import { bateEmpresa } from '../lib/empresa'
 import { ClienteModal } from '../pages/Clientes'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const lerLS = (k, def) => { try { return localStorage.getItem(k) || def } catch { return def } }
@@ -193,7 +194,8 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
     if (soAlerta) r = r.filter((x) => x.alerta === 'NEGATIVO')
     if (q.trim()) {
       const s = q.trim().toLowerCase()
-      r = r.filter((x) => schema.busca.some((k) => String(x[k] ?? '').toLowerCase().includes(s)))
+      r = r.filter((x) => casaCodigoCliente(q, x) ||
+        schema.busca.some((k) => String(x[k] ?? '').toLowerCase().includes(s)))
     }
     if (mf && mesF) r = r.filter(noMesF)
     if (etapaCol && etapa) r = r.filter((x) => rank(x[etapaCol.k]) === etapasL.indexOf(etapa) && (x[etapaCol.k] || etapa === etapasL[0]))
@@ -416,7 +418,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
     if (c.t === 'int' || c.t === 'num') return <input type="number" step={c.t === 'int' ? '1' : 'any'} min={c.min} max={c.max} value={v} onChange={(e) => set(c.k, e.target.value)} />
     if (c.t === 'cliente') return <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
       <select value={v ?? ''} onChange={(e) => set(c.k, e.target.value === '' ? null : Number(e.target.value))} style={{ flex: 1, minWidth: 0 }}>
-        <option value="">(não ligado ao cadastro)</option>{CLIENTES.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.cpf_cnpj ? ' · ' + x.cpf_cnpj : ''}</option>)}</select>
+        <option value="">(não ligado ao cadastro)</option>{CLIENTES.map((x) => <option key={x.id} value={x.id}>{x.codigo_lumeris ? x.codigo_lumeris + ' · ' : ''}{x.nome}{x.cpf_cnpj ? ' · ' + x.cpf_cnpj : ''}</option>)}</select>
       <button type="button" className="btn sm" onClick={() => setNovoCli({ campo: c.k, nome: String(cur.cliente || '').replace(/\s*\([^)]*\)\s*$/, '') })}>+ Cadastrar</button></div>
     if (c.t === 'conta') return <select value={v ?? ''} onChange={(e) => set(c.k, e.target.value === '' ? null : Number(e.target.value))}><option value="">Definir na conciliação</option>{CONTAS_FIN.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>
     if (c.t === 'dre') return <select value={v} onChange={(e) => set(c.k, e.target.value === '' ? null : Number(e.target.value))}><option value="">(sem código – fora da DRE)</option>{meta.plano.map((p) => <option key={p.codigo} value={p.codigo}>{p.codigo} · {p.nome}</option>)}</select>
@@ -430,7 +432,7 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
   return (
     <div className={'crud' + (full ? ' fs' : '')}>
       <div className="row" style={{ marginBottom: 12 }}>
-        <input type="search" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} aria-label="Buscar" />
+        <input type="search" placeholder="Buscar… (nome, código ou ID L001)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 260 }} aria-label="Buscar" />
         {hasAlert && <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={soAlerta} onChange={(e) => setSoAlerta(e.target.checked)} /> Só margem abaixo da meta</label>}
         {extraBar}
         {etapaCol && <label className="row" style={{ gap: 6 }} title="Contratos executados/finalizados descem para o fim da lista"><input type="checkbox" checked={fimNoFim} onChange={(e) => setFimNoFim(e.target.checked)} /> Finalizados no fim</label>}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, MESES_LONGOS, useApp } from '../lib'
 import { Modal, useToast } from '../components/ui'
 import { rotuloTipo } from '../components/PessoasParam'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 // Controle de presença.
 //  • Dia (celular): um cartão por pessoa, botões grandes; o local vem sugerido (último local da pessoa ou Escritório).
@@ -26,11 +27,11 @@ function LocalPicker({ destinos, value, onChange }) {
   const [q, setQ] = useState('')
   const sel = new Set(value || [])
   const t = q.trim().toLowerCase()
-  const lista = destinos.filter((d) => !t || d.rotulo.toLowerCase().includes(t))
+  const lista = destinos.filter((d) => !t || casaCodigoCliente(q, d) || `${d.rotulo} ${d.cliente_codigo || ''}`.toLowerCase().includes(t))
   const toggle = (v) => { const n = new Set(sel); n.has(v) ? n.delete(v) : n.add(v); onChange([...n]) }
   return (
     <div className="lp">
-      <input type="search" placeholder="Buscar obra / projeto…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <input type="search" placeholder="Buscar obra / projeto ou ID L001…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       <div className="lp-list">
         {lista.slice(0, 150).map((d) => (
           <label key={d.valor} className={sel.has(d.valor) ? 'on' : ''}>

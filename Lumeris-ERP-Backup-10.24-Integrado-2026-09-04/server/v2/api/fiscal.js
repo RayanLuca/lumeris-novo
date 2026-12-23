@@ -688,14 +688,23 @@ function limparTomador(d) {
 }
 async function tomadores(q, limite) {
   const texto = `%${s(q).trim()}%`;
+  // ID do cliente como pesquisa: L001, l01 e 001 acham o mesmo cliente,
+  // pelo código novo ou pelo da Aplicação 1 (dados.codigo_cliente).
+  const { numeroCodigo, formasCodigo } = require("./cliente-codigo");
+  const nCod = numeroCodigo(q);
   const rows = await all(
-    "SELECT * FROM fiscal_tomadores WHERE nome ILIKE $1 OR cpf_cnpj ILIKE $1 OR codigo_lumeris ILIKE $1 ORDER BY nome LIMIT $2",
-    [texto, limite]);
+    "SELECT * FROM fiscal_tomadores WHERE nome ILIKE $1 OR cpf_cnpj ILIKE $1 " +
+    "OR codigo_lumeris ILIKE $1 OR COALESCE(dados->>'codigo_cliente','') ILIKE $1 " +
+    "OR upper(COALESCE(codigo_lumeris,'')) = ANY($3) " +
+    "OR upper(COALESCE(dados->>'codigo_cliente','')) = ANY($3) ORDER BY nome LIMIT $2",
+    [texto, limite, nCod === null ? [] : formasCodigo(nCod)]);
   return rows.map((r) => ({
     // codigo_lumeris (L001) vem da coluna, nunca do JSON de dados: é o ID
     // imutável do cliente, gerado pelo banco (migração 011).
     ...jm(r.dados), id: r.id, nome: r.nome, cpf_cnpj: r.cpf_cnpj,
-    codigo_lumeris: r.codigo_lumeris || null, atualizado_em: r.atualizado_em,
+    codigo_lumeris: r.codigo_lumeris || null,
+    codigo_cliente: (jm(r.dados) || {}).codigo_cliente || null,
+    atualizado_em: r.atualizado_em,
   }));
 }
 async function guardarTomador(tom) {
@@ -852,7 +861,9 @@ function agruparClientesServicos(clientes, projetos, opcoes) {
   const lista = [];
   for (const c of clientes || []) {
     const servicos = (porCliente.get(Number(c.id)) || []).sort(ordena);
+    const { casaCodigo } = require("./cliente-codigo");
     const achou = casa(c.nome) || casa(c.cpf_cnpj) || casa(c.municipio) || casa(c.codigo_lumeris)
+      || casa(c.codigo_cliente) || casaCodigo(o.q, c.codigo_lumeris, c.codigo_cliente)
       || servicos.some((p) => casa(p.codigo) || casa(p.tipo) || casa(p.cliente) || casa(p.status));
     if (!achou) continue;
     lista.push({
@@ -1220,7 +1231,33 @@ async function notas(filtros) {
     sql += ` AND substr(COALESCE(data_emissao, criado_em),1,7)=$${args.length}`;
   }
   const rows = await all(`${sql} ORDER BY COALESCE(data_emissao, criado_em) DESC, id DESC`, args);
-  return rows.map(notaRow);
+  const notasOut = rows.map(notaRow);
+  // ID do cliente (L001) para pesquisar a nota: pelo projeto vinculado
+  // ou pelo nome único do tomador no cadastro.
+  try {
+    const { mapaCodigos } = require("./cliente-codigo");
+    const mapa = await mapaCodigos(all);
+    const porNome = new Map(), cont = new Map();
+    for (const r of await all("SELECT id, nome FROM fiscal_tomadores")) {
+      const chave = nomeChave(r.nome);
+      cont.set(chave, (cont.get(chave) || 0) + 1);
+      if (mapa.get(Number(r.id))) porNome.set(chave, mapa.get(Number(r.id)));
+    }
+    const projCod = new Map();
+    for (const tab of ["instalacao", "manutencao", "preventiva", "seguros"]) {
+      for (const r of await all(`SELECT id, cliente_id FROM ${tab} WHERE cliente_id IS NOT NULL`)) {
+        const c = mapa.get(Number(r.cliente_id));
+        if (c) projCod.set(`${tab}:${r.id}`, c);
+      }
+    }
+    for (const n of notasOut) {
+      const c = projCod.get(`${n.vinc_tab}:${n.vinc_ref}`) ||
+        (cont.get(nomeChave((n.tomador || {}).nome)) === 1 ? porNome.get(nomeChave((n.tomador || {}).nome)) : null);
+      n.cliente_codigo = c ? c.codigo : null;
+      n.cliente_codigo_legado = c ? c.legado : null;
+    }
+  } catch { /* notas seguem sem código */ }
+  return notasOut;
 }
 async function nota(nid) {
   const r = await one("SELECT * FROM fiscal_notas WHERE id=$1", [nid]);

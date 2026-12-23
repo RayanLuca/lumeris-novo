@@ -69,6 +69,8 @@ function resumoTitulo(t, gap) {
     tipo: t.tipo,
     descricao: t.descricao,
     cliente: t.cliente ?? null,
+    cliente_codigo: t.cliente_codigo ?? null,
+    cliente_codigo_legado: t.cliente_codigo_legado ?? null,
     valor: t.valor,
     vencimento: t.data_efetiva ?? null,
     categoria: t.categoria ?? null,
@@ -800,6 +802,8 @@ function linhasRelatorio(ctx, filtros) {
       banco_desc: null,
       resumo: t.descricao,
       cliente: t.cliente ?? null,
+      cliente_codigo: t.cliente_codigo ?? null,
+      cliente_codigo_legado: t.cliente_codigo_legado ?? null,
       categoria: t.categoria ?? null,
       centro_custos: t.centro_custos ?? null,
       situacao: baixado ? (rec ? "Recebido" : "Pago")
@@ -888,7 +892,8 @@ async function extrato(queryParams) {
     if (sit === "deposito" && !["Depósito", "Retirada"].includes(st)) continue;
     if (sit === "aberto" && !["Em aberto", "Vencido"].includes(st)) continue;
     if (sit === "nao_conciliado" && st !== "Não conciliado") continue;
-    if (q !== "" && !normTxt(`${str(l.resumo)} ${str(l.cliente)} ${str(l.categoria)} ` +
+    if (q !== "" && !require("./cliente-codigo").casaCodigo(filtros.q, l.cliente_codigo, l.cliente_codigo_legado) &&
+        !normTxt(`${str(l.resumo)} ${str(l.cliente)} ${str(l.cliente_codigo)} ${str(l.categoria)} ` +
         `${str(l.banco_desc)} ${str(l.valor)} ${str(l.conta)}`).includes(q)) continue;
     sel.push(l);
   }

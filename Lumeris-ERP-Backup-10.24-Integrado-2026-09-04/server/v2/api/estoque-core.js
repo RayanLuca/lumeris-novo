@@ -250,6 +250,18 @@ async function saidasListaDb(db, query, comNfe) {
     devs.get(r.saida_id).push(r);
   }
   const mapas = await mapasRotulo(db);
+  // ID do cliente (L001) do projeto de destino, para pesquisar a saída.
+  const codPorProjeto = new Map();
+  try {
+    const { mapaCodigos } = require("./cliente-codigo");
+    const mapa = await mapaCodigos(db.all.bind(db));
+    for (const t of PROJ_TABS) {
+      for (const r of await db.all(`SELECT id, cliente_id FROM ${t} WHERE cliente_id IS NOT NULL`)) {
+        const c = mapa.get(Number(r.cliente_id));
+        if (c) codPorProjeto.set(`${t}:${r.id}`, c);
+      }
+    }
+  } catch { /* saídas seguem sem código */ }
   const nfe = comNfe ? await saidasNfe(db) : null;
   const out = [];
   for (const linha of await db.all(sql, args)) {
@@ -265,8 +277,12 @@ async function saidasListaDb(db, query, comNfe) {
     d.devolvido = devolvido;
     d.valor_liquido = round2(num(d.valor) - devolvido * num(d.custo_unit));
     if (nfe) d.nfe = nfe.has(Math.trunc(num(d.id)));
-    if (casaCampos([d.item, d.item_codigo, d.item_categoria, d.quem, d.destino_texto,
-      d.destino_rotulo, d.centro, d.centro_custos, d.obs], busca)) out.push(d);
+    const codCli = codPorProjeto.get(`${d.vinc_tab}:${d.vinc_ref}`);
+    d.cliente_codigo = codCli ? codCli.codigo : null;
+    d.cliente_codigo_legado = codCli ? codCli.legado : null;
+    if (require("./cliente-codigo").casaCodigo(busca, d.cliente_codigo, d.cliente_codigo_legado) ||
+        casaCampos([d.item, d.item_codigo, d.item_categoria, d.quem, d.destino_texto,
+      d.destino_rotulo, d.cliente_codigo, d.centro, d.centro_custos, d.obs], busca)) out.push(d);
   }
   return out;
 }

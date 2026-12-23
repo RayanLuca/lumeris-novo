@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, brl, dateBR } from '../lib'
 import { Badge, Field, useToast } from '../components/ui'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const ir = (h) => { window.dispatchEvent(new CustomEvent('lumeris:v2-rota', { detail: { pagina: 'instalacoes', rota: h } })) } // unificado: sem hash, quem troca a sub-rota é o V2App
 const hojeIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` }
@@ -103,7 +104,8 @@ export default function Instalacoes({ rota = 'instalacoes' }) {
   const lista = useMemo(() => {
     const q = semAcento(f.busca.trim()), k = KPIS.find(([c]) => c === f.kpi)
     return doPeriodo.filter((r) => (!f.tipo || r.tipo === f.tipo) && (!f.status || r.status === f.status)
-      && (!q || semAcento([r.cliente, r.projeto, r.responsavel, op?.status[r.status]].join(' ')).includes(q)) && (!k || k[2](r, f)))
+      && (!q || casaCodigoCliente(f.busca, r) ||
+        semAcento([r.cliente, r.cliente_codigo, r.projeto, r.responsavel, op?.status[r.status]].join(' ')).includes(q)) && (!k || k[2](r, f)))
   }, [doPeriodo, f, op])
   if (!d || !op) return <div className="card">{erro || 'Carregando…'}</div>
   const depois = (msg) => { setToast(msg); load() }
@@ -142,7 +144,7 @@ export default function Instalacoes({ rota = 'instalacoes' }) {
         <Field label="Até"><input type="date" value={f.ate} onChange={(e) => setF((x) => ({ ...x, ate: e.target.value }))} /></Field>
         <Field label="Tipo de serviço"><select value={f.tipo} onChange={(e) => setF((x) => ({ ...x, tipo: e.target.value }))}><option value="">Todos</option>{Object.entries(op.tipos).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
         <Field label="Status"><select value={f.status} onChange={(e) => setF((x) => ({ ...x, status: e.target.value }))}><option value="">Todos</option>{Object.entries(op.status).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
-        <Field label="Busca"><input type="search" value={f.busca} onChange={(e) => setF((x) => ({ ...x, busca: e.target.value }))} placeholder="Cliente, projeto, equipe, status" /></Field>
+        <Field label="Busca"><input type="search" value={f.busca} onChange={(e) => setF((x) => ({ ...x, busca: e.target.value }))} placeholder="Cliente, ID L001, projeto, equipe, status" /></Field>
         <div className="prot-filtros-fim"><button className="btn" disabled={!filtrando} onClick={() => setF(FILTRO_VAZIO)}>Limpar filtros</button><span className="muted">{lista.length} de {rows.length}</span></div>
       </div>
     </div>

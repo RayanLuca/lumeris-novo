@@ -6,6 +6,7 @@ import { api, cap, dateBR, useApp } from '../lib'
 import { Badge } from '../components/ui'
 import EntregaTecnica from '../components/EntregaTecnica'
 import CampoApp from '../components/CampoApp'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 export default function Entregas() {
   const { meta } = useApp()
@@ -27,7 +28,8 @@ export default function Entregas() {
   const q = busca.trim().toLowerCase()
   const concluida = (p) => /CONCLU|EXECUTAD|FINALIZ/.test(p.obra || '')
   const doCampo = (p) => campo[`${p.tab}:${p.id}`]
-  const vis2 = lista.filter((p) => (!q || `${p.codigo} ${p.cliente}`.toLowerCase().includes(q))
+  const vis2 = lista.filter((p) => (!q || casaCodigoCliente(busca, p) ||
+    `${p.codigo} ${p.cliente} ${p.cliente_codigo || ''}`.toLowerCase().includes(q))
     && (filtro === 'todas' || (filtro === 'geradas' ? p.entrega === 'gerada' : filtro === 'campo' ? !!doCampo(p) && p.entrega !== 'gerada' : concluida(p) && p.entrega !== 'gerada')))
   const n = { pendentes: lista.filter((p) => concluida(p) && p.entrega !== 'gerada').length, geradas: lista.filter((p) => p.entrega === 'gerada').length,
     campo: lista.filter((p) => doCampo(p) && p.entrega !== 'gerada').length }
@@ -37,7 +39,7 @@ export default function Entregas() {
       <button className={vis === 'campo' ? 'on' : ''} onClick={() => mudarVis('campo')}>App de campo</button></span>}
     {gestor && vis === 'campo' ? <CampoApp projetos={lista} onBuscou={carregar} total={total} /> : <>
       <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-        <input placeholder="Buscar por código ou cliente" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 260 }} />
+        <input placeholder="Buscar por código, cliente ou ID L001" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 260 }} />
         <span className="seg">{[['pendentes', `Obras concluídas sem entrega (${n.pendentes})`], ...(gestor ? [['campo', `Com equipe no app (${n.campo})`]] : []), ['geradas', `Entregas geradas (${n.geradas})`], ['todas', 'Todas']].map(([k, l]) =>
           <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}</button>)}</span>
       </div>

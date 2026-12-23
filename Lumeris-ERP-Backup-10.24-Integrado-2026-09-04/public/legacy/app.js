@@ -9093,7 +9093,7 @@ function filteredOpportunities() {
 
  return state.opportunities.filter((item) => {
   const ownerName = opportunityOwnerDisplay(item);
-  const haystack = [personName(item.personId), item.company, item.phone, item.number, projectName(item.projectId), ownerName, normalizeTags(item.tags).join(" ")].join(" ").toLowerCase();
+  const haystack = [personName(item.personId), personClientCode(item.personId), item.company, item.phone, item.number, projectName(item.projectId), ownerName, normalizeTags(item.tags).join(" ")].join(" ").toLowerCase();
   const referenceDate = dateFilterMode === "criacao"
    ? opportunityCreationDate(item)
    : (isOpportunityWon(item) ? opportunityWonDate(item) : "");
@@ -12303,7 +12303,7 @@ function transactionRow(item, type) {
 
 function matchesTransaction(item, search, statusFilter) {
  const sourceValues = Object.values(item.sourceData || {}).join(" ");
- const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${item?.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
+ const haystack = `${item.description} ${item.category} ${personName(item.personId)} ${personClientCode(item.personId)} ${item?.notes || ""} ${installmentLabel(item)} ${sourceValues}`.toLowerCase();
  const status = isOverdue(item) ? "vencido" : item.status;
  return (!search || haystack.includes(search)) && (statusFilter === "todos" || statusFilter === status);
 }
@@ -12405,7 +12405,7 @@ function renderSales() {
  renderSalesCrmInbox();
  const search = document.querySelector("#salesSearch").value.toLowerCase().trim();
  const sales = state.sales
-  .filter((sale) => `${sale.description} ${sale.category} ${personName(sale.personId)}`.toLowerCase().includes(search))
+  .filter((sale) => `${sale.description} ${sale.category} ${personName(sale.personId)} ${personClientCode(sale.personId)}`.toLowerCase().includes(search))
   .sort((a, b) => b.saleDate.localeCompare(a.saleDate));
 
  const salesTable = document.querySelector("#salesTable");
@@ -14917,11 +14917,13 @@ function projectLabel(project) {
 
 function projectSearchHaystack(project) {
  const customer = personName(project?.customerId);
+ const customerPerson = state.people.find((person) => String(person.id) === String(project?.customerId || project?.personId || project?.clientId || ""));
  return normalizeText([
   projectLabel(project),
   project?.name,
   project?.code,
   customer,
+  customerPerson?.clientCode,
   project?.city,
   project?.location,
   project?.address?.city,
@@ -14956,7 +14958,7 @@ window.addEventListener("lumeris:search-client-projects", (event) => {
     kind: "client",
     id: String(person.id),
     label: person.name || "Cliente sem nome",
-    description: `${projectCountByCustomer.get(String(person.id))} projeto(s) · Abrir projetos do cliente`,
+    description: `${person.clientCode ? person.clientCode + " · " : ""}${projectCountByCustomer.get(String(person.id))} projeto(s) · Abrir projetos do cliente`,
    });
   });
   state.projects
@@ -15883,6 +15885,7 @@ function matchesProtocolFilters(protocol) {
   const conditionLabel = protocolConditionInfo(protocolConditionValue(protocol)).label;
   const haystack = normalizeText([
    personName(protocol.customerId),
+   personClientCode(protocol.customerId),
    projectName(protocol.projectId),
    activityTypeName(protocol.activityTypeId),
    utilityCompanyName(protocol.utilityCompanyId),
@@ -15927,6 +15930,7 @@ function statusProtocolMatchesProjectSearch(protocol) {
   project?.name,
   project?.code,
   personName(project?.customerId || protocol?.customerId),
+  customer?.clientCode,
   customer?.name,
   project?.city,
   project?.location,
@@ -16710,7 +16714,7 @@ function legacyRenderInstallations() {
  hydrateProjectOptions();
  const search = normalizeText(els.installationSearch.value || "");
  const rows = state.installations
-  .filter((item) => `${projectName(item.projectId)} ${personName(item.customerId)} ${item.team} ${item.status}`.toLowerCase().includes(search))
+  .filter((item) => `${projectName(item.projectId)} ${personName(item.customerId)} ${personClientCode(item.customerId)} ${item.team} ${item.status}`.toLowerCase().includes(search))
   .sort((a, b) => (a.scheduledDate || "").localeCompare(b.scheduledDate || ""));
 
  els.installationList.innerHTML = rows.length ?
@@ -17949,6 +17953,7 @@ function installationMatchesFilters(item) {
  const haystack = [
   projectName(item.projectId),
   personName(item.customerId),
+  personClientCode(item.customerId),
   item.team,
   item.status,
   installationTypeLabel(item.serviceType),
@@ -26433,7 +26438,7 @@ function renderFollowUpList() {
   .filter((item) => {
    if (!search) return true;
    const person = state.people.find((entry) => String(entry.id) === String(item.personId));
-   const haystack = [person?.name, item.company, item.title, item.number, item.phone, item.email, item.owner]
+   const haystack = [person?.name, person?.clientCode, item.company, item.title, item.number, item.phone, item.email, item.owner]
     .filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
    const normalizedSearch = search.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
    return haystack.includes(normalizedSearch);
@@ -28758,7 +28763,7 @@ function renderInvoices() {
   .filter((item) => item.kind === currentInvoiceKind)
   .filter((item) => selectedCompany === "todos" || invoiceBusinessUnit(item) === selectedCompany)
   .filter((item) => rangeIsValid && isInPeriod(item.issueDate, period.start, period.end))
-  .filter((item) => `${item.number} ${personName(item.personId)} ${item.description} ${businessUnitLabel(invoiceBusinessUnit(item))}`.toLowerCase().includes(search))
+  .filter((item) => `${item.number} ${personName(item.personId)} ${personClientCode(item.personId)} ${item.description} ${businessUnitLabel(invoiceBusinessUnit(item))}`.toLowerCase().includes(search))
   .sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""));
 
  els.invoiceList.innerHTML = invoices.length ?
@@ -30325,6 +30330,11 @@ function isInPeriod(date, start, end) {
 function personName(id) {
  const rows = Array.isArray(state.people) ? state.people : [];
  return rows.find((person) => person?.id === id)?.name || "Sem cadastro";
+}
+// ID do cliente (L01/L001) como meio de pesquisa nas buscas do legado.
+function personClientCode(id) {
+ const rows = Array.isArray(state.people) ? state.people : [];
+ return rows.find((person) => String(person?.id) === String(id))?.clientCode || "";
 }
 
 function personTypeLabel(type) {

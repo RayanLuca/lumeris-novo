@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, brl, cap, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
 import { Badge, Kpi } from '../components/ui'
 import { arr, ehObj, fmtCelula, fracao, num, pick, rotulo, TabelaGenerica } from './Relatorios'
+import { casaCodigoCliente } from '../lib/codigoCliente'
 
 const n = (v) => Number(v) || 0
 const tomMargem = (m) => (m === null || m === undefined ? ['', '–'] : m > 0.30 ? ['ok', 'Boa'] : m > 0.20 ? ['warn', 'Atenção'] : ['bad', 'Baixa'])
@@ -19,7 +20,7 @@ function montar(tab, r) {
     ['Comissão', n(r.comissao_calc)], ['ART / engenharia', n(r.art)], ['Impostos (ISS)', n(inst ? r.iss : r.imposto)], ['Imposto s/ venda (PIS/COFINS ou Simples)', n(r.pis_cofins)]].filter((x) => x[1] > 0.005)
   const custo = n(r.custo_total) + n(r.pis_cofins), resto = Math.round((custo - comp.reduce((a, x) => a + x[1], 0)) * 100) / 100
   if (resto > 1) comp.push(['Outros custos', resto])
-  return { chave: `${tab}:${r.id}`, tab, rid: r.id, id: r.id_projeto, cli: r.cliente, tipo: inst ? 'Instalação' : 'Manutenção', st: String((inst ? r.status_projeto : r.status_fin) || '').toUpperCase(),
+  return { chave: `${tab}:${r.id}`, tab, rid: r.id, id: r.id_projeto, cli: r.cliente, cliente_codigo: r.cliente_codigo, cliente_codigo_legado: r.cliente_codigo_legado, tipo: inst ? 'Instalação' : 'Manutenção', st: String((inst ? r.status_projeto : r.status_fin) || '').toUpperCase(),
     emp: r.empresa, venda: n(r.venda_valor), custo, margem: r.margem ?? null,
     margemSimulada: fracao(pick(r, ['margem_simulada', 'margem_prevista', 'margem_meta'])),
     comp, equipe: r.equipe, nf: r.status_nf, inicio: r.inicio || r.data, fim: r.data_conclusao,
@@ -138,7 +139,8 @@ export default function Projeto360() {
       .catch((e) => setErro(e.message))
   }, [refreshKey])
   const lista = useMemo(() => (d ? d.projetos.filter((p) => (visao === 'TOTAL' || p.emp === visao) && (mesFim ? String(p.fim || '').slice(0, 7) === mesFim : !soAbertos || p.st !== 'FINALIZADO' || p.chave === sel)
-    && (!q.trim() || semAcento(`${p.id} ${p.cli}`).includes(semAcento(q.trim())))).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])
+    && (!q.trim() || casaCodigoCliente(q, p) ||
+      semAcento(`${p.id} ${p.cli} ${p.cliente_codigo || ''}`).includes(semAcento(q.trim())))).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])
   const mesesFim = useMemo(() => { const c = {}; (d ? d.projetos : []).forEach((p) => { if ((visao === 'TOTAL' || p.emp === visao) && p.fim) { const k = String(p.fim).slice(0, 7); c[k] = (c[k] || 0) + 1 } }); return Object.entries(c).sort((a, b) => (a[0] < b[0] ? 1 : -1)) }, [d, visao])
   // consolidado novo do projeto selecionado; se a rota falhar, a ficha segue
   // com os dados das rotas atuais (fallback) e só avisa discretamente
@@ -161,7 +163,7 @@ export default function Projeto360() {
   const escolher = (v) => { setSel(v); try { sessionStorage.setItem('p360', v) } catch { /* ok */ } }
   const barra = (
     <div className="card filtros noprint" style={{ marginBottom: 12 }}><div className="row">
-      <input type="search" placeholder="Buscar projeto ou cliente…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
+      <input type="search" placeholder="Buscar projeto, cliente ou ID L001…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
       <select value={p ? p.chave : ''} onChange={(e) => escolher(e.target.value)} style={{ flex: '2 1 320px' }} aria-label="Projeto">
         {lista.map((x) => <option key={x.chave} value={x.chave}>{x.id} · {(x.cli || '').slice(0, 44)} ({cap(x.st)})</option>)}</select>
       <select value={mesFim} onChange={(e) => setMesFim(e.target.value)} aria-label="Concluídos em" title="Mostra só os projetos com data de conclusão no mês escolhido">

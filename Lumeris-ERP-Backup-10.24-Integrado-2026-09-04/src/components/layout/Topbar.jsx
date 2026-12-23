@@ -119,7 +119,7 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
             id="topbarClientProjectSearch"
             type="search"
             value={clientProjectQuery}
-            placeholder="Buscar por cliente ou projeto..."
+            placeholder="Buscar por cliente, ID L001 ou projeto..."
             autoComplete="off"
             role="combobox"
             aria-autocomplete="list"

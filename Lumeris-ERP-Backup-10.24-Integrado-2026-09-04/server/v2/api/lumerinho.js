@@ -527,9 +527,12 @@ async function resolverProjeto(termo, patch) {
   const campo = patch || "projeto_id";
   const termoNorm = norm(termo);
   const todos = await all(
-    `SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor,empresa
+    `SELECT id,id_projeto,cliente,cliente_id,status_projeto,status_nf,venda_valor,empresa
      FROM instalacao ORDER BY COALESCE(id_projeto,''), id LIMIT 2000`);
+  await require("./cliente-codigo").enriquecerCodigos(all, todos);
+  const { casaCodigo } = require("./cliente-codigo");
   const rows = todos.filter((r) =>
+    casaCodigo(termo, r.cliente_codigo, r.cliente_codigo_legado) ||
     norm(r.cliente).includes(termoNorm) || norm(r.id_projeto).includes(termoNorm) ||
     termoNorm.split(" ").every((tok) => norm(r.cliente).includes(tok))).slice(0, 6);
   if (!rows.length) return null;
@@ -1015,23 +1018,30 @@ const lista = (rows, fmt, max = 10) => rows.length
   : "—";
 async function buscarEntidades(usuario, termo) {
   await sincronizarPonte();
-  const q = like(termo); const achados = [];
+  // "busca L001" / "ficha do L001": resolve o ID para o cliente e a
+  // busca segue pelo nome + cliente_id, achando os registros dele.
+  const cliCod = await require("./cliente-codigo").clientePorCodigo(all, termo).catch(() => null);
+  const q = like(cliCod ? cliCod.nome : termo); const achados = [];
   const tentar = async (abas, fn) => { if (temAba(usuario, abas)) { try { await fn(); } catch { /* módulo sem dado */ } } };
   await tentar(["clientes", "fiscal", "crm"], async () => {
-    for (const r of await all(`SELECT id,nome,cpf_cnpj FROM fiscal_tomadores
-      WHERE nome ILIKE $1 OR COALESCE(cpf_cnpj,'') ILIKE $1 ORDER BY nome LIMIT 6`, [q]))
-      achados.push({ tipo: "Cliente", id: r.id, nome: r.nome, detalhe: r.cpf_cnpj || "" });
+    for (const r of await all(`SELECT id,nome,cpf_cnpj,codigo_lumeris FROM fiscal_tomadores
+      WHERE nome ILIKE $1 OR COALESCE(cpf_cnpj,'') ILIKE $1 OR id=$2 ORDER BY nome LIMIT 6`,
+      [q, cliCod ? cliCod.id : -1]))
+      achados.push({ tipo: "Cliente", id: r.id, nome: r.nome,
+        detalhe: [r.codigo_lumeris, r.cpf_cnpj].filter(Boolean).join(" · ") });
   });
   await tentar(["crm"], async () => {
     for (const r of await all(`SELECT id,numero,cliente_nome,etapa,vendedor,valor_estimado FROM crm_oportunidades
       WHERE cliente_nome ILIKE $1 OR COALESCE(numero,'') ILIKE $1 OR COALESCE(titulo,'') ILIKE $1
-      ORDER BY atualizado_em DESC LIMIT 6`, [q]))
+         OR cliente_id=$2
+      ORDER BY atualizado_em DESC LIMIT 6`, [q, cliCod ? cliCod.id : -1]))
       achados.push({ tipo: "Oportunidade", id: r.id, nome: r.cliente_nome,
         detalhe: `${r.numero || ""} ${r.etapa} ${r.vendedor || ""} ${r.valor_estimado ? brl(r.valor_estimado) : ""}`.trim() });
   });
   await tentar(["obras", "instalacoes", "instalacao", "projeto360"], async () => {
     for (const r of await all(`SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor FROM instalacao
-      WHERE cliente ILIKE $1 OR COALESCE(id_projeto,'') ILIKE $1 ORDER BY id DESC LIMIT 6`, [q]))
+      WHERE cliente ILIKE $1 OR COALESCE(id_projeto,'') ILIKE $1 OR cliente_id=$2
+      ORDER BY id DESC LIMIT 6`, [q, cliCod ? cliCod.id : -1]))
       achados.push({ tipo: "Projeto", id: r.id, nome: `${r.id_projeto || r.id} — ${r.cliente || ""}`,
         detalhe: `${r.status_projeto || ""}${r.status_nf ? " · NF " + r.status_nf : ""}${r.venda_valor ? " · " + brl(r.venda_valor) : ""}` });
   });
@@ -2311,6 +2321,12 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
     }
     try {
       if (CONSULTAS[intencao]) {
+        // Termo que é ID do cliente (L001) resolve para o nome dele,
+        // para as consultas por cliente acharem os registros do cliente.
+        if (params && params.termo && intencao !== "busca_universal") {
+          const cliCod = await require("./cliente-codigo").clientePorCodigo(all, params.termo).catch(() => null);
+          if (cliCod) params = { ...params, termo: cliCod.nome, termo_codigo: params.termo };
+        }
         const r = await CONSULTAS[intencao](usuario, params || {});
         await auditar(usuario, texto, intencao, "consulta", r.texto.slice(0, 200));
         return ok({ ...r, intencao });
