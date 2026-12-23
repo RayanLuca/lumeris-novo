@@ -84,6 +84,17 @@ async function evento(notaId, recebidaId, tipo, descricao) {
     [notaId ?? null, recebidaId ?? null, agora(), tipo, descricao]);
 }
 
+// Nota que já está no sistema sem o arquivo aqui (veio do Financeiro do notebook, com o caminho de lá): guarda o
+// XML e aponta para ele. Não muda mais nada da nota; se o arquivo já existe, não faz nada.
+async function guardarXmlQueFalta(tabela, r, p, xml) {
+  if (existeArquivo(r.xml_path)) return false;
+  gravarArquivo(p, xml);
+  await query(`UPDATE ${tabela} SET xml_path=$1 WHERE id=$2`, [p, r.id]);
+  const emitida = tabela === "fiscal_notas";
+  await evento(emitida ? r.id : null, emitida ? null : r.id, "xml", "Arquivo XML guardado neste servidor.");
+  return true;
+}
+
 // ------------------------------------------------------------------ empresas
 async function empresaCfg(emp0) {
   const emp = normEmpresa(emp0, "ILUMINAR");
@@ -1541,7 +1552,7 @@ async function reservarDist(emp, minutos = 30) {
 const liberarDist = (emp) => query("UPDATE fiscal_dist SET em_uso_ate=NULL WHERE empresa=$1", [emp]);
 async function gravarEstadoDist(emp, k) {
   const cols = Object.keys(k);
-  await query(`UPDATE fiscal_dist SET ${cols.map((c, i) => `${c}=${i + 1}`).join(", ")}, atualizado=${cols.length + 1} WHERE empresa=${cols.length + 2}`,
+  await query(`UPDATE fiscal_dist SET ${cols.map((c, i) => `${c}=$${i + 1}`).join(", ")}, atualizado=$${cols.length + 1} WHERE empresa=$${cols.length + 2}`,
     [...cols.map((c) => k[c]), agora(), emp]);
 }
 async function guardarResumoSefaz(emp, xml) {
@@ -1656,8 +1667,9 @@ async function salvarNfseAdn(emp, cnpj, xml) {
     return { id: r.id, emitida: true, nova: ["nova", "anexada"].includes(r.acao) };
   }
   if (!n.chave || n.tomador_doc !== cnpj) return null;
-  if (await one("SELECT 1 AS x FROM fiscal_recebidas WHERE chave=$1", [n.chave])) return null;
   const p = path.join(pastaFiscal("recebidas", emp.toLowerCase()), `nfse_${n.chave}.xml`);
+  const ja = await one("SELECT id, xml_path FROM fiscal_recebidas WHERE chave=$1", [n.chave]);
+  if (ja) { await guardarXmlQueFalta("fiscal_recebidas", ja, p, xml); return null; }
   gravarArquivo(p, xml);
   const dados = { descricao: n.descricao, ibs: n.ibs, cbs: n.cbs, ibs_cred_presumido: 0, cbs_cred_presumido: 0,
     tem_ibs_cbs: !!(n.ibs || n.cbs), fornecedor_simples: n.simples, rev_credito: 2 };
@@ -1982,10 +1994,10 @@ async function salvarXmlRecebido(texto, origem, emp0) {
     if (dest !== "" && dig((await empresaCfg(e)).cnpj) === dest) { emp = e; break; }
   if (emp === null) emp = ou(emp0, n.empresa === null ? null : s(n.empresa));
   if (emp === "") emp = null;
-  const atual = await one("SELECT id, situacao FROM fiscal_recebidas WHERE chave=$1", [n.chave]);
-  if (atual && atual.situacao !== "resumo")
-    return { duplicada: true, chave: n.chave, id: atual.id };
+  const atual = await one("SELECT id, situacao, xml_path FROM fiscal_recebidas WHERE chave=$1", [n.chave]);
   const p = path.join(pastaFiscal("recebidas", (emp === null ? "outras" : emp).toLowerCase()), `${n.chave}.xml`);
+  if (atual && atual.situacao !== "resumo")
+    return { duplicada: true, chave: n.chave, id: atual.id, xml_guardado: await guardarXmlQueFalta("fiscal_recebidas", atual, p, texto) };
   gravarArquivo(p, texto);
   const resumo = {};
   for (const k of ["itens", "duplicatas", "total_produtos", "frete", "desconto", "ipi", "st",
@@ -2009,6 +2021,22 @@ async function salvarXmlRecebido(texto, origem, emp0) {
   await evento(null, rid, "xml", `XML completo recebido${origem === "sefaz" ? " da SEFAZ." : "."}`);
   return { id: rid, chave: n.chave, empresa: emp, atualizada: !!atual };
 }
+// NFS-e de serviço tomado pelo arquivo: outro formato, mesma regra do Ambiente Nacional
+async function importarNfseTomada(nome, texto) {
+  const n = lerNfseAdn(texto);
+  for (const emp of EMPRESAS) {
+    const cnpj = dig((await empresaCfg(emp)).cnpj);
+    if (!n.chave || cnpj === "" || n.tomador_doc !== cnpj) continue;
+    const antes = await one("SELECT id, xml_path FROM fiscal_recebidas WHERE chave=$1", [n.chave]);
+    const faltava = !!antes && !existeArquivo(antes.xml_path);
+    const r = await salvarNfseAdn(emp, cnpj, texto);
+    if (antes) return { duplicada: true, chave: n.chave, id: antes.id, xml_guardado: faltava };
+    if (!r) break;
+    await evento(null, r.id, "importada", `XML importado (${str(nome)}).`);
+    return { id: r.id, chave: n.chave, empresa: emp };
+  }
+  throw erro("Esta NFS-e não foi tomada pela Iluminar nem pela Lumeris (confira o CNPJ do tomador).");
+}
 async function importarXmlRecebida(nome, conteudoB64) {
   let texto;
   try {
@@ -2016,6 +2044,7 @@ async function importarXmlRecebida(nome, conteudoB64) {
   } catch {
     throw erro("Incorrect padding");
   }
+  if (/<(\w+:)?infNFSe[\s>]/.test(texto)) return importarNfseTomada(nome, texto);
   const r = await salvarXmlRecebido(texto, "xml", null);
   if (!truthy(r.duplicada)) await evento(null, r.id, "importada", `XML importado (${str(nome)}).`);
   return r;
@@ -2036,6 +2065,7 @@ async function importarLoteRecebidas(arquivos) {
   return {
     importadas: itens.filter((r) => truthy(r.id) && !truthy(r.duplicada)).length,
     duplicadas: itens.filter((r) => truthy(r.duplicada)).length,
+    xml_guardados: itens.filter((r) => truthy(r.xml_guardado)).length,
     itens, erros,
   };
 }
@@ -2172,6 +2202,33 @@ async function distribuir(emp0) {
   }
   return r;
 }
+// Busca automática das notas recebidas, como no Financeiro do notebook: 1 minuto depois de subir e a cada 10 minutos,
+// só nas empresas com o recebimento pela SEFAZ ativo e depois da espera de 1 hora que a SEFAZ exige. Na Vercel
+// não roda (o processo não fica no ar).
+let buscando = false;
+async function buscarNotasAutomatico(buscar = distribuir) {
+  if (buscando) return [];
+  buscando = true;
+  const feitas = [];
+  try {
+    for (const i of await integracoes()) {
+      if (i.servico !== "recebimento" || i.provedor !== "sefaz" || !truthy(i.ativo)) continue;
+      const est = await estadoDist(i.empresa);
+      if (truthy(est.proxima) && est.proxima > agoraSql()) continue;
+      feitas.push(i.empresa);
+      try { await buscar(i.empresa); } catch (e) {
+        await evento(null, null, "erro", corta(`${i.empresa}: recebimento automático: ${e.message}`, 300));
+      }
+    }
+  } finally { buscando = false; }
+  return feitas;
+}
+function iniciarBuscaAutomatica() {
+  if (process.env.VERCEL) return;
+  const rodar = () => buscarNotasAutomatico().catch((e) => console.error("Busca automática de notas:", e.message));
+  setTimeout(rodar, 60 * 1000).unref();
+  setInterval(rodar, 10 * 60 * 1000).unref();
+}
 async function marcarCredito(rid, vedado, motivo) {
   const r = await one("SELECT dados FROM fiscal_recebidas WHERE id=$1", [rid]);
   if (!r) throw erro("Nota recebida não encontrada.");
@@ -2283,11 +2340,14 @@ async function registrarXmlEmitida(xml, origem) {
   if (n.amb === "2") throw erro("Nota de homologação (teste, sem valor fiscal): não entra em Notas emitidas.");
   if (n.tipo === "NFE" && !truthy(n.autorizada))
     throw erro("XML da NF-e sem a autorização da SEFAZ (protNFe): importe o XML autorizado.");
-  const ja = await one("SELECT id FROM fiscal_notas WHERE chave=$1", [n.chave]);
-  if (ja) return { id: ja.id, acao: "repetida", numero: n.numero, empresa: emp };
+  const ja = await one("SELECT id, xml_path FROM fiscal_notas WHERE chave=$1", [n.chave]);
   const nome = `${corta(s(n.emissao), 7)}_${s(n.tipo).toLowerCase()}_` +
     `${s(n.numero).replace(/[^0-9A-Za-z]/g, "")}_${n.chave}.xml`;
   const p = path.join(pastaFiscal("emitidas", emp.toLowerCase()), nome);
+  if (ja) {
+    const guardado = await guardarXmlQueFalta("fiscal_notas", ja, p, xml);
+    return { id: ja.id, acao: guardado ? "anexada" : "repetida", numero: n.numero, empresa: emp };
+  }
   gravarArquivo(p, xml);
   const res = await transacao(async (tx) => {
     const manual = await tx.one(
@@ -3166,7 +3226,7 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
 }
 
 module.exports = {
-  rotaFiscal,
+  rotaFiscal, iniciarBuscaAutomatica,
   _internos: {
     empresaCfg, salvarEmpresa, validar, calcular, notas, nota, salvarNota,
     recebidas, salvarXmlRecebido, creditosIbsCbs, apuracaoIbsCbs,
@@ -3175,5 +3235,6 @@ module.exports = {
     tomadores, salvarCliente, clienteDoProjeto, projetosParaNota,
     agruparClientesServicos, podeVerValorClientes, clientesServicos,
     certificado, salvarCertificado, removerCertificado, testarSefaz, statusSefaz, distribuir, consultar, emitir,
+    importarLoteEmitidas, importarLoteRecebidas, buscarNotasAutomatico, gravarEstadoDist, reservarDist,
   },
 };

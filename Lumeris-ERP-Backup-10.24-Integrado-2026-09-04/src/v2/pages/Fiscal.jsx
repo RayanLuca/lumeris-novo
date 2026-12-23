@@ -303,7 +303,7 @@ export function FiscalRecebidas() {
     try {
       const arquivos = await Promise.all([...files].map(async (x) => ({ nome: x.name, base64: await fileToBase64(x) })))
       const r = await api('fiscal/recebidas/importar', { method: 'POST', body: { arquivos } })
-      setToast(`${r.importadas} nota(s) importada(s)${r.duplicadas ? `, ${r.duplicadas} já existiam` : ''}${r.erros?.length ? `, ${r.erros.length} com problema` : ''}.`); load(); bump()
+      setToast(`${r.importadas} nota(s) importada(s)${r.duplicadas ? `, ${r.duplicadas} já existiam${r.xml_guardados ? ` (${r.xml_guardados} com o XML guardado agora)` : ''}` : ''}${r.erros?.length ? `, ${r.erros.length} com problema` : ''}.`); load(); bump()
       if (r.erros?.length) window.alert(`${r.erros.length} arquivo(s) não foram importados (os demais entraram normalmente):\n\n` + r.erros.map((x) => `• ${x.nome}: ${x.erro}`).join('\n'))
     } catch (e) { window.alert(e.message) }
     setBusy(false)
