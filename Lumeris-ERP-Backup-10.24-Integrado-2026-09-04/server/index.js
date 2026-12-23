@@ -339,7 +339,13 @@ app.post("/api/admin/backups",async(req,res,next)=>{try{
 }catch(e){next(e);}});
 app.post("/api/admin/import-backup",async(req,res,next)=>{try{
  if(String(req.auth?.role||"")!=="administrador")return res.status(403).json({ok:false,error:"forbidden"});
- const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ let body=typeof req.body==="string"?JSON.parse(req.body||"{}"):req.body||{};
+ // A tela envia o arquivo compactado (gz): aberto passa do limite de envio da Vercel (4,5 MB).
+ if(typeof body.gz==="string"){
+  const {gz,...resto}=body;
+  try{body={...require("./v2/juntar").descompactar(gz),...resto};}
+  catch(e){return res.status(400).json({ok:false,error:"invalid_backup_gz",message:e.message});}
+ }
  const bruto=body.data&&typeof body.data==="object"&&!Array.isArray(body.data)?body.data:(body.state&&typeof body.state==="object"&&!Array.isArray(body.state)?body.state:body);
  // Backup unificado: lumerisV2 pode vir no corpo, em data/state ou na
  // raiz do arquivo. Sai do payload antes do importFullBackup para não

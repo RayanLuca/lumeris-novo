@@ -30060,19 +30060,25 @@ async function exportBackup() {
  }
 }
 
+// Backup aberto passa do limite de envio da Vercel (4,5 MB): vai compactado (gzip em base64, no campo gz).
+async function compactarBackup(text) {
+ const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+ let binario = "";
+ for (let i = 0; i < bytes.length; i += 32768) binario += String.fromCharCode(...bytes.subarray(i, i + 32768));
+ return btoa(binario);
+}
+
 // Backup geral do Financeiro do notebook: não substitui nada, junta (POST /api/v2/backup/juntar). Primeiro a
 // prévia, que não grava; só depois do OK é que grava.
 async function juntarFinanceiroNotebook(text) {
+ const gz = await compactarBackup(text);
  const pedir = async (extra) => {
-  const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
-  let binario = "";
-  for (let i = 0; i < bytes.length; i += 32768) binario += String.fromCharCode(...bytes.subarray(i, i + 32768));
   const response = await fetchWithTimeout("/api/v2/backup/juntar", {
    method: "POST",
    headers: { "Content-Type": "application/json", "X-Lumeris": "1" },
    credentials: "same-origin",
    cache: "no-store",
-   body: JSON.stringify({ gz: btoa(binario), ...extra }),
+   body: JSON.stringify({ gz, ...extra }),
   }, 60000);
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.erro || result.message || `Falha HTTP ${response.status}`);
@@ -30174,6 +30180,7 @@ async function importBackup(event) {
 
   download(`financeiro-lumeris-pre-restauracao-${todayIso}-${Date.now()}.json`, JSON.stringify(previousState, null, 2), "application/json");
 
+  const gz = await compactarBackup(JSON.stringify({ data: normalizedData, lumerisV2 }));
   let response = null;
   let result = null;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -30186,10 +30193,9 @@ async function importBackup(event) {
      body: JSON.stringify({
       mutationId,
       clientId: syncClientId(),
-      data: normalizedData,
-      lumerisV2,
+      gz,
      }),
-    }, 25000);
+    }, 65000); // a função da Vercel vai até 60 s: não repetir enquanto a primeira ainda grava
     result = await response.json().catch(() => ({}));
     if (!response.ok || !result.ok || result.committed !== true) {
      const error = new Error(result.message || result.error || `Falha HTTP ${response.status}`);

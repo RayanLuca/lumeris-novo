@@ -92,7 +92,7 @@ test("junta sem apagar, religa as referências, repete sem duplicar", { skip: se
 
   // o botão da tela: prévia, pergunta e só grava com o OK
   const fonte = fs.readFileSync(path.join(__dirname, "../../public/legacy/app.js"), "utf8");
-  const fn = fonte.slice(fonte.indexOf("async function juntarFinanceiroNotebook"), fonte.indexOf("async function importBackup"));
+  const fn = fonte.slice(fonte.indexOf("async function compactarBackup"), fonte.indexOf("async function importBackup"));
   const pedidos = [], baixados = [], avisos = [];
   const tela = (sim) => vm.runInNewContext(`${fn}; juntarFinanceiroNotebook`, {
     Response, Blob, CompressionStream, Uint8Array, String, JSON, Object, Error, btoa, todayIso: "2026-12-23",

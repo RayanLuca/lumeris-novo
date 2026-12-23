@@ -53,3 +53,14 @@ test("importacao de backup usa endpoint administrativo dedicado e nao o PATCH po
   assert.doesNotMatch(block, /persistAndConfirm\("all"\)/);
   assert.match(block, /Object\.keys\(state\)\.forEach\(\(key\) => delete state\[key\]\)/);
 });
+
+test("restauracao completa vai compactada, porque aberta passa do limite de envio da Vercel", () => {
+  const zlib = require("node:zlib");
+  const { descompactar } = require("../v2/juntar");
+  const arquivo = { data: { users: [{ id: "adm", name: "João" }] }, lumerisV2: { versao: 1, tabelas: {} } };
+  assert.deepEqual(descompactar(zlib.gzipSync(JSON.stringify(arquivo)).toString("base64")), arquivo);
+  for (const ruim of ["xxxx", "", zlib.gzipSync("[1]").toString("base64")]) assert.throws(() => descompactar(ruim), /abrir o arquivo/);
+  const client = fs.readFileSync(path.join(root, "public/legacy/app.js"), "utf8");
+  const envio = client.slice(client.indexOf('fetchWithTimeout("/api/admin/import-backup"'));
+  assert.match(envio.slice(0, 500), /syncClientId\(\),\s+gz,\s+\}\),/);
+});

@@ -170,14 +170,18 @@ const agora = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
 
+// Arquivo enviado compactado pela tela (campo gz). Também usado por /api/admin/import-backup.
+function descompactar(gz) {
+  try {
+    const aberto = JSON.parse(zlib.gunzipSync(Buffer.from(gz, "base64"), { maxOutputLength: MAX_ABERTO }).toString("utf8"));
+    if (aberto && typeof aberto === "object" && !Array.isArray(aberto)) return aberto;
+  } catch { /* cai no erro abaixo */ }
+  throw new ApiError("Não foi possível abrir o arquivo de backup.");
+}
+
 function abrir(corpo) {
   let v2 = corpo && corpo.lumerisV2;
-  if (corpo && typeof corpo.gz === "string") {      // o limite de envio da Vercel é menor que o arquivo aberto
-    try {
-      const aberto = zlib.gunzipSync(Buffer.from(corpo.gz, "base64"), { maxOutputLength: MAX_ABERTO });
-      v2 = JSON.parse(aberto.toString("utf8")).lumerisV2;
-    } catch { throw new ApiError("Não foi possível abrir o arquivo de backup."); }
-  }
+  if (corpo && typeof corpo.gz === "string") v2 = descompactar(corpo.gz).lumerisV2; // o limite de envio da Vercel é menor que o arquivo aberto
   if (!v2 || typeof v2 !== "object" || v2.origem !== ORIGEM || Number(v2.versao) !== 1 || !v2.tabelas || typeof v2.tabelas !== "object") {
     throw new ApiError("Este arquivo não é o backup geral do Financeiro do notebook (Dados e backup › Gerar backup geral).");
   }
@@ -449,4 +453,4 @@ function conferirProjetos(tabelas, planos, tr, pendencias) {
   }
 }
 
-module.exports = { juntar, abrir, ORIGEM, CONFIRMACAO, FORA, REFS, CHAVES };
+module.exports = { descompactar, juntar, abrir, ORIGEM, CONFIRMACAO, FORA, REFS, CHAVES };
