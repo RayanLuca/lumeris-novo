@@ -84,6 +84,24 @@ test("CNPJ é o do titular, não o da certificadora que vem antes no OU", () => 
   assert.equal(A1.extrairCnpj(cert("PESSOA TESTE:12345678909")), AR);
 });
 
+test("mTLS confia nas raízes públicas e na ICP-Brasil, e a cadeia do .pfx não troca essa lista", () => {
+  const tls = require("node:tls"), { X509Certificate } = require("node:crypto");
+  const { RAIZES_ICP, INTERMEDIARIAS } = require("../v2/api/fiscal-icp");
+  const cadeia = "-----BEGIN CERTIFICATE-----\nCADEIA\n-----END CERTIFICATE-----\n";
+  const o = A1.opcoesTls({ certificadoPem: "TITULAR", chavePem: "CHAVE", cadeiaPem: [cadeia] });
+  assert.ok([...tls.rootCertificates, ...RAIZES_ICP].every((c) => o.ca.includes(c)));
+  assert.ok(!o.ca.includes(cadeia));
+  assert.ok(o.cert.startsWith("TITULAR") && o.cert.includes(cadeia));
+  assert.equal(o.rejectUnauthorized, undefined); // a conferência do site nunca é desligada
+  for (const r of RAIZES_ICP.map((c) => new X509Certificate(c))) {
+    assert.match(r.subject, /O=ICP-Brasil/);
+    assert.ok(r.verify(r.publicKey)); // autoassinada: é raiz
+  }
+  const publicas = tls.rootCertificates.map((c) => new X509Certificate(c));
+  for (const i of INTERMEDIARIAS.map((c) => new X509Certificate(c)))
+    assert.ok(publicas.some((r) => r.subject === i.issuer && i.verify(r.publicKey)));
+});
+
 test("senha errada: erro claro em português, nada guardado", () => {
   assert.throws(() => A1.lerCertificadoA1(pfxValido, "senha-errada"), /Senha do certificado incorreta/);
   assert.throws(() => A1.prepararParaGuardar(pfxValido, "senha-errada", "cert.pfx"), /incorreta/);
