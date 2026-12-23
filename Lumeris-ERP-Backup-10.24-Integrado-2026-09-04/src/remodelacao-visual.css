@@ -292,3 +292,7 @@ td{font-variant-numeric:tabular-nums}
 @media print{
   #appShell:not(.hidden) > .sidebar{display:none !important}
 }
+
+/* CRM: o lead é o objeto do card — nome em negrito, vendedor secundário */
+.v2-app .kcard .klead{font-weight:800;font-size:15px;line-height:1.25;color:var(--ink,#14130f);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-app .kcard .kvend{font-weight:400;font-size:12px;color:var(--muted,#6a6a61);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

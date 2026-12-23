@@ -534,19 +534,19 @@ function Funil({ op }) {
         ? <Quadro colunas={op.etapas.map((e) => [e, NOMES_ETAPA[e]])} rows={lista} onOpen={abrir} onMove={mover}
           total={(l) => brl(l.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0))}
           cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
-            <div className="ktop"><div className="kid">{r.id_projeto ? `${r.id_projeto} · ` : ''}{r.vendedor || 'sem vendedor'}</div>{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
-            <div className="kcli">{r.cliente_nome}</div>
+            <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div>{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
+            <div className="kvend">{r.id_projeto ? `${r.id_projeto} · ` : ''}{r.vendedor || 'sem vendedor'}</div>
             <div className="kmeta"><span>{op.tipos[r.tipo]}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
             {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
             {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
             {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
           </> }} />
         : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
-          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{r.id_projeto || '–'}</td><td>{r.cliente_nome}</td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
+          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{r.id_projeto || '–'}</td><td><b>{r.cliente_nome}</b></td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
             <td>{aberta ? (r.proxima_acao ? <span style={r.atrasada ? { color: 'var(--bad)' } : undefined}>{dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao}</span> : <span className="muted">nenhuma</span>) : '–'}</td>
             <td>{aberta ? falta(r).join(', ') || 'nada' : '–'}</td>
-            <td>{r.vendedor || '–'}</td><td className="num">{brl(r.valor_estimado)}</td></tr> })}
+            <td className="muted">{r.vendedor || '–'}</td><td className="num">{brl(r.valor_estimado)}</td></tr> })}
         </tbody></table></div></div>}
       {vender && <VenderModal o={vender} op={op} onClose={() => setVender(null)}
         onFeito={(v) => { setVender(null); setToast(`Venda nº ${v.id} registrada: projeto ${v.id_projeto} criado no Financeiro.`); load(); agendaMudou() }} />}

@@ -9157,7 +9157,7 @@ function opportunityCard(item) {
    </button>
    <span class="muted">${escapeHtml(item.company || unitName(item.unitId) || "Sem empresa")}</span>
    ${wonDate ? `<span class="muted">Ganho em ${formatDate(wonDate)}</span>` : ""}
-   <div class="opportunity-meta"><span>${money(item.value)}</span><strong>${escapeHtml(opportunityOwnerDisplay(item))}</strong></div>
+   <div class="opportunity-meta"><span>${money(item.value)}</span><span class="muted">${escapeHtml(opportunityOwnerDisplay(item))}</span></div>
    <div class="tag-row">
     ${project ? `<span>${escapeHtml(project)}</span>` : ""}
     ${attachmentCount ? `<span>${attachmentCount} anexo${attachmentCount === 1 ? "" : "s"}</span>` : ""}
