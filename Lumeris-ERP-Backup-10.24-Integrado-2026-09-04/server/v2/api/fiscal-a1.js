@@ -61,12 +61,16 @@ function textoDn(attrs) {
 // em UTF8 — o node-forge expõe a estrutura crua, então varremos os
 // valores textuais dela sem depender do formato exato.
 function extrairCnpj(cert) {
-  const textos = [];
-  for (const a of cert.subject.attributes || []) textos.push(String(a.value));
+  // O titular vem no CN ("NOME:CNPJ") ou no SAN. O OU costuma trazer o CNPJ da
+  // certificadora/AR e aparece antes do CN: fica por último, só como reserva,
+  // para um certificado sem CNPJ do titular continuar barrado na comparação.
+  const attrs = cert.subject.attributes || [], ehCn = (a) => a.shortName === "CN" || a.name === "commonName";
+  const textos = attrs.filter(ehCn).map((a) => String(a.value));
   try {
     const san = cert.getExtension("subjectAltName");
     if (san) textos.push(JSON.stringify(san.altNames || san.value || ""));
   } catch { /* SAN ilegível: segue só com o subject */ }
+  textos.push(...attrs.filter((a) => !ehCn(a)).map((a) => String(a.value)));
   for (const t of textos) {
     for (const m of t.matchAll(/\d{14}/g)) if (cnpjOk(m[0])) return m[0];
     const limpo = t.replace(/\D/g, "");

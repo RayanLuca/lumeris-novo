@@ -69,6 +69,21 @@ test("lê .pfx sintético válido e extrai metadados (titular/CNPJ/emissor/valid
   assert.match(lido.chavePem, /PRIVATE KEY/);
 });
 
+test("CNPJ é o do titular, não o da certificadora que vem antes no OU", () => {
+  const TITULAR = "11444777000161", AR = CNPJ;
+  const cert = (cn, san) => ({
+    subject: { attributes: [
+      { shortName: "C", value: "BR" }, { shortName: "O", value: "ICP-Brasil" },
+      { shortName: "OU", value: AR }, { shortName: "CN", value: cn }] },
+    getExtension: () => san,
+  });
+  assert.equal(A1.extrairCnpj(cert(`EMPRESA TESTE LTDA:${TITULAR}`)), TITULAR);
+  // Sem CNPJ no CN, vale o do SAN.
+  assert.equal(A1.extrairCnpj(cert("EMPRESA TESTE LTDA", { altNames: [{ value: TITULAR }] })), TITULAR);
+  // e-CPF: o CNPJ do OU continua devolvido, para a comparação barrar o arquivo.
+  assert.equal(A1.extrairCnpj(cert("PESSOA TESTE:12345678909")), AR);
+});
+
 test("senha errada: erro claro em português, nada guardado", () => {
   assert.throws(() => A1.lerCertificadoA1(pfxValido, "senha-errada"), /Senha do certificado incorreta/);
   assert.throws(() => A1.prepararParaGuardar(pfxValido, "senha-errada", "cert.pfx"), /incorreta/);
