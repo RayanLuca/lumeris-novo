@@ -97,3 +97,18 @@ test("servidor entrega o código e o Lumerinho resolve L001", () => {
   assert.match(ler("server/v2/api/banco-conciliacao.js"), /casaCodigo\(filtros\.q, l\.cliente_codigo/);
   assert.match(ler("server/v2/api/estoque-core.js"), /casaCodigo\(busca, d\.cliente_codigo/);
 });
+
+test("código legado sai de dados TEXT sem operador jsonb (erro 283E34)", () => {
+  // fiscal_tomadores.dados é text (JSON como texto, migração 001):
+  // dados->>'codigo_cliente' dá "operator does not exist: text ->>
+  // unknown" e derrubava a tela de Clientes. A extração é por
+  // substring, que devolve NULL em dados vazio/JSON inválido.
+  const { SQL_CODIGO_LEGADO } = require("../v2/api/cliente-codigo.js");
+  assert.match(SQL_CODIGO_LEGADO, /substring\(COALESCE\(dados::text,''\) from/);
+  assert.match(SQL_CODIGO_LEGADO, /codigo_cliente/);
+  for (const arquivo of ["server/v2/api/cliente-codigo.js", "server/v2/api/fiscal.js"]) {
+    const fonte = ler(arquivo);
+    assert.doesNotMatch(fonte, /dados->>'codigo_cliente'/, arquivo);
+    assert.match(fonte, /SQL_CODIGO_LEGADO/, arquivo);
+  }
+});

@@ -43,11 +43,20 @@ const formasCodigo = (n) => [...new Set([
   `L${n}`,
 ])];
 
+// Código legado dentro de fiscal_tomadores.dados. A coluna dados é TEXT
+// (JSON gravado como texto, migração 001), não jsonb: dados->>'...' dá
+// "operator does not exist: text ->> unknown" e derrubava a tela de
+// Clientes (erro 283E34, 23/12/2026). Extrair por substring nunca
+// falha: dados vazio, nulo ou JSON inválido devolve NULL e o registro
+// segue na lista, sem derrubar a tela inteira por um cadastro ruim.
+const SQL_CODIGO_LEGADO =
+  "substring(COALESCE(dados::text,'') from '\"codigo_cliente\"[[:space:]]*:[[:space:]]*\"([^\"]*)\"')";
+
 // Mapa id do cliente -> { codigo (L001), legado (L01) }.
 async function mapaCodigos(all) {
   const mapa = new Map();
   for (const r of await all(
-    "SELECT id, codigo_lumeris, dados->>'codigo_cliente' AS legado FROM fiscal_tomadores")) {
+    `SELECT id, codigo_lumeris, ${SQL_CODIGO_LEGADO} AS legado FROM fiscal_tomadores`)) {
     mapa.set(Number(r.id), { codigo: r.codigo_lumeris || null, legado: r.legado || null });
   }
   return mapa;
@@ -71,14 +80,14 @@ async function clientePorCodigo(all, termo) {
   if (n === null) return null;
   const formas = formasCodigo(n);
   const rows = await all(
-    "SELECT id, nome, cpf_cnpj, codigo_lumeris, dados->>'codigo_cliente' AS legado " +
+    `SELECT id, nome, cpf_cnpj, codigo_lumeris, ${SQL_CODIGO_LEGADO} AS legado ` +
     "FROM fiscal_tomadores WHERE upper(COALESCE(codigo_lumeris,'')) = ANY($1) " +
-    "OR upper(COALESCE(dados->>'codigo_cliente','')) = ANY($1) ORDER BY id LIMIT 2",
+    `OR upper(COALESCE(${SQL_CODIGO_LEGADO},'')) = ANY($1) ORDER BY id LIMIT 2`,
     [formas]);
   return rows.length ? rows[0] : null;
 }
 
 module.exports = {
   numeroCodigo, numeroDoCodigo, casaCodigo, formasCodigo,
-  mapaCodigos, enriquecerCodigos, clientePorCodigo,
+  mapaCodigos, enriquecerCodigos, clientePorCodigo, SQL_CODIGO_LEGADO,
 };
