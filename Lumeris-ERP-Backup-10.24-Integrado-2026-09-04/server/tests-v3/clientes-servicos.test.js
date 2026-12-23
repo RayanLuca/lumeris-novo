@@ -99,3 +99,23 @@ test("tela e rota de Clientes e serviços existem", () => {
   assert.match(rotas, /a2 === "servicos"/);
   assert.match(rotas, /clientesServicos\(q\.q, usuario\)/);
 });
+
+test("selecionar projeto abre dentro dele, nos 4 tipos (23/12/2026)", () => {
+  const tela = ler("src/v2/pages/Clientes.jsx");
+  const app = ler("src/v2/V2App.jsx");
+  const crud = ler("src/v2/components/CrudPage.jsx");
+  // a rota leva o id do projeto, não só o nome da tela
+  assert.match(tela, /export function rotaProjeto\(p\)/);
+  assert.match(tela, /go\(rotaProjeto\(p\)\)/);
+  assert.doesNotMatch(tela, /go\(TELA\[p\.tab\]\)/);
+  // monitoramento (IMS) abre na tela de Monitoramento, seguro na de Seguro
+  assert.match(tela, /p\.tab === 'seguros' && p\.tipo === 'Monitoramento' \? 'monitoramento'/);
+  // V2App entende 'instalacao/123' e entrega o id para a tela de destino
+  assert.match(app, /\['instalacao', 'manutencao', 'continua', 'seguro', 'monitoramento'\]/);
+  assert.match(app, /abrirId=\{abrirProjeto/);
+  // CrudPage abre o registro certo ao carregar e oferece voltar aos clientes
+  assert.match(crud, /rows\.find\(\(x\) => Number\(x\.id\) === Number\(abrirId\)\)/);
+  assert.match(crud, /Voltar aos clientes/);
+  // busca guardada para a volta à grade
+  assert.match(tela, /buscaGuardada/);
+});

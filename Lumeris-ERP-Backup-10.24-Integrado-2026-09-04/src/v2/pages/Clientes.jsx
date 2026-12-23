@@ -12,6 +12,15 @@ import './Clientes.css'
 
 const VAZIO = { nome: '', cpf_cnpj: '', ie: '', ind_ie: '9', im: '', email: '', telefone: '', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', cod_municipio: '', uf: '' }
 const TELA = { instalacao: 'instalacao', manutencao: 'manutencao', preventiva: 'continua', seguros: 'seguro' }
+// Rota do projeto selecionado na janelinha (23/12/2026): leva o id junto para
+// a tela de destino abrir direto dentro daquele projeto, não na lista geral.
+// Seguro e monitoramento moram na mesma tabela: IMS abre em Monitoramento.
+export function rotaProjeto(p) {
+  const tela = p.tab === 'seguros' && p.tipo === 'Monitoramento' ? 'monitoramento' : TELA[p.tab]
+  return tela && p.id ? `${tela}/${p.id}` : tela
+}
+// Busca/página sobrevivem à ida ao projeto e à volta (a tela desmonta ao trocar).
+let buscaGuardada = '', paginaGuardada = 0
 // Nome gravado com dupla codificacao (UTF-8 lido como latin1: "AcentuaÃ§Ã£o"):
 // corrige SO na exibicao da lista, de forma conservadora; o dado gravado e o
 // modal de edicao continuam com o valor original (saneamento e decisao a parte).
@@ -48,7 +57,7 @@ function Historico({ id }) {
     <h4>Histórico de projetos e serviços · {h.qtd} {h.qtd === 1 ? 'registro' : 'registros'} · {brl(h.total)}</h4>
     {h.qtd === 0 ? <div className="muted">Nenhum projeto ligado. Ligue pelo campo “Cliente (cadastro)” dentro do projeto.</div>
       : <div className="tablewrap"><table className="t"><thead><tr><th>Data</th><th>Projeto</th><th>Tipo</th><th>Nome no projeto</th><th>Empresa</th><th className="num">Valor</th></tr></thead><tbody>
-        {h.projetos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(TELA[p.tab])} title="Abrir a tela do projeto"><td>{dateBR(p.data)}</td><td>{p.codigo}</td><td>{p.tipo}</td><td>{p.cliente}</td><td>{p.empresa}</td><td className="num">{brl(p.valor)}</td></tr>)}
+        {h.projetos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(rotaProjeto(p))} title="Abrir este projeto"><td>{dateBR(p.data)}</td><td>{p.codigo}</td><td>{p.tipo}</td><td>{p.cliente}</td><td>{p.empresa}</td><td className="num">{brl(p.valor)}</td></tr>)}
       </tbody></table></div>}
   </div>
 }
@@ -133,12 +142,12 @@ function SemVinculo({ clientes, mudou }) {
 
 function ServicosDoCliente({ c, podeValor, onAbrir }) {
   const { go } = useApp()
-  const abrir = (p) => { if (onAbrir) onAbrir(); go(TELA[p.tab]) }
+  const abrir = (p) => { if (onAbrir) onAbrir(); go(rotaProjeto(p)) }
   if (!c.servicos || c.servicos.length === 0)
     return <div className="cli-sem-servico">Nenhum serviço ou projeto ligado a este cliente ainda.</div>
   return <div className={`cli-servicos${podeValor ? '' : ' sem-valor'}`}>
     <div className="cli-serv-cab" aria-hidden="true"><span>Projeto</span><span>Serviço</span><span>Status</span><span>Data</span><span>Vigência até</span>{podeValor && <span className="num">Valor</span>}</div>
-    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Abrir a tela do projeto">
+    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Abrir este projeto">
       <span className="cli-codigo">{p.codigo || `#${p.id}`}</span>
       <span className="cli-tipo">{p.tipo}</span>
       <span className={classeStatus(p.status)}>{p.status || 'Sem status'}</span>
@@ -168,11 +177,13 @@ function JanelaCliente({ c, podeValor, onClose, onEditar }) {
 }
 
 export default function Clientes() {
-  const [dados, setDados] = useState(null), [todos, setTodos] = useState([]), [q, setQ] = useState(''), [ed, setEd] = useState(null), [pagina, setPagina] = useState(0), [janela, setJanela] = useState(null), [erro, setErro] = useState('')
+  const [dados, setDados] = useState(null), [todos, setTodos] = useState([]), [q, setQState] = useState(buscaGuardada), [ed, setEd] = useState(null), [pagina, setPaginaState] = useState(paginaGuardada), [janela, setJanela] = useState(null), [erro, setErro] = useState('')
   const [toast, setToast] = useToast()
+  const setQ = (v) => { if (v !== buscaGuardada) setPagina(0); buscaGuardada = v; setQState(v) }
+  const setPagina = (v) => { paginaGuardada = v; setPaginaState(v) }
   const load = () => api(`fiscal/tomadores/servicos?q=${encodeURIComponent(q)}`).then((d) => { setDados(d); setErro('') }).catch((e) => setErro(e.message))
   const loadTodos = () => api('fiscal/tomadores?todos=1').then(setTodos)
-  useEffect(() => { setPagina(0); const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
+  useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
   useEffect(() => { loadTodos() }, [])
   const mudou = (m) => { if (m) setToast(m); load(); loadTodos() }
   const lista = dados ? dados.clientes : []
