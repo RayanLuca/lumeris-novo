@@ -690,13 +690,15 @@ async function tomadores(q, limite) {
   const texto = `%${s(q).trim()}%`;
   // ID do cliente como pesquisa: L001, l01 e 001 acham o mesmo cliente,
   // pelo código novo ou pelo da Aplicação 1 (dados.codigo_cliente).
-  const { numeroCodigo, formasCodigo } = require("./cliente-codigo");
+  const { numeroCodigo, formasCodigo, SQL_CODIGO_LEGADO } = require("./cliente-codigo");
   const nCod = numeroCodigo(q);
+  // dados é TEXT (JSON como texto): SQL_CODIGO_LEGADO extrai o código
+  // sem operador jsonb e sem falhar em registro com JSON inválido.
   const rows = await all(
     "SELECT * FROM fiscal_tomadores WHERE nome ILIKE $1 OR cpf_cnpj ILIKE $1 " +
-    "OR codigo_lumeris ILIKE $1 OR COALESCE(dados->>'codigo_cliente','') ILIKE $1 " +
+    `OR codigo_lumeris ILIKE $1 OR COALESCE(${SQL_CODIGO_LEGADO},'') ILIKE $1 ` +
     "OR upper(COALESCE(codigo_lumeris,'')) = ANY($3) " +
-    "OR upper(COALESCE(dados->>'codigo_cliente','')) = ANY($3) ORDER BY nome LIMIT $2",
+    `OR upper(COALESCE(${SQL_CODIGO_LEGADO},'')) = ANY($3) ORDER BY nome LIMIT $2`,
     [texto, limite, nCod === null ? [] : formasCodigo(nCod)]);
   return rows.map((r) => ({
     // codigo_lumeris (L001) vem da coluna, nunca do JSON de dados: é o ID
