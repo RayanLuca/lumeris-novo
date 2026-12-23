@@ -6,6 +6,7 @@ const { app, initialize } = require("./server/index.js");
 const PORT = Number(process.env.PORT || 8787);
 initialize()
   .then(() => {
+    require("./server/v2/api/fiscal").iniciarBuscaAutomatica();
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`Lumeris ERP unificado online na porta ${PORT} (Passenger).`);
     });

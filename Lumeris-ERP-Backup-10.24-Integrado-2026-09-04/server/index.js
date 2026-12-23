@@ -387,7 +387,7 @@ async function initialize(){
  })().catch(e=>{ initializePromise=null; throw e; });
  return initializePromise;
 }
-async function start(){ await initialize(); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + polling adaptativo.`));}
+async function start(){ await initialize(); require("./v2/api/fiscal").iniciarBuscaAutomatica(); server.listen(PORT,"0.0.0.0",()=>console.log(`Lumeris ERP online na porta ${PORT} - PostgreSQL autoritativo + polling adaptativo.`));}
 async function shutdown(signal){console.log(`${signal}: encerrando servidor com segurança...`);server.close(async()=>{try{await db().end();}catch{}process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();}
 process.on("SIGTERM",()=>shutdown("SIGTERM"));
 process.on("SIGINT",()=>shutdown("SIGINT"));
