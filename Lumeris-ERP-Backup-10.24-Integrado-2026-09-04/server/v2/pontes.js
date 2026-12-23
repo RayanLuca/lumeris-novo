@@ -1051,6 +1051,9 @@ async function listaProjeto(nome) {
       extra.set(String(r.ref), r);
     }
   }
+  const comEquipe = ["instalacao", "manutencao", "preventiva"].includes(nome);
+  const mao = comEquipe ? await require("./api/rh-folha").maoObraProjetos() : {};
+  const bonus = nome === "instalacao" ? await require("./api/bonus-operacional").porObra() : {};
   let prev = null;
   if (nome === "preventiva") {
     prev = new Map();
@@ -1084,12 +1087,14 @@ async function listaProjeto(nome) {
       d.desconto_total = num(e.desconto);
       d.recebido_contas = num(e.recebido);
     }
-    if (nome === "instalacao" || nome === "manutencao") d.mao_obra = 0;
-    if (nome === "instalacao") d.bonificacao = 0;
+    if (comEquipe) d.mao_obra = (mao[`${nome}:${r.id}`] || {}).total || 0; // equipe própria, pela presença
+    if (nome === "instalacao") d.bonificacao = bonus[r.id] || 0;
     if (nome === "preventiva") {
-      const sm = prev.get(String(r.id)) || { n_boletos: 0, n_pagos: 0, total_boletos: 0,
+      const sm = { ...prev.get(String(r.id)) || { n_boletos: 0, n_pagos: 0, total_boletos: 0,
         total_recebido: 0, resultado: 0, venda_paga: 0, custo_total: 0, nf_faltando: 0,
-        proximo_vencimento: null };
+        proximo_vencimento: null } };
+      sm.custo_total += d.mao_obra; // presença no contrato: custo já gasto, entra inteiro
+      sm.resultado -= d.mao_obra;
       const margem = sm.venda_paga ? sm.resultado / sm.venda_paga : null;
       Object.assign(d, {
         n_boletos: sm.n_boletos, n_pagos: sm.n_pagos,

@@ -16,8 +16,7 @@
 // Pasta de projetos (Drive): $LUMERIS_PASTA_PROJETOS, se existir no disco.
 // Sem ela: drive=false, sugestões vazias (como o Java sem pasta).
 //
-// Limites (documentados): o PDF/PPT gerado é relatório de texto com os
-// mesmos dados (sem o desenho/fotos do EntregaPdf.java); a sincronização
+// O PDF e o PowerPoint têm o desenho de entrega-pdf.js. A sincronização
 // com o app de campo (testar/buscar) NÃO chama servidor externo nesta
 // entrega — devolve erro claro e preserva o estado local.
 const fs = require("fs");
@@ -26,7 +25,8 @@ const crypto = require("crypto");
 const { query, one, all, transacao } = require("../core/database");
 const { ApiError, trilha, proteger } = require("../core/auth-util");
 const { truthy, ou, s, str, num, toInt, parseDate, hojeIso, asList, asMap } = require("./_util");
-const { pdfTexto, pptxTexto, xlsxLer } = require("./entrega-arquivos");
+const { xlsxLer } = require("./entrega-arquivos");
+const { montar, DESIGN } = require("./entrega-pdf");
 
 const TABS = { instalacao: ["id_projeto", "data_conclusao"], manutencao: ["id_projeto", "data_conclusao"] };
 const EXT_FOTO = new Set([".jpg", ".jpeg", ".png", ".webp"]);
@@ -527,81 +527,19 @@ function resumoCalculado(r0) {
   };
 }
 
-// ------------------------------------------------------------------ gerar PDF/PPT (texto)
+// ------------------------------------------------------------------ gerar PDF e PowerPoint
 const nomePdf = (p) => (`Entrega Técnica Completa ${p.codigo} ${p.cliente}`.trim()
   .replace(/[\\/:*?"<>|]/g, "-").slice(0, 150) + ".pdf");
-function linhasEntrega(tudo) {
-  const p = tudo.projeto, d = tudo.dados, r = asMap(d.resumo);
-  const calc = resumoCalculado(r);
-  const L = [];
-  L.push({ t: `Cliente: ${p.cliente}    Projeto: ${p.codigo}    Empresa: ${titulo(p.empresa)}`, negrito: true });
-  L.push(`Data da entrega: ${s(d.data)}    Conclusão da obra: ${s(p.conclusao)}`);
-  const ct = tudo.contato || {};
-  const contatoTxt = [ct.telefone, ct.whatsapp, ct.email, ct.site, ct.instagram].filter(truthy).join(" · ");
-  if (contatoTxt) L.push(`Contato: ${contatoTxt}`);
-  L.push({ t: "Resumo do sistema", tam: 13, negrito: true, espacoAntes: 10 });
-  if (truthy(r.placas)) L.push(`Módulos: ${r.placas}${truthy(r.potencia_modulo) ? ` de ${r.potencia_modulo} Wp` : ""}${truthy(r.modulo) ? ` (${r.modulo})` : ""}`);
-  if (truthy(r.inversor)) L.push(`Inversor: ${r.inversor}`);
-  if (calc.kwp) L.push(`Potência instalada: ${calc.kwp} kWp`);
-  if (calc.geracao_mensal) L.push(`Geração estimada: ${calc.geracao_mensal} kWh/mês (HSP ${HSP_SOROCABA}, PR ${PR})`);
-  if (calc.economia_mensal) L.push(`Economia estimada: R$ ${calc.economia_mensal.toFixed(2)}/mês · R$ ${calc.economia_anual.toFixed(2)}/ano (tarifa R$ ${s(r.tarifa)}/kWh)`);
-  for (const sec of asList(d.secoes)) {
-    if (sec.oculta) continue;
-    L.push({ t: s(sec.titulo), tam: 13, negrito: true, espacoAntes: 10 });
-    if (truthy(sec.texto)) L.push(s(sec.texto));
-    const ex = asMap(sec.extra);
-    if (truthy(ex.app)) L.push(`Aplicativo: ${ex.app}`);
-    if (truthy(ex.acesso)) L.push(`Acesso: ${ex.acesso}`);
-    for (const f of asList(sec.fotos)) L.push(`[foto ${f.arquivo}]${truthy(f.legenda) ? " " + f.legenda : ""}`);
-  }
-  const ocultos = new Set(asList(d.materiais_ocultos).map(String));
-  const materiais = [
-    ...asList(tudo.materiais_estoque).filter((m) => !ocultos.has(String(m.item_id)))
-      .map((m) => `- ${m.nome}: ${m.qtd} ${s(m.un)}`),
-    ...asList(d.materiais_extra).map((m) => `- ${m.nome}: ${m.qtd} ${s(m.un)}`),
-  ];
-  if (materiais.length) {
-    L.push({ t: "Materiais utilizados", tam: 13, negrito: true, espacoAntes: 10 });
-    L.push(...materiais);
-  }
-  const nfsOcultas = new Set(asList(d.nfs_ocultas).map(String));
-  const notas = asList(tudo.notas).filter((n) => !nfsOcultas.has(String(n.id)));
-  if (notas.length || asList(d.nfs_anexas).length) {
-    L.push({ t: "Notas fiscais", tam: 13, negrito: true, espacoAntes: 10 });
-    for (const n of notas) L.push(`- ${n.rotulo}`);
-    for (const a of asList(d.nfs_anexas)) L.push(`- ${a.titulo} (${asList(a.paginas).length} página(s) anexada(s))`);
-  }
-  if (asList(d.garantias).length) {
-    L.push({ t: "Garantias", tam: 13, negrito: true, espacoAntes: 10 });
-    for (const g of d.garantias) L.push(`- ${g.item}: ${g.prazo}${truthy(g.serie) ? ` · série ${g.serie}` : ""}`);
-  }
-  L.push({ t: "Conclusão", tam: 13, negrito: true, espacoAntes: 10 });
-  L.push(s(d.conclusao));
-  if (asList(d.recomendacoes).length) {
-    L.push({ t: "Recomendações", tam: 13, negrito: true, espacoAntes: 10 });
-    for (const rec of d.recomendacoes) L.push(`- ${rec}`);
-  }
-  L.push(`Manutenção preventiva recomendada a cada ${d.manutencao_meses} meses.`);
-  if (truthy(d.engenheiro)) L.push(`Responsável técnico: ${d.engenheiro}${truthy(d.crea) ? ` · CREA ${d.crea}` : ""}`);
-  const ac = asMap(d.aceite);
-  if (truthy(ac.assinatura_tecnico) || truthy(ac.cliente_nome)) {
-    L.push({ t: "Aceite", tam: 13, negrito: true, espacoAntes: 10 });
-    L.push(`Cliente: ${s(ac.cliente_nome)}${truthy(ac.em) ? ` · ${ac.em}` : ""}${truthy(ac.ausente) ? " (cliente ausente na entrega)" : ""}`);
-  }
-  return L;
-}
-async function gerar(tab, ref, usuario) {
+async function gerar(tab, ref, usuario, geradoEm = null) {
   const tudo = await obter(tab, ref, usuario);
   const nome = nomePdf(tudo.projeto);
   const nomePpt = nome.slice(0, -4) + ".pptx";
-  const pdf = pdfTexto(linhasEntrega(tudo), "Entrega Técnica");
-  const slides = [{ titulo: "Entrega Técnica", linhas: [`${tudo.projeto.codigo} · ${tudo.projeto.cliente}`] }];
-  for (const sec of asList(tudo.dados.secoes)) {
-    if (sec.oculta) continue;
-    slides.push({ titulo: s(sec.titulo), linhas: [s(sec.texto), ...asList(sec.fotos).map((f) => `[foto] ${s(f.legenda)}`)] });
-  }
-  slides.push({ titulo: "Conclusão", linhas: [s(tudo.dados.conclusao), ...asList(tudo.dados.recomendacoes)] });
-  const ppt = pptxTexto(slides);
+  // o caminho do XML não sai na tela: é lido só aqui, para as páginas do DANFE e da DANFSe
+  const xmls = new Map((await all("SELECT id, xml_path FROM fiscal_notas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref])).map((r) => [r.id, r.xml_path]));
+  for (const n of tudo.notas) n.xml_path = xmls.get(n.id);
+  const calc = resumoCalculado(tudo.dados.resumo), foto = (f) => caminhoFoto(tab, ref, f);
+  const pdf = montar(tudo, calc, foto, "pdf");
+  const ppt = montar(tudo, calc, foto, "pptx");
   fs.writeFileSync(path.join(dirEntrega(tab, ref), nome), pdf);
   fs.writeFileSync(path.join(dirEntrega(tab, ref), nomePpt), ppt);
   let noDrive = false;
@@ -617,7 +555,7 @@ async function gerar(tab, ref, usuario) {
   await query(
     "INSERT INTO entregas_tecnicas (vinc_tab, vinc_ref, dados, pdf_path, gerado_em, atualizado_em, design) VALUES ($1,$2,$3,$4,$5,$6,$7) " +
     "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET pdf_path=excluded.pdf_path, gerado_em=excluded.gerado_em, design=excluded.design",
-    [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", agora, agora, 2]); // design é bigint no esquema (id do desenho); 2 = desenho texto da v2
+    [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", geradoEm || agora, agora, DESIGN]);
   return { pdf, ppt, nome, nomePpt, noDrive };
 }
 async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
@@ -658,8 +596,14 @@ async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
   out.nao_apagados = naoApagados;
   return out;
 }
+// Entrega gerada com um desenho anterior é refeita uma vez ao abrir; a data em que foi gerada não muda.
+async function refazerDesenhoAntigo(tab, ref, usuario) {
+  const r = await one("SELECT gerado_em, design FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+  if (r && truthy(r.gerado_em) && num(r.design) < DESIGN) await gerar(tab, ref, usuario, r.gerado_em);
+}
 async function pdfSalvo(tab, ref, usuario) {
   await projeto(tab, ref);
+  await refazerDesenhoAntigo(tab, ref, usuario);
   const f = pdfLocal(tab, ref, "pdf");
   if (f) return { buffer: fs.readFileSync(f), nome: path.basename(f) };
   // Na Vercel o arquivo fica em /tmp efemero: se o banco diz que a entrega
@@ -671,6 +615,7 @@ async function pdfSalvo(tab, ref, usuario) {
 }
 async function pptSalvo(tab, ref, usuario) {
   await projeto(tab, ref);
+  await refazerDesenhoAntigo(tab, ref, usuario);
   const f = pdfLocal(tab, ref, "pptx");
   if (f) return { buffer: fs.readFileSync(f), nome: path.basename(f) };
   const r = await one("SELECT gerado_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);

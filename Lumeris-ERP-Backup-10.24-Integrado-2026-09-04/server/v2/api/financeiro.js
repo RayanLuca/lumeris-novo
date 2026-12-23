@@ -697,6 +697,9 @@ const DEFS = {
     text: ["descricao", "empresa", "dia", "fornecedor", "parcela", "parcela_ref", "observacao"],
     num: [], date: [], ints: ["ordem", "codigo", "conta_id", "ativo"],
   },
+  operacional: {                                       // Relatórios › Comercial › Leads e propostas
+    text: [], num: ["leads", "propostas", "estoque_entradas", "estoque_saidas"], date: [], ints: ["ano", "mes"],
+  },
   lancamentos: {
     text: ["tipo", "fornecedor_cliente", "categoria", "centro_custos", "observacao", "empresa"],
     num: ["valor"], date: ["vencimento", "baixa_data"], ints: ["conciliar_manual", "conta_id"],
@@ -1655,7 +1658,14 @@ async function rotaFinanceiro(method0, sub, body0, queryParams0, quem, ip) {
   if (head === "custos" && partes.length === 2 && partes[1] === "preparar-mes") {
     return { tratado: true, valor: await prepararMes(method, body, queryParams) };
   }
-  if (head === "custos" || head === "custos_modelo" || head === "lancamentos") {
+  if (head === "operacional" && method === "POST" && partes.length === 1) {     // um registro por mês: repetir o mês altera
+    const d = clean(head, body), ja = await one("SELECT id FROM operacional WHERE ano=$1 AND mes=$2", [d.ano ?? null, d.mes ?? null]);
+    if (ja) {
+      await tabelasUpdate(head, ja.id, body, quem, ip);
+      return { tratado: true, valor: { id: ja.id } };
+    }
+  }
+  if (["custos", "custos_modelo", "lancamentos", "operacional"].includes(head)) {
     return { tratado: true, valor: await rotaTabelas(method, partes, body, quem, ip) };
   }
   return { tratado: false };

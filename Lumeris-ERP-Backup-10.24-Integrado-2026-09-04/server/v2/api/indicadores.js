@@ -449,8 +449,10 @@ async function loadAllSemCache(p0) {
   }
   data.contas_baixas = baixas;
   data.estoque_internas = estoqueInternas;
-  data.nfe_vendas = []; // gancho fiscal (NF-e sem projeto)
-  data.creditos_ibs_cbs = []; // gancho fiscal_recebidas
+  const fiscal = require("./fiscal");
+  [data.nfe_vendas, data.creditos_ibs_cbs, data.bonus_operacional] = await Promise.all([
+    fiscal.vendasParaDre(), fiscal.creditosIbsCbs(), require("./bonus-operacional").custosEquipe(), // linha 73
+  ]);
   // aplicarRequisicao (Dre.java): requisição automática sobrescreve
   // dados_mensais.estoque_saidas nos meses que ela cobre.
   if (Object.keys(reqMes).length) {
@@ -472,7 +474,6 @@ async function loadAllSemCache(p0) {
   }
   data.preventiva_venda = pv;
   data.bonus_comercial = await require("./comercial").itensDreBonus(p); // ComercialMetas.itensDre (linha 70)
-  data.bonus_operacional = []; // gancho bônus operacional (linha 73)
   return { p, data };
 }
 
@@ -1069,7 +1070,25 @@ const REGRA_LINHA = {
   67: "IBS das notas (cobrado a partir de 2027) menos o crédito das notas de compra.",
 };
 
-// origem (DRE clicável): rastro agrupado; fiscal_notas não é lido (gancho).
+// Os ids de nota de cada item da origem viram os dados da nota (tipo, número, data, valores).
+async function comNotas(o) {
+  const ids = [...new Set(o.itens.flatMap((x) => asList(x.notas)))].filter(truthy);
+  if (!ids.length) return o;
+  const info = new Map((await all(`SELECT id, tipo, numero, data_emissao, status, valores FROM fiscal_notas WHERE id IN (${ids.map((_, i) => `$${i + 1}`).join(",")})`, ids)).map((r) => [r.id, r]));
+  for (const x of o.itens) {
+    if (!x.notas) continue;
+    x.notas = x.notas.filter((n) => info.has(n)).map((n) => {
+      const r = info.get(n);
+      let v = {};
+      try { v = JSON.parse(r.valores || "{}"); } catch { /* nota sem valores */ }
+      return { id: n, tipo: r.tipo, numero: r.numero, data: s(r.data_emissao).slice(0, 10), status: r.status,
+        total: num(v.total), iss: num(v.iss), icms: num(v.icms) };
+    });
+  }
+  return o;
+}
+
+// origem (DRE clicável): rastro agrupado.
 function dreOrigem(carga, visao0, ano0, codigo0, mes0) {
   const { p, data } = carga;
   const ano = toInt(ou(ano0, p.ano));
@@ -1802,7 +1821,15 @@ function pc(x) {
 }
 const brl = (x) => `R$ ${brlPy(x)}`;
 
-function dreProjeto(carga, tab, rid0) {
+// Equipe própria de um projeto: mão de obra pela presença (por linha da DRE) e bonificação operacional.
+async function equipeProjeto(tab, id) {
+  if (tab !== "instalacao" && tab !== "manutencao") return {};
+  const [mo, bonus] = await Promise.all([require("./rh-folha").maoObraProjetos(),
+    tab === "instalacao" ? require("./bonus-operacional").porObra() : {}]);
+  return { linhas: (mo[`${tab}:${toInt(id)}`] || {}).linhas || {}, bonus: bonus[toInt(id)] || 0 };
+}
+
+function dreProjeto(carga, tab, rid0, equipe = {}) {
   if (!(tab in TABELAS_PROJ)) throw new ApiError("Tipo de projeto inválido.");
   const { p, data } = carga;
   const rid = toInt(rid0);
@@ -1832,11 +1859,14 @@ function dreProjeto(carga, tab, rid0) {
       r2.data_conclusao = d;
     }
   }
-  // maoObraLinhas/bonusObra vazios (gancho pessoas/bônus): proprio só recebe
-  // o custo interno de instalação (linha 26) quando a equipe não é terceira.
-  const proprio = {};
-  if (tab === "instalacao" || tab === "manutencao") r2.mao_obra = round2(0);
-  if (tab === "instalacao") r2.bonificacao = 0;
+  // a equipe sempre soma, cada parte na sua linha: terceirizados na 20; equipe própria pela presença na 26 (CLT) ou 25
+  // (cooperado); custo interno digitado ou estimado na 26; bonificação operacional na 73.
+  const proprio = { ...(equipe.linhas || {}) };
+  if (tab === "instalacao" || tab === "manutencao") r2.mao_obra = round2(Object.values(proprio).reduce((t, v) => t + v, 0));
+  if (tab === "instalacao") {
+    r2.bonificacao = num(equipe.bonus);
+    if (r2.bonificacao) proprio[73] = r2.bonificacao;
+  }
   const inst = tab === "instalacao" ? instalacaoEfetiva(r2, p) : num(r2.instalacao);
   if (temTerceiro(row.equipe)) r2.instalacao = inst;
   else {
@@ -1983,7 +2013,7 @@ async function rotaIndicadores(method, sub, body, query, deps) {
     const [visao, ano] = anoVisao(q, p);
     const carga = await loadAll(p);
     if (sub === "dre/origem") {
-      return { tratado: true, valor: dreOrigem(carga, visao, ano, intQ(q.codigo), intQ(q.mes)) };
+      return { tratado: true, valor: await comNotas(dreOrigem(carga, visao, ano, intQ(q.codigo), intQ(q.mes))) };
     }
     const d = dreCompute(carga, visao, ano);
     d.series = null;
@@ -2031,7 +2061,7 @@ async function rotaIndicadores(method, sub, body, query, deps) {
     const tab = s(q.tab);
     const id = intQ(q.id);
     const carga = await loadAll(null);
-    return { tratado: true, valor: dreProjeto(carga, tab, id) };
+    return { tratado: true, valor: dreProjeto(carga, tab, id, await equipeProjeto(tab, id)) };
   }
   if (sub === "fluxo") {
     const visao = (truthy(q.visao) ? String(q.visao) : "TOTAL").toUpperCase();
@@ -2053,5 +2083,6 @@ module.exports = {
   // sem duplicar cálculo. Receita de instalação/manutenção já entra
   // só no mês da entrega técnica (data_conclusao) em collect().
   dreCompute, dreOrigem, computeKpis, resumo, fluxoCaixa, composicao,
-  dreProjeto, impostos, instalacaoEfetiva, comissaoEfetiva,
+  dreProjeto, equipeProjeto, impostos, instalacaoEfetiva, comissaoEfetiva,
+  empresaDo, baixa, recebidoBase, semNfAte,
 };

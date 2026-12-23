@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, MESES_LONGOS, useApp } from '../lib'
 import { Empty, Tabs, useToast } from '../components/ui'
-import { ehObj, num, rotulo } from './Relatorios'
+import { ehObj, num, rotulo } from '../lib/generico'
 
 const escalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
 // valor digitado -> número quando parece número, boolean quando true/false

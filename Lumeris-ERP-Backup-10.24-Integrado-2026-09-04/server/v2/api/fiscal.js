@@ -2245,6 +2245,54 @@ async function marcarCredito(rid, vedado, motivo) {
 }
 const SEM_CREDITO = ["desconhecida", "nao_realizada"];
 const daDireitoACredito = (cfg) => s(cfg.crt) !== "1" || truthy(cfg.ibs_cbs_por_fora);
+// Impostos REAIS de cada projeto, das notas emitidas ligadas a ele: { "tab:id": { nfse, nfe, base, iss, icms, ibs, cbs, notas } }.
+// Remessa, retorno e devolução não são venda do projeto (a devolução entra em vendasParaDre).
+const PROJETOS_NOTA = ["instalacao", "manutencao", "continua", "seguros"];
+async function notasEmitidas(filtro = "", args = []) {
+  const rows = (await all(`SELECT * FROM fiscal_notas WHERE status IN ('autorizada','emitida_fora') ${filtro} ORDER BY COALESCE(data_emissao, criado_em) DESC, id DESC`, args)).map(notaRow);
+  const cfgs = {};
+  for (const n of rows)
+    if (n.tipo === "NFE") {
+      if (!cfgs[n.empresa]) cfgs[n.empresa] = await empresaCfg(n.empresa);
+      n._op = operacaoDaNota(n, cfgs[n.empresa]);
+    }
+  return rows;
+}
+async function impostosPorProjeto() {
+  const out = {};
+  for (const n of await notasEmitidas("AND vinc_tab IS NOT NULL AND vinc_ref IS NOT NULL")) {
+    if (!PROJETOS_NOTA.includes(n.vinc_tab) || !truthy(n.vinc_ref)) continue;
+    if (n.tipo === "NFE" && !(truthy(n._op.receita) && n._op.tp === 1)) continue;
+    const k = `${n.vinc_tab}:${toInt(n.vinc_ref)}`, v = n.valores;
+    const x = (out[k] = out[k] || { nfse: 0, nfe: 0, base: 0, iss: 0, icms: 0, ibs: 0, cbs: 0, notas: [] });
+    const total = num(v.total);
+    if (n.tipo === "NFSE") { x.nfse += total; x.iss += num(v.iss); } else { x.nfe += total; x.icms += num(v.icms); }
+    x.base += total;
+    x.ibs += num(v.ibs);
+    x.cbs += num(v.cbs);
+    x.notas.push(n.id);
+  }
+  for (const x of Object.values(out)) for (const k of Object.keys(x)) if (k !== "notas") x[k] = pyRound(x[k], 2);
+  return out;
+}
+// NF-e de produto na DRE, no mês da emissão: venda SEM projeto -> receita (64) e ICMS (7); devolução de venda (com ou sem
+// projeto) -> devoluções (11) e estorno do ICMS. Remessa, retorno e compra não são receita; nota cancelada sai da DRE.
+async function vendasParaDre() {
+  const out = [];
+  for (const n of await notasEmitidas("AND tipo='NFE'")) {
+    if (!truthy(n.data_emissao)) continue;
+    const v = n.valores, total = num(v.total), icms = num(v.icms);
+    let linhas, sinal;
+    if (truthy(n._op.receita) && n._op.tp === 1 && !truthy(n.vinc_tab)) { linhas = [[64, total], [7, icms]]; sinal = 1; }
+    else if (n._op.chave === "devolucao_venda") { linhas = [[11, total], [7, -icms]]; sinal = -1; }
+    else continue;
+    out.push({ id: n.id, numero: n.numero, empresa: n.empresa, data: n.data_emissao, linhas: linhas.filter((x) => x[1]),
+      base_pis: sinal * total, projeto: n.vinc_tab, ibs: sinal * num(v.ibs), cbs: sinal * num(v.cbs),
+      tomador: n.tomador.cpf_cnpj ?? null, cliente: n.tomador.nome ?? null });
+  }
+  return out;
+}
+
 async function creditosIbsCbs() {
   const out = [];
   const cfgs = {};
@@ -3226,7 +3274,7 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
 }
 
 module.exports = {
-  rotaFiscal, iniciarBuscaAutomatica,
+  rotaFiscal, iniciarBuscaAutomatica, impostosPorProjeto, vendasParaDre, creditosIbsCbs,
   _internos: {
     empresaCfg, salvarEmpresa, validar, calcular, notas, nota, salvarNota,
     recebidas, salvarXmlRecebido, creditosIbsCbs, apuracaoIbsCbs,
