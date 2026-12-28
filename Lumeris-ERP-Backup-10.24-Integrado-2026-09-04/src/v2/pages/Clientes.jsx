@@ -197,7 +197,7 @@ function SemVinculo({ mudou }) {
     {lista.length === 0 ? <div className="cli-vazio"><b>Tudo vinculado</b>Todos os projetos estão ligados a um cliente.</div>
       : <div className="cli-linhas">
         {lista.map((p) => <div key={p.tab + p.id} className="cli-linha">
-          <span className="cli-codigo">{p.codigo || 'Sem código'}</span>
+          <span className="cli-codigo" title={p.codigo || ''}>{p.codigo || 'Sem código'}</span>
           <span className="cli-tipo">{p.tipo}{p.data ? ` · ${dateBR(p.data)}` : ''}</span>
           <span className="cli-nome-proj" title={p.cliente || ''}>{p.cliente || 'Sem nome no projeto'}</span>
           <span className="cli-valor num">{brl(p.valor)}</span>
@@ -221,7 +221,7 @@ function ServicosDoCliente({ c, podeValor, onAbrir }) {
   return <div className={`cli-servicos${podeValor ? '' : ' sem-valor'}`}>
     <div className="cli-serv-cab" aria-hidden="true"><span>Projeto</span><span>Serviço</span><span>Status</span><span>Data</span><span>Vigência até</span>{podeValor && <span className="num">Valor</span>}</div>
     {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Abrir este projeto">
-      <span className="cli-codigo">{p.codigo || p.cliente || 'Sem código'}</span>
+      <span className="cli-codigo" title={p.codigo || p.cliente || ''}>{p.codigo || p.cliente || 'Sem código'}</span>
       <span className="cli-tipo">{p.tipo}</span>
       <span className={classeStatus(p.status)}>{p.status || 'Sem status'}</span>
       <span className="cli-data">{p.data ? dateBR(p.data) : '—'}</span>
