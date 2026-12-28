@@ -676,7 +676,30 @@ async function salvarIntegracao(d) {
        token_cifrado=EXCLUDED.token_cifrado, url_base=EXCLUDED.url_base,
        webhook_segredo=EXCLUDED.webhook_segredo, ativo=EXCLUDED.ativo, atualizado_em=EXCLUDED.atualizado_em`,
     [emp, serv, prov, ambiente, token, url === "" ? null : url, webhook, ativo, agora()]);
+  if (serv === "recebimento") await continuarDaPosicao(emp, d.nsu_nfe, d.nsu_nfse);
   return integracoes();
+}
+// Quem já buscava as notas em outro sistema continua do ponto em que ele parou (NSU = nº de ordem do documento na SEFAZ e
+// no Ambiente Nacional). Só avança: posição menor que a atual é ignorada, para não reler nem pular o que falta.
+async function continuarDaPosicao(emp, nfe, nfse) {
+  const posicao = (v) => {
+    if (s(v).trim() === "") return 0;
+    if (!/^\d{1,15}$/.test(s(v).trim())) throw erro("A posição (NSU) tem só números.");
+    return Number(s(v).trim());
+  };
+  const a = posicao(nfe), b = posicao(nfse);
+  if (a > 0) {
+    await query("INSERT INTO fiscal_dist (empresa, ult_nsu) VALUES ($1,'0') ON CONFLICT (empresa) DO NOTHING", [emp]);
+    const r = await query("UPDATE fiscal_dist SET ult_nsu=$1 WHERE empresa=$2 AND COALESCE(NULLIF(ult_nsu,''),'0')::bigint < $3::bigint",
+      [String(a).padStart(15, "0"), emp, a]);
+    if (r.rowCount) await evento(null, null, "distribuicao", `${emp}: busca na SEFAZ continua depois do NSU ${a}.`);
+  }
+  if (b > 0) {
+    const atual = await one("SELECT valor FROM params WHERE chave=$1", [`adn_ultimo_nsu_${emp}`]);
+    if (b > num(atual && atual.valor))
+      for (const [k, v] of [[`adn_ultimo_nsu_${emp}`, String(b)], [`adn_emitidas_desde_inicio_${emp}`, "1"]])
+        await query("INSERT INTO params (chave, valor) VALUES ($1,$2) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [k, v]);
+  }
 }
 async function estadoDist(emp) {
   const r = await one("SELECT * FROM fiscal_dist WHERE empresa=$1", [emp]);
@@ -3061,7 +3084,8 @@ async function configCompleta() {
     ops[e] = operacoesNfe(cfg);
     emps[e] = cfg;
     certs[e] = await certificado(e);
-    dist[e] = await estadoDist(e);
+    const adn = await one("SELECT valor FROM params WHERE chave=$1", [`adn_ultimo_nsu_${e}`]);
+    dist[e] = { ...(await estadoDist(e)), nsu_nfse: num(adn && adn.valor) };
   }
   return {
     modelos: await modelos(false), produtos: await produtosVenda(), operacoes: ops,
