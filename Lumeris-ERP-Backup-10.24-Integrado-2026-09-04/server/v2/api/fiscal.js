@@ -833,7 +833,7 @@ async function projetosSemCliente() {
   const out = [];
   for (const tab of Object.keys(TABS_CLIENTE))
     for (const r of await all(
-      `SELECT * FROM ${tab} WHERE cliente_id IS NULL AND TRIM(COALESCE(cliente,''))<>''`))
+      `SELECT * FROM ${tab} WHERE TRIM(COALESCE(cliente,''))<>'' AND (cliente_id IS NULL OR cliente_id NOT IN (SELECT id FROM fiscal_tomadores))`))
       out.push(linhaProjeto(tab, r));
   out.sort((a, b) => s(b.data).localeCompare(s(a.data)));
   return out;
@@ -907,20 +907,55 @@ async function clientesServicos(q, usuario) {
     for (const r of await all(`SELECT * FROM ${tab}`)) projetos.push(linhaProjeto(tab, r));
   return agruparClientesServicos(clientes, projetos, { q, podeValor: podeVerValorClientes(usuario) });
 }
+// Ligar projeto sem cliente a um cliente do cadastro (28/12/2026, pedido
+// do Rayan): busca na própria tela e confirmação antes de gravar. Só liga
+// quem ainda está sem cliente válido — projeto já ligado a outro cliente
+// nunca é roubado (erro claro); cliente_id órfão (cadastro apagado) conta
+// como sem cliente. Tudo numa transação: projeto, mensalidades da
+// preventiva e a conferência final; a trilha registra o vínculo.
 async function vincularProjeto(tab0, ref, clienteId, quem, ip) {
   const tab = s(tab0);
   if (!(tab in TABS_CLIENTE)) throw erro("Projeto inválido.");
   const cid = vazio(clienteId) ? null : toInt(clienteId);
-  if (cid !== null && !(await one("SELECT 1 AS x FROM fiscal_tomadores WHERE id=$1", [cid])))
-    throw erro("Cliente não encontrado.");
+  if (!cid || cid <= 0) throw erro("Escolha um cliente do cadastro para ligar ao projeto.");
   const rid = toInt(ref);
-  const antes = await one(`SELECT cliente_id FROM ${tab} WHERE id=$1`, [rid]);
-  if (!antes) throw erro("Projeto não encontrado.");
-  await query(`UPDATE ${tab} SET cliente_id=$1 WHERE id=$2`, [cid, rid]);
-  if (tab === "preventiva")
-    await query("UPDATE continua SET cliente_id=$1 WHERE contrato_id=$2", [cid, rid]);
-  await trilha(quem, ip, "editar", tab, rid, { cliente_id: antes.cliente_id }, { cliente_id: cid });
-  return { ok: true };
+  if (!rid || rid <= 0) throw erro("Projeto inválido.");
+  const resultado = await transacao(async (tx) => {
+    const cliente = await tx.one(
+      "SELECT id, nome, codigo_lumeris FROM fiscal_tomadores WHERE id=$1", [cid]);
+    if (!cliente) throw erro("Cliente não encontrado. Pesquise de novo e escolha um cliente do cadastro.");
+    const antes = await tx.one(`SELECT cliente_id FROM ${tab} WHERE id=$1`, [rid]);
+    if (!antes) throw erro("Projeto não encontrado. Atualize a tela e tente de novo.");
+    const atual = antes.cliente_id === null || antes.cliente_id === undefined
+      ? null : Number(antes.cliente_id);
+    if (atual === cid) return { ok: true, ja_vinculado: true, cliente };
+    if (atual !== null) {
+      const dono = await tx.one(
+        "SELECT nome, codigo_lumeris FROM fiscal_tomadores WHERE id=$1", [atual]);
+      if (dono)
+        throw erro(`Este projeto já está ligado a ${dono.codigo_lumeris ? dono.codigo_lumeris + " · " : ""}${dono.nome}. ` +
+          "Para trocar, abra o projeto e mude o cliente por lá.");
+    }
+    // UPDATE atômico: só grava se continuar sem cliente válido, mesmo se
+    // outra pessoa ligar o mesmo projeto ao mesmo tempo.
+    const r = await tx.query(
+      `UPDATE ${tab} SET cliente_id=$1 WHERE id=$2 AND (cliente_id IS NULL OR cliente_id NOT IN (SELECT id FROM fiscal_tomadores))`,
+      [cid, rid]);
+    if (r.rowCount !== 1)
+      throw erro("Este projeto acabou de ser ligado a um cliente. Atualize a tela para conferir.");
+    if (tab === "preventiva")
+      await tx.query(
+        "UPDATE continua SET cliente_id=$1 WHERE contrato_id=$2 AND (cliente_id IS NULL OR cliente_id NOT IN (SELECT id FROM fiscal_tomadores))",
+        [cid, rid]);
+    return { ok: true, ja_vinculado: false, cliente, antes: atual };
+  });
+  if (!resultado.ja_vinculado)
+    await trilha(quem, ip, "vincular cliente", tab, rid,
+      { cliente_id: resultado.antes }, { cliente_id: cid });
+  return {
+    ok: true, ja_vinculado: resultado.ja_vinculado,
+    cliente: { id: resultado.cliente.id, nome: resultado.cliente.nome, codigo_lumeris: resultado.cliente.codigo_lumeris || null },
+  };
 }
 // Exclui uma nota em rascunho (notebook 9/12/2026). Nota emitida segue o cancelamento. A troca é atômica no
 // banco (só apaga se ainda for rascunho sem número, chave nem protocolo) e o antes fica na trilha.
@@ -3275,6 +3310,7 @@ module.exports = {
     salvarProduto, salvarRegra, regras, sugestoes, aplicarSugestoes,
     tomadores, salvarCliente, clienteDoProjeto, projetosParaNota,
     agruparClientesServicos, podeVerValorClientes, clientesServicos,
+    vincularProjeto, projetosSemCliente,
     certificado, salvarCertificado, removerCertificado, testarSefaz, statusSefaz, distribuir, consultar, emitir,
     importarLoteEmitidas, importarLoteRecebidas, buscarNotasAutomatico, gravarEstadoDist, reservarDist,
   },
