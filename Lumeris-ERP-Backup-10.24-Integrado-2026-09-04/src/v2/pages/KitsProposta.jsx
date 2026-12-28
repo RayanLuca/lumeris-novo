@@ -5,19 +5,20 @@ import { api, brl, dec } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import { filtraBusca } from '../lib/busca'
 import { kitDoTexto, linhasDoPdf } from '../lib/kitPdf'
+import { Baterias, Fornecedora } from '../components/ContratoCampos'
 import { CampoPadrao } from '../components/EquipamentosProposta'
 
 const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
 const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
   inclusos: 'Monitoramento / aterramento / string box ou proteção / homologação', custo: '', frete: '', seguro: '', preco_promocional: '',
-  garantia_modulo: '15 anos / 30 anos', garantia_inversor: '10 anos', garantia_servico: '12 meses', padrao_entrada: '', modulo_bifacial: true, ativo: true }
+  garantia_modulo: '15 anos / 30 anos', garantia_inversor: '10 anos', garantia_servico: '12 meses', padrao_entrada: '', modulo_bifacial: true, baterias: [], fornecedor: {}, ativo: true }
 const ESTRUTURAS = ['Colonial', 'Fibrocimento', 'Metálico', 'Laje', 'Solo', 'Carport']
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0
 
 function KitModal({ kit, onClose, salvo, aviso }) {
   const [k, setK] = useState(() => ({ ...VAZIO, ...kit, inversores: (kit.inversores?.length ? kit.inversores : [INV0]).map((i) => ({ ...INV0, ...i, kw: String(i.kw ?? ''), qtd: String(i.qtd ?? '') })) }))
-  const [erro, setErro] = useState('')
+  const [erro, setErro] = useState(''), [outra, setOutra] = useState(!!kit.fornecedor?.nome)
   const u = (c) => (e) => setK({ ...k, [c]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const ui = (i, c) => (e) => setK({ ...k, inversores: k.inversores.map((x, j) => (j === i ? { ...x, [c]: e.target.value } : x)) })
   const kwp = (n(k.modulo_wp) * n(k.modulo_qtd)) / 1000
@@ -25,7 +26,7 @@ function KitModal({ kit, onClose, salvo, aviso }) {
   const valorFinal = n(k.custo) + n(k.frete) + n(k.seguro)   // produtos + frete + seguro
   async function salvar() {
     try {
-      const body = { ...k, inversores: k.inversores.map((i) => ({ ...i, kw: n(i.kw), qtd: Math.trunc(n(i.qtd)) })), modulo_wp: n(k.modulo_wp), modulo_qtd: Math.trunc(n(k.modulo_qtd)), custo: n(k.custo), frete: n(k.frete), seguro: n(k.seguro), preco_promocional: k.preco_promocional === '' || k.preco_promocional === null ? null : n(k.preco_promocional) }
+      const body = { ...k, baterias: (k.baterias || []).map((b) => ({ ...b, kwh: n(b.kwh), qtd: Math.trunc(n(b.qtd)) })), inversores: k.inversores.map((i) => ({ ...i, kw: n(i.kw), qtd: Math.trunc(n(i.qtd)) })), modulo_wp: n(k.modulo_wp), modulo_qtd: Math.trunc(n(k.modulo_qtd)), custo: n(k.custo), frete: n(k.frete), seguro: n(k.seguro), preco_promocional: k.preco_promocional === '' || k.preco_promocional === null ? null : n(k.preco_promocional) }
       await api(k.id ? `kits/${k.id}` : 'kits', { method: k.id ? 'PUT' : 'POST', body })
       salvo(k.id ? 'Kit atualizado.' : 'Kit cadastrado.'); onClose()
     } catch (e) { setErro(e.message) }
@@ -53,12 +54,13 @@ function KitModal({ kit, onClose, salvo, aviso }) {
       {k.inversores.map((i, j) => <div key={j} className="fields" style={{ gridTemplateColumns: '1.4fr 1.4fr 1fr 0.8fr 0.7fr auto', alignItems: 'end' }}>
         <Field label="Marca"><input value={i.marca} onChange={ui(j, 'marca')} placeholder="Ex.: Auxsol" /></Field>
         <Field label="Modelo"><input value={i.modelo} onChange={ui(j, 'modelo')} /></Field>
-        <Field label="Tipo"><select value={i.tipo} onChange={ui(j, 'tipo')}><option value="string">Inversor</option><option value="micro">Microinversor</option></select></Field>
+        <Field label="Tipo"><select value={i.tipo} onChange={ui(j, 'tipo')}><option value="string">Inversor</option><option value="micro">Microinversor</option><option value="hibrido">Inversor híbrido</option></select></Field>
         <Field label="kW *"><input type="number" step="0.01" value={i.kw} onChange={ui(j, 'kw')} /></Field>
         <Field label="Qtd *"><input type="number" min="1" value={i.qtd} onChange={ui(j, 'qtd')} /></Field>
         <button className="link" style={{ color: 'var(--bad)', marginBottom: 8 }} disabled={k.inversores.length === 1} onClick={() => setK({ ...k, inversores: k.inversores.filter((_, x) => x !== j) })}>remover</button>
       </div>)}
-      <button className="link" onClick={() => setK({ ...k, inversores: [...k.inversores, { ...INV0 }] })}>+ Outro inversor</button></div>
+      <button className="link" onClick={() => setK({ ...k, inversores: [...k.inversores, { ...INV0 }] })}>+ Outro inversor</button>
+      <div style={{ marginTop: 8 }}><Baterias lista={k.baterias} onChange={(baterias) => setK({ ...k, baterias })} /></div></div>
     <div className="fgrp"><h4>Estrutura, cabos, padrão e inclusos</h4>
       <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr 2fr' }}>
         <Field label="Estrutura"><input list="kit-estruturas" value={k.estrutura} onChange={u('estrutura')} /><datalist id="kit-estruturas">{ESTRUTURAS.map((e) => <option key={e} value={e} />)}</datalist></Field>
@@ -66,6 +68,9 @@ function KitModal({ kit, onClose, salvo, aviso }) {
         <CampoPadrao label="Padrão necessário" valor={k.padrao_entrada} inversores={k.inversores} onChange={(v) => setK({ ...k, padrao_entrada: v })} />
         <Field label="Inclusos"><input value={k.inclusos} onChange={u('inclusos')} /></Field>
       </div></div>
+    <div className="fgrp"><h4>Fornecedora no contrato</h4>
+      <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={outra} onChange={(e) => { setOutra(e.target.checked); if (!e.target.checked) setK({ ...k, fornecedor: {} }) }} /> Este kit é de outra fornecedora (desmarcado, vale a padrão dos Dados do contrato)</label>
+      {outra && <div style={{ marginTop: 8 }}><Fornecedora valor={k.fornecedor} onChange={(f) => setK((x) => ({ ...x, fornecedor: f }))} /></div>}</div>
     <div className="fgrp"><h4>Valores e garantias</h4>
       <div className="fields" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
         <Field label="Produtos (compra) *"><input type="number" step="0.01" value={k.custo} onChange={u('custo')} /></Field>

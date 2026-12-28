@@ -49,6 +49,10 @@ function baseDosKits(kits, { modulos, wp, kit, inversor_kw } = {}) {
   const bif = comum(lista, (k) => k.modulo_bifacial !== false, String);
   const r = { auto: true, modulo_marca: comum(lista, (k) => k.modulo_marca || "") || "", modulo_bifacial: bif === null ? true : bif, inversores: inversores || [] };
   for (const c of TEXTOS) r[c] = comum(lista, (k) => k[c] || "") || "";
+  // só entram quando existem: proposta antiga sem bateria nem fornecedora continua igual
+  const baterias = comum(lista, (k) => k.baterias || [], JSON.stringify), forn = comum(lista, (k) => k.fornecedor || {}, (f) => String(f.documento || ""));
+  if (baterias && baterias.length) r.baterias = baterias;
+  if (forn && forn.nome) r.fornecedor = forn;
   return r;
 }
 

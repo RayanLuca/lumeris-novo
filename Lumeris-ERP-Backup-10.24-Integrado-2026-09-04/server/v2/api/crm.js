@@ -2034,6 +2034,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));
         if (acao === "conta-energia" && method === "PUT") return ok(await salvarContaEnergia(ctx, quem, ip, rid, corpo));
+        if (acao === "falta-contrato" && method === "GET") return ok(await require("./contrato").faltasDoContrato(rid));
         if (acao === "simulacoes" && method === "GET") return ok(await simulacoes(rid));
         if (acao === "vincular-orcamento" && method === "POST") return ok(await vincularOrcamento(quem, ip, rid, corpo));
         if (acao === "atividades" && method === "GET") return ok(await atividades(rid));

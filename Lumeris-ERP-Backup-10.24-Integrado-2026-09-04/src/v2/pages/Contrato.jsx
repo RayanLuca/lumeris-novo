@@ -11,6 +11,7 @@ import { api, download, enderecoPorCep, fmtCep, preencherCnpj } from '../lib'
 import { filtraBusca } from '../lib/busca'
 import { Field, Modal, useToast } from '../components/ui'
 import { ClienteModal } from './Clientes'
+import DadosContrato from './DadosContrato'
 import { fmtDoc } from './FiscalEmissor'
 
 /** Proposta LE mais recente da oportunidade: é dela que sai o contrato. */
@@ -27,8 +28,9 @@ function abrirContrato(propostaId) {
 }
 
 const GRUPOS = [['Cliente', /^contratante_/], ['Local da instalação', /^instalacao_/], ['Sistema e fornecedora', /^(itens|fornecedor_)/],
-  ['Valores, prazos e garantias', /^(valor|pagamento|prazo|garantia)/], ['Empresa contratada', /^contratada_/],
+  ['Valores, prazos e garantias', /^(valor|pagamento|conta_|prazo|garantia)/], ['Empresa contratada', /^contratada_/],
   ['Representante da contratada', /^representante_/], ['Assinatura', /^(cidade_assinatura|data)$/]]
+const LISTAS = ['itens', 'pagamento', 'conta_recebimento']
 const linhaEndereco = (c) => [`${c.logradouro || ''}${c.logradouro ? ' ' + (c.numero || 'nº ___') : ''}`, c.complemento, c.bairro].filter(Boolean).join(', ')
 
 // procurar num cadastro e clicar para preencher
@@ -58,7 +60,7 @@ export default function ContratoModal({ oportunidade, onClose }) {
   const [salvando, setSalvando] = useState(false)
   const [gerado, setGerado] = useState(null)
   const [mudou, setMudou] = useState(false)
-  const [cadastro, setCadastro] = useState(false)
+  const [cadastro, setCadastro] = useState(false), [config, setConfig] = useState(false)
   const [forns, setForns] = useState([])
 
   useEffect(() => {
@@ -132,10 +134,18 @@ export default function ContratoModal({ oportunidade, onClose }) {
       if (p.cliente) poeCliente(p.cliente)
     } catch (e) { setErro(e.message) }
   }
+  // depois de salvar os Dados do contrato, completa só o que está vazio na tela
+  async function configSalva() {
+    setConfig(false); setToast('Dados do contrato salvos.')
+    try {
+      const p = await api(`precificacao/orcamentos/${previa.proposta.id}/contrato`)
+      setPrevia(p); setDados((d) => ({ ...d, ...Object.fromEntries(Object.entries(p.dados).filter(([k, v]) => vazio(d[k]) && !vazio(v))) }))
+    } catch (e) { setErro(e.message) }
+  }
   const upd = (campo) => (e) => {
     const v = e.target.value
     setMudou(true)
-    setDados((d) => ({ ...d, [campo]: ['itens', 'pagamento'].includes(campo)
+    setDados((d) => ({ ...d, [campo]: LISTAS.includes(campo)
       ? v.split('\n') : v }))
   }
   async function salvar() {
@@ -151,7 +161,7 @@ export default function ContratoModal({ oportunidade, onClose }) {
   }
 
   return (
-    <Modal title={`Gerar contrato · ${oportunidade.cliente_nome}`} onClose={cadastro ? () => {} : onClose} wide
+    <Modal title={`Gerar contrato · ${oportunidade.cliente_nome}${previa ? ` · ${previa.empresa === 'ILUMINAR' ? 'Iluminar' : 'Lumeris'}` : ''}`} onClose={cadastro || config ? () => {} : onClose} wide
       footer={<>
         <button className="btn" onClick={onClose}>Fechar</button>
         {gerado && mudou && <span className="muted">Regere o contrato para imprimir com as mudanças.</span>}
@@ -170,9 +180,10 @@ export default function ContratoModal({ oportunidade, onClose }) {
         <div className="sub" style={{ marginBottom: 10 }}>
           Confira os campos preenchidos da proposta{previa.proposta.numero_proposta ? ` ${previa.proposta.numero_proposta}` : ''},
           dos cadastros e da empresa. {faltando.size ? `Falta preencher ${faltando.size} ${faltando.size === 1 ? 'campo, marcado' : 'campos, marcados'} com *.` : 'Está tudo preenchido.'}
-          {' '}O texto das cláusulas é o do modelo enviado.
+          {' '}O texto das cláusulas é o do modelo enviado. <button type="button" className="btn sm" onClick={() => setConfig(true)}>Dados do contrato</button>
           {gerado ? ` Contrato já gerado: ${gerado.numero} (regerar mantém o número).` : ''}
         </div>
+        {previa.empresa_proposta !== previa.empresa && <div className="note warn" style={{ marginBottom: 10 }}>O contrato sai pela {previa.empresa}, mas o preço foi calculado pela {previa.empresa_proposta}. Abra a Proposta e salve de novo antes de gerar.</div>}
         {previa.fonte_cliente && <div className="note info" style={{ marginBottom: 10 }}>Os dados do cliente que faltavam no cadastro vieram de: {previa.fonte_cliente}. Confira.</div>}
         {GRUPOS.map(([titulo, re]) => <div className="fgrp" key={titulo}><h4>{titulo}</h4>
           {titulo === 'Cliente' && <div className="fields" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 10 }}>
@@ -184,11 +195,16 @@ export default function ContratoModal({ oportunidade, onClose }) {
             <Procurar rotulo="Puxar do cadastro de Fornecedores" dica="Nome ou CNPJ" escolher={(f) => poeFornecedor(f.cnpj, f.nome, f.telefone)}
               buscar={async (q) => filtraBusca(forns, q, (f) => [f.nome, f.fantasia, f.cnpj])} />
           </div>}
+          {/^Valores/.test(titulo) && (previa.contas?.length > 0
+            ? <div className="fields" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 10 }}><Field label="Conta para receber neste contrato">
+              <select value={previa.contas.findIndex((c) => c.linhas.join() === (dados.conta_recebimento || []).join())} onChange={(e) => poe({ conta_recebimento: previa.contas[e.target.value]?.linhas || [] })}>
+                <option value={-1}>{(dados.conta_recebimento || []).length ? 'Digitada neste contrato' : 'Sem conta no contrato'}</option>{previa.contas.map((c, i) => <option key={i} value={i}>{c.nome}</option>)}</select></Field></div>
+            : <div className="note warn" style={{ marginBottom: 10 }}>A {previa.empresa === 'ILUMINAR' ? 'Iluminar' : 'Lumeris'} ainda não tem conta para receber cadastrada: o contrato sai sem os dados de pagamento. Cadastre em Dados do contrato.</div>)}
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
             {previa.campos.filter(({ campo }) => re.test(campo)).map(({ campo, rotulo }) => {
               const borda = faltando.has(campo) ? { borderColor: 'var(--bad, #c0392b)' } : undefined
               return <Field key={campo} label={rotulo + (faltando.has(campo) ? ' *' : '')}>
-                {['itens', 'pagamento'].includes(campo)
+                {LISTAS.includes(campo)
                   ? <textarea rows={4} value={(dados[campo] || []).join('\n')} onChange={upd(campo)} style={borda} />
                   : <input type={campo === 'data' ? 'date' : 'text'} value={dados[campo] ?? ''} onChange={upd(campo)}
                       onBlur={(e) => saiu(campo, e.target.value)} style={borda} />}
@@ -197,6 +213,7 @@ export default function ContratoModal({ oportunidade, onClose }) {
           </div>
         </div>)}
       </>}
+      {config && <DadosContrato onClose={() => setConfig(false)} onSalvo={configSalva} />}
       {cadastro && <ClienteModal semExcluir c={previa.cliente} onClose={() => setCadastro(false)} onSalvo={cadastroSalvo} />}
     </Modal>
   )

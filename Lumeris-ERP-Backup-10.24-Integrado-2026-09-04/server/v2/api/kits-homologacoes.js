@@ -45,6 +45,7 @@ function kitSaida(r, fator) {
     custo_final: r2(Number(r.custo) + Number(r.frete || 0) + Number(r.seguro || 0)), preco_promocional: r.preco_promocional === null ? null : Number(r.preco_promocional),
     garantia_modulo: r.garantia_modulo, garantia_inversor: r.garantia_inversor, garantia_servico: r.garantia_servico,
     padrao_entrada: r.padrao_entrada || "", modulo_bifacial: r.modulo_bifacial !== false,
+    baterias: Array.isArray(r.baterias) ? r.baterias : [], fornecedor: r.fornecedor || {},
     ativo: r.ativo, kwp, inversor_kw: invKw, geracao_mes: Math.round(kwp * fator),
     atualizado_em: r.atualizado_em,
   };
@@ -63,7 +64,7 @@ function kitEntrada(d) {
   if (Number.isNaN(promo) || (promo !== null && !(promo > 0))) throw new ApiError("Preço promocional inválido.");
   const invs = (Array.isArray(d.inversores) ? d.inversores : []).map((i) => ({
     marca: txt(i && i.marca, 60), modelo: txt(i && i.modelo, 60),
-    tipo: (i && i.tipo) === "micro" ? "micro" : "string",
+    tipo: ["micro", "hibrido"].includes(i && i.tipo) ? i.tipo : "string",
     kw: numero(i && i.kw), qtd: numero(i && i.qtd),
   })).filter((i) => i.marca || i.kw || i.qtd);
   if (!invs.length) throw new ApiError("Inclua pelo menos um inversor (ou microinversor).");
@@ -71,7 +72,14 @@ function kitEntrada(d) {
     if (!(i.kw > 0)) throw new ApiError("Informe a potência (kW) de cada inversor.");
     if (!(Number.isInteger(i.qtd) && i.qtd > 0)) throw new ApiError("Informe a quantidade de cada inversor.");
   }
+  const baterias = (Array.isArray(d.baterias) ? d.baterias : []).map((b) => ({ marca: txt(b && b.marca, 60), modelo: txt(b && b.modelo, 60),
+    kwh: numero(b && b.kwh), qtd: numero(b && b.qtd) })).filter((b) => b.marca || b.modelo || b.kwh || b.qtd);
+  for (const b of baterias) {
+    if (!(b.kwh > 0)) throw new ApiError("Informe a capacidade (kWh) de cada bateria.");
+    if (!(Number.isInteger(b.qtd) && b.qtd > 0)) throw new ApiError("Informe a quantidade de cada bateria.");
+  }
   return {
+    baterias, fornecedor: require("./contrato-config").fornecedorValido(d.fornecedor, "Kit"),
     nome, modulo_marca: txt(d.modulo_marca, 60), modulo_wp: wp, modulo_qtd: qtd, inversores: invs,
     estrutura: txt(d.estrutura, 60), cabos: txt(d.cabos, 120), inclusos: txt(d.inclusos, 300),
     custo, frete, seguro, preco_promocional: promo,
@@ -81,8 +89,8 @@ function kitEntrada(d) {
   };
 }
 const COLS_KIT = ["nome", "modulo_marca", "modulo_wp", "modulo_qtd", "inversores", "estrutura", "cabos", "inclusos",
-  "custo", "frete", "seguro", "preco_promocional", "garantia_modulo", "garantia_inversor", "garantia_servico", "padrao_entrada", "modulo_bifacial", "ativo"];
-const valsKit = (k) => COLS_KIT.map((c) => (c === "inversores" ? JSON.stringify(k[c]) : k[c]));
+  "custo", "frete", "seguro", "preco_promocional", "garantia_modulo", "garantia_inversor", "garantia_servico", "padrao_entrada", "modulo_bifacial", "ativo", "baterias", "fornecedor"];
+const valsKit = (k) => COLS_KIT.map((c) => (["inversores", "baterias", "fornecedor"].includes(c) ? JSON.stringify(k[c]) : k[c]));
 
 async function listarKits(q) {
   const fator = await fatorGeracao();

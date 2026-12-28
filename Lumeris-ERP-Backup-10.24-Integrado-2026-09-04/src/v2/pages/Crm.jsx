@@ -12,6 +12,8 @@ import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
 import PropostaModelo from './PropostaModelo'
 import ContratoModal from './Contrato'
+import DadosContrato from './DadosContrato'
+import { ClienteModal } from './Clientes'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 import { converterCodigoComercial } from '../lib/codigoProjeto'
@@ -208,7 +210,6 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
       <Field label="Origem do contato"><select value={o.origem || ''} onChange={u('origem')}><option value="">–</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}</select></Field>
     </div>{avisoCad && <div className="note warn" style={{ marginTop: 8 }}>{avisoCad}</div>}</div>
     <div className="fgrp"><h4>Negócio</h4><div className="fields">
-      <Field label="Empresa"><select value={o.empresa || ''} onChange={u('empresa')}>{op.empresas.map((e) => <option key={e}>{e}</option>)}</select></Field>
       <Field label="Valor estimado"><input inputMode="decimal" value={o.valor_estimado ?? ''} onChange={u('valor_estimado')} /></Field>
       {o.tipo === 'instalacao' && <><Field label="Módulos"><input inputMode="numeric" value={o.modulos ?? ''} onChange={u('modulos')} /></Field>
         <Field label="Potência (kWp)"><input inputMode="decimal" value={o.potencia_kwp ?? ''} onChange={u('potencia_kwp')} /></Field></>}
@@ -411,6 +412,9 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const [toast, setToast] = useToast()
   const recarregar = () => api(`crm/oportunidades/${id}`).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
   useEffect(() => { if (!nova) recarregar() }, [id]) // eslint-disable-line
+  const [faltas, setFaltas] = useState([]), [cadastro, setCadastro] = useState(null), [dadosCtr, setDadosCtr] = useState(false)
+  const verFaltas = () => (id && podePrecificar && o?.tipo === 'instalacao' ? api(`crm/oportunidades/${id}/falta-contrato`).then((r) => setFaltas(r.faltas)).catch(() => setFaltas([])) : setFaltas([]))
+  useEffect(() => { verFaltas() }, [id, secao, o]) // eslint-disable-line
   const setSecao = (s) => { setSecaoSt(s) }   // unificado: a seção fica só na tela (o hash do endereço é da App 1)
   if (!o) return <div className="card">{erro || 'Carregando…'}</div>
   const ganho = o.etapa === 'GANHO', perdido = o.etapa === 'PERDIDO'
@@ -438,12 +442,21 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (!window.confirm(`Trocar o tipo de negócio para ${op.tipos[t]}?`)) return
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { tipo: t } }); setO({ ...VAZIA, ...r }); setToast(`Tipo de negócio: ${op.tipos[t]}.`) } catch (e) { setErro(e.message) }
   }
+  async function trocarEmpresa(e) {
+    if (e === (o.empresa || 'LUMERIS')) return
+    if (!o.id) { setO((x) => ({ ...x, empresa: e })); return }
+    // só a empresa muda: o que estava digitado e não salvo em Dados continua na tela
+    try { await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { empresa: e } }); setO((x) => ({ ...x, empresa: e })); setToast(`Empresa: ${e === 'LUMERIS' ? 'Lumeris' : 'Iluminar'}.${o.simulacoes > 0 ? ' Salve a proposta de novo para refazer o preço com os custos dela.' : ''}`) } catch (er) { setErro(er.message) }
+  }
   async function etapa(e) {
     if (!o.id || ganho || e === o.etapa) return
     if (e === 'GANHO') { setVender(true); return }
     let motivo
     if (e === 'PERDIDO') { motivo = window.prompt('Motivo da perda:', o.motivo_perda || ''); if (!motivo || !motivo.trim()) return }
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { etapa: e, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); setO({ ...VAZIA, ...r }); setToast(`Etapa: ${NOMES_ETAPA[e]}.`) } catch (er) { setErro(er.message) }
+  }
+  async function abrirCadastro() {
+    try { const l = await api(`fiscal/tomadores?q=${encodeURIComponent(o.cliente_nome)}`); const c = l.find((x) => String(x.id) === String(o.cliente_id)); if (c) setCadastro(c); else setErro('Não achei o cadastro deste cliente: abra em Clientes.') } catch (e) { setErro(e.message) }
   }
   // 21/12/2026: PDF da proposta em qualquer etapa (a proposta salva mais recente desta oportunidade)
   async function baixarProposta() {
@@ -460,6 +473,9 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     try { await api(`crm/oportunidades/${o.id}`, { method: 'DELETE' }); agendaMudou(); voltar() } catch (e) { setErro(e.message) }
   }
   const feitoSec = { tipo: !!o.tipo, dados: !!o.id, precificacao: (o.simulacoes || 0) > 0, arquivos: !!o.checklist?.conta_energia, conversas: !!o.proxima_acao, financeiro: false }
+  // só as etapas da instalação: o contrato existe para a proposta LE
+  const faltaEm = (s) => faltas.filter((f) => f.etapa === s || (s === 'precificacao' && f.etapa === 'config'))
+  const contaFaltas = (s) => faltaEm(s).filter((f) => f.etapa === s).length + (faltaEm(s).some((f) => f.etapa === 'config') ? 1 : 0)   // os dados da empresa contam como um
   const bloqueada = (s) => (nova && !['tipo', 'dados'].includes(s)) || (nova && s === 'dados' && !o.tipo)
   const abertas = op.etapas.filter((e) => e !== 'PERDIDO')
   const idx = abertas.indexOf(o.etapa)
@@ -471,6 +487,9 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         <small>{converterCodigoComercial(o.id_projeto) || (o.id ? 'Oportunidade' : 'Nova oportunidade')}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}</small>
         <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
       </div>
+      <div className="op-empresa" role="group" aria-label="Empresa do projeto"><small>Empresa</small>
+        <div>{[['LUMERIS', 'Lumeris'], ['ILUMINAR', 'Iluminar']].map(([k, l]) => <button key={k} type="button" className={'btn sm' + ((o.empresa || 'LUMERIS') === k ? ' pri' : '')} aria-pressed={(o.empresa || 'LUMERIS') === k}
+          disabled={ganho} onClick={() => trocarEmpresa(k)} title="A proposta e o contrato saem com os dados desta empresa">{l}</button>)}</div></div>
       {o.id && <div className="op-resumo">
         <div><small>Valor estimado</small><b>{isNum(o.valor_estimado) ? brl(o.valor_estimado) : '–'}</b></div>
         <div><small>Vendedor</small><b>{o.vendedor || '–'}</b></div>
@@ -488,7 +507,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     <div className="op-corpo">
       <nav className="op-menu" aria-label="Etapas da oportunidade">
         {SECOES.map(([k, l], i) => <button key={k} type="button" className={(secao === k ? 'on' : '') + (feitoSec[k] ? ' ok' : '')} disabled={bloqueada(k)} onClick={() => setSecao(k)}>
-          <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
+          <span className="op-n">{i + 1}</span><span>{l}{faltaEm(k).length > 0 && !ganho && <small style={{ display: 'block', opacity: .75 }}>{contaFaltas(k)} para o contrato</small>}</span></button>)}
         <div className="spacer" />
         {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF{MODELO_DO_TIPO[o.tipo] ? ' ' + MODELO_DO_TIPO[o.tipo] : ''})</button>}
         {o.id && o.tipo === 'instalacao' && <button type="button" className="btn op-vender" onClick={() => setContrato(true)} title="Preenche, gera e imprime o contrato de instalação">📄 Gerar contrato</button>}
@@ -496,19 +515,27 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>
       <section className="op-sec">
+        {!ganho && faltaEm(secao).length > 0 && <div className="note warn" style={{ marginBottom: 12 }}>
+          {faltaEm(secao).some((f) => f.etapa === secao) && <div>Falta para o contrato: <b>{faltaEm(secao).filter((f) => f.etapa === secao).map((f) => f.rotulo).join(', ')}</b>.
+            {secao === 'dados' && o.cliente_id && <> <button type="button" className="btn sm" onClick={abrirCadastro}>Completar cadastro do cliente</button></>}
+            {secao === 'arquivos' && ' A conta de energia preenche o local da obra.'}</div>}
+          {faltaEm(secao).some((f) => f.etapa === 'config' || /fornecedora/i.test(f.rotulo)) && <div>Dados da empresa e da fornecedora se preenchem uma vez só: <button type="button" className="btn sm" onClick={() => setDadosCtr(true)}>Dados do contrato</button></div>}
+        </div>}
         {secao === 'tipo' && <SecTipo o={o} travado={ganho} escolher={escolherTipo} />}
         {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} />}
         {secao === 'precificacao' && (!podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
           : MODELO_DO_TIPO[o.tipo] === 'LMN' || MODELO_DO_TIPO[o.tipo] === 'LSS'
             ? <PropostaModelo oportunidade={o} modelo={MODELO_DO_TIPO[o.tipo]} />
             : o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">{op.tipos[o.tipo]} não tem modelo de proposta próprio (LE é instalação, LMN é manutenção e LSS é seguro). Informe o valor estimado em Dados.</div></div>
-            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} /></div>)}
+            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} aoSalvar={verFaltas} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
         {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
       </section>
     </div>
-    {contrato && <ContratoModal oportunidade={o} onClose={() => setContrato(false)} />}
+    {contrato && <ContratoModal oportunidade={o} onClose={() => { setContrato(false); verFaltas() }} />}
+    {cadastro && <ClienteModal semExcluir c={cadastro} onClose={() => setCadastro(null)} onSalvo={(m) => { setCadastro(null); setToast(m); recarregar() }} />}
+    {dadosCtr && <DadosContrato onClose={() => setDadosCtr(false)} onSalvo={() => { setDadosCtr(false); setToast('Dados do contrato salvos.'); verFaltas() }} />}
     {vender && <VenderModal o={o} op={op} onClose={() => setVender(false)}
       onFeito={(v) => { setVender(false); setToast(`Venda nº ${v.id} registrada: projeto ${converterCodigoComercial(v.id_projeto)} criado no Financeiro.`); recarregar(); agendaMudou() }} />}
   </div>
