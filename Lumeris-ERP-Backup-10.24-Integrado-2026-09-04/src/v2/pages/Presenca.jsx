@@ -24,20 +24,22 @@ const trabalha = (s) => s === 'P' || s === 'M'
 const paraMin = (s) => { const t = String(s ?? '').trim(); if (!t) return 0; const m = t.match(/^(\d+):(\d{1,2})$/); return m ? Number(m[1]) * 60 + Number(m[2]) : Math.round(Number(t.replace(',', '.'))) }
 const fmtMin = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '')
 
+const EXTRA_TIPO = new Set(['Preventiva', 'Seguro', 'Monitoramento'])
 function LocalPicker({ destinos, value, onChange }) {
   const [q, setQ] = useState('')
   const sel = new Set(value || [])
-  const lista = filtraBusca(destinos, q, (d) => [d.rotulo, d.cliente_codigo], (d) => casaCodigoCliente(q, d))
+  // projeto repetido (oculto) não aparece, a não ser que já esteja marcado neste dia
+  const lista = filtraBusca(destinos.filter((d) => !d.oculto || sel.has(d.valor)), q, (d) => [d.rotulo, d.tipo, d.cliente_codigo, ...(d.outros_nomes || [])], (d) => casaCodigoCliente(q, d))
   const toggle = (v) => { const n = new Set(sel); n.has(v) ? n.delete(v) : n.add(v); onChange([...n]) }
   return (
     <div className="lp">
       <input type="search" placeholder="Buscar obra / projeto ou ID L001…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       <div className="lp-list">
-        {lista.slice(0, 150).map((d) => (
+        {lista.map((d) => (
           <label key={d.valor} className={sel.has(d.valor) ? 'on' : ''}>
             <input type="checkbox" checked={sel.has(d.valor)} onChange={() => toggle(d.valor)} />
             <span className="lp-cod" style={{ background: d.cor }}>{curto(d)}</span>
-            <span>{d.rotulo}{d.status === 'FINALIZADO' ? ' · finalizado' : ''}</span>
+            <span>{d.rotulo}<span className="muted">{EXTRA_TIPO.has(d.tipo) ? ` · ${d.tipo.toLowerCase()}` : ''}{d.status === 'FINALIZADO' ? ' · finalizado' : ''}</span></span>
           </label>))}
       </div>
     </div>
@@ -168,7 +170,7 @@ function EscalaModal({ g, destinos, onClose, setToast }) {
   useEffect(() => { carregar() }, [])
   const sel = new Set(n.funcionarios)
   const tog = (id) => { const s = new Set(sel); s.has(id) ? s.delete(id) : s.add(id); setN({ ...n, funcionarios: [...s] }) }
-  const abertos = destinos.filter((d) => d.status !== 'FINALIZADO')
+  const locais = destinos.filter((d) => !d.oculto)       // todos, inclusive finalizados (pós-venda)
   async function incluir() {
     try { setLista(await api('pessoas/escala', { method: 'POST', body: n })); setErro(''); setN({ ...n, funcionarios: [] }); setToast('Escala gravada: a presença desses dias já aparece como prevista.') } catch (e) { setErro(e.message) }
   }
@@ -189,7 +191,7 @@ function EscalaModal({ g, destinos, onClose, setToast }) {
       <div>
         <h4>Projeto ou local</h4>
         <select value={n.destino} onChange={(e) => setN({ ...n, destino: e.target.value })} style={{ width: '100%' }}>
-          <option value="">Escolha…</option>{abertos.map((d) => <option key={d.valor} value={d.valor}>{d.rotulo}</option>)}
+          <option value="">Escolha…</option>{locais.map((d) => <option key={d.valor} value={d.valor}>{d.rotulo}{EXTRA_TIPO.has(d.tipo) ? ` · ${d.tipo.toLowerCase()}` : ''}{d.status === 'FINALIZADO' ? ' · finalizado' : ''}</option>)}
         </select>
         <div className="row" style={{ margin: '10px 0' }}>
           <label>De <input type="date" value={n.de} onChange={(e) => setN({ ...n, de: e.target.value, ate: n.ate < e.target.value ? e.target.value : n.ate })} /></label>

@@ -1026,7 +1026,7 @@ async function redistribuirCustosPreventiva(ctx, cid) {
 
 function calcSeguros(r) {
   const recebido = num(r.recebido) + num(r.recebido_contas);
-  const custo = num(r.seguradora);
+  const custo = num(r.seguradora) + num(r.mao_obra); // equipe própria, pela presença
   const lucro = recebido - custo;
   const div = (a, b) => (b ? a / b : null);
   return {
@@ -1051,7 +1051,7 @@ async function listaProjeto(nome) {
       extra.set(String(r.ref), r);
     }
   }
-  const comEquipe = ["instalacao", "manutencao", "preventiva"].includes(nome);
+  const comEquipe = ["instalacao", "manutencao", "preventiva", "seguros"].includes(nome);
   const mao = comEquipe ? await require("./api/rh-folha").maoObraProjetos() : {};
   const bonus = nome === "instalacao" ? await require("./api/bonus-operacional").porObra() : {};
   let prev = null;

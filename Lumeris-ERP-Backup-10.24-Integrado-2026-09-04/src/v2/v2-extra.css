@@ -47,3 +47,59 @@ body.imprimindo .v2-app :is(th, td) { overflow-wrap: normal; word-break: normal;
 .v2-app .crm-procura { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .v2-app .crm-procura input { flex: 1 1 auto; width: 100%; height: 44px; font-size: 16px; }
 .v2-app .crm-procura .muted { flex: none; white-space: nowrap; }
+
+/* Janelas e emissão de nota (28/12/2026): cobrem a tela toda, por cima do menu e do topo. A regra geral de
+   [role="dialog"] limitava tudo a 920 px. */
+.v2-app .overlay { padding: 4vh 16px; }
+.v2-app .modal { max-width: 100%; }
+/* a altura acompanha o conteúdo (até 90% da tela); formulário simples fica mais estreito */
+@media (min-width: 701px) {
+  .v2-app :is(.modal, .modal.wide) { height: auto; }
+  .v2-app .modal:not(.wide) { width: min(1100px, 100%); }
+}
+.v2-app .emi { max-width: none; max-height: none; border-radius: 0 !important; box-shadow: none !important; }
+.v2-app .emi-tit { min-width: 0; }
+.v2-app .emi-quem-emp { flex: none; }
+.v2-app .emi-top .btn { white-space: nowrap; flex: none; }
+.v2-app .emi-volta { white-space: nowrap; flex: none; }
+/* com janela aberta: a página de trás não rola e o Lumerinho não cobre os botões */
+html:has(.v2-app :is(.overlay, .emi)), body:has(.v2-app :is(.overlay, .emi)) { overflow: hidden; }
+body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
+.v2-app .emi-resumo .selo-iss.nao { color: #0D0C0A !important; }
+.v2-app .t td .badge { white-space: nowrap !important; overflow-wrap: normal; word-break: normal; max-width: none; }
+/* no escuro, a regra geral deixava a tela da nota transparente, com a lista por baixo */
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .emi { background: #111 !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .emi-top { background: #0d0d0d !important; border-bottom-color: var(--c-line, #fbbf07) !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app :is(.emi-top, .modal footer) .btn.gold { background: #f5c400 !important; color: #111 !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .overlay { background: rgba(0,0,0,.7) !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .modal { background: #1b1b1b !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .emi :is(.emi-sec, .emi-resumo) { background: #1b1b1b !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .emi-resumo .selo-iss.nao { color: #f5f5f5 !important; }
+/* Filtros das notas numa linha só */
+.v2-app .fis-mes { flex-wrap: nowrap; }
+.v2-app .fis-tab .t td { white-space: normal; }
+.v2-app .fis-tab .t td:is(.num, :first-child, :nth-child(4), :last-child) { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.v2-app .fis-tab .t td .btn { white-space: nowrap !important; overflow-wrap: normal; min-width: max-content; }
+.v2-app .fis-filtros select { width: auto; max-width: 220px; }
+.v2-app .fis-filtros input[type="search"] { width: auto; flex: 1 1 260px; max-width: 420px; }
+/* telas em que o menu vai para o topo (camada 100) */
+@media (max-width: 1100px) {
+  .v2-app :is(.overlay, .emi) { z-index: 110; }
+  .v2-app .imp-escolha { z-index: 120; }
+  .v2-app .toast { z-index: 130; }
+}
+@media (max-width: 700px) {
+  .v2-app .overlay { padding: 0; }
+  .v2-app .modal { border-radius: 0 !important; }
+  .v2-app .modal { padding: 14px !important; }
+  .v2-app .modal > header { flex-wrap: nowrap; padding: 4px 0 12px; }
+  .v2-app .modal > header h3 { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+  .v2-app .modal > header .btn { width: auto !important; flex: none !important; min-width: 0; }
+  .v2-app .modal > .body { padding: 14px 0; grid-template-columns: minmax(0, 1fr); }
+  .v2-app .modal > .body > :is(.grid, .g2, .aloc) { grid-template-columns: minmax(0, 1fr); }
+  .v2-app .modal > footer { flex-wrap: wrap; padding: 12px 0; }
+  .v2-app .modal > footer .btn { flex: 1 1 130px; margin: 0 !important; justify-content: center; text-align: center; }
+  .v2-app .emi-top .btn { flex: 1 1 140px; justify-content: center; text-align: center; }
+  .v2-app .emi-top .spacer { display: none; }
+  .v2-app .fis-filtros select, .v2-app .fis-filtros input[type="search"] { flex: 1 1 100%; max-width: none; }
+}

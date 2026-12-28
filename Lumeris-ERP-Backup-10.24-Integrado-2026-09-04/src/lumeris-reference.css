@@ -610,8 +610,9 @@ button, input, select, textarea { font-family: inherit !important; }
 /* Conteúdo e hierarquia: cartões brancos, cantos suaves, sombra discreta. */
 .view { width: 100%; min-width: 0; color: var(--ink); }
 .view:not(.active) { display: none !important; }
-.view.active { animation: lumerisReferenceEnter .18s ease both; }
-@keyframes lumerisReferenceEnter { from { opacity: .86; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+/* sem transform nem fill: os dois prendiam as janelas (position: fixed) dentro da área da tela */
+.view.active { animation: lumerisReferenceEnter .18s ease; }
+@keyframes lumerisReferenceEnter { from { opacity: .86; } to { opacity: 1; } }
 .view > .panel, .view > .management-area, .view > .workflow-status-page { margin-bottom: 16px !important; }
 .panel, .table-card, .kpi, .management-inner-panel, .crm-summary-card,
 .kanban-column, .person-item, .report-item, .mini-item, .financial-project-card,
