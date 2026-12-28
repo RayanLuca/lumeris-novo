@@ -235,9 +235,14 @@ function responder(res, r) {
 // todas as instâncias da Vercel) e o INSERT ... ON CONFLICT decide de forma
 // atômica. Se a rota falhar, a chave é apagada para poder tentar de novo.
 // Ficam de fora as rotas que só consultam ou que já tratam a repetição.
+// "lumerinho": conversa — o corpo é só {texto}, então respostas iguais em
+// perguntas diferentes do guiado ("não" p/ mais serviço e p/ mais material,
+// "pula" em dois opcionais) são envios legítimos, não clique duplo; a
+// escrita só acontece no confirmar, com token de uso único reivindicado de
+// forma atômica (lumerinho.js), que é quem barra gravar em dobro.
 const ENVIO_JANELA_MS = 10 * 1000;
 const ENVIO_ISENTOS = ["login", "logout", "fiscal/validar", "estoque/nf/ler", "backup", "importar", "contas/baixar",
-  "contas/baixar-lote", "fiscal/recebidas/distribuir", "fiscal/config/testar", "estoque/nf/fila"];
+  "contas/baixar-lote", "fiscal/recebidas/distribuir", "fiscal/config/testar", "estoque/nf/fila", "lumerinho"];
 function envioIsento(sub) {
   return ENVIO_ISENTOS.some((p) => sub === p || sub.startsWith(p + "/")) ||
     (sub.startsWith("banco/contas/") && sub.endsWith("/importar"));

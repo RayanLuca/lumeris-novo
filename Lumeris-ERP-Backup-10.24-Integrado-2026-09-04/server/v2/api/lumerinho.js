@@ -2745,15 +2745,39 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
       throw new ApiError("Essa confirmação é de outro usuário.", 403);
     }
     if (acao.status !== "aguardando_confirmacao") {
-      throw new ApiError("Essa ação já foi " + acao.status + ". Repete o comando se quiser de novo.");
+      const estado = acao.status === "confirmando" ? "confirmada" : acao.status;
+      throw new ApiError("Essa ação já foi " + estado + ". Repete o comando se quiser de novo.");
     }
     if (body && body.cancelar) {
-      await query("UPDATE lumerinho_acoes SET status='cancelada', confirmado_em=$1 WHERE id=$2",
+      const r = await query(
+        "UPDATE lumerinho_acoes SET status='cancelada', confirmado_em=$1 " +
+        "WHERE id=$2 AND status='aguardando_confirmacao'",
         [new Date().toISOString(), acao.id]);
+      if (r.rowCount !== 1) {
+        throw new ApiError("Essa ação já foi confirmada. Repete o comando se quiser de novo.");
+      }
       return ok({ texto: "Cancelado, nada foi gravado.", intencao: acao.intencao });
     }
+    /* Token de uso único de verdade: reivindica a ação de forma atômica
+     * antes de executar. Clique duplo (ou reenvio) encontra o status já
+     * trocado e não executa de novo — é esta trava, e não a genérica de
+     * envio repetido, que impede gravar em dobro pelo Lumerinho. Se a
+     * execução falhar, devolve para aguardando para poder tentar de novo. */
+    const reivindicada = await query(
+      "UPDATE lumerinho_acoes SET status='confirmando' " +
+      "WHERE id=$1 AND status='aguardando_confirmacao'", [acao.id]);
+    if (reivindicada.rowCount !== 1) {
+      throw new ApiError("Essa ação já foi confirmada. Repete o comando se quiser de novo.");
+    }
     const payload = JSON.parse(acao.payload || "{}");
-    const resultado = await ESCRITAS[acao.intencao].executar(ctx, payload);
+    let resultado;
+    try {
+      resultado = await ESCRITAS[acao.intencao].executar(ctx, payload);
+    } catch (e) {
+      await query("UPDATE lumerinho_acoes SET status='aguardando_confirmacao' " +
+        "WHERE id=$1 AND status='confirmando'", [acao.id]).catch(() => {});
+      throw e;
+    }
     /* executar() pode devolver texto puro (padrão) ou { texto, acoes }
      * com botões próprios da ação — ex.: o arquivo para impressão
      * (PDF) da proposta recém-gerada. */
