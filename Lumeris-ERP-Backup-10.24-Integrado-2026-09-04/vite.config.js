@@ -89,9 +89,25 @@ function proposalDevRoute() {
   };
 }
 
+// Idioma português do OCR (tesseract.js) com nome fixo no build: o worker busca
+// "assets/ocr/por.traineddata.gz" (ver src/v2/lib/lerNota.js). O arquivo só é
+// baixado quando o OCR roda; não entra no carregamento normal da tela.
+function ocrIdioma() {
+  return {
+    name: 'lumeris-ocr-idioma',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'assets/ocr/por.traineddata.gz',
+        source: fs.readFileSync(require.resolve('@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz')),
+      });
+    }
+  };
+}
+
 module.exports = defineConfig({
   define: { __LUMERIS_LEGACY_BUILD__: JSON.stringify(LEGACY_BUILD_FINGERPRINT) },
-  plugins: [proposalDevRoute(), react()],
+  plugins: [proposalDevRoute(), ocrIdioma(), react()],
   server: {
     port: 5173,
     proxy: {

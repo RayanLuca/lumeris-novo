@@ -79,19 +79,19 @@ function KitModal({ kit, onClose, salvo, aviso }) {
 
 export default function KitsProposta() {
   const [lista, setLista] = useState(null), [erro, setErro] = useState(''), [ed, setEd] = useState(null), [q, setQ] = useState('')
-  const [aviso, setAviso] = useState(''), [lendo, setLendo] = useState(false), [arrastando, setArrastando] = useState(false), [erroPdf, setErroPdf] = useState('')
+  const [aviso, setAviso] = useState(''), [lendo, setLendo] = useState(''), [arrastando, setArrastando] = useState(false), [erroPdf, setErroPdf] = useState('')
   // 28/12/2026 (pedido do Rayan): arrastar o PDF do fornecedor preenche o kit; nada grava sem conferir e salvar.
   async function lerPdf(file) {
     if (!file) return
-    setLendo(true); setErroPdf('')
+    setLendo('Lendo o PDF…'); setErroPdf('')
     try {
       const { extrairTextoPdf } = await import('../lib/lerNota')
-      const { paginas } = await extrairTextoPdf(file)
+      const { paginas, ocr } = await extrairTextoPdf(file, setLendo, { comOcr: true })
       const { kit, faltando, achou } = kitDoTexto(linhasDoPdf(paginas))
       if (!achou) { setErroPdf('Não achei dados de kit neste PDF. Confira se é o PDF do kit/orçamento do fornecedor, ou cadastre pelo + Novo kit.'); return }
-      setAviso(`Lido do PDF "${file.name}": confira os campos antes de salvar.${faltando.length ? ` Não achei: ${faltando.join(', ')} — complete na mão.` : ''} Nada foi gravado ainda.`)
+      setAviso(`Lido ${ocr ? 'por OCR ' : ''}do PDF "${file.name}": confira os campos antes de salvar.${ocr ? ' PDF de imagem pode trocar algum número — confira valores e quantidades.' : ''}${faltando.length ? ` Não achei: ${faltando.join(', ')} — complete na mão.` : ''} Nada foi gravado ainda.`)
       setEd({ ...VAZIO, ...Object.fromEntries(Object.entries(kit).filter(([, v]) => v !== '' && v !== null)), inversores: kit.inversores.length ? kit.inversores : [{ ...INV0 }] })
-    } catch (e) { setErroPdf(e.message || 'Não consegui ler este PDF.') } finally { setLendo(false) }
+    } catch (e) { setErroPdf(e.message || 'Não consegui ler este PDF.') } finally { setLendo('') }
   }
   async function excluirDaLista(k) {
     if (!window.confirm(`Excluir o kit "${k.nome}"? As propostas já salvas com ele continuam iguais.`)) return
@@ -117,9 +117,9 @@ export default function KitsProposta() {
         style={{ display: 'block', marginTop: 10, padding: '18px 14px', textAlign: 'center', cursor: 'pointer',
           border: `2px dashed ${arrastando ? 'var(--gold, #c9a227)' : 'var(--line, #ccc)'}`, borderRadius: 10,
           background: arrastando ? 'rgba(201,162,39,.08)' : 'transparent' }}>
-        <b>{lendo ? 'Lendo o PDF…' : 'Arraste o PDF do kit aqui'}</b>
+        <b>{lendo || 'Arraste o PDF do kit aqui'}</b>
         <div className="sub">ou clique para escolher o arquivo — a aplicação preenche o modelo do kit para você conferir antes de salvar</div>
-        <input type="file" accept="application/pdf,.pdf" hidden disabled={lendo}
+        <input type="file" accept="application/pdf,.pdf" hidden disabled={!!lendo}
           onChange={(e) => { lerPdf(e.target.files && e.target.files[0]); e.target.value = '' }} />
       </label>
       {erroPdf && <div className="err" style={{ marginTop: 8 }}>{erroPdf}</div>}
