@@ -19,22 +19,27 @@ const Trava = ({ t }) => (TRAVA[t] ? <Badge tone={TRAVA[t][0]}>{TRAVA[t][1]}</Ba
 
 function novo(b) {
   const pd = b.padrao
-  return { kit_pronto: 'nao', kit_id: '', kit_snap: null, cliente: '', empresa: b.empresa, modulos: '', wp: String(pd.wp || ''), equipe: pd.equipe, inversor_kw: '', km: '', kit: '', instalacao: '', material: '', material_externo: '', art: '',
+  return { kit_pronto: 'nao', kit_id: '', kit_snap: null, cliente: '', empresa: b.empresa, modulos: '', wp: String(pd.wp || ''), equipe: pd.equipe, inversor_kw: '', cidade: '', km: '', kit: '', instalacao: '', material: '', art: '',
     comissao_pct: '', lucro_pct: p100(pd.lucro_pct), validade_dias: String(pd.validade_dias || 3), forma: 'avista', taxa_cartao: pd.taxa_cartao ? p100(pd.taxa_cartao) : '', tarifa: String(pd.tarifa), payback_max: String(pd.payback_max),
     adicionais: Object.fromEntries(Object.keys(b.adicionais_nomes).map((k) => [k, { venda: pd.adicionais[k].venda || '', custo: pd.adicionais[k].custo || '' }])) }
 }
 // o que vai ao servidor
 function entrada(f) {
   return { ...f, modulos: n(f.modulos), wp: n(f.wp), inversor_kw: n(f.inversor_kw), km: n(f.km), kit: n(f.kit), instalacao: n(f.instalacao), material: n(f.material),
-    material_externo: n(f.material_externo), art: n(f.art), comissao_pct: p01(f.comissao_pct), lucro_pct: p01(f.lucro_pct), taxa_cartao: p01(f.taxa_cartao),
+    art: n(f.art), comissao_pct: p01(f.comissao_pct), lucro_pct: p01(f.lucro_pct), taxa_cartao: p01(f.taxa_cartao),
     tarifa: n(f.tarifa), payback_max: n(f.payback_max), validade_dias: n(f.validade_dias),
     adicionais: Object.fromEntries(Object.entries(f.adicionais).map(([k, a]) => [k, { venda: n(a.venda), custo: n(a.custo) }])) }
 }
 // volta do que foi salvo para o formulário
 function doSalvo(e) {
-  return { kit_pronto: 'nao', kit_id: '', kit_snap: null, inversor_kw: '', km: '', forma: 'avista', validade_dias: 3, ...e, comissao_pct: p100(e.comissao_pct), lucro_pct: p100(e.lucro_pct), taxa_cartao: p100(e.taxa_cartao) || '',
+  return { kit_pronto: 'nao', kit_id: '', kit_snap: null, inversor_kw: '', cidade: '', km: '', forma: 'avista', validade_dias: 3, ...e, comissao_pct: p100(e.comissao_pct), lucro_pct: p100(e.lucro_pct), taxa_cartao: p100(e.taxa_cartao) || '',
     adicionais: Object.fromEntries(Object.entries(e.adicionais || {}).map(([k, a]) => [k, { venda: a.venda ?? '', custo: a.custo ?? '' }])) }
 }
+
+// Instalação = instalador + material + ART + deslocamento: cada parcela com a conta e o campo para trocar o valor
+const FAIXA_MAT = { A: 'inversor até 8 kW', B: 'inversor de 8 a 26 kW', C: 'inversor acima de 26 kW' }
+const Soma = ({ nome, conta, total, children }) => (
+  <div className="pz-soma"><div><b>{nome}</b><small>{conta}</small></div>{children || <span />}<span className="num">{isNum(total) ? brl(total) : '–'}</span></div>)
 
 // régua: onde cada referência cai, do menor ao maior preço
 function Regua({ r, promo = null }) {
@@ -98,7 +103,7 @@ function ConfigPropostas({ onClose, onSalvo }) {
 }
 
 export default function Precificacao({ oportunidade = null }) {
-  const daOp = (d) => (oportunidade ? { ...novo(d), cliente: oportunidade.cliente_nome || '', empresa: oportunidade.empresa || d.empresa, modulos: oportunidade.modulos ? String(oportunidade.modulos) : '' } : novo(d))
+  const daOp = (d) => (oportunidade ? { ...novo(d), cliente: oportunidade.cliente_nome || '', empresa: oportunidade.empresa || d.empresa, cidade: oportunidade.cidade || '', modulos: oportunidade.modulos ? String(oportunidade.modulos) : '' } : novo(d))
   const [b, setB] = useState(null), [f, setF] = useState(null), [r, setR] = useState(null), [erroCalc, setErroCalc] = useState('')
   const [edit, setEdit] = useState(null)            // orçamento salvo aberto: {id, opcao, status, projeto_id, obs}
   const [opcao, setOpcao] = useState('completa'), [status, setStatus] = useState('ABERTO'), [projeto, setProjeto] = useState(''), [obs, setObs] = useState('')
@@ -106,6 +111,8 @@ export default function Precificacao({ oportunidade = null }) {
   const [sujo, setSujo] = useState(false)   // alterado depois de salvar
   const topo = useRef(null)
   const [cfg, setCfg] = useState(false)               // janela da Configuração de propostas
+  const [somas, setSomas] = useState(false)           // mostra o que entra na Instalação
+  const [avisoCep, setAvisoCep] = useState('')
   const [vinc, setVinc] = useState(false)             // 21/12/2026: lista de orçamentos salvos sem oportunidade
   const [kits, setKits] = useState([])                // 21/12/2026: Cadastro Kits Proposta (Projetos)
   useEffect(() => { api('kits?ativos=1').then(setKits).catch(() => setKits([])) }, [])
@@ -128,6 +135,13 @@ export default function Precificacao({ oportunidade = null }) {
   const u = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setSujo(true) }
   const ua = (k, c) => (e) => { setF({ ...f, adicionais: { ...f.adicionais, [k]: { ...f.adicionais[k], [c]: e.target.value } } }); setSujo(true) }
 
+  // aceita a cidade escrita ou o CEP: com 8 dígitos, busca a cidade
+  async function aoSairCidade(v) {
+    const so = String(v).replace(/\D/g, '')
+    setAvisoCep('')
+    if (so.length !== 8 || /[a-z]/i.test(v)) return
+    try { const x = await api(`consulta/cep/${so}`); setF((a) => ({ ...a, cidade: x.municipio || a.cidade })) } catch (e) { setAvisoCep('CEP: ' + e.message + ' Escreva a cidade.') }
+  }
   function limpar() { setEdit(null); setF(daOp(b)); setOpcao('completa'); setStatus('ABERTO'); setProjeto(''); setObs(''); setR(null); setSujo(false) }
   function abrir(o) {
     if ((o.modelo || 'LE') !== 'LE') { setToast(`Proposta ${o.modelo}: abra pela etapa 3 do CRM da oportunidade para editar e imprimir.`); return }
@@ -162,6 +176,7 @@ export default function Precificacao({ oportunidade = null }) {
     try { await api(`precificacao/orcamentos/${edit.id}`, { method: 'DELETE' }); await carregar(); limpar(); setToast('Orçamento excluído.') } catch (e) { setToast(e.message) }
   }
 
+  const alterados = [['instalacao', 'instalador'], ['material', 'material'], ['art', 'ART'], ['km', 'deslocamento']].filter(([k]) => f[k] !== '' && f[k] != null).map(([, l]) => l)
   const hist = b.adicionais_historico
   const orcs = oportunidade ? b.orcamentos.filter((o) => o.oportunidade_id === oportunidade.id) : b.orcamentos
   // orçamentos salvos fora do CRM (sem oportunidade), os do mesmo cliente primeiro
@@ -202,18 +217,32 @@ export default function Precificacao({ oportunidade = null }) {
             <Field label="Módulos *"><input type="number" min="1" value={f.modulos} onChange={u('modulos')} /></Field>
             <Field label="Wp do módulo"><input type="number" value={f.wp} onChange={u('wp')} /></Field>
             <Field label="Inversor (kW)"><input type="number" value={f.inversor_kw} onChange={u('inversor_kw')} placeholder={r ? `= ${dec(r.kwp)} kWp` : 'potência do inversor'} /></Field>
-            <Field label="Distância (km)"><input type="number" min="0" value={f.km} onChange={u('km')} placeholder="0" /></Field>
+            <Field label="Cidade ou CEP do cliente"><input value={f.cidade} onChange={u('cidade')} onBlur={(e) => aoSairCidade(e.target.value)} placeholder={r?.deslocamento?.cidade || 'define o deslocamento'} /></Field>
           </div>
           <h3 className="pz-h">Custos diretos (R$)</h3>
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <Field label="Kit (compra) *"><input type="number" value={f.kit} onChange={u('kit')} /></Field>
-            <Field label="Instalação"><input type="number" value={f.instalacao} onChange={u('instalacao')} placeholder={r ? `auto: ${brl(r.custos.instalacao)}` : 'auto: módulos × valor'} /></Field>
-            <Field label="Material"><input type="number" value={f.material} onChange={u('material')} placeholder={r ? `auto (${r.material_faixa}): ${brl(r.custos.material)}` : 'auto pela faixa do inversor'} /></Field>
-            <Field label="Material externo"><input type="number" value={f.material_externo} onChange={u('material_externo')} /></Field>
-            <Field label="ART"><input type="number" value={f.art} onChange={u('art')} /></Field>
-            <Field label="Deslocamento"><input readOnly value={r ? brl(r.custos.deslocamento) : 'fixo + R$/km'} title="Fixo + valor por km (Configuração de propostas)" /></Field>
-            {r && isNum(r.custos.extras) && <Field label="Custos extras"><input readOnly value={brl(r.custos.extras)} title="Configuração de propostas" /></Field>}
+            <Field label="Instalação (total)"><input readOnly value={r ? brl(r.instalacao_total) : 'automático'} title="Instalador + material + ART + deslocamento" /></Field>
           </div>
+          {avisoCep && <div className="note warn" style={{ marginTop: 8 }}>{avisoCep}</div>}
+          {r?.deslocamento?.sem_cidade && <div className="note warn" style={{ marginTop: 8 }}>Sem a cidade do cliente, o deslocamento está em zero. Informe a cidade ou o CEP acima.</div>}
+          <div className="row" style={{ marginTop: 8 }}>
+            <button type="button" className="btn sm" aria-expanded={somas} onClick={() => setSomas((x) => !x)}>{somas ? 'Esconder os detalhes' : 'Ver e alterar o que está somado'}</button>
+            {alterados.length > 0 && <span className="muted" style={{ fontSize: 12 }}>Alterado à mão: {alterados.join(', ')}</span>}
+          </div>
+          {somas && <div className="pz-somas">
+            <Soma nome="Instalador" conta={r ? (r.instalador.auto ? `${r.instalador.modulos} placas × ${brl(r.instalador.valor)}` : 'valor digitado') : 'placas × valor por placa'} total={r?.custos.instalacao}>
+              <input type="number" min="0" aria-label="Instalador (R$)" value={f.instalacao} onChange={u('instalacao')} placeholder="R$" /></Soma>
+            <Soma nome={r ? `Material tipo ${r.material_faixa}` : 'Material'} conta={r && !r.material_auto ? 'valor digitado' : r ? FAIXA_MAT[r.material_faixa] : 'pelo inversor: A, B ou C'} total={r?.custos.material}>
+              <input type="number" min="0" aria-label="Material (R$)" value={f.material} onChange={u('material')} placeholder="R$" /></Soma>
+            <Soma nome="ART" conta={r && !r.art_auto ? 'valor digitado' : 'valor padrão'} total={r?.custos.art}>
+              <input type="number" min="0" aria-label="ART (R$)" value={f.art} onChange={u('art')} placeholder="R$" /></Soma>
+            <Soma nome="Deslocamento" conta={r ? `${n2(r.deslocamento.km)} km × ${brl(r.deslocamento.valor_km)}${r.deslocamento.auto && r.deslocamento.cidade ? ' · ' + r.deslocamento.cidade : ''}` : 'km × valor por km'} total={r?.custos.deslocamento}>
+              <input type="number" min="0" aria-label="Deslocamento (km)" value={f.km} onChange={u('km')} placeholder="km" /></Soma>
+            {r && isNum(r.custos.extras) && <Soma nome="Custos extras" conta="Configuração de propostas" total={r.custos.extras} />}
+            <div className="pz-soma tot"><b>Instalação (total)</b><span /><b className="num">{r ? brl(r.instalacao_total) : '–'}</b></div>
+            <div className="muted" style={{ fontSize: 12 }}>Em branco, o sistema calcula. Digite só o que quiser mudar nesta proposta.{f.instalacao !== '' || f.material !== '' || f.art !== '' || f.km !== '' ? <div style={{ marginTop: 6 }}><button type="button" className="btn sm" onClick={() => { setF({ ...f, instalacao: '', material: '', art: '', km: '' }); setSujo(true) }}>Voltar tudo ao automático</button></div> : null}</div>
+          </div>}
           <h3 className="pz-h">Porcentagens sobre a venda (%)</h3>
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
             <Field label="Comissão"><input type="number" value={f.comissao_pct} onChange={u('comissao_pct')} placeholder={r ? p100(r.comissao_pct) : 'padrão'} /></Field>

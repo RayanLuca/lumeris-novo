@@ -90,7 +90,13 @@ test("PDF e DOCX gerados a partir dos dados", async () => {
   const docx = gerarDocx(dados);
   assert.equal(docx.subarray(0, 2).toString(), "PK");
   const { unzipSync, strFromU8 } = require("fflate");
-  const xml = strFromU8(unzipSync(new Uint8Array(docx))["word/document.xml"]);
+  const partes = unzipSync(new Uint8Array(docx));
+  const xml = strFromU8(partes["word/document.xml"]);
+  const logo = fs.readFileSync(path.join(raiz, "server/v2/api/marca/logo-contrato.png"));
+  assert.ok(Buffer.from(partes["word/media/logo.png"]).equals(logo), "o logo do modelo vai no Word");
+  assert.match(strFromU8(partes["word/header1.xml"]), /r:embed="rId1"/);
+  assert.match(xml, /headerReference/);
+  assert.match(pdf.toString("latin1"), /\/Subtype\s*\/Image/, "o logo do modelo vai no PDF");
   assert.match(xml, /CLÁUSULA PRIMEIRA/);
   assert.match(xml, /Cliente Teste/);
 });

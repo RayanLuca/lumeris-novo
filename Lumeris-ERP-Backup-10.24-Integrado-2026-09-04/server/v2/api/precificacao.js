@@ -31,7 +31,7 @@ const EMPRESAS = ["ILUMINAR", "LUMERIS"];
 const GERACAO_KWH_KWP_MES = 105;
 const GREENER_RWP = 2.84;
 const LUCRO_BLOQUEIO = 0.12, LUCRO_ATENCAO = 0.15, LUCRO_PADRAO = 0.15;
-const DESLOC_FIXO = 80.0, DESLOC_KM = 0.95;
+const DESLOC_KM = 0.95, ART_PADRAO = 109.0;
 const FORMAS = {
   avista: "À vista / PIX / boleto",
   financiamento: "Financiamento (o banco cobra do cliente)",
@@ -158,11 +158,14 @@ const CHAVE_CFG = "proposta_config";
 // campo -> [nome, padrão, mínimo, máximo], na ordem do Java.
 const CAMPOS_CFG = {
   fator_geracao: ["Fator de geração (kWh/kWp por mês)", 105.0, 1.0, 400.0],
-  desloc_fixo: ["Custo fixo de deslocamento (R$)", 80.0, 0.0, 100000.0],
-  desloc_km: ["Custo variável por km (R$)", 0.95, 0.0, 1000.0],
-  material_p: ["Material — inversor até 8 kW (R$)", 550.0, 0.0, 1000000.0],
-  material_m: ["Material — inversor de 8 a 26 kW (R$)", 1455.0, 0.0, 1000000.0],
-  material_g: ["Material — inversor acima de 26 kW (R$)", 6100.0, 0.0, 1000000.0],
+  desloc_km: ["Deslocamento — valor por km (R$)", 0.95, 0.0, 1000.0],
+  km_sorocaba: ["Deslocamento — km em Sorocaba", 50.0, 0.0, 10000.0],
+  km_perto: ["Deslocamento — km em Votorantim, Itu, Iperó e Salto de Pirapora", 100.0, 0.0, 10000.0],
+  km_longe: ["Deslocamento — km em Ibiúna, Piedade e outras cidades", 200.0, 0.0, 10000.0],
+  art: ["ART por proposta (R$)", 109.0, 0.0, 100000.0],
+  material_p: ["Material tipo A — inversor até 8 kW (R$)", 550.0, 0.0, 1000000.0],
+  material_m: ["Material tipo B — inversor de 8 a 26 kW (R$)", 1455.0, 0.0, 1000000.0],
+  material_g: ["Material tipo C — inversor acima de 26 kW (R$)", 6100.0, 0.0, 1000000.0],
   custos_extras: ["Custos extras por proposta (R$)", 0.0, 0.0, 1000000.0],
   lucro_bloqueio: ["Lucro líquido mínimo — abaixo bloqueia (%)", 0.12, 0.0, 0.9],
   lucro_atencao: ["Lucro líquido de atenção (%)", 0.15, 0.0, 0.9],
@@ -611,9 +614,33 @@ function taxas(p, empresa) {
   return { simples: smp, iss, venda, total: iss + venda };
 }
 function materialFaixa(cfg, inversorKw) {
-  if (inversorKw < 8) return [cfgDe(cfg, "material_p", 550.0), "P"];
-  if (inversorKw < 26) return [cfgDe(cfg, "material_m", 1455.0), "M"];
-  return [cfgDe(cfg, "material_g", 6100.0), "G"];
+  if (inversorKw < 8) return [cfgDe(cfg, "material_p", 550.0), "A"];
+  if (inversorKw < 26) return [cfgDe(cfg, "material_m", 1455.0), "B"];
+  return [cfgDe(cfg, "material_g", 6100.0), "C"];
+}
+// Deslocamento (28/12/2026): km fixo pela cidade do cliente, a partir da Lumeris em Sorocaba.
+const CIDADES_PERTO = ["votorantim", "itu", "ipero", "salto de pirapora"];
+function kmDaCidade(cfg, cidade) {
+  const c = s(cidade).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/\s*[-/,(]\s*sp\)?\s*$/, "").replace(/\s+/g, " ").trim();
+  if (!/[a-z]/.test(c)) return null;   // vazio ou CEP ainda não trocado pela cidade
+  if (c === "sorocaba") return cfgDe(cfg, "km_sorocaba", 50);
+  return CIDADES_PERTO.includes(c) ? cfgDe(cfg, "km_perto", 100) : cfgDe(cfg, "km_longe", 200);
+}
+// Cidade informada na proposta ou, sem ela, a do cadastro do cliente (só com o nome igual e uma cidade só).
+async function cidadeDoCliente(e) {
+  const dita = s(e.cidade).trim();
+  if (dita !== "") return dita;
+  const nome = s(e.cliente).trim();
+  if (nome.length < 3) return "";
+  const achadas = new Map();
+  for (const r of await all("SELECT dados FROM fiscal_tomadores WHERE upper(trim(nome))=upper($1) LIMIT 20", [nome])) {
+    let d = {};
+    try { d = jsonMapa(r.dados, "{}"); } catch { /* cadastro ilegível */ }
+    const m = s(d.municipio || d.cidade).trim();
+    if (m !== "") achadas.set(m.toLowerCase(), m);
+  }
+  return achadas.size === 1 ? [...achadas.values()][0] : "";
 }
 
 // ------------------------------------------------------------------ cálculo
@@ -662,16 +689,20 @@ async function calcularInterno(e0, ctx) {
   if (invKw === 0) invKw = kwp;
   const [matAuto, faixa] = materialFaixa(cfg, invKw);
   const material = numOrNone(e.material);
-  const km = num(e.km);
+  const cidade = await cidadeDoCliente(e);
+  const kmManual = numOrNone(e.km), kmAuto = kmDaCidade(cfg, cidade);
+  const km = kmManual !== null ? kmManual : num(kmAuto);
   if (km < 0) throw new ApiError("Distância não pode ser negativa.");
   const kit = num(e.kit);
+  const artManual = numOrNone(e.art);
+  // Custos diretos = kit + instalação, e a instalação soma instalador + material + ART + deslocamento.
+  // Material externo saiu da conta (28/12/2026).
   const custos = {
     kit,
     instalacao: inst,
     material: material === null ? matAuto : material,
-    material_externo: num(e.material_externo),
-    art: num(e.art),
-    deslocamento: cfgDe(cfg, "desloc_fixo", DESLOC_FIXO) + cfgDe(cfg, "desloc_km", DESLOC_KM) * km,
+    art: artManual !== null ? artManual : cfgDe(cfg, "art", ART_PADRAO),
+    deslocamento: cfgDe(cfg, "desloc_km", DESLOC_KM) * km,
   };
   if (cfgDe(cfg, "custos_extras", 0) > 0) custos.extras = cfgDe(cfg, "custos_extras", 0);
   let D = 0;
@@ -762,6 +793,10 @@ async function calcularInterno(e0, ctx) {
     wp_total: round(mod * wp, 0),
     custos: custosR,
     custo_direto: round2(D),
+    instalacao_total: round2(D - kit),
+    instalador: { modulos: mod, valor: num(p[terc ? "valor_modulo_terceirizado" : "custo_interno_modulo"]), auto: inst0 === null },
+    art_auto: artManual === null,
+    deslocamento: { cidade, km, valor_km: cfgDe(cfg, "desloc_km", DESLOC_KM), auto: kmManual === null, sem_cidade: kmManual === null && kmAuto === null },
     material_faixa: faixa,
     material_auto: material === null,
     inversor_kw: invKw,
