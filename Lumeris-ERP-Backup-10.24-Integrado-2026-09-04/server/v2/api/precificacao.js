@@ -1151,6 +1151,21 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
     if (partes.length === 4 && partes[3] === "impressao" && method === "GET" && temOid) {
       return { tratado: true, valor: await impressao(oid) };
     }
+    // Contrato de instalação (28/12/2026): prévia editável, salvar/gerar
+    // e baixar PDF/DOCX, ligado à proposta. Mesma permissão da proposta.
+    if (partes[3] === "contrato" && temOid) {
+      const contrato = require("./contrato");
+      if (partes.length === 4 && method === "GET") {
+        return { tratado: true, valor: await contrato.previaContrato(oid) };
+      }
+      if (partes.length === 4 && method === "POST") {
+        return { tratado: true, valor: await contrato.salvarContrato(oid, body, quem) };
+      }
+      if (partes.length === 5 && method === "GET" && ["pdf", "docx"].includes(partes[4])) {
+        return { tratado: true, arquivo: await contrato.arquivoContrato(oid, partes[4]) };
+      }
+      throw new ApiError("Rota do contrato não encontrada.", 404);
+    }
     if (partes.length > 3) throw new ApiError("Rota da Precificação não encontrada.", 404);
     if (method === "POST" && !temOid) {
       return { tratado: true, valor: { id: await salvar(body, null, await contexto()) } };

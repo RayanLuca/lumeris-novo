@@ -11,6 +11,7 @@ import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
 import PropostaModelo from './PropostaModelo'
+import ContratoModal from './Contrato'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 
@@ -327,7 +328,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const nova = !id
   const [o, setO] = useState(nova ? { ...VAZIA } : null)
   const [secao, setSecaoSt] = useState(sec0 || (nova ? 'tipo' : 'dados'))
-  const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false), [vender, setVender] = useState(false)
+  const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false), [vender, setVender] = useState(false), [contrato, setContrato] = useState(false)
   const [toast, setToast] = useToast()
   const recarregar = () => api(`crm/oportunidades/${id}`).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
   useEffect(() => { if (!nova) recarregar() }, [id]) // eslint-disable-line
@@ -403,6 +404,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
           <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
         <div className="spacer" />
         {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF{MODELO_DO_TIPO[o.tipo] ? ' ' + MODELO_DO_TIPO[o.tipo] : ''})</button>}
+        {o.id && o.tipo === 'instalacao' && <button type="button" className="btn op-vender" onClick={() => setContrato(true)} title="Preenche o contrato de instalação com os dados da proposta e do cliente">📄 Gerar contrato</button>}
         {o.id && !ganho && !perdido && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>
@@ -419,6 +421,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
       </section>
     </div>
+    {contrato && <ContratoModal oportunidade={o} onClose={() => setContrato(false)} />}
     {vender && <VenderModal o={o} op={op} onClose={() => setVender(false)}
       onFeito={(v) => { setVender(false); setToast(`Venda nº ${v.id} registrada: projeto ${v.id_projeto} criado no Financeiro.`); recarregar(); agendaMudou() }} />}
   </div>
