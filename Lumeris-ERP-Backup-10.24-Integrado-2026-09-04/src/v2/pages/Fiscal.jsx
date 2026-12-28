@@ -20,7 +20,7 @@ const rotMes = (ym) => (ym && ym.length === 7 ? `${MESES_LONGOS[Number(ym.slice(
 const mesesDa = (xs, dataDe) => [...new Set([mesAtual(), ...xs.map((x) => mesDe(dataDe(x)))])].sort().reverse()
 function SeletorMes({ meses, valor, onChange }) {
   const i = meses.indexOf(valor)
-  return <div className="row" style={{ gap: 4 }}>
+  return <div className="row fis-mes" style={{ gap: 4 }}>
     <button className="btn sm" disabled={!valor || i >= meses.length - 1} onClick={() => onChange(meses[i + 1])} title="Mês anterior">‹</button>
     <select value={valor} onChange={(e) => onChange(e.target.value)} style={{ fontWeight: 650 }}>
       {meses.map((m) => <option key={m} value={m}>{rotMes(m)}</option>)}<option value="">Todos os meses (separados)</option></select>
@@ -155,7 +155,7 @@ export function FiscalEmitidas() {
       <Kpi label="Emitidas (lista)" value={emit.length} hint={brl(soma(emit))} />
       <Kpi label="Canceladas / rejeitadas" value={ls.filter((n) => ['cancelada', 'rejeitada'].includes(n.status)).length} hint="na lista abaixo" />
     </div>
-    <div className="row" style={{ marginBottom: 10 }}>
+    <div className="row fis-filtros" style={{ marginBottom: 10 }}>
       <SeletorMes meses={meses} valor={mesSel} onChange={setMesSel} />
       <input type="search" placeholder="Buscar nota: cliente, ID L001, nº ou CPF/CNPJ…" value={buscaNota}
         onChange={(e) => setBuscaNota(e.target.value)} style={{ minWidth: 260 }} aria-label="Buscar nota" />
@@ -168,7 +168,7 @@ export function FiscalEmitidas() {
       <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">Todas as situações</option>{opc && Object.entries(opc.status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <span className="spacer" /><div className="mes-total"><small>{mesSel ? rotMes(mesSel) : 'Todos os meses'} · {emitNaTela.length} emitida(s){naTela.length > emitNaTela.length ? ` + ${naTela.length - emitNaTela.length} em aberto/cancelada(s)` : ''}</small><b>{brl(soma(emitNaTela))}</b></div>
     </div>
-    <div className="tablewrap big"><table className="t"><thead><tr><th>Emissão</th><th>Tipo</th><th>Empresa</th><th>Nº</th><th>Tomador / destinatário</th><th>Projeto</th><th className="num">Valor</th><th className="num">ISS / ICMS</th><th>Situação</th><th /></tr></thead><tbody>
+    <div className="tablewrap big fis-tab"><table className="t"><thead><tr><th>Emissão</th><th>Tipo</th><th>Empresa</th><th>Nº</th><th>Tomador / destinatário</th><th>Projeto</th><th className="num">Valor</th><th className="num">ISS / ICMS</th><th>Situação</th><th /></tr></thead><tbody>
       {grupos.map(([m, xs]) => <Fragment key={m}>{!mesSel && <CabMes ym={m} xs={xs} valor={(n) => n.valores?.total} colunas={10} conta={emitida} foraTxt="em aberto/cancelada(s), fora da soma" />}{xs.map((n) => <tr key={n.id} className={'click' + (['cancelada', 'rejeitada'].includes(n.status) ? ' vazio' : '')} onClick={() => setDet(n.id)}>
         <td>{dateBR(n.data_emissao) || <span className="muted">—</span>}</td><td><SeloNota empresa={n.empresa} tipo={n.tipo} /><div className="muted" style={{ fontSize: 11.5 }}>{PADRAO[n.padrao]}</div></td><td>{cap(n.empresa)}</td>
         <td>{n.numero}</td><td>{n.tomador?.nome}<div className="muted" style={{ fontSize: 11.5 }}>{fmtDoc(n.tomador?.cpf_cnpj)}</div></td>
@@ -343,14 +343,14 @@ export function FiscalRecebidas() {
         {EMP.map((e) => <button key={e} className="btn" disabled={busy} onClick={() => buscar(e)}>Buscar na SEFAZ · {cap(e)}</button>)}
       </div>
     </div>
-    <div className="row" style={{ marginBottom: 10 }}>
+    <div className="row fis-filtros" style={{ marginBottom: 10 }}>
       <SeletorMes meses={meses} valor={mes} onChange={setMes} />
       <button className="btn sm gold" title="Relação das notas recebidas do mês em Excel: uma aba por empresa"
         onClick={() => download(`fiscal/recebidas/planilha?mes=${mes || mesAtual()}`)}>Exportar Excel{mes ? '' : ` (${rotMes(mesAtual())})`}</button>
       <select value={f.empresa} onChange={(e) => setF({ ...f, empresa: e.target.value })}><option value="">Todas as empresas</option>{EMP.map((e) => <option key={e} value={e}>{cap(e)}</option>)}</select>
       <select value={f.manifestacao} onChange={(e) => setF({ ...f, manifestacao: e.target.value })}><option value="">Todas</option><option value="pendente">Sem manifestação</option><option value="ciencia">Com ciência</option><option value="confirmada">Confirmadas</option></select>
       <span className="spacer" /><div className="mes-total"><small>{mes ? rotMes(mes) : 'Todos os meses'} · {validas.length} nota(s){doMes.length > validas.length ? ` + ${doMes.length - validas.length} cancelada(s)` : ''}</small><b>{brl(validas.reduce((a, r) => a + (r.valor || 0), 0))}</b></div></div>
-    <div className="tablewrap big"><table className="t"><thead><tr><th>Emissão</th><th>Emitente</th><th>Nº</th><th>Empresa</th><th className="num">Valor</th><th>Manifestação</th><th>Conta a pagar</th><th>Estoque</th><th /></tr></thead><tbody>
+    <div className="tablewrap big fis-tab"><table className="t"><thead><tr><th>Emissão</th><th>Emitente</th><th>Nº</th><th>Empresa</th><th className="num">Valor</th><th>Manifestação</th><th>Conta a pagar</th><th>Estoque</th><th /></tr></thead><tbody>
       {grupos.map(([m, xs]) => <Fragment key={m}>{!mes && <CabMes ym={m} xs={xs} valor={(r) => r.valor} colunas={9} />}{xs.map((r) => <tr key={r.id} className={'click' + (r.situacao === 'cancelada' ? ' vazio' : '')} onClick={() => setAberta(aberta === r.id ? null : r.id)}>
         <td>{dateBR(r.emissao)}</td><td>{r.emitente}{r.tipo === 'NFSE' && <> <Badge tone="info">NFS-e</Badge></>}{r.dados?.credito_vedado && <> <Badge tone="warn">sem crédito</Badge></>}<div className="muted" style={{ fontSize: 11.5 }}>{fmtDoc(r.emitente_cnpj)}{r.situacao === 'resumo' ? ' · aguardando XML da SEFAZ' : ''}</div>{r.situacao === 'cancelada' && <Badge tone="bad">cancelada pelo emitente</Badge>}</td><td>{r.numero}</td><td>{r.empresa ? <span className={'selo-nota ' + corNota(r.empresa, 'NFE')}>{cap(r.empresa)}</span> : <span className="warn-t">outro CNPJ</span>}</td>
         <td className="num">{money(r.valor)}</td><td><Badge tone={tomMan[r.manifestacao]}>{r.manifestacao_rotulo}</Badge></td>
