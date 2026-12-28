@@ -186,7 +186,7 @@ export default function InstalacoesPage() {
           </label>
           <label>
             {"Número da proposta (LE/MN) "}
-            <input id={"installationProposalReference"} type={"text"} placeholder={"Ex.: LE 1234 ou MN 5678"} maxLength={"80"} />
+            <input id={"installationProposalReference"} type={"text"} placeholder={"Ex.: LE 1234 ou LMN 5678"} maxLength={"80"} />
           </label>
           <label>
             {"Cliente "}

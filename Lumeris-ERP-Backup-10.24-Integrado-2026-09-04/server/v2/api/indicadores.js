@@ -492,7 +492,7 @@ function flag(p, chave) {
 function tipoSeguro(r) {
   const n = s(r.numero).trim().toUpperCase();
   if (n.startsWith("IMS")) return 5;
-  if (n.startsWith("ISS")) return 6;
+  if (n.startsWith("ISS") || n.startsWith("LSS")) return 6; // ISS antigo = LSS (28/12/2026)
   return null;
 }
 function corteReais(p) {

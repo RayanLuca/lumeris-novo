@@ -27,27 +27,27 @@ test("cada tipo de venda segue a sua sequência", { skip: semBanco }, async (t) 
   const cod = async (tipo) => (await vende(tipo)).id_projeto;
 
   assert.deepEqual([await cod("instalacao"), await cod("manutencao"), await cod("seguro"), await cod("monitoramento"), await cod("preventiva")],
-    ["IE 1424-12-26", "MN 0374-12-26", "ISS 076-12-26", "IMS 003-12-26", "MP 0105-12-26"]);
+    ["LE 1424-12-26", "LMN 0374-12-26", "LSS 076-12-26", "IMS 003-12-26", "MP 0105-12-26"]);
   assert.deepEqual(await vende("material"), { id_projeto: "MAT 0103-12-26", destino_tab: "manutencao" });
-  assert.equal(await cod("instalacao"), "IE 1425-12-26", "um tipo não mexe no outro");
+  assert.equal(await cod("instalacao"), "LE 1425-12-26", "um tipo não mexe no outro");
 
-  // número que já existe (qualquer mês) é pulado; proposta LE divide a sequência com IE
+  // número que já existe (qualquer mês, sigla antiga ou nova) é pulado
   await v2.query("INSERT INTO manutencao (id_projeto, cliente) VALUES ('MN 375-11-26','Fulano')");
   await v2.query("INSERT INTO instalacao (id_projeto, cliente) VALUES ('LE 1426-11-26','Fulano')");
-  assert.deepEqual([await cod("manutencao"), await cod("instalacao")], ["MN 0376-12-26", "IE 1427-12-26"]);
+  assert.deepEqual([await cod("manutencao"), await cod("instalacao")], ["LMN 0376-12-26", "LE 1427-12-26"]);
 
   // administrador muda de onde seguir; número repetido e usuário comum são recusados
   await assert.rejects(chama("PUT", "crm/numeracao", { sigla: "MN", proximo: 376 }), /já existe/);
   await assert.rejects(chama("PUT", "crm/numeracao", { sigla: "MN", proximo: 500 }, comum));
   await assert.rejects(chama("PUT", "crm/numeracao", { sigla: "XX", proximo: 500 }), /tipo de venda/);
   const r = await chama("PUT", "crm/numeracao", { sigla: "MN", proximo: 500 });
-  assert.deepEqual(r.tipos.map((x) => `${x.sigla}${x.proximo}`), ["IE1428", "MN500", "MP106", "ISS77", "IMS4", "MAT104"]);
-  assert.equal(await cod("manutencao"), "MN 0500-12-26");
+  assert.deepEqual(r.tipos.map((x) => `${x.sigla}${x.proximo}`), ["LE1428", "LMN500", "MP106", "LSS77", "IMS4", "MAT104"]);
+  assert.equal(await cod("manutencao"), "LMN 0500-12-26");
 
   // duas vendas ao mesmo tempo não repetem número
   const ids = [await abre("manutencao"), await abre("manutencao"), await abre("manutencao")];
   await Promise.all(ids.map((id) => chama("POST", `crm/oportunidades/${id}/vender`, { tipo: "manutencao", valor: 10, data: "2026-12-10", vendedor: "Vend Teste" })));
-  assert.deepEqual((await v2.all("SELECT id_projeto v FROM vendas WHERE oportunidade_id = ANY($1) ORDER BY 1", [ids])).map((x) => x.v), ["MN 0501-12-26", "MN 0502-12-26", "MN 0503-12-26"]);
+  assert.deepEqual((await v2.all("SELECT id_projeto v FROM vendas WHERE oportunidade_id = ANY($1) ORDER BY 1", [ids])).map((x) => x.v), ["LMN 0501-12-26", "LMN 0502-12-26", "LMN 0503-12-26"]);
 
   const mat = (await vendasComercial(2026, null)).filter((x) => x.tipo === "material");
   assert.deepEqual(mat.map((x) => x.codigo), ["MAT 0103-12-26"]);

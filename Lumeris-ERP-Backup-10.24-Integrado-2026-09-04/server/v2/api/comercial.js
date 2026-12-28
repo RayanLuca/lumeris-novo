@@ -199,7 +199,7 @@ function comissaoEfetiva(r, p, tab = "instalacao", dataVenda = null, base = null
   return (base === null ? num(r.venda_valor) : base) * taxa;
 }
 
-const { ehVendaMaterial } = require("./projeto-codigo");
+const { ehVendaMaterial, converterCodigoComercial } = require("./projeto-codigo");
 // Comercial.vendas: vendas do ano (ano=null: todos) pela data de INÍCIO do
 // projeto, nas 4 tabelas do Financeiro.
 async function vendasComercial(ano, p0, db = poolDb) {
@@ -218,7 +218,7 @@ async function vendasComercial(ano, p0, db = poolDb) {
     const vendBruto = s(r.vendedor).trim();
     const vend = canon.has(chaveNome(vendBruto)) ? canon.get(chaveNome(vendBruto)) : vendBruto;
     out.push({
-      tab, tipo, tipo_nome: TIPOS[tipo], id: r.id, codigo: s(codigo),
+      tab, tipo, tipo_nome: TIPOS[tipo], id: r.id, codigo: converterCodigoComercial(codigo),
       cliente: s(r.cliente), cliente_id: r.cliente_id === undefined ? null : r.cliente_id,
       data: d, ano: Number(d.slice(0, 4)), mes: Number(d.slice(5, 7)),
       valor: round2(num(valor)), empresa: normEmpresa(r.empresa, empPadrao),

@@ -14,16 +14,17 @@ import PropostaModelo from './PropostaModelo'
 import ContratoModal from './Contrato'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
+import { converterCodigoComercial } from '../lib/codigoProjeto'
 
 const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', NEGOCIACAO_FUTURA: 'Negociação futura', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
 const VAZIA = { cliente_id: null, cliente_nome: '', cpf_cnpj: '', telefone: '', email: '', cidade: '', origem: '', tipo: '', empresa: 'LUMERIS', etapa: 'LEAD', valor_estimado: '', modulos: '', potencia_kwp: '', vendedor: '', obs: '' }
 // o que cada tipo vira no Financeiro quando a venda é registrada
 const TIPOS_NEGOCIO = [
-  ['instalacao', 'Instalação', 'Sistema fotovoltaico novo, com kit e instalação.', 'Projetos instalação · IE'],
-  ['manutencao', 'Manutenção', 'Serviço avulso num sistema que já existe.', 'Projetos manutenção · MN'],
+  ['instalacao', 'Instalação', 'Sistema fotovoltaico novo, com kit e instalação.', 'Projetos instalação · LE'],
+  ['manutencao', 'Manutenção', 'Serviço avulso num sistema que já existe.', 'Projetos manutenção · LMN'],
   ['preventiva', 'Manutenção preventiva', 'Contrato de visitas periódicas, com boletos mensais.', 'Manutenção Preventiva · MP'],
-  ['seguro', 'Seguro', 'Seguro do sistema fotovoltaico.', 'Seguro · ISS'],
+  ['seguro', 'Seguro', 'Seguro do sistema fotovoltaico.', 'Seguro · LSS'],
   ['monitoramento', 'Monitoramento', 'Acompanhamento da geração do sistema.', 'Monitoramento · IMS'],
   ['material', 'Venda de material', 'Só material, sem serviço (cabos, inversor, placas avulsas).', 'Projetos manutenção · MAT'],
 ]
@@ -381,7 +382,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     <div className="op-topo">
       <button className="btn" onClick={voltar}>← Voltar ao CRM</button>
       <div className="op-tit">
-        <small>{o.id_projeto || (o.id ? 'Oportunidade' : 'Nova oportunidade')}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}</small>
+        <small>{converterCodigoComercial(o.id_projeto) || (o.id ? 'Oportunidade' : 'Nova oportunidade')}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}</small>
         <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
       </div>
       {o.id && <div className="op-resumo">
@@ -423,7 +424,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     </div>
     {contrato && <ContratoModal oportunidade={o} onClose={() => setContrato(false)} />}
     {vender && <VenderModal o={o} op={op} onClose={() => setVender(false)}
-      onFeito={(v) => { setVender(false); setToast(`Venda nº ${v.id} registrada: projeto ${v.id_projeto} criado no Financeiro.`); recarregar(); agendaMudou() }} />}
+      onFeito={(v) => { setVender(false); setToast(`Venda nº ${v.id} registrada: projeto ${converterCodigoComercial(v.id_projeto)} criado no Financeiro.`); recarregar(); agendaMudou() }} />}
   </div>
 }
 
@@ -550,21 +551,21 @@ function Funil({ op }) {
           total={(l) => brl(l.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0))}
           cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
             <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div>{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
-            <div className="kvend">{r.id_projeto ? `${r.id_projeto} · ` : ''}{r.vendedor || 'sem vendedor'}</div>
+            <div className="kvend">{r.id_projeto ? `${converterCodigoComercial(r.id_projeto)} · ` : ''}{r.vendedor || 'sem vendedor'}</div>
             <div className="kmeta"><span>{op.tipos[r.tipo]}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
             {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
             {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
             {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
           </> }} />
         : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
-          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{r.id_projeto || '–'}</td><td><b>{r.cliente_nome}</b></td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
+          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{converterCodigoComercial(r.id_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
             <td>{aberta ? (r.proxima_acao ? <span style={r.atrasada ? { color: 'var(--bad)' } : undefined}>{dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao}</span> : <span className="muted">nenhuma</span>) : '–'}</td>
             <td>{aberta ? falta(r).join(', ') || 'nada' : '–'}</td>
             <td className="muted">{r.vendedor || '–'}</td><td className="num">{brl(r.valor_estimado)}</td></tr> })}
         </tbody></table></div></div>}
       {vender && <VenderModal o={vender} op={op} onClose={() => setVender(null)}
-        onFeito={(v) => { setVender(null); setToast(`Venda nº ${v.id} registrada: projeto ${v.id_projeto} criado no Financeiro.`); load(); agendaMudou() }} />}
+        onFeito={(v) => { setVender(null); setToast(`Venda nº ${v.id} registrada: projeto ${converterCodigoComercial(v.id_projeto)} criado no Financeiro.`); load(); agendaMudou() }} />}
       {mapa && <MapaLeads rows={lista} onClose={() => setMapa(false)} />}
     </div>
   )

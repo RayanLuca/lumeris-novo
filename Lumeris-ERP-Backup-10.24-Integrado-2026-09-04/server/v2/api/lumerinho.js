@@ -613,10 +613,10 @@ const PERGUNTAS = {
   cliente_termo: "Serviço de quem? Me diz o cliente ou o projeto.",
   descricao: "Custo de quê? Ex.: frete, material, equipe",
   valor: "Qual é o valor? Ex.: R$ 500",
-  projeto: "De qual projeto? Me diz o nome do cliente ou o código (ex.: IE-100).",
+  projeto: "De qual projeto? Me diz o nome do cliente ou o código (ex.: LE 1424-12-26).",
   item: "Qual material? Me diz o nome do item como está no estoque.",
   qtd: "Qual a quantidade? Ex.: 10",
-  termo: "De qual projeto? Me diz o nome do cliente ou o código (ex.: IE-100).",
+  termo: "De qual projeto? Me diz o nome do cliente ou o código (ex.: LE 1424-12-26).",
 };
 /* Resolve projeto pelo nome do cliente/código; vários parecidos viram
  * pergunta numerada em vez de chutar. patch: campo que recebe o id. */
@@ -999,7 +999,7 @@ const ESCRITAS = {
       const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
         : (p.projeto ? await resolverProjeto(p.projeto) : null);
       if (p.projeto && !proj) throw new ApiError(
-        `Não encontrei o projeto "${p.projeto}" para vincular a entrada. Me diz o código (ex.: IE-100) ou o nome exato do cliente.`);
+        `Não encontrei o projeto "${p.projeto}" para vincular a entrada. Me diz o código (ex.: LE 1424-12-26) ou o nome exato do cliente.`);
       let aviso = "";
       if (p.nf && p.fornecedor) {
         const dup = await one(
@@ -1224,7 +1224,7 @@ const CONSULTAS_NOVAS = {
        ${p.termo ? "WHERE cliente ILIKE $1 OR COALESCE(id_projeto,'') ILIKE $1" : ""}
        ORDER BY id DESC LIMIT 12`, p.termo ? [like(p.termo)] : []);
     if (!rows.length) return { texto: p.termo
-      ? `Não encontrei projeto com "${p.termo}". Tenta o código (ex.: IE-100) ou "ver projetos".`
+      ? `Não encontrei projeto com "${p.termo}". Tenta o código (ex.: LE 1424-12-26) ou "ver projetos".`
       : "Nenhum projeto cadastrado ainda.",
       acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
     return { texto: `🏗️ Projetos (${rows.length}${rows.length === 12 ? "+" : ""}):` + "\n" +
@@ -1240,7 +1240,7 @@ const CONSULTAS_NOVAS = {
     const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
       : await resolverProjeto(p.termo, "projeto_id");
     if (!proj) return { texto: `Não encontrei projeto com "${p.termo}". ` +
-      'Tenta o código (ex.: IE-100), o nome completo ou "ver projetos".',
+      'Tenta o código (ex.: LE 1424-12-26), o nome completo ou "ver projetos".',
       acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
     const centro = centroDoProjeto(proj);
     const parc = await one(
@@ -1456,7 +1456,7 @@ const CONSULTAS_NOVAS = {
   },
   async projeto360(usuario, p) {
     exigirAba(usuario, ["projeto360", "financeiro", "instalacao"], "Projeto 360°");
-    if (!p.termo) throw new ApiError("Me diz o projeto. Ex.: \"projeto 360 do João\" ou \"custo do projeto IE-123\".");
+    if (!p.termo) throw new ApiError("Me diz o projeto. Ex.: \"projeto 360 do João\" ou \"custo do projeto LE 1424-12-26\".");
     const proj = await one(`SELECT id,id_projeto,cliente,status_projeto,venda_valor FROM instalacao
       WHERE cliente ILIKE $1 OR id_projeto ILIKE $1 ORDER BY id DESC LIMIT 1`, [like(p.termo)]);
     if (!proj) return { texto: `Não encontrei projeto com "${p.termo}".` };
@@ -1697,7 +1697,7 @@ const ESCRITAS_NOVAS = {
       if (!item) throw new ApiError(`Não encontrei item com "${p.item}". Confira o nome na tela de Estoque ou me diz de outro jeito.`);
       const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
         : await resolverProjeto(p.projeto);
-      if (!proj) throw new ApiError(`Não encontrei o projeto "${p.projeto}" para a saída (precisa ser projeto vendido). Me diz o código (ex.: IE-100) ou o nome exato do cliente.`);
+      if (!proj) throw new ApiError(`Não encontrei o projeto "${p.projeto}" para a saída (precisa ser projeto vendido). Me diz o código (ex.: LE 1424-12-26) ou o nome exato do cliente.`);
       const saldo = await saldoItem(item.id);
       const aviso = saldo !== null && Number(p.qtd) > saldo
         ? `\n⚠️ Saldo atual de "${item.nome}" é ${saldo} ${item.unidade || ""} — a saída de ${p.qtd} deixa o estoque negativo. Confirme só se a entrada ainda vai ser lançada.`
@@ -1793,7 +1793,7 @@ const ESCRITAS_NOVAS = {
       const proj = p.projeto_id ? await projetoPorId(p.projeto_id)
         : await resolverProjeto(p.projeto);
       if (!proj) throw new ApiError(
-        `Não encontrei o projeto "${p.projeto}". Me diz o código (ex.: IE-100) ou o nome exato do cliente.`);
+        `Não encontrei o projeto "${p.projeto}". Me diz o código (ex.: LE 1424-12-26) ou o nome exato do cliente.`);
       const categoria = p.categoria || categoriaCusto(p.descricao);
       const vencimento = p.vencimento || hoje();
       const body = { tipo: "Pagar", fornecedor_cliente: p.descricao,

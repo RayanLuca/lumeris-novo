@@ -245,7 +245,7 @@ export default function V2App() {
     custos: { ano: ctx.ano, mes: ctx.mesFech, empresa: 'ILUMINAR', status: 'OK' },
     instalacao: { empresa: 'LUMERIS', equipe: 'Terceirizada', status_nf: 'NÃO EMITIDA', status_projeto: 'A INICIAR' },
     manutencao: { empresa: 'LUMERIS', equipe: 'Terceirizada', status_nf: 'NÃO EMITIDA', status_fin: 'EM ANDAMENTO' },
-    seguro: { empresa: 'ILUMINAR', status_nf: 'NÃO EMITIDA', numero: 'ISS ', status_fin: 'PROPOSTA' },
+    seguro: { empresa: 'ILUMINAR', status_nf: 'NÃO EMITIDA', numero: 'LSS ', status_fin: 'PROPOSTA' },
     monitoramento: { empresa: 'ILUMINAR', status_nf: 'NÃO EMITIDA', numero: 'IMS ', status_fin: 'PROPOSTA' },
   }
   const crud = (pg) => (
@@ -256,7 +256,7 @@ export default function V2App() {
       extraBar={pg === 'custos' ? (
         <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={custosMes} onChange={(e) => setCustosMes(e.target.checked)} /> Só {MESES_LONGOS[ctx.mesFech - 1]}/{ctx.ano}</label>) : null}
       rowsHook={pg === 'custos' && custosMes ? (r) => r.filter((x) => x.ano === ctx.ano && x.mes === ctx.mesFech)
-        : SCHEMAS[pg].prefixo ? (r) => r.filter((x) => String(x.numero || '').trim().toUpperCase().startsWith(SCHEMAS[pg].prefixo)) : undefined} />
+        : SCHEMAS[pg].prefixo ? (r) => r.filter((x) => (SCHEMAS[pg].prefixos || [SCHEMAS[pg].prefixo]).some((pf) => String(x.numero || '').trim().toUpperCase().startsWith(pf))) : undefined} />
   )
   const telas = ctx && {
     crm: <Crm rota={rotaCrm} />,

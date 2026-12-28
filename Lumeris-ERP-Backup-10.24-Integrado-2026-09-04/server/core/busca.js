@@ -39,8 +39,20 @@ function parecida(t, palavras) {
   return palavras.some((p) => p[0] === t[0] && [-1, 0, 1].some((k) => perto(t, p.slice(0, t.length + k), limite)));
 }
 const semZeros = (t) => String(t).replace(/(^|\D)0+(?=\d)/g, "$1");
+// Código comercial antigo e novo são o mesmo código (28/12/2026): IE=LE,
+// MN=LMN, ISS=LSS. O texto buscável ganha a forma equivalente, então buscar
+// "MN 356" acha o projeto exibido "LMN 356-11-26" e vice-versa. Só com
+// número de código (2+ dígitos ou com data curta, sem % depois): ISS de
+// imposto ("ISS 5%") e IE de inscrição estadual longa não viram código.
+const ALIAS_CODIGO = { ie: "le", le: "ie", mn: "lmn", lmn: "mn", iss: "lss", lss: "iss" };
+const RE_CODIGO_BUSCA = /\b(ie|le|mn|lmn|iss|lss)[\s-]*(\d{2,5}(?:-\d{1,2}-\d{2,4})?)(?![\d%])/gi;
+function comAliasCodigo(texto) {
+  const extra = [];
+  for (const m of String(texto).matchAll(RE_CODIGO_BUSCA)) extra.push(`${ALIAS_CODIGO[m[1].toLowerCase()]} ${m[2]}`);
+  return extra.length ? `${texto} ${extra.join(" ")}` : texto;
+}
 function preparar(campos) {
-  const textos = (Array.isArray(campos) ? campos : [campos]).map(emTexto);
+  const textos = (Array.isArray(campos) ? campos : [campos]).map(emTexto).map(comAliasCodigo);
   const simples = textos.map((t) => semAcento(t).replace(/[^a-z0-9\s]/g, ""));
   return { simples, juntos: textos.map(junto), semZeros: textos.map((t) => junto(semZeros(t))), palavras: () => semAcento(textos.join(" ")).split(/[^a-z0-9]+/).filter(Boolean) };
 }

@@ -14,6 +14,7 @@ const comercial = require("./comercial");
 const fiscal = require("./fiscal");
 const R = require("./fiscal-regras");
 const estoqueBase = require("./estoque-base");
+const { converterCodigoComercial } = require("./projeto-codigo");
 
 const EMPRESAS = ["ILUMINAR", "LUMERIS"];
 const r2 = (x) => R.pyRound(num(x), 2);
@@ -85,7 +86,7 @@ function dataEncerramento(r) {
   const con = parseDate(r.data_conclusao);
   return maior(parseDate(r.data_entrada), num(r.final) > 0 ? con : null) || con || MIN;
 }
-// O ID do contrato repete a cada boleto e às vezes só o sufixo muda (MN 316-08-26, MN 316-08-27): vale o que vem antes do hífen.
+// O ID do contrato repete a cada boleto e às vezes só o sufixo muda (LMN 316-08-26, LMN 316-08-27): vale o que vem antes do hífen.
 const chaveContrato = (r) => normTxt(r.id_contrato).split("-")[0].trim() || normTxt(r.cliente);
 async function primeiraVez(chave, hoje) {
   const r = await one("SELECT visto FROM contratos_visto WHERE chave=$1", [chave]);
@@ -96,10 +97,10 @@ async function primeiraVez(chave, hoje) {
 // Projetos com tipo, início, saldo a receber e a data em que ficaram totalmente recebidos (qualquer saldo mantém em aberto).
 async function projetosFin(p, data, hoje) {
   const out = [], baixaDe = (t, id) => ind.baixa(data, t, id);
-  for (const [tipo, tab, iniK, sub] of [["IE/LE", "instalacao", "inicio", "instalação"], ["MN", "manutencao", "data", "manutenção"]]) {
+  for (const [tipo, tab, iniK, sub] of [["LE", "instalacao", "inicio", "instalação"], ["LMN", "manutencao", "data", "manutenção"]]) {
     for (const r of asList(data[tab])) {
       const venda = num(r.venda_valor);
-      const x = { tipo, sub, nome: `${s(r.id_projeto)} ${s(r.cliente)}`.trim(), inicio: parseDate(r[iniK]) || MIN, enc: null, saldo: 0,
+      const x = { tipo, sub, nome: `${converterCodigoComercial(r.id_projeto)} ${s(r.cliente)}`.trim(), inicio: parseDate(r[iniK]) || MIN, enc: null, saldo: 0,
         aviso: "", empresa: ind.empresaDo(r, p) };
       out.push(x);
       if (venda <= 0) {
@@ -126,7 +127,7 @@ async function projetosFin(p, data, hoje) {
     const datas = linhas.map((r) => parseDate(r.vencimento)).filter(Boolean), recs = linhas.map((r) => parseDate(r.data_recebimento)).filter(Boolean);
     let inicio = datas.length ? menor(datas) : MIN;
     if (inicio > hoje) inicio = menor([inicio, await primeiraVez(k, hoje)]);   // 1º boleto no futuro: vale desde que apareceu aqui
-    out.push({ tipo: "MN", sub: "contínua", nome: `${s(linhas[0].id_contrato)} ${s(linhas[0].cliente)} (contínua)`.trim(), inicio,
+    out.push({ tipo: "LMN", sub: "contínua", nome: `${converterCodigoComercial(linhas[0].id_contrato)} ${s(linhas[0].cliente)} (contínua)`.trim(), inicio,
       enc: abertas.length ? null : maior(...recs, ...datas) || MIN, saldo: r2(somaDe(abertas, (r) => num(r.venda_valor))), aviso: "",
       empresa: ind.empresaDo(linhas[0], p, "continua") });
   }
@@ -134,7 +135,7 @@ async function projetosFin(p, data, hoje) {
     const valor = num(r.valor);
     if (valor <= 0) continue;
     const bx = baixaDe("seguros", r.id), saldo = r2(valor - num(r.recebido) - (bx ? bx[0] : 0));
-    out.push({ tipo: "IMS/ISS", sub: "seguro/monitoramento", nome: `${s(r.numero)} ${s(r.cliente)}`.trim(), inicio: parseDate(r.data) || MIN,
+    out.push({ tipo: "IMS/LSS", sub: "seguro/monitoramento", nome: `${converterCodigoComercial(r.numero)} ${s(r.cliente)}`.trim(), inicio: parseDate(r.data) || MIN,
       enc: saldo > 0.005 ? null : maior(parseDate(r.data_recebimento), bx ? parseDate(bx[1]) : null) || parseDate(r.data) || MIN,
       saldo: Math.max(saldo, 0), aviso: "", empresa: ind.empresaDo(r, p, "seguros") });
   }
@@ -145,7 +146,7 @@ async function projetosBloco(p, data, ini, fim, visao, hoje) {
   const aberto = (d) => todos.filter((x) => x.inicio <= d && (x.enc === null || x.enc > d));
   const ant = aberto(somarDias(ini, -1)), atu = aberto(fim);
   const novos = todos.filter((x) => ini <= x.inicio && x.inicio <= fim), enc = todos.filter((x) => x.enc !== null && ini <= x.enc && x.enc <= fim);
-  const porTipo = (f) => Object.fromEntries(["MN", "IE/LE", "IMS/ISS"].map((t) => [t, f(t)]));
+  const porTipo = (f) => Object.fromEntries(["LMN", "LE", "IMS/LSS"].map((t) => [t, f(t)]));
   const cont = (l) => porTipo((t) => l.filter((x) => x.tipo === t).length);
   const nomes = (l) => porTipo((t) => l.filter((x) => x.tipo === t).map((x) => x.nome).sort(porTexto((x) => x)));
   const dentro = new Set(atu);

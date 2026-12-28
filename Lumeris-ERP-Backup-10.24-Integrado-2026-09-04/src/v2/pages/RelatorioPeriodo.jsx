@@ -71,7 +71,7 @@ export default function Relatorio() {
   if (erro) return <div className="err">{erro}</div>
   if (!d) return <div className="empty">Carregando…</div>
   const e = d.entradas, s = d.saidas, p = d.projetos
-  const sel = (t) => ['MN', 'IE/LE', 'IMS/ISS'].map((k) => [k === 'IMS/ISS' ? 'Seguro / monitoramento' : k, t[k]])
+  const sel = (t) => ['LMN', 'LE', 'IMS/LSS'].map((k) => [k === 'IMS/LSS' ? 'Seguro / monitoramento' : k, t[k]])
   // resumo do período e comparação com o período anterior
   // 1º/12/2026: recebido/pago/resultado = conta única do banco (a mesma do Fluxo de caixa e da Análise Controller)
   const cx = d.caixa || { recebimentos: e.realizados || 0, pagamentos: s.total || 0 }
@@ -201,9 +201,9 @@ export default function Relatorio() {
             <Lin l="Encerrados" v={p.encerrados} />
             <Lin l="Novos" v={p.novos} />
             <Lin l="Total atualizado" v={p.total_atualizado} cls="strong" />
-            <Lin l={`MN – Manutenção (${p.mn_detalhe.manutencao} projetos + ${p.mn_detalhe.continua} contínuas)`} v={p.atualizado_por_tipo['MN']} />
-            <Lin l="IE/LE – Instalação" v={p.atualizado_por_tipo['IE/LE']} />
-            <Lin l="Seguro / monitoramento" v={p.atualizado_por_tipo['IMS/ISS']} />
+            <Lin l={`LMN – Manutenção (${p.mn_detalhe.manutencao} projetos + ${p.mn_detalhe.continua} contínuas)`} v={p.atualizado_por_tipo['LMN']} />
+            <Lin l="LE – Instalação" v={p.atualizado_por_tipo['LE']} />
+            <Lin l="Seguro / monitoramento" v={p.atualizado_por_tipo['IMS/LSS']} />
             <Lin l="Vencido (nº de lançamentos)" v={e.vencidos_lista.length} />
           </tbody></table>
           <table className="t"><tbody>
@@ -233,11 +233,11 @@ export default function Relatorio() {
       <div className="card">
         <h3 className="rtit">Encerrados no {nomeRef}</h3>
         <div className="grid g3">
-          {['MN', 'IE/LE', 'IMS/ISS'].map((t) => (
-            <div key={t}><b>{t === 'IMS/ISS' ? 'Seguro / monitoramento' : t}</b>{p.encerrados_lista[t].length === 0 ? <div className="sub">—</div> : <ul style={{ margin: '6px 0', paddingLeft: 18 }}>{p.encerrados_lista[t].map((n) => <li key={n}>{n}</li>)}</ul>}</div>))}
+          {['LMN', 'LE', 'IMS/LSS'].map((t) => (
+            <div key={t}><b>{t === 'IMS/LSS' ? 'Seguro / monitoramento' : t}</b>{p.encerrados_lista[t].length === 0 ? <div className="sub">—</div> : <ul style={{ margin: '6px 0', paddingLeft: 18 }}>{p.encerrados_lista[t].map((n) => <li key={n}>{n}</li>)}</ul>}</div>))}
         </div>
         {p.novos > 0 && <><h4 style={{ margin: '12px 0 4px', fontSize: 13 }}>Novos no {nomeRef}</h4><div className="grid g3">
-          {['MN', 'IE/LE', 'IMS/ISS'].map((t) => (<div key={t}><b>{t === 'IMS/ISS' ? 'Seguro / monitoramento' : t}</b><ul style={{ margin: '6px 0', paddingLeft: 18 }}>{p.novos_lista[t].map((n) => <li key={n}>{n}</li>)}</ul></div>))}</div></>}
+          {['LMN', 'LE', 'IMS/LSS'].map((t) => (<div key={t}><b>{t === 'IMS/LSS' ? 'Seguro / monitoramento' : t}</b><ul style={{ margin: '6px 0', paddingLeft: 18 }}>{p.novos_lista[t].map((n) => <li key={n}>{n}</li>)}</ul></div>))}</div></>}
       </div>
       {toast}
     </div>

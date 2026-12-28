@@ -2526,7 +2526,7 @@ async function importarLoteEmitidas(arquivos) {
 
 // ------------------------------------------------------------------ planilhas de notas
 const PLANILHA_COLUNAS = ["Nº NF", "DATA", "FORNECEDOR", "CIDADE", "ESTADO", "TIPO NF",
-  "CNPJ/CPF CLIENTE", "VALOR", "IE / MN", "STATUS", "PDF", "NF"];
+  "CNPJ/CPF CLIENTE", "VALOR", "LE / LMN", "STATUS", "PDF", "NF"];
 const RECEBIDAS_COLUNAS = ["Nº NF", "DATA", "FORNECEDOR", "CNPJ", "TIPO NF", "CIDADE",
   "ESTADO", "VALOR", "STATUS", "PDF", "XML"];
 const TIPO_NF = { NFSE: "Serviço", NFE: "Produto" };

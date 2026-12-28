@@ -163,7 +163,8 @@ const CAMPOS_OPORT = ["titulo", "cliente_nome", "cliente_id", "cpf_cnpj", "telef
 const ETAPAS_COM_PROPOSTA = ["PROPOSTA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO"];
 const GESTAO = ["admin", "master", "financeiro"];
 const TIPOS_CONVERSA = ["Ligação", "WhatsApp", "E-mail", "Reunião", "Visita", "Nota"];
-const SIGLA = { instalacao: "IE", manutencao: "MN", preventiva: "MP", seguro: "ISS", monitoramento: "IMS", material: "MAT" };
+// 28/12/2026 (pedido do Rayan): IE vira LE, MN vira LMN, ISS vira LSS.
+const SIGLA = { instalacao: "LE", manutencao: "LMN", preventiva: "MP", seguro: "LSS", monitoramento: "IMS", material: "MAT" };
 const CATEGORIAS_ANEXO = { conta_energia: "Conta de energia", foto: "Foto do local", documento: "Documento" };
 const EXTENSOES = {
   ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -291,22 +292,25 @@ const FONTES_ID = [["instalacao", "id_projeto"], ["manutencao", "id_projeto"], [
 const ano2 = (v) => { const t = str(v); return t.length > 2 ? t.slice(-2) : t; };
 
 // 23/12/2026 (pedido do usuário): cada tipo de venda tem a sua sequência, sem zerar na virada do
-// ano: "IE 1424-12-26", "MN 0374-12-26", "MP 0105-12-26", "MAT 0103-12-26", "ISS 076-12-26",
-// "IMS 003-12-26". INICIO_SEQUENCIA é de onde o usuário mandou começar; depois disso vale o
-// contador guardado (params) e o administrador pode mudar em Parâmetros. Número já usado é pulado.
-const SIGLAS_PROJETO = ["IE", "MN", "MP", "MAT", "ISS", "IMS"];
-const INICIO_SEQUENCIA = { IE: 1424, MN: 374, MP: 105, MAT: 103, ISS: 76, IMS: 3 };
-const CASAS_NUMERO = { IE: 4, MN: 4, MP: 4, MAT: 4, ISS: 3, IMS: 3 };
+// ano: "LE 1424-12-26", "LMN 0374-12-26", "MP 0105-12-26", "MAT 0103-12-26", "LSS 076-12-26",
+// "IMS 003-12-26" (28/12/2026: IE->LE, MN->LMN, ISS->LSS; número novo já nasce na sigla nova e
+// o contador guardado na sigla antiga continua valendo — ver numeracaoConfig). INICIO_SEQUENCIA
+// é de onde o usuário mandou começar; depois disso vale o contador guardado (params) e o
+// administrador pode mudar em Parâmetros. Número já usado (sigla antiga ou nova) é pulado.
+const SIGLAS_PROJETO = ["LE", "LMN", "MP", "MAT", "LSS", "IMS"];
+const SIGLA_ANTIGA = { LE: "IE", LMN: "MN", LSS: "ISS" };
+const INICIO_SEQUENCIA = { LE: 1424, LMN: 374, MP: 105, MAT: 103, LSS: 76, IMS: 3 };
+const CASAS_NUMERO = { LE: 4, LMN: 4, MP: 4, MAT: 4, LSS: 3, IMS: 3 };
 const CHAVE_NUMERACAO = "numeracao_projetos";
 const formatarId = (sigla, n, mes, ano) => `${sigla} ${String(n).padStart(CASAS_NUMERO[sigla] || 4, "0")}-${mm(mes)}-${ano2(ano)}`;
 async function numerosUsados(db) {
   const usados = Object.fromEntries(SIGLAS_PROJETO.map((x) => [x, new Set()]));
-  // proposta (LE) e venda de instalação (IE) dividem o número: a proposta LE 1424 vira a venda IE 1424
+  // proposta e projeto dividem o número; código gravado na sigla antiga
+  // (IE/MN/ISS) ocupa o mesmo número na sequência nova (LE/LMN/LSS)
   const marcar = (v) => {
     const m = RE_ID.exec(str(v));
     if (!m) return;
-    // proposta e projeto dividem o número: LE->IE, LMN->MN, LSS->ISS
-    const sigla = ({ LE: "IE", LMN: "MN", LSS: "ISS" })[m[1].toUpperCase()] || m[1].toUpperCase();
+    const sigla = ({ IE: "LE", MN: "LMN", ISS: "LSS" })[m[1].toUpperCase()] || m[1].toUpperCase();
     if (usados[sigla]) usados[sigla].add(Number(m[2]));
   };
   for (const [tab, col] of FONTES_ID)
@@ -319,23 +323,25 @@ async function numerosUsados(db) {
 }
 
 // Número da proposta: "LE 0001-12-26". Nasce no primeiro PDF da proposta e fica guardado na
-// proposta e na oportunidade; quando a venda é registrada vira "IE 0001-12-26" (mesmo número).
-const RE_LE = /^\s*LE\s+(\d+)-(\d{1,2})-(\d{2,4})\s*$/i;
+// proposta e na oportunidade; quando a venda é registrada o projeto fica com o mesmo número.
+// Proposta/venda antiga gravada como IE é lida e devolvida como LE (mesmo número).
+const RE_LE = /^\s*(?:LE|IE)\s+(\d+)-(\d{1,2})-(\d{2,4})\s*$/i;
+const comoLe = (v) => { const m = RE_LE.exec(str(v)); return m ? `LE ${m[1]}-${m[2]}-${m[3]}` : str(v).trim(); };
 async function numeroProposta(precId, oportId) {
   return transacao(async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
     if (oportId) {
       const v = await tx.one("SELECT id_projeto FROM vendas WHERE oportunidade_id=$1 AND id_projeto IS NOT NULL ORDER BY id DESC LIMIT 1", [oportId]);
-      if (v && str(v.id_projeto)) return str(v.id_projeto);
+      if (v && str(v.id_projeto)) return comoLe(v.id_projeto);
     }
     const p = await tx.one("SELECT numero_proposta FROM precificacoes WHERE id=$1", [precId]);
     const op = oportId ? await tx.one("SELECT numero FROM crm_oportunidades WHERE id=$1", [oportId]) : null;
-    let n = op && RE_LE.test(str(op.numero)) ? str(op.numero).trim()
-      : (p && RE_LE.test(str(p.numero_proposta)) ? str(p.numero_proposta).trim() : "");
+    let n = op && RE_LE.test(str(op.numero)) ? comoLe(op.numero)
+      : (p && RE_LE.test(str(p.numero_proposta)) ? comoLe(p.numero_proposta) : "");
     if (!n) {
       const hoje = hojeIso();
       const ano = Number(hoje.slice(0, 4)), mes = Number(hoje.slice(5, 7));
-      const k = await reservarNumero(tx, "IE");
+      const k = await reservarNumero(tx, "LE");
       n = `LE ${String(k).padStart(4, "0")}-${mm(mes)}-${ano2(ano)}`;
     }
     if (p && str(p.numero_proposta).trim() !== n) {
@@ -348,10 +354,11 @@ async function numeroProposta(precId, oportId) {
   });
 }
 // Número da proposta LMN/LSS (28/12/2026): mesma sequência do projeto que ela
-// vira na venda (LMN usa a sequência MN, LSS a ISS), reservado no 1º PDF e
-// guardado na proposta; na oportunidade só entra se ela ainda não tem número
-// (não sobrescreve o número de outro modelo já reservado).
-const SEQ_MODELO = { LMN: "MN", LSS: "ISS" };
+// vira na venda, reservado no 1º PDF e guardado na proposta; na oportunidade
+// só entra se ela ainda não tem número (não sobrescreve o número de outro
+// modelo já reservado). Número antigo gravado MN/ISS é devolvido LMN/LSS.
+const SEQ_MODELO = { LMN: "LMN", LSS: "LSS" };
+const ANTIGA_MODELO = { LMN: "MN", LSS: "ISS" };
 async function numeroPropostaModelo(precId, oportId, modelo) {
   const seq = SEQ_MODELO[modelo];
   if (!seq) return numeroProposta(precId, oportId);
@@ -359,11 +366,12 @@ async function numeroPropostaModelo(precId, oportId, modelo) {
     await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
     if (oportId) {
       const v = await tx.one("SELECT id_projeto FROM vendas WHERE oportunidade_id=$1 AND id_projeto IS NOT NULL ORDER BY id DESC LIMIT 1", [oportId]);
-      if (v && str(v.id_projeto)) return str(v.id_projeto);
+      if (v && str(v.id_projeto)) return str(v.id_projeto).trim().replace(new RegExp("^" + ANTIGA_MODELO[modelo] + "\\b", "i"), modelo);
     }
     const p = await tx.one("SELECT numero_proposta FROM precificacoes WHERE id=$1", [precId]);
-    const re = new RegExp("^\\s*" + modelo + "\\s+\\d+-\\d{1,2}-\\d{2,4}\\s*$", "i");
-    let n = p && re.test(str(p.numero_proposta)) ? str(p.numero_proposta).trim() : "";
+    const re = new RegExp("^\\s*(?:" + modelo + "|" + ANTIGA_MODELO[modelo] + ")\\s+(\\d+-\\d{1,2}-\\d{2,4})\\s*$", "i");
+    const mAnt = p ? re.exec(str(p.numero_proposta)) : null;
+    let n = mAnt ? `${modelo} ${mAnt[1]}` : "";
     if (!n) {
       const hoje = hojeIso();
       const k = await reservarNumero(tx, seq);
@@ -385,7 +393,8 @@ async function numeracaoConfig(db) {
   try { cfg = asMap(r && r.valor ? JSON.parse(r.valor) : {}); } catch { cfg = {}; }
   const lido = asMap(cfg.tipos);
   return Object.fromEntries(SIGLAS_PROJETO.map((x) => {
-    const n = Math.trunc(Number(lido[x]) || 0);
+    // contador guardado antes da troca de sigla (IE/MN/ISS) continua valendo
+    const n = Math.trunc(Number(lido[x]) || Number(lido[SIGLA_ANTIGA[x]]) || 0);
     return [x, n > 0 ? n : INICIO_SEQUENCIA[x]];
   }));
 }
@@ -414,7 +423,7 @@ async function verNumeracao(ctx) {
 }
 async function salvarNumeracao(ctx, quem, ip, d0) {
   if (!ctx.chefe) throw new ApiError("Só o administrador altera a numeração dos projetos.", 403);
-  const d = asMap(d0), sigla = s(d.sigla).trim().toUpperCase(), proximo = Number(d.proximo);
+  const d = asMap(d0), sigla = ({ IE: "LE", MN: "LMN", ISS: "LSS" })[s(d.sigla).trim().toUpperCase()] || s(d.sigla).trim().toUpperCase(), proximo = Number(d.proximo);
   if (!SIGLAS_PROJETO.includes(sigla)) throw new ApiError("Informe o tipo de venda.");
   if (!Number.isInteger(proximo) || proximo < 1 || proximo > 999999) throw new ApiError("Informe um número inteiro maior que zero.");
   await transacao(async (tx) => {
@@ -429,7 +438,7 @@ async function salvarNumeracao(ctx, quem, ip, d0) {
   return verNumeracao(ctx);
 }
 
-// Identificação da venda: sigla do tipo + número da sequência + mês + ano ("IE 1424-12-26").
+// Identificação da venda: sigla do tipo + número da sequência + mês + ano ("LE 1424-12-26").
 async function montarId(tx, sigla, dataIso) {
   const d = parseDate(dataIso) || hojeIso();
   return formatarId(sigla, await reservarNumero(tx, sigla), Number(d.slice(5, 7)), Number(d.slice(0, 4)));
@@ -1348,9 +1357,16 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
     venda.cliente_id = clienteId;
     venda.id = await insertDinamico(tx, "vendas", venda);
     venda.mod_pagto = formas.length === 0 ? null : formas.join(", ");
-    const mLe = SIGLA[tipo] === "IE" ? RE_LE.exec(str(o.numero)) : null;
-    const idLe = mLe ? `IE ${mLe[1]}-${mLe[2]}-${mLe[3]}` : "";
-    const jaUsado = idLe ? await tx.one("SELECT 1 AS x FROM instalacao WHERE id_projeto=$1 LIMIT 1", [idLe]) : null;
+    // proposta já numerada (LE/LMN/LSS, ou antiga IE/MN/ISS): o projeto nasce
+    // com o mesmo número, na sigla nova
+    const reProp = new RegExp("^\\s*(?:" + SIGLA[tipo] + "|" + (SIGLA_ANTIGA[SIGLA[tipo]] || SIGLA[tipo]) + ")\\s+(\\d+)-(\\d{1,2})-(\\d{2,4})\\s*$", "i");
+    const mLe = ["LE", "LMN", "LSS"].includes(SIGLA[tipo]) ? reProp.exec(str(o.numero)) : null;
+    const idLe = mLe ? `${SIGLA[tipo]} ${mLe[1]}-${mLe[2]}-${mLe[3]}` : "";
+    let jaUsado = null;
+    if (idLe) for (const [tab, col] of FONTES_ID) {
+      jaUsado = await tx.one(`SELECT 1 AS x FROM ${tab} WHERE ${col}=$1 LIMIT 1`, [idLe]);
+      if (jaUsado) break;
+    }
     venda.id_projeto = idLe && !jaUsado ? idLe : await montarId(tx, SIGLA[tipo], ou(o.criado_em, data));
     const dest = projetoDestino(o, venda, clienteId, parcelas);
     const ref = await insertProjeto(tx, dest.tab, dest.campos);
