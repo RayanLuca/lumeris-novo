@@ -15,6 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const { query, one, all, transacao } = require("../core/database");
+const { lerConta, enderecoLinha } = require("../core/conta-energia");
 const { ApiError } = require("../core/auth-util");
 const { s, str, asMap, hojeIso } = require("./_util");
 
@@ -224,7 +225,7 @@ function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
     contratante_nome: texto(p.cliente || o.cliente_nome || t.nome, 200),
     contratante_documento: fmtDoc(t.cpf_cnpj || o.cpf_cnpj),
     contratante_endereco: enderecoDe(t),
-    contratante_cep: texto(t.cep, 12),
+    contratante_cep: texto(t.cep, 12).replace(/^(\d{5})(\d{3})$/, "$1-$2"),
     contratante_cidade: texto(t.municipio || o.cidade, 80),
     contratante_uf: texto(t.uf, 2).toUpperCase(),
     instalacao_endereco: "", instalacao_cep: "", instalacao_cidade: "", instalacao_uf: "",
@@ -268,6 +269,14 @@ function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
     } else if (k.endsWith("_documento")) dados[k] = fmtDoc(v);
     else if (k.endsWith("_uf")) dados[k] = texto(v, 2).toUpperCase();
     else if (Object.prototype.hasOwnProperty.call(dados, k)) dados[k] = texto(v, 300);
+  }
+  // a obra é no endereço da conta de energia lida no CRM; sem ela, no endereço do cliente
+  const conta = lerConta(o.conta_energia);
+  if (conta && conta.logradouro && !dados.instalacao_endereco && !dados.instalacao_cep) {
+    dados.instalacao_endereco = texto(enderecoLinha(conta), 200);
+    dados.instalacao_cep = texto(conta.cep, 12);
+    if (!dados.instalacao_cidade) dados.instalacao_cidade = texto(conta.municipio, 80);
+    if (!dados.instalacao_uf) dados.instalacao_uf = texto(conta.uf, 2).toUpperCase();
   }
   if (!dados.instalacao_endereco) dados.instalacao_endereco = dados.contratante_endereco;
   if (!dados.instalacao_cep) dados.instalacao_cep = dados.contratante_cep;

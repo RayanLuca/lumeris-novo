@@ -17,7 +17,10 @@ function HomModal({ h, op, onClose, salvo }) {
   const portal = (op.distribuidoras.find((x) => x.nome === d.distribuidora) || {}).portal
   function ligarOp(e) {
     const o = op.oportunidades.find((x) => String(x.id) === e.target.value)
-    setD({ ...d, oportunidade_id: o ? o.id : null, ...(o ? { cliente_nome: d.cliente_nome || o.cliente, cidade: d.cidade || o.cidade, id_projeto: o.id_projeto || d.id_projeto } : {}) })
+    setD({ ...d, oportunidade_id: o ? o.id : null, ...(o ? { cliente_nome: d.cliente_nome || o.cliente, cidade: d.cidade || o.cidade, id_projeto: o.id_projeto || d.id_projeto,
+      // da conta de energia lida em Fotos e docs do CRM
+      uc: d.uc || o.uc || '', endereco: d.endereco || o.endereco || '', ...(!d.cidade && !o.cidade && o.municipio ? { cidade: o.municipio } : {}),
+      ...(!d.id && o.distribuidora ? { distribuidora: o.distribuidora } : {}), ...(o.uc ? { documentos: { ...d.documentos, conta: true } } : {}) } : {}) })
   }
   async function enderecoSaiu(e) {
     const r = await enderecoPorCep(e.target.value)

@@ -15,6 +15,8 @@ import ContratoModal from './Contrato'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 import { converterCodigoComercial } from '../lib/codigoProjeto'
+import { ConferirConta, SoltarConta, ehConta, lerArquivosConta, mediaConsumo } from '../components/LeitorConta'
+import { chaveNome } from '../lib/contaEnergia'
 
 const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', NEGOCIACAO_FUTURA: 'Negociação futura', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
@@ -127,10 +129,10 @@ function ClienteCampo({ o, setO, travado }) {
   if (o.cliente_id || travado) return (
     <Field label="Cliente *"><div className="row" style={{ gap: 8, minHeight: 36 }}><b>{o.cliente_nome}</b>
       {!travado && !o.id && <button type="button" className="link" onClick={() => { setO((x) => ({ ...x, cliente_id: null, cliente_nome: '', cpf_cnpj: '' })); setBusca('') }}>trocar</button>}</div></Field>)
-  if (novo) return (
+  if (novo || o._conta) return (
     <Field label="Cliente novo (só o nome já basta) *"><div className="row" style={{ gap: 8 }}>
       <input autoFocus value={o.cliente_nome} onChange={(e) => setO((x) => ({ ...x, cliente_nome: e.target.value }))} placeholder="Nome do cliente" />
-      <button type="button" className="link" onClick={() => setNovo(false)}>buscar no cadastro</button></div></Field>)
+      <button type="button" className="link" onClick={() => { setNovo(false); setBusca(o.cliente_nome); setO((x) => ({ ...x, _conta: x._conta ? { ...x._conta, buscar: true } : undefined })) }}>buscar no cadastro</button></div></Field>)
   return (
     <Field label="Cliente do cadastro *"><div style={{ position: 'relative' }}>
       <input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite o nome, o ID L001 ou o CPF/CNPJ" />
@@ -170,9 +172,33 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
     setAvisoCad(r.erro ? 'CEP: ' + r.erro : '')
     if (r.municipio) setO((x) => ({ ...x, cidade: r.municipio }))
   }
+  // oportunidade nova: a conta de energia já traz o nome e a cidade; o resto é gravado ao abrir a oportunidade
+  const [lendo, setLendo] = useState(''), [leitura, setLeitura] = useState(null)
+  async function lerConta(arqs) {
+    const contas = arqs.filter(ehConta)
+    if (!contas.length) { setAvisoCad('Solte a conta de energia em PDF ou foto.'); return }
+    setAvisoCad(''); setLendo('Lendo a conta…')
+    setLeitura(await lerArquivosConta(contas, setLendo)); setLendo('')
+  }
+  async function usarConta(conta, extra) {
+    let cad = null
+    if (!o.cliente_id && conta.titular) {
+      const l = await api(`fiscal/tomadores?q=${encodeURIComponent(conta.titular)}`).catch(() => [])
+      const iguais = l.filter((c) => chaveNome(c.nome) === chaveNome(conta.titular))
+      if (iguais.length === 1) cad = iguais[0]
+    }
+    setO((x) => ({ ...x, _conta: { conta, extra, arquivos: leitura.arquivos }, cidade: x.cidade || conta.municipio,
+      ...(cad ? { cliente_id: cad.id, cliente_nome: cad.nome, cpf_cnpj: cad.cpf_cnpj || '', telefone: x.telefone || cad.telefone || '', email: x.email || cad.email || '' }
+        : x.cliente_id ? {} : { cliente_nome: x.cliente_nome || conta.titular }) }))
+    setLeitura(null)
+  }
   return <fieldset disabled={ganho} style={{ border: 0, padding: 0, margin: 0 }}>
     <h2 className="op-h">Dados da oportunidade</h2>
     <div className="sub">Tipo: <b>{op.tipos[o.tipo] || '–'}</b>{!ganho && <> · <button type="button" className="link" onClick={trocarTipo}>trocar o tipo</button></>}</div>
+    {!o.id && <div style={{ marginBottom: 14 }}>
+      <SoltarConta ocupado={lendo} onArquivos={lerConta} texto={o._conta ? `Conta lida: ${o._conta.arquivos.map((a) => a.name).join(', ')}` : 'Arraste aqui a conta de energia (PDF ou foto) para preencher o cliente'} />
+    </div>}
+    {leitura && <ConferirConta leitura={leitura} cliente={o.cliente_nome} onClose={() => setLeitura(null)} onSalvar={usarConta} />}
     <div className="fgrp"><h4>Cliente</h4><div className="fields">
       <ClienteCampo o={o} setO={setO} travado={ganho || !!o.id} />
       {!o.cliente_id && !o.id && <Field label="CPF ou CNPJ"><input value={o.cpf_cnpj || ''} onChange={u('cpf_cnpj')} onBlur={docSaiu} placeholder="o CNPJ preenche o resto" /></Field>}
@@ -200,18 +226,49 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
 // ------------------------------------------------------------------ 4. fotos e documentos
 const CATS = [['conta_energia', 'Conta de energia'], ['foto', 'Foto do local'], ['documento', 'Documento']]
 const lerArquivo = (f) => new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = falha; r.readAsDataURL(f) })
+async function anexarArquivo(id, cat, a) {
+  if (a.size > 10 * 1024 * 1024) throw new Error(`${a.name}: maior que 10 MB.`)
+  await api(`crm/oportunidades/${id}/anexos`, { method: 'POST', body: { categoria: cat, nome: a.name, base64: await lerArquivo(a) } })
+}
+async function gravarConta(id, conta, extra, arquivos) {
+  const r = await api(`crm/oportunidades/${id}/conta-energia`, { method: 'PUT', body: { conta, ...extra } })
+  for (const a of arquivos || []) await anexarArquivo(id, 'conta_energia', a)
+  return r
+}
 function SecArquivos({ o, depois }) {
+  const [lendo, setLendo] = useState(''), [leitura, setLeitura] = useState(null), [feito, setFeito] = useState('')
+  let conta = null
+  try { conta = o.conta_energia ? JSON.parse(o.conta_energia) : null } catch { /* ilegível: lê de novo */ }
   const [lista, setLista] = useState([]), [erro, setErro] = useState(''), [enviando, setEnviando] = useState('')
   const load = () => api(`crm/oportunidades/${o.id}/anexos`).then(setLista).catch((e) => setErro(e.message))
   useEffect(() => { load() }, [o.id]) // eslint-disable-line
-  async function enviar(cat, e) {
-    const arqs = [...e.target.files]; e.target.value = ''
+  // lê as contas soltas e abre a conferência; os arquivos são anexados ao salvar
+  async function contas(arqs) {
+    const boas = arqs.filter(ehConta)
+    setFeito(''); setErro('')
+    if (!boas.length) { setErro('Solte a conta de energia em PDF ou foto (JPG, PNG, WEBP).'); return }
+    const grande = boas.find((a) => a.size > 10 * 1024 * 1024)
+    if (grande) { setErro(`${grande.name}: maior que 10 MB.`); return }
+    setLendo('Lendo a conta…'); setLeitura(await lerArquivosConta(boas, setLendo, conta)); setLendo('')
+  }
+  async function lerAnexo(a) {
+    setFeito(''); setErro(''); setLendo('Lendo a conta…')
+    try {
+      const res = await fetch(`/api/v2/crm/anexos/${a.id}`)
+      if (!res.ok) throw new Error('Não consegui abrir o arquivo.')
+      const l = await lerArquivosConta([new File([await res.blob()], a.nome, { type: res.headers.get('Content-Type') || '' })], setLendo, conta)
+      setLeitura({ ...l, arquivos: [] })
+    } catch (er) { setErro(er.message) } finally { setLendo('') }
+  }
+  async function salvarConta(c, extra) {
+    const r = await gravarConta(o.id, c, extra, leitura.arquivos)
+    setLeitura(null); setFeito(`Dados da conta salvos.${r.completou.length ? ` Também preenchi: ${r.completou.join(', ')}.` : ''}`); load(); depois()
+  }
+  function enviar(cat, e) { const arqs = [...e.target.files]; e.target.value = ''; return enviarArquivos(cat, arqs) }
+  async function enviarArquivos(cat, arqs) {
     setEnviando(cat); setErro('')
     try {
-      for (const a of arqs) {
-        if (a.size > 10 * 1024 * 1024) throw new Error(`${a.name}: maior que 10 MB.`)
-        await api(`crm/oportunidades/${o.id}/anexos`, { method: 'POST', body: { categoria: cat, nome: a.name, base64: await lerArquivo(a) } })
-      }
+      for (const a of arqs) await anexarArquivo(o.id, cat, a)
     } catch (er) { setErro(er.message) } finally { setEnviando(''); load(); depois() }
   }
   async function tirar(a) {
@@ -222,12 +279,22 @@ function SecArquivos({ o, depois }) {
     <h2 className="op-h">Fotos e documentos</h2>
     <div className="sub">Conta de energia e fotos do local: o material da simulação de preço. PDF ou imagem, até 10 MB cada.</div>
     {erro && <div className="err">{erro}</div>}
+    {feito && <div className="note info" style={{ marginBottom: 10 }}>{feito}</div>}
+    <SoltarConta ocupado={lendo || (enviando === 'conta_energia' ? 'Enviando…' : '')} onArquivos={contas} />
+    {conta && <div className="conta-resumo">
+      <div><small>Titular</small><b>{conta.titular || '–'}</b></div>
+      <div><small>UC</small><b>{conta.uc || '–'}</b></div>
+      <div><small>Distribuidora</small><b>{conta.distribuidora || '–'}</b></div>
+      <div><small>Consumo médio</small><b>{mediaConsumo(conta.consumo) === null ? '–' : `${mediaConsumo(conta.consumo).toLocaleString('pt-BR')} kWh/mês`}</b></div>
+      <button type="button" className="btn sm" onClick={() => { setFeito(''); setLeitura({ conta, faltou: [], arquivos: [] }) }}>Ver e corrigir</button>
+    </div>}
+    {leitura && <ConferirConta leitura={leitura} cliente={o.cliente_nome} onClose={() => setLeitura(null)} onSalvar={salvarConta} />}
     <div className="op-arqs">
       {CATS.map(([k, l]) => { const da = lista.filter((a) => a.categoria === k); return <div key={k} className="op-arq">
         <div className="row"><b>{l}</b><span className="muted">{da.length || 'nenhum'}</span><span className="spacer" />
-          <label className="btn sm">{enviando === k ? 'Enviando…' : 'Anexar'}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" style={{ display: 'none' }} disabled={!!enviando} onChange={(e) => enviar(k, e)} /></label></div>
+          {k !== 'conta_energia' && <label className="btn sm">{enviando === k ? 'Enviando…' : 'Anexar'}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" style={{ display: 'none' }} disabled={!!enviando} onChange={(e) => enviar(k, e)} /></label>}</div>
         {da.map((a) => <div key={a.id} className="op-arq-it"><button className="link" onClick={() => download(`crm/anexos/${a.id}`).catch((er) => setErro(er.message))}>{a.nome}</button>
-          <span className="muted">{a.criado_por || ''} · {dateBR((a.criado_em || '').slice(0, 10))}</span><button className="link" style={{ color: 'var(--bad)' }} onClick={() => tirar(a)}>excluir</button></div>)}
+          <span className="muted">{a.criado_por || ''} · {dateBR((a.criado_em || '').slice(0, 10))}</span>{k === 'conta_energia' && <button className="link" disabled={!!lendo} onClick={() => lerAnexo(a)}>ler dados</button>}<button className="link" style={{ color: 'var(--bad)' }} onClick={() => tirar(a)}>excluir</button></div>)}
         {da.length === 0 && <div className="muted" style={{ fontSize: 12.5 }}>{k === 'conta_energia' ? 'Sem a conta de energia não dá para simular o preço.' : 'Nada anexado.'}</div>}
       </div> })}
     </div>
@@ -353,7 +420,15 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     setSalvando(true)
     try {
       if (o.id) { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: o }); setO({ ...VAZIA, ...r }); setToast('Oportunidade salva.') }
-      else { const r = await api('crm/oportunidades', { method: 'POST', body: { ...o, vendedor: o.vendedor || undefined } }); irPara(`crm/op/${r.id}/conversas`) }
+      else {
+        const { _conta: lida, ...dados } = o
+        const r = await api('crm/oportunidades', { method: 'POST', body: { ...dados, vendedor: o.vendedor || undefined } })
+        if (lida) {
+          try { await gravarConta(r.id, lida.conta, lida.extra, lida.arquivos) }
+          catch (e) { window.alert(`A oportunidade foi aberta, mas a conta de energia não foi salva: ${e.message} Arraste a conta de novo em Fotos e docs.`) }
+        }
+        irPara(`crm/op/${r.id}/${lida ? 'arquivos' : 'conversas'}`)
+      }
       setErro('')
     } catch (e) { setErro(e.message) } finally { setSalvando(false) }
   }

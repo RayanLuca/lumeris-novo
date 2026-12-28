@@ -10,6 +10,7 @@
 // fator de geração da Configuração de propostas, para baterem com a conta da Proposta.
 const { one, all, transacao } = require("../core/database");
 const { ApiError } = require("../core/auth-util");
+const { lerConta, enderecoLinha } = require("../core/conta-energia");
 
 const s = (v) => (v === null || v === undefined ? "" : String(v));
 const txt = (v, max = 200) => s(v).trim().slice(0, max);
@@ -173,6 +174,7 @@ const DISTRIBUIDORAS = {
   "CPFL Piratininga": "https://www.cpfl.com.br/mini-e-microgeracao",
   "CPFL Paulista": "https://www.cpfl.com.br/mini-e-microgeracao",
   "CPFL Santa Cruz": "https://www.cpfl.com.br/mini-e-microgeracao",
+  "CETRIL (Ibiúna)": "http://cetril.com.br",
   "Neoenergia Elektro": "https://www.neoenergia.com",
   "Enel SP": "https://www.enel.com.br",
   "EDP SP": "https://www.edp.com.br",
@@ -279,15 +281,21 @@ async function excluirHom(id, quem, ip) {
   });
   return { ok: true };
 }
+// UC, endereço e distribuidora da conta de energia lida no CRM
+function daConta(texto) {
+  const c = lerConta(texto);
+  return c ? { uc: c.uc || "", endereco: [enderecoLinha(c), c.cep && `CEP ${c.cep}`].filter(Boolean).join(", "), distribuidora: c.distribuidora || "",
+    municipio: c.municipio || "" } : {};
+}
 async function opcoesHom() {
   const ops = await all(
-    "SELECT o.id, o.cliente_nome, o.cidade, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id " +
+    "SELECT o.id, o.cliente_nome, o.cidade, o.conta_energia, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id " +
     "WHERE o.tipo='instalacao' AND o.etapa<>'PERDIDO' ORDER BY o.id DESC LIMIT 300");
   return {
     etapas: ETAPAS.map(([k, n, p]) => ({ chave: k, nome: n, prazo_dias: p })),
     documentos: DOCUMENTOS.map(([k, n]) => ({ chave: k, nome: n })),
     distribuidoras: Object.entries(DISTRIBUIDORAS).map(([nome, portal]) => ({ nome, portal })),
-    oportunidades: ops.map((o) => ({ id: Number(o.id), cliente: o.cliente_nome, cidade: o.cidade || "", id_projeto: o.id_projeto || null })),
+    oportunidades: ops.map((o) => ({ id: Number(o.id), cliente: o.cliente_nome, cidade: o.cidade || "", id_projeto: o.id_projeto || null, ...daConta(o.conta_energia) })),
     kits: (await listarKits({ ativos: "1" })).map((k) => ({ id: k.id, nome: k.nome, kwp: k.kwp })),
   };
 }
