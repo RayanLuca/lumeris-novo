@@ -535,10 +535,10 @@ function med(xs0) {
 }
 function adicionaisHistorico(data) {
   const out = {};
-  for (const [chave, prefixo] of [["monitoramento", "IMS"], ["seguro", "ISS"]]) {
+  for (const [chave, prefixos] of [["monitoramento", ["IMS"]], ["seguro", ["ISS", "LSS"]]]) { // ISS antigo = LSS
     const vendas = [], custos = [];
     for (const r of tab(data, "seguros")) {
-      if (s(r.numero).trim().toUpperCase().startsWith(prefixo)) {
+      if (prefixos.some((prefixo) => s(r.numero).trim().toUpperCase().startsWith(prefixo))) {
         vendas.push(num(r.valor));
         custos.push(num(r.seguradora));
       }
@@ -820,8 +820,11 @@ async function listar(ctx) {
   for (const r of await all("SELECT * FROM precificacoes ORDER BY id DESC")) {
     const d = { ...r };
     const numero = ops.get(d.oportunidade_id);
-    // venda feita: o IE do projeto; antes disso, o número da proposta (LE), se já saiu o PDF
-    d.oportunidade_numero = numero ? numero : (d.numero_proposta || null);
+    // venda feita: o código do projeto; antes disso, o número da proposta, se já saiu o PDF
+    // (exibição na sigla nova: IE->LE, MN->LMN, ISS->LSS)
+    const conv = require("./projeto-codigo").converterCodigoComercial;
+    d.oportunidade_numero = numero ? conv(numero) : (d.numero_proposta ? conv(d.numero_proposta) : null);
+    if (d.numero_proposta) d.numero_proposta = conv(d.numero_proposta);
     d.entrada = jsonLer(str(ou(d.entrada, "{}")));
     d.modelo = require("./proposta-modelos").normalizarModelo(asMap(d.entrada).modelo) || "LE";
     const res0 = d.resultado;
@@ -1072,7 +1075,7 @@ async function pdfProposta(oid, modeloPedido) {
   const at = s(o.atualizado_em);
   let data = parseDate(at.slice(0, 10));
   if (data === null) data = hojeIso();
-  // Número: LE 0001-12-26 reservado no 1º PDF; depois da venda, o IE do projeto.
+  // Número: LE 0001-12-26 reservado no 1º PDF; depois da venda, o código do projeto.
   const numero = await require("./crm").numeroProposta(o.id, o.oportunidade_id || null);
   const valor = asMap(ou(res.valor, {}));
   const opc = asMap(asMap(res.opcoes)[o.opcao] || asMap(res.opcoes).completa);

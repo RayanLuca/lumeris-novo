@@ -262,8 +262,8 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
     try {
       const body = {}
       schema.cols.forEach((c) => { if (!isCalc(c.t) && c.t !== 'estoque') body[c.k] = v[c.k] === '' ? (c.t === 'comissao' ? 0 : null) : v[c.k] })
-      // Seguro (ISS) / Monitoramento (IMS): o número tem de começar com o prefixo da tela (é ele que separa na DRE)
-      if (schema.prefixo && body.numero && !/^(ISS|IMS)/i.test(String(body.numero).trim())) body.numero = `${schema.prefixo} ${String(body.numero).trim()}`
+      // Seguro (LSS, antigo ISS) / Monitoramento (IMS): o número tem de começar com o prefixo da tela (é ele que separa na DRE)
+      if (schema.prefixo && body.numero && !/^(LSS|ISS|IMS)/i.test(String(body.numero).trim())) body.numero = `${schema.prefixo} ${String(body.numero).trim()}`
       // Estoque: só é gravado quando foi digitado à mão (1) ou devolvido ao automático (0) neste formulário
       if (schema.cols.some((c) => c.t === 'estoque') && (v.estoque_manual === 1 || v.estoque_manual === 0)) {
         body.estoque_manual = v.estoque_manual
@@ -576,8 +576,8 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
             O novo período vira um cadastro próprio, com o seu valor e {schema.parcelasPrev ? 'as suas parcelas' : 'os seus boletos'}, e entra no quadro quando a vigência começar.</p>
           <div className="fields">
             {schema.parcelasPrev
-              ? <Field label="Nº do contrato (IE / IEV / MN)"><input type="text" value={ren.id_contrato} onChange={(e) => setRen({ ...ren, id_contrato: e.target.value })} /></Field>
-              : <Field label={`Nº do novo período (${schema.prefixo || 'ISS/IMS'} …) *`}><input type="text" placeholder={`ex.: ${schema.prefixo || 'ISS'}-070-12-2026`} value={ren.numero} onChange={(e) => setRen({ ...ren, numero: e.target.value })} /></Field>}
+              ? <Field label="Nº do contrato (LE / LEV / LMN)"><input type="text" value={ren.id_contrato} onChange={(e) => setRen({ ...ren, id_contrato: e.target.value })} /></Field>
+              : <Field label={`Nº do novo período (${schema.prefixo || 'LSS/IMS'} …) *`}><input type="text" placeholder={`ex.: ${schema.prefixo || 'LSS'} 070-12-2026`} value={ren.numero} onChange={(e) => setRen({ ...ren, numero: e.target.value })} /></Field>}
             <Field label={schema.parcelasPrev ? 'Valor total do novo período *' : 'Valor do novo período *'}><input type="number" step="0.01" value={ren.valor} onChange={(e) => setRen({ ...ren, valor: e.target.value })} /></Field>
             <Field label="Início da vigência"><input type="date" value={ren.vig_inicio} onChange={(e) => setRen({ ...ren, vig_inicio: e.target.value, primeiro_vencimento: ren.primeiro_vencimento === ren.vig_inicio ? e.target.value : ren.primeiro_vencimento })} /></Field>
             <Field label="Fim da vigência"><input type="date" value={ren.vig_fim} onChange={(e) => setRen({ ...ren, vig_fim: e.target.value })} /><div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>Vazio = início + 12 meses − 1 dia.</div></Field>

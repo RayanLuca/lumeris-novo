@@ -66,7 +66,7 @@ export const SCHEMAS = {
     kanban: { k: 'status_fin', cols: STATUS_PROJ.map((s) => [s, s]), data: 'data', margem: true }, parcelas: true,
     mesFiltro: { k: 'data_conclusao', rot: 'Concluídos em', semData: true, nota: 'É o mês em que a receita destes projetos entra na DRE.' },
     cols: [
-      { k: 'id_projeto', l: 'IE / IEV / MN', t: 'text', g: 'Contrato', req: 1, w: 120 },
+      { k: 'id_projeto', l: 'LE / LEV / LMN', t: 'text', g: 'Contrato', req: 1, w: 120 },
       { k: 'cliente', l: 'Cliente', t: 'text', g: 'Contrato', req: 1, w: 230 },
       { k: 'cliente_id', l: 'Cliente (cadastro)', t: 'cliente', g: 'Contrato', hide: 1, dica: 'Liga o projeto ao cadastro de clientes: a nota puxa os dados e o cliente guarda o histórico. O nome acima fica como está.' },
       { k: 'data', l: 'Data', t: 'date', g: 'Contrato' },
@@ -107,7 +107,7 @@ export const SCHEMAS = {
     kanban: { k: 'etapa', cols: ETAPAS_VIG.slice(0, 4).map((e) => [e, ROT_PREV[e]]), data: 'vig_fim', dataRot: 'até', ocultar: ['RENOVADO', 'PROXIMO'], margem: true },
     etapas: ETAPAS_VIG, vigencia: { rot: ROT_PREV }, parcelasPrev: true,
     cols: [
-      { k: 'id_contrato', l: 'IE / IEV / MN', t: 'text', g: 'Contrato', req: 1, w: 120 },
+      { k: 'id_contrato', l: 'LE / LEV / LMN', t: 'text', g: 'Contrato', req: 1, w: 120 },
       { k: 'cliente', l: 'Cliente', t: 'text', g: 'Contrato', req: 1, w: 230 },
       { k: 'cliente_id', l: 'Cliente (cadastro)', t: 'cliente', g: 'Contrato', hide: 1, dica: 'Liga o projeto ao cadastro de clientes: a nota puxa os dados e o cliente guarda o histórico. O nome acima fica como está.' },
       { k: 'venda_valor', l: 'Valor total do contrato', t: 'money', g: 'Contrato', sum: 1, req: 1 },
@@ -145,7 +145,7 @@ export const SCHEMAS = {
     mesFiltro: { k: 'data', rot: 'Data em' },
     cols: [
       { k: 'data', l: 'Data (mês da receita na DRE)', t: 'date', g: 'Contrato' },
-      { k: 'numero', l: 'Nº (ISS = seguro, IMS = monitoramento)', t: 'text', g: 'Contrato', req: 1, w: 220 },
+      { k: 'numero', l: 'Nº (LSS = seguro, IMS = monitoramento)', t: 'text', g: 'Contrato', req: 1, w: 220 },
       { k: 'cliente', l: 'Cliente', t: 'text', g: 'Contrato', req: 1, w: 220 },
       { k: 'cliente_id', l: 'Cliente (cadastro)', t: 'cliente', g: 'Contrato', hide: 1, dica: 'Liga o projeto ao cadastro de clientes: a nota puxa os dados e o cliente guarda o histórico. O nome acima fica como está.' },
       { k: 'mod_pagto', l: 'Mod. pagamento', t: 'text', g: 'Contrato', list: MOD },
@@ -240,9 +240,10 @@ export const SCHEMAS = {
   },
 }
 
-// Seguro (ISS) e Monitoramento (IMS) — 19/11/2026: mesma tabela "seguros", separadas pelo começo do número
-// (é o mesmo critério da DRE: ISS = Seguros, IMS = Monitoramento). Número sem o prefixo ganha o da tela ao salvar.
+// Seguro (LSS, antigo ISS) e Monitoramento (IMS) — 19/11/2026: mesma tabela "seguros", separadas
+// pelo começo do número (é o mesmo critério da DRE). Número sem o prefixo ganha o da tela ao salvar.
+// prefixos = o que a tela lista (antigo e novo); prefixo = o que nasce ao salvar.
 const _seg = SCHEMAS.seguros
-for (const [k, titulo, singular, prefixo, rotulo] of [['seguro', 'Seguro', 'seguro', 'ISS', 'Nº do seguro (ISS …)'], ['monitoramento', 'Monitoramento', 'monitoramento', 'IMS', 'Nº do monitoramento (IMS …)']]) {
-  SCHEMAS[k] = { ..._seg, titulo, singular, tabela: 'seguros', prefixo, cols: _seg.cols.map((c) => (c.k === 'numero' ? { ...c, l: rotulo } : c)) }
+for (const [k, titulo, singular, prefixo, prefixos, rotulo] of [['seguro', 'Seguro', 'seguro', 'LSS', ['LSS', 'ISS'], 'Nº do seguro (LSS …)'], ['monitoramento', 'Monitoramento', 'monitoramento', 'IMS', ['IMS'], 'Nº do monitoramento (IMS …)']]) {
+  SCHEMAS[k] = { ..._seg, titulo, singular, tabela: 'seguros', prefixo, prefixos, cols: _seg.cols.map((c) => (c.k === 'numero' ? { ...c, l: rotulo } : c)) }
 }

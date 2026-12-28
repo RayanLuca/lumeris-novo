@@ -40,7 +40,7 @@ function HomModal({ h, op, onClose, salvo }) {
         <option value="">— lead de homologação, sem oportunidade —</option>
         {op.oportunidades.map((o) => <option key={o.id} value={o.id}>{o.id_projeto ? `${o.id_projeto} · ` : ''}{o.cliente}{o.cidade ? ` · ${o.cidade}` : ''}</option>)}</select></Field>
       <Field label="Cliente *"><input value={d.cliente_nome || ''} onChange={u('cliente_nome')} /></Field>
-      <Field label="ID do projeto"><input value={d.id_projeto || ''} onChange={u('id_projeto')} placeholder="IE 0001-12-26" /></Field>
+      <Field label="ID do projeto"><input value={d.id_projeto || ''} onChange={u('id_projeto')} placeholder="LE 1424-12-26" /></Field>
       <Field label="Endereço da instalação"><input value={d.endereco || ''} onChange={u('endereco')} /></Field>
       <Field label="Cidade"><input value={d.cidade || ''} onChange={u('cidade')} /></Field>
       <Field label="Unidade consumidora (UC)"><input value={d.uc || ''} onChange={u('uc')} /></Field>
