@@ -557,7 +557,8 @@ async function auditar(usuario, comando, intencao, status, resumo, payload, toke
   const r = await one(
     `INSERT INTO lumerinho_acoes (token, usuario_id, usuario, comando, intencao, status, resumo, payload, criado_em)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-    [token || null, usuario && usuario.id ? Number(usuario.id) : null,
+    [token || null,
+     usuario && Number.isFinite(Number(usuario.id)) ? Number(usuario.id) : null,
      usuario ? (usuario.usuario || usuario.nome || "") : "",
      String(comando || "").slice(0, 500), intencao, status,
      String(resumo || "").slice(0, 1000),
@@ -2341,7 +2342,15 @@ async function proximaPergunta(intencao, p, usuario) {
     : Math.min(feitos + 1, passos.length);
   let opcoes = [];
   if (passo.opcoes) {
-    try { opcoes = await passo.opcoes(usuario, p); } catch { opcoes = []; }
+    // Botões são atalho: se a consulta de opções demorar, a pergunta
+    // vai sem botões em vez de travar a conversa (selecionar LMN e
+    // nada acontecer, 28/12/2026).
+    try {
+      opcoes = await Promise.race([
+        Promise.resolve().then(() => passo.opcoes(usuario, p)),
+        new Promise((resolve) => setTimeout(() => resolve([]), 4000)),
+      ]);
+    } catch { opcoes = []; }
   }
   const pergunta = `(passo ${numero} de ${passos.length}) ${passo.pergunta}` +
     (opcoes.length ? "\n" + opcoes.map((o, i) => `${i + 1}. ${o.rotulo}`).join("\n") : "") +
@@ -2467,7 +2476,8 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
     await garantirTabela();
     const pendente = await one(
       `SELECT * FROM lumerinho_acoes WHERE usuario_id=$1 AND status='aguardando_dado'
-       ORDER BY id DESC LIMIT 1`, [Number(usuario.id)]).catch(() => null);
+       ORDER BY id DESC LIMIT 1`,
+      [Number.isFinite(Number(usuario.id)) ? Number(usuario.id) : null]).catch(() => null);
     let interp = interpretar(texto);
     const responderPergunta = async (intencaoQ, paramsQ, prefixo) => {
       const pergunta = await proximaPergunta(intencaoQ, paramsQ, usuario);
