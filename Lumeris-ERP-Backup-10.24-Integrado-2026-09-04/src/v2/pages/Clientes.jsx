@@ -111,18 +111,88 @@ export function ClienteModal({ c, onClose, onSalvo }) {
   )
 }
 
-// projetos ainda sem cliente: liga com um clique (ou cadastra o cliente a partir do nome do projeto)
-function SemVinculo({ clientes, mudou }) {
-  const [lista, setLista] = useState(null), [novo, setNovo] = useState(null), [erro, setErro] = useState('')
+// Ligar cliente (28/12/2026, pedido do Rayan): na seção de projetos sem
+// cliente, pesquisar o cliente por nome, ID L001 (l01/001 também) ou
+// CPF/CNPJ e confirmar o vínculo projeto ↔ cliente antes de gravar, sem
+// sair da tela. A busca é a mesma do cadastro (servidor), não uma lista
+// com todos os clientes.
+function LigarClienteModal({ projeto, onClose, onLigado }) {
+  const [q, setQ] = useState('')
+  const [resultados, setResultados] = useState(null)
+  const [escolhido, setEscolhido] = useState(null)
+  const [erro, setErro] = useState(''), [gravando, setGravando] = useState(false)
+  useEffect(() => {
+    if (escolhido) return
+    const termo = q.trim()
+    if (termo.length < 2) { setResultados(null); return }
+    let vivo = true
+    const t = setTimeout(() => {
+      api(`fiscal/tomadores?q=${encodeURIComponent(termo)}`)
+        .then((r) => { if (vivo) { setResultados(Array.isArray(r) ? r : []); setErro('') } })
+        .catch((e) => { if (vivo) setErro(e.message) })
+    }, 250)
+    return () => { vivo = false; clearTimeout(t) }
+  }, [q, escolhido])
+  async function confirmar() {
+    setGravando(true); setErro('')
+    try {
+      const r = await api('fiscal/tomadores/vincular', { method: 'POST', body: { tab: projeto.tab, ref: projeto.id, cliente_id: escolhido.id } })
+      const rotulo = `${escolhido.codigo_lumeris ? escolhido.codigo_lumeris + ' · ' : ''}${nomeExibicao(escolhido.nome)}`
+      onLigado(r && r.ja_vinculado ? `O projeto já estava ligado a ${rotulo}.` : `Projeto ligado a ${rotulo}.`)
+    } catch (e) { setErro(e.message); setGravando(false) }
+  }
+  const proj = `${projeto.codigo || 'Sem código'} · ${projeto.tipo}${projeto.cliente ? ' · ' + projeto.cliente : ''}`
+  return (
+    <Modal title="Ligar cliente ao projeto" onClose={onClose} wide
+      footer={escolhido
+        ? <><button className="btn" style={{ marginRight: 'auto' }} disabled={gravando} onClick={() => { setEscolhido(null); setErro('') }}>← Pesquisar outro</button><button className="btn" disabled={gravando} onClick={onClose}>Cancelar</button><button className="btn pri" disabled={gravando} onClick={confirmar}>{gravando ? 'Ligando…' : 'Confirmar vínculo'}</button></>
+        : <button className="btn" onClick={onClose}>Cancelar</button>}>
+      <div className="cli-ligar-projeto"><span>Projeto</span><strong>{proj}</strong></div>
+      {erro && <div className="err">{erro}</div>}
+      {!escolhido && <>
+        <label className="cli-ligar-busca"><span>Pesquisar cliente</span>
+          <input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)}
+            aria-label="Pesquisar cliente por nome, ID L001 ou CPF/CNPJ"
+            placeholder="Nome, ID L001 ou CPF/CNPJ…" /></label>
+        {resultados === null && <p className="sub">Digite pelo menos 2 letras do nome, o ID (ex.: L001) ou o CPF/CNPJ.</p>}
+        {resultados && resultados.length === 0 && <div className="cli-vazio"><b>Nenhum cliente encontrado</b>Nada bate com “{q.trim()}”. Confira a pesquisa ou cadastre o cliente pelo botão “+ Cadastrar”.</div>}
+        {resultados && resultados.length > 0 && <div className="cli-ligar-resultados">
+          {resultados.map((c) => <button key={c.id} type="button" className="cli-ligar-cliente" onClick={() => { setEscolhido(c); setErro('') }}>
+            <span className="cli-avatar" aria-hidden="true">{iniciais(c.nome)}</span>
+            <span className="cli-ligar-cliente-txt">
+              <strong>{nomeExibicao(c.nome)}</strong>
+              <small>{[c.codigo_lumeris, fmtDoc(c.cpf_cnpj || ''), c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : ''].filter(Boolean).join(' · ') || 'Sem ID/documento no cadastro'}</small>
+            </span>
+            <span className="cli-ligar-escolher">Escolher</span>
+          </button>)}
+        </div>}
+      </>}
+      {escolhido && <div className="cli-ligar-confirma">
+        <p>Confirmar o vínculo?</p>
+        <div className="cli-ligar-par">
+          <div><span>Projeto</span><strong>{proj}</strong></div>
+          <div className="cli-ligar-seta" aria-hidden="true">↔</div>
+          <div><span>Cliente</span><strong>{escolhido.codigo_lumeris ? `${escolhido.codigo_lumeris} · ` : ''}{nomeExibicao(escolhido.nome)}</strong>
+            {fmtDoc(escolhido.cpf_cnpj || '') && <small>{fmtDoc(escolhido.cpf_cnpj)}</small>}</div>
+        </div>
+        <p className="sub">O projeto sai da lista de pendentes e passa a aparecer no card deste cliente. Um projeto tem no máximo um cliente.</p>
+      </div>}
+    </Modal>
+  )
+}
+
+// projetos ainda sem cliente: pesquisar e ligar (ou cadastrar a partir do nome do projeto)
+function SemVinculo({ mudou }) {
+  const [lista, setLista] = useState(null), [novo, setNovo] = useState(null), [ligando, setLigando] = useState(null), [erro, setErro] = useState('')
   const load = () => api('fiscal/tomadores/sem-vinculo').then(setLista).catch((e) => setErro(e.message))
-  useEffect(() => { load() }, [clientes.length]) // eslint-disable-line
-  async function ligar(p, cid) {
+  useEffect(() => { load() }, []) // eslint-disable-line
+  async function ligarNovo(p, cid) {
     try { await api('fiscal/tomadores/vincular', { method: 'POST', body: { tab: p.tab, ref: p.id, cliente_id: cid } }); load(); mudou() } catch (e) { setErro(e.message) }
   }
   if (!lista) return null
   return <div className="card cli-semvinculo">
     <h2>Projetos sem cliente ligado {lista.length > 0 && <span className="badge warn">{lista.length} para vincular</span>}</h2>
-    <div className="sub">Escolha o cliente do cadastro ou cadastre a partir do nome do projeto. Os que tinham o nome igual a um cliente já foram ligados sozinhos.</div>
+    <div className="sub">Pesquise o cliente pelo nome ou ID L001 e confirme o vínculo, ou cadastre a partir do nome do projeto. Os que tinham o nome igual a um cliente já foram ligados sozinhos.</div>
     {erro && <div className="err">{erro}</div>}
     {lista.length === 0 ? <div className="cli-vazio"><b>Tudo vinculado</b>Todos os projetos estão ligados a um cliente.</div>
       : <div className="cli-linhas">
@@ -132,12 +202,14 @@ function SemVinculo({ clientes, mudou }) {
           <span className="cli-nome-proj" title={p.cliente || ''}>{p.cliente || 'Sem nome no projeto'}</span>
           <span className="cli-valor num">{brl(p.valor)}</span>
           <span className="cli-ligar">
-            <select aria-label={`Cliente do projeto ${p.codigo || p.id}`} value="" onChange={(e) => e.target.value && ligar(p, Number(e.target.value))}><option value="">Escolher cliente…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.codigo_lumeris ? `${c.codigo_lumeris} · ` : ''}{nomeExibicao(c.nome)}</option>)}</select>
+            <button className="btn sm pri" onClick={() => setLigando(p)}>Ligar cliente</button>
             <button className="btn sm" onClick={() => setNovo(p)}>+ Cadastrar</button></span>
         </div>)}
       </div>}
+    {ligando && <LigarClienteModal projeto={ligando} onClose={() => setLigando(null)}
+      onLigado={(m) => { setLigando(null); load(); mudou(m) }} />}
     {novo && <ClienteModal c={{ nome: String(novo.cliente || '').replace(/\s*\([^)]*\)\s*$/, '') }} onClose={() => setNovo(null)}
-      onSalvo={async (m, id) => { const p = novo; setNovo(null); if (id) await ligar(p, id); mudou(m) }} />}
+      onSalvo={async (m, id) => { const p = novo; setNovo(null); if (id) await ligarNovo(p, id); mudou(m) }} />}
   </div>
 }
 
@@ -178,15 +250,13 @@ function JanelaCliente({ c, podeValor, onClose, onEditar }) {
 }
 
 export default function Clientes() {
-  const [dados, setDados] = useState(null), [todos, setTodos] = useState([]), [q, setQState] = useState(buscaGuardada), [ed, setEd] = useState(null), [pagina, setPaginaState] = useState(paginaGuardada), [janela, setJanela] = useState(null), [erro, setErro] = useState('')
+  const [dados, setDados] = useState(null), [q, setQState] = useState(buscaGuardada), [ed, setEd] = useState(null), [pagina, setPaginaState] = useState(paginaGuardada), [janela, setJanela] = useState(null), [erro, setErro] = useState('')
   const [toast, setToast] = useToast()
   const setQ = (v) => { if (v !== buscaGuardada) setPagina(0); buscaGuardada = v; setQState(v) }
   const setPagina = (v) => { paginaGuardada = v; setPaginaState(v) }
   const load = () => api(`fiscal/tomadores/servicos?q=${encodeURIComponent(q)}`).then((d) => { setDados(d); setErro('') }).catch((e) => setErro(e.message))
-  const loadTodos = () => api('fiscal/tomadores?todos=1').then(setTodos)
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
-  useEffect(() => { loadTodos() }, [])
-  const mudou = (m) => { if (m) setToast(m); load(); loadTodos() }
+  const mudou = (m) => { if (m) setToast(m); load() }
   const lista = dados ? dados.clientes : []
   const resumo = dados ? dados.resumo : null
   const podeValor = dados ? dados.pode_ver_valor : false
@@ -242,7 +312,7 @@ export default function Clientes() {
           <button className="btn sm" disabled={(pagina + 1) * POR_PAGINA >= lista.length} onClick={() => setPagina(pagina + 1)}>Próxima</button>
         </div>}
       </div>
-      <SemVinculo clientes={todos} mudou={mudou} />
+      <SemVinculo mudou={mudou} />
       {janela && <JanelaCliente c={janela} podeValor={podeValor} onClose={() => setJanela(null)} onEditar={(c) => { setJanela(null); setEd(c) }} />}
       {ed && <ClienteModal c={ed} onClose={() => setEd(null)} onSalvo={(m) => { setEd(null); mudou(m) }} />}
       {toast}

@@ -142,3 +142,21 @@
 }
 @media (max-width: 480px) { .v2-app .cli-grade { grid-template-columns: 1fr; } }
 .v2-app .cli-novo, .v2-app .cli-card-editar { display: inline-block; }
+
+/* Ligar cliente (28/12/2026): pesquisa + confirmação projeto ↔ cliente */
+.v2-app .cli-ligar-projeto { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; margin-bottom: 12px; }
+.v2-app .cli-ligar-projeto span, .v2-app .cli-ligar-par span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #667); }
+.v2-app .cli-ligar-busca { display: grid; gap: 6px; font-weight: 600; }
+.v2-app .cli-ligar-busca input { min-height: 42px; font-size: 16px; padding: 8px 12px; }
+.v2-app .cli-ligar-resultados { display: grid; gap: 8px; margin-top: 12px; max-height: 380px; overflow-y: auto; }
+.v2-app .cli-ligar-cliente { display: flex; align-items: center; gap: 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card, #fff); cursor: pointer; width: 100%; }
+.v2-app .cli-ligar-cliente:hover, .v2-app .cli-ligar-cliente:focus-visible { border-color: var(--gold, #c9a227); outline: none; }
+.v2-app .cli-ligar-cliente-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.v2-app .cli-ligar-cliente-txt strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-app .cli-ligar-cliente-txt small { color: var(--muted, #667); }
+.v2-app .cli-ligar-escolher { font-weight: 700; white-space: nowrap; }
+.v2-app .cli-ligar-confirma > p:first-child { font-weight: 700; font-size: 16px; margin: 4px 0 10px; }
+.v2-app .cli-ligar-par { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+.v2-app .cli-ligar-par > div { display: grid; gap: 3px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.v2-app .cli-ligar-par .cli-ligar-seta { border: 0; padding: 0; font-size: 22px; }
+@media (max-width: 640px) { .v2-app .cli-ligar-par { grid-template-columns: 1fr; } .v2-app .cli-ligar-par .cli-ligar-seta { justify-items: center; } }
