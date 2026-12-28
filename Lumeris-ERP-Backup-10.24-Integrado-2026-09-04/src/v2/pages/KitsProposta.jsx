@@ -8,7 +8,7 @@ import { kitDoTexto, linhasDoPdf } from '../lib/kitPdf'
 
 const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
 const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
-  inclusos: 'Monitoramento / aterramento / string box ou proteção / homologação', custo: '', preco_promocional: '',
+  inclusos: 'Monitoramento / aterramento / string box ou proteção / homologação', custo: '', frete: '', seguro: '', preco_promocional: '',
   garantia_modulo: '15 anos / 30 anos', garantia_inversor: '10 anos', garantia_servico: '12 meses', ativo: true }
 const ESTRUTURAS = ['Colonial', 'Fibrocimento', 'Metálico', 'Laje', 'Solo', 'Carport']
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
@@ -21,9 +21,10 @@ function KitModal({ kit, onClose, salvo, aviso }) {
   const ui = (i, c) => (e) => setK({ ...k, inversores: k.inversores.map((x, j) => (j === i ? { ...x, [c]: e.target.value } : x)) })
   const kwp = (n(k.modulo_wp) * n(k.modulo_qtd)) / 1000
   const invKw = k.inversores.reduce((a, i) => a + n(i.kw) * n(i.qtd), 0)
+  const valorFinal = n(k.custo) + n(k.frete) + n(k.seguro)   // produtos + frete + seguro
   async function salvar() {
     try {
-      const body = { ...k, inversores: k.inversores.map((i) => ({ ...i, kw: n(i.kw), qtd: Math.trunc(n(i.qtd)) })), modulo_wp: n(k.modulo_wp), modulo_qtd: Math.trunc(n(k.modulo_qtd)), custo: n(k.custo), preco_promocional: k.preco_promocional === '' || k.preco_promocional === null ? null : n(k.preco_promocional) }
+      const body = { ...k, inversores: k.inversores.map((i) => ({ ...i, kw: n(i.kw), qtd: Math.trunc(n(i.qtd)) })), modulo_wp: n(k.modulo_wp), modulo_qtd: Math.trunc(n(k.modulo_qtd)), custo: n(k.custo), frete: n(k.frete), seguro: n(k.seguro), preco_promocional: k.preco_promocional === '' || k.preco_promocional === null ? null : n(k.preco_promocional) }
       await api(k.id ? `kits/${k.id}` : 'kits', { method: k.id ? 'PUT' : 'POST', body })
       salvo(k.id ? 'Kit atualizado.' : 'Kit cadastrado.'); onClose()
     } catch (e) { setErro(e.message) }
@@ -64,8 +65,13 @@ function KitModal({ kit, onClose, salvo, aviso }) {
       </div></div>
     <div className="fgrp"><h4>Valores e garantias</h4>
       <div className="fields" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
-        <Field label="Custo do kit (compra) *"><input type="number" step="0.01" value={k.custo} onChange={u('custo')} /></Field>
+        <Field label="Produtos (compra) *"><input type="number" step="0.01" value={k.custo} onChange={u('custo')} /></Field>
+        <Field label="Frete"><input type="number" step="0.01" min="0" value={k.frete ?? ''} onChange={u('frete')} placeholder="0,00" /></Field>
+        <Field label="Seguro"><input type="number" step="0.01" min="0" value={k.seguro ?? ''} onChange={u('seguro')} placeholder="0,00" /></Field>
+        <Field label="Valor final do kit"><input readOnly value={brl(valorFinal)} title="Produtos + frete + seguro — é o custo que a Proposta usa" /></Field>
         <Field label="Preço promocional"><input type="number" step="0.01" value={k.preco_promocional ?? ''} onChange={u('preco_promocional')} placeholder="opcional" /></Field>
+      </div>
+      <div className="fields" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
         <Field label="Garantia do módulo"><input value={k.garantia_modulo} onChange={u('garantia_modulo')} /></Field>
         <Field label="Garantia do inversor"><input value={k.garantia_inversor} onChange={u('garantia_inversor')} /></Field>
         <Field label="Garantia do serviço"><input value={k.garantia_servico} onChange={u('garantia_servico')} /></Field>
@@ -126,14 +132,14 @@ export default function KitsProposta() {
       <div className="sub" style={{ marginTop: 6 }}>Os kits ativos aparecem na Proposta do CRM quando o vendedor marca <b>Kit pronto: Sim</b>. Alterar um kit não muda as propostas já salvas.</div></div>
     <div className="card">{vis.length === 0 ? <div className="empty">{lista.length ? 'Nenhum kit com essa busca.' : 'Nenhum kit cadastrado. Clique em + Novo kit.'}</div>
       : <div className="tablewrap"><table className="t">
-        <thead><tr><th>Kit</th><th>Módulos</th><th>Inversores</th><th>Estrutura</th><th className="num">Potência</th><th className="num">Geração</th><th className="num">Custo</th><th className="num">Promoção</th><th>Situação</th><th /></tr></thead>
+        <thead><tr><th>Kit</th><th>Módulos</th><th>Inversores</th><th>Estrutura</th><th className="num">Potência</th><th className="num">Geração</th><th className="num">Valor final</th><th className="num">Promoção</th><th>Situação</th><th /></tr></thead>
         <tbody>{vis.map((k) => <tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => setEd(k)}>
           <td><b>{k.nome}</b></td>
           <td>{k.modulo_qtd} × {k.modulo_wp} W{k.modulo_marca && ` · ${k.modulo_marca}`}</td>
           <td>{k.inversores.map((i) => `${i.qtd} × ${n2(i.kw)} kW${i.tipo === 'micro' ? ' (micro)' : ''}${i.marca ? ' ' + i.marca : ''}`).join(' + ')}</td>
           <td>{k.estrutura}</td>
           <td className="num">{n2(k.kwp)} kWp</td><td className="num">{k.geracao_mes} kWh/mês</td>
-          <td className="num">{brl(k.custo)}</td><td className="num">{k.preco_promocional ? brl(k.preco_promocional) : '–'}</td>
+          <td className="num"><b>{brl(k.custo_final ?? k.custo)}</b>{(k.frete > 0 || k.seguro > 0) && <div className="sub">prod. {brl(k.custo)} + frete {brl(k.frete || 0)} + seguro {brl(k.seguro || 0)}</div>}</td><td className="num">{k.preco_promocional ? brl(k.preco_promocional) : '–'}</td>
           <td>{k.ativo ? <Badge tone="ok">Ativo</Badge> : <Badge>Inativo</Badge>}</td>
           <td><button className="btn danger" onClick={(e) => { e.stopPropagation(); excluirDaLista(k) }}>Excluir</button></td>
         </tr>)}</tbody></table></div>}</div>

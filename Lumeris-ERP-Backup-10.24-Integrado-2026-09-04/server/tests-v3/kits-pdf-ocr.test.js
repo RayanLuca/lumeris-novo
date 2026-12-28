@@ -17,7 +17,7 @@ async function parser() {
   return import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
 }
 
-test("cotação imagem via OCR (layout BelEnergy): extrai composição e custo sem frete/seguro", async () => {
+test("cotação imagem via OCR (layout BelEnergy): extrai composição, produtos, frete e seguro", async () => {
   const { kitDoTexto } = await parser();
   const { kit, faltando } = kitDoTexto([
     "Cotação WEB-000000000",
@@ -50,7 +50,10 @@ test("cotação imagem via OCR (layout BelEnergy): extrai composição e custo s
   assert.deepEqual(kit.inversores, [{ marca: "AresWatt", modelo: "", tipo: "micro", kw: 2.5, qtd: 2 }]);
   assert.equal(kit.estrutura, "Colonial");
   assert.equal(kit.cabos, "4mm² - kit");
-  assert.equal(kit.custo, 5999.9); // Total de Produtos, sem frete/seguro; OCR leu ";" no lugar da vírgula
+  assert.equal(kit.custo, 5999.9); // Total de Produtos; OCR leu ";" no lugar da vírgula
+  assert.equal(kit.frete, 400);
+  assert.equal(kit.seguro, 60);
+  assert.equal(kit.custo_final, 6459.9); // produtos + frete + seguro = valor total da cotação
   assert.deepEqual(faltando, []);
 });
 
