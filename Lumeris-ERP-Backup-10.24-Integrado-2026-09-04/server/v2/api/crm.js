@@ -31,6 +31,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { query, one, all, transacao } = require("../core/database");
 const { ApiError, papelRotas } = require("../core/auth-util");
+const { limparConta, lerConta } = require("../core/conta-energia");
 const {
   truthy, ou, s, str, toInt, parseDate, diasNoMes, mm, isoDia, hojeIso,
   normEmpresa, asList, asMap, somarDias, diffDias,
@@ -1932,6 +1933,75 @@ async function rotaRank(ctx, quem, ip, method, partes, body, q) {
 // ================================================================== rotas
 // VendasCrm.rota sem obras/*: crm/* e avisos/*. Retorna {tratado, valor} ou
 // {tratado, arquivo:{nome, contentType, buffer}} no download de anexo.
+// Conta de energia lida do PDF (28/12/2026): guarda na oportunidade e completa só o que está vazio: cidade da oportunidade,
+// cadastro do cliente (cria se não houver) e UC das homologações. O nome só muda quando a pessoa confirma e o do cadastro é
+// um pedaço do nome do titular ("Fulano" -> "Fulano de Tal da Silva"); proposta e contrato usam esses dados.
+function nomeIncompleto(atual, completo) {
+  const a = chaveNome(atual).split(" ").filter(Boolean), c = chaveNome(completo).split(" ").filter(Boolean);
+  return a.length > 0 && a.length < c.length && a[0] === c[0] && a.every((p) => c.includes(p));
+}
+async function salvarContaEnergia(ctx, quem, ip, oportId, d0) {
+  const d = asMap(d0);
+  let conta;
+  try { conta = limparConta(d.conta); } catch (e) { throw new ApiError(e.message); }
+  const completou = [];
+  await transacao(async (tx) => {
+    const o = await tx.one("SELECT id, cidade, cliente_id, cliente_nome, cpf_cnpj, telefone, email, conta_energia FROM crm_oportunidades WHERE id=$1 FOR UPDATE", [oportId]);
+    if (!o) throw new ApiError("Oportunidade não encontrada.");
+    const cidade = !truthy(s(o.cidade).trim()) && conta.municipio ? conta.municipio : null;
+    await tx.query("UPDATE crm_oportunidades SET conta_energia=$1, cidade=COALESCE($2, cidade), atualizado_em=$3 WHERE id=$4",
+      [JSON.stringify(conta), cidade, agoraIso(), oportId]);
+    if (cidade) completou.push("cidade da oportunidade");
+    await registrarTrilha(tx, quem, ip, "conta de energia", "crm_oportunidades", oportId, lerConta(o.conta_energia), conta);
+    if (d.completar_nome === true && nomeIncompleto(o.cliente_nome, conta.titular)) {
+      // com cadastro ligado, o que manda é o nome do cadastro
+      const c = truthy(o.cliente_id) ? await tx.one("SELECT nome FROM fiscal_tomadores WHERE id=$1 FOR UPDATE", [o.cliente_id]) : null;
+      if (!c || nomeIncompleto(c.nome, conta.titular)) {
+        if (c) await tx.query("UPDATE fiscal_tomadores SET nome=$1, atualizado_em=$2 WHERE id=$3", [conta.titular, agoraIso(), o.cliente_id]);
+        await tx.query("UPDATE crm_oportunidades SET cliente_nome=$1 WHERE id=$2", [conta.titular, oportId]);
+        await tx.query("UPDATE precificacoes SET cliente=$1 WHERE oportunidade_id=$2 AND cliente=$3", [conta.titular, oportId, o.cliente_nome]);
+        await registrarTrilha(tx, quem, ip, "editar", c ? "fiscal_tomadores" : "crm_oportunidades", c ? o.cliente_id : oportId, { nome: o.cliente_nome }, { nome: conta.titular });
+        o.cliente_nome = conta.titular;
+        completou.push("nome completo do cliente");
+      }
+    }
+    if (d.completar_cadastro === true && !truthy(o.cliente_id)) {
+      // oportunidade sem cadastro: liga ao de mesmo nome, se houver um só; senão cria
+      const iguais = (await tx.all("SELECT id, nome FROM fiscal_tomadores")).filter((c) => chaveNome(c.nome) === chaveNome(o.cliente_nome));
+      if (iguais.length <= 1) {
+        const n = { cliente_id: iguais.length ? iguais[0].id : null, cliente_nome: o.cliente_nome, cpf_cnpj: o.cpf_cnpj, telefone: o.telefone, email: o.email, cidade: o.cidade || cidade };
+        await clienteDaOp(tx, n, quem, ip);
+        await tx.query("UPDATE crm_oportunidades SET cliente_id=$1, cliente_nome=$2 WHERE id=$3", [n.cliente_id, n.cliente_nome, oportId]);
+        o.cliente_id = n.cliente_id;
+        completou.push(iguais.length ? "ligação com o cadastro do cliente" : "cadastro do cliente");
+      }
+    }
+    if (d.completar_cadastro === true && truthy(o.cliente_id) && conta.logradouro) {
+      const c = await tx.one("SELECT dados FROM fiscal_tomadores WHERE id=$1 FOR UPDATE", [o.cliente_id]);
+      let dados = null;
+      try { dados = c ? asMap(JSON.parse(s(c.dados) || "{}")) : null; } catch { /* cadastro ilegível: não mexe */ }
+      const cep = soDigitos(conta.cep);
+      // o endereço entra inteiro, nunca rua da conta com CEP de outro lugar
+      if (dados && !s(dados.logradouro).trim() && (!soDigitos(dados.cep) || soDigitos(dados.cep) === cep)) {
+        const novo = { ...dados, logradouro: conta.logradouro, numero: conta.numero, complemento: conta.complemento,
+          bairro: conta.bairro, cep, municipio: conta.municipio, uf: conta.uf };
+        if (s(dados.municipio).trim().toUpperCase() !== conta.municipio.toUpperCase()) delete novo.cod_municipio;
+        await tx.query("UPDATE fiscal_tomadores SET dados=$1, atualizado_em=$2 WHERE id=$3", [JSON.stringify(novo), agoraIso(), o.cliente_id]);
+        await registrarTrilha(tx, quem, ip, "editar", "fiscal_tomadores", o.cliente_id, dados, novo);
+        completou.push("endereço do cliente");
+      }
+    }
+    if (conta.uc) {
+      const hs = await tx.all("SELECT id FROM homologacoes WHERE oportunidade_id=$1 AND COALESCE(uc,'')='' FOR UPDATE", [oportId]);
+      for (const h of hs) {
+        await tx.query("UPDATE homologacoes SET uc=$1, atualizado_em=now() WHERE id=$2", [conta.uc, h.id]);
+        await registrarTrilha(tx, quem, ip, "alterar", "homologacoes", h.id, { uc: "" }, { uc: conta.uc });
+      }
+      if (hs.length) completou.push("UC da homologação");
+    }
+  });
+  return { ok: true, completou };
+}
 async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
   const partes = String(sub || "").split("/").filter(Boolean);
   const head = partes[0] || "";
@@ -1963,6 +2033,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         const acao = partes[3];
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));
+        if (acao === "conta-energia" && method === "PUT") return ok(await salvarContaEnergia(ctx, quem, ip, rid, corpo));
         if (acao === "simulacoes" && method === "GET") return ok(await simulacoes(rid));
         if (acao === "vincular-orcamento" && method === "POST") return ok(await vincularOrcamento(quem, ip, rid, corpo));
         if (acao === "atividades" && method === "GET") return ok(await atividades(rid));

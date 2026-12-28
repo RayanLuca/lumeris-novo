@@ -1086,12 +1086,13 @@ async function pdfModelo(o, e, op, modelo) {
 }
 const { latitudeDaCidade } = require("../core/latitude");
 const { padraoDosInversores } = require("../core/padrao-entrada");
+const { lerConta, consumoMensal, enderecoLinha } = require("../core/conta-energia");
 const FATORES_MES = [1.08, 1.03, 1.13, 0.97, 0.92, 0.80, 0.88, 0.90, 0.93, 1.11, 1.15, 1.12];
 async function pdfProposta(oid, modeloPedido) {
   const o = await ler(oid);
   const e = asMap(o.entrada), res = asMap(o.resultado);
   const op = o.oportunidade_id ? await one(
-    "SELECT o.cliente_nome, o.cliente_id, o.cpf_cnpj, o.telefone, o.cidade, o.vendedor, o.tipo, v.id_projeto FROM crm_oportunidades o " +
+    "SELECT o.cliente_nome, o.cliente_id, o.cpf_cnpj, o.telefone, o.cidade, o.vendedor, o.tipo, o.conta_energia, v.id_projeto FROM crm_oportunidades o " +
     "LEFT JOIN vendas v ON v.oportunidade_id=o.id WHERE o.id=$1 ORDER BY v.id DESC LIMIT 1", [o.oportunidade_id]) : null;
   // 28/12/2026: o modelo sai do que foi salvo; sem modelo salvo, do tipo de
   // negócio da oportunidade; ?modelo= permite escolher outro na tela.
@@ -1116,8 +1117,9 @@ async function pdfProposta(oid, modeloPedido) {
   const numero = await require("./crm").numeroProposta(o.id, o.oportunidade_id || null);
   const valor = asMap(ou(res.valor, {}));
   const opc = asMap(asMap(res.opcoes)[o.opcao] || asMap(res.opcoes).completa);
-  const endTom = [`${s(tom.logradouro)} ${s(tom.numero)}`.trim(), s(tom.bairro)].filter((x) => x !== "").join(" - ");
-  const cidade = (tom.municipio ? `${s(tom.municipio)}/${s(tom.uf)}` : "") || (op ? s(op.cidade) : "") || s(asMap(res.deslocamento).cidade);
+  const conta = lerConta(op && op.conta_energia);   // fatura lida em Fotos e docs do CRM
+  const endTom = [`${s(tom.logradouro)} ${s(tom.numero)}`.trim(), s(tom.bairro)].filter((x) => x !== "").join(" - ") || enderecoLinha(conta);
+  const cidade = (tom.municipio ? `${s(tom.municipio)}/${s(tom.uf)}` : "") || (op ? s(op.cidade) : "") || (conta && conta.municipio ? `${conta.municipio}/${conta.uf}` : "") || s(asMap(res.deslocamento).cidade);
   const kit = await require("./kits-homologacoes").equipamentosDaProposta(e);
   const invs = kit && Array.isArray(kit.inversores) ? kit.inversores.filter((i) => num(i.kw) > 0) : [];
   const kwTxt = (v) => `${String(Math.round(num(v) * 100) / 100).replace(".", ",")} kW`;
@@ -1127,7 +1129,7 @@ async function pdfProposta(oid, modeloPedido) {
   const nomeInversor = (i) => [s(i.marca).trim(), i.tipo === "micro" ? (/micro/i.test(s(i.marca)) ? "" : "MICRO") : s(i.modelo).trim()].filter(Boolean).join(" ").toUpperCase();
   const [bitola, ...restoCabo] = kit ? s(kit.cabos).toUpperCase().split(/\s+-\s+/) : [""];
   // Geração mês a mês: média do cálculo × fatores mensais do gerador antigo (Sorocaba).
-  // Consumo: sem campo; entra a média de geração (o sistema é dimensionado para o consumo).
+  // Consumo: o da conta de energia da oportunidade; sem conta lida, entra a média de geração, como antes.
   const geracaoMes = num(valor.geracao_mes);
   const geracao = FATORES_MES.map((x) => Math.round(geracaoMes * x));
   const corpo = {
@@ -1150,7 +1152,7 @@ async function pdfProposta(oid, modeloPedido) {
       serviceEntrance: (kit && s(kit.padrao_entrada).trim()) || padraoDosInversores(invs.length
         ? invs.map((i) => ({ kw: num(i.kw), qtd: num(i.qtd) })) : [{ kw: num(res.inversor_kw), qtd: 1 }]) || "A confirmar",
       latitude: latitudeDaCidade(cidade),   // vazio sai "A confirmar"
-      monthlyConsumption: FATORES_MES.map(() => Math.round(geracao.reduce((x, y) => x + y, 0) / 12)),
+      monthlyConsumption: consumoMensal(conta) || FATORES_MES.map(() => Math.round(geracao.reduce((x, y) => x + y, 0) / 12)),
       monthlyGeneration: geracao,
       investment: num(opc.preco), tariff: num(valor.tarifa),
       paymentTerms: Object.prototype.hasOwnProperty.call(FORMAS_CLIENTE, str(ou(res.forma, "avista"))) ? FORMAS_CLIENTE[str(ou(res.forma, "avista"))] : "A negociar",

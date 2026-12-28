@@ -119,7 +119,47 @@ export async function extrairTextoPdf(file, aviso = () => {}, { comOcr = false }
   if (!comOcr) throw new Error('Este PDF não tem texto (é imagem). Peça à contabilidade o PDF original.')
   const r = await lerPdf(file, aviso, 'Este PDF é uma imagem', false)
   if (!r.paginas.some((p) => p.length)) throw new Error('Não consegui ler nenhum texto neste PDF, nem por OCR. Confira se o arquivo abre e está legível, ou cadastre na mão.')
-  return { paginas: r.paginas, arquivo: file.name, ocr: true }
+  // segunda leitura de um pedaço da página, bem ampliada, para tabela de letra miúda
+  const ampliar = async (p, [x0, y0, x1, y1]) => {
+    const pg = await pdf.getPage(p + 1), e = AMPLIADO
+    const cv = document.createElement('canvas')
+    cv.width = Math.ceil((x1 - x0) * e); cv.height = Math.ceil((y1 - y0) * e)
+    await pg.render({ canvasContext: cv.getContext('2d'), viewport: pg.getViewport({ scale: e, offsetX: -x0 * e, offsetY: -y0 * e }), canvas: cv, intent: 'print' }).promise
+    return linhasAmpliadas(cv, x0, y0, e)
+  }
+  return { paginas: r.paginas, arquivo: file.name, ocr: true, ampliar }
+}
+const AMPLIADO = 6                                  // ~430 dpi
+const linhasAmpliadas = async (cv, x0, y0, e) => emLinhas((await lerImagem(cv, e)).palavras.map((p) => ({ ...p, x: p.x + x0, y: p.y + y0 })), 2.5, false)
+
+/** Texto de uma foto (JPG, PNG, WEBP) por OCR, no mesmo formato de linhas; tenta girar se vier deitada. */
+export async function extrairTextoImagem(file, aviso = () => {}) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  const f = Math.min(3, 2200 / Math.max(bmp.width, bmp.height))      // foto pequena é ampliada; a de celular, reduzida
+  const cv = document.createElement('canvas')
+  cv.width = Math.round(bmp.width * f); cv.height = Math.round(bmp.height * f)
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height)
+  bmp.close()
+  const nota = /CONSUMO|KWH|ENERGIA|LEITURA|VENCIMENTO|UNIDADE|CPFL|ICMS|TOTAL/gi
+  let melhor = null
+  for (const g of [0, 90, 270, 180]) {
+    aviso(g ? 'A foto parece estar girada: tentando outra posição…' : 'Reconhecendo o texto da foto (leva alguns segundos)…')
+    const tela = girar(cv, g), { palavras } = await lerImagem(tela, 1)
+    const n = (palavras.map((p) => p.s).join(' ').match(nota) || []).length
+    if (!melhor || n > melhor.n) melhor = { n, palavras, larg: tela.width, tela }
+    if (n >= 5) break
+  }
+  if (!melhor.palavras.length) throw new Error('Não consegui ler nenhum texto nesta foto.')
+  const e = 595 / melhor.larg                                          // mesma medida de uma folha A4
+  const ampliar = async (_p, [x0, y0, x1, y1]) => {
+    const r = document.createElement('canvas'), k = AMPLIADO * e        // k: quanto a tela já lida ainda cresce
+    r.width = Math.ceil((x1 - x0) * AMPLIADO); r.height = Math.ceil((y1 - y0) * AMPLIADO)
+    const c = r.getContext('2d')
+    c.fillStyle = '#fff'; c.fillRect(0, 0, r.width, r.height)
+    c.drawImage(melhor.tela, -x0 * AMPLIADO, -y0 * AMPLIADO, melhor.tela.width * k, melhor.tela.height * k)
+    return linhasAmpliadas(r, x0, y0, AMPLIADO)
+  }
+  return { paginas: [emLinhas(melhor.palavras.map((p) => ({ s: p.s, x: p.x * e, y: p.y * e, w: p.w * e })), 3, false)], arquivo: file.name, ocr: true, ampliar }
 }
 
 /** Devolve o corpo para POST estoque/nf/ler: { xml } ou { paginas, ocr }, sempre com `arquivo`. */

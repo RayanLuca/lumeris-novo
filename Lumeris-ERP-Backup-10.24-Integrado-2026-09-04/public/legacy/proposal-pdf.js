@@ -180,14 +180,14 @@ function drawPageThree(page, data, fonts, PDFLib) {
   const allConsumption = consumption.concat(avgConsumption);
   const allGeneration = generation.concat(avgGeneration);
   const maxValue = Math.max(100, ...allConsumption, ...allGeneration);
-  let axisMax = Math.ceil(maxValue / 100) * 100;
-  if (maxValue / axisMax > 0.86) axisMax += 100;
+  const tickStep = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000, 100000].find((step) => step * 10 >= maxValue * 1.05) || Math.ceil(maxValue / 9);
+  const tickCount = Math.ceil((maxValue * 1.05) / tickStep);
+  const axisMax = tickStep * tickCount;
   const months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez", "média"];
   cover(page, PDFLib, 53, 164, 478, 390);
   page.drawRectangle({ x: 58, y: 178, width: 450, height: 362, borderColor: gray, borderWidth: 0.8 });
   drawCentered(page, "Consumo x Geração", 126, 514, 377, fonts.regular, 12.5, color([0.38, 0.38, 0.38], PDFLib));
   const plot = { x: 129, y: 255, width: 369, height: 245 };
-  const tickCount = 10;
   for (let i = 0; i <= tickCount; i += 1) {
    const y = plot.y + (plot.height * i) / tickCount;
    page.drawLine({ start: { x: plot.x, y }, end: { x: plot.x + plot.width, y }, thickness: 0.5, color: gray });
@@ -199,9 +199,9 @@ function drawPageThree(page, data, fonts, PDFLib) {
   allConsumption.forEach((value, index) => {
    const heightC = (Number(value || 0) / axisMax) * plot.height;
    const heightG = (Number(allGeneration[index] || 0) / axisMax) * plot.height;
-   const x = plot.x + index * groupWidth + 3;
-   page.drawRectangle({ x, y: plot.y, width: 7, height: heightC, color: blue });
-   page.drawRectangle({ x: x + 8, y: plot.y, width: 7, height: heightG, color: green });
+   const x = plot.x + index * groupWidth + (groupWidth - 21) / 2;
+   page.drawRectangle({ x, y: plot.y, width: 10, height: heightC, color: blue });
+   page.drawRectangle({ x: x + 11, y: plot.y, width: 10, height: heightG, color: green });
   });
   const table = { x: 80, y: 216, width: 418, height: 39, labelWidth: 49, rowHeight: 13 };
   page.drawRectangle({ x: table.x, y: table.y, width: table.width, height: table.height, borderColor: gray, borderWidth: 0.5 });
