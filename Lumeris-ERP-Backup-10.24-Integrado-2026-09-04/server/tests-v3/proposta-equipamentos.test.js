@@ -34,6 +34,28 @@ test("latitude pela cidade do cliente", () => {
     assert.equal(latitudeDaCidade(cidade), esperado, String(cidade));
 });
 
+test("base de kits: escrita diferente da marca, valor do kit e quantidade fora do cadastro", async () => {
+  const { baseDosKits } = require("../v2/core/base-kits");
+  const tela = await import("data:text/javascript;base64," + require("node:fs").readFileSync(require("node:path").join(__dirname, "../../src/v2/lib/baseKits.js")).toString("base64"));
+  const kit = (modulo_marca, modulo_qtd, marca, qtd, estrutura, custo) => ({ modulo_marca, modulo_wp: 620, modulo_qtd, estrutura, custo, cabos: "6mm² - kit", garantia_inversor: "10 anos",
+    inversores: [{ marca, tipo: "micro", kw: 2.5, qtd, modelo: "X" }] });
+  const kits = [kit("Marca A Solar", 6, "MarCa B", 1, "Fibrocimento", 6700), kit("Marca A", 6, "Marca B", 2, "Colonial", 4300), kit("Marca A", 6, "Marca B", 2, "Colonial", 6878.41),
+    kit("Marca A", 8, "Marca B", 2, "Colonial", 8280), kit("Marca A", 8, "Marca B", 2, "Metálica", 7924)];
+  const ver = (e) => {
+    const r = baseDosKits(kits, { wp: 620, ...e });
+    assert.deepEqual(tela.baseDosKits(kits, { wp: 620, ...e }), r);
+    return r && [r.modulo_marca, r.inversores.map((i) => `${i.qtd}x${i.kw} ${i.marca}`).join("+"), r.estrutura];
+  };
+  assert.deepEqual(ver({ modulos: 6, kit: 6878, inversor_kw: 2.5 }), ["Marca A", "2x2.5 Marca B", "Colonial"], "o valor identifica o kit");
+  assert.deepEqual(ver({ modulos: 6, kit: 9000, inversor_kw: 2.5 }), ["Marca A", "1x2.5 MarCa B", ""], "o total decide a quantidade");
+  assert.deepEqual(ver({ modulos: 6, kit: 9000 }), ["Marca A", "", ""]);
+  assert.deepEqual(ver({ modulos: 8, kit: 7800, inversor_kw: 2.5 }), ["Marca A", "2x2.5 Marca B", ""], "valor mais de 1% longe não escolhe kit");
+  assert.deepEqual(ver({ modulos: 20, kit: 18000, inversor_kw: 10 }), ["Marca A", "4x2.5 Marca B", ""]);
+  assert.deepEqual(ver({ modulos: 20, kit: 18000, inversor_kw: 6 }), ["Marca A", "", ""]);
+  assert.equal(ver({ modulos: 20, wp: 700 }), null);
+  assert.equal(ver({ modulos: "" }), null);
+});
+
 test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { skip: semBanco }, async (t) => {
   const servico = require("../services/proposal-pdf");
   const original = servico.generateLevProposalPdf;
@@ -81,8 +103,14 @@ test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { s
   // o que o vendedor ajustou à mão vale; nenhum kit parecido não inventa nada
   c = await gerar(await salvar({ kit_snap: { ...k1, modulo_marca: "Outra", modulo_bifacial: false, estrutura: "Laje", auto: false } }));
   assert.deepEqual([c.moduleBrand, c.roofType], ["OUTRA", "Laje"]);
-  c = await gerar(await salvar({ modulos: 9 }));
+  c = await gerar(await salvar({ modulos: 9, wp: 700 }));
   assert.deepEqual([c.moduleBrand, c.inverterBrand, c.serviceEntrance], ["", "", "2 X 63A"]);
+  // quantidade fora do cadastro: as marcas da base, com o total de inversores da proposta
+  c = await gerar(await salvar({ modulos: 9 }));
+  assert.deepEqual([c.moduleBrand, c.inverterBrand, c.inverterQuantity, c.roofType], ["MARCA A BIFACIAL", "MARCA B MICRO", 2, ""]);
+  // preenchida pelo sistema e salva em branco: completa no PDF
+  c = await gerar(await salvar({ kit_snap: { auto: true, modulo_marca: "", inversores: [], estrutura: "Laje" } }));
+  assert.deepEqual([c.moduleBrand, c.inverterBrand, c.roofType], ["MARCA A BIFACIAL", "MARCA B MICRO", "Laje"]);
   // kit sem padrão escolhido: automático; 12,5 kW em aparelhos de 2,5 kW continua bifásico
   c = await gerar(await salvar({ kit_snap: { ...k1, padrao_entrada: "", inversores: [{ marca: "Marca B", tipo: "micro", kw: 2.5, qtd: 5 }] } }));
   assert.equal(c.serviceEntrance, "2 X 63A");

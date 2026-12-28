@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, brl, dateBR, dec, download, isNum, pct } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
-import EquipamentosProposta, { daBase, totalInversores } from '../components/EquipamentosProposta'
+import EquipamentosProposta, { totalInversores } from '../components/EquipamentosProposta'
+import { baseDosKits } from '../lib/baseKits'
 
 const OPC = [['essencial', 'Essencial', 'Só o sistema'], ['completa', 'Completa', 'Sistema + monitoramento'], ['premium', 'Premium', 'Sistema + monitoramento + seguro + preventiva']]
 const ST = { ABERTO: 'Em negociação', FECHADO: 'Fechado', PERDIDO: 'Perdido' }
@@ -122,16 +123,16 @@ export default function Precificacao({ oportunidade = null }) {
   const carregar = useCallback(() => api('precificacao').then((d) => { setB(d); return d }).catch((e) => setErro(e.message)), [])
   useEffect(() => { carregar().then((d) => d && setF(daOp(d))) }, [carregar]) // eslint-disable-line
 
-  // sem kit escolhido, os equipamentos vêm do cadastro de kits (mesma quantidade e potência), até o vendedor mexer
+  // sem kit escolhido, os equipamentos vêm do cadastro de kits (módulos, potência e valor do kit), até o vendedor mexer
   useEffect(() => {
     if (!f || f.kit_pronto === 'sim' || !kits.length || (f.kit_snap && !f.kit_snap.auto)) return
-    const base = daBase(kits, f.modulos, f.wp)
+    const base = baseDosKits(kits, f)
     if (JSON.stringify(base) === JSON.stringify(f.kit_snap || null)) return
     const total = totalInversores(base), antes = totalInversores(f.kit_snap), kw = n(f.inversor_kw)
     // completa a potência vazia, a que veio da base antes ou a que foi digitada com a de um inversor só
     const trocar = total > 0 && (!(kw > 0) || kw === antes || (base.inversores.length === 1 && kw === Number(base.inversores[0].kw)))
     setF({ ...f, kit_snap: base, ...(trocar ? { inversor_kw: String(total) } : {}) }); if (edit) setSujo(true)
-  }, [kits, f?.kit_pronto, f?.modulos, f?.wp, f?.kit_snap]) // eslint-disable-line
+  }, [kits, f?.kit_pronto, f?.modulos, f?.wp, f?.kit, f?.inversor_kw, f?.kit_snap]) // eslint-disable-line
   function mudaEquip(s) {
     const total = totalInversores(s)
     setF({ ...f, kit_snap: s, ...(total > 0 ? { inversor_kw: String(total) } : {}) }); setSujo(true)

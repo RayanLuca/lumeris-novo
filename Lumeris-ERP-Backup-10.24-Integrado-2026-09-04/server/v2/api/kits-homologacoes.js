@@ -9,6 +9,7 @@
 // Potência e geração do kit não se digitam: saem da composição (módulos × Wp) e do mesmo
 // fator de geração da Configuração de propostas, para baterem com a conta da Proposta.
 const { one, all, transacao } = require("../core/database");
+const { baseDosKits } = require("../core/base-kits");
 const { ApiError } = require("../core/auth-util");
 const { lerConta, enderecoLinha } = require("../core/conta-energia");
 
@@ -88,28 +89,20 @@ async function listarKits(q) {
   const so = q && q.ativos === "1" ? " WHERE ativo" : "";
   return (await all(`SELECT * FROM kits_proposta${so} ORDER BY ativo DESC, modulo_qtd, nome`)).map((r) => kitSaida(r, fator));
 }
-// Equipamentos de uma proposta (28/12/2026): os do kit escolhido; proposta salva sem kit usa o que é igual em todos os kits
-// ativos da mesma quantidade e potência de módulos. O que muda de um kit para outro fica vazio (a proposta mostra "A definir").
+// Equipamentos de uma proposta: os do kit escolhido ou ajustados à mão; sem isso, os da base de kits (core/base-kits.js).
 async function equipamentosDaProposta(entrada) {
   const e = entrada || {}, snap = e.kit_snap && typeof e.kit_snap === "object" ? e.kit_snap : null;
-  if (snap) {
+  if (snap && !snap.auto) {
     if (snap.padrao_entrada !== undefined || !snap.id) return snap;
     // proposta salva antes de o kit ter o padrão: busca só o que faltava
     const k = await one("SELECT padrao_entrada, modulo_bifacial FROM kits_proposta WHERE id=$1", [snap.id]);
     return k ? { ...snap, padrao_entrada: k.padrao_entrada, modulo_bifacial: k.modulo_bifacial } : snap;
   }
-  if (!(Number(e.modulos) > 0) || !(Number(e.wp) > 0)) return null;
-  const kits = await all("SELECT * FROM kits_proposta WHERE ativo AND modulo_qtd=$1 AND modulo_wp=$2", [Number(e.modulos), Number(e.wp)]);
-  if (!kits.length) return null;
-  const comum = (ler, vazio) => {
-    const v = kits.map(ler);
-    return v.every((x) => JSON.stringify(x) === JSON.stringify(v[0])) ? v[0] : vazio;
-  };
-  const r = { auto: true, modulo_bifacial: comum((k) => k.modulo_bifacial !== false, true),
-    inversores: comum((k) => (Array.isArray(k.inversores) ? k.inversores : []).map((i) => ({ marca: i.marca, modelo: "", tipo: i.tipo, kw: i.kw, qtd: i.qtd })), []) };
-  for (const c of ["modulo_marca", "estrutura", "cabos", "inclusos", "padrao_entrada", "garantia_modulo", "garantia_inversor", "garantia_servico"])
-    r[c] = comum((k) => k[c] || "", "");
-  return r;
+  const base = baseDosKits(await all("SELECT * FROM kits_proposta WHERE ativo ORDER BY id", []), e);
+  if (!snap || !base) return snap || base;
+  // preenchida pelo sistema e salva com campo em branco: completa só o que faltou
+  const cheio = (v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== "");
+  return { ...base, ...Object.fromEntries(Object.entries(snap).filter(([, v]) => cheio(v))) };
 }
 async function lerKit(id) {
   const r = await one("SELECT * FROM kits_proposta WHERE id=$1", [id]);
