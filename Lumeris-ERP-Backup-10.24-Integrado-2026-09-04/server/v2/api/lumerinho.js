@@ -305,7 +305,7 @@ function interpretar(textoOriginal) {
 
 
   // ---- cobertura total: edições e fluxos (antes das consultas genéricas) ----
-  m = original.match(/(?:move|mover|muda|mudar|passa|passar)\s+(?:a\s+)?(?:oportunidade|lead)\s+(?:do|da|de)?\s*(.+?)\s+para\s+(?:a\s+etapa\s+)?([A-Za-zÀ-ÿ_]+)/i);
+  m = original.match(/(?:move|mover|muda|mudar|passa|passar)\s+(?:a\s+)?(?:oportunidade|lead)\s+(?:do|da|de)?\s*(.+?)\s+para\s+(?:a\s+etapa\s+)?([A-Za-zÀ-ÿ_]+(?:\s+futura)?)/i);
   if (m) return { intencao: "mover_etapa", params: { termo: m[1].trim(), etapa: norm(m[2]).replace(/ /g,"_") } };
   m = original.match(/(?:follow-?up|retorno|tarefa)\s+(?:para|do|da|de)\s+(.+?)(?:\s+dia\s+\d.*|\s+amanh.*)?$/i);
   if (m && /\b(follow|retorno|tarefa)\b/.test(t)) return { intencao: "followup_crm",

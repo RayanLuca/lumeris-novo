@@ -13,7 +13,7 @@ import Precificacao from './Precificacao'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 
-const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
+const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', NEGOCIACAO_FUTURA: 'Negociação futura', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
 const VAZIA = { cliente_id: null, cliente_nome: '', cpf_cnpj: '', telefone: '', email: '', cidade: '', origem: '', tipo: '', empresa: 'LUMERIS', etapa: 'LEAD', valor_estimado: '', modulos: '', potencia_kwp: '', vendedor: '', obs: '' }
 // o que cada tipo vira no Financeiro quando a venda é registrada

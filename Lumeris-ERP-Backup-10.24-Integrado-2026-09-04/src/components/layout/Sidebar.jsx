@@ -29,7 +29,6 @@ const MENU_UNIFICADO = [
   ["Projetos", [
     ["protocolos", "Central de protocolos e concessionárias", "CP"],
     ["v2-visaogeral", "Status dos Projetos", "SP"],   // 21/12/2026: antes "Visualização Geral"
-    ["v2-kits", "Cadastro Kits Proposta", "KP"],
     ["v2-homologacoes", "Homologações", "HO"],   // 21/12/2026: kits e homologações novos
     ["v2-bonificacao", "Bonificação operacional", "BO"],
   ]],
@@ -71,6 +70,7 @@ const MENU_UNIFICADO = [
   ]],
   ["Configurações", [
     ["configpropostas", "Configuração de propostas", "CP", "navProposalSettings"],
+    ["v2-kits", "Cadastro Kits Proposta", "KP"],   // 28/12/2026: saiu de Projetos para Configurações (pedido do Rayan)
     ["usuarios", "Usuários", "US", "navUsuarios"],
     ["v2-parametros", "Parâmetros", "PA"],
   ]],

@@ -78,7 +78,7 @@ export const V2_VIEWS = {
   agenda: 'v2-agenda',
   avisos: 'v2-avisos',
   precificacao: 'v2-precificacao',
-  kits: 'v2-kits',                 // 21/12/2026: Projetos › Cadastro Kits Proposta
+  kits: 'v2-kits',                 // 28/12/2026: Configurações › Cadastro Kits Proposta
   homologacoes: 'v2-homologacoes', // 21/12/2026: Projetos › Homologações
   instalacoes: 'v2-instalacoes',
   estoque: 'v2-estoque',

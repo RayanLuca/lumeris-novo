@@ -141,10 +141,10 @@ async function registrarTrilha(ctx, quem, ip, acao, tabela, ref, antes, depois) 
 }
 
 // ------------------------------------------------------------------ constantes
-const ETAPAS = ["LEAD", "CONTATO", "VISITA", "PROPOSTA", "NEGOCIACAO", "GANHO", "PERDIDO"];
+const ETAPAS = ["LEAD", "CONTATO", "VISITA", "PROPOSTA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO", "PERDIDO"]; // 28/12/2026: Negociação futura (contato futuro), entre Negociação e Ganho
 const NOMES_ETAPA = {
   LEAD: "Lead", CONTATO: "Contato feito", VISITA: "Visita técnica", PROPOSTA: "Proposta enviada",
-  NEGOCIACAO: "Negociação", GANHO: "Ganho (venda)", PERDIDO: "Perdido",
+  NEGOCIACAO: "Negociação", NEGOCIACAO_FUTURA: "Negociação futura", GANHO: "Ganho (venda)", PERDIDO: "Perdido",
 };
 const TIPOS = {
   instalacao: "Instalação", manutencao: "Manutenção", preventiva: "Manutenção preventiva",
@@ -160,7 +160,7 @@ const SETORES_AVISO = ["GERAL", "COMERCIAL", "FINANCEIRO", "OPERAÇÃO", "ESTOQU
 const CAMPOS_OPORT = ["titulo", "cliente_nome", "cliente_id", "cpf_cnpj", "telefone", "email", "cidade",
   "origem", "tipo", "empresa", "etapa", "valor_estimado", "modulos", "potencia_kwp", "vendedor",
   "precificacao_id", "motivo_perda", "obs"];
-const ETAPAS_COM_PROPOSTA = ["PROPOSTA", "NEGOCIACAO", "GANHO"];
+const ETAPAS_COM_PROPOSTA = ["PROPOSTA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO"];
 const GESTAO = ["admin", "master", "financeiro"];
 const TIPOS_CONVERSA = ["Ligação", "WhatsApp", "E-mail", "Reunião", "Visita", "Nota"];
 const SIGLA = { instalacao: "IE", manutencao: "MN", preventiva: "MP", seguro: "ISS", monitoramento: "IMS", material: "MAT" };
