@@ -823,6 +823,7 @@ async function listar(ctx) {
     // venda feita: o IE do projeto; antes disso, o número da proposta (LE), se já saiu o PDF
     d.oportunidade_numero = numero ? numero : (d.numero_proposta || null);
     d.entrada = jsonLer(str(ou(d.entrada, "{}")));
+    d.modelo = require("./proposta-modelos").normalizarModelo(asMap(d.entrada).modelo) || "LE";
     const res0 = d.resultado;
     delete d.resultado;
     try {
@@ -852,6 +853,46 @@ function validadeDias(e) {
 async function salvar(body0, oid, ctx) {
   const body = asMap(body0);
   const e = asMap(ou(body.entrada, {}));
+  // 28/12/2026: proposta LMN (manutenção) e LSS (seguro) salvam na mesma
+  // tabela, com modelo e dados próprios na entrada; o servidor recalcula
+  // o total pelas fórmulas das planilhas (proposta-modelos.js).
+  const modelos = require("./proposta-modelos");
+  const modelo = modelos.normalizarModelo(e.modelo || body.modelo);
+  if (modelo === "LMN" || modelo === "LSS") {
+    const cliente = s(e.cliente).trim().slice(0, 200);
+    if (cliente === "") throw new ApiError("Informe o cliente.");
+    const empresa = s(e.empresa).toUpperCase();
+    if (!EMPRESAS.includes(empresa)) throw new ApiError("Escolha a empresa da proposta.");
+    validadeDias(e);
+    const { dados, resultado } = modelos.prepararModelo(modelo, e.dados || e);
+    const entrada = { cliente, empresa, modelo, validade_dias: num(e.validade_dias) || 5, dados };
+    const op0 = Math.trunc(num(body.oportunidade_id));
+    const opid = op0 !== 0 ? op0 : null;
+    if (opid !== null && !(await one("SELECT 1 AS ok FROM crm_oportunidades WHERE id=$1", [opid]))) {
+      throw new ApiError("Oportunidade do CRM não encontrada.");
+    }
+    const status = em(STATUS, body.status) ? body.status : "ABERTO";
+    const obs = s(body.obs).trim().slice(0, 1000);
+    const vals = [cliente, empresa, JSON.stringify(entrada), JSON.stringify(resultado),
+      modelo.toLowerCase(), resultado.total, null, status, null, obs, agoraTxt()];
+    return transacao(async (tx) => {
+      if (oid !== null) {
+        if (!(await tx.one("SELECT 1 AS ok FROM precificacoes WHERE id=$1", [oid]))) {
+          throw new ApiError("Orçamento não encontrado.");
+        }
+        await tx.query(
+          "UPDATE precificacoes SET cliente=$1, empresa=$2, entrada=$3, resultado=$4, opcao=$5, preco=$6, margem=$7, " +
+          "status=$8, projeto_id=$9, obs=$10, atualizado_em=$11, oportunidade_id=COALESCE($12, oportunidade_id) WHERE id=$13",
+          [...vals, opid, oid]);
+        return oid;
+      }
+      const r = await tx.one(
+        "INSERT INTO precificacoes (cliente, empresa, entrada, resultado, opcao, preco, margem, status, " +
+        "projeto_id, obs, atualizado_em, criado_em, oportunidade_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
+        [...vals, agoraTxt(), opid]);
+      return r.id;
+    });
+  }
   const res = await calcularInterno(e, ctx);
   const opcao = em(OPCOES, body.opcao) ? body.opcao : "completa";
   const status = em(STATUS, body.status) ? body.status : "ABERTO";
@@ -906,6 +947,9 @@ function fmtCnpj(c) {
 async function impressao(oid) {
   const o = await ler(oid);
   const e = asMap(o.entrada), res = asMap(o.resultado);
+  if (e.modelo && e.modelo !== "LE") {
+    throw new ApiError(`A impressão em tela é do modelo LE; a proposta ${e.modelo} sai pelo botão de PDF.`);
+  }
   if (!truthy(res.opcoes)) throw new ApiError("Orçamento sem cálculo salvo: abra e salve de novo.");
   const partes = [];
   const l1 = `${s(ed.logradouro)} ${s(ed.numero)}`.trim();
@@ -955,14 +999,71 @@ async function impressao(oid) {
 }
 // 21/12/2026: PDF da Proposta Comercial (modelo de 8 páginas). Só lê o que foi salvo; não recalcula nem altera nada.
 // Fatores mensais de geração do gerador de propostas antigo (public/legacy/app.js PROPOSAL_GENERATION_FACTORS).
+// PDF LMN/LSS (28/12/2026): mesmos geradores oficiais do fluxo legado
+// (proposal-pdf-lmn-lss), alimentados pelo que foi salvo na etapa 3 do CRM
+// ou pelo Lumerinho. Número reservado no 1º PDF, como na LE.
+async function pdfModelo(o, e, op, modelo) {
+  const modelos = require("./proposta-modelos");
+  if (!e.dados) {
+    throw new ApiError(`Esta proposta não tem os dados do modelo ${modelo}: salve a proposta ${modelo} na etapa 3 do CRM antes de imprimir.`);
+  }
+  const { dados, resultado } = modelos.prepararModelo(modelo, e.dados);
+  let tom = {};
+  if (op && op.cliente_id) {
+    const t0 = await one("SELECT cpf_cnpj, dados FROM fiscal_tomadores WHERE id=$1", [op.cliente_id]);
+    try { tom = t0 ? { ...jsonMapa(t0.dados, "{}"), cpf_cnpj: t0.cpf_cnpj } : {}; } catch { tom = {}; }
+  }
+  let emp = {};
+  const fe = await one("SELECT dados FROM fiscal_empresas WHERE empresa=$1", [o.empresa]).catch(() => null);
+  try { emp = fe ? jsonMapa(fe.dados, "{}") : {}; } catch { emp = {}; }
+  const at = s(o.atualizado_em);
+  let data = parseDate(at.slice(0, 10));
+  if (data === null) data = hojeIso();
+  const numero = await require("./crm").numeroPropostaModelo(o.id, o.oportunidade_id || null, modelo);
+  const endTom = [`${s(tom.logradouro)} ${s(tom.numero)}`.trim(), s(tom.bairro)].filter((x) => x !== "").join(" - ");
+  const cidade = (tom.municipio ? `${s(tom.municipio)}/${s(tom.uf)}` : "") || (op ? s(op.cidade) : "");
+  const corpo = {
+    type: modelo, value: resultado.total, clientName: o.cliente,
+    proposal: {
+      code: numero, date: data, validity: `${validadeDias(e)} dias`,
+      clientName: o.cliente,
+      clientDocument: s(ou(tom.cpf_cnpj, op ? op.cpf_cnpj : "")),
+      clientPhone: s(ou(tom.telefone, op ? op.telefone : "")),
+      clientAddress: endTom, clientCityState: cidade,
+      sellerName: s(ou(emp.fantasia, ou(emp.razao, "Lumeris Engenharia"))),
+      sellerDocument: fmtCnpj(emp.cnpj),
+      sellerAddress: [`${s(emp.logradouro)} ${s(emp.numero)}`.trim(), s(emp.bairro)].filter((x) => x !== "").join(" - "),
+      sellerCityState: emp.municipio ? `${s(emp.municipio)}/${s(emp.uf)}` : "",
+      sellerContact: s(emp.telefone),
+      notes: dados.notes || "",
+      ...(modelo === "LMN" ? { lmn: dados } : { lss: dados }),
+    },
+  };
+  const gerador = require("../../services/proposal-pdf-lmn-lss");
+  const pdf = modelo === "LMN"
+    ? await gerador.generateLmnProposalPdf(corpo)
+    : await gerador.generateLssProposalPdf(corpo);
+  const nome = `Proposta ${numero} - ${o.cliente}`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120) + ".pdf";
+  return { contentType: "application/pdf", nome, buffer: pdf };
+}
 const FATORES_MES = [1.08, 1.03, 1.13, 0.97, 0.92, 0.80, 0.88, 0.90, 0.93, 1.11, 1.15, 1.12];
-async function pdfProposta(oid) {
+async function pdfProposta(oid, modeloPedido) {
   const o = await ler(oid);
   const e = asMap(o.entrada), res = asMap(o.resultado);
-  if (!truthy(res.opcoes)) throw new ApiError("Orçamento sem cálculo salvo: abra e salve de novo.");
   const op = o.oportunidade_id ? await one(
-    "SELECT o.cliente_nome, o.cliente_id, o.cpf_cnpj, o.telefone, o.cidade, o.vendedor, v.id_projeto FROM crm_oportunidades o " +
+    "SELECT o.cliente_nome, o.cliente_id, o.cpf_cnpj, o.telefone, o.cidade, o.vendedor, o.tipo, v.id_projeto FROM crm_oportunidades o " +
     "LEFT JOIN vendas v ON v.oportunidade_id=o.id WHERE o.id=$1 ORDER BY v.id DESC LIMIT 1", [o.oportunidade_id]) : null;
+  // 28/12/2026: o modelo sai do que foi salvo; sem modelo salvo, do tipo de
+  // negócio da oportunidade; ?modelo= permite escolher outro na tela.
+  const modelos = require("./proposta-modelos");
+  const modelo = modelos.normalizarModelo(modeloPedido)
+    || modelos.normalizarModelo(e.modelo)
+    || modelos.modeloDoTipo(op && op.tipo) || "LE";
+  if (modelo !== "LE") return pdfModelo(o, e, op, modelo);
+  if (e.modelo && e.modelo !== "LE") {
+    throw new ApiError(`Esta proposta foi salva no modelo ${e.modelo}: gere o PDF ${e.modelo} ou salve uma proposta LE na etapa 3.`);
+  }
+  if (!truthy(res.opcoes)) throw new ApiError("Orçamento sem cálculo salvo: abra e salve de novo.");
   let tom = {};
   if (op && op.cliente_id) {
     const t0 = await one("SELECT cpf_cnpj, dados FROM fiscal_tomadores WHERE id=$1", [op.cliente_id]);
@@ -1045,7 +1146,7 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
   if (sub2 === "orcamentos") {
     const temOid = oid !== null && oid !== 0;
     if (partes.length === 4 && partes[3] === "pdf" && method === "GET" && temOid) {
-      return { tratado: true, arquivo: await pdfProposta(oid) };
+      return { tratado: true, arquivo: await pdfProposta(oid, queryParams && queryParams.modelo) };
     }
     if (partes.length === 4 && partes[3] === "impressao" && method === "GET" && temOid) {
       return { tratado: true, valor: await impressao(oid) };
@@ -1068,4 +1169,4 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
   throw new ApiError("Rota da Precificação não encontrada.", 404);
 }
 
-module.exports = { rotaPrecificacao, calcular, cfgValores };
+module.exports = { rotaPrecificacao, calcular, cfgValores, pdfProposta };
