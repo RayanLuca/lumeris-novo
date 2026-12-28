@@ -220,11 +220,6 @@ export default function Precificacao({ oportunidade = null }) {
             <Field label="Custo fixo (DRE)"><input readOnly value={pct(b.fixo.pct)} title="Calculado da DRE; não se digita" /></Field>
             <Field label="Lucro líquido desejado"><input type="number" value={f.lucro_pct} onChange={u('lucro_pct')} /></Field>
           </div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-            Custo fixo = {brl(b.fixo.fixos)} ÷ {brl(b.fixo.receita)} de faturamento do grupo ({b.fixo.de} a {b.fixo.ate}, {b.fixo.n} {b.fixo.n === 1 ? 'mês' : 'meses'}), sem a mão de obra de instalação.{' '}
-            {b.fixo.regra === 'parcial' ? 'Ainda não há um trimestre fechado com 3 meses de dados: vale o que existe até o mês passado.' : 'Último trimestre fechado.'}{' '}
-            Revisão automática em {dateBR(b.fixo.proxima_revisao)}. Imposto: {r ? (r.taxas.simples ? `DAS ${pct(r.taxas.venda)}` : `ISS ${pct(r.taxas.iss)} + PIS/COFINS ${pct(r.taxas.venda)}`) : 'pela empresa'} sobre a nota (venda − kit).
-          </div>
           <h3 className="pz-h">Forma de pagamento</h3>
           <div className="fields" style={{ gridTemplateColumns: f.forma === 'cartao' ? '2fr 1fr' : '1fr' }}>
             <Field label="Como o cliente paga"><select value={f.forma} onChange={u('forma')}>{Object.entries(b.formas).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
