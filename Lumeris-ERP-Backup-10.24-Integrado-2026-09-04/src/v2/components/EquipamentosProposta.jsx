@@ -1,5 +1,5 @@
-// Equipamentos que saem na proposta e no contrato (28/12/2026). Vêm do kit escolhido; sem kit, o sistema puxa do cadastro de
-// kits o que é igual em todos os kits da mesma quantidade e potência de módulos. O vendedor confere e pode ajustar.
+// Equipamentos que saem na proposta e no contrato (28/12/2026). Vêm do kit escolhido; sem kit, o sistema puxa do
+// cadastro de kits (lib/baseKits). O vendedor confere e pode ajustar.
 import { Field } from './ui'
 import { PADROES, padraoDosInversores } from '../lib/padrao'
 
@@ -13,16 +13,6 @@ const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0
 const INV0 = { marca: '', modelo: '', tipo: 'micro', kw: '', qtd: '' }
 export const totalInversores = (s) => Math.round((s?.inversores || []).reduce((a, i) => a + n(i.kw) * n(i.qtd), 0) * 100) / 100
 
-export function daBase(kits, modulos, wp) {
-  const iguais = kits.filter((k) => Number(k.modulo_qtd) === n(modulos) && Number(k.modulo_wp) === n(wp))
-  if (!iguais.length || !(n(modulos) > 0)) return null
-  const comum = (ler, vazio) => { const v = iguais.map(ler); return v.every((x) => JSON.stringify(x) === JSON.stringify(v[0])) ? v[0] : vazio }
-  // o modelo pode faltar em algum kit: o que precisa bater é marca, tipo, potência e quantidade
-  const inversores = comum((k) => (k.inversores || []).map((i) => ({ marca: i.marca, modelo: '', tipo: i.tipo, kw: i.kw, qtd: i.qtd })), [])
-  return { auto: true, modulo_marca: comum((k) => k.modulo_marca, ''), modulo_bifacial: comum((k) => k.modulo_bifacial !== false, true), inversores,
-    estrutura: comum((k) => k.estrutura, ''), cabos: comum((k) => k.cabos, ''), inclusos: comum((k) => k.inclusos, ''), padrao_entrada: comum((k) => k.padrao_entrada || '', ''),
-    garantia_modulo: comum((k) => k.garantia_modulo, ''), garantia_inversor: comum((k) => k.garantia_inversor, ''), garantia_servico: comum((k) => k.garantia_servico, '') }
-}
 export function faltaEquipamento(s) {
   const invs = s?.inversores || []
   return [[!s?.modulo_marca, 'marca do módulo'], [!invs.length || invs.some((i) => !i.marca || !(n(i.kw) > 0) || !(n(i.qtd) > 0)), 'inversor (marca, kW e quantidade)'],
