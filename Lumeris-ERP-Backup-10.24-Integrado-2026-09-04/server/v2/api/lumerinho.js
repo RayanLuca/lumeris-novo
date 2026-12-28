@@ -145,6 +145,7 @@ const AJUDA = [
   "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\" (eu pergunto qual é o negócio: instalação, manutenção, preventiva, seguro ou monitoramento)",
   "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\" (ao confirmar, eu devolvo o botão do arquivo para impressão em PDF)",
   "• Imprimir proposta: \"arquivo para impressão da proposta da Maria\" / \"imprime a proposta LMN da Maria\" / \"PDF da proposta LSS do João\"",
+  "• Contrato: \"gerar contrato para Maria Silva\" (preenche o contrato de instalação da proposta LE dela e pergunta só o que faltar; ao confirmar, devolvo o botão do PDF e do DOCX)",
   "• Proposta LMN/LSS: \"proposta LMN para Maria, manutenção preventiva de R$ 1500\" / \"proposta LSS para João, 1 ano R$ 900, 2 anos R$ 1600, 3 anos R$ 2100\" (ou só \"gerar proposta\" que eu pergunto tudo: serviços, materiais, deslocamento, desconto e plano)",
   "• Agendar: \"agenda instalação da Maria sexta às 9h\"",
   "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
@@ -253,6 +254,10 @@ function interpretar(textoOriginal) {
     "criar proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
     "gera proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
     "gerar proposta": ["gerar_proposta", { cliente: null, modulos: null, kit: null }],
+    "gerar contrato": ["gerar_contrato", { cliente: null }],
+    "gera contrato": ["gerar_contrato", { cliente: null }],
+    "novo contrato": ["gerar_contrato", { cliente: null }],
+    "criar contrato": ["gerar_contrato", { cliente: null }],
     "agendar servico": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
     "agenda servico": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
     "novo servico": ["criar_compromisso", { titulo: "", data: null, hora_ini: null, tipo_servico: null, cliente_termo: null }],
@@ -273,6 +278,14 @@ function interpretar(textoOriginal) {
   }[t];
   if (pelado) return { intencao: pelado[0], params: { ...pelado[1], _guiado: true } };
 
+  /* Contrato de instalação (28/12/2026): "gerar contrato para Maria"
+   * preenche o modelo LE a partir da proposta salva dela. Vem antes de
+   * gerar_proposta para não virar proposta nova. */
+  if (/\bcontrato\b/.test(t)) {
+    const m = original.match(/(?:gera|gerar|monta|montar|cria|criar|faz|fazer|preenche|preencher|novo)?\s*(?:o\s+)?contrato\s+(?:para\s+|do\s+|da\s+|de\s+)?(?:o\s+|a\s+)?(.+)$/i);
+    return { intencao: "gerar_contrato", params: {
+      cliente: m && m[1].trim() ? m[1].trim().replace(/\?$/, "") : null } };
+  }
   /* Arquivo para impressão da proposta salva (22/12/2026, pedido do
    * Rayan): o mesmo PDF oficial das telas de Proposta/CRM, pelo
    * Lumerinho. Vem ANTES de gerar_proposta/precificacoes para
@@ -1094,6 +1107,12 @@ const acaoImpressaoProposta = (id, modelo) => ({
   rotulo: `🖨️ Gerar arquivo para impressão (PDF${modelo ? " " + modelo : ""})`,
   url: `/api/v2/precificacao/orcamentos/${Number(id)}/pdf${modelo ? "?modelo=" + modelo : ""}`,
 });
+const acoesContrato = (precId) => ([
+  { rotulo: "📄 Baixar contrato (PDF)",
+    url: `/api/v2/precificacao/orcamentos/${Number(precId)}/contrato/pdf` },
+  { rotulo: "📝 Baixar contrato editável (DOCX)",
+    url: `/api/v2/precificacao/orcamentos/${Number(precId)}/contrato/docx` },
+]);
 const modeloDaProposta = (r) => {
   try { return JSON.parse(r.entrada || "{}").modelo || "LE"; } catch { return "LE"; }
 };
@@ -1937,6 +1956,64 @@ Total: ${brl(calc.resultado.total)} — metade no aceite (${brl(dados.payment1)}
     },
     acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }],
   },
+
+  /* Contrato de instalação (28/12/2026): preenche o modelo LE da
+   * proposta salva do cliente, pergunta só o que falta no cadastro e,
+   * ao confirmar, grava o contrato ligado à proposta e devolve os
+   * botões do PDF e do DOCX. Não emite nota/boleto nem baixa nada. */
+  gerar_contrato: {
+    async preparar(usuario, p) {
+      exigirAba(usuario, ["precificacao"], "precificação/proposta");
+      if (!p.cliente) throw falta("cliente", "Contrato para quem? Nome do cliente ou ID L001.");
+      const contrato = require("./contrato");
+      let precId = p.proposta_id ? Number(p.proposta_id) : null;
+      if (!precId) {
+        const { nome, propostas } = await contrato.propostaLeDoCliente(p.cliente);
+        if (!propostas.length) throw new ApiError(
+          `Não encontrei proposta LE salva para "${nome}". Gera a proposta primeiro ` +
+          `("proposta para ${nome}, 10 módulos, kit de R$ 12000") que eu monto o contrato dela.`);
+        if (propostas.length > 1 && !p._proposta_escolhida) {
+          throw falta("proposta_id",
+            `Achei ${propostas.length} propostas LE para "${nome}". Qual delas vira contrato? Responde o número:\n` +
+            propostas.slice(0, 6).map((r, i) =>
+              `${i + 1}. ${r.numero_proposta || "#" + r.id} — ${brl(r.preco)} ${dataBr(r.criado_em)}`).join("\n"),
+            propostas.slice(0, 6).map((r) => ({
+              rotulo: `${r.numero_proposta || "#" + r.id} — ${brl(r.preco)}`,
+              patch: { proposta_id: r.id, _proposta_escolhida: true } })));
+        }
+        precId = propostas[0].id;
+      }
+      const extra = {};
+      for (const [campo] of contrato.CAMPOS) {
+        if (p["contrato_" + campo] !== undefined) extra[campo] = p["contrato_" + campo];
+      }
+      const previa = await contrato.previaContrato(precId, extra);
+      if (previa.faltantes.length) {
+        const f = previa.faltantes[0];
+        throw falta("contrato_" + f.campo, f.pergunta);
+      }
+      const d = previa.dados;
+      await exigirRota(usuario, "POST", `precificacao/orcamentos/${precId}/contrato`, d);
+      return { prec_id: precId, dados: d,
+        resumo: `Gerar contrato de instalação para ${d.contratante_nome}` +
+          `${previa.proposta.numero_proposta ? " da proposta " + previa.proposta.numero_proposta : ""}: ` +
+          `valor ${brl(d.valor_total)}, pagamento: ${(d.pagamento || []).join(" ")} ` +
+          `Instalação em ${d.instalacao_endereco}, ${d.instalacao_cidade}/${d.instalacao_uf}. ` +
+          `O contrato fica guardado ligado à proposta` +
+          `${previa.contrato ? " (regerando o " + previa.contrato.numero + ", mesmo número)" : ""}. ` +
+          `Confira antes de assinar: o texto é o do modelo enviado.` };
+    },
+    async executar(ctx, payload) {
+      const contrato = require("./contrato");
+      const r = await contrato.salvarContrato(payload.prec_id, payload.dados, ctx.quem);
+      return { texto: `Contrato ${r.numero} gerado para ${r.dados.contratante_nome}, ` +
+          `valor ${brl(r.dados.valor_total)}. Toca nos botões abaixo para baixar o PDF ` +
+          `para impressão/assinatura ou o DOCX editável.`,
+        acoes: [...acoesContrato(payload.prec_id),
+          { rotulo: "Abrir CRM", tela: "crm" }] };
+    },
+    acoes: [{ rotulo: "Abrir CRM", tela: "crm" }],
+  },
   conciliacao_assistida: {
     async preparar(usuario) {
       exigirAba(usuario, ["conciliacao"], "conciliação");
@@ -2195,6 +2272,9 @@ const FLUXOS_GUIADOS = {
     { campo: "validade_dias", opcional: true, tipo: "numero",
       pergunta: "Validade da proposta em dias? (pode pular, fica 5)",
       opcoes: opcoesFixas([5, 7, 10, 15]) },
+  ],
+  gerar_contrato: [
+    { campo: "cliente", pergunta: "Contrato para quem? Nome do cliente ou ID L001." },
   ],
   criar_compromisso: [
     { campo: "tipo_servico", pergunta: "Que tipo de serviço?",
@@ -2497,7 +2577,7 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
         await query("UPDATE lumerinho_acoes SET status='cancelada' WHERE id=$1", [pendente.id]);
         return ok({ texto: "Beleza, deixei pra lá. Nada foi gravado.", intencao: pendente.intencao });
       }
-      const ehResposta = interp.intencao === "desconhecido" || /^\d+$/.test(texto) ||
+      const ehResposta = pendente.intencao === "gerar_contrato" || interp.intencao === "desconhecido" || /^\d+$/.test(texto) ||
         ((faltaAtual.campo === "servico_item" || faltaAtual.campo === "material_item") &&
           !!itemPropostaDe(texto)) ||
         ((faltaAtual.campo === "mais_servicos" || faltaAtual.campo === "mais_materiais") &&
