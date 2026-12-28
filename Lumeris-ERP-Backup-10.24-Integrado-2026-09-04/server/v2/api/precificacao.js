@@ -1164,6 +1164,9 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
       if (partes.length === 4 && method === "POST") {
         return { tratado: true, valor: await contrato.salvarContrato(oid, body, quem) };
       }
+      if (partes.length === 5 && partes[4] === "reenviar-drive" && method === "POST") {
+        return { tratado: true, valor: await contrato.reenviarContratoDrive(oid) };
+      }
       if (partes.length === 5 && method === "GET" && ["pdf", "docx"].includes(partes[4])) {
         return { tratado: true, arquivo: await contrato.arquivoContrato(oid, partes[4]) };
       }

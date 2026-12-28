@@ -138,6 +138,12 @@ function uploadLeadFile(body) {
 
   var fileName = sanitizeDriveName(body.fileName || "arquivo");
   var mimeType = sanitizeMimeType(body.mimeType || "application/octet-stream");
+  // Contrato regerado reenvia com o mesmo nome: a cópia anterior vai
+  // para a lixeira para não acumular arquivo solto na pasta.
+  if (body.replaceSameName) {
+    var anteriores = folder.getFilesByName(fileName);
+    while (anteriores.hasNext()) anteriores.next().setTrashed(true);
+  }
   var blob = Utilities.newBlob(bytes, mimeType, fileName);
   var file = folder.createFile(blob);
   return {

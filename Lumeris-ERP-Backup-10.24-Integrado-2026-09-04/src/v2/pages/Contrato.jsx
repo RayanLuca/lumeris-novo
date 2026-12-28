@@ -44,10 +44,26 @@ export default function ContratoModal({ oportunidade, onClose }) {
       const r = await api(`precificacao/orcamentos/${previa.proposta.id}/contrato`,
         { method: 'POST', body: dados })
       setGerado(r)
-      setToast(`Contrato ${r.numero} gerado e guardado ligado à proposta.`)
+      setToast(r.drive?.estado === 'ENVIADO'
+        ? `Contrato ${r.numero} gerado e enviado à pasta da oportunidade no Drive.`
+        : `Contrato ${r.numero} gerado e guardado ligado à proposta.`)
       const p = await api(`precificacao/orcamentos/${previa.proposta.id}/contrato`)
       setPrevia(p)
     } catch (e) { setErro(e.message) } finally { setSalvando(false) }
+  }
+
+  const drive = gerado?.drive
+  const [reenviando, setReenviando] = useState(false)
+  async function reenviarDrive() {
+    setReenviando(true); setErro('')
+    try {
+      const r = await api(`precificacao/orcamentos/${previa.proposta.id}/contrato/reenviar-drive`,
+        { method: 'POST', body: {} })
+      setGerado((g) => ({ ...g, drive: r.drive }))
+      setToast(r.drive?.estado === 'ENVIADO'
+        ? 'Contrato enviado à pasta da oportunidade no Drive.'
+        : 'O Drive recusou de novo; o contrato segue salvo aqui.')
+    } catch (e) { setErro(e.message) } finally { setReenviando(false) }
   }
 
   return (
@@ -71,6 +87,22 @@ export default function ContratoModal({ oportunidade, onClose }) {
           complete aqui antes de gerar. O texto das cláusulas é o do modelo enviado.
           {gerado ? ` Contrato já gerado: ${gerado.numero} (regerar mantém o número).` : ''}
         </div>
+        {gerado && drive && (
+          <div className={drive.estado === 'ENVIADO' ? 'note info' : 'err'}
+            style={{ marginBottom: 10 }}>
+            {drive.estado === 'ENVIADO' ? <>
+              📁 No Google Drive, na pasta da oportunidade:{' '}
+              {drive.pdfUrl && <a href={drive.pdfUrl} target="_blank" rel="noopener noreferrer">PDF do contrato</a>}
+              {drive.docxUrl && <>{' · '}<a href={drive.docxUrl} target="_blank" rel="noopener noreferrer">DOCX editável</a></>}
+              {drive.pastaUrl && <>{' · '}<a href={drive.pastaUrl} target="_blank" rel="noopener noreferrer">abrir pasta</a></>}
+            </> : <>
+              ⚠️ O contrato está salvo aqui, mas ainda não foi para o Drive
+              {drive.erro ? `: ${drive.erro}` : '.'}{' '}
+              <button className="btn" disabled={reenviando} onClick={reenviarDrive}>
+                {reenviando ? 'Enviando…' : 'Enviar ao Drive'}</button>
+            </>}
+          </div>
+        )}
         <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
           {previa.campos.map(({ campo, rotulo }) => (
             <Field key={campo} label={rotulo + (faltando.has(campo) ? ' *' : '')}>

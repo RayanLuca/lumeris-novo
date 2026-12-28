@@ -2006,10 +2006,18 @@ Total: ${brl(calc.resultado.total)} — metade no aceite (${brl(dados.payment1)}
     async executar(ctx, payload) {
       const contrato = require("./contrato");
       const r = await contrato.salvarContrato(payload.prec_id, payload.dados, ctx.quem);
+      const drive = r.drive || {};
+      const driveTexto = drive.estado === "ENVIADO"
+        ? " Também enviei o PDF e o DOCX para a pasta da oportunidade no Google Drive."
+        : ` ⚠️ Não consegui enviar ao Google Drive (${drive.erro || "falha no envio"}); ` +
+          "o contrato ficou salvo aqui e dá para reenviar pela prévia no CRM.";
       return { texto: `Contrato ${r.numero} gerado para ${r.dados.contratante_nome}, ` +
-          `valor ${brl(r.dados.valor_total)}. Toca nos botões abaixo para baixar o PDF ` +
+          `valor ${brl(r.dados.valor_total)}.${driveTexto} Toca nos botões abaixo para baixar o PDF ` +
           `para impressão/assinatura ou o DOCX editável.`,
         acoes: [...acoesContrato(payload.prec_id),
+          ...(drive.pdfUrl || drive.pastaUrl
+            ? [{ rotulo: "📁 Abrir contrato no Drive", url: drive.pdfUrl || drive.pastaUrl }]
+            : []),
           { rotulo: "Abrir CRM", tela: "crm" }] };
     },
     acoes: [{ rotulo: "Abrir CRM", tela: "crm" }],

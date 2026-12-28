@@ -458,6 +458,88 @@ function gerarDocx(dados) {
   }, { level: 6 }));
 }
 
+
+/* ------------------------------------------------- Google Drive
+ * Contrato gerado sobe para a pasta da oportunidade no Drive, pela
+ * integração Apps Script que o CRM legado já usa (crm.createLeadFolder
+ * / crm.uploadLeadFile; segredo só no servidor). Falha do Drive NUNCA
+ * perde nem trava o contrato: ele fica salvo no banco com o estado
+ * ERRO e pode ser reenviado. Regerar reenvia com o mesmo nome de
+ * arquivo e replaceSameName, para não acumular cópia solta na pasta
+ * (Apps Script atualizado trasha a anterior; script antigo mantém as
+ * duas e o link guardado aponta para a mais nova). */
+let gatewayDriveTeste = null;
+const gatewayDrive = () => gatewayDriveTeste ||
+  require("../../integrations/google-drive-script");
+function _setGatewayDriveTeste(g) { gatewayDriveTeste = g; }
+function mensagemDrive(e) {
+  const codigo = String((e && (e.code || e.message)) || "");
+  if (codigo.includes("apps_script_url_not_configured") ||
+      codigo.includes("apps_script_secret_not_configured")) {
+    return "Google Drive não configurado no servidor " +
+      "(APPS_SCRIPT_URL/APPS_SCRIPT_SHARED_SECRET).";
+  }
+  return texto((e && e.message) || "Falha ao enviar ao Google Drive.", 200);
+}
+const nomeBaseContrato = (numero, clienteNome) =>
+  `Contrato ${numero} - ${clienteNome || ""}`
+    .replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
+async function enviarArquivosDrive({ numero, clienteNome, oportunidadeNumero,
+    pastaUrl, dados }) {
+  const gw = gatewayDrive();
+  const clientName = texto(clienteNome, 140);
+  const opportunityNumber = texto(oportunidadeNumero, 60);
+  const folderName = `${clientName} - ${opportunityNumber || numero}`.slice(0, 140);
+  let folderUrl = texto(pastaUrl, 500);
+  if (!folderUrl) {
+    const pasta = await gw.post("crm.createLeadFolder",
+      { folderName, clientName, opportunityNumber }, 30000);
+    folderUrl = texto(pasta && pasta.folderUrl, 500);
+  }
+  const nomeBase = nomeBaseContrato(numero, clienteNome);
+  const enviar = (buffer, fileName, mimeType) => gw.post("crm.uploadLeadFile", {
+    folderUrl, folderName, clientName, opportunityNumber, fileName, mimeType,
+    base64: buffer.toString("base64"), replaceSameName: true,
+  }, 45000);
+  const rPdf = await enviar(await gerarPdf(dados, numero),
+    nomeBase + ".pdf", "application/pdf");
+  const rDocx = await enviar(gerarDocx(dados), nomeBase + ".docx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  return { estado: "ENVIADO",
+    pastaUrl: texto((rPdf && rPdf.folderUrl) || folderUrl, 500),
+    pdfId: texto(rPdf && rPdf.fileId, 120), pdfUrl: texto(rPdf && rPdf.fileUrl, 500),
+    docxId: texto(rDocx && rDocx.fileId, 120),
+    docxUrl: texto(rDocx && rDocx.fileUrl, 500),
+    erro: "", enviadoEm: new Date().toISOString() };
+}
+/* Nunca lança: devolve o estado para gravar/mostrar. */
+async function tentarEnviarDrive(info) {
+  try { return await enviarArquivosDrive(info); }
+  catch (e) {
+    return { estado: "ERRO", pastaUrl: texto(info && info.pastaUrl, 500),
+      pdfId: "", pdfUrl: "", docxId: "", docxUrl: "",
+      erro: mensagemDrive(e), enviadoEm: "" };
+  }
+}
+async function gravarEstadoDrive(contratoId, drive) {
+  try {
+    await query(
+      "UPDATE contratos SET drive_estado=$1, drive_pasta_url=$2, drive_pdf_id=$3, " +
+      "drive_pdf_url=$4, drive_docx_id=$5, drive_docx_url=$6, drive_erro=$7, " +
+      "drive_enviado_em=$8 WHERE id=$9",
+      [drive.estado, drive.pastaUrl || null, drive.pdfId || null,
+        drive.pdfUrl || null, drive.docxId || null, drive.docxUrl || null,
+        drive.erro || null, drive.enviadoEm || null, contratoId]);
+  } catch { /* migração 014 ainda não aplicada: contrato segue salvo */ }
+}
+const driveDoSalvo = (salvo) => salvo ? {
+  estado: salvo.drive_estado || "PENDENTE",
+  pastaUrl: salvo.drive_pasta_url || "", pdfId: salvo.drive_pdf_id || "",
+  pdfUrl: salvo.drive_pdf_url || "", docxId: salvo.drive_docx_id || "",
+  docxUrl: salvo.drive_docx_url || "", erro: salvo.drive_erro || "",
+  enviadoEm: salvo.drive_enviado_em || "",
+} : null;
+
 /* ------------------------------------------------------------ banco */
 async function contextoContrato(precId) {
   const prec = await one("SELECT * FROM precificacoes WHERE id=$1", [precId]);
@@ -498,7 +580,7 @@ async function previaContrato(precId, extra) {
   return { dados, faltantes, campos: CAMPOS.map(([campo, rotulo, obrigatorio]) =>
       ({ campo, rotulo, obrigatorio })),
     contrato: salvo ? { id: salvo.id, numero: salvo.numero, status: salvo.status,
-      atualizado_em: salvo.atualizado_em } : null,
+      atualizado_em: salvo.atualizado_em, drive: driveDoSalvo(salvo) } : null,
     proposta: { id: ctx.prec.id, cliente: ctx.prec.cliente,
       numero_proposta: ctx.prec.numero_proposta || null,
       oportunidade_id: ctx.prec.oportunidade_id || null } };
@@ -516,7 +598,8 @@ async function salvarContrato(precId, extra, quem) {
     throw e;
   }
   const agora = new Date().toISOString();
-  return transacao(async (tx) => {
+  const anterior = await contratoSalvo(precId);
+  const salvo = await transacao(async (tx) => {
     const existente = await tx.one(
       "SELECT id, numero FROM contratos WHERE precificacao_id=$1", [precId]);
     if (existente) {
@@ -537,12 +620,29 @@ async function salvarContrato(precId, extra, quem) {
     await tx.query("UPDATE contratos SET numero=$1 WHERE id=$2", [numero, r.id]);
     return { id: r.id, numero, dados };
   });
+  const drive = await tentarEnviarDrive({ numero: salvo.numero,
+    clienteNome: dados.contratante_nome,
+    oportunidadeNumero: (ctx.op && ctx.op.numero) || ctx.prec.numero_proposta || "",
+    pastaUrl: anterior && anterior.drive_pasta_url, dados });
+  await gravarEstadoDrive(salvo.id, drive);
+  return { ...salvo, drive };
+}
+/* Reenvio manual (botão na prévia) do contrato já salvo ao Drive. */
+async function reenviarContratoDrive(precId) {
+  const salvo = await contratoSalvo(precId);
+  if (!salvo) throw new ApiError("Gere o contrato antes de enviar ao Drive.");
+  const ctx = await contextoContrato(precId);
+  const drive = await tentarEnviarDrive({ numero: salvo.numero,
+    clienteNome: salvo.cliente_nome || salvo.dados.contratante_nome,
+    oportunidadeNumero: (ctx.op && ctx.op.numero) || ctx.prec.numero_proposta || "",
+    pastaUrl: salvo.drive_pasta_url, dados: salvo.dados });
+  await gravarEstadoDrive(salvo.id, drive);
+  return { id: salvo.id, numero: salvo.numero, drive };
 }
 async function arquivoContrato(precId, formato) {
   const salvo = await contratoSalvo(precId);
   if (!salvo) throw new ApiError("Gere o contrato antes de baixar o arquivo.");
-  const nomeBase = `Contrato ${salvo.numero} - ${salvo.cliente_nome || ""}`
-    .replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
+  const nomeBase = nomeBaseContrato(salvo.numero, salvo.cliente_nome);
   if (formato === "docx") {
     return { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       nome: nomeBase + ".docx", buffer: gerarDocx(salvo.dados) };
@@ -573,4 +673,5 @@ async function propostaLeDoCliente(termo) {
 
 module.exports = { CAMPOS, montarDados, paragrafos, textoContrato, gerarPdf,
   gerarDocx, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
-  propostaLeDoCliente };
+  propostaLeDoCliente, reenviarContratoDrive, enviarArquivosDrive,
+  tentarEnviarDrive, _setGatewayDriveTeste };
