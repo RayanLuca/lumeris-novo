@@ -1,8 +1,14 @@
 // Equipamentos que saem na proposta e no contrato (28/12/2026). Vêm do kit escolhido; sem kit, o sistema puxa do cadastro de
 // kits o que é igual em todos os kits da mesma quantidade e potência de módulos. O vendedor confere e pode ajustar.
 import { Field } from './ui'
+import { PADROES, padraoDosInversores } from '../lib/padrao'
 
-export const PADROES = ['1 X 63A', '2 X 63A', '3 X 63A', '3 X 80A', '3 X 100A']
+// Padrão de entrada: vazio = automático pelos inversores; escolher outro vale no lugar
+export function CampoPadrao({ valor, inversores, onChange, label }) {
+  const invs = (inversores || []).map((i) => ({ kw: n(i.kw), qtd: n(i.qtd) })), auto = padraoDosInversores(invs), opcoes = valor && !PADROES.includes(valor) ? [valor, ...PADROES] : PADROES
+  return <Field label={label}><select value={valor || ''} onChange={(e) => onChange(e.target.value)} title="Automático: inversor de até 10 kW, bifásico (limite de 25 kW no total); acima, trifásico. Disjuntor pela soma dos inversores, na tabela CPFL GED 13 (127/220 V)">
+    <option value="">{auto ? `${auto} (automático)` : 'Automático'}</option>{opcoes.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
+}
 const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0
 const INV0 = { marca: '', modelo: '', tipo: 'micro', kw: '', qtd: '' }
 export const totalInversores = (s) => Math.round((s?.inversores || []).reduce((a, i) => a + n(i.kw) * n(i.qtd), 0) * 100) / 100
@@ -20,7 +26,7 @@ export function daBase(kits, modulos, wp) {
 export function faltaEquipamento(s) {
   const invs = s?.inversores || []
   return [[!s?.modulo_marca, 'marca do módulo'], [!invs.length || invs.some((i) => !i.marca || !(n(i.kw) > 0) || !(n(i.qtd) > 0)), 'inversor (marca, kW e quantidade)'],
-    [!s?.estrutura, 'estrutura'], [!s?.cabos, 'cabos'], [!s?.padrao_entrada, 'padrão necessário']].filter(([f]) => f).map(([, t]) => t)
+    [!s?.estrutura, 'estrutura'], [!s?.cabos, 'cabos'], [!s?.padrao_entrada && !padraoDosInversores(invs.map((i) => ({ kw: n(i.kw), qtd: n(i.qtd) }))), 'padrão necessário']].filter(([f]) => f).map(([, t]) => t)
 }
 
 export default function EquipamentosProposta({ snap, kits, onChange, avisar }) {
@@ -42,16 +48,15 @@ export default function EquipamentosProposta({ snap, kits, onChange, avisar }) {
       <Field label="kW (cada)"><input type="number" step="0.01" min="0" value={i.kw ?? ''} onChange={mudaInv(j, 'kw')} /></Field>
       <Field label="Qtd"><input type="number" min="1" value={i.qtd ?? ''} onChange={mudaInv(j, 'qtd')} /></Field>
     </div>)}
-    <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+    <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
       <Field label="Estrutura"><input list="eq-estruturas" value={s.estrutura || ''} onChange={(e) => muda({ estrutura: e.target.value })} /></Field>
       <Field label="Cabos"><input list="eq-cabos" value={s.cabos || ''} onChange={(e) => muda({ cabos: e.target.value })} /></Field>
-      <Field label="Padrão"><input list="eq-padroes" value={s.padrao_entrada || ''} onChange={(e) => muda({ padrao_entrada: e.target.value })} placeholder="ex.: 2 X 63A" /></Field>
     </div>
+    <CampoPadrao label="Padrão necessário" valor={s.padrao_entrada} inversores={s.inversores} onChange={(v) => muda({ padrao_entrada: v })} />
     <datalist id="eq-modulos">{lista((k) => k.modulo_marca).map((x) => <option key={x} value={x} />)}</datalist>
     <datalist id="eq-inversores">{lista((k) => (k.inversores || []).map((i) => i.marca)).map((x) => <option key={x} value={x} />)}</datalist>
     <datalist id="eq-estruturas">{lista((k) => k.estrutura).map((x) => <option key={x} value={x} />)}</datalist>
     <datalist id="eq-cabos">{lista((k) => k.cabos).map((x) => <option key={x} value={x} />)}</datalist>
-    <datalist id="eq-padroes">{[...new Set([...PADROES, ...lista((k) => k.padrao_entrada)])].map((x) => <option key={x} value={x} />)}</datalist>
     {avisar && falta.length > 0 && <div className="note warn" style={{ marginTop: 8 }}>Vai sair "A definir" ou "A confirmar" na proposta: {falta.join(', ')}.</div>}
   </>
 }

@@ -5,6 +5,27 @@ const assert = require("node:assert/strict");
 process.env.DATABASE_URL = process.env.LUMERIS_TESTE_PG || "postgres://teste:teste@localhost:5432/teste";
 const semBanco = process.env.LUMERIS_TESTE_PG ? false : "sem LUMERIS_TESTE_PG";
 
+test("padrão de entrada automático: fases por inversor, disjuntor pela carga total da GED 13", async () => {
+  const { padraoDosInversores } = require("../v2/core/padrao-entrada");
+  const tela = await import("data:text/javascript;base64," + require("node:fs").readFileSync(require("node:path").join(__dirname, "../../src/v2/lib/padrao.js")).toString("base64"));
+  const casos = [
+    // [kW de cada um, quantidade]...  bifásico: nenhum inversor acima de 10 kW
+    [[[2.5, 1]], "2 X 63A"], [[[2.5, 4]], "2 X 63A"], [[[2.5, 5]], "2 X 63A"], [[[10, 1]], "2 X 63A"], [[[6, 3]], "2 X 63A"], [[[2.5, 8]], "2 X 80A"], [[[5, 5]], "2 X 80A"],
+    // o bifásico tem limite de 25 kW no total; acima dele, trifásico
+    [[[2.5, 10]], "2 X 80A"], [[[2.5, 11]], "3 X 80A"], [[[10, 5]], "3 X 150A"],
+    // exemplos do usuário: 10 de 2 kW continuam bifásicos; 1 de 11 kW já é trifásico
+    [[[2, 10]], "2 X 80A"], [[[11, 1]], "3 X 63A"],
+    // trifásico: basta um inversor acima de 10 kW
+    [[[10.1, 1]], "3 X 63A"], [[[12, 1]], "3 X 63A"], [[[15, 1], [2.5, 1]], "3 X 63A"], [[[12, 2]], "3 X 80A"], [[[30, 1]], "3 X 80A"], [[[38, 1]], "3 X 100A"], [[[47, 1]], "3 X 125A"],
+    [[[57, 1]], "3 X 150A"], [[[75, 1]], "3 X 200A"], [[[77, 1]], "Trifásico, disjuntor a confirmar"], [[], ""], [[[0, 1]], ""]];
+  for (const [invs, esperado] of casos) {
+    const lista = invs.map(([kw, qtd]) => ({ kw, qtd }));
+    assert.equal(padraoDosInversores(lista), esperado, JSON.stringify(invs));
+    assert.equal(tela.padraoDosInversores(lista), esperado, "tela " + JSON.stringify(invs));
+  }
+  assert.equal(padraoDosInversores(undefined), "");
+});
+
 test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { skip: semBanco }, async (t) => {
   const servico = require("../services/proposal-pdf");
   const original = servico.generateLevProposalPdf;
@@ -52,7 +73,12 @@ test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { s
   c = await gerar(await salvar({ kit_snap: { ...k1, modulo_marca: "Outra", modulo_bifacial: false, estrutura: "Laje", auto: false } }));
   assert.deepEqual([c.moduleBrand, c.roofType], ["OUTRA", "Laje"]);
   c = await gerar(await salvar({ modulos: 9 }));
-  assert.deepEqual([c.moduleBrand, c.inverterBrand, c.serviceEntrance], ["", "", "A confirmar"]);
+  assert.deepEqual([c.moduleBrand, c.inverterBrand, c.serviceEntrance], ["", "", "2 X 63A"]);
+  // kit sem padrão escolhido: automático; 12,5 kW em aparelhos de 2,5 kW continua bifásico
+  c = await gerar(await salvar({ kit_snap: { ...k1, padrao_entrada: "", inversores: [{ marca: "Marca B", tipo: "micro", kw: 2.5, qtd: 5 }] } }));
+  assert.equal(c.serviceEntrance, "2 X 63A");
+  c = await gerar(await salvar({ kit_snap: { ...k1, padrao_entrada: "", inversores: [{ marca: "Marca B", tipo: "string", kw: 12, qtd: 1 }] } }));
+  assert.equal(c.serviceEntrance, "3 X 63A");
 
   // o contrato leva os mesmos equipamentos e a garantia do kit
   const previa = await previaContrato(solta);

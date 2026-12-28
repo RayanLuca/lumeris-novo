@@ -5,7 +5,7 @@ import { api, brl, dec } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import { filtraBusca } from '../lib/busca'
 import { kitDoTexto, linhasDoPdf } from '../lib/kitPdf'
-import { PADROES } from '../components/EquipamentosProposta'
+import { CampoPadrao } from '../components/EquipamentosProposta'
 
 const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
 const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
@@ -63,7 +63,7 @@ function KitModal({ kit, onClose, salvo, aviso }) {
       <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr 2fr' }}>
         <Field label="Estrutura"><input list="kit-estruturas" value={k.estrutura} onChange={u('estrutura')} /><datalist id="kit-estruturas">{ESTRUTURAS.map((e) => <option key={e} value={e} />)}</datalist></Field>
         <Field label="Cabos"><input value={k.cabos} onChange={u('cabos')} /></Field>
-        <Field label="Padrão necessário"><input list="kit-padroes" value={k.padrao_entrada || ''} onChange={u('padrao_entrada')} placeholder="ex.: 2 X 63A" /><datalist id="kit-padroes">{PADROES.map((e) => <option key={e} value={e} />)}</datalist></Field>
+        <CampoPadrao label="Padrão necessário" valor={k.padrao_entrada} inversores={k.inversores} onChange={(v) => setK({ ...k, padrao_entrada: v })} />
         <Field label="Inclusos"><input value={k.inclusos} onChange={u('inclusos')} /></Field>
       </div></div>
     <div className="fgrp"><h4>Valores e garantias</h4>
