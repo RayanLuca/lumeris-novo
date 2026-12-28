@@ -95,7 +95,8 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
   .v2-app .modal > header { flex-wrap: nowrap; padding: 4px 0 12px; }
   .v2-app .modal > header h3 { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
   .v2-app .modal > header .btn { width: auto !important; flex: none !important; min-width: 0; }
-  .v2-app .modal > .body { padding: 14px 0; }
+  .v2-app .modal > .body { padding: 14px 0; grid-template-columns: minmax(0, 1fr); }
+  .v2-app .modal > .body > :is(.grid, .g2, .aloc) { grid-template-columns: minmax(0, 1fr); }
   .v2-app .modal > footer { flex-wrap: wrap; padding: 12px 0; }
   .v2-app .modal > footer .btn { flex: 1 1 130px; margin: 0 !important; justify-content: center; text-align: center; }
   .v2-app .emi-top .btn { flex: 1 1 140px; justify-content: center; text-align: center; }
