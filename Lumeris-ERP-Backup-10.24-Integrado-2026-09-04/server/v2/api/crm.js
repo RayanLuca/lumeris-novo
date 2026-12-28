@@ -305,7 +305,8 @@ async function numerosUsados(db) {
   const marcar = (v) => {
     const m = RE_ID.exec(str(v));
     if (!m) return;
-    const sigla = m[1].toUpperCase() === "LE" ? "IE" : m[1].toUpperCase();
+    // proposta e projeto dividem o número: LE->IE, LMN->MN, LSS->ISS
+    const sigla = ({ LE: "IE", LMN: "MN", LSS: "ISS" })[m[1].toUpperCase()] || m[1].toUpperCase();
     if (usados[sigla]) usados[sigla].add(Number(m[2]));
   };
   for (const [tab, col] of FONTES_ID)
@@ -342,6 +343,38 @@ async function numeroProposta(precId, oportId) {
     }
     if (op && str(op.numero).trim() !== n) {
       await tx.query("UPDATE crm_oportunidades SET numero=$1 WHERE id=$2", [n, oportId]);
+    }
+    return n;
+  });
+}
+// Número da proposta LMN/LSS (28/12/2026): mesma sequência do projeto que ela
+// vira na venda (LMN usa a sequência MN, LSS a ISS), reservado no 1º PDF e
+// guardado na proposta; na oportunidade só entra se ela ainda não tem número
+// (não sobrescreve o número de outro modelo já reservado).
+const SEQ_MODELO = { LMN: "MN", LSS: "ISS" };
+async function numeroPropostaModelo(precId, oportId, modelo) {
+  const seq = SEQ_MODELO[modelo];
+  if (!seq) return numeroProposta(precId, oportId);
+  return transacao(async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
+    if (oportId) {
+      const v = await tx.one("SELECT id_projeto FROM vendas WHERE oportunidade_id=$1 AND id_projeto IS NOT NULL ORDER BY id DESC LIMIT 1", [oportId]);
+      if (v && str(v.id_projeto)) return str(v.id_projeto);
+    }
+    const p = await tx.one("SELECT numero_proposta FROM precificacoes WHERE id=$1", [precId]);
+    const re = new RegExp("^\\s*" + modelo + "\\s+\\d+-\\d{1,2}-\\d{2,4}\\s*$", "i");
+    let n = p && re.test(str(p.numero_proposta)) ? str(p.numero_proposta).trim() : "";
+    if (!n) {
+      const hoje = hojeIso();
+      const k = await reservarNumero(tx, seq);
+      n = `${modelo} ${String(k).padStart(CASAS_NUMERO[seq] || 4, "0")}-${mm(Number(hoje.slice(5, 7)))}-${ano2(Number(hoje.slice(0, 4)))}`;
+      if (p) await tx.query("UPDATE precificacoes SET numero_proposta=$1 WHERE id=$2", [n, precId]);
+      if (oportId) {
+        const op = await tx.one("SELECT numero FROM crm_oportunidades WHERE id=$1", [oportId]);
+        if (op && !str(op.numero).trim()) {
+          await tx.query("UPDATE crm_oportunidades SET numero=$1 WHERE id=$2", [n, oportId]);
+        }
+      }
     }
     return n;
   });
@@ -807,9 +840,17 @@ async function excluirAnexo(quem, ip, aid) {
   return { ok: true };
 }
 
-const simulacoes = (oportId) => all(
-  "SELECT id, cliente, empresa, opcao, preco, margem, status, atualizado_em FROM precificacoes " +
-  "WHERE oportunidade_id=$1 ORDER BY id DESC", [oportId]);
+const simulacoes = async (oportId) => {
+  const rows = await all(
+    "SELECT id, cliente, empresa, opcao, preco, margem, status, atualizado_em, numero_proposta, entrada " +
+    "FROM precificacoes WHERE oportunidade_id=$1 ORDER BY id DESC", [oportId]);
+  return rows.map((r) => {
+    let modelo = "LE";
+    try { modelo = JSON.parse(r.entrada || "{}").modelo || "LE"; } catch { /* proposta antiga */ }
+    const { entrada, ...resto } = r;
+    return { ...resto, modelo };
+  });
+};
 
 // 21/12/2026: liga à oportunidade um orçamento salvo antes na tela de Precificação (sem oportunidade).
 // Só orçamento ainda livre; o que já é de outra oportunidade é recusado.
@@ -1953,7 +1994,7 @@ module.exports = {
   checarOp, painelObras,
   mudarStatusObra: (body, quem, ip, usuario) => mudarStatusObra(contexto(usuario, quem), quem, ip, body),
   montarId: (sigla, dataIso) => montarId(poolDb, sigla, dataIso),
-  numeroProposta,
+  numeroProposta, numeroPropostaModelo,
   opcoesCrm: (usuario, quem) => opcoesCrm(contexto(usuario, quem)),
   vendedoresCrm, horaAgenda, checarTravaAgenda: (data, hora) => checarTravaAgenda(poolDb, data, hora),
   pessoasAgenda: (usuario, soEquipe) => pessoasAgenda(contexto(usuario), soEquipe),

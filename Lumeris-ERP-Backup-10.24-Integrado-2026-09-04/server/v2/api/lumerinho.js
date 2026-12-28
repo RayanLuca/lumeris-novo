@@ -144,7 +144,8 @@ const AJUDA = [
   "Posso fazer por você, sempre pedindo confirmação antes de gravar. O básico:",
   "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\" (eu pergunto qual é o negócio: instalação, manutenção, preventiva, seguro ou monitoramento)",
   "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\" (ao confirmar, eu devolvo o botão do arquivo para impressão em PDF)",
-  "• Imprimir proposta: \"arquivo para impressão da proposta da Maria\" / \"imprime a proposta da Maria\" / \"PDF da proposta da Maria\"",
+  "• Imprimir proposta: \"arquivo para impressão da proposta da Maria\" / \"imprime a proposta LMN da Maria\" / \"PDF da proposta LSS do João\"",
+  "• Proposta LMN/LSS: \"proposta LMN para Maria, manutenção preventiva de R$ 1500\" / \"proposta LSS para João, 1 ano R$ 900, 2 anos R$ 1600, 3 anos R$ 2100\"",
   "• Agendar: \"agenda instalação da Maria sexta às 9h\"",
   "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
   "• Material: \"entrada de 10 módulos para o projeto da Maria\" / \"saiu 10 de cabo para a obra da Maria\"",
@@ -167,6 +168,17 @@ const AJUDA = [
   "• \"concilia o extrato\" (mostra os pares e pede confirmação)",
 ].join("\n");
 
+/* Modelo da proposta citado no comando (28/12/2026): LMN/MN manutenção,
+ * LSS seguro, LE instalação. Sem sigla, vale o modelo salvo/negócio. */
+function modeloDe(textoNorm) {
+  const t = String(textoNorm || "");
+  if (/\b(lmn|mn)\b/.test(t)) return "LMN";
+  if (/\b(lss|iss)\b/.test(t)) return "LSS";
+  if (/\ble\b/.test(t)) return "LE";
+  if (/\bmanutencao( preventiva)?\b|\bpreventiva\b/.test(t)) return "LMN";
+  if (/\bseguro\b/.test(t)) return "LSS";
+  return null;
+}
 function interpretar(textoOriginal) {
   const original = String(textoOriginal || "").trim();
   const t = norm(original);
@@ -224,13 +236,17 @@ function interpretar(textoOriginal) {
   if (/\bproposta\b/.test(t) &&
       /\b(impressao|imprimir|imprime|imprima|pdf|arquivo)\b/.test(t)) {
     const idM = t.match(/\bproposta\s*#\s*(\d+)\b/) || t.match(/\bproposta\s+(\d+)\b/);
+    const codM = original.match(/\b(LMN|MN|LSS|ISS|LE)\s*(\d{1,4})\s*-\s*(\d{1,2})\s*-\s*(\d{2,4})\b/i);
     const termoM = original.match(
-      /proposta\s+(?:do|da|de|para)\s+(?:o\s+|a\s+)?(.+?)\s*\??$/i);
-    const termo = termoM
+      /proposta\s+(?:(?:lmn|mn|lss|iss|le)\s+)?(?:do|da|de|para)\s+(?:o\s+|a\s+)?(.+?)\s*\??$/i);
+    let termo = termoM
       ? termoM[1].replace(/\s+(para\s+)?(impress[aã]o|imprimir|em\s+pdf|pdf)\s*$/i, "").trim()
       : null;
+    if (termo) termo = termo.replace(/\s+(lmn|mn|lss|iss|le)$/i, "").trim();
     return { intencao: "proposta_impressao", params: {
       proposta_id: idM ? Number(idM[1]) : null,
+      modelo: modeloDe(t),
+      codigo: codM ? `${codM[1].toUpperCase()} ${codM[2]}-${codM[3]}-${codM[4]}` : null,
       termo: termo && !/^\d+$/.test(termo) ? termo : null } };
   }
 
@@ -341,15 +357,31 @@ function interpretar(textoOriginal) {
     valor: valorDe(original),
     parcelas: Number((t.match(/\bem\s+(\d+)\s*x\b/)||[])[1] || 1) } };
   m = original.match(/(?:gera|gerar|monta|montar|cria|criar|faz|fazer|nova)?\s*(?:a\s+)?proposta\s+(?:para\s+)?(?:o\s+|a\s+)?(.+?)(?:\s+com\s+|\s*,\s*|\s+)(\d+)\s*m[óo]dulos/i)
-    || original.match(/(?:gera|gerar|monta|montar|cria|criar|faz|fazer|nova)\s+(?:a\s+)?proposta\s+(?:para\s+)?(?:o\s+|a\s+)?(.+)$/i)
-    || original.match(/^proposta\s+(?:para\s+)(?:o\s+|a\s+)?(.+)$/i);
+    || original.match(/(?:gera|gerar|monta|montar|cria|criar|faz|fazer|nova)\s+(?:a\s+)?proposta\s+(?:(?:lmn|mn|lss|iss|le)\s+)?(?:para\s+)?(?:o\s+|a\s+)?(.+)$/i)
+    || original.match(/^proposta\s+(?:(?:lmn|mn|lss|iss|le)\s+)?(?:para\s+)(?:o\s+|a\s+)?(.+)$/i)
+    || original.match(/^(?:gera|gerar|monta|montar|cria|criar|faz|fazer|nova)?\s*(?:a\s+)?proposta\s+de\s+(?:manutenção preventiva|manutencao preventiva|manutenção|manutencao|preventiva|seguro)\s+(?:para\s+)?(?:o\s+|a\s+)?(.+)$/i);
   if (m) {
     const kitM = original.match(/kit\s+(?:de\s+)?(?:r\$\s*)?([\d.,]+)/i);
-    const cliente = m[1].replace(/,.*$/, "").replace(/\s+kit\b.*$/i, "").trim();
+    const modelo = modeloDe(t);
+    const precoAno = (anos) => {
+      const mm = original.match(new RegExp(anos + "\\s*anos?\\s*(?:de\\s*)?(?:r\\$\\s*)?([\\d.,]+)", "i"));
+      return mm ? valorDe("R$ " + mm[1]) : null;
+    };
+    let cliente = m[1].replace(/,.*$/, "").replace(/\s+kit\b.*$/i, "")
+      .replace(/\s+(?:de\s+)?r\$\s*[\d.,]+.*$/i, "").trim()
+      .replace(/^(?:lmn|mn|lss|iss|le)\s+/i, "").replace(/\s+(?:lmn|mn|lss|iss|le)$/i, "")
+      .replace(/^(?:de\s+)?(?:manutenção preventiva|manutencao preventiva|manutenção|manutencao|preventiva|seguro)\s+(?:para\s+)?/i, "")
+      .replace(/^para\s+/i, "").trim();
+    const descM = original.match(/,\s*(.+?)\s+(?:de\s+)?r\$\s*[\d.,]+/i);
     return { intencao: "gerar_proposta", params: {
-      cliente: cliente || null,
+      cliente: cliente || null, modelo,
       modulos: m[2] ? Number(m[2]) : null,
-      kit: kitM ? valorDe("R$ " + kitM[1]) : null } };
+      kit: kitM ? valorDe("R$ " + kitM[1]) : null,
+      valor: modelo === "LMN" ? valorDe(original) : null,
+      descricao: modelo === "LMN" && descM ? descM[1].trim() : null,
+      preco_1_ano: modelo === "LSS" ? precoAno(1) : null,
+      preco_2_anos: modelo === "LSS" ? precoAno(2) : null,
+      preco_3_anos: modelo === "LSS" ? precoAno(3) : null } };
   }
   if (/\bconcili/.test(t)) return { intencao: "conciliacao_assistida" };
   m = original.match(/(?:prepara|preparar|monta|montar)\s+(?:a\s+)?entrega(?:\s+t[ée]cnica)?\s+(?:do|da|de)\s+(.+)$/i);
@@ -1011,10 +1043,13 @@ const like = (termo) => "%" + String(termo || "").trim() + "%";
  * 8 páginas do botão "Baixar PDF da proposta" das telas (Precificação
  * e CRM novo). O painel abre/baixa em aba nova; a rota exige login e
  * a mesma permissão da tela. */
-const acaoImpressaoProposta = (id) => ({
-  rotulo: "🖨️ Gerar arquivo para impressão (PDF)",
-  url: `/api/v2/precificacao/orcamentos/${Number(id)}/pdf`,
+const acaoImpressaoProposta = (id, modelo) => ({
+  rotulo: `🖨️ Gerar arquivo para impressão (PDF${modelo ? " " + modelo : ""})`,
+  url: `/api/v2/precificacao/orcamentos/${Number(id)}/pdf${modelo ? "?modelo=" + modelo : ""}`,
 });
+const modeloDaProposta = (r) => {
+  try { return JSON.parse(r.entrada || "{}").modelo || "LE"; } catch { return "LE"; }
+};
 async function sincronizarPonte() {
   try { await require("../pontes").sincronizarSeNecessario("lumerinho-busca"); } catch { /* leitura segue */ }
 }
@@ -1255,24 +1290,29 @@ const CONSULTAS_NOVAS = {
   async proposta_impressao(usuario, p) {
     exigirAba(usuario, ["precificacao"], "precificação/proposta");
     const rotuloProposta = (r) =>
-      `#${r.id} ${r.cliente} — ${brl(r.preco)} (${r.status || "ABERTO"}) ${dataBr(r.criado_em)}`;
+      `#${r.id} ${modeloDaProposta(r)} ${r.cliente} — ${brl(r.preco)} (${r.status || "ABERTO"}) ${dataBr(r.criado_em)}`;
     const devolver = (r) => ({ texto:
       `🖨️ Proposta ${rotuloProposta(r)}.\n` +
       "Toca no botão abaixo para gerar o arquivo para impressão (PDF oficial, igual ao da tela de Proposta).",
-      acoes: [acaoImpressaoProposta(r.id),
+      acoes: [acaoImpressaoProposta(r.id, p.modelo || modeloDaProposta(r)),
         { rotulo: "Abrir Precificação", tela: "precificacao" }] });
-    if (p.proposta_id) {
-      const r = await one(`SELECT id,cliente,preco,status,criado_em
-        FROM precificacoes WHERE id=$1`, [Number(p.proposta_id)]);
-      if (!r) return { texto: `Não encontrei a proposta #${p.proposta_id}.`,
+    if (p.proposta_id || p.codigo) {
+      const r = p.proposta_id
+        ? await one(`SELECT id,cliente,preco,status,criado_em,entrada
+            FROM precificacoes WHERE id=$1`, [Number(p.proposta_id)])
+        : await one(`SELECT id,cliente,preco,status,criado_em,entrada
+            FROM precificacoes WHERE UPPER(COALESCE(numero_proposta,'')) LIKE $1 ORDER BY id DESC LIMIT 1`,
+            [like(String(p.codigo).replace(/^(MN|ISS)\b/i, (s) => s.toUpperCase() === "MN" ? "LMN" : "LSS"))]);
+      if (!r) return { texto: `Não encontrei a proposta ${p.proposta_id ? "#" + p.proposta_id : p.codigo}.`,
         acoes: [{ rotulo: "Abrir Precificação", tela: "precificacao" }] };
       return devolver(r);
     }
-    const rows = p.termo
-      ? await all(`SELECT id,cliente,preco,status,criado_em FROM precificacoes
+    let rows = p.termo
+      ? await all(`SELECT id,cliente,preco,status,criado_em,entrada FROM precificacoes
           WHERE cliente ILIKE $1 ORDER BY id DESC LIMIT 8`, [like(p.termo)])
-      : await all(`SELECT id,cliente,preco,status,criado_em FROM precificacoes
+      : await all(`SELECT id,cliente,preco,status,criado_em,entrada FROM precificacoes
           ORDER BY id DESC LIMIT 8`);
+    if (p.modelo) rows = rows.filter((r) => modeloDaProposta(r) === p.modelo);
     if (!rows.length) return { texto: p.termo
       ? `Não encontrei proposta salva para "${p.termo}". Gera uma com "proposta para ${p.termo}, 10 módulos, kit de R$ 12000" que eu já devolvo o botão de imprimir.`
       : "Ainda não tem proposta salva para imprimir.",
@@ -1740,6 +1780,29 @@ const ESCRITAS_NOVAS = {
     async preparar(usuario, p) {
       exigirAba(usuario, ["precificacao"], "precificação");
       if (!p.cliente) throw falta("cliente", PERGUNTAS.cliente);
+      // 28/12/2026: LMN/LSS pelo Lumerinho, mesma confirmação da LE.
+      if (p.modelo === "LMN" || p.modelo === "LSS") {
+        let dados, resumo;
+        if (p.modelo === "LMN") {
+          if (!p.valor) throw falta("valor", "Qual é o valor do serviço de manutenção? Ex.: R$ 1500");
+          const descricao = p.descricao || "Manutenção preventiva sistema fotovoltaico";
+          dados = { services: [{ description: descricao, quantity: 1, value: p.valor }] };
+          resumo = `Gerar proposta LMN para ${p.cliente}: ${descricao}, ${brl(p.valor)}. ` +
+            "Salva como ABERTO para sua revisão — materiais, deslocamento e desconto dá para completar na etapa 3 do CRM.";
+        } else {
+          if (!p.preco_1_ano) throw falta("preco_1_ano", "Qual é o preço do seguro LSS de 1 ano? Ex.: R$ 900");
+          if (!p.preco_2_anos) throw falta("preco_2_anos", "E o preço de 2 anos? Ex.: R$ 1600");
+          if (!p.preco_3_anos) throw falta("preco_3_anos", "E o preço de 3 anos? Ex.: R$ 2100");
+          dados = { price1Year: p.preco_1_ano, price2Years: p.preco_2_anos, price3Years: p.preco_3_anos, anos: 1 };
+          resumo = `Gerar proposta LSS para ${p.cliente}: 1 ano ${brl(p.preco_1_ano)}, ` +
+            `2 anos ${brl(p.preco_2_anos)}, 3 anos ${brl(p.preco_3_anos)}. Salva como ABERTO para sua revisão.`;
+        }
+        const body = { entrada: { cliente: p.cliente, empresa: "LUMERIS", modelo: p.modelo,
+            validade_dias: 5, dados },
+          status: "ABERTO", obs: "Gerada via Lumerinho para revisão" };
+        await exigirRota(usuario, "POST", "precificacao/orcamentos", body);
+        return { body, cliente: p.cliente, modelo: p.modelo, preco_txt: "", resumo };
+      }
       if (!p.modulos) throw falta("modulos", PERGUNTAS.modulos);
       if (!p.kit) throw falta("kit", PERGUNTAS.kit);
       const entrada = { cliente: p.cliente, empresa: "ILUMINAR", modulos: p.modulos,
@@ -1771,7 +1834,7 @@ const ESCRITAS_NOVAS = {
       /* Arquivo para impressão direto na resposta (pedido do Rayan):
        * o mesmo PDF oficial do botão das telas. */
       return { texto, acoes: v.id
-        ? [acaoImpressaoProposta(v.id),
+        ? [acaoImpressaoProposta(v.id, payload.modelo),
            { rotulo: "Abrir Precificação", tela: "precificacao" }]
         : [{ rotulo: "Abrir Precificação", tela: "precificacao" }] };
     },
@@ -1900,6 +1963,12 @@ const FLUXOS_GUIADOS = {
       pergunta: "Qual é o WhatsApp/telefone? (pode pular)" },
   ],
   gerar_proposta: [
+    { campo: "modelo", opcional: true,
+      pergunta: "Qual modelo de proposta? LE instalação, LMN manutenção ou LSS seguro.",
+      opcoes: () => [
+        { rotulo: "LE · Instalação", valor: "LE" },
+        { rotulo: "LMN · Manutenção", valor: "LMN" },
+        { rotulo: "LSS · Seguro", valor: "LSS" }] },
     { campo: "cliente", pergunta: "Proposta para quem? Nome do cliente ou lead.",
       opcoes: async (usuario) => {
         if (!temAba(usuario, ["precificacao", "crm"])) return [];
@@ -1909,9 +1978,23 @@ const FLUXOS_GUIADOS = {
           .map((n) => ({ rotulo: n, valor: n }));
       } },
     { campo: "modulos", tipo: "numero", pergunta: "Quantos módulos? Toca num número ou digita a quantidade exata.",
+      preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.modulos,
       opcoes: opcoesFixas([6, 8, 10, 12, 14, 16, 20]) },
     { campo: "kit", tipo: "dinheiro", pergunta: "Qual é o custo do kit? Toca num valor ou digita o exato, ex.: 17.499,90.",
+      preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.kit,
       opcoes: opcoesDinheiro([8000, 10000, 12000, 15000, 20000]) },
+    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor do serviço de manutenção? Toca num valor ou digita o exato, ex.: 1.500,00.",
+      preenchido: (p) => p.modelo !== "LMN" || !!p.valor,
+      opcoes: opcoesDinheiro([500, 1000, 1500, 2000, 3000]) },
+    { campo: "preco_1_ano", tipo: "dinheiro", pergunta: "Qual é o preço do seguro LSS de 1 ano? Ex.: 900,00.",
+      preenchido: (p) => p.modelo !== "LSS" || !!p.preco_1_ano,
+      opcoes: opcoesDinheiro([600, 900, 1200, 1500]) },
+    { campo: "preco_2_anos", tipo: "dinheiro", pergunta: "E o preço de 2 anos? Ex.: 1.600,00.",
+      preenchido: (p) => p.modelo !== "LSS" || !!p.preco_2_anos,
+      opcoes: opcoesDinheiro([1000, 1600, 2200]) },
+    { campo: "preco_3_anos", tipo: "dinheiro", pergunta: "E o preço de 3 anos? Ex.: 2.100,00.",
+      preenchido: (p) => p.modelo !== "LSS" || !!p.preco_3_anos,
+      opcoes: opcoesDinheiro([1400, 2100, 3000]) },
   ],
   criar_compromisso: [
     { campo: "tipo_servico", pergunta: "Que tipo de serviço?",
@@ -2059,6 +2142,7 @@ function interpretarResposta(passo, texto) {
   const t = norm(texto);
   if (!passo) return texto.trim();
   if (passo.campo === "negocio") return negocioDe(t) || (TIPOS_NEGOCIO[t] ? t : null);
+  if (passo.campo === "modelo") return modeloDe(t) || (/instalacao/.test(t) ? "LE" : null);
   if (passo.tipo === "numero") {
     const v = numeroBR((texto.match(/[\d.,]+/) || [])[0]);
     return v !== null && v > 0 ? v : null;

@@ -130,6 +130,7 @@ export default function Precificacao({ oportunidade = null }) {
 
   function limpar() { setEdit(null); setF(daOp(b)); setOpcao('completa'); setStatus('ABERTO'); setProjeto(''); setObs(''); setR(null); setSujo(false) }
   function abrir(o) {
+    if ((o.modelo || 'LE') !== 'LE') { setToast(`Proposta ${o.modelo}: abra pela etapa 3 do CRM da oportunidade para editar e imprimir.`); return }
     setEdit(o); setF(doSalvo(o.entrada)); setOpcao(o.opcao || 'completa'); setStatus(o.status || 'ABERTO'); setProjeto(o.projeto_id ? String(o.projeto_id) : ''); setObs(o.obs || '')
     setSujo(false); topo.current?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -317,7 +318,7 @@ export default function Precificacao({ oportunidade = null }) {
           <thead><tr><th>Data</th><th>ID projeto</th><th>Cliente</th><th>Empresa</th><th>Opção</th><th className="num">Preço</th><th className="num">Margem orçada</th><th className="num">Lucro líquido</th><th>Situação</th><th>Projeto</th><th className="num">Margem real</th><th className="num">Diferença</th></tr></thead>
           <tbody>{orcs.map((o) => { const real = o.real?.margem, dif = isNum(real) && isNum(o.margem) ? real - o.margem : null; return (
             <tr key={o.id} className={edit?.id === o.id ? 'sel' : ''} style={{ cursor: 'pointer' }} onClick={() => abrir(o)}>
-              <td>{dateBR((o.atualizado_em || '').slice(0, 10))}</td><td>{o.oportunidade_numero || '—'}</td><td>{o.cliente}</td><td>{o.empresa}</td><td>{(OPC.find((x) => x[0] === o.opcao) || [])[1]}</td>
+              <td>{dateBR((o.atualizado_em || '').slice(0, 10))}</td><td>{o.oportunidade_numero || '—'}</td><td>{o.cliente}</td><td>{o.empresa}</td><td>{(o.modelo && o.modelo !== 'LE') ? o.modelo : (OPC.find((x) => x[0] === o.opcao) || [])[1]}</td>
               <td className="num">{brl(o.preco)}</td><td className="num">{pct(o.margem)}</td><td className="num">{pct(o.lucro_liquido)}</td><td><Badge tone={tomStatus[o.status]}>{ST[o.status] || o.status}</Badge></td>
               <td>{o.real ? o.real.id_projeto || '#' + o.projeto_id : '—'}</td><td className="num">{o.real ? pct(real) : '—'}</td>
               <td className="num" style={{ color: isNum(dif) ? (dif < 0 ? 'var(--bad)' : 'var(--good, #26774A)') : undefined }}>{isNum(dif) ? (dif > 0 ? '+' : '') + dec(dif * 100) + ' p.p.' : '—'}</td>

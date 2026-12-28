@@ -10,6 +10,7 @@ import { api, brl, cap, dateBR, download, isNum } from '../lib'
 import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
+import PropostaModelo from './PropostaModelo'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 
@@ -25,6 +26,9 @@ const TIPOS_NEGOCIO = [
   ['monitoramento', 'Monitoramento', 'Acompanhamento da geração do sistema.', 'Monitoramento · IMS'],
   ['material', 'Venda de material', 'Só material, sem serviço (cabos, inversor, placas avulsas).', 'Projetos manutenção · MAT'],
 ]
+// modelo da proposta pelo tipo de negócio (28/12/2026): instalação LE,
+// manutenção/preventiva LMN, seguro LSS; monitoramento/material sem modelo
+const MODELO_DO_TIPO = { instalacao: 'LE', manutencao: 'LMN', preventiva: 'LMN', seguro: 'LSS' }
 const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Proposta'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas'], ['financeiro', 'Pedir ao financeiro']]
 
 export function useOpcoes() {
@@ -360,7 +364,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       const sims = await api(`crm/oportunidades/${o.id}/simulacoes`)
       const ult = [...sims].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
       if (!ult) { setToast('Ainda não há proposta salva: salve uma na etapa 3 (Proposta) para gerar o arquivo de impressão.'); setSecao('precificacao'); return }
-      download(`precificacao/orcamentos/${ult.id}/pdf`)
+      download(`precificacao/orcamentos/${ult.id}/pdf?modelo=${ult.modelo || MODELO_DO_TIPO[o.tipo] || 'LE'}`)
     } catch (e) { setErro(e.message) }
   }
   async function excluir() {
@@ -398,15 +402,17 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {SECOES.map(([k, l], i) => <button key={k} type="button" className={(secao === k ? 'on' : '') + (feitoSec[k] ? ' ok' : '')} disabled={bloqueada(k)} onClick={() => setSecao(k)}>
           <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
         <div className="spacer" />
-        {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF)</button>}
+        {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF{MODELO_DO_TIPO[o.tipo] ? ' ' + MODELO_DO_TIPO[o.tipo] : ''})</button>}
         {o.id && !ganho && !perdido && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>
       <section className="op-sec">
         {secao === 'tipo' && <SecTipo o={o} travado={ganho} escolher={escolherTipo} />}
         {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} />}
-        {secao === 'precificacao' && (o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">A proposta com cálculo de preço é feita para instalação. Para {op.tipos[o.tipo]?.toLowerCase()}, informe o valor estimado em Dados.</div></div>
-          : !podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
+        {secao === 'precificacao' && (!podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
+          : MODELO_DO_TIPO[o.tipo] === 'LMN' || MODELO_DO_TIPO[o.tipo] === 'LSS'
+            ? <PropostaModelo oportunidade={o} modelo={MODELO_DO_TIPO[o.tipo]} />
+            : o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">{op.tipos[o.tipo]} não tem modelo de proposta próprio (LE é instalação, LMN é manutenção e LSS é seguro). Informe o valor estimado em Dados.</div></div>
             : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
         {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
