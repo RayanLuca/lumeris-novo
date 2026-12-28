@@ -1960,7 +1960,8 @@ async function duplicar(nid) {
     if (k in n) d[k] = n[k];
   if (d.servico && typeof d.servico === "object") {
     d.servico = { ...d.servico };
-    for (const k of DO_ENVIO) delete d.servico[k];
+    // nem a baixa de estoque nem a nota referenciada (devolução) da original: são da nota antiga
+    for (const k of [...DO_ENVIO, "saidas_estoque", "ref_chave"]) delete d.servico[k];
   }
   return salvarNota(d, null);
 }

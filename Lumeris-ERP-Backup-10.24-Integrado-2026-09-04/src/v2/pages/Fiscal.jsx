@@ -196,6 +196,15 @@ function DetalheNota({ id, opc, onClose, editar, feito }) {
     setErro('')
     try { const r = await api(`fiscal/notas/${id}/${rota}`, { method: 'POST', body }); feito(r?.mensagem || msg); if (r?.excluida) onClose(); else { load(); setModo(null) } } catch (e) { setErro(e.message) }
   }
+  // abre a cópia: ficar na janela da original mostrava o número antigo
+  async function duplicar() {
+    setErro(''); setBusy(true)
+    try {
+      const { id: novo } = await api(`fiscal/notas/${id}/duplicar`, { method: 'POST', body: {} })
+      const copia = await api(`fiscal/notas/${novo}`)
+      feito('Cópia aberta. O número será o próximo da sequência, dado na hora de emitir.'); editar(copia)
+    } catch (e) { setErro(e.message); setBusy(false) }
+  }
   async function arq(k, file) { if (file) setF({ ...f, [`${k}_base64`]: await fileToBase64(file), [`${k}_nome`]: file.name }) }
   const proj = n.vinc_tab ? opc?.projetos.find((p) => p.valor === `${n.vinc_tab}:${n.vinc_ref}`) : null
   const opN = n.tipo === 'NFE' && opc ? operacaoDe(opc, n.empresa, n.servico) : null
@@ -209,7 +218,7 @@ function DetalheNota({ id, opc, onClose, editar, feito }) {
         {(n.servico.tentativa || (n.status === 'autorizada' && n.chave)) && <button className="btn" title="Pergunta à SEFAZ / Sistema Nacional como a nota está lá (recupera nota enviada sem resposta)"
           onClick={() => acao('consultar', {}, 'Consulta feita.')}>Consultar situação</button>}
         {n.tipo === 'NFE' && n.status === 'autorizada' && <button className="btn" onClick={() => setModo('cce')}>Carta de correção</button>}
-        <button className="btn" onClick={() => acao('duplicar', {}, 'Nota duplicada como rascunho.')}>Duplicar</button>
+        <button className="btn" title="Abre um rascunho novo com os mesmos dados, sem número: o número sai na hora de emitir" onClick={duplicar}>Duplicar</button>
         {!emitida && n.status !== 'cancelada' && <><button className="btn" onClick={() => editar(n)}>Editar</button>
           <button className="btn" onClick={async () => { setErro(''); try { setConf(await api('fiscal/validar', { method: 'POST', body: n })) } catch (e) { setErro(e.message) } }}>Conferir e emitir</button>
           <button className="btn gold" onClick={() => { setModo('registrar'); setF({ data_emissao: new Date().toISOString().slice(0, 10), atualizar_projeto: true, baixa_estoque: !n.vinc_tab }) }}>Registrar emitida</button></>}</>}>
