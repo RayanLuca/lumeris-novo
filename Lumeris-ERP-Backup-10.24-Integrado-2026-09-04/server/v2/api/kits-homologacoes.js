@@ -39,7 +39,8 @@ function kitSaida(r, fator) {
   return {
     id: Number(r.id), nome: r.nome, modulo_marca: r.modulo_marca, modulo_wp: wp, modulo_qtd: qtd,
     inversores: invs, estrutura: r.estrutura, cabos: r.cabos, inclusos: r.inclusos,
-    custo: Number(r.custo), preco_promocional: r.preco_promocional === null ? null : Number(r.preco_promocional),
+    custo: Number(r.custo), frete: Number(r.frete || 0), seguro: Number(r.seguro || 0),
+    custo_final: r2(Number(r.custo) + Number(r.frete || 0) + Number(r.seguro || 0)), preco_promocional: r.preco_promocional === null ? null : Number(r.preco_promocional),
     garantia_modulo: r.garantia_modulo, garantia_inversor: r.garantia_inversor, garantia_servico: r.garantia_servico,
     ativo: r.ativo, kwp, inversor_kw: invKw, geracao_mes: Math.round(kwp * fator),
     atualizado_em: r.atualizado_em,
@@ -52,6 +53,9 @@ function kitEntrada(d) {
   if (!(wp > 0)) throw new ApiError("Informe a potência do módulo (Wp).");
   if (!(Number.isInteger(qtd) && qtd > 0)) throw new ApiError("Informe a quantidade de módulos (número inteiro).");
   if (!(custo > 0)) throw new ApiError("Informe o custo do kit (compra).");
+  const frete = numero(d.frete) ?? 0, seguro = numero(d.seguro) ?? 0;
+  if (!(frete >= 0)) throw new ApiError("Frete inválido (não pode ser negativo).");
+  if (!(seguro >= 0)) throw new ApiError("Seguro inválido (não pode ser negativo).");
   const promo = numero(d.preco_promocional);
   if (Number.isNaN(promo) || (promo !== null && !(promo > 0))) throw new ApiError("Preço promocional inválido.");
   const invs = (Array.isArray(d.inversores) ? d.inversores : []).map((i) => ({
@@ -67,13 +71,13 @@ function kitEntrada(d) {
   return {
     nome, modulo_marca: txt(d.modulo_marca, 60), modulo_wp: wp, modulo_qtd: qtd, inversores: invs,
     estrutura: txt(d.estrutura, 60), cabos: txt(d.cabos, 120), inclusos: txt(d.inclusos, 300),
-    custo, preco_promocional: promo,
+    custo, frete, seguro, preco_promocional: promo,
     garantia_modulo: txt(d.garantia_modulo, 60), garantia_inversor: txt(d.garantia_inversor, 60),
     garantia_servico: txt(d.garantia_servico, 60), ativo: d.ativo === undefined ? true : !!d.ativo,
   };
 }
 const COLS_KIT = ["nome", "modulo_marca", "modulo_wp", "modulo_qtd", "inversores", "estrutura", "cabos", "inclusos",
-  "custo", "preco_promocional", "garantia_modulo", "garantia_inversor", "garantia_servico", "ativo"];
+  "custo", "frete", "seguro", "preco_promocional", "garantia_modulo", "garantia_inversor", "garantia_servico", "ativo"];
 const valsKit = (k) => COLS_KIT.map((c) => (c === "inversores" ? JSON.stringify(k[c]) : k[c]));
 
 async function listarKits(q) {

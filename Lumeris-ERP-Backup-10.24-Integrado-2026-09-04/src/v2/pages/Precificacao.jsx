@@ -142,8 +142,9 @@ export default function Precificacao({ oportunidade = null }) {
     const k = kits.find((x) => String(x.id) === String(id))
     if (!k) { setF({ ...f, kit_id: '', kit_snap: null }); setSujo(true); return }
     const snap = { id: k.id, nome: k.nome, modulo_marca: k.modulo_marca, inversores: k.inversores, estrutura: k.estrutura, cabos: k.cabos, inclusos: k.inclusos,
-      garantia_modulo: k.garantia_modulo, garantia_inversor: k.garantia_inversor, garantia_servico: k.garantia_servico, preco_promocional: k.preco_promocional }
-    setF({ ...f, kit_id: String(k.id), kit_snap: snap, modulos: String(k.modulo_qtd), wp: String(k.modulo_wp), inversor_kw: String(k.inversor_kw), kit: String(k.custo) })
+      garantia_modulo: k.garantia_modulo, garantia_inversor: k.garantia_inversor, garantia_servico: k.garantia_servico, preco_promocional: k.preco_promocional,
+      custo: k.custo, frete: k.frete || 0, seguro: k.seguro || 0, custo_final: k.custo_final ?? k.custo }
+    setF({ ...f, kit_id: String(k.id), kit_snap: snap, modulos: String(k.modulo_qtd), wp: String(k.modulo_wp), inversor_kw: String(k.inversor_kw), kit: String(k.custo_final ?? k.custo) })   // valor final: produtos + frete + seguro
     setSujo(true)
   }
   async function salvar() {

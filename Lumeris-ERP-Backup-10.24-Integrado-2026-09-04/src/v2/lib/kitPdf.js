@@ -73,7 +73,7 @@ export function kitDoTexto(linhasBrutas) {
   const linhas = (linhasBrutas || []).map(limpo).filter(Boolean)
   const texto = linhas.join('\n')
   const kit = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [],
-    estrutura: '', cabos: '', inclusos: '', custo: '', preco_promocional: '',
+    estrutura: '', cabos: '', inclusos: '', custo: '', frete: '', seguro: '', custo_final: '', preco_promocional: '',
     garantia_modulo: '', garantia_inversor: '', garantia_servico: '', ativo: true }
 
   // ---- módulo: linha com "módulo/painel/placa" + Wp, ou Wp solto com quantidade
@@ -128,22 +128,40 @@ export function kitDoTexto(linhasBrutas) {
   if (/homologa[çc][ãa]o/i.test(texto)) inclusos.push('homologação')
   if (inclusos.length) kit.inclusos = inclusos.join(' / ')
 
-  // ---- valores: promocional separado; custo = "Total de Produtos" quando existe
-  // (cotação BelEnergy: total de produtos sem frete/seguro), senão maior R$ rotulado
-  const totalProdutos = linhas.map((l) => (/total de produtos/i.test(l) ? valorRS(l) : null)).find(Boolean)
+  // ---- valores: produtos, frete e seguro separados; valor final = soma dos três
+  // (28/12/2026, pedido do Rayan: frete e seguro constam no valor final do kit).
+  // Rótulo pode vir com o valor na mesma linha ou na seguinte (OCR quebra a linha).
+  const valorRotulado = (re) => {
+    for (let i = 0; i < linhas.length; i++) {
+      if (!re.test(semAcento(linhas[i]))) continue
+      const v = valorRS(linhas[i])
+      if (v !== null) return v
+      const m = linhas[i].match(/[:=]\s*([\d.]+(?:[,;]\d{1,2})?)\s*$/)
+      if (m) return numeroBR(m[1])
+      if (i + 1 < linhas.length) { const vn = valorRS(linhas[i + 1]); if (vn !== null) return vn }
+    }
+    return null
+  }
+  const frete = valorRotulado(/\bfrete\b|valor da entrega|custo de entrega/)
+  if (frete !== null) kit.frete = frete
+  const seguro = valorRotulado(/\bseguro\b/)
+  if (seguro !== null) kit.seguro = seguro
+  // custo (produtos) = "Total de Produtos" quando existe, senão maior R$ rotulado
+  const totalProdutos = valorRotulado(/total de produtos/)
   let melhor = totalProdutos ? { v: totalProdutos, peso: Infinity } : null
   for (const linha of linhas) {
     const v = valorRS(linha)
     if (!v || v < 100) continue
     const l = semAcento(linha)
     if (/promocional|promo[çc][ãa]o|por apenas|pre[çc]o especial/.test(l)) { kit.preco_promocional = v; continue }
-    if (/parcela|entrada|mensal|financiamento|frete/.test(l)) continue
+    if (/parcela|entrada|mensal|financiamento|frete|seguro/.test(l)) continue
     const rotulado = /total|valor|custo|pre[çc]o|investimento|kit/.test(l)
     const peso = (rotulado ? 1e12 : 0) + v
     if (!melhor || peso > melhor.peso) melhor = { v, peso }
   }
   if (melhor) kit.custo = melhor.v
-  if (kit.preco_promocional && kit.custo && kit.preco_promocional >= kit.custo) kit.preco_promocional = ''
+  if (kit.custo) kit.custo_final = Math.round((kit.custo + (kit.frete || 0) + (kit.seguro || 0)) * 100) / 100
+  if (kit.preco_promocional && kit.custo_final && kit.preco_promocional >= kit.custo_final) kit.preco_promocional = ''
 
   // ---- garantias
   const gar = (re) => { const m = texto.match(re); return m ? limpo(m[1]) : '' }
