@@ -192,6 +192,9 @@ function DetalheNota({ id, opc, onClose, editar, feito }) {
   useEffect(() => { load() }, [load])
   if (!n) return null
   const emitida = ['autorizada', 'emitida_fora'].includes(n.status)
+  const direto = !!opc?.empresas?.[n.empresa]?.emitir_sistema      // a nota sai por aqui: o registro à mão é só exceção
+  const registrar = () => { setModo('registrar'); setF({ data_emissao: new Date().toISOString().slice(0, 10), atualizar_projeto: true, baixa_estoque: !n.vinc_tab }) }
+  const conferir = async () => { setErro(''); try { setConf(await api('fiscal/validar', { method: 'POST', body: n })) } catch (e) { setErro(e.message) } }
   async function acao(rota, body, msg) {
     setErro('')
     try { const r = await api(`fiscal/notas/${id}/${rota}`, { method: 'POST', body }); feito(r?.mensagem || msg); if (r?.excluida) onClose(); else { load(); setModo(null) } } catch (e) { setErro(e.message) }
@@ -220,8 +223,8 @@ function DetalheNota({ id, opc, onClose, editar, feito }) {
         {n.tipo === 'NFE' && n.status === 'autorizada' && <button className="btn" onClick={() => setModo('cce')}>Carta de correção</button>}
         <button className="btn" title="Abre um rascunho novo com os mesmos dados, sem número: o número sai na hora de emitir" onClick={duplicar}>Duplicar</button>
         {!emitida && n.status !== 'cancelada' && <><button className="btn" onClick={() => editar(n)}>Editar</button>
-          <button className="btn" onClick={async () => { setErro(''); try { setConf(await api('fiscal/validar', { method: 'POST', body: n })) } catch (e) { setErro(e.message) } }}>Conferir e emitir</button>
-          <button className="btn gold" onClick={() => { setModo('registrar'); setF({ data_emissao: new Date().toISOString().slice(0, 10), atualizar_projeto: true, baixa_estoque: !n.vinc_tab }) }}>Registrar emitida</button></>}</>}>
+          <button className={'btn' + (direto ? '' : ' gold')} title="Só para nota que já foi emitida no site: aqui você digita o número dela" onClick={registrar}>{direto ? 'Já emitida no site' : 'Registrar emitida'}</button>
+          <button className={'btn' + (direto ? ' gold' : '')} title={direto ? 'Mostra a conferência e envia a nota: o número vem sozinho' : ''} onClick={conferir}>Conferir e emitir</button></>}</>}>
       {erro && <div className="err">{erro}</div>}
       {n.servico.tentativa && <div className="note warn"><b>Envio sem resposta.</b> A nota foi enviada, mas a resposta não chegou. Clique em <b>Consultar situação</b> antes de emitir de novo — se ela já saiu, o sistema registra sozinho.</div>}
       {n.status === 'rejeitada' && n.retorno && !n.servico.tentativa && <div className="err"><b>A nota não foi autorizada.</b> {n.retorno}</div>}
@@ -269,8 +272,10 @@ function DetalheNota({ id, opc, onClose, editar, feito }) {
           {conf.erros.map((e) => <div key={e} className="chk no"><span>✕</span><div>{e}</div></div>)}</Modal>)}
       {modo === 'cce' && <CartaCorrecao n={n} onClose={() => setModo(null)} feito={(m) => { feito(m); load() }} />}
       {(n.servico.cce || []).length > 0 && <div className="card"><h2>Cartas de correção</h2>{n.servico.cce.map((c) => <div key={c.seq} className="muted" style={{ fontSize: 12.5 }}>Nº {c.seq} · {dateBR(String(c.data).slice(0, 10))} · protocolo {c.protocolo}: {c.texto}</div>)}</div>}
-      {modo === 'registrar' && <Modal title="Registrar nota emitida no site" onClose={() => setModo(null)}
+      {modo === 'registrar' && <Modal title={direto ? 'Nota que já foi emitida no site' : 'Registrar nota emitida no site'} onClose={() => setModo(null)}
         footer={<><button className="btn" onClick={() => setModo(null)}>Cancelar</button><button className="btn pri" onClick={() => acao('registrar', f, 'Nota registrada como emitida.')}>Registrar</button></>}>
+        {direto && <div className="note warn row"><span>Aqui só se anota uma nota que <b>já saiu no site</b>. Para o sistema emitir agora, com número automático:</span>
+          <button className="btn sm gold" onClick={() => { setModo(null); conferir() }}>Conferir e emitir</button></div>}
         <div className="fields">
           <Field label="Número da nota *"><input value={f.numero || ''} onChange={(e) => setF({ ...f, numero: e.target.value })} /></Field>
           <Field label="Data de emissão *"><input type="date" value={f.data_emissao || ''} onChange={(e) => setF({ ...f, data_emissao: e.target.value })} /></Field>
@@ -337,7 +342,7 @@ export function FiscalRecebidas() {
   return <>
     <div className="card" style={{ marginBottom: 12 }}>
       <div className="row"><div><h2 style={{ margin: 0 }}>Receber notas contra os CNPJs</h2>
-        <div className="sub" style={{ margin: 0 }}>Hoje: importe o XML (o fornecedor é obrigado a enviar). Com a integração de recebimento ativa, as notas chegam sozinhas da SEFAZ (Distribuição DF-e, consulta a cada 1 hora: regra da SEFAZ).</div></div>
+        <div className="sub" style={{ margin: 0 }}>Com o recebimento automático ligado (Configuração fiscal), as notas chegam sozinhas da SEFAZ e do Ambiente Nacional, com consulta a cada 1 hora. Se faltar alguma, importe o XML.</div></div>
         <span className="spacer" />
         <label className={'btn gold' + (busy ? ' disabled' : '')}>{busy ? 'Importando…' : 'Importar XML'}<input type="file" accept=".xml" multiple hidden onChange={(e) => { importar(e.target.files); e.target.value = '' }} /></label>
         {EMP.map((e) => <button key={e} className="btn" disabled={busy} onClick={() => buscar(e)}>Buscar na SEFAZ · {cap(e)}</button>)}
@@ -591,12 +596,12 @@ function LinhaIntegracao({ i, d, salvo }) {
     {p.webhook && (String(i.webhook_segredo || '').startsWith('••••')
       ? <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>URL do webhook: o endereço completo (com o segredo) só aparece no computador principal.</div>
       : <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>URL do webhook para cadastrar no provedor: <code>{url}</code></div>)}
-    {i.servico === 'recebimento' && v.provedor === 'sefaz' && <SefazStatus emp={i.empresa} d={d} salvo={salvo} />}
+    {i.servico === 'recebimento' && v.provedor === 'sefaz' && <SefazStatus emp={i.empresa} d={d} salvo={salvo} v={v} setV={setV} />}
     <div className="row" style={{ marginTop: 10 }}><span className="spacer" /><button className="btn pri" onClick={salvar}>Salvar</button></div>
   </div>
 }
 
-function SefazStatus({ emp, d, salvo }) {
+function SefazStatus({ emp, d, salvo, v, setV }) {
   const st = d.distribuicao?.[emp] || {}
   const cfg = d.empresas[emp]
   const [teste, setTeste] = useState(null), [busy, setBusy] = useState(false)
@@ -614,13 +619,16 @@ function SefazStatus({ emp, d, salvo }) {
       <div><span>Posição (NSU lido / último)</span><b>{Number(st.ult_nsu || 0)} / {st.max_nsu ? Number(st.max_nsu) : '—'}</b></div>
       <div><span>Próxima consulta permitida</span><b>{st.proxima ? hora(st.proxima) : 'agora'}</b></div>
     </div>
+    {!Number(st.ult_nsu || 0) && <div className="fields" style={{ marginTop: 8 }}>
+      <Field label="NF-e: continuar depois do NSU"><input id={`nsu-nfe-${emp}`} inputMode="numeric" value={v.nsu_nfe || ''} onChange={(e) => setV({ ...v, nsu_nfe: e.target.value })} placeholder="posição do sistema antigo" /></Field>
+      <Field label="NFS-e: continuar depois do NSU"><input id={`nsu-nfse-${emp}`} inputMode="numeric" value={v.nsu_nfse || ''} onChange={(e) => setV({ ...v, nsu_nfse: e.target.value })} placeholder="posição do sistema antigo" /></Field></div>}
     <label className="row" style={{ gap: 6, marginTop: 8 }}><input type="checkbox" checked={cfg.ciencia_auto !== false} onChange={(e) => ciencia(e.target.checked)} />
       Ciência da operação automática (libera o XML completo das notas novas)</label>
     <div className="row" style={{ marginTop: 8 }}>
       <button className="btn" disabled={busy} onClick={testar}>{busy ? 'Testando…' : 'Testar conexão com a SEFAZ'}</button>
       {teste && <span className={teste.ok ? 'pos' : 'neg'}>{teste.ok ? '✓ ' : '✕ '}{teste.cStat ? `${teste.cStat} – ` : ''}{teste.motivo}{teste.ambiente ? ` (${teste.ambiente === 'producao' ? 'produção' : 'homologação'})` : ''}</span>}
     </div>
-    <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Com a integração ativa, o sistema consulta sozinho (respeitando 1 hora entre consultas sem novidade) enquanto a janela preta estiver aberta. Para receber as notas reais, deixe <b>esta integração em Produção</b> (a consulta não emite nada; a emissão tem o seu próprio ambiente).</div>
+    <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Com a integração ativa, o sistema consulta sozinho (respeitando 1 hora entre consultas sem novidade) sem precisar deixar nada aberto. Para receber as notas reais, deixe <b>esta integração em Produção</b> (a consulta não emite nada; a emissão tem o seu próprio ambiente).</div>
   </div>
 }
 

@@ -71,5 +71,13 @@ test("XML antigo é guardado na nota que já existe, e a busca respeita a espera
   await F.buscarNotasAutomatico(async () => { throw new Error("fora do ar"); });
   assert.match((await v2.one("SELECT descricao FROM fiscal_eventos WHERE tipo='erro' ORDER BY id DESC LIMIT 1")).descricao, /recebimento automático: fora do ar/);
   assert.deepEqual(chamadas, ["ILUMINAR"]);
+
+  // continua da posição do sistema antigo e nunca volta atrás
+  const pos = async () => { const c = (await rotaFiscal("GET", "fiscal/config", {}, {})).valor; return [Number(c.distribuicao.LUMERIS.ult_nsu), c.distribuicao.LUMERIS.nsu_nfse]; };
+  const salvar = (nsu_nfe, nsu_nfse) => rotaFiscal("PUT", "fiscal/config/integracao", { empresa: "LUMERIS", servico: "recebimento", provedor: "xml", ambiente: "producao", nsu_nfe, nsu_nfse }, {});
+  await salvar("", ""); assert.deepEqual(await pos(), [0, 0]);
+  await salvar("900", "70"); assert.deepEqual(await pos(), [900, 70]);
+  await salvar("5", "6"); assert.deepEqual(await pos(), [900, 70]);
+  await assert.rejects(async () => { const r = await salvar("12a", ""); if (r.status >= 400) throw new Error(JSON.stringify(r)); }, /só números/);
   assert.equal(typeof rotaFiscal, "function");
 });
