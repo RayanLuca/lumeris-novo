@@ -145,7 +145,7 @@ const AJUDA = [
   "• Lead: \"novo lead Maria Silva, Sorocaba, conta de R$ 800\" (eu pergunto qual é o negócio: instalação, manutenção, preventiva, seguro ou monitoramento)",
   "• Proposta: \"proposta para Maria Silva, 10 módulos, kit de R$ 12000\" (ao confirmar, eu devolvo o botão do arquivo para impressão em PDF)",
   "• Imprimir proposta: \"arquivo para impressão da proposta da Maria\" / \"imprime a proposta LMN da Maria\" / \"PDF da proposta LSS do João\"",
-  "• Proposta LMN/LSS: \"proposta LMN para Maria, manutenção preventiva de R$ 1500\" / \"proposta LSS para João, 1 ano R$ 900, 2 anos R$ 1600, 3 anos R$ 2100\"",
+  "• Proposta LMN/LSS: \"proposta LMN para Maria, manutenção preventiva de R$ 1500\" / \"proposta LSS para João, 1 ano R$ 900, 2 anos R$ 1600, 3 anos R$ 2100\" (ou só \"gerar proposta\" que eu pergunto tudo: serviços, materiais, deslocamento, desconto e plano)",
   "• Agendar: \"agenda instalação da Maria sexta às 9h\"",
   "• Custo no projeto: \"lança custo de R$ 500 de frete no projeto da Maria\"",
   "• Material: \"entrada de 10 módulos para o projeto da Maria\" / \"saiu 10 de cabo para a obra da Maria\"",
@@ -179,6 +179,52 @@ function modeloDe(textoNorm) {
   if (/\bseguro\b/.test(t)) return "LSS";
   return null;
 }
+
+/* Item de serviço/material da LMN dito numa resposta só (28/12/2026):
+ * "Troca de módulos, 2, 750" (descrição, quantidade, valor unitário),
+ * "Cabo solar 4mm; 100; 6,50" ou "Manutenção preventiva R$ 1500"
+ * (quantidade 1). Valor exato digitado, sem arredondar. */
+function itemPropostaDe(texto) {
+  if (texto && typeof texto === "object") {
+    const d = String(texto.description || texto.descricao || "").trim();
+    const q = Number(texto.quantity != null ? texto.quantity : texto.quantidade);
+    const v = Number(texto.value != null ? texto.value : texto.valor);
+    return d && q > 0 && v >= 0 ? { description: d, quantity: q, value: v } : null;
+  }
+  const bruto = String(texto || "").trim();
+  if (!bruto) return null;
+  const partes = bruto.split(/[;|]/).map((x) => x.trim()).filter(Boolean);
+  const nums = (txt) => (String(txt).match(/[\d.,]+/g) || [])
+    .map((n) => numeroBR(n)).filter((n) => n !== null);
+  if (partes.length >= 3) {
+    const valor = numeroBR((partes[partes.length - 1].match(/[\d.,]+/) || [])[0]);
+    const qtd = numeroBR((partes[partes.length - 2].match(/[\d.,]+/) || [])[0]);
+    const desc = partes.slice(0, -2).join("; ").trim();
+    if (desc && qtd > 0 && valor !== null && valor >= 0)
+      return { description: desc, quantity: qtd, value: valor };
+    return null;
+  }
+  if (partes.length === 2) {
+    const valor = valorDe(partes[1]);
+    if (partes[0] && valor !== null)
+      return { description: partes[0], quantity: 1, value: valor };
+    return null;
+  }
+  const comVirgula = bruto.match(/^(.+?),\s*([\d.,]+)\s*(?:x|un|und|pc)?\s*,\s*(?:r\$\s*)?([\d.,]+)$/i);
+  if (comVirgula) {
+    const qtd = numeroBR(comVirgula[2]), valor = numeroBR(comVirgula[3]);
+    if (qtd > 0 && valor !== null && valor >= 0)
+      return { description: comVirgula[1].trim(), quantity: qtd, value: valor };
+  }
+  const valor = valorDe(bruto);
+  if (valor === null) return null;
+  const desc = bruto.replace(/,?\s*(?:de\s+)?r\$\s*[\d.,]+.*$/i, "")
+    .replace(/\s+[\d.,]+\s*(?:reais)?$/i, "").trim();
+  return desc ? { description: desc, quantity: 1, value: valor } : null;
+}
+const simNaoDe = (t) => /^(sim|s|isso|quero|pode|mais)\b/.test(t) ? "sim"
+  : /^(nao|não|n|chega|so isso|só isso|nenhum|nenhuma)\b/.test(t) ? "nao" : null;
+
 function interpretar(textoOriginal) {
   const original = String(textoOriginal || "").trim();
   const t = norm(original);
@@ -1780,33 +1826,79 @@ const ESCRITAS_NOVAS = {
     async preparar(usuario, p) {
       exigirAba(usuario, ["precificacao"], "precificação");
       if (!p.cliente) throw falta("cliente", PERGUNTAS.cliente);
-      // 28/12/2026: LMN/LSS pelo Lumerinho, mesma confirmação da LE.
+      /* Cliente pelo ID L001 resolve para o nome do cadastro; documento,
+       * telefone e cidade o PDF busca do cadastro, sem reperguntar. */
+      let cliente = String(p.cliente).trim();
+      try {
+        const cliCod = await require("./cliente-codigo").clientePorCodigo(all, cliente);
+        if (cliCod && cliCod.nome) cliente = cliCod.nome;
+      } catch { /* sem cadastro, vale o nome dito */ }
+      const validade = p.validade_dias ? Math.trunc(Number(p.validade_dias)) : 5;
+      // 28/12/2026: LMN/LSS pelo Lumerinho, mesma confirmação da LE;
+      // guiado completo pergunta serviços/materiais/deslocamento (LMN)
+      // e preços/plano (LSS), resumo com total pelas fórmulas.
       if (p.modelo === "LMN" || p.modelo === "LSS") {
+        const modelos = require("./proposta-modelos");
         let dados, resumo;
         if (p.modelo === "LMN") {
-          if (!p.valor) throw falta("valor", "Qual é o valor do serviço de manutenção? Ex.: R$ 1500");
-          const descricao = p.descricao || "Manutenção preventiva sistema fotovoltaico";
-          dados = { services: [{ description: descricao, quantity: 1, value: p.valor }] };
-          resumo = `Gerar proposta LMN para ${p.cliente}: ${descricao}, ${brl(p.valor)}. ` +
-            "Salva como ABERTO para sua revisão — materiais, deslocamento e desconto dá para completar na etapa 3 do CRM.";
+          const servicos = (p.servicos_itens && p.servicos_itens.length)
+            ? p.servicos_itens
+            : p.servico_item ? [p.servico_item]
+            : p.valor ? [{ description: p.descricao || "Manutenção preventiva sistema fotovoltaico",
+                quantity: 1, value: p.valor }] : [];
+          if (!servicos.length) throw falta("servico_item",
+            "Qual é o serviço? Diz descrição, quantidade e valor. Ex.: Manutenção preventiva, 1, 1500");
+          const materiais = (p.materiais_itens && p.materiais_itens.length)
+            ? p.materiais_itens : p.material_item ? [p.material_item] : [];
+          const calc = modelos.prepararLmn({ services: servicos, materials: materiais,
+            distanceKm: p.km || 0, tollQuantity: p.pedagio_qtd || 0,
+            tollValue: p.pedagio_valor || 0, discount: p.desconto || 0,
+            notes: p.obs_proposta || "" });
+          dados = calc.dados;
+          const linha = (r) => `• ${r.description} — ${r.quantity} × ${brl(r.value)} = ${brl(r.quantity * r.value)}`;
+          resumo = `Gerar proposta LMN para ${cliente}:
+` +
+            dados.services.map(linha).join("\n") +
+            (dados.materials.length ? "\nMateriais:\n" + dados.materials.map(linha).join("\n") : "") +
+            (calc.resultado.deslocamento ? `
+Deslocamento: ${brl(calc.resultado.deslocamento)}` +
+              (dados.distanceKm ? ` (${dados.distanceKm} km × R$ 0,98` +
+                (dados.tollQuantity ? ` + ${dados.tollQuantity} pedágio(s) de ${brl(dados.tollValue)}` : "") + ")" : "") : "") +
+            (dados.discount ? `
+Desconto: − ${brl(dados.discount)}` : "") +
+            `
+Total: ${brl(calc.resultado.total)} — metade no aceite (${brl(dados.payment1)}) ` +
+            `e metade após finalizar (${brl(dados.payment2)}). Validade ${validade} dias. ` +
+            "Salva como ABERTO para sua revisão.";
         } else {
           if (!p.preco_1_ano) throw falta("preco_1_ano", "Qual é o preço do seguro LSS de 1 ano? Ex.: R$ 900");
           if (!p.preco_2_anos) throw falta("preco_2_anos", "E o preço de 2 anos? Ex.: R$ 1600");
           if (!p.preco_3_anos) throw falta("preco_3_anos", "E o preço de 3 anos? Ex.: R$ 2100");
-          dados = { price1Year: p.preco_1_ano, price2Years: p.preco_2_anos, price3Years: p.preco_3_anos, anos: 1 };
-          resumo = `Gerar proposta LSS para ${p.cliente}: 1 ano ${brl(p.preco_1_ano)}, ` +
-            `2 anos ${brl(p.preco_2_anos)}, 3 anos ${brl(p.preco_3_anos)}. Salva como ABERTO para sua revisão.`;
+          const calc = modelos.prepararLss({ price1Year: p.preco_1_ano,
+            price2Years: p.preco_2_anos, price3Years: p.preco_3_anos,
+            anos: p.anos || 1, notes: p.obs_proposta || "" });
+          dados = calc.dados;
+          resumo = `Gerar proposta LSS para ${cliente}: 1 ano ${brl(p.preco_1_ano)}, ` +
+            `2 anos ${brl(p.preco_2_anos)}, 3 anos ${brl(p.preco_3_anos)}. ` +
+            `Plano escolhido: ${dados.anos} ano(s), total ${brl(calc.resultado.total)}. ` +
+            `Validade ${validade} dias. Salva como ABERTO para sua revisão.`;
         }
-        const body = { entrada: { cliente: p.cliente, empresa: "LUMERIS", modelo: p.modelo,
-            validade_dias: 5, dados },
+        const body = { entrada: { cliente, empresa: "LUMERIS", modelo: p.modelo,
+            validade_dias: validade, dados },
           status: "ABERTO", obs: "Gerada via Lumerinho para revisão" };
         await exigirRota(usuario, "POST", "precificacao/orcamentos", body);
-        return { body, cliente: p.cliente, modelo: p.modelo, preco_txt: "", resumo };
+        return { body, cliente, modelo: p.modelo, preco_txt: "", resumo };
       }
       if (!p.modulos) throw falta("modulos", PERGUNTAS.modulos);
       if (!p.kit) throw falta("kit", PERGUNTAS.kit);
-      const entrada = { cliente: p.cliente, empresa: "ILUMINAR", modulos: p.modulos,
+      const entrada = { cliente, empresa: "ILUMINAR", modulos: p.modulos,
         kit: p.kit };
+      if (p.wp) entrada.wp = p.wp;
+      if (p.inversor_kw) entrada.inversor_kw = p.inversor_kw;
+      if (p.km) entrada.km = p.km;
+      if (p.forma) entrada.forma = p.forma;
+      if (p.validade_dias) entrada.validade_dias = validade;
+      if (p.kit_snap) entrada.kit_snap = p.kit_snap;
       const body = { entrada, opcao: "completa", status: "ABERTO",
         obs: "Gerada via Lumerinho para revisão" };
       await exigirRota(usuario, "POST", "precificacao/orcamentos", body);
@@ -1815,11 +1907,15 @@ const ESCRITAS_NOVAS = {
         const calc = await precificacao.rotaPrecificacao("POST", "precificacao/calcular",
           entrada, {}, "", "", usuario);
         const v = calc.valor || {};
-        const preco = v.preco ?? v.preco_final ?? (v.completa && v.completa.preco);
+        const preco = v.preco ?? v.preco_final ?? (v.completa && v.completa.preco) ??
+          (v.sugerido && v.sugerido.preco_cliente);
         if (preco) precoTxt = ` Preço calculado: ${brl(preco)}.`;
       } catch { /* cálculo é prévia; salvar recalcula no servidor */ }
-      return { body, cliente: p.cliente, preco_txt: precoTxt,
-        resumo: `Gerar proposta para ${p.cliente}: ${p.modulos} módulo(s), kit de ${brl(p.kit)}.` +
+      return { body, cliente, modelo: "LE", preco_txt: precoTxt,
+        resumo: `Gerar proposta LE para ${cliente}: ${p.modulos} módulo(s)` +
+        `${p.wp ? " de " + p.wp + " Wp" : ""}, kit de ${brl(p.kit)}` +
+        `${p.kit_pronto && p.kit_pronto !== "manual" ? " (" + p.kit_pronto + ")" : ""}` +
+        `${p.km ? ", deslocamento " + p.km + " km" : ""}.` +
         `${precoTxt} Salva como ABERTO para sua revisão — nada é enviado ao cliente por comando.` };
     },
     async executar(ctx, payload) {
@@ -1963,29 +2059,119 @@ const FLUXOS_GUIADOS = {
       pergunta: "Qual é o WhatsApp/telefone? (pode pular)" },
   ],
   gerar_proposta: [
-    { campo: "modelo", opcional: true,
+    { campo: "modelo", opcional: true, perguntar: true,
       pergunta: "Qual modelo de proposta? LE instalação, LMN manutenção ou LSS seguro.",
+      preenchido: (p) => !!p.modelo || (!!p.modulos && !!p.kit) || !!p.valor || !!p.preco_1_ano,
       opcoes: () => [
         { rotulo: "LE · Instalação", valor: "LE" },
         { rotulo: "LMN · Manutenção", valor: "LMN" },
         { rotulo: "LSS · Seguro", valor: "LSS" }] },
-    { campo: "cliente", pergunta: "Proposta para quem? Nome do cliente ou lead.",
+    { campo: "cliente", pergunta: "Proposta para quem? Nome do cliente/lead ou ID L001.",
       opcoes: async (usuario) => {
         if (!temAba(usuario, ["precificacao", "crm"])) return [];
-        const rows = await all(`SELECT cliente_nome FROM crm_oportunidades
-          ORDER BY atualizado_em DESC LIMIT 6`).catch(() => []);
-        return [...new Set(rows.map((r) => r.cliente_nome).filter(Boolean))]
-          .map((n) => ({ rotulo: n, valor: n }));
+        const ops = await all(`SELECT cliente_nome FROM crm_oportunidades
+          ORDER BY atualizado_em DESC LIMIT 4`).catch(() => []);
+        const clis = await all(`SELECT nome, codigo_lumeris FROM fiscal_tomadores
+          WHERE COALESCE(codigo_lumeris,'')<>'' ORDER BY id DESC LIMIT 4`).catch(() => []);
+        const vistos = new Set(); const out = [];
+        for (const r of ops) if (r.cliente_nome && !vistos.has(r.cliente_nome)) {
+          vistos.add(r.cliente_nome); out.push({ rotulo: r.cliente_nome, valor: r.cliente_nome }); }
+        for (const r of clis) if (r.nome && !vistos.has(r.nome)) {
+          vistos.add(r.nome);
+          out.push({ rotulo: `${r.codigo_lumeris} · ${r.nome}`, valor: r.nome }); }
+        return out.slice(0, 6);
+      } },
+    /* ---- LE: kit pronto cadastrado ou módulos/custo na mão ---- */
+    { campo: "kit_pronto", opcional: true, perguntar: true,
+      pergunta: "Usa um kit pronto cadastrado ou informa módulos e custo na mão? (pode pular = na mão)",
+      preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.kit_pronto ||
+        (!!p.modulos && !!p.kit),
+      opcoes: async (usuario) => {
+        if (!temAba(usuario, ["precificacao"])) return [{ rotulo: "Informar na mão", valor: "manual" }];
+        const rows = await all(`SELECT * FROM kits_proposta WHERE ativo
+          ORDER BY modulo_qtd, nome LIMIT 6`).catch(() => []);
+        const kits = rows.map((r) => {
+          const final = Math.round((Number(r.custo) + Number(r.frete || 0) +
+            Number(r.seguro || 0)) * 100) / 100;
+          const invKw = (Array.isArray(r.inversores) ? r.inversores : [])
+            .reduce((a, i) => a + Number(i.kw || 0) * Number(i.qtd || 0), 0);
+          return { rotulo: `${r.nome} — ${r.modulo_qtd} módulos · ${brl(final)}`,
+            valor: r.nome,
+            patch: { kit_pronto: r.nome, modulos: Number(r.modulo_qtd), kit: final,
+              wp: Number(r.modulo_wp) || undefined,
+              inversor_kw: invKw || undefined,
+              kit_snap: { id: Number(r.id), nome: r.nome, modulo_marca: r.modulo_marca,
+                modulo_wp: Number(r.modulo_wp), modulo_qtd: Number(r.modulo_qtd),
+                inversores: r.inversores, estrutura: r.estrutura, cabos: r.cabos,
+                inclusos: r.inclusos, custo: Number(r.custo),
+                frete: Number(r.frete || 0), seguro: Number(r.seguro || 0),
+                custo_final: final } } };
+        });
+        return [...kits, { rotulo: "Informar na mão", valor: "manual" }];
       } },
     { campo: "modulos", tipo: "numero", pergunta: "Quantos módulos? Toca num número ou digita a quantidade exata.",
       preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.modulos,
       opcoes: opcoesFixas([6, 8, 10, 12, 14, 16, 20]) },
-    { campo: "kit", tipo: "dinheiro", pergunta: "Qual é o custo do kit? Toca num valor ou digita o exato, ex.: 17.499,90.",
+    { campo: "kit", tipo: "dinheiro", pergunta: "Qual é o custo do kit (com frete e seguro)? Toca num valor ou digita o exato, ex.: 17.499,90.",
       preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.kit,
       opcoes: opcoesDinheiro([8000, 10000, 12000, 15000, 20000]) },
-    { campo: "valor", tipo: "dinheiro", pergunta: "Qual é o valor do serviço de manutenção? Toca num valor ou digita o exato, ex.: 1.500,00.",
-      preenchido: (p) => p.modelo !== "LMN" || !!p.valor,
-      opcoes: opcoesDinheiro([500, 1000, 1500, 2000, 3000]) },
+    { campo: "wp", opcional: true, tipo: "numero",
+      pergunta: "Potência de cada módulo em Wp? Ex.: 620. (pode pular, usa o padrão)",
+      preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.wp,
+      opcoes: opcoesFixas([550, 585, 605, 620]) },
+    { campo: "inversor_kw", opcional: true, tipo: "numero",
+      pergunta: "Potência do inversor em kW? Ex.: 5 ou 2,5. (pode pular)",
+      preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.inversor_kw,
+      opcoes: opcoesFixas([3, 5, 6, 8, 10]) },
+    { campo: "forma", opcional: true,
+      pergunta: "Forma de pagamento? (pode pular, fica à vista)",
+      preenchido: (p) => p.modelo === "LMN" || p.modelo === "LSS" || !!p.forma,
+      opcoes: () => [
+        { rotulo: "À vista / PIX / boleto", valor: "avista" },
+        { rotulo: "Financiamento", valor: "financiamento" },
+        { rotulo: "Cartão", valor: "cartao" }] },
+    /* ---- LMN: serviços e materiais um a um, deslocamento, desconto ---- */
+    { campo: "servico_item",
+      pergunta: "Qual é o serviço? Diz descrição, quantidade e valor. Ex.: Manutenção preventiva, 1, 1500",
+      preenchido: (p) => p.modelo !== "LMN" || !!p.valor || !!p.servico_item ||
+        !!p._servicos_fechados,
+      opcoes: () => [
+        { rotulo: "Manutenção preventiva", valor: "Manutenção preventiva sistema fotovoltaico" },
+        { rotulo: "Substituição de módulos", valor: "Substituição de módulos" },
+        { rotulo: "Limpeza dos módulos", valor: "Limpeza dos módulos" }] },
+    { campo: "mais_servicos",
+      pergunta: "Mais algum serviço? Toca Sim para adicionar outro, ou Não para seguir.",
+      preenchido: (p) => p.modelo !== "LMN" || !!p._servicos_fechados || !!p.valor,
+      opcoes: () => [{ rotulo: "Sim, mais um serviço", valor: "sim" },
+        { rotulo: "Não, só esses", valor: "nao" }] },
+    { campo: "material_item", opcional: true,
+      pergunta: "Algum material? Diz descrição, quantidade e valor. Ex.: Cabo solar 4mm, 100, 6,50. (pode pular)",
+      preenchido: (p) => p.modelo !== "LMN" || !!p.material_item ||
+        !!p._materiais_fechados || !!p.valor },
+    { campo: "mais_materiais",
+      pergunta: "Mais algum material? Toca Sim para adicionar outro, ou Não para seguir.",
+      preenchido: (p) => p.modelo !== "LMN" || !!p._materiais_fechados || !!p.valor ||
+        ((p._respondidos || []).includes("material_item") && !p.material_item &&
+          !(p.materiais_itens && p.materiais_itens.length)),
+      opcoes: () => [{ rotulo: "Sim, mais um material", valor: "sim" },
+        { rotulo: "Não, só esses", valor: "nao" }] },
+    { campo: "km", opcional: true, tipo: "numero",
+      pergunta: "Deslocamento de quantos km? Cobro R$ 0,98/km na conta. (pode pular)",
+      preenchido: (p) => p.modelo === "LSS" || p.km !== null && p.km !== undefined,
+      opcoes: opcoesFixas([10, 25, 50, 100]) },
+    { campo: "pedagio_qtd", opcional: true, tipo: "numero",
+      pergunta: "Quantos pedágios no caminho? (pode pular)",
+      preenchido: (p) => p.modelo !== "LMN" || !p.km || p.pedagio_qtd != null,
+      opcoes: opcoesFixas([1, 2, 4]) },
+    { campo: "pedagio_valor", opcional: true, tipo: "dinheiro",
+      pergunta: "Valor de cada pedágio? Ex.: 12,40. (pode pular)",
+      preenchido: (p) => p.modelo !== "LMN" || !p.pedagio_qtd || p.pedagio_valor != null,
+      opcoes: opcoesDinheiro([10, 15, 20]) },
+    { campo: "desconto", opcional: true, tipo: "dinheiro",
+      pergunta: "Algum desconto? Digita o valor exato. (pode pular)",
+      preenchido: (p) => p.modelo !== "LMN" || p.desconto != null,
+      opcoes: opcoesDinheiro([100, 250, 500]) },
+    /* ---- LSS: preços e plano escolhido ---- */
     { campo: "preco_1_ano", tipo: "dinheiro", pergunta: "Qual é o preço do seguro LSS de 1 ano? Ex.: 900,00.",
       preenchido: (p) => p.modelo !== "LSS" || !!p.preco_1_ano,
       opcoes: opcoesDinheiro([600, 900, 1200, 1500]) },
@@ -1995,6 +2181,19 @@ const FLUXOS_GUIADOS = {
     { campo: "preco_3_anos", tipo: "dinheiro", pergunta: "E o preço de 3 anos? Ex.: 2.100,00.",
       preenchido: (p) => p.modelo !== "LSS" || !!p.preco_3_anos,
       opcoes: opcoesDinheiro([1400, 2100, 3000]) },
+    { campo: "anos", opcional: true, perguntar: true,
+      pergunta: "Qual plano fica como escolhido na proposta?",
+      preenchido: (p) => p.modelo !== "LSS" || !!p.anos,
+      opcoes: (usuario, p) => [1, 2, 3].map((a) => ({
+        rotulo: `${a} ano(s)` + (p["preco_" + a + (a === 1 ? "_ano" : "_anos")]
+          ? ` — ${brl(p["preco_" + a + (a === 1 ? "_ano" : "_anos")])}` : ""),
+        valor: String(a) })) },
+    { campo: "obs_proposta", opcional: true,
+      pergunta: "Alguma observação para a proposta? (pode pular)",
+      preenchido: (p) => p.modelo === "LE" || !p.modelo || !!p.obs_proposta },
+    { campo: "validade_dias", opcional: true, tipo: "numero",
+      pergunta: "Validade da proposta em dias? (pode pular, fica 5)",
+      opcoes: opcoesFixas([5, 7, 10, 15]) },
   ],
   criar_compromisso: [
     { campo: "tipo_servico", pergunta: "Que tipo de serviço?",
@@ -2107,7 +2306,23 @@ const passoPreenchido = (passo, p) => passo.preenchido
   : [passo.campo, ...(passo.alt || [])].some((c) =>
       p[c] !== null && p[c] !== undefined && p[c] !== "");
 function passosAplicaveis(intencao, p) {
-  const passos = FLUXOS_GUIADOS[intencao] || [];
+  let passos = FLUXOS_GUIADOS[intencao] || [];
+  /* Proposta: progresso e perguntas só do modelo escolhido (LE não
+   * conta serviço/material da LMN nem preço da LSS). */
+  if (intencao === "gerar_proposta" && !p.modelo && !(p.modulos && p.kit))
+    passos = passos.filter((s) => ["modelo", "cliente"].includes(s.campo));
+  else if (intencao === "gerar_proposta" && (p.modelo || (p.modulos && p.kit))) {
+    if (!p.modelo) p = { ...p, modelo: "LE" };
+    const comuns = ["modelo", "cliente", "validade_dias"];
+    const porModelo = {
+      LE: ["kit_pronto", "modulos", "kit", "wp", "inversor_kw", "forma", "km"],
+      LMN: ["servico_item", "mais_servicos", "material_item", "mais_materiais",
+        "km", "pedagio_qtd", "pedagio_valor", "desconto", "obs_proposta"],
+      LSS: ["preco_1_ano", "preco_2_anos", "preco_3_anos", "anos", "obs_proposta"],
+    };
+    const aceitos = new Set([...comuns, ...(porModelo[p.modelo] || [])]);
+    passos = passos.filter((s) => aceitos.has(s.campo));
+  }
   return p._guiado ? passos : passos.filter((s) => !s.opcional || s.perguntar);
 }
 async function proximaPergunta(intencao, p, usuario) {
@@ -2143,6 +2358,29 @@ function interpretarResposta(passo, texto) {
   if (!passo) return texto.trim();
   if (passo.campo === "negocio") return negocioDe(t) || (TIPOS_NEGOCIO[t] ? t : null);
   if (passo.campo === "modelo") return modeloDe(t) || (/instalacao/.test(t) ? "LE" : null);
+  if (passo.campo === "servico_item" || passo.campo === "material_item") {
+    const item = itemPropostaDe(texto);
+    if (item) return item;
+    /* Botão de descrição pronta: ainda falta o valor — pergunta de novo
+     * pedindo o item completo, sem perder a descrição escolhida. */
+    if (/^[A-Za-zÀ-ÿ ]+$/.test(texto.trim()) && texto.trim().length >= 4)
+      return { description: texto.trim(), quantity: 1, value: null, _sem_valor: true };
+    return null;
+  }
+  if (passo.campo === "mais_servicos" || passo.campo === "mais_materiais")
+    return simNaoDe(t);
+  if (passo.campo === "anos") {
+    const a = Number((t.match(/[123]/) || [])[0]);
+    return [1, 2, 3].includes(a) ? a : null;
+  }
+  if (passo.campo === "forma") {
+    if (/financ/.test(t)) return "financiamento";
+    if (/cartao/.test(t)) return "cartao";
+    if (/vista|pix|boleto/.test(t)) return "avista";
+    return null;
+  }
+  if (passo.campo === "kit_pronto")
+    return /manual|na mao|digitar/.test(t) ? "manual" : texto.trim() || null;
   if (passo.tipo === "numero") {
     const v = numeroBR((texto.match(/[\d.,]+/) || [])[0]);
     return v !== null && v > 0 ? v : null;
@@ -2173,6 +2411,10 @@ const ALIASES_CAMPO = {
   valor: ["valor", "kit", "conta_luz"], categoria: ["categoria"],
   material: ["item"], item: ["item"], quantidade: ["qtd"], qtd: ["qtd"],
   nf: ["nf"], fornecedor: ["fornecedor"],
+  desconto: ["desconto"], km: ["km"], distancia: ["km"], pedagio: ["pedagio_valor"],
+  validade: ["validade_dias"], plano: ["anos"], anos: ["anos"],
+  observacao: ["obs_proposta"], obs: ["obs_proposta"], forma: ["forma"],
+  pagamento: ["forma"], wp: ["wp"], inversor: ["inversor_kw"],
 };
 function textoAssumidos(intencao, p) {
   const respondidos = new Set(p._respondidos || []);
@@ -2246,6 +2488,10 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
         return ok({ texto: "Beleza, deixei pra lá. Nada foi gravado.", intencao: pendente.intencao });
       }
       const ehResposta = interp.intencao === "desconhecido" || /^\d+$/.test(texto) ||
+        ((faltaAtual.campo === "servico_item" || faltaAtual.campo === "material_item") &&
+          !!itemPropostaDe(texto)) ||
+        ((faltaAtual.campo === "mais_servicos" || faltaAtual.campo === "mais_materiais") &&
+          !!simNaoDe(tNorm)) ||
         /^(volta|voltar|pula|pular|corrige|corrigir|troca|trocar)\b/.test(tNorm) ||
         (faltaAtual.opcoes || []).some((o) => norm(o.rotulo) === tNorm || norm(o.valor || "") === tNorm);
       if (ehResposta) {
@@ -2281,7 +2527,9 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
           if (!params._respondidos.includes(faltaAtual.campo))
             params._respondidos.push(faltaAtual.campo);
           interp = { intencao: pendente.intencao, params };
-        } else if (/^(corrige|corrigir|troca|trocar)\b/.test(tNorm)) {
+        } else if (/^(corrige|corrigir|troca|trocar)\s+(?:o\s+|a\s+)?[a-z]+\s+(?:para|por)\b/.test(tNorm)) {
+          /* "Troca de módulos, 2, 750" é item da LMN, não correção:
+           * corrigir exige "corrige/troca <campo> para <valor>". */
           const mCorr = tNorm.match(/^(?:corrige|corrigir|troca|trocar)\s+(?:o\s+|a\s+)?([a-z]+)\s+(?:para|por)\s+(.+)$/);
           const candidatos = mCorr ? (ALIASES_CAMPO[mCorr[1]] || []) : [];
           const passosFluxo = FLUXOS_GUIADOS[pendente.intencao] || [];
@@ -2340,6 +2588,36 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
               if (r) return r;
             }
             params[faltaAtual.campo] = valorResp;
+            /* LMN guiada: item sem valor (botão de descrição) pede o
+             * valor; "mais algum?" Sim guarda o item e pergunta outro,
+             * Não fecha a lista. Nada grava até o resumo confirmado. */
+            if ((faltaAtual.campo === "servico_item" ||
+                 faltaAtual.campo === "material_item") &&
+                valorResp && valorResp._sem_valor) {
+              params._historico.pop();
+              params._forcar_campo = faltaAtual.campo;
+              const r = await responderPergunta(pendente.intencao, params,
+                `Beleza: ${valorResp.description}. Agora me diz quantidade e valor. ` +
+                `Ex.: ${valorResp.description}, 1, 1500`);
+              if (r) return r;
+            }
+            if (faltaAtual.campo === "mais_servicos" ||
+                faltaAtual.campo === "mais_materiais") {
+              const ehServico = faltaAtual.campo === "mais_servicos";
+              const lista = ehServico ? "servicos_itens" : "materiais_itens";
+              const itemCampo = ehServico ? "servico_item" : "material_item";
+              if (params[itemCampo]) {
+                params[lista] = [...(params[lista] || []), params[itemCampo]];
+                delete params[itemCampo];
+              }
+              if (valorResp === "sim") {
+                params._respondidos = params._respondidos
+                  .filter((c) => c !== itemCampo && c !== faltaAtual.campo);
+                delete params[faltaAtual.campo];
+              } else {
+                params[ehServico ? "_servicos_fechados" : "_materiais_fechados"] = true;
+              }
+            }
             if (faltaAtual.campo === "data") {
               const hora = horaDe(tNorm);
               if (hora && !params.hora_ini) params.hora_ini = hora;
@@ -2352,6 +2630,15 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
           }
           if (!params._respondidos.includes(faltaAtual.campo))
             params._respondidos.push(faltaAtual.campo);
+          /* "Mais algum? Sim" reabre item + pergunta (o push acima não
+           * pode fechar o ciclo de serviços/materiais da LMN). */
+          if ((faltaAtual.campo === "mais_servicos" ||
+               faltaAtual.campo === "mais_materiais") &&
+              params[faltaAtual.campo] === undefined)
+            params._respondidos = params._respondidos
+              .filter((c) => c !== faltaAtual.campo &&
+                c !== (faltaAtual.campo === "mais_servicos"
+                  ? "servico_item" : "material_item"));
           interp = { intencao: pendente.intencao, params };
         }
       } else {
@@ -2496,4 +2783,4 @@ async function rotaLumerinho(method, sub, body, queryParams, quem, ip, usuario) 
 
 module.exports = { rotaLumerinho, interpretar, AJUDA,
   agruparContas, textoContasVencendo, classificarEstoque, FLUXOS_GUIADOS,
-  TIPOS_NEGOCIO, negocioDe, valorDe, numeroBR };
+  TIPOS_NEGOCIO, negocioDe, valorDe, numeroBR, itemPropostaDe };
