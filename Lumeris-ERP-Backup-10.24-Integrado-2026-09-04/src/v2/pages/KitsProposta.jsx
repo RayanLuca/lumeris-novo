@@ -1,9 +1,10 @@
-// Cadastro Kits Proposta (21/12/2026, bloco Projetos): kits montados pelo setor de Projetos para o vendedor escolher
+// Cadastro Kits Proposta (Configurações desde 28/12/2026): kits montados para o vendedor escolher
 // na Proposta do CRM (Kit pronto = Sim). Potência e geração não se digitam: saem da composição.
 import { useCallback, useEffect, useState } from 'react'
 import { api, brl, dec } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import { filtraBusca } from '../lib/busca'
+import { kitDoTexto, linhasDoPdf } from '../lib/kitPdf'
 
 const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
 const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
@@ -13,7 +14,7 @@ const ESTRUTURAS = ['Colonial', 'Fibrocimento', 'Metálico', 'Laje', 'Solo', 'Ca
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0
 
-function KitModal({ kit, onClose, salvo }) {
+function KitModal({ kit, onClose, salvo, aviso }) {
   const [k, setK] = useState(() => ({ ...VAZIO, ...kit, inversores: (kit.inversores?.length ? kit.inversores : [INV0]).map((i) => ({ ...INV0, ...i, kw: String(i.kw ?? ''), qtd: String(i.qtd ?? '') })) }))
   const [erro, setErro] = useState('')
   const u = (c) => (e) => setK({ ...k, [c]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
@@ -34,6 +35,7 @@ function KitModal({ kit, onClose, salvo }) {
   return <Modal wide title={k.id ? k.nome : 'Novo kit'} onClose={onClose}
     footer={<>{k.id && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={excluir}>Excluir</button>}<button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" onClick={salvar}>Salvar</button></>}>
     {erro && <div className="err">{erro}</div>}
+    {aviso && <div className="note info" style={{ marginBottom: 10 }}>{aviso}</div>}
     <div className="fields" style={{ gridTemplateColumns: '2fr 1fr' }}>
       <Field label="Nome do kit *"><input value={k.nome} onChange={u('nome')} placeholder="Ex.: Opção 2 · 8 módulos colonial" autoFocus /></Field>
       <Field label="Situação"><label className="row" style={{ gap: 6 }}><input type="checkbox" checked={k.ativo !== false} onChange={u('ativo')} /> Ativo (aparece na Proposta)</label></Field>
@@ -77,6 +79,24 @@ function KitModal({ kit, onClose, salvo }) {
 
 export default function KitsProposta() {
   const [lista, setLista] = useState(null), [erro, setErro] = useState(''), [ed, setEd] = useState(null), [q, setQ] = useState('')
+  const [aviso, setAviso] = useState(''), [lendo, setLendo] = useState(false), [arrastando, setArrastando] = useState(false), [erroPdf, setErroPdf] = useState('')
+  // 28/12/2026 (pedido do Rayan): arrastar o PDF do fornecedor preenche o kit; nada grava sem conferir e salvar.
+  async function lerPdf(file) {
+    if (!file) return
+    setLendo(true); setErroPdf('')
+    try {
+      const { extrairTextoPdf } = await import('../lib/lerNota')
+      const { paginas } = await extrairTextoPdf(file)
+      const { kit, faltando, achou } = kitDoTexto(linhasDoPdf(paginas))
+      if (!achou) { setErroPdf('Não achei dados de kit neste PDF. Confira se é o PDF do kit/orçamento do fornecedor, ou cadastre pelo + Novo kit.'); return }
+      setAviso(`Lido do PDF "${file.name}": confira os campos antes de salvar.${faltando.length ? ` Não achei: ${faltando.join(', ')} — complete na mão.` : ''} Nada foi gravado ainda.`)
+      setEd({ ...VAZIO, ...Object.fromEntries(Object.entries(kit).filter(([, v]) => v !== '' && v !== null)), inversores: kit.inversores.length ? kit.inversores : [{ ...INV0 }] })
+    } catch (e) { setErroPdf(e.message || 'Não consegui ler este PDF.') } finally { setLendo(false) }
+  }
+  async function excluirDaLista(k) {
+    if (!window.confirm(`Excluir o kit "${k.nome}"? As propostas já salvas com ele continuam iguais.`)) return
+    try { await api(`kits/${k.id}`, { method: 'DELETE' }); setToast('Kit excluído.'); carregar() } catch (e) { setErroPdf(e.message) }
+  }
   const [toast, setToast] = useToast()
   const carregar = useCallback(() => api('kits').then((r) => { setLista(r); setErro('') }).catch((e) => setErro(e.message)), [])
   useEffect(() => { carregar() }, [carregar])
@@ -85,15 +105,28 @@ export default function KitsProposta() {
   const vis = filtraBusca(lista, q, (k) => [k.nome, k.modulo_marca, k.estrutura, ...k.inversores.map((i) => i.marca)])
   return <div className="grid" style={{ gap: 12 }}>
     {toast}
-    {ed && <KitModal kit={ed} onClose={() => setEd(null)} salvo={(m) => { setToast(m); carregar() }} />}
+    {ed && <KitModal kit={ed} aviso={aviso} onClose={() => { setEd(null); setAviso('') }} salvo={(m) => { setToast(m); carregar() }} />}
     <div className="card filtros"><div className="row">
       <input type="search" placeholder="Buscar: nome, marca, estrutura…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 260px' }} />
       <button className="btn gold" onClick={() => setEd({})}>+ Novo kit</button>
     </div>
+      <label
+        onDragOver={(e) => { e.preventDefault(); setArrastando(true) }}
+        onDragLeave={() => setArrastando(false)}
+        onDrop={(e) => { e.preventDefault(); setArrastando(false); lerPdf(e.dataTransfer.files && e.dataTransfer.files[0]) }}
+        style={{ display: 'block', marginTop: 10, padding: '18px 14px', textAlign: 'center', cursor: 'pointer',
+          border: `2px dashed ${arrastando ? 'var(--gold, #c9a227)' : 'var(--line, #ccc)'}`, borderRadius: 10,
+          background: arrastando ? 'rgba(201,162,39,.08)' : 'transparent' }}>
+        <b>{lendo ? 'Lendo o PDF…' : 'Arraste o PDF do kit aqui'}</b>
+        <div className="sub">ou clique para escolher o arquivo — a aplicação preenche o modelo do kit para você conferir antes de salvar</div>
+        <input type="file" accept="application/pdf,.pdf" hidden disabled={lendo}
+          onChange={(e) => { lerPdf(e.target.files && e.target.files[0]); e.target.value = '' }} />
+      </label>
+      {erroPdf && <div className="err" style={{ marginTop: 8 }}>{erroPdf}</div>}
       <div className="sub" style={{ marginTop: 6 }}>Os kits ativos aparecem na Proposta do CRM quando o vendedor marca <b>Kit pronto: Sim</b>. Alterar um kit não muda as propostas já salvas.</div></div>
     <div className="card">{vis.length === 0 ? <div className="empty">{lista.length ? 'Nenhum kit com essa busca.' : 'Nenhum kit cadastrado. Clique em + Novo kit.'}</div>
       : <div className="tablewrap"><table className="t">
-        <thead><tr><th>Kit</th><th>Módulos</th><th>Inversores</th><th>Estrutura</th><th className="num">Potência</th><th className="num">Geração</th><th className="num">Custo</th><th className="num">Promoção</th><th>Situação</th></tr></thead>
+        <thead><tr><th>Kit</th><th>Módulos</th><th>Inversores</th><th>Estrutura</th><th className="num">Potência</th><th className="num">Geração</th><th className="num">Custo</th><th className="num">Promoção</th><th>Situação</th><th /></tr></thead>
         <tbody>{vis.map((k) => <tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => setEd(k)}>
           <td><b>{k.nome}</b></td>
           <td>{k.modulo_qtd} × {k.modulo_wp} W{k.modulo_marca && ` · ${k.modulo_marca}`}</td>
@@ -102,6 +135,7 @@ export default function KitsProposta() {
           <td className="num">{n2(k.kwp)} kWp</td><td className="num">{k.geracao_mes} kWh/mês</td>
           <td className="num">{brl(k.custo)}</td><td className="num">{k.preco_promocional ? brl(k.preco_promocional) : '–'}</td>
           <td>{k.ativo ? <Badge tone="ok">Ativo</Badge> : <Badge>Inativo</Badge>}</td>
+          <td><button className="btn danger" onClick={(e) => { e.stopPropagation(); excluirDaLista(k) }}>Excluir</button></td>
         </tr>)}</tbody></table></div>}</div>
   </div>
 }

@@ -20,7 +20,7 @@
     ["Vendas", [["v2-clientes-fiscais", "Clientes"], ["v2-crm", "CRM"], ["lss", "Seguro LSS"], ["v2-rankvendas", "Rank de vendas"],
       ["v2-statusvendas", "Status Vendas (só consulta)"], ["v2-precificacao", "Proposta"]]],
     ["Projetos", [["protocolos", "Central de protocolos e concessionárias"], ["v2-visaogeral", "Status dos Projetos"],
-      ["v2-kits", "Cadastro Kits Proposta"], ["v2-homologacoes", "Homologações"], ["v2-bonificacao", "Bonificação operacional"]]],
+      ["v2-homologacoes", "Homologações"], ["v2-bonificacao", "Bonificação operacional"]]],
     ["Instalação", [["v2-projeto360", "Projeto 360°"], ["v2-instalacoes", "Instalações"], ["v2-entregas", "Entrega técnica"],
       ["v2-estoque", "Estoque"], ["v2-produtos", "Produtos"], ["v2-fornecedores", "Fornecedores"], ["v2-presenca", "Controle de presença"]]],
     ["Financeiro", [["v2-instalacao", "Projetos instalação"], ["v2-manutencao", "Projetos manutenção"],
@@ -29,7 +29,7 @@
       ["v2-extrato", "Extrato"], ["v2-custos", "Contas fixas"], ["v2-fluxo", "Fluxo de caixa"]]],
     ["Fiscal", [["v2-fiscal", "Painel fiscal"], ["v2-fiscal-emitidas", "Notas emitidas"], ["v2-fiscal-recebidas", "Notas recebidas"]]],
     ["Pessoas", [["v2-rh", "RH e Pessoas (mostra salários)"], ["v2-folha", "Folha de pagamento (mostra salários)"]]],
-    ["Configurações", [["v2-parametros", "Parâmetros"]]],
+    ["Configurações", [["v2-kits", "Cadastro Kits Proposta"], ["v2-parametros", "Parâmetros"]]],
   ];
   var CHAVES = [];
   MODULOS.forEach(function (m) { m[1].forEach(function (f) { CHAVES.push(f[0]); }); });

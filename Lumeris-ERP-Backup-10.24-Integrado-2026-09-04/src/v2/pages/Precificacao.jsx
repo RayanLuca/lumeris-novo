@@ -187,7 +187,7 @@ export default function Precificacao({ oportunidade = null }) {
           <div className="fields" style={{ gridTemplateColumns: f.kit_pronto === 'sim' ? '0.8fr 2fr' : '1fr 1fr' }}>
             <Field label="Kit pronto"><select value={f.kit_pronto} onChange={(e) => { setF({ ...f, kit_pronto: e.target.value, ...(e.target.value === 'nao' ? { kit_id: '', kit_snap: null } : {}) }); setSujo(true) }}>
               <option value="nao">Não</option><option value="sim">Sim</option></select></Field>
-            {f.kit_pronto === 'sim' && <Field label="Kit (Projetos › Cadastro Kits Proposta)"><select value={f.kit_id} onChange={(e) => escolherKit(e.target.value)}>
+            {f.kit_pronto === 'sim' && <Field label="Kit (Configurações › Cadastro Kits Proposta)"><select value={f.kit_id} onChange={(e) => escolherKit(e.target.value)}>
               <option value="">{kits.length ? '— escolha o kit —' : 'Nenhum kit cadastrado'}</option>
               {kits.map((k) => <option key={k.id} value={k.id}>{k.nome} · {k.modulo_qtd} × {k.modulo_wp} W · {n2(k.kwp)} kWp{k.preco_promocional ? ` · promoção ${brl(k.preco_promocional)}` : ''}</option>)}</select></Field>}
           </div>

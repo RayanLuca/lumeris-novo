@@ -221,7 +221,7 @@ async function estadoApp1() {
 const ETAPA_V2 = {
   prospeccao: "LEAD", triagem: "LEAD", contato: "CONTATO", diagnostico: "VISITA",
   qualificacao: "VISITA", proposta: "PROPOSTA", negociacao: "NEGOCIACAO",
-  negociacao_futura: "NEGOCIACAO", ganho: "GANHO", perdido: "PERDIDO",
+  negociacao_futura: "NEGOCIACAO_FUTURA", ganho: "GANHO", perdido: "PERDIDO",
 };
 const STATUS_PROJETO_V2 = {
   ativo: "EM ANDAMENTO", em_andamento: "EM ANDAMENTO", novo: "A INICIAR",
