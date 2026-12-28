@@ -154,25 +154,31 @@ function regras(p) {
 }
 
 // ------------------------------------------------------------------ destinos/escala
-// Ganchos.projetosPadrao: Escritório + projetos de instalação e manutenção.
+// Escritório + todos os projetos, em qualquer situação (a equipe volta em obra concluída por pós-venda): instalação,
+// manutenção, contratos de preventiva, seguros e monitoramentos. O repetido vem com `oculto` (projetos-iguais.js).
+const FONTES_DESTINO = [
+  ["instalacao", "Instalação", "SELECT id, id_projeto AS codigo, cliente, cliente_id, venda_valor, status_projeto AS st FROM instalacao ORDER BY id DESC"],
+  ["manutencao", "Manutenção", "SELECT id, id_projeto AS codigo, cliente, cliente_id, venda_valor, status_fin AS st FROM manutencao ORDER BY id DESC"],
+  ["preventiva", "Preventiva", "SELECT id, id_contrato AS codigo, cliente, cliente_id, venda_valor, status_fin AS st, vig_inicio, vig_fim FROM preventiva ORDER BY id DESC"],
+  ["seguros", "Seguro", "SELECT id, numero AS codigo, cliente, cliente_id, valor AS venda_valor, status_fin AS st FROM seguros ORDER BY id DESC"],
+];
 async function destinos() {
-  const out = [{ valor: ESCRITORIO, rotulo: "Escritório", curto: "ESC", tipo: "Escritório" }];
-  for (const t of ["instalacao", "manutencao"]) {
-    const st = t === "instalacao" ? "projeto" : "fin";
-    const linhas = await require("./cliente-codigo").enriquecerCodigos(all,
-      await all(`SELECT id, id_projeto, cliente, cliente_id, status_${st} AS st FROM ${t} ORDER BY id DESC`));
+  const usos = new Map((await all("SELECT destino, COUNT(*) AS n FROM presenca_locais GROUP BY destino")).map((r) => [r.destino, toInt(r.n)]));
+  const projetos = [];
+  for (const [tab, tipo, sql] of FONTES_DESTINO) {
+    const linhas = await require("./cliente-codigo").enriquecerCodigos(all, await all(sql));
     for (const r of linhas) {
-      const rotulo = `${s(r.id_projeto)} ${s(r.cliente)}`.trim();
-      const partes = rotulo.split(" ");
-      const curto = `${partes[0]} ${rotulo.includes(" ") ? partes[1] : ""}`.trim();
-      out.push({
-        valor: `${t}:${r.id}`, rotulo, cliente_codigo: r.cliente_codigo, cliente_codigo_legado: r.cliente_codigo_legado,
-        tipo: t === "instalacao" ? "Instalação" : "Manutenção",
-        status: r.st, curto,
+      projetos.push({
+        valor: `${tab}:${r.id}`, tab, id: r.id, codigo: s(r.codigo), cliente: s(r.cliente), valor_venda: num(r.venda_valor),
+        usos: usos.get(`${tab}:${r.id}`) || 0, vig_inicio: r.vig_inicio, vig_fim: r.vig_fim,
+        cliente_codigo: r.cliente_codigo, cliente_codigo_legado: r.cliente_codigo_legado,
+        tipo: tab === "seguros" && /^\s*IMS/i.test(s(r.codigo)) ? "Monitoramento" : tipo, status: r.st,
       });
     }
   }
-  return out;
+  return [{ valor: ESCRITORIO, rotulo: "Escritório", curto: "ESC", tipo: "Escritório" },
+    ...require("../projetos-iguais").semRepetir(projetos).map(({ tab, id, codigo, cliente, valor_venda, usos: u, vig_inicio, vig_fim, ...d }) =>
+      ({ ...d, curto: d.rotulo.split(" ").slice(0, 2).join(" ") }))];
 }
 
 async function previstos(funcs, dias, ferSet) {
@@ -291,8 +297,10 @@ async function grade(anoObj, mesObj) {
     data, dia: Number(data.slice(8, 10)), semana: wd(data), fim_semana: wd(data) >= 5,
     feriado: fer[data] === undefined ? null : fer[data],
   }));
-  const funcs = (await funcionarios()).filter((f) => truthy(f.ativo) && noMes(f, ano, mes));
   const ini = `${am}-01`, fim = `${am}-31`;
+  // quem já saiu continua na grade dos meses em que tem dia marcado
+  const comDia = new Set((await all("SELECT DISTINCT func_id FROM presenca WHERE data BETWEEN $1 AND $2", [ini, fim])).map((r) => r.func_id));
+  const funcs = (await funcionarios()).filter((f) => (truthy(f.ativo) || comDia.has(f.id)) && noMes(f, ano, mes));
   const marc = {};
   for (const r of await all("SELECT * FROM presenca WHERE data BETWEEN $1 AND $2", [ini, fim])) {
     marc[`${r.func_id}:${r.data}`] = {
