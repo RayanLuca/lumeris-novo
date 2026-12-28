@@ -1084,6 +1084,7 @@ async function pdfModelo(o, e, op, modelo) {
   const nome = `Proposta ${numero} - ${o.cliente}`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120) + ".pdf";
   return { contentType: "application/pdf", nome, buffer: pdf };
 }
+const { latitudeDaCidade } = require("../core/latitude");
 const { padraoDosInversores } = require("../core/padrao-entrada");
 const FATORES_MES = [1.08, 1.03, 1.13, 0.97, 0.92, 0.80, 0.88, 0.90, 0.93, 1.11, 1.15, 1.12];
 async function pdfProposta(oid, modeloPedido) {
@@ -1148,6 +1149,7 @@ async function pdfProposta(oid, modeloPedido) {
       // escolhido no kit ou na proposta; senão, automático pelos inversores
       serviceEntrance: (kit && s(kit.padrao_entrada).trim()) || padraoDosInversores(invs.length
         ? invs.map((i) => ({ kw: num(i.kw), qtd: num(i.qtd) })) : [{ kw: num(res.inversor_kw), qtd: 1 }]) || "A confirmar",
+      latitude: latitudeDaCidade(cidade),   // vazio sai "A confirmar"
       monthlyConsumption: FATORES_MES.map(() => Math.round(geracao.reduce((x, y) => x + y, 0) / 12)),
       monthlyGeneration: geracao,
       investment: num(opc.preco), tariff: num(valor.tarifa),

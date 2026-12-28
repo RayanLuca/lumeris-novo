@@ -26,6 +26,14 @@ test("padrão de entrada automático: fases por inversor, disjuntor pela carga t
   assert.equal(padraoDosInversores(undefined), "");
 });
 
+test("latitude pela cidade do cliente", () => {
+  const { latitudeDaCidade } = require("../v2/core/latitude");
+  for (const [cidade, esperado] of [["Sorocaba", "23,46 Graus"], ["Sorocaba/SP", "23,46 Graus"], ["SOROCABA - SP", "23,46 Graus"], ["São Paulo/SP", "23,65 Graus"],
+    ["Mogi das Cruzes", "23,57 Graus"], ["Santa Bárbara d'Oeste", "22,80 Graus"], ["Boa Vista/RR", "3,12 Graus Norte"], ["Curitiba", "25,48 Graus"],
+    ["Bom Jesus", ""], ["Sorocaba/PR", ""], ["18075000", ""], ["", ""], [null, ""]])
+    assert.equal(latitudeDaCidade(cidade), esperado, String(cidade));
+});
+
 test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { skip: semBanco }, async (t) => {
   const servico = require("../services/proposal-pdf");
   const original = servico.generateLevProposalPdf;
@@ -56,6 +64,7 @@ test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { s
     ["MARCA A BIFACIAL", "MARCA B MICRO", "2,5 kW", 2, "Colonial", "4MM²", "KIT", "MONITORAMENTO / HOMOLOGAÇÃO", "2 X 63A"]);
 
   assert.match(c.city, /sorocaba/i);
+  assert.equal(c.latitude, "23,46 Graus");
 
   // sem kit, a base completa; o que muda entre os kits fica a definir
   const solta = await salvar({});
