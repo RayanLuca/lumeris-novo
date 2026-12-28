@@ -5,11 +5,12 @@ import { api, brl, dec } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import { filtraBusca } from '../lib/busca'
 import { kitDoTexto, linhasDoPdf } from '../lib/kitPdf'
+import { PADROES } from '../components/EquipamentosProposta'
 
 const INV0 = { marca: '', modelo: '', tipo: 'string', kw: '', qtd: '1' }
 const VAZIO = { nome: '', modulo_marca: '', modulo_wp: '', modulo_qtd: '', inversores: [{ ...INV0 }], estrutura: 'Colonial', cabos: '6mm² - kit',
   inclusos: 'Monitoramento / aterramento / string box ou proteção / homologação', custo: '', frete: '', seguro: '', preco_promocional: '',
-  garantia_modulo: '15 anos / 30 anos', garantia_inversor: '10 anos', garantia_servico: '12 meses', ativo: true }
+  garantia_modulo: '15 anos / 30 anos', garantia_inversor: '10 anos', garantia_servico: '12 meses', padrao_entrada: '', modulo_bifacial: true, ativo: true }
 const ESTRUTURAS = ['Colonial', 'Fibrocimento', 'Metálico', 'Laje', 'Solo', 'Carport']
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0
@@ -42,8 +43,9 @@ function KitModal({ kit, onClose, salvo, aviso }) {
       <Field label="Situação"><label className="row" style={{ gap: 6 }}><input type="checkbox" checked={k.ativo !== false} onChange={u('ativo')} /> Ativo (aparece na Proposta)</label></Field>
     </div>
     <div className="fgrp" style={{ marginTop: 10 }}><h4>Módulo</h4>
-      <div className="fields" style={{ gridTemplateColumns: '2fr 1fr 1fr' }}>
+      <div className="fields" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr' }}>
         <Field label="Marca"><input value={k.modulo_marca} onChange={u('modulo_marca')} placeholder="Ex.: DAH Solar" /></Field>
+        <Field label="Tipo"><select value={k.modulo_bifacial === false ? 'nao' : 'sim'} onChange={(e) => setK({ ...k, modulo_bifacial: e.target.value === 'sim' })}><option value="sim">Bifacial</option><option value="nao">Comum</option></select></Field>
         <Field label="Potência (Wp) *"><input type="number" value={k.modulo_wp} onChange={u('modulo_wp')} /></Field>
         <Field label="Quantidade *"><input type="number" min="1" value={k.modulo_qtd} onChange={u('modulo_qtd')} /></Field>
       </div></div>
@@ -57,10 +59,11 @@ function KitModal({ kit, onClose, salvo, aviso }) {
         <button className="link" style={{ color: 'var(--bad)', marginBottom: 8 }} disabled={k.inversores.length === 1} onClick={() => setK({ ...k, inversores: k.inversores.filter((_, x) => x !== j) })}>remover</button>
       </div>)}
       <button className="link" onClick={() => setK({ ...k, inversores: [...k.inversores, { ...INV0 }] })}>+ Outro inversor</button></div>
-    <div className="fgrp"><h4>Estrutura, cabos e inclusos</h4>
-      <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 2fr' }}>
+    <div className="fgrp"><h4>Estrutura, cabos, padrão e inclusos</h4>
+      <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr 2fr' }}>
         <Field label="Estrutura"><input list="kit-estruturas" value={k.estrutura} onChange={u('estrutura')} /><datalist id="kit-estruturas">{ESTRUTURAS.map((e) => <option key={e} value={e} />)}</datalist></Field>
         <Field label="Cabos"><input value={k.cabos} onChange={u('cabos')} /></Field>
+        <Field label="Padrão necessário"><input list="kit-padroes" value={k.padrao_entrada || ''} onChange={u('padrao_entrada')} placeholder="ex.: 2 X 63A" /><datalist id="kit-padroes">{PADROES.map((e) => <option key={e} value={e} />)}</datalist></Field>
         <Field label="Inclusos"><input value={k.inclusos} onChange={u('inclusos')} /></Field>
       </div></div>
     <div className="fgrp"><h4>Valores e garantias</h4>

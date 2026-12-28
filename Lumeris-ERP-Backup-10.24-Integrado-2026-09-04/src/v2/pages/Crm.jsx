@@ -6,7 +6,7 @@
 // 1 Tipo de negócio, 2 Dados, 3 Precificação, 4 Fotos e docs, 5 Conversas e tarefas, 6 Pedir ao financeiro.
 // A OP nova começa pelo tipo de negócio. As tarefas vão para a agenda de quem é o responsável.
 import { useEffect, useMemo, useState } from 'react'
-import { api, brl, cap, dateBR, download, isNum } from '../lib'
+import { api, brl, cap, dateBR, download, enderecoPorCep, isNum, preencherCnpj } from '../lib'
 import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
@@ -159,17 +159,28 @@ function SecTipo({ o, travado, escolher }) {
 // ------------------------------------------------------------------ 2. dados
 function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
   const u = (k) => (e) => setO((x) => ({ ...x, [k]: e.target.value }))
+  const [avisoCad, setAvisoCad] = useState('')
+  async function docSaiu(e) {
+    const r = await preencherCnpj({}, e.target.value)
+    setAvisoCad(r.erro ? 'CNPJ: ' + r.erro : '')
+    if (r.dados) setO((x) => ({ ...x, cliente_nome: x.cliente_nome || r.dados.razao, telefone: x.telefone || r.dados.telefone, email: x.email || r.dados.email, cidade: x.cidade || r.dados.municipio }))
+  }
+  async function cidadeSaiu(e) {
+    const r = await enderecoPorCep(e.target.value)
+    setAvisoCad(r.erro ? 'CEP: ' + r.erro : '')
+    if (r.municipio) setO((x) => ({ ...x, cidade: r.municipio }))
+  }
   return <fieldset disabled={ganho} style={{ border: 0, padding: 0, margin: 0 }}>
     <h2 className="op-h">Dados da oportunidade</h2>
     <div className="sub">Tipo: <b>{op.tipos[o.tipo] || '–'}</b>{!ganho && <> · <button type="button" className="link" onClick={trocarTipo}>trocar o tipo</button></>}</div>
     <div className="fgrp"><h4>Cliente</h4><div className="fields">
       <ClienteCampo o={o} setO={setO} travado={ganho || !!o.id} />
-      {!o.cliente_id && !o.id && <Field label="CPF ou CNPJ"><input value={o.cpf_cnpj || ''} onChange={u('cpf_cnpj')} placeholder="opcional" /></Field>}
+      {!o.cliente_id && !o.id && <Field label="CPF ou CNPJ"><input value={o.cpf_cnpj || ''} onChange={u('cpf_cnpj')} onBlur={docSaiu} placeholder="o CNPJ preenche o resto" /></Field>}
       <Field label="Telefone"><input value={o.telefone || ''} onChange={u('telefone')} /></Field>
       <Field label="E-mail"><input value={o.email || ''} onChange={u('email')} /></Field>
-      <Field label="Cidade"><input value={o.cidade || ''} onChange={u('cidade')} /></Field>
+      <Field label="Cidade ou CEP"><input value={o.cidade || ''} onChange={u('cidade')} onBlur={cidadeSaiu} /></Field>
       <Field label="Origem do contato"><select value={o.origem || ''} onChange={u('origem')}><option value="">–</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-    </div></div>
+    </div>{avisoCad && <div className="note warn" style={{ marginTop: 8 }}>{avisoCad}</div>}</div>
     <div className="fgrp"><h4>Negócio</h4><div className="fields">
       <Field label="Empresa"><select value={o.empresa || ''} onChange={u('empresa')}>{op.empresas.map((e) => <option key={e}>{e}</option>)}</select></Field>
       <Field label="Valor estimado"><input inputMode="decimal" value={o.valor_estimado ?? ''} onChange={u('valor_estimado')} /></Field>
@@ -405,7 +416,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
           <span className="op-n">{i + 1}</span><span>{l}</span></button>)}
         <div className="spacer" />
         {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF{MODELO_DO_TIPO[o.tipo] ? ' ' + MODELO_DO_TIPO[o.tipo] : ''})</button>}
-        {o.id && o.tipo === 'instalacao' && <button type="button" className="btn op-vender" onClick={() => setContrato(true)} title="Preenche o contrato de instalação com os dados da proposta e do cliente">📄 Gerar contrato</button>}
+        {o.id && o.tipo === 'instalacao' && <button type="button" className="btn op-vender" onClick={() => setContrato(true)} title="Preenche, gera e imprime o contrato de instalação">📄 Gerar contrato</button>}
         {o.id && !ganho && !perdido && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>

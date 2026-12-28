@@ -97,6 +97,14 @@ export async function preencherCep(obj, cep, mapa = {}) {
     return { obj: out, erro: '' }
   } catch (e) { return { obj, erro: e.message } }
 }
+/** Campo que recebe só um CEP: devolve o endereço numa linha, com "nº ___" para completar. Outro texto volta vazio. */
+export async function enderecoPorCep(texto) {
+  if (!/^\s*\d{5}-?\d{3}\s*$/.test(String(texto || ''))) return { endereco: '', erro: '' }
+  try {
+    const r = await api(`consulta/cep/${_so(texto)}`)
+    return { ...r, cep: fmtCep(texto), endereco: [r.logradouro && `${r.logradouro}, nº ___`, r.bairro].filter(Boolean).join(', '), erro: '' }
+  } catch (e) { return { endereco: '', erro: e.message } }
+}
 export async function preencherCnpj(obj, cnpj, mapa = {}) {
   if (_so(cnpj).length !== 14) return { obj, erro: '', dados: null }
   try {

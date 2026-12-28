@@ -42,6 +42,7 @@ function kitSaida(r, fator) {
     custo: Number(r.custo), frete: Number(r.frete || 0), seguro: Number(r.seguro || 0),
     custo_final: r2(Number(r.custo) + Number(r.frete || 0) + Number(r.seguro || 0)), preco_promocional: r.preco_promocional === null ? null : Number(r.preco_promocional),
     garantia_modulo: r.garantia_modulo, garantia_inversor: r.garantia_inversor, garantia_servico: r.garantia_servico,
+    padrao_entrada: r.padrao_entrada || "", modulo_bifacial: r.modulo_bifacial !== false,
     ativo: r.ativo, kwp, inversor_kw: invKw, geracao_mes: Math.round(kwp * fator),
     atualizado_em: r.atualizado_em,
   };
@@ -73,17 +74,41 @@ function kitEntrada(d) {
     estrutura: txt(d.estrutura, 60), cabos: txt(d.cabos, 120), inclusos: txt(d.inclusos, 300),
     custo, frete, seguro, preco_promocional: promo,
     garantia_modulo: txt(d.garantia_modulo, 60), garantia_inversor: txt(d.garantia_inversor, 60),
-    garantia_servico: txt(d.garantia_servico, 60), ativo: d.ativo === undefined ? true : !!d.ativo,
+    garantia_servico: txt(d.garantia_servico, 60),
+    padrao_entrada: txt(d.padrao_entrada, 60), modulo_bifacial: d.modulo_bifacial !== false, ativo: d.ativo === undefined ? true : !!d.ativo,
   };
 }
 const COLS_KIT = ["nome", "modulo_marca", "modulo_wp", "modulo_qtd", "inversores", "estrutura", "cabos", "inclusos",
-  "custo", "frete", "seguro", "preco_promocional", "garantia_modulo", "garantia_inversor", "garantia_servico", "ativo"];
+  "custo", "frete", "seguro", "preco_promocional", "garantia_modulo", "garantia_inversor", "garantia_servico", "padrao_entrada", "modulo_bifacial", "ativo"];
 const valsKit = (k) => COLS_KIT.map((c) => (c === "inversores" ? JSON.stringify(k[c]) : k[c]));
 
 async function listarKits(q) {
   const fator = await fatorGeracao();
   const so = q && q.ativos === "1" ? " WHERE ativo" : "";
   return (await all(`SELECT * FROM kits_proposta${so} ORDER BY ativo DESC, modulo_qtd, nome`)).map((r) => kitSaida(r, fator));
+}
+// Equipamentos de uma proposta (28/12/2026): os do kit escolhido; proposta salva sem kit usa o que é igual em todos os kits
+// ativos da mesma quantidade e potência de módulos. O que muda de um kit para outro fica vazio (a proposta mostra "A definir").
+async function equipamentosDaProposta(entrada) {
+  const e = entrada || {}, snap = e.kit_snap && typeof e.kit_snap === "object" ? e.kit_snap : null;
+  if (snap) {
+    if (snap.padrao_entrada !== undefined || !snap.id) return snap;
+    // proposta salva antes de o kit ter o padrão: busca só o que faltava
+    const k = await one("SELECT padrao_entrada, modulo_bifacial FROM kits_proposta WHERE id=$1", [snap.id]);
+    return k ? { ...snap, padrao_entrada: k.padrao_entrada, modulo_bifacial: k.modulo_bifacial } : snap;
+  }
+  if (!(Number(e.modulos) > 0) || !(Number(e.wp) > 0)) return null;
+  const kits = await all("SELECT * FROM kits_proposta WHERE ativo AND modulo_qtd=$1 AND modulo_wp=$2", [Number(e.modulos), Number(e.wp)]);
+  if (!kits.length) return null;
+  const comum = (ler, vazio) => {
+    const v = kits.map(ler);
+    return v.every((x) => JSON.stringify(x) === JSON.stringify(v[0])) ? v[0] : vazio;
+  };
+  const r = { auto: true, modulo_bifacial: comum((k) => k.modulo_bifacial !== false, true),
+    inversores: comum((k) => (Array.isArray(k.inversores) ? k.inversores : []).map((i) => ({ marca: i.marca, modelo: "", tipo: i.tipo, kw: i.kw, qtd: i.qtd })), []) };
+  for (const c of ["modulo_marca", "estrutura", "cabos", "inclusos", "padrao_entrada", "garantia_modulo", "garantia_inversor", "garantia_servico"])
+    r[c] = comum((k) => k[c] || "", "");
+  return r;
 }
 async function lerKit(id) {
   const r = await one("SELECT * FROM kits_proposta WHERE id=$1", [id]);
@@ -294,4 +319,4 @@ async function rotaKitsHomologacoes(method, sub, body, q, quem, ip) {
   throw new ApiError("Rota não encontrada.", 404);
 }
 
-module.exports = { rotaKitsHomologacoes, lerKit, ETAPAS, DOCUMENTOS };
+module.exports = { equipamentosDaProposta, rotaKitsHomologacoes, lerKit, ETAPAS, DOCUMENTOS };

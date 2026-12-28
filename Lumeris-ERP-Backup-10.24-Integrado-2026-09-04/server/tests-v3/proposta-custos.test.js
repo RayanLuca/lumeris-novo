@@ -47,4 +47,18 @@ test("instalação soma as parcelas, e cada uma pode ser trocada à mão", { ski
   const cfg = (await rotaPrecificacao("GET", "precificacao/config", {}, {}, "", "", { papel: "admin" })).valor;
   assert.equal("desloc_fixo" in cfg.valores, false);
   assert.deepEqual([cfg.valores.art, cfg.valores.km_sorocaba, cfg.valores.km_perto, cfg.valores.km_longe], [109, 50, 100, 200]);
+
+  // comissão: vendedor não muda; gerente comercial e administrador mudam
+  const vendedor = { tipo: "usuario", _app1: { role: "usuario" } }, gerente = { tipo: "usuario", _app1: { role: "gerente_comercial" } }, admin = { tipo: "admin" };
+  const salvar = (usuario, comissao_pct, id) => rotaPrecificacao(id ? "PUT" : "POST", "precificacao/orcamentos" + (id ? "/" + id : ""),
+    { entrada: { ...base, ...(comissao_pct === undefined ? {} : { comissao_pct }) } }, {}, "teste", null, usuario);
+  await assert.rejects(salvar(vendedor, 0.01), /gerente comercial/);
+  const prop = (await salvar(vendedor, null)).valor.id;
+  await assert.rejects(salvar(vendedor, 0, prop), /gerente comercial/);
+  await salvar(gerente, 0.05, prop);
+  await salvar(vendedor, 0.05, prop);
+  await assert.rejects(salvar(vendedor, null, prop), /gerente comercial/);
+  await salvar(admin, 0.03, prop);
+  for (const [u, pode] of [[vendedor, false], [gerente, true], [admin, true]])
+    assert.equal((await rotaPrecificacao("GET", "precificacao", {}, {}, "teste", null, u)).valor.pode_comissao, pode);
 });

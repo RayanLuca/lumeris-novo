@@ -2183,7 +2183,9 @@ const FLUXOS_GUIADOS = {
               kit_snap: { id: Number(r.id), nome: r.nome, modulo_marca: r.modulo_marca,
                 modulo_wp: Number(r.modulo_wp), modulo_qtd: Number(r.modulo_qtd),
                 inversores: r.inversores, estrutura: r.estrutura, cabos: r.cabos,
-                inclusos: r.inclusos, custo: Number(r.custo),
+                inclusos: r.inclusos, padrao_entrada: r.padrao_entrada, modulo_bifacial: r.modulo_bifacial,
+                garantia_modulo: r.garantia_modulo, garantia_inversor: r.garantia_inversor,
+                garantia_servico: r.garantia_servico, custo: Number(r.custo),
                 frete: Number(r.frete || 0), seguro: Number(r.seguro || 0),
                 custo_final: final } } };
         });

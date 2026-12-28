@@ -2,7 +2,7 @@
 // trocado. Pode nascer antes da venda (lead de homologação) e depois ser ligada à oportunidade do CRM.
 // O envio continua pelo portal de cada distribuidora: aqui ficam o checklist, o protocolo, as datas e o aviso de atraso.
 import { useCallback, useEffect, useState } from 'react'
-import { api, dateBR } from '../lib'
+import { api, dateBR, enderecoPorCep } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
@@ -18,6 +18,11 @@ function HomModal({ h, op, onClose, salvo }) {
   function ligarOp(e) {
     const o = op.oportunidades.find((x) => String(x.id) === e.target.value)
     setD({ ...d, oportunidade_id: o ? o.id : null, ...(o ? { cliente_nome: d.cliente_nome || o.cliente, cidade: d.cidade || o.cidade, id_projeto: o.id_projeto || d.id_projeto } : {}) })
+  }
+  async function enderecoSaiu(e) {
+    const r = await enderecoPorCep(e.target.value)
+    if (r.erro) setErro('CEP: ' + r.erro)
+    else if (r.endereco) { setErro(''); setD((x) => ({ ...x, endereco: `${r.endereco}, CEP ${r.cep}`, cidade: r.municipio || x.cidade })) }
   }
   async function salvar() {
     try {
@@ -41,7 +46,7 @@ function HomModal({ h, op, onClose, salvo }) {
         {op.oportunidades.map((o) => <option key={o.id} value={o.id}>{o.id_projeto ? `${o.id_projeto} · ` : ''}{o.cliente}{o.cidade ? ` · ${o.cidade}` : ''}</option>)}</select></Field>
       <Field label="Cliente *"><input value={d.cliente_nome || ''} onChange={u('cliente_nome')} /></Field>
       <Field label="ID do projeto"><input value={d.id_projeto || ''} onChange={u('id_projeto')} placeholder="LE 1424-12-26" /></Field>
-      <Field label="Endereço da instalação"><input value={d.endereco || ''} onChange={u('endereco')} /></Field>
+      <Field label="Endereço da instalação (ou digite só o CEP)"><input value={d.endereco || ''} onChange={u('endereco')} onBlur={enderecoSaiu} /></Field>
       <Field label="Cidade"><input value={d.cidade || ''} onChange={u('cidade')} /></Field>
       <Field label="Unidade consumidora (UC)"><input value={d.uc || ''} onChange={u('uc')} /></Field>
       <Field label="Distribuidora *"><select value={d.distribuidora} onChange={u('distribuidora')}>{op.distribuidoras.map((x) => <option key={x.nome}>{x.nome}</option>)}</select></Field>

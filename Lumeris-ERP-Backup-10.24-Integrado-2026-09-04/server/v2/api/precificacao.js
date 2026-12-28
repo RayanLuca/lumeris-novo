@@ -1115,11 +1115,15 @@ async function pdfProposta(oid, modeloPedido) {
   const valor = asMap(ou(res.valor, {}));
   const opc = asMap(asMap(res.opcoes)[o.opcao] || asMap(res.opcoes).completa);
   const endTom = [`${s(tom.logradouro)} ${s(tom.numero)}`.trim(), s(tom.bairro)].filter((x) => x !== "").join(" - ");
-  const cidade = (tom.municipio ? `${s(tom.municipio)}/${s(tom.uf)}` : "") || (op ? s(op.cidade) : "");
-  const kit = e.kit_snap && typeof e.kit_snap === "object" ? e.kit_snap : null;
+  const cidade = (tom.municipio ? `${s(tom.municipio)}/${s(tom.uf)}` : "") || (op ? s(op.cidade) : "") || s(asMap(res.deslocamento).cidade);
+  const kit = await require("./kits-homologacoes").equipamentosDaProposta(e);
   const invs = kit && Array.isArray(kit.inversores) ? kit.inversores.filter((i) => num(i.kw) > 0) : [];
   const kwTxt = (v) => `${String(Math.round(num(v) * 100) / 100).replace(".", ",")} kW`;
   const inv0 = invs[0];
+  // como na planilha original: RONMA BIFACIAL, ARESWATT MICRO; inversor comum leva o modelo
+  const marcaModulo = kit ? s(kit.modulo_marca).trim().toUpperCase() : "";
+  const nomeInversor = (i) => [s(i.marca).trim(), i.tipo === "micro" ? (/micro/i.test(s(i.marca)) ? "" : "MICRO") : s(i.modelo).trim()].filter(Boolean).join(" ").toUpperCase();
+  const [bitola, ...restoCabo] = kit ? s(kit.cabos).toUpperCase().split(/\s+-\s+/) : [""];
   // Geração mês a mês: média do cálculo × fatores mensais do gerador antigo (Sorocaba).
   // Consumo: sem campo; entra a média de geração (o sistema é dimensionado para o consumo).
   const geracaoMes = num(valor.geracao_mes);
@@ -1131,15 +1135,16 @@ async function pdfProposta(oid, modeloPedido) {
       clientName: o.cliente, clientDocument: s(ou(tom.cpf_cnpj, op ? op.cpf_cnpj : "")),
       clientAddress: endTom, clientCityState: cidade, city: cidade,
       powerKwp: num(res.kwp),
-      moduleBrand: kit ? s(kit.modulo_marca) : "", modulePowerWp: num(e.wp), moduleQuantity: num(e.modulos),
-      inverterBrand: inv0 ? [s(inv0.marca), s(inv0.modelo)].filter(Boolean).join(" ") : "",
+      moduleBrand: marcaModulo && kit.modulo_bifacial !== false && !/BIFACIAL/.test(marcaModulo) ? `${marcaModulo} BIFACIAL` : marcaModulo, modulePowerWp: num(e.wp), moduleQuantity: num(e.modulos),
+      inverterBrand: inv0 && s(inv0.marca).trim() ? nomeInversor(inv0) : "",
       inverterPower: inv0 ? kwTxt(inv0.kw) : (num(res.inversor_kw) > 0 ? kwTxt(res.inversor_kw) : ""),
       inverterQuantity: inv0 ? num(inv0.qtd) || 1 : (num(res.inversor_kw) > 0 ? 1 : 0),
-      extraEquipment: invs.slice(1, 3).map((i) => ({ name: i.tipo === "micro" ? "MICROINVERSOR" : "INVERSOR SOLAR",
-        detail: [s(i.marca), s(i.modelo)].filter(Boolean).join(" "), extra: kwTxt(i.kw), quantity: String(num(i.qtd) || 1) })),
+      extraEquipment: invs.slice(1, 3).map((i) => ({ name: "INVERSOR SOLAR",
+        detail: nomeInversor(i), extra: kwTxt(i.kw), quantity: String(num(i.qtd) || 1) })),
       inverterWarranty: kit ? s(kit.garantia_inversor) : "",
       roofType: kit ? s(kit.estrutura) : "",
-      serviceEntrance: "Conforme vistoria técnica",
+      cableGauge: s(bitola).trim(), cableKit: restoCabo.join(" - ").trim(), included: kit ? s(kit.inclusos).trim().toUpperCase() : "",
+      serviceEntrance: (kit && s(kit.padrao_entrada).trim()) || "A confirmar",
       monthlyConsumption: FATORES_MES.map(() => Math.round(geracao.reduce((x, y) => x + y, 0) / 12)),
       monthlyGeneration: geracao,
       investment: num(opc.preco), tariff: num(valor.tarifa),
@@ -1159,6 +1164,21 @@ async function excluir(oid) {
 // Trilha.chefe do Java: rotina interna (sem usuário) ou admin/master.
 const chefe = (usuario) => !usuario || usuario.tipo === "admin" || usuario.tipo === "master";
 
+// Comissão digitada na proposta (28/12/2026): só o administrador e o gerente comercial mudam. Para os demais vale a
+// regra comercial; a proposta já salva com outra comissão continua com ela.
+const podeComissao = (usuario) => !usuario || usuario.tipo === "admin" || asMap(usuario._app1).role === "gerente_comercial";
+async function conferirComissao(usuario, body, oid) {
+  if (podeComissao(usuario)) return;
+  const valor = (v) => (v === null || v === undefined || v === "" ? null : num(v));
+  const nova = valor(asMap(asMap(body).entrada).comissao_pct);
+  let atual = null;
+  if (oid) {
+    const r = await one("SELECT entrada FROM precificacoes WHERE id=$1", [oid]);
+    try { atual = valor(asMap(JSON.parse(s(r && r.entrada) || "{}")).comissao_pct); } catch { /* entrada antiga */ }
+  }
+  if (nova !== atual) throw new ApiError("Só o administrador ou o gerente comercial altera a comissão da proposta.", 403);
+}
+
 async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuario) {
   if (sub !== "precificacao" && !String(sub).startsWith("precificacao/")) return { tratado: false };
   const partes = String(sub).split("/");
@@ -1177,7 +1197,7 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
 
   // Precificacao.rotaCalc: o id da rota é lido antes de conferir a sub-rota.
   const oid = partes.length > 2 ? idDaRota(partes[2], "Orçamento não encontrado.") : null;
-  if (sub2 === "" && method === "GET") return { tratado: true, valor: await base(await contexto()) };
+  if (sub2 === "" && method === "GET") return { tratado: true, valor: { ...await base(await contexto()), pode_comissao: podeComissao(usuario) } };
   if (sub2 === "calcular" && method === "POST") {
     return { tratado: true, valor: await calcularInterno(body, await contexto()) };
   }
@@ -1199,16 +1219,21 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
       if (partes.length === 4 && method === "POST") {
         return { tratado: true, valor: await contrato.salvarContrato(oid, body, quem) };
       }
+      if (partes.length === 5 && method === "GET" && partes[4] === "fornecedores") {
+        return { tratado: true, valor: await contrato.fornecedoresContrato() };
+      }
       if (partes.length === 5 && method === "GET" && ["pdf", "docx"].includes(partes[4])) {
-        return { tratado: true, arquivo: await contrato.arquivoContrato(oid, partes[4]) };
+        return { tratado: true, arquivo: await contrato.arquivoContrato(oid, partes[4], !!(queryParams && queryParams.imprimir)) };
       }
       throw new ApiError("Rota do contrato não encontrada.", 404);
     }
     if (partes.length > 3) throw new ApiError("Rota da Precificação não encontrada.", 404);
     if (method === "POST" && !temOid) {
+      await conferirComissao(usuario, body, null);
       return { tratado: true, valor: { id: await salvar(body, null, await contexto()) } };
     }
     if (method === "PUT" && temOid) {
+      await conferirComissao(usuario, body, oid);
       return { tratado: true, valor: { id: await salvar(body, oid, await contexto()) } };
     }
     if (method === "DELETE" && temOid) {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, brl, dateBR, dec, download, isNum, pct } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
+import EquipamentosProposta, { daBase, totalInversores } from '../components/EquipamentosProposta'
 
 const OPC = [['essencial', 'Essencial', 'Só o sistema'], ['completa', 'Completa', 'Sistema + monitoramento'], ['premium', 'Premium', 'Sistema + monitoramento + seguro + preventiva']]
 const ST = { ABERTO: 'Em negociação', FECHADO: 'Fechado', PERDIDO: 'Perdido' }
@@ -121,6 +122,21 @@ export default function Precificacao({ oportunidade = null }) {
   const carregar = useCallback(() => api('precificacao').then((d) => { setB(d); return d }).catch((e) => setErro(e.message)), [])
   useEffect(() => { carregar().then((d) => d && setF(daOp(d))) }, [carregar]) // eslint-disable-line
 
+  // sem kit escolhido, os equipamentos vêm do cadastro de kits (mesma quantidade e potência), até o vendedor mexer
+  useEffect(() => {
+    if (!f || f.kit_pronto === 'sim' || !kits.length || (f.kit_snap && !f.kit_snap.auto)) return
+    const base = daBase(kits, f.modulos, f.wp)
+    if (JSON.stringify(base) === JSON.stringify(f.kit_snap || null)) return
+    const total = totalInversores(base), antes = totalInversores(f.kit_snap), kw = n(f.inversor_kw)
+    // completa a potência vazia, a que veio da base antes ou a que foi digitada com a de um inversor só
+    const trocar = total > 0 && (!(kw > 0) || kw === antes || (base.inversores.length === 1 && kw === Number(base.inversores[0].kw)))
+    setF({ ...f, kit_snap: base, ...(trocar ? { inversor_kw: String(total) } : {}) }); if (edit) setSujo(true)
+  }, [kits, f?.kit_pronto, f?.modulos, f?.wp, f?.kit_snap]) // eslint-disable-line
+  function mudaEquip(s) {
+    const total = totalInversores(s)
+    setF({ ...f, kit_snap: s, ...(total > 0 ? { inversor_kw: String(total) } : {}) }); setSujo(true)
+  }
+
   // recalcula a cada mudança (com um pequeno atraso para não chamar o servidor a cada tecla)
   useEffect(() => {
     if (!f) return
@@ -157,7 +173,7 @@ export default function Precificacao({ oportunidade = null }) {
     const k = kits.find((x) => String(x.id) === String(id))
     if (!k) { setF({ ...f, kit_id: '', kit_snap: null }); setSujo(true); return }
     const snap = { id: k.id, nome: k.nome, modulo_marca: k.modulo_marca, inversores: k.inversores, estrutura: k.estrutura, cabos: k.cabos, inclusos: k.inclusos,
-      garantia_modulo: k.garantia_modulo, garantia_inversor: k.garantia_inversor, garantia_servico: k.garantia_servico, preco_promocional: k.preco_promocional,
+      garantia_modulo: k.garantia_modulo, garantia_inversor: k.garantia_inversor, garantia_servico: k.garantia_servico, padrao_entrada: k.padrao_entrada, modulo_bifacial: k.modulo_bifacial, preco_promocional: k.preco_promocional,
       custo: k.custo, frete: k.frete || 0, seguro: k.seguro || 0, custo_final: k.custo_final ?? k.custo }
     setF({ ...f, kit_id: String(k.id), kit_snap: snap, modulos: String(k.modulo_qtd), wp: String(k.modulo_wp), inversor_kw: String(k.inversor_kw), kit: String(k.custo_final ?? k.custo) })   // valor final: produtos + frete + seguro
     setSujo(true)
@@ -209,16 +225,17 @@ export default function Precificacao({ oportunidade = null }) {
               {kits.map((k) => <option key={k.id} value={k.id}>{k.nome} · {k.modulo_qtd} × {k.modulo_wp} W · {n2(k.kwp)} kWp{k.preco_promocional ? ` · promoção ${brl(k.preco_promocional)}` : ''}</option>)}</select></Field>}
           </div>
           {f.kit_pronto === 'sim' && f.kit_snap && <div className="muted" style={{ fontSize: 12, margin: '2px 0 8px' }}>
-            Preenchido pelo kit: {f.kit_snap.inversores.map((i) => `${i.qtd} × ${n2(i.kw)} kW${i.marca ? ' ' + i.marca : ''}`).join(' + ')} · estrutura {f.kit_snap.estrutura || '–'}. Pode ajustar os campos abaixo.</div>}
+            Preenchido pelo kit: {(f.kit_snap.inversores || []).map((i) => `${i.qtd} × ${n2(i.kw)} kW${i.marca ? ' ' + i.marca : ''}`).join(' + ')} · estrutura {f.kit_snap.estrutura || '–'}. Pode ajustar os campos abaixo.</div>}
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <div style={{ gridColumn: '1 / -1' }}><Field label="Cliente *"><input value={f.cliente} onChange={u('cliente')} autoFocus /></Field></div>
             <Field label="Empresa"><select value={f.empresa} onChange={u('empresa')}>{b.empresas.map((e) => <option key={e}>{e}</option>)}</select></Field>
             <Field label="Equipe"><select value={f.equipe} onChange={u('equipe')}><option>Terceirizada</option><option>Própria</option></select></Field>
             <Field label="Módulos *"><input type="number" min="1" value={f.modulos} onChange={u('modulos')} /></Field>
             <Field label="Wp do módulo"><input type="number" value={f.wp} onChange={u('wp')} /></Field>
-            <Field label="Inversor (kW)"><input type="number" value={f.inversor_kw} onChange={u('inversor_kw')} placeholder={r ? `= ${dec(r.kwp)} kWp` : 'potência do inversor'} /></Field>
+            <Field label="Inversores, total (kW)"><input type="number" value={f.inversor_kw} onChange={u('inversor_kw')} placeholder={r ? `= ${dec(r.kwp)} kWp` : 'potência do inversor'} /></Field>
             <Field label="Cidade ou CEP do cliente"><input value={f.cidade} onChange={u('cidade')} onBlur={(e) => aoSairCidade(e.target.value)} placeholder={r?.deslocamento?.cidade || 'define o deslocamento'} /></Field>
           </div>
+          <EquipamentosProposta snap={f.kit_snap} kits={kits} onChange={mudaEquip} avisar={n(f.modulos) > 0} />
           <h3 className="pz-h">Custos diretos (R$)</h3>
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <Field label="Kit (compra) *"><input type="number" value={f.kit} onChange={u('kit')} /></Field>
@@ -245,7 +262,8 @@ export default function Precificacao({ oportunidade = null }) {
           </div>}
           <h3 className="pz-h">Porcentagens sobre a venda (%)</h3>
           <div className="fields" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
-            <Field label="Comissão"><input type="number" value={f.comissao_pct} onChange={u('comissao_pct')} placeholder={r ? p100(r.comissao_pct) : 'padrão'} /></Field>
+            <Field label="Comissão"><input type="number" value={f.comissao_pct} onChange={u('comissao_pct')} placeholder={r ? p100(r.comissao_pct) : 'padrão'}
+              readOnly={!b.pode_comissao} title={b.pode_comissao ? undefined : 'Só o administrador ou o gerente comercial altera'} /></Field>
             <Field label="Custo fixo (DRE)"><input readOnly value={pct(b.fixo.pct)} title="Calculado da DRE; não se digita" /></Field>
             <Field label="Lucro líquido desejado"><input type="number" value={f.lucro_pct} onChange={u('lucro_pct')} /></Field>
           </div>
