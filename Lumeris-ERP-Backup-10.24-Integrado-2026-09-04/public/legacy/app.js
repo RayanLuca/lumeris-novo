@@ -2280,21 +2280,25 @@ function bindEvents() {
  document.querySelector("#lssPolicyOpportunity")?.addEventListener("change", linkLssPolicyOpportunity);
  document.querySelector("#lssPolicySearch")?.addEventListener("input", renderLssPolicies);
  document.querySelector("#lssPolicyStatusFilter")?.addEventListener("change", renderLssPolicies);
- document.querySelectorAll("[data-wizard-opportunity-type]").forEach((button) => button.addEventListener("click", async () => {
+ document.querySelectorAll("[data-wizard-opportunity-type]").forEach((button) => button.addEventListener("click", () => {
   const type = normalizedProposalType(button.dataset.wizardOpportunityType) || "LE";
   document.querySelectorAll("[data-wizard-opportunity-type]").forEach((card) => card.classList.toggle("is-selected", card === button));
   selectedProposalTemplate = type;
   syncOpportunityProposalUi();
-  try {
-   const generated = await allocateNextProposalNumber(type);
-   if (els.opportunityNumber) els.opportunityNumber.value = generated.number;
-   if (els.proposalCode) els.proposalCode.value = generated.proposalCode;
-  } catch (error) {
-   if (els.opportunityNumber) els.opportunityNumber.value = rePrefixProjectNumber("", type);
-   if (els.proposalCode) els.proposalCode.value = rePrefixProjectNumber("", type);
-  }
+  // Avança na hora (28/12/2026): selecionar o tipo (LMN/LE/LSS) não pode
+  // ficar esperando a reserva de numeração no servidor — era o clique que
+  // "ameaçava ir e não ia". Número local provisório entra já e o oficial
+  // substitui quando chegar, se o tipo continuar o mesmo.
+  if (els.opportunityNumber) els.opportunityNumber.value = rePrefixProjectNumber(els.opportunityNumber.value, type);
+  if (els.proposalCode) els.proposalCode.value = rePrefixProjectNumber(els.proposalCode.value, type);
   refreshOpportunityWizardStatus();
   navigateOpportunityFlowStep("2");
+  allocateNextProposalNumber(type).then((generated) => {
+   if (normalizedProposalType(selectedProposalTemplate) !== type) return;
+   if (els.opportunityNumber) els.opportunityNumber.value = generated.number;
+   if (els.proposalCode) els.proposalCode.value = generated.proposalCode;
+   refreshOpportunityWizardStatus();
+  }).catch(() => { /* mantém o número local provisório */ });
  }));
  document.querySelector("#opportunityWizardBack")?.addEventListener("click", () => navigateOpportunityFlowStep(String(Math.max(1, opportunityWizardStep - 1))));
  document.querySelector("#opportunityWizardNext")?.addEventListener("click", () => {
@@ -7973,13 +7977,23 @@ function appendKitChatBubble(role, text) {
 }
 
 async function lumerinhoApi(path, body) {
- const res = await fetch("/api/v2/lumerinho/" + path, {
-  method: "POST", credentials: "same-origin",
-  headers: { "Content-Type": "application/json", "X-Lumeris": "1" },
-  body: JSON.stringify(body || {}),
- });
+ // Timeout próprio (28/12/2026): sem ele, uma resposta que nunca chega
+ // deixava o clique (ex.: selecionar LMN) sem acontecer nada na tela.
+ let res;
+ try {
+  res = await fetch("/api/v2/lumerinho/" + path, {
+   method: "POST", credentials: "same-origin",
+   headers: { "Content-Type": "application/json", "X-Lumeris": "1" },
+   body: JSON.stringify(body || {}),
+   signal: AbortSignal.timeout(20000),
+  });
+ } catch (e) {
+  throw new Error(e && e.name === "TimeoutError"
+   ? "O Lumerinho demorou demais para responder. Toca de novo que eu retomo daqui."
+   : "Não consegui falar com o servidor agora. Confere a conexão e toca de novo.");
+ }
  const data = await res.json().catch(() => ({}));
- if (!res.ok) throw new Error(data.erro || "O Lumerinho não conseguiu responder agora.");
+ if (!res.ok) throw new Error(data.erro || "O Lumerinho não conseguiu responder agora. Toca de novo.");
  return data;
 }
 /* Ações que o servidor devolve junto da resposta (ex.: "🖨️ Gerar
@@ -8069,9 +8083,11 @@ function appendLumerinhoRespostasRapidas(pergunta) {
   btn.type = "button";
   btn.className = "lumerinho-resposta-rapida" + (b.secundaria ? " secundaria" : "");
   btn.textContent = b.rotulo;
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", async () => {
    div.querySelectorAll("button").forEach((x) => { x.disabled = true; });
-   enviarTextoLumerinho(b.valor);
+   const ok = await enviarTextoLumerinho(b.valor);
+   // Falhou: reativa os botões para tocar de novo, sem travar a conversa.
+   if (!ok) div.querySelectorAll("button").forEach((x) => { x.disabled = false; });
   });
   div.appendChild(btn);
  });
@@ -8080,22 +8096,27 @@ function appendLumerinhoRespostasRapidas(pergunta) {
 }
 async function enviarTextoLumerinho(raw) {
  appendKitChatBubble("user", raw);
+ appendKitChatBubble("bot", "…");
+ const box = document.getElementById("kitChatbotMessages");
+ const digitando = box ? box.lastElementChild : null;
  // Lumerinho Agente: consulta/lançamento com confirmação. Se o agente
- // não entender, cai na consulta de status do kit de sempre.
+ // não entender, cai na consulta de status do kit de sempre. Erro de
+ // rede/servidor aparece na conversa (nunca silêncio) e devolve false
+ // para os botões de resposta rápida reativarem.
  try {
   const r = await lumerinhoApi("comando", { texto: raw });
+  if (digitando) digitando.remove();
   if (r && r.intencao && r.intencao !== "desconhecido") {
    appendKitChatBubble("bot", r.texto || "");
    if (r.pergunta) appendLumerinhoRespostasRapidas(r.pergunta);
    if (r.confirmacao && r.confirmacao.token) appendLumerinhoConfirmacao(r.confirmacao.token);
    else appendLumerinhoAcoes(r.acoes);
-   return;
+   return true;
   }
  } catch (e) {
-  if (e && e.message && !/não conseguiu/.test(e.message)) {
-   appendKitChatBubble("bot", e.message);
-   return;
-  }
+  if (digitando) digitando.remove();
+  appendKitChatBubble("bot", (e && e.message) || "O Lumerinho não conseguiu responder agora. Toca de novo.");
+  return false;
  }
  const cleaned = raw
   .replace(/^(qual|como|me\s+fala|me\s+diga|status|situa[cç][aã]o|entrega|kit|do|da|de|o|a|projeto)\s+/gi, " ")
@@ -8104,14 +8125,15 @@ async function enviarTextoLumerinho(raw) {
  const matches = findProjectsForKitChat(cleaned);
  if (!matches.length) {
   appendKitChatBubble("bot", "Não encontrei nenhum projeto com esse nome/código. Tente o código (ex.: IE 1255) ou o nome do cliente.");
-  return;
+  return true;
  }
  if (matches.length > 1) {
   const list = matches.map((p) => `• ${projectLabel(p)} — ${personName(p.customerId) || ""}`).join("\n");
   appendKitChatBubble("bot", `Encontrei mais de um projeto. Qual deles?\n${list}\n\nDigite o código ou o nome mais completo.`);
-  return;
+  return true;
  }
  appendKitChatBubble("bot", buildKitStatusReply(matches[0]));
+ return true;
 }
 async function handleKitChatbotSubmit(event) {
  event.preventDefault();
@@ -24967,7 +24989,12 @@ function syncOpportunityClosureFields(opportunity = null) {
 async function openOpportunityDialog(item = null, initialType = "LE") {
  const opportunity = item || {};
  const initialProposalType=normalizedProposalType(initialType)||"";
- await refreshGlobalProposalPricingConfig();
+ // Não espera a configuração de preços para abrir (28/12/2026): o fetch
+ // tem timeout de 45s e selecionar LMN/LE/LSS parecia não acontecer nada.
+ // Atualiza em segundo plano e reaplica os padrões quando chegar.
+ refreshGlobalProposalPricingConfig().then(() => {
+  if (els.opportunityDialog?.open) { applyProposalDefaultsToCurrentForm(); updateProposalPricingUi(true); }
+ }).catch(() => {});
  if (!els.opportunityDialog || !els.opportunityForm) {
   toast("Janela de oportunidade não encontrada. Atualize a página.");
   return;
@@ -24977,12 +25004,17 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  els.opportunityId.value = opportunity.id || "";
  els.opportunityPerson.value = opportunity.personId || els.opportunityPerson.value;
  els.opportunityCompany.value = opportunity.company || "";
- let generatedProposalNumber = null;
+ if (!item && initialProposalType) selectedProposalTemplate = initialProposalType;
+ els.opportunityNumber.value = opportunity.number || opportunity.title || (initialProposalType ? nextOpportunityNumber() : "");
  if (!item && initialProposalType) {
-  try { generatedProposalNumber = await allocateNextProposalNumber(initialProposalType); }
-  catch (error) { console.warn("Não foi possível reservar a numeração no servidor", error); }
+  // Numeração oficial em segundo plano; a janela abre já com número local.
+  allocateNextProposalNumber(initialProposalType).then((generated) => {
+   if (!els.opportunityDialog?.open) return;
+   if (normalizedProposalType(selectedProposalTemplate) !== initialProposalType) return;
+   if (els.opportunityNumber) els.opportunityNumber.value = generated.number;
+   if (els.proposalCode) els.proposalCode.value = generated.proposalCode;
+  }).catch((error) => console.warn("Não foi possível reservar a numeração no servidor", error));
  }
- els.opportunityNumber.value = opportunity.number || opportunity.title || generatedProposalNumber?.number || (initialProposalType ? nextOpportunityNumber() : "");
  if (els.opportunityProjectCode) els.opportunityProjectCode.value = opportunity.projectCode || "";
  els.opportunityValue.value = opportunity.proposal?.investment || opportunity.value || 0;
  els.opportunityUnit.value = opportunity.unitId || state.crmUnits[0]?.id || "";
@@ -25005,7 +25037,7 @@ async function openOpportunityDialog(item = null, initialType = "LE") {
  renderOpportunityAttachmentRows();
  setOpportunityAttachmentStatus("Arraste links ou arquivos para anexar ao lead. Salve a oportunidade ao concluir.", "neutral");
  setOpportunityProposalForm(opportunity.proposal || {});
- if (!item && els.proposalCode) els.proposalCode.value = initialProposalType ? (els.opportunityProjectCode?.value || generatedProposalNumber?.proposalCode || els.opportunityNumber.value) : "";
+ if (!item && els.proposalCode) els.proposalCode.value = initialProposalType ? (els.opportunityProjectCode?.value || els.opportunityNumber.value) : "";
  if (item && els.proposalCode && !els.proposalCode.value && els.opportunityNumber.value) els.proposalCode.value = opportunity.projectCode || els.opportunityNumber.value;
  selectedProposalTemplate = normalizedProposalType(opportunity.proposal?.templateType || opportunity.proposal?.type || opportunity.proposalType) || (item ? "LE" : initialProposalType);
  if (els.proposalDate && !els.proposalDate.value) els.proposalDate.value = todayIso;
