@@ -1,6 +1,7 @@
 // Equipamentos que saem na proposta e no contrato (28/12/2026). Vêm do kit escolhido; sem kit, o sistema puxa do
 // cadastro de kits (lib/baseKits). O vendedor confere e pode ajustar.
 import { Field } from './ui'
+import { Baterias } from './ContratoCampos'
 import { PADROES, padraoDosInversores } from '../lib/padrao'
 
 // Padrão de entrada: vazio = automático pelos inversores; escolher outro vale no lugar
@@ -34,10 +35,11 @@ export default function EquipamentosProposta({ snap, kits, onChange, avisar }) {
     </div>
     {invs.map((i, j) => <div key={j} className="fields pz-inv">
       <Field label="Inversor (marca)"><input list="eq-inversores" value={i.marca || ''} onChange={mudaInv(j, 'marca')} /></Field>
-      <Field label="Tipo"><select value={i.tipo || 'string'} onChange={mudaInv(j, 'tipo')}><option value="micro">Micro</option><option value="string">Inversor</option></select></Field>
+      <Field label="Tipo"><select value={i.tipo || 'string'} onChange={mudaInv(j, 'tipo')}><option value="micro">Micro</option><option value="string">Inversor</option><option value="hibrido">Híbrido</option></select></Field>
       <Field label="kW (cada)"><input type="number" step="0.01" min="0" value={i.kw ?? ''} onChange={mudaInv(j, 'kw')} /></Field>
       <Field label="Qtd"><input type="number" min="1" value={i.qtd ?? ''} onChange={mudaInv(j, 'qtd')} /></Field>
     </div>)}
+    <Baterias lista={s.baterias} onChange={(baterias) => muda({ baterias })} />
     <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
       <Field label="Estrutura"><input list="eq-estruturas" value={s.estrutura || ''} onChange={(e) => muda({ estrutura: e.target.value })} /></Field>
       <Field label="Cabos"><input list="eq-cabos" value={s.cabos || ''} onChange={(e) => muda({ cabos: e.target.value })} /></Field>

@@ -43,6 +43,10 @@ export default function PropostaModelo({ oportunidade, modelo }) {
   const [desconto, setDesconto] = useState(''), [obs, setObs] = useState('')
   const [p1, setP1] = useState(''), [p2, setP2] = useState(''), [p3, setP3] = useState(''), [anos, setAnos] = useState('1')
 
+  // a empresa é a do botão da oportunidade
+  const empOp = oportunidade.empresa || 'LUMERIS'
+  useEffect(() => { if (empresa !== empOp) { setEmpresa(empOp); setSujo(true) } }, [empOp, empresa]) // eslint-disable-line
+
   const carregar = () => api(`crm/oportunidades/${oportunidade.id}/simulacoes`)
     .then((rows) => setSalvas(rows.filter((r) => (r.modelo || 'LE') === modelo))).catch(() => setSalvas([]))
   useEffect(() => { carregar() }, []) // eslint-disable-line
@@ -111,7 +115,7 @@ export default function PropostaModelo({ oportunidade, modelo }) {
         </div>
       )}
       <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
-        <Field label="Empresa"><select value={empresa} onChange={(e) => { setEmpresa(e.target.value); setSujo(true) }}>
+        <Field label="Empresa"><select value={empresa} disabled title="Troque no botão Empresa, no alto da oportunidade" onChange={(e) => { setEmpresa(e.target.value); setSujo(true) }}>
           <option>ILUMINAR</option><option>LUMERIS</option></select></Field>
         <Field label="Validade (dias)"><input type="number" min="1" max="90" value={validade} onChange={(e) => { setValidade(e.target.value); setSujo(true) }} /></Field>
       </div>

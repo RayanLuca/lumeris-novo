@@ -1143,8 +1143,11 @@ async function pdfProposta(oid, modeloPedido) {
       inverterBrand: inv0 && s(inv0.marca).trim() ? nomeInversor(inv0) : "",
       inverterPower: inv0 ? kwTxt(inv0.kw) : (num(res.inversor_kw) > 0 ? kwTxt(res.inversor_kw) : ""),
       inverterQuantity: inv0 ? num(inv0.qtd) || 1 : (num(res.inversor_kw) > 0 ? 1 : 0),
-      extraEquipment: invs.slice(1, 3).map((i) => ({ name: "INVERSOR SOLAR",
+      extraEquipment: [...invs.slice(1).map((i) => ({ name: "INVERSOR SOLAR",
         detail: nomeInversor(i), extra: kwTxt(i.kw), quantity: String(num(i.qtd) || 1) })),
+      ...(kit && Array.isArray(kit.baterias) ? kit.baterias : []).filter((b) => b.marca || b.modelo || num(b.kwh)).map((b) => ({ name: "BATERIA DE LÍTIO",
+        detail: [s(b.marca).trim(), s(b.modelo).trim()].filter(Boolean).join(" ").toUpperCase(),
+        extra: num(b.kwh) > 0 ? `${String(num(b.kwh)).replace(".", ",")} kWh` : "", quantity: String(num(b.qtd) || 1) }))].slice(0, 2),
       inverterWarranty: kit ? s(kit.garantia_inversor) : "",
       roofType: kit ? s(kit.estrutura) : "",
       cableGauge: s(bitola).trim(), cableKit: restoCabo.join(" - ").trim(), included: kit ? s(kit.inclusos).trim().toUpperCase() : "",
@@ -1198,6 +1201,16 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
         throw new ApiError("Só o administrador ou quem tem acesso total altera a configuração de propostas.", 403);
       }
       return { tratado: true, valor: await configSalvar(body, quem, ip) };
+    }
+    throw new ApiError("Rota da Precificação não encontrada.", 404);
+  }
+
+  if (sub2 === "contrato-config" && partes.length === 2) { // Dados do contrato (28/12/2026)
+    const cc = require("./contrato-config");
+    if (method === "GET") return { tratado: true, valor: { ...await cc.configContrato(), pode_editar: chefe(usuario) } };
+    if (method === "PUT") {
+      if (!chefe(usuario)) throw new ApiError("Só o administrador ou quem tem acesso total altera os dados do contrato.", 403);
+      return { tratado: true, valor: await cc.salvarConfigContrato(body, quem, ip) };
     }
     throw new ApiError("Rota da Precificação não encontrada.", 404);
   }

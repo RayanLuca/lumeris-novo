@@ -18,6 +18,8 @@ const { query, one, all, transacao } = require("../core/database");
 const { lerConta, enderecoLinha } = require("../core/conta-energia");
 const { ApiError } = require("../core/auth-util");
 const { s, str, asMap, hojeIso } = require("./_util");
+const { parcelasDoContrato } = require("../core/pagamento-contrato");
+const { configContrato, linhasConta } = require("./contrato-config");
 
 const num = (v) => {
   if (typeof v === "number") return Number.isFinite(v) ? v : 0;
@@ -120,6 +122,7 @@ const CAMPOS = [
   ["fornecedor_telefone", "Telefone da fornecedora", false],
   ["valor_total", "Valor total do contrato (R$)", true],
   ["pagamento", "Forma de pagamento (um item por linha)", true],
+  ["conta_recebimento", "Conta para receber (uma informação por linha)", false],
   ["prazo_instalacao_dias", "Prazo de instalação (dias úteis de sol)", true],
   ["garantia_servico_meses", "Garantia do serviço (meses)", true],
   ["garantia_modulos_anos", "Garantia dos módulos (anos)", true],
@@ -189,13 +192,17 @@ function itensDoKit(entrada, resultado) {
   for (const inv of invs) {
     const qtd = Math.trunc(num(inv.qtd)) || 1;
     const kw = num(inv.kw);
-    const tipo = inv.tipo === "micro" ? "MICRO INVERSORES SOLARES" : "INVERSOR SOLAR";
+    const tipo = { micro: "MICRO INVERSORES SOLARES", hibrido: "INVERSOR SOLAR HÍBRIDO" }[inv.tipo] || "INVERSOR SOLAR";
     itens.push(`${qtd} ${tipo}${kw ? ` (${String(kw).replace(".", ",")}KW)` : ""}` +
       ([texto(inv.marca, 60), texto(inv.modelo, 60)].filter(Boolean).length
         ? " " + [texto(inv.marca, 60), texto(inv.modelo, 60)].filter(Boolean).join(" ").toUpperCase() : ""));
   }
   if (!invs.length && num(resultado && resultado.inversor_kw) > 0) {
     itens.push(`1 INVERSOR SOLAR (${String(num(resultado.inversor_kw)).replace(".", ",")}KW)`);
+  }
+  for (const b of (Array.isArray(kit.baterias) ? kit.baterias : []).filter((x) => x.marca || x.modelo || num(x.kwh))) {
+    const qtd = Math.trunc(num(b.qtd)) || 1, nome = [texto(b.marca, 60), texto(b.modelo, 60)].filter(Boolean).join(" ").toUpperCase();
+    itens.push(`${qtd} ${qtd > 1 ? "BATERIAS" : "BATERIA"} DE LÍTIO${num(b.kwh) ? ` (${String(num(b.kwh)).replace(".", ",")}KWH)` : ""}${nome ? " " + nome : ""}`);
   }
   if (kit.estrutura) itens.push(`1 ESTRUTURA DE FIXAÇÃO ${texto(kit.estrutura, 80).toUpperCase()}`);
   if (kit.cabos) itens.push(`1 KIT CABO SOLAR ${texto(kit.cabos, 40).toUpperCase()}`);
@@ -206,11 +213,29 @@ function itensDoKit(entrada, resultado) {
   return itens;
 }
 
+const LISTAS = ["itens", "pagamento", "conta_recebimento"];
+/* Uma linha por pagamento: as parcelas escolhidas na proposta ou, sem elas, a forma de pagamento inteira. */
+function linhasPagamento(valor, forma, descricao, pagamento, email) {
+  if (!valor || !descricao) return [];
+  const linha = (v, resto) => `${brl(v)} (${valorExtenso(v)}), ${resto}`;
+  if (forma === "financiamento") {
+    return [linha(valor, "a serem pagos por meio de financiamento bancário, ficando a conclusão do contrato condicionada à aprovação e homologação do sistema fotovoltaico junto à concessionária de energia elétrica.")];
+  }
+  const modelo = forma === "avista" ? texto(asMap(pagamento).modelo, 20) : "";
+  if (!modelo) return [linha(valor, `a serem pagos ${descricao}.`)];
+  const { parcelas, erro } = parcelasDoContrato(valor, pagamento);
+  if (erro) return [];   // parcela incompleta volta como falta, não sai errada no contrato
+  return parcelas.map((x) => linha(x.valor, x.vencimento
+    ? `a serem pagos por boleto bancário com vencimento em ${x.vencimento.split("-").reverse().join("/")}${texto(email, 120) ? `, enviado ao e-mail ${texto(email, 120)}` : ""}.`
+    : `a serem pagos ${x.quando}.`));
+}
+
 /* Monta os dados do contrato a partir da proposta salva (LE), da
  * oportunidade, do cadastro do cliente e da empresa; `extra` são os
  * campos editados na prévia ou respondidos no Lumerinho. Devolve
  * { dados, faltantes } — faltante nunca é inventado. */
-function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
+function montarDados({ prec, op, tom, emp, anterior, config, extra } = {}) {
+  const cfg = asMap(config);   // Dados do contrato: fornecedora padrão, representante, contas e prazo
   const p = asMap(prec), o = asMap(op), t = asMap(tom), em = asMap(emp);
   const entrada = asMap(p.entrada), resultado = asMap(p.resultado);
   const opcao = asMap(asMap(resultado.opcoes)[p.opcao] || asMap(resultado.opcoes).completa);
@@ -218,10 +243,15 @@ function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
   const forma = texto(resultado.forma || entrada.forma, 40);
   const formas = { avista: "à vista, por PIX ou boleto", financiamento: "por financiamento bancário",
     cartao: "no cartão de crédito, com juros do parcelamento por conta do cliente" };
-  const rep = asMap(em.representante || em.responsavel);
+  // a empresa escolhida no CRM manda; sem oportunidade, a da proposta
+  const empresa = String(o.empresa || p.empresa || "LUMERIS").toUpperCase();
+  const deles = asMap(cfg.representante_iluminar), cfgRep = empresa === "ILUMINAR" && deles.nome ? deles : asMap(cfg.representante), rep = cfgRep.nome ? { ...cfgRep, logradouro: cfgRep.endereco } : asMap(em.representante || em.responsavel);
+  const forn = [asMap(asMap(entrada.kit_snap).fornecedor), asMap(cfg.fornecedor)].find((f) => f.nome) || {};
+  const contas = (Array.isArray(cfg.contas) ? cfg.contas : []).filter((c) => c.empresa === empresa);
+  const contaReceber = contas.find((c) => c.padrao) || contas[0];
   const ant = asMap(anterior);   // representante do último contrato desta empresa
   const dados = {
-    modelo: "LE",
+    modelo: "LE", empresa,
     contratante_nome: texto(p.cliente || o.cliente_nome || t.nome, 200),
     contratante_documento: fmtDoc(t.cpf_cnpj || o.cpf_cnpj),
     contratante_endereco: enderecoDe(t),
@@ -230,18 +260,19 @@ function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
     contratante_uf: texto(t.uf, 2).toUpperCase(),
     instalacao_endereco: "", instalacao_cep: "", instalacao_cidade: "", instalacao_uf: "",
     itens: itensDoKit(entrada, resultado),
-    fornecedor_nome: "", fornecedor_documento: "", fornecedor_endereco: "",
-    fornecedor_telefone: "",
+    fornecedor_nome: texto(forn.nome), fornecedor_documento: fmtDoc(forn.documento), fornecedor_endereco: texto(forn.endereco),
+    fornecedor_telefone: texto(forn.telefone, 40),
     valor_total: valor ? round2(valor) : "",
-    pagamento: valor && formas[forma]
-      ? [`${brl(valor)} (${valorExtenso(valor)}), a serem pagos ${formas[forma]}.`] : [],
-    prazo_instalacao_dias: 20,
+    pagamento: linhasPagamento(valor, forma, formas[forma], entrada.pagamento, o.email || t.email),
+    // no financiamento quem paga é o banco: o contrato sai sem conta
+    conta_recebimento: contaReceber && forma !== "financiamento" ? linhasConta({ ...contaReceber, documento: fmtDoc(contaReceber.documento) }) : [],
+    prazo_instalacao_dias: Math.trunc(num(entrada.prazo_instalacao_dias)) || Math.trunc(num(cfg.prazo_dias)) || 20,
     // garantias do kit ("15 anos / 30 anos" = 15); sem kit, o padrão do modelo
     garantia_servico_meses: prazoKit(entrada, "garantia_servico", /(\d+)\s*m[eê]s/i) || 12,
     garantia_modulos_anos: prazoKit(entrada, "garantia_modulo", /(\d+)\s*ano/i) || 15,
     garantia_inversor_anos: prazoKit(entrada, "garantia_inversor", /(\d+)\s*ano/i) || 10,
     contratada_nome: texto(em.razao || em.fantasia ||
-      (String(p.empresa || o.empresa || "").toUpperCase() === "LUMERIS" ? "LUMERIS ENGENHARIA LTDA" : ""), 200),
+      (empresa === "LUMERIS" ? "LUMERIS ENGENHARIA LTDA" : ""), 200),
     contratada_documento: fmtDoc(em.cnpj),
     contratada_endereco: enderecoDe(em),
     contratada_cep: texto(em.cep, 12),
@@ -258,8 +289,8 @@ function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
     data: hojeIso(),
   };
   for (const [k, v] of Object.entries(asMap(extra))) {
-    if (v === undefined || v === null || v === "") continue;
-    if (k === "itens" || k === "pagamento") {
+    if (v === undefined || v === null || v === "" || k === "empresa") continue;
+    if (LISTAS.includes(k)) {
       dados[k] = (Array.isArray(v) ? v : String(v).split(/\r?\n/))
         .map((x) => texto(x, 300)).filter(Boolean);
     } else if (k === "valor_total") dados[k] = round2(num(v)) || "";
@@ -285,11 +316,14 @@ function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
   const faltantes = CAMPOS
     .filter(([campo, , obrigatorio]) => obrigatorio &&
       // "nº ___" é o endereço vindo do CEP, ainda sem o número
-      (Array.isArray(dados[campo]) ? !dados[campo].length : !dados[campo] || String(dados[campo]).includes("___")))
+      (Array.isArray(dados[campo]) ? !dados[campo].length : !dados[campo] || String(dados[campo]).includes("___") ||
+        // número no lugar da rua (já saiu um CPF como endereço num contrato assinado)
+        (campo.endsWith("_endereco") && !/[a-zà-ú]{3}/i.test(dados[campo]))))
     .map(([campo, rotulo]) => ({ campo, rotulo, pergunta: PERGUNTAS[campo] || `Qual é: ${rotulo}?` }));
   return { dados, faltantes };
 }
 
+const romano = (n) => ["", "X", "XX", "XXX", "XL", "L", "LX"][Math.floor(n / 10)] + ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][n % 10];
 /* Parágrafos do contrato, fiéis ao modelo enviado. { tipo, texto }:
  * titulo, corpo, item, assinatura. */
 function paragrafos(d) {
@@ -298,7 +332,7 @@ function paragrafos(d) {
   const docRotulo = doc.length === 14 ? "CNPJ" : "CPF";
   const itens = (Array.isArray(d.itens) ? d.itens : []).map((x, i) => `${i + 1}- ${x};`);
   const pagamento = (Array.isArray(d.pagamento) ? d.pagamento : [])
-    .map((x, i) => `Item ${["I", "II", "III", "IV", "V", "VI"][i] || i + 1}. ${x}`);
+    .map((x, i) => `Item ${romano(i + 1)}. ${x}`);
   const fornecedor = `${d.fornecedor_nome}` +
     (d.fornecedor_documento ? ` - CNPJ ${d.fornecedor_documento}` : "") +
     (d.fornecedor_endereco ? `, ${d.fornecedor_endereco}` : "") +
@@ -334,13 +368,14 @@ function paragrafos(d) {
   corpo(`Parágrafo terceiro: A GARANTIA DOS EQUIPAMENTOS SERÁ FORNECIDA DIRETAMENTE PELA FORNECEDORA elegida pelo Contratante, o sistema de energia fotovoltaico por ela adquiridos junto à ${fornecedor}.`);
   corpo(`CLÁUSULA TERCEIRA - DO VALOR E FORMA DE PAGAMENTO: O valor total, incluindo a aquisição do Sistema, o projeto, a mão de obra e assessoria para instalação do produto soma a importância de ${brl(d.valor_total)} (${valorExtenso(d.valor_total)}), os quais serão pagos, conforme descrito nos itens seguintes:`);
   pagamento.forEach(item);
+  if (Array.isArray(d.conta_recebimento) && d.conta_recebimento.length) item(d.conta_recebimento.join("\n"));
   corpo("Parágrafo primeiro: Os pagamentos a serem realizados pela Contratante em favor da Contratada deverão ser realizados nas datas de vencimento, sob pena de acréscimo de multa não compensatória de 10% (dez por cento) sobre o valor total, juros moratórios de 1% (um por cento) ao mês, correção monetária pelo IPCA, até a data do efetivo pagamento, bem como o vencimento antecipado das parcelas vincendas, quando a inadimplência superar 30 dias.");
   corpo("Parágrafo Segundo: Os pagamentos realizados por intermédio de financiamento bancário deverão ser tratados exclusivamente com os correspondentes bancários ou instituições responsáveis, visto que a atividade da Contratada não se confunde com a das financiadoras, estando impossibilitada de emitir boleto, antecipar pagamento, negociar taxas, etc.");
   corpo("Parágrafo Terceiro: O Contratante autoriza a contrata a repassar o valor necessário para aquisição do produto à fornecedora/distribuidora responsável pela venda do sistema de geração fotovoltaico.");
   corpo("CLÁUSULA QUARTA – DAS OBRIGAÇÕES DA CONTRATADA:");
   corpo("Parágrafo primeiro: A Contratada se obriga a assessorar a compra e instalar o sistema mencionado na CLÁUSULA PRIMEIRA no PARÁGRAFO SEGUNDO, observando as normas técnicas.");
   corpo("Parágrafo segundo: Feito o pagamento da entrada, a Contratada procederá com a aquisição dos módulos fotovoltaicos e todos os demais itens necessários para instalação e funcionamento, perante o fornecedor escolhido pela Contratante.");
-  corpo("Parágrafo terceiro: A Contratada obriga-se a entregar o sistema instalado em condições de funcionamento no prazo de 30 dias uteis de sol, a contar da chegada do kit.");
+  corpo("Parágrafo terceiro: A Contratada obriga-se a entregar o sistema instalado em condições de funcionamento no prazo de " + d.prazo_instalacao_dias + " dias uteis de sol, a contar da chegada do kit.");
   corpo("Parágrafo quarto: A entrega do sistema fotovoltaico é de exclusiva reponsabilidade da fornecedora, identificada na CLÁUSULA TERCEIRA – PARÁGRAFO TERCEIRO e poderá sofrer atrasos em razão de instabilidade no setor produtor, importador, alfandegário.");
   corpo("Parágrafo quinto: A Contratada obriga-se a cumprir todas legislações, civis, comerciais, trabalhistas e fiscais, que lhe são atribuídas pela lei em face de seus subordinados, não havendo qualquer vínculo trabalhista com a Contratante.");
   corpo("Parágrafo sexto: A Contratada deve atender além das obrigações citadas nas cláusulas acima, como também, todas as demais pertinentes a sua atividade, nas esferas municipal, estadual e federal, como alvarás, licenças e demais obrigações.");
@@ -384,7 +419,12 @@ const textoContrato = (dados) => paragrafos(dados).map((p) => p.texto).join("\n\
 
 /* Logo do modelo, no alto à direita de toda página, no tamanho e na
  * posição do cabeçalho do Word (131 x 76 pt, a 11 pt do topo). */
-const lerLogo = () => fs.readFileSync(path.join(__dirname, "marca", "logo-contrato.png"));
+const lerLogo = (d) => fs.readFileSync(path.join(__dirname, "marca", d.empresa === "ILUMINAR" ? "iluminar-claro.png" : "logo-contrato.png"));
+// cabe no espaço do cabeçalho sem deformar (largura e altura ficam nos bytes 16 a 23 do PNG)
+function caixaLogo(png) {
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20), e = Math.min(LOGO.w / w, LOGO.h / h);
+  return { w: Math.round(w * e * 100) / 100, h: Math.round(h * e * 100) / 100 };
+}
 const LOGO = { w: 131.35, h: 76, topo: 11.2, corpo: 92 };
 
 /* PDF A4 com o mesmo pdf-lib das propostas; texto justificado simples,
@@ -398,10 +438,10 @@ async function gerarPdf(dados, numero, imprimir) {
   const limpo = (t) => String(t).replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
     .replace(/[–—]/g, "-").replace(/[^\x00-\xFF]/g, "");
   let pagina = doc.addPage([W, H]);
-  const logo = await doc.embedPng(lerLogo());
+  const png = lerLogo(dados), cx = caixaLogo(png), logo = await doc.embedPng(png);
   let y = H - LOGO.corpo;
   const rodape = () => {
-    pagina.drawImage(logo, { x: W - margem - LOGO.w, y: H - LOGO.topo - LOGO.h, width: LOGO.w, height: LOGO.h });
+    pagina.drawImage(logo, { x: W - margem - cx.w, y: H - LOGO.topo - (LOGO.h + cx.h) / 2, width: cx.w, height: cx.h });
     const linha = `Endereço: ${dados.contratada_endereco} - Cep: ${dados.contratada_cep} / ${dados.contratada_cidade}-${dados.contratada_uf}`;
     pagina.drawLine({ start: { x: margem, y: 44 }, end: { x: W - margem, y: 44 },
       thickness: 0.5, color: PDFLib.rgb(0.4, 0.4, 0.4) });
@@ -467,14 +507,15 @@ function gerarDocx(dados) {
     corpoXml +
     `<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1843" w:right="1134" w:bottom="1134" w:left="1134" w:header="224" w:footer="421" w:gutter="0"/></w:sectPr>` +
     `</w:body></w:document>`;
+  const png = lerLogo(dados), cx = caixaLogo(png), nomeLogo = dados.empresa === "ILUMINAR" ? "Iluminar" : "Lumeris Engenharia";
   const emu = (pt) => Math.round(pt * 12700);
   const headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
     `xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
     `xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:drawing>` +
-    `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${emu(LOGO.w)}" cy="${emu(LOGO.h)}"/><wp:docPr id="1" name="Logo" descr="Lumeris Engenharia"/>` +
+    `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${emu(cx.w)}" cy="${emu(cx.h)}"/><wp:docPr id="1" name="Logo" descr="${nomeLogo}"/>` +
     `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(LOGO.w)}" cy="${emu(LOGO.h)}"/></a:xfrm>` +
+    `<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(cx.w)}" cy="${emu(cx.h)}"/></a:xfrm>` +
     `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:hdr>`;
   const relDe = (tipo, alvo) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -495,7 +536,7 @@ function gerarDocx(dados) {
     "word/_rels/document.xml.rels": strToU8(relDe("header", "header1.xml")),
     "word/header1.xml": strToU8(headerXml),
     "word/_rels/header1.xml.rels": strToU8(relDe("image", "media/logo.png")),
-    "word/media/logo.png": new Uint8Array(lerLogo()),
+    "word/media/logo.png": new Uint8Array(png),
   }, { level: 6 }));
 }
 
@@ -553,6 +594,15 @@ async function fornecedoresContrato() {
   return all(`SELECT id, nome, fantasia, cnpj, telefone FROM estoque_fornecedores
     WHERE COALESCE(ativo,1)<>0 AND COALESCE(cnpj,'')<>'' ORDER BY lower(nome), id`);
 }
+async function clienteDaOportunidade(op) {
+  let tom = {};
+  if (op && op.cliente_id) {
+    const t0 = await one("SELECT nome, cpf_cnpj, codigo_lumeris, dados FROM fiscal_tomadores WHERE id=$1",
+      [op.cliente_id]);
+    if (t0) tom = { ...jsonMapa(t0.dados), nome: t0.nome, cpf_cnpj: t0.cpf_cnpj, codigo_lumeris: t0.codigo_lumeris };
+  }
+  return completarCliente(tom, op);
+}
 async function contextoContrato(precId) {
   const prec = await one("SELECT * FROM precificacoes WHERE id=$1", [precId]);
   if (!prec) throw new ApiError("Proposta não encontrada.");
@@ -568,23 +618,18 @@ async function contextoContrato(precId) {
   prec.entrada = { ...asMap(prec.entrada), kit_snap: await require("./kits-homologacoes").equipamentosDaProposta(prec.entrada) };
   const op = prec.oportunidade_id ? await one(
     "SELECT * FROM crm_oportunidades WHERE id=$1", [prec.oportunidade_id]) : null;
-  let tom = {};
-  if (op && op.cliente_id) {
-    const t0 = await one("SELECT nome, cpf_cnpj, codigo_lumeris, dados FROM fiscal_tomadores WHERE id=$1",
-      [op.cliente_id]);
-    if (t0) tom = { ...jsonMapa(t0.dados), nome: t0.nome, cpf_cnpj: t0.cpf_cnpj, codigo_lumeris: t0.codigo_lumeris };
-  }
-  const { cliente, fonte } = await completarCliente(tom, op);
+  const { cliente, fonte } = await clienteDaOportunidade(op);
+  const empresa = String((op && op.empresa) || prec.empresa || "LUMERIS").toUpperCase();
   let emp = {};
   const fe = await one("SELECT dados FROM fiscal_empresas WHERE empresa=$1",
-    [prec.empresa || (op && op.empresa) || "LUMERIS"]).catch(() => null);
+    [empresa]).catch(() => null);
   if (fe) emp = jsonMapa(fe.dados);
   const anterior = await one(
     `SELECT c.dados FROM contratos c JOIN precificacoes p ON p.id=c.precificacao_id
-     WHERE COALESCE(NULLIF(p.empresa,''),'LUMERIS')=$1 AND c.precificacao_id<>$2
+     WHERE COALESCE(NULLIF(c.dados::jsonb->>'empresa',''),NULLIF(p.empresa,''),'LUMERIS')=$1 AND c.precificacao_id<>$2
      ORDER BY c.atualizado_em DESC LIMIT 1`,
-    [prec.empresa || (op && op.empresa) || "LUMERIS", precId]).catch(() => null);
-  return { prec, op, tom: cliente, fonteCliente: fonte, emp,
+    [empresa, precId]).catch(() => null);
+  return { prec, op, empresa, tom: cliente, fonteCliente: fonte, emp, config: await configContrato(),
     anterior: anterior ? jsonMapa(anterior.dados) : {} };
 }
 async function contratoSalvo(precId) {
@@ -596,7 +641,11 @@ async function contratoSalvo(precId) {
 async function previaContrato(precId, extra) {
   const ctx = await contextoContrato(precId);
   const salvo = await contratoSalvo(precId);
-  const base = salvo && !extra ? salvo.dados : null;
+  let base = salvo && !extra ? salvo.dados : null;
+  // a empresa mudou depois de gerar: o que é dela vem de novo do cadastro
+  if (base && base.empresa && base.empresa !== ctx.empresa) {
+    base = Object.fromEntries(Object.entries(base).filter(([k]) => !/^(contratada_|representante_|conta_recebimento|cidade_assinatura)/.test(k)));
+  }
   const { dados, faltantes } = montarDados({ ...ctx, extra: { ...(base || {}), ...asMap(extra) } });
   // cadastro para completar na própria tela; o documento só vai se nenhum outro cadastro já o tem
   const cid = ctx.op && ctx.op.cliente_id;
@@ -604,7 +653,9 @@ async function previaContrato(precId, extra) {
   const outro = cid && docCli ? await one(
     "SELECT id FROM fiscal_tomadores WHERE cpf_cnpj=$1 AND id<>$2", [docCli, cid]) : null;
   const cliente = cid ? { ...ctx.tom, id: cid, ...(outro ? { cpf_cnpj: "" } : {}) } : null;
-  return { dados, faltantes, cliente, fonte_cliente: ctx.fonteCliente, campos: CAMPOS.map(([campo, rotulo, obrigatorio]) =>
+  const contas = ctx.config.contas.filter((c) => c.empresa === ctx.empresa)
+    .map((c) => ({ nome: [c.banco, c.conta && `conta ${c.conta}`].filter(Boolean).join(" · "), linhas: linhasConta({ ...c, documento: fmtDoc(c.documento) }) }));
+  return { dados, faltantes, contas, empresa: ctx.empresa, empresa_proposta: String(ctx.prec.empresa || ctx.empresa).toUpperCase(), cliente, fonte_cliente: ctx.fonteCliente, campos: CAMPOS.map(([campo, rotulo, obrigatorio]) =>
       ({ campo, rotulo, obrigatorio })),
     contrato: salvo ? { id: salvo.id, numero: salvo.numero, status: salvo.status,
       atualizado_em: salvo.atualizado_em } : null,
@@ -659,6 +710,26 @@ async function arquivoContrato(precId, formato, imprimir) {
   return { contentType: "application/pdf", nome: nomeBase + ".pdf", abrir: !!imprimir,
     buffer: await gerarPdf(salvo.dados, salvo.numero, imprimir) };
 }
+/* O que falta para o contrato, por etapa do CRM (só os nomes dos campos). Antes da proposta, confere só o cliente. */
+const ETAPA = [[/^contratante_/, "dados"], [/^instalacao_/, "arquivos"], [/^(contratada|representante)_/, "config"], [/./, "precificacao"]];
+async function faltasDoContrato(opId) {
+  const op = await one("SELECT * FROM crm_oportunidades WHERE id=$1", [opId]);
+  if (!op) throw new ApiError("Oportunidade não encontrada.", 404);
+  const props = await all("SELECT id, entrada FROM precificacoes WHERE oportunidade_id=$1 ORDER BY id DESC", [opId]);
+  const le = props.find((p) => (require("./proposta-modelos").normalizarModelo(jsonMapa(p.entrada).modelo) || "LE") === "LE");
+  let r;
+  if (le) r = await previaContrato(le.id);
+  else {
+    const { cliente } = await clienteDaOportunidade(op);
+    r = montarDados({ op, tom: cliente, prec: { cliente: op.cliente_nome } });
+    r.faltantes = r.faltantes.filter((f) => f.campo.startsWith("contratante_"));
+  }
+  const nomes = new Set(r.faltantes.map((f) => f.campo));
+  return { proposta: !!le, contrato: (r.contrato && r.contrato.numero) || null, faltas: r.faltantes
+    // sem conta de energia, o local da obra acompanha o endereço do cliente: não cobra duas vezes
+    .filter((f) => !(f.campo.startsWith("instalacao_") && nomes.has(f.campo.replace("instalacao_", "contratante_"))))
+    .map((f) => ({ etapa: ETAPA.find(([re]) => re.test(f.campo))[1], rotulo: f.rotulo.replace(/ \(.*\)$/, "") })) };
+}
 /* Proposta LE mais recente do cliente (nome ou ID L001), para o
  * Lumerinho achar o que contratar sem chutar entre várias. */
 async function propostaLeDoCliente(termo) {
@@ -681,4 +752,4 @@ async function propostaLeDoCliente(termo) {
 
 module.exports = { CAMPOS, montarDados, paragrafos, textoContrato, gerarPdf,
   gerarDocx, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
-  propostaLeDoCliente, fornecedoresContrato, completarCliente };
+  propostaLeDoCliente, fornecedoresContrato, completarCliente, faltasDoContrato };
