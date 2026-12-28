@@ -33,13 +33,15 @@
 .v2-app .cli-editar { flex: none; }
 
 .v2-app .cli-servicos { border-top: 1px solid var(--line); background: var(--paper, #f3f4f0); padding: 6px 14px 10px; }
-.v2-app .cli-serv-cab, .v2-app .cli-servico { display: grid; align-items: center; gap: 6px 14px; grid-template-columns: 118px minmax(130px, 1fr) 150px 104px 118px 128px; }
-.v2-app .cli-servicos.sem-valor .cli-serv-cab, .v2-app .cli-servicos.sem-valor .cli-servico { grid-template-columns: 118px minmax(130px, 1fr) 150px 104px 118px; }
+.v2-app .cli-serv-cab, .v2-app .cli-servico { display: grid; align-items: center; gap: 6px 14px; grid-template-columns: minmax(0, 168px) minmax(130px, 1fr) 150px 104px 118px 128px; }
+.v2-app .cli-servicos.sem-valor .cli-serv-cab, .v2-app .cli-servicos.sem-valor .cli-servico { grid-template-columns: minmax(0, 168px) minmax(130px, 1fr) 150px 104px 118px; }
 .v2-app .cli-serv-cab { padding: 8px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .v2-app .cli-serv-cab .num, .v2-app .cli-servico .num { text-align: right; }
 .v2-app .cli-servico { width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; margin-top: 6px; cursor: pointer; }
 .v2-app .cli-servico:hover { border-color: var(--gold-deep); }
-.v2-app .cli-codigo { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Código longo (ex.: ISS-062-07-2026) corta com reticências dentro da
+   própria coluna, nunca invade a vizinha (28/12/2026, captura do Rayan). */
+.v2-app .cli-codigo { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .v2-app .cli-tipo { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-app .cli-data { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .v2-app .cli-valor { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -58,9 +60,11 @@
 
 .v2-app .cli-semvinculo h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .v2-app .cli-linhas { display: grid; gap: 8px; margin-top: 10px; max-height: 460px; overflow-y: auto; padding-right: 2px; }
-.v2-app .cli-linha { display: grid; grid-template-columns: 118px minmax(120px, .8fr) minmax(160px, 1.2fr) 128px minmax(240px, 1fr); gap: 6px 14px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; background: var(--card, #fff); }
+.v2-app .cli-linha { display: grid; grid-template-columns: minmax(0, 168px) minmax(120px, .8fr) minmax(160px, 1.2fr) 128px minmax(240px, 1fr); gap: 6px 14px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; background: var(--card, #fff); }
 .v2-app .cli-linha .cli-nome-proj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.v2-app .cli-ligar { display: flex; gap: 6px; min-width: 0; }
+.v2-app .cli-linha .cli-valor { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.v2-app .cli-ligar { display: flex; gap: 6px; min-width: 0; justify-content: flex-end; }
+.v2-app .cli-ligar .btn { flex: none; white-space: nowrap; }
 .v2-app .cli-ligar select { flex: 1; min-width: 0; min-height: 34px; }
 
 @media (max-width: 900px) {
@@ -76,7 +80,7 @@
   .v2-app .cli-linha .cli-codigo { grid-area: codigo; }
   .v2-app .cli-linha .cli-valor { grid-area: valor; }
   .v2-app .cli-linha .cli-nome-proj { grid-area: nome; white-space: normal; }
-  .v2-app .cli-linha .cli-ligar { grid-area: ligar; }
+  .v2-app .cli-linha .cli-ligar { grid-area: ligar; justify-content: flex-start; flex-wrap: wrap; }
   .v2-app .cli-linha .cli-tipo { display: none; }
 }
 @media (max-width: 640px) {
