@@ -146,9 +146,9 @@ function drawPageThree(page, data, fonts, PDFLib) {
    [`INVERSOR SOLAR`, safeText(data.inverterBrand || "A DEFINIR"), data.inverterPower || "", number(data.inverterQuantity, 0), 570],
    [safeText(data.extraEquipment?.[0]?.name || ""), safeText(data.extraEquipment?.[0]?.detail || ""), safeText(data.extraEquipment?.[0]?.extra || ""), safeText(data.extraEquipment?.[0]?.quantity || ""), 546],
    [safeText(data.extraEquipment?.[1]?.name || ""), safeText(data.extraEquipment?.[1]?.detail || ""), safeText(data.extraEquipment?.[1]?.extra || ""), safeText(data.extraEquipment?.[1]?.quantity || ""), 522],
-   [`ESTRUTURA DE FIXAÇÃO EM TELHADO`, safeText(data.roofType || "A DEFINIR").toUpperCase(), "KIT", "1", 498],
-   [`CABOS SOLAR`, "6MM²", "KIT", "1", 474],
-   [`MONITORAMENTO / ATERRAMENTO / STRING BOX OU PROTEÇÃO / HOMOLOGAÇÃO`, "", "", "INCLUSO", 450],
+   [`ESTRUTURA DE FIXAÇÃO EM TELHADO`, "", safeText(data.roofType || "A DEFINIR").toUpperCase(), "1", 498],
+   [`CABOS SOLAR`, safeText(data.cableGauge || "6MM²"), safeText(data.cableKit || "KIT"), "1", 474],
+   [safeText(data.included || `MONITORAMENTO / ATERRAMENTO / STRING BOX OU PROTEÇÃO / HOMOLOGAÇÃO`), "", "", "INCLUSO", 450],
   ];
   rows.forEach(([label, detail, extra, quantity, y], index) => {
    const size = index === 6 ? 6.4 : 8.1;
@@ -157,8 +157,10 @@ function drawPageThree(page, data, fonts, PDFLib) {
     drawWrapped(page, label, { x: frame.x + 5, y, width: contentWidth - 10, font: fonts.regular, size, maxLines: 1, pdfColor: black, align: "left" });
    } else {
     drawWrapped(page, label, { x: frame.x + 5, y, width: 188, font: fonts.regular, size: index === 4 ? 7.1 : size, maxLines: 1, pdfColor: black, align: "left" });
-    if (detail) drawWrapped(page, detail, { x: frame.x + 193, y, width: 96, font: fonts.regular, size, maxLines: 1, pdfColor: black, align: "center" });
-    if (extra) drawWrapped(page, extra, { x: frame.x + 289, y, width: 70, font: fonts.regular, size, maxLines: 1, pdfColor: black, align: "center" });
+    if (detail) drawWrapped(page, detail, { x: frame.x + 140, y, width: 148, font: fonts.regular, size, maxLines: 1, pdfColor: black, align: "center" });
+    // estrutura com nome comprido usa também o espaço do meio
+    const largo = !detail && fonts.regular.widthOfTextAtSize(safeText(extra), size) > 68;
+    if (extra) drawWrapped(page, extra, { x: frame.x + (largo ? 175 : 289), y, width: largo ? 180 : 70, font: fonts.regular, size, maxLines: 1, pdfColor: black, align: "center" });
    }
    drawCentered(page, quantity, frame.quantityX, y, frame.x + frame.width - frame.quantityX, fonts.bold, size === 6.6 ? 7.5 : 8.5, black);
   });

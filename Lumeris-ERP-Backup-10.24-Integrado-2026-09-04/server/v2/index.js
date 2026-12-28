@@ -188,7 +188,7 @@ async function rotaConsulta(sub) {
     try {
       const d = await buscarJson(`https://brasilapi.com.br/api/cep/v2/${digitos}`);
       valor = { cep: digitos, logradouro: d.street || "", bairro: d.neighborhood || "",
-        municipio: d.city || "", uf: d.state || "", cod_municipio: "" };
+        municipio: d.city || "", uf: d.state || "", cod_municipio: (d.ibge && d.ibge.city) || "" };
     } catch {
       const d = await buscarJson(`https://viacep.com.br/ws/${digitos}/json/`);
       if (d.erro) throw new ApiError("CEP não encontrado.", 404);
@@ -222,8 +222,10 @@ async function rotaConsulta(sub) {
 
 function responder(res, r) {
   if (r.arquivo) {
+    // arquivo para abrir na aba (imprimir): a política das páginas impede o leitor de PDF do navegador
+    if (r.arquivo.abrir) res.removeHeader("Content-Security-Policy");
     res.setHeader("Content-Type", r.arquivo.contentType || "application/octet-stream");
-    res.setHeader("Content-Disposition", `attachment; filename="${String(r.arquivo.nome || "arquivo").replace(/["\r\n]/g, "_")}"`);
+    res.setHeader("Content-Disposition", `${r.arquivo.abrir ? "inline" : "attachment"}; filename="${String(r.arquivo.nome || "arquivo").replace(/["\r\n]/g, "_")}"`);
     return res.send(r.arquivo.buffer);
   }
   return res.json(r.valor === undefined ? { ok: true } : r.valor);

@@ -1,7 +1,7 @@
 // RH e Pessoas › Terceiros (2/12/2026): empresas prestadoras e as pessoas delas, fora da folha. A validade do ASO, da
 // NR-35 e da NR-10 só avisa (vencido / vence em até 30 dias). As pessoas ativas aparecem no App de campo.
 import { useEffect, useState } from 'react'
-import { api, dateBR } from '../lib'
+import { api, dateBR, preencherCnpj } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 
 const DOCS = [['aso_validade', 'ASO'], ['nr35_validade', 'NR-35'], ['nr10_validade', 'NR-10']]
@@ -51,6 +51,10 @@ function PessoaModal({ p, empresas, funcoes, onClose, onSalvo }) {
 function EmpresaModal({ e, onClose, onSalvo }) {
   const [f, setF] = useState({ ativo: true, ...e, cnpj: fmtCnpj(e.cnpj) }), [erro, setErro] = useState('')
   const u = (k) => (ev) => setF({ ...f, [k]: ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value })
+  async function cnpjSaiu() {
+    const r = await preencherCnpj(f, f.cnpj, { fantasia: null, cep: null, logradouro: null, numero: null, complemento: null, bairro: null, municipio: null, uf: null, cod_municipio: null, cnae: null })
+    setF((x) => ({ ...r.obj, ...Object.fromEntries(Object.entries(x).filter(([, v]) => String(v ?? '').trim())) })); setErro(r.erro ? 'CNPJ: ' + r.erro : '')
+  }
   async function salvar() {
     try { await api(e.id ? `pessoas/prestadoras/${e.id}` : 'pessoas/prestadoras', { method: e.id ? 'PUT' : 'POST', body: f }); onSalvo(e.id ? 'Empresa salva.' : 'Empresa cadastrada.') }
     catch (x) { setErro(x.message) }
@@ -64,7 +68,7 @@ function EmpresaModal({ e, onClose, onSalvo }) {
       <button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" disabled={!String(f.razao || '').trim()} onClick={salvar}>Salvar</button></>}>
     <div className="fields">
       <Field label="Razão social"><input autoFocus value={f.razao || ''} onChange={u('razao')} /></Field>
-      <Field label="CNPJ"><input value={f.cnpj || ''} onChange={u('cnpj')} placeholder="00.000.000/0000-00" inputMode="numeric" /></Field>
+      <Field label="CNPJ"><input value={f.cnpj || ''} onChange={u('cnpj')} onBlur={cnpjSaiu} placeholder="preenche o resto" inputMode="numeric" /></Field>
       <Field label="Contato (nome)"><input value={f.contato || ''} onChange={u('contato')} /></Field>
       <Field label="Telefone"><input value={f.telefone || ''} onChange={u('telefone')} inputMode="tel" /></Field>
       <Field label="E-mail"><input type="email" value={f.email || ''} onChange={u('email')} /></Field>

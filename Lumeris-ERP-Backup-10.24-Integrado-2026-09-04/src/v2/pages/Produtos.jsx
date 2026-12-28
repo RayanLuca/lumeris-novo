@@ -2,7 +2,7 @@
 // aprovação e para o fornecedor) e curva ABC das saídas para obras. Tipo do produto: material de obra entra no giro e na
 // curva ABC; uso interno e patrimônio ficam em contas à parte.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, brl, dateBR, download, isNum, money, useApp } from '../lib'
+import { api, brl, dateBR, download, isNum, money, preencherCnpj, useApp } from '../lib'
 import { Badge, Field, Kpi, Modal, useToast } from '../components/ui'
 import { filtraBusca } from '../lib/busca'
 import { Carrinho } from './EstoqueNovo'
@@ -116,6 +116,10 @@ function BuscaFornecedor({ forns, value, onChange, onNovo, disabled }) {
   async function cadastrar() {
     try { const r = await api('estoque/fornecedores', { method: 'POST', body: novo }); await onNovo(r.id); onChange(r.id); setNovo(null); setQ(''); setErro('') } catch (e) { setErro(e.message) }
   }
+  async function cnpjSaiu() {
+    const r = await preencherCnpj(novo, novo.cnpj, { razao: 'nome', fantasia: 'fantasia', municipio: 'cidade', cep: null, logradouro: null, numero: null, complemento: null, bairro: null, uf: null, cod_municipio: null, cnae: null })
+    setNovo((x) => x && { ...r.obj, ...Object.fromEntries(Object.entries(x).filter(([, v]) => String(v ?? '').trim())) }); setErro(r.erro ? 'CNPJ: ' + r.erro : '')
+  }
   if (atual) return <div className="row" style={{ gap: 8 }}><b>{atual.nome}</b><span className="muted">{fmt(atual.cnpj)}</span>
     {!disabled && <button className="btn sm" onClick={() => { onChange(''); setQ('') }}>Trocar</button>}</div>
   if (disabled) return <span className="muted">A definir (cotação)</span>
@@ -123,7 +127,7 @@ function BuscaFornecedor({ forns, value, onChange, onNovo, disabled }) {
     {erro && <div className="err" style={{ marginBottom: 6 }}>{erro}</div>}
     <div className="fields">
       <Field label="Nome *"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} autoFocus /></Field>
-      <Field label="CNPJ"><input value={novo.cnpj} onChange={(e) => setNovo({ ...novo, cnpj: e.target.value })} /></Field>
+      <Field label="CNPJ"><input value={novo.cnpj} onChange={(e) => setNovo({ ...novo, cnpj: e.target.value })} onBlur={cnpjSaiu} placeholder="Preenche o nome sozinho" /></Field>
       <Field label="Telefone"><input value={novo.telefone} onChange={(e) => setNovo({ ...novo, telefone: e.target.value })} /></Field>
       <Field label="E-mail"><input value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })} /></Field>
     </div>

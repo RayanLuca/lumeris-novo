@@ -62,7 +62,7 @@ function Historico({ id }) {
   </div>
 }
 
-export function ClienteModal({ c, onClose, onSalvo }) {
+export function ClienteModal({ c, onClose, onSalvo, semExcluir }) {
   const [ed, setEd] = useState({ ...VAZIO, ...c, cpf_cnpj: fmtDoc(c.cpf_cnpj || '') })
   const [erro, setErro] = useState(''), [info, setInfo] = useState('')
   const u = (k) => (e) => setEd((x) => ({ ...x, [k]: e.target.value }))
@@ -85,7 +85,7 @@ export function ClienteModal({ c, onClose, onSalvo }) {
   }
   return (
     <Modal title={ed.id ? `Cliente · ${ed.nome}` : 'Novo cliente'} onClose={onClose} wide
-      footer={<>{ed.id && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={excluir}>Excluir</button>}<button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" onClick={salvar}>Salvar</button></>}>
+      footer={<>{ed.id && !semExcluir && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={excluir}>Excluir</button>}<button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" onClick={salvar}>Salvar</button></>}>
       {erro && <div className="err">{erro}</div>}
       {info && <div className="note info" style={{ marginBottom: 8 }}>{info}</div>}
       <div className="fields">

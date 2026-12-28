@@ -14,7 +14,7 @@
  * Gerar contrato não emite nota/boleto nem baixa pagamento. */
 const fs = require("fs");
 const path = require("path");
-const { query, one, transacao } = require("../core/database");
+const { query, one, all, transacao } = require("../core/database");
 const { ApiError } = require("../core/auth-util");
 const { s, str, asMap, hojeIso } = require("./_util");
 
@@ -173,6 +173,8 @@ function enderecoDe(d) {
   return [`${texto(d.logradouro)} ${texto(d.numero)}`.trim(),
     texto(d.complemento), texto(d.bairro)].filter(Boolean).join(", ");
 }
+const prazoKit = (entrada, campo, re) =>
+  Number((texto(asMap(asMap(entrada).kit_snap)[campo], 60).match(re) || [])[1]) || 0;
 function itensDoKit(entrada, resultado) {
   const e = asMap(entrada), kit = asMap(e.kit_snap);
   const itens = [];
@@ -207,7 +209,7 @@ function itensDoKit(entrada, resultado) {
  * oportunidade, do cadastro do cliente e da empresa; `extra` são os
  * campos editados na prévia ou respondidos no Lumerinho. Devolve
  * { dados, faltantes } — faltante nunca é inventado. */
-function montarDados({ prec, op, tom, emp, extra } = {}) {
+function montarDados({ prec, op, tom, emp, anterior, extra } = {}) {
   const p = asMap(prec), o = asMap(op), t = asMap(tom), em = asMap(emp);
   const entrada = asMap(p.entrada), resultado = asMap(p.resultado);
   const opcao = asMap(asMap(resultado.opcoes)[p.opcao] || asMap(resultado.opcoes).completa);
@@ -216,6 +218,7 @@ function montarDados({ prec, op, tom, emp, extra } = {}) {
   const formas = { avista: "à vista, por PIX ou boleto", financiamento: "por financiamento bancário",
     cartao: "no cartão de crédito, com juros do parcelamento por conta do cliente" };
   const rep = asMap(em.representante || em.responsavel);
+  const ant = asMap(anterior);   // representante do último contrato desta empresa
   const dados = {
     modelo: "LE",
     contratante_nome: texto(p.cliente || o.cliente_nome || t.nome, 200),
@@ -232,9 +235,10 @@ function montarDados({ prec, op, tom, emp, extra } = {}) {
     pagamento: valor && formas[forma]
       ? [`${brl(valor)} (${valorExtenso(valor)}), a serem pagos ${formas[forma]}.`] : [],
     prazo_instalacao_dias: 20,
-    garantia_servico_meses: 12,
-    garantia_modulos_anos: 15,
-    garantia_inversor_anos: 10,
+    // garantias do kit ("15 anos / 30 anos" = 15); sem kit, o padrão do modelo
+    garantia_servico_meses: prazoKit(entrada, "garantia_servico", /(\d+)\s*m[eê]s/i) || 12,
+    garantia_modulos_anos: prazoKit(entrada, "garantia_modulo", /(\d+)\s*ano/i) || 15,
+    garantia_inversor_anos: prazoKit(entrada, "garantia_inversor", /(\d+)\s*ano/i) || 10,
     contratada_nome: texto(em.razao || em.fantasia ||
       (String(p.empresa || o.empresa || "").toUpperCase() === "LUMERIS" ? "LUMERIS ENGENHARIA LTDA" : ""), 200),
     contratada_documento: fmtDoc(em.cnpj),
@@ -242,13 +246,13 @@ function montarDados({ prec, op, tom, emp, extra } = {}) {
     contratada_cep: texto(em.cep, 12),
     contratada_cidade: texto(em.municipio, 80),
     contratada_uf: texto(em.uf, 2).toUpperCase(),
-    representante_nome: texto(rep.nome || em.representante_nome || em.responsavel_nome, 200),
-    representante_rg: texto(rep.rg || em.representante_rg, 30),
-    representante_documento: fmtDoc(rep.cpf || rep.documento || em.representante_cpf),
-    representante_endereco: enderecoDe(rep) || texto(em.representante_endereco, 200),
-    representante_cep: texto(rep.cep || em.representante_cep, 12),
-    representante_cidade: texto(rep.municipio || rep.cidade || em.representante_cidade, 80),
-    representante_uf: texto(rep.uf || em.representante_uf, 2).toUpperCase(),
+    representante_nome: texto(rep.nome || em.representante_nome || em.responsavel_nome || ant.representante_nome, 200),
+    representante_rg: texto(rep.rg || em.representante_rg || ant.representante_rg, 30),
+    representante_documento: fmtDoc(rep.cpf || rep.documento || em.representante_cpf || ant.representante_documento),
+    representante_endereco: enderecoDe(rep) || texto(em.representante_endereco || ant.representante_endereco, 200),
+    representante_cep: texto(rep.cep || em.representante_cep || ant.representante_cep, 12),
+    representante_cidade: texto(rep.municipio || rep.cidade || em.representante_cidade || ant.representante_cidade, 80),
+    representante_uf: texto(rep.uf || em.representante_uf || ant.representante_uf, 2).toUpperCase(),
     cidade_assinatura: texto(em.municipio || "Sorocaba", 80),
     data: hojeIso(),
   };
@@ -271,7 +275,8 @@ function montarDados({ prec, op, tom, emp, extra } = {}) {
   if (!dados.instalacao_uf) dados.instalacao_uf = dados.contratante_uf;
   const faltantes = CAMPOS
     .filter(([campo, , obrigatorio]) => obrigatorio &&
-      (Array.isArray(dados[campo]) ? !dados[campo].length : !dados[campo]))
+      // "nº ___" é o endereço vindo do CEP, ainda sem o número
+      (Array.isArray(dados[campo]) ? !dados[campo].length : !dados[campo] || String(dados[campo]).includes("___")))
     .map(([campo, rotulo]) => ({ campo, rotulo, pergunta: PERGUNTAS[campo] || `Qual é: ${rotulo}?` }));
   return { dados, faltantes };
 }
@@ -375,7 +380,7 @@ const LOGO = { w: 131.35, h: 76, topo: 11.2, corpo: 92 };
 
 /* PDF A4 com o mesmo pdf-lib das propostas; texto justificado simples,
  * rodapé com endereço da contratada como no modelo. */
-async function gerarPdf(dados, numero) {
+async function gerarPdf(dados, numero, imprimir) {
   const PDFLib = require(path.resolve(__dirname, "../../../public/assets/vendor/pdf-lib.min.js"));
   const doc = await PDFLib.PDFDocument.create();
   const regular = await doc.embedFont(PDFLib.StandardFonts.TimesRoman);
@@ -428,6 +433,8 @@ async function gerarPdf(dados, numero) {
     }
     y -= 8;
   }
+  // aberto para imprimir: o leitor de PDF já abre a janela de impressão
+  if (imprimir) doc.catalog.set(PDFLib.PDFName.of("OpenAction"), doc.context.obj({ Type: "Action", S: "Named", N: "Print" }));
   return Buffer.from(await doc.save());
 }
 
@@ -484,6 +491,59 @@ function gerarDocx(dados) {
 }
 
 /* ------------------------------------------------------------ banco */
+/* O cadastro ligado à oportunidade costuma ter só o nome. O que falta
+ * (documento, endereço, contato) é procurado no resto do sistema: outros
+ * cadastros e notas emitidas do MESMO cliente. Só completa o vazio, e só
+ * com certeza de quem é: mesmo CPF/CNPJ, ou mesmo nome completo (três
+ * palavras ou mais, ou o mesmo telefone) com um único documento. */
+const ENDERECO = ["cep", "logradouro", "numero", "complemento", "bairro", "municipio", "cod_municipio", "uf"];
+const digitos = (v) => String(v == null ? "" : v).replace(/\D/g, "");
+const chaveNome = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .toUpperCase().trim().split(/\s+/).join(" ");
+async function completarCliente(tom, op) {
+  const base = { ...tom };
+  const nome = chaveNome(base.nome || (op && op.cliente_nome));
+  if (!base.cpf_cnpj && op && op.cpf_cnpj) base.cpf_cnpj = op.cpf_cnpj;
+  const falta = () => !digitos(base.cpf_cnpj) || !base.logradouro || !base.cep;
+  if (!falta() || !nome) return { cliente: base, fonte: null };
+  const fone = digitos(base.telefone || (op && op.telefone)).slice(-8);
+  const doc = digitos(base.cpf_cnpj);
+  const mesmo = (c) => {
+    const d = digitos(c.cpf_cnpj);
+    if (doc && d) return doc === d;
+    if (chaveNome(c.nome) !== nome) return false;
+    return nome.split(" ").length >= 3 || (fone.length === 8 && digitos(c.telefone).slice(-8) === fone);
+  };
+  const achados = [];
+  for (const t of await all("SELECT id, nome, cpf_cnpj, dados FROM fiscal_tomadores ORDER BY atualizado_em DESC")) {
+    if (op && String(t.id) === String(op.cliente_id)) continue;
+    const c = { ...jsonMapa(t.dados), nome: t.nome, cpf_cnpj: t.cpf_cnpj };
+    if (mesmo(c)) achados.push([c, "outro cadastro do mesmo cliente"]);
+  }
+  for (const n of await all("SELECT tomador FROM fiscal_notas WHERE tomador IS NOT NULL ORDER BY id DESC").catch(() => [])) {
+    const c = jsonMapa(n.tomador);
+    if (mesmo(c)) achados.push([c, "nota fiscal emitida para ele"]);
+  }
+  // dois documentos diferentes com o mesmo nome: não dá para saber qual é
+  if (new Set(achados.map(([c]) => digitos(c.cpf_cnpj)).filter(Boolean)).size > 1) return { cliente: base, fonte: null };
+  const usadas = new Set();
+  for (const [c, fonte] of achados) {
+    if (!digitos(base.cpf_cnpj) && digitos(c.cpf_cnpj)) { base.cpf_cnpj = c.cpf_cnpj; usadas.add(fonte); }
+    // endereço entra inteiro de uma fonte só, nunca rua de uma e CEP de outra
+    if (!base.logradouro && c.logradouro && (!digitos(base.cep) || digitos(base.cep) === digitos(c.cep))) {
+      for (const k of ENDERECO) base[k] = c[k] || "";
+      usadas.add(fonte);
+    }
+    for (const k of ["telefone", "email"]) if (!base[k] && c[k]) base[k] = c[k];
+  }
+  return { cliente: base, fonte: usadas.size ? [...usadas].join(" e ") : null };
+}
+/* Fornecedores do cadastro (Estoque › Fornecedores) para escolher no
+ * contrato; o endereço vem da consulta do CNPJ na tela. */
+async function fornecedoresContrato() {
+  return all(`SELECT id, nome, fantasia, cnpj, telefone FROM estoque_fornecedores
+    WHERE COALESCE(ativo,1)<>0 AND COALESCE(cnpj,'')<>'' ORDER BY lower(nome), id`);
+}
 async function contextoContrato(precId) {
   const prec = await one("SELECT * FROM precificacoes WHERE id=$1", [precId]);
   if (!prec) throw new ApiError("Proposta não encontrada.");
@@ -495,19 +555,28 @@ async function contextoContrato(precId) {
     throw new ApiError(`O modelo de contrato enviado é de instalação (LE); ` +
       `a proposta ${modelo} ainda não tem modelo de contrato próprio.`);
   }
+  // mesmos equipamentos que saem no PDF da proposta
+  prec.entrada = { ...asMap(prec.entrada), kit_snap: await require("./kits-homologacoes").equipamentosDaProposta(prec.entrada) };
   const op = prec.oportunidade_id ? await one(
     "SELECT * FROM crm_oportunidades WHERE id=$1", [prec.oportunidade_id]) : null;
   let tom = {};
   if (op && op.cliente_id) {
-    const t0 = await one("SELECT nome, cpf_cnpj, dados FROM fiscal_tomadores WHERE id=$1",
+    const t0 = await one("SELECT nome, cpf_cnpj, codigo_lumeris, dados FROM fiscal_tomadores WHERE id=$1",
       [op.cliente_id]);
-    if (t0) tom = { ...jsonMapa(t0.dados), nome: t0.nome, cpf_cnpj: t0.cpf_cnpj };
+    if (t0) tom = { ...jsonMapa(t0.dados), nome: t0.nome, cpf_cnpj: t0.cpf_cnpj, codigo_lumeris: t0.codigo_lumeris };
   }
+  const { cliente, fonte } = await completarCliente(tom, op);
   let emp = {};
   const fe = await one("SELECT dados FROM fiscal_empresas WHERE empresa=$1",
     [prec.empresa || (op && op.empresa) || "LUMERIS"]).catch(() => null);
   if (fe) emp = jsonMapa(fe.dados);
-  return { prec, op, tom, emp };
+  const anterior = await one(
+    `SELECT c.dados FROM contratos c JOIN precificacoes p ON p.id=c.precificacao_id
+     WHERE COALESCE(NULLIF(p.empresa,''),'LUMERIS')=$1 AND c.precificacao_id<>$2
+     ORDER BY c.atualizado_em DESC LIMIT 1`,
+    [prec.empresa || (op && op.empresa) || "LUMERIS", precId]).catch(() => null);
+  return { prec, op, tom: cliente, fonteCliente: fonte, emp,
+    anterior: anterior ? jsonMapa(anterior.dados) : {} };
 }
 async function contratoSalvo(precId) {
   const r = await one("SELECT * FROM contratos WHERE precificacao_id=$1", [precId])
@@ -520,7 +589,13 @@ async function previaContrato(precId, extra) {
   const salvo = await contratoSalvo(precId);
   const base = salvo && !extra ? salvo.dados : null;
   const { dados, faltantes } = montarDados({ ...ctx, extra: { ...(base || {}), ...asMap(extra) } });
-  return { dados, faltantes, campos: CAMPOS.map(([campo, rotulo, obrigatorio]) =>
+  // cadastro para completar na própria tela; o documento só vai se nenhum outro cadastro já o tem
+  const cid = ctx.op && ctx.op.cliente_id;
+  const docCli = digitos(ctx.tom.cpf_cnpj);
+  const outro = cid && docCli ? await one(
+    "SELECT id FROM fiscal_tomadores WHERE cpf_cnpj=$1 AND id<>$2", [docCli, cid]) : null;
+  const cliente = cid ? { ...ctx.tom, id: cid, ...(outro ? { cpf_cnpj: "" } : {}) } : null;
+  return { dados, faltantes, cliente, fonte_cliente: ctx.fonteCliente, campos: CAMPOS.map(([campo, rotulo, obrigatorio]) =>
       ({ campo, rotulo, obrigatorio })),
     contrato: salvo ? { id: salvo.id, numero: salvo.numero, status: salvo.status,
       atualizado_em: salvo.atualizado_em } : null,
@@ -563,7 +638,7 @@ async function salvarContrato(precId, extra, quem) {
     return { id: r.id, numero, dados };
   });
 }
-async function arquivoContrato(precId, formato) {
+async function arquivoContrato(precId, formato, imprimir) {
   const salvo = await contratoSalvo(precId);
   if (!salvo) throw new ApiError("Gere o contrato antes de baixar o arquivo.");
   const nomeBase = `Contrato ${salvo.numero} - ${salvo.cliente_nome || ""}`
@@ -572,13 +647,12 @@ async function arquivoContrato(precId, formato) {
     return { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       nome: nomeBase + ".docx", buffer: gerarDocx(salvo.dados) };
   }
-  return { contentType: "application/pdf", nome: nomeBase + ".pdf",
-    buffer: await gerarPdf(salvo.dados, salvo.numero) };
+  return { contentType: "application/pdf", nome: nomeBase + ".pdf", abrir: !!imprimir,
+    buffer: await gerarPdf(salvo.dados, salvo.numero, imprimir) };
 }
 /* Proposta LE mais recente do cliente (nome ou ID L001), para o
  * Lumerinho achar o que contratar sem chutar entre várias. */
 async function propostaLeDoCliente(termo) {
-  const { all } = require("../core/database");
   let nome = texto(termo, 200);
   try {
     const cli = await require("./cliente-codigo").clientePorCodigo(all, nome);
@@ -598,4 +672,4 @@ async function propostaLeDoCliente(termo) {
 
 module.exports = { CAMPOS, montarDados, paragrafos, textoContrato, gerarPdf,
   gerarDocx, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
-  propostaLeDoCliente };
+  propostaLeDoCliente, fornecedoresContrato, completarCliente };

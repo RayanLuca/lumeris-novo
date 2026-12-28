@@ -804,7 +804,8 @@ async function salvarCliente(body, quem, ip) {
     if (doc !== "" && (await one(
       "SELECT id FROM fiscal_tomadores WHERE cpf_cnpj=$1 AND id<>$2", [doc, cid])))
       throw erro("Já existe outro cliente com este CPF/CNPJ.");
-    const dd = { ...tom };
+    // o que a tela não mostra (código da Aplicação 1, origem) continua no cadastro
+    const dd = { ...asMap(jm(antes.dados)), ...tom };
     delete dd.nome; delete dd.cpf_cnpj;
     await query(
       "UPDATE fiscal_tomadores SET nome=$1, cpf_cnpj=$2, dados=$3, atualizado_em=$4 WHERE id=$5",
