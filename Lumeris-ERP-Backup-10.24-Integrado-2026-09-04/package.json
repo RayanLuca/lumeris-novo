@@ -37,6 +37,8 @@
     "recharts": "2.15.0",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0",
+    "@tesseract.js-data/por": "^1.0.0",
     "@fontsource/montserrat": "5.1.0"
   },
   "engines": {

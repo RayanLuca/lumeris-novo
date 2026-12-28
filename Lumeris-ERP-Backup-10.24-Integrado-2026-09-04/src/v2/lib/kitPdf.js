@@ -10,7 +10,7 @@ const limpo = (t) => String(t || '').replace(/\s+/g, ' ').trim()
 // "12.345,67" / "12345.67" / "1.234" -> número
 export function numeroBR(v) {
   if (v === null || v === undefined) return null
-  let t = String(v).replace(/[R$\s]/g, '')
+  let t = String(v).replace(/[R$\s]/g, '').replace(';', ',')   // OCR às vezes lê a vírgula decimal como ;
   if (!t) return null
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
   else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '')
@@ -18,13 +18,30 @@ export function numeroBR(v) {
   return Number.isFinite(n) ? n : null
 }
 
-const MARCAS_MODULO = ['DAH', 'JA Solar', 'Jinko', 'Trina', 'Canadian', 'Longi', 'Risen', 'Hanwha', 'Qcells', 'OSDA', 'ZNSHINE', 'Honor', 'Sirius', 'Belenergy', 'Intelbras', 'WEG', 'Era Solar', 'Sunova', 'TCL', 'Astronergy', 'Seraphim', 'Leapton', 'TSUN']
-const MARCAS_INVERSOR = ['Auxsol', 'Growatt', 'Deye', 'Solis', 'Huawei', 'Fronius', 'SMA', 'GoodWe', 'Hoymiles', 'APsystems', 'Enphase', 'Intelbras', 'WEG', 'Chint', 'Sungrow', 'FoxESS', 'Kehua', 'Saj', 'Livoltek', 'Epever', 'Must', 'Renac', 'TSUN', 'Hoymiles']
+const MARCAS_MODULO = ['DAH', 'JA Solar', 'Jinko', 'Trina', 'Canadian', 'Longi', 'Risen', 'Hanwha', 'Qcells', 'OSDA', 'ZNSHINE', 'Honor', 'Sirius', 'Belenergy', 'Intelbras', 'WEG', 'Era Solar', 'Sunova', 'TCL', 'Astronergy', 'Seraphim', 'Leapton', 'TSUN', 'Ronma Solar', 'Ronma']
+const MARCAS_INVERSOR = ['Auxsol', 'Growatt', 'Deye', 'Solis', 'Huawei', 'Fronius', 'SMA', 'GoodWe', 'Hoymiles', 'APsystems', 'Enphase', 'Intelbras', 'WEG', 'Chint', 'Sungrow', 'FoxESS', 'Kehua', 'Saj', 'Livoltek', 'Epever', 'Must', 'Renac', 'TSUN', 'AresWatt']
 
 function marcaEm(linha, marcas) {
+  // vale a marca que aparece primeiro no trecho: na cotação BelEnergy o módulo é
+  // "RONMA SOLAR" na linha do produto, e "BELENERGY" (distribuidora) aparece depois
+  // nas ferragens — pela ordem da lista, a distribuidora roubava a marca do módulo.
   const l = semAcento(linha)
-  for (const m of marcas) if (l.includes(semAcento(m))) return m === 'DAH' ? 'DAH Solar' : m
-  return ''
+  let melhor = null
+  for (const m of marcas) {
+    const i = l.indexOf(semAcento(m))
+    if (i >= 0 && (!melhor || i < melhor.i || (i === melhor.i && m.length > melhor.m.length))) melhor = { m, i }
+  }
+  return melhor ? (melhor.m === 'DAH' ? 'DAH Solar' : melhor.m) : ''
+}
+
+// quantidade na linha seguinte à do produto, formato BelEnergy: "4 PC", "1PC", "3JG", "8M"
+function qtdLinhaSeguinte(linhas, idx) {
+  for (let j = idx + 1; j <= Math.min(idx + 3, linhas.length - 1); j++) {
+    const m = linhas[j].match(/^(\d{1,4})\s*(?:pc|jg|pt|un|unidades?)\b/i)
+    if (m) return Number(m[1])
+    if (!/^c[óo]d/i.test(linhas[j])) break
+  }
+  return null
 }
 
 // quantidade no começo da linha: "12x", "12 un", "12 unidades", "Qtd: 12"
@@ -34,7 +51,7 @@ function qtdEm(linha) {
 }
 
 function valorRS(linha) {
-  const m = String(linha).match(/R\$\s*([\d.]+(?:,\d{1,2})?)/i)
+  const m = String(linha).match(/R\$\s*([\d.]+(?:[,;]\d{1,2})?)/i)
   return m ? numeroBR(m[1]) : null
 }
 
@@ -60,7 +77,8 @@ export function kitDoTexto(linhasBrutas) {
     garantia_modulo: '', garantia_inversor: '', garantia_servico: '', ativo: true }
 
   // ---- módulo: linha com "módulo/painel/placa" + Wp, ou Wp solto com quantidade
-  for (const linha of linhas) {
+  for (let idx = 0; idx < linhas.length; idx++) {
+    const linha = linhas[idx]
     const l = semAcento(linha)
     const wp = linha.match(/(\d{3,4})\s*(?:wp|w)\b/i)
     if (!wp) continue
@@ -71,7 +89,7 @@ export function kitDoTexto(linhasBrutas) {
     if (ehModulo || !kit.modulo_wp) {
       kit.modulo_wp = wpNum
       const q = qtdEm(linha) || (linha.match(/(\d{1,4})\s*(?:modulos?|paineis|placas)/i) || [])[1] ||
-        (linha.match(/(\d{1,4})\s*(?:unidades?|un\.?|p[çc]s?)\b/i) || [])[1]
+        (linha.match(/(\d{1,4})\s*(?:unidades?|un\.?|p[çc]s?)\b/i) || [])[1] || qtdLinhaSeguinte(linhas, idx)
       if (q) kit.modulo_qtd = Number(q)
       const marca = marcaEm(linha, MARCAS_MODULO)
       if (marca) kit.modulo_marca = marca
@@ -85,13 +103,14 @@ export function kitDoTexto(linhasBrutas) {
   if (!kit.modulo_marca) kit.modulo_marca = marcaEm(texto, MARCAS_MODULO)
 
   // ---- inversores / microinversores: linha com a palavra + kW
-  for (const linha of linhas) {
+  for (let idx = 0; idx < linhas.length; idx++) {
+    const linha = linhas[idx]
     const l = semAcento(linha)
     if (!/inversor/.test(l)) continue
     const kw = linha.match(/(\d+(?:[.,]\d+)?)\s*kw\b/i)
     if (!kw) continue
     const tipo = /micro/.test(l) ? 'micro' : 'string'
-    const q = Number((linha.match(/(?:qtd\.?|quantidade)\s*:?\s*(\d{1,4})/i) || [])[1] || qtdEm(linha) || 1)
+    const q = Number((linha.match(/(?:qtd\.?|quantidade)\s*:?\s*(\d{1,4})/i) || [])[1] || qtdEm(linha) || qtdLinhaSeguinte(linhas, idx) || 1)
     const marca = marcaEm(linha, MARCAS_INVERSOR)
     const modeloM = linha.match(new RegExp((marca ? marca.split(' ')[0] : 'inversor') + '\\s+([A-Z0-9][A-Z0-9\\-./]{2,20})', 'i'))
     const inv = { marca, modelo: modeloM && !/^\d+(?:[.,]\d+)?kw$/i.test(modeloM[1]) ? modeloM[1] : '', tipo, kw: numeroBR(kw[1]), qtd: q }
@@ -100,8 +119,8 @@ export function kitDoTexto(linhasBrutas) {
 
   // ---- estrutura, cabos, inclusos
   for (const [re, nome] of ESTRUTURAS) if (re.test(texto)) { kit.estrutura = nome; break }
-  const cabo = texto.match(/cabos?\s*(?:de\s*)?(\d+(?:[.,]\d+)?\s*mm[²2]?)/i)
-  if (cabo) kit.cabos = `${cabo[1].replace(/\s/g, '')} - kit`
+  const cabo = texto.match(/cabos?\s*(?:solar\s*)?(?:de\s*)?(\d+(?:[.,]\d+)?)\s*mm[²2]?/i)
+  if (cabo) kit.cabos = `${cabo[1]}mm² - kit`
   const inclusos = []
   if (/monitoramento/i.test(texto)) inclusos.push('Monitoramento')
   if (/aterramento/i.test(texto)) inclusos.push('aterramento')
@@ -109,8 +128,10 @@ export function kitDoTexto(linhasBrutas) {
   if (/homologa[çc][ãa]o/i.test(texto)) inclusos.push('homologação')
   if (inclusos.length) kit.inclusos = inclusos.join(' / ')
 
-  // ---- valores: promocional separado; custo = total/valor do kit (maior R$ rotulado, senão maior R$)
-  let melhor = null
+  // ---- valores: promocional separado; custo = "Total de Produtos" quando existe
+  // (cotação BelEnergy: total de produtos sem frete/seguro), senão maior R$ rotulado
+  const totalProdutos = linhas.map((l) => (/total de produtos/i.test(l) ? valorRS(l) : null)).find(Boolean)
+  let melhor = totalProdutos ? { v: totalProdutos, peso: Infinity } : null
   for (const linha of linhas) {
     const v = valorRS(linha)
     if (!v || v < 100) continue
@@ -131,7 +152,8 @@ export function kitDoTexto(linhasBrutas) {
   kit.garantia_servico = gar(/garantia[^.\n]{0,30}(?:servi[çc]o|instala[çc][ãa]o)[^0-9]{0,20}(\d+\s*(?:meses|anos?))/i)
 
   // ---- nome: linha de título do kit/orçamento, senão monta da composição
-  const titulo = linhas.find((l) => /kit|or[çc]amento|proposta/i.test(l) && l.length >= 8 && l.length <= 90 && !/R\$/.test(l))
+  const titulo = linhas.find((l) => /kit|or[çc]amento|proposta/i.test(l) && l.length >= 8 && l.length <= 90 && !/R\$/.test(l) &&
+    l.split(' ').length <= 9 && !/observa|responsab|mercadoria|prazo|garantir|necessidade|presentes nesse/i.test(semAcento(l)))
   const kwp = kit.modulo_wp && kit.modulo_qtd ? (kit.modulo_wp * kit.modulo_qtd) / 1000 : null
   kit.nome = titulo ? titulo.replace(/\s*[-–—]\s*$/, '') :
     kwp ? `Kit ${kwp.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kWp${kit.modulo_qtd ? ` · ${kit.modulo_qtd} módulos` : ''}${kit.estrutura ? ' ' + kit.estrutura.toLowerCase() : ''}` : ''
