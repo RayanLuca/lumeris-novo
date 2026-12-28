@@ -12,6 +12,7 @@
  * assinaturas. Dado que não existe no cadastro NÃO é inventado: volta
  * como faltante para a prévia editável (CRM) ou pergunta (Lumerinho).
  * Gerar contrato não emite nota/boleto nem baixa pagamento. */
+const fs = require("fs");
 const path = require("path");
 const { query, one, transacao } = require("../core/database");
 const { ApiError } = require("../core/auth-util");
@@ -367,6 +368,11 @@ function paragrafos(d) {
 }
 const textoContrato = (dados) => paragrafos(dados).map((p) => p.texto).join("\n\n");
 
+/* Logo do modelo, no alto à direita de toda página, no tamanho e na
+ * posição do cabeçalho do Word (131 x 76 pt, a 11 pt do topo). */
+const lerLogo = () => fs.readFileSync(path.join(__dirname, "marca", "logo-contrato.png"));
+const LOGO = { w: 131.35, h: 76, topo: 11.2, corpo: 92 };
+
 /* PDF A4 com o mesmo pdf-lib das propostas; texto justificado simples,
  * rodapé com endereço da contratada como no modelo. */
 async function gerarPdf(dados, numero) {
@@ -378,8 +384,10 @@ async function gerarPdf(dados, numero) {
   const limpo = (t) => String(t).replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
     .replace(/[–—]/g, "-").replace(/[^\x00-\xFF]/g, "");
   let pagina = doc.addPage([W, H]);
-  let y = H - margem;
+  const logo = await doc.embedPng(lerLogo());
+  let y = H - LOGO.corpo;
   const rodape = () => {
+    pagina.drawImage(logo, { x: W - margem - LOGO.w, y: H - LOGO.topo - LOGO.h, width: LOGO.w, height: LOGO.h });
     const linha = `Endereço: ${dados.contratada_endereco} - Cep: ${dados.contratada_cep} / ${dados.contratada_cidade}-${dados.contratada_uf}`;
     pagina.drawLine({ start: { x: margem, y: 44 }, end: { x: W - margem, y: 44 },
       thickness: 0.5, color: PDFLib.rgb(0.4, 0.4, 0.4) });
@@ -409,11 +417,11 @@ async function gerarPdf(dados, numero) {
     const linhas = p.texto.split("\n").flatMap((trecho) =>
       trecho.trim() ? quebrar(trecho, fonte, tamanho, largura - recuo) : [""]);
     const altura = linhas.length * (tamanho + 4) + 8;
-    if (y - altura < margem + 14 && altura < H - margem * 2) {
-      pagina = doc.addPage([W, H]); y = H - margem; rodape();
+    if (y - altura < margem + 14 && altura < H - LOGO.corpo - margem) {
+      pagina = doc.addPage([W, H]); y = H - LOGO.corpo; rodape();
     }
     for (const linha of linhas) {
-      if (y < margem + 14) { pagina = doc.addPage([W, H]); y = H - margem; rodape(); }
+      if (y < margem + 14) { pagina = doc.addPage([W, H]); y = H - LOGO.corpo; rodape(); }
       if (linha) pagina.drawText(linha, { x: margem + recuo, y, size: tamanho,
         font: fonte, color: PDFLib.rgb(0, 0, 0) });
       y -= tamanho + 4;
@@ -439,14 +447,27 @@ function gerarDocx(dados) {
     return `<w:p><w:pPr>${alinhamento}${recuo}<w:spacing w:after="160"/></w:pPr>${runs}</w:p>`;
   }).join("");
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>` +
     corpoXml +
-    `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>` +
+    `<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1843" w:right="1134" w:bottom="1134" w:left="1134" w:header="224" w:footer="421" w:gutter="0"/></w:sectPr>` +
     `</w:body></w:document>`;
+  const emu = (pt) => Math.round(pt * 12700);
+  const headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
+    `xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
+    `xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:drawing>` +
+    `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${emu(LOGO.w)}" cy="${emu(LOGO.h)}"/><wp:docPr id="1" name="Logo" descr="Lumeris Engenharia"/>` +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(LOGO.w)}" cy="${emu(LOGO.h)}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:hdr>`;
+  const relDe = (tipo, alvo) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${tipo}" Target="${alvo}"/></Relationships>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-    `<Default Extension="xml" ContentType="application/xml"/>` +
+    `<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>` +
+    `<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>` +
     `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -455,6 +476,10 @@ function gerarDocx(dados) {
     "[Content_Types].xml": strToU8(contentTypes),
     "_rels/.rels": strToU8(rels),
     "word/document.xml": strToU8(documentXml),
+    "word/_rels/document.xml.rels": strToU8(relDe("header", "header1.xml")),
+    "word/header1.xml": strToU8(headerXml),
+    "word/_rels/header1.xml.rels": strToU8(relDe("image", "media/logo.png")),
+    "word/media/logo.png": new Uint8Array(lerLogo()),
   }, { level: 6 }));
 }
 

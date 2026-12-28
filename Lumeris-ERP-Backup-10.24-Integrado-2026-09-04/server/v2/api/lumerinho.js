@@ -1930,6 +1930,8 @@ Total: ${brl(calc.resultado.total)} — metade no aceite (${brl(dados.payment1)}
         const preco = v.preco ?? v.preco_final ?? (v.completa && v.completa.preco) ??
           (v.sugerido && v.sugerido.preco_cliente);
         if (preco) precoTxt = ` Preço calculado: ${brl(preco)}.`;
+        if (v.deslocamento && v.deslocamento.sem_cidade)
+          precoTxt += " Atenção: o cliente está sem cidade no cadastro, então o deslocamento ficou em zero.";
       } catch { /* cálculo é prévia; salvar recalcula no servidor */ }
       return { body, cliente, modelo: "LE", preco_txt: precoTxt,
         resumo: `Gerar proposta LE para ${cliente}: ${p.modulos} módulo(s)` +
@@ -2396,7 +2398,7 @@ function passosAplicaveis(intencao, p) {
     if (!p.modelo) p = { ...p, modelo: "LE" };
     const comuns = ["modelo", "cliente", "validade_dias"];
     const porModelo = {
-      LE: ["kit_pronto", "modulos", "kit", "wp", "inversor_kw", "forma", "km"],
+      LE: ["kit_pronto", "modulos", "kit", "wp", "inversor_kw", "forma"], // km sai da cidade do cliente
       LMN: ["servico_item", "mais_servicos", "material_item", "mais_materiais",
         "km", "pedagio_qtd", "pedagio_valor", "desconto", "obs_proposta"],
       LSS: ["preco_1_ano", "preco_2_anos", "preco_3_anos", "anos", "obs_proposta"],

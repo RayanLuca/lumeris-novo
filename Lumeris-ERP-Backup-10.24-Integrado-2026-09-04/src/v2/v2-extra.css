@@ -103,3 +103,11 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
   .v2-app .emi-top .spacer { display: none; }
   .v2-app .fis-filtros select, .v2-app .fis-filtros input[type="search"] { flex: 1 1 100%; max-width: none; }
 }
+
+/* Proposta: o que entra na Instalação */
+.v2-app .pz-somas { margin-top: 10px; border-top: 1px solid var(--line); }
+.v2-app .pz-soma { display: grid; grid-template-columns: minmax(0, 1fr) 104px 92px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.v2-app .pz-soma small { display: block; color: var(--muted); font-size: 11.5px; }
+.v2-app .pz-soma input { width: 100%; }
+.v2-app .pz-soma .num { text-align: right; font-variant-numeric: tabular-nums; }
+.v2-app .pz-soma.tot { border-bottom: 0; }
