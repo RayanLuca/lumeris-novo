@@ -7,6 +7,7 @@ import './layout-fixes.css';
 import './dark-theme.css';
 import './components/overlays/LegacyOverlays.css';
 import './remodelacao-visual.css';
+import './campos-legiveis.css';
 import './lumerinho-contexto.js';
 import './acessos.js';
 import './v2/lib/busca.js';   // busca inteligente também para as telas antigas (window.LumerisBusca)
