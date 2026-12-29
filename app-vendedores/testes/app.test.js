@@ -4,6 +4,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const http = require("http");
+const fs = require("fs"), os = require("os"), path = require("path");
+const { pares, materialReal } = require("../servidor/referencia");
 const { criarServidor } = require("../servidor/index");
 
 const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini trilho"], [3, 12, 7.44, 781, "Colonial"]]
@@ -13,7 +15,7 @@ async function montar() {
   const rotas = {
     "GET crm/opcoes": () => ({}), "GET kits": () => KITS, "GET precificacao/config": () => ({ valores: { lucro_padrao: 0.15 } }),
     "GET precificacao": () => ({ padrao: { lucro_pct: 0.01, tarifa: 0.95, validade_dias: 3, payback_max: 5, taxa_cartao: 0 } }),
-    "POST precificacao/calcular": (b) => { const p = b.valor_combinado || 10000; return { custos: { kit: 8888 }, valor: { economia_ano: 1200 }, opcoes: { completa: { preco: p, preco_cliente: p, margem: 0.5, lucro_reais: 1, trava: p < 9700 ? "BLOQUEADO" : "OK" } } }; },
+    "POST precificacao/calcular": (b) => { const p = b.valor_combinado || 10000 + (Number(b.material) || 0); return { custos: { kit: 8888, material: 550 }, valor: { economia_ano: 1200 }, opcoes: { completa: { preco: p, preco_cliente: p, margem: 0.5, lucro_reais: 1, trava: p < 9700 ? "BLOQUEADO" : "OK" } } }; },
     "GET crm/oportunidades": () => ops, "GET fiscal/tomadores": () => [],
     "POST crm/oportunidades": (b) => { const o = { id: ops.length + 1, numero: `LE 000${ops.length + 1}-01-27`, criado_em: new Date(Date.now() - 3 * 3600e3).toISOString(), vendedor: "Pessoa Teste", ...b }; ops.push(o); return o; },
     "POST precificacao/orcamentos": (b) => { if (cortar) { cortar = false; return null; } feitos.push(b); ops[b.oportunidade_id - 1].simulacoes = 1; return { id: feitos.length }; },
@@ -34,7 +36,7 @@ async function montar() {
     });
   });
   await new Promise((r) => erp.listen(0, "127.0.0.1", r));
-  const app = criarServidor({ erpUrl: `http://127.0.0.1:${erp.address().port}` });
+  const app = criarServidor({ dados: fs.mkdtempSync(path.join(os.tmpdir(), "app-vend-")), erpUrl: `http://127.0.0.1:${erp.address().port}` });
   await new Promise((r) => app.listen(0, "127.0.0.1", r));
   let cookie = "";
   const p = async (rota, corpo, cab = {}) => {
@@ -101,4 +103,13 @@ test("rotina: ficha, próxima ação e cliente fechou uma vez só, sem registrar
     assert.equal((await t.p(`oportunidades/${o}/perder`, { motivo: "Desistiu" })).v.encerrada, true);
     assert.equal((await t.p("rotina")).v.clientes.length, 0);
   } finally { t.fim(); }
+});
+test("material real: só projeto concluído, três parecidos no mínimo, e vence depois de 90 dias", () => {
+  const r = (modulos, material, data_conclusao) => ({ modulos, material, data_conclusao }), hoje = new Date().toISOString().slice(0, 10);
+  const p = pares([r(8, 400, hoje), r(8, 900, hoje), r(10, 1000, hoje), r(8, 5000, null), r(8, 5000, "2010-01-01"), r(0, 90, hoje), r(40, 9000, hoje)]);
+  assert.equal(p.length, 4);
+  const ref = { em: new Date().toISOString(), pares: p };
+  assert.deepEqual(materialReal(ref, 8), { valor: 900, projetos: 3 });
+  assert.equal(materialReal(ref, 40), null); assert.equal(materialReal(null, 8), null);
+  assert.equal(materialReal(ref, 8, Date.now() + 91 * 864e5), null);
 });

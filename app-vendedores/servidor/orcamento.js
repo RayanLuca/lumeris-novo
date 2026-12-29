@@ -3,6 +3,7 @@
 // escolhidos um a um (nunca custo, margem, lucro, comissão ou piso).
 const crypto = require("crypto");
 const { ErroApp } = require("./erp");
+const { materialReal } = require("./referencia");
 
 const TELHADOS = ["Colonial", "Fibrocimento", "Metálico", "Laje", "Solo", "Carport"];
 const FORMAS = { avista: "À vista, PIX ou boleto", financiamento: "Financiamento", cartao: "Cartão" };
@@ -74,7 +75,7 @@ function conferir(d) {
   return pct;
 }
 /** Calcula no ERP. `publico` é o que vai ao celular; `entrada` fica no servidor. */
-async function precificar(chamar, d) {
+async function precificar(chamar, d, ref) {
   const pct = conferir(d);
   const [kits, base, cfg] = await Promise.all([chamar("GET", "kits?ativos=1"), chamar("GET", "precificacao"), chamar("GET", "precificacao/config")]);
   const kit = kits.find((k) => Number(k.id) === Number(d.kit_id) && k.ativo !== false);
@@ -84,17 +85,22 @@ async function precificar(chamar, d) {
   // o ERP recusa o mesmo envio em menos de 10 s; o cálculo só consulta, então cada um leva uma marca própria
   const calcular = (e) => chamar("POST", "precificacao/calcular", { ...e, consulta: crypto.randomUUID() });
   let res = await calcular(entrada);
+  // material: o real de projetos parecidos, quando for maior que o da regra do ERP
+  const real = materialReal(ref, num(kit.modulo_qtd)), material = real && real.valor > num(res.custos && res.custos.material) ? real.valor : "";
+  if (material) { entrada.material = material; res = await calcular(entrada); }
   const tabela = num(res.opcoes && res.opcoes.completa && res.opcoes.completa.preco);
   if (!(tabela > 0)) throw new ErroApp("O ERP não devolveu o preço deste kit. Avise o gestor.", 502);
   if (pct > 0) {
     entrada = entradaDaProposta(d, kit, base.padrao || {}, config, r2(tabela * (1 - pct / 100)));
+    entrada.material = material;
     res = await calcular(entrada);
   }
   const op = res.opcoes.completa;
-  return { entrada, kit, publico: {
+  return { entrada, kit, material_de: material ? real.projetos : 0, publico: {
     kit: kitPublico(kit), telhado: d.telhado, telhado_do_kit: telhadoDe(kit.estrutura) || txt(kit.estrutura, 60),
     preco_tabela: tabela, desconto: pct, preco: num(op.preco),
     preco_cartao: d.forma === "cartao" && num(op.preco_cliente) > num(op.preco) + 0.005 ? num(op.preco_cliente) : null,
+    sem_taxa_cartao: d.forma === "cartao" && !(num(entrada.taxa_cartao) > 0),
     abaixo_do_minimo: op.trava === "BLOQUEADO", economia_mes: r2(num(res.valor && res.valor.economia_ano) / 12), validade_dias: num(entrada.validade_dias) || 3,
   } };
 }
@@ -171,14 +177,15 @@ const avisarGestor = (chamar, op, titulo, texto) => chamar("POST", "avisos",
   { titulo: txt(titulo, 200), texto, setor: "COMERCIAL", ref_tipo: "crm_oportunidades", ref_id: op.id });
 
 /** Gera o orçamento: oportunidade com ID, conta de energia, proposta, etapa, tarefa de retorno e aviso de valor baixo. */
-async function gerar(chamar, d, quem) {
+async function gerar(chamar, d, quem, ref) {
   dadosCliente(d);
-  const p = await precificar(chamar, d), avisos = [];
+  const p = await precificar(chamar, d, ref), avisos = [];
   if (Math.abs(num(d.preco_visto) - p.publico.preco) > 0.009) throw new ErroApp("O preço mudou no ERP desde a última conferência. Confira o novo valor.", 409, { preco: p.publico });
   const op = await garantirOportunidade(chamar, d, { modulos: p.kit.modulo_qtd, potencia_kwp: p.kit.kwp });
   try {
     const outroTelhado = p.publico.telhado_do_kit !== d.telhado;
     const obs = [`Feito no app de vendedores por ${quem}.`, `Consumo informado: ${Math.round(num(d.consumo))} kWh/mês. Telhado: ${d.telhado}.`,
+      p.material_de ? `Material pelo custo real de ${p.material_de} projetos parecidos.` : "", p.publico.sem_taxa_cartao ? "Cartão sem taxa incluída: a taxa está zerada no ERP." : "",
       outroTelhado ? `Preço pelo kit de estrutura ${p.publico.telhado_do_kit}: conferir a estrutura para ${d.telhado}.` : "", p.publico.desconto ? `Desconto de ${p.publico.desconto}% sobre ${brl(p.publico.preco_tabela)}.` : ""].filter(Boolean).join(" ");
     const entrada = { ...p.entrada, cliente: op.cliente_nome, empresa: op.empresa || "LUMERIS" };
     const corpo = { entrada, opcao: "completa", status: "ABERTO", obs, oportunidade_id: op.id };

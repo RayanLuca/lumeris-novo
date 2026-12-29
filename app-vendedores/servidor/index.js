@@ -7,6 +7,7 @@ const path = require("path");
 const { erp, entrar, sessao, ErroApp } = require("./erp");
 const R = require("./orcamento");
 const V = require("./rotina");
+const Referencia = require("./referencia");
 
 const COOKIE = "lumeris_app", LIMITE = 16 * 1024 * 1024, DURACAO = 8 * 3600;
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png",
@@ -23,8 +24,8 @@ function lerCorpo(req) {
 }
 const lerCookie = (req) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]*)`).exec(req.headers.cookie || ""); return m ? decodeURIComponent(m[1]) : ""; };
 
-function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), https = false }) {
-  const base = new URL(erpUrl).origin;
+function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), https = false, dados = process.env.APP_DADOS || path.join(__dirname, "..", "dados") }) {
+  const base = new URL(erpUrl).origin, ref = Referencia.abrir(dados);
   const porCookie = (token, idade) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${idade}${https ? "; Secure" : ""}`;
   const pessoa = (u) => ({ nome: R.txt(u.name || u.username, 80), usuario: R.txt(u.username, 60) });
 
@@ -38,20 +39,22 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       try { await erp(base, token, "GET", "crm/opcoes"); await erp(base, token, "GET", "kits?ativos=1"); await erp(base, token, "GET", "precificacao/config"); }
       catch (e) { if (e.status === 403) throw new ErroApp("Seu usuário ainda não tem o CRM e a Precificação liberados no ERP. Fale com o gestor.", 403); throw e; }
       res.setHeader("Set-Cookie", porCookie(token, DURACAO));
+      ref.atualizar((m, sub) => erp(base, token, m, sub));   // em segundo plano; só dá certo com quem já vê as instalações
       return json({ pessoa: pessoa(usuario) });
     }
     if (chamado === "POST sair") { res.setHeader("Set-Cookie", porCookie("", 0)); return json({ ok: true }); }
     const token = lerCookie(req);
     if (!token) throw new ErroApp("Entre com o seu usuário do ERP.", 401);
     const chamar = (metodo, sub, dados, opcoes) => erp(base, token, metodo, sub, dados, opcoes);
+    if (chamado === "GET eu") ref.atualizar(chamar);
     if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS, conversas: V.CONVERSAS });
     if (chamado === "GET rotina") return json(await V.rotina(chamar, (await sessao(base, token)).name));
     if (chamado === "POST repetidos") return json(await R.repetidos(chamar, corpo));
     if (chamado === "POST kits") return json(R.sugerir(await chamar("GET", "kits?ativos=1"), corpo));
-    if (chamado === "POST preco") return json((await R.precificar(chamar, corpo)).publico);
+    if (chamado === "POST preco") return json((await R.precificar(chamar, corpo, ref.atual())).publico);
     if (chamado === "POST orcamentos" || chamado === "POST pedidos") {
       const quem = pessoa(await sessao(base, token)).nome;
-      return json(await (rota === "pedidos" ? R.pedirAoGestor : R.gerar)(chamar, corpo, quem));
+      return json(await (rota === "pedidos" ? R.pedirAoGestor : R.gerar)(chamar, corpo, quem, ref.atual()));
     }
     const o = /^oportunidades\/(\d+)(?:\/(tarefa|agendar|anotar|perder|fechar))?$/.exec(rota);
     if (o && !o[2] && req.method === "GET") return json(await V.ficha(chamar, o[1]));

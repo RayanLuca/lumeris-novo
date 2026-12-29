@@ -13,7 +13,7 @@ const foneBR = (v) => { let d = digitos(v); if (d.length > 11 && d.startsWith('5
 
 const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', desconto: '', conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
 let pessoa = null, opcoes = { telhados: [], formas: {} }, d = { ...NOVO }, arquivo = null   // o arquivo da conta fica só na memória
-let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, rotina = null, ficha = null, aberto = '', form = {}, busca = '', todosParados = false, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
+let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, rotina = null, ficha = null, form = {}, recado = '', calculando = false, fundo = history.state?.n || 0, instalar = null, busca = '', todosParados = false, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
 
 // ------------------------------------------------------------------ ERP e rascunho
 async function api(rota, corpo) {
@@ -39,10 +39,10 @@ function limpar() { d = { ...NOVO }; arquivo = kits = preco = pronto = pedido = 
 function soltarPdf() { if (pdf?.url) URL.revokeObjectURL(pdf.url); pdf = null }
 
 // ------------------------------------------------------------------ telas
-const partes = () => location.hash.replace(/^#\/?/, '').split('/'), tela = () => partes()[0] || 'inicio', idFicha = () => Number(partes()[1]) || 0
+const partes = () => location.hash.replace(/^#\/?/, '').split('/'), tela = () => partes()[0] || 'inicio', idFicha = () => Number(partes()[1]) || 0, aberto = () => (tela() === 'ficha' && PAINEIS[partes()[2]] ? partes()[2] : '')
 const ir = (t) => { erro = ''; if (location.hash === `#/${t}`) desenhar(); else location.hash = `/${t}` }
 const PASSOS = ['cliente', 'consumo', 'preco']
-const topo = (titulo, volta) => `<header class="topo">${volta ? `<button class="volta" data-ir="${volta}" aria-label="Voltar"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}<h1>${titulo}</h1></header>`
+const topo = (titulo, volta, fixa = false) => `<header class="topo">${volta ? `<button class="volta" data-volta="${volta}" ${fixa ? 'data-fixa' : ''} aria-label="Voltar"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}<h1>${titulo}</h1></header>`
 const passos = (i) => `<ol class="passos">${['Cliente', 'Consumo', 'Preço'].map((n, k) => `<li class="${k < i ? 'feito' : k === i ? 'atual' : ''}"${k === i ? ' aria-current="step"' : ''}>${n}</li>`).join('')}</ol>`
 const falha = () => (erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : '')
 const botao = (acao, texto, classe = 'pri', extra = '') => `<button class="b ${classe}" data-acao="${acao}" ${ocupado ? 'disabled' : ''} ${extra}>${ocupado === acao ? 'Aguarde…' : texto}</button>`
@@ -57,7 +57,7 @@ const TELAS = {
   inicio: () => `<header class="marca"><img src="/logo.png" alt="Lumeris Engenharia" width="150"><button class="sair" data-acao="sair">Sair</button></header><main>
     <h1 class="ola">Olá, ${esc((pessoa.nome || '').split(' ')[0])}</h1>${falha()}
     ${temAlgo() && !d.orcamento_id ? `<section class="continuar"><div><b>${esc(d.nome || 'Orçamento começado')}</b><span class="fraco">Rascunho guardado neste celular</span></div><button class="b sec" data-ir="cliente">Continuar</button></section>` : ''}
-    <button class="b pri grande" data-acao="novo">Novo orçamento</button>
+    <button class="b pri grande" data-acao="novo">Novo orçamento</button>${instalar ? '<button class="b sec" data-acao="instalarApp">Instalar no celular</button>' : ''}
     ${rotina === null ? '<p class="fraco">Buscando no ERP…</p>' : agenda()}</main>`,
 
   clientes: () => `${topo('Seus clientes', 'inicio')}<main>${falha()}<label class="campo"><span>Procurar</span><input type="search" data-busca value="${esc(busca)}" autocomplete="off" placeholder="Nome, cidade ou número"></label><div id="achados">${rotina ? listaClientes(procurados()) : '<p class="fraco">Buscando no ERP…</p>'}</div></main>`,
@@ -79,16 +79,17 @@ const TELAS = {
     ${kits ? sistema() : ''}</main><footer>${!kits ? botao('verKits', 'Ver o sistema indicado') : kits.acima_do_maior && !d.kit_id ? botao('pedir', 'Enviar ao gestor') : botao('verPreco', 'Ver o preço')}</footer>`,
 
   preco: () => `${topo(esc(d.nome || 'Novo orçamento'), 'consumo')}${passos(2)}<main>${falha()}
-    <section class="precao" aria-live="polite">${preco ? `<span>Preço do sistema instalado</span><strong>${brl(preco.preco)}</strong>${preco.desconto ? `<small>Tabela ${brl(preco.preco_tabela)}, desconto de ${nBR(preco.desconto, 2)}%</small>` : ''}${preco.preco_cartao ? `<small>No cartão, com a taxa: ${brl(preco.preco_cartao)}</small>` : ''}` : `<span>Preço do sistema instalado</span><strong>${erro ? '–' : 'Calculando…'}</strong>`}</section>
+    <section class="precao ${calculando ? 'refazendo' : ''}" aria-live="polite">${preco ? `<span>Preço do sistema instalado</span><strong>${brl(preco.preco)}</strong>${preco.desconto ? `<small>Tabela ${brl(preco.preco_tabela)}, desconto de ${nBR(preco.desconto, 2)}%</small>` : ''}${preco.preco_cartao ? `<small>No cartão, com a taxa: ${brl(preco.preco_cartao)}</small>` : ''}` : `<span>Preço do sistema instalado</span><strong>${erro ? '–' : 'Calculando…'}</strong>`}</section>
+    ${preco?.sem_taxa_cartao ? '<p class="aviso">A taxa do cartão não está incluída neste preço. Combine com o gestor antes de fechar.</p>' : ''}
     ${preco?.abaixo_do_minimo ? '<p class="aviso">Abaixo do valor mínimo. Você pode continuar; o gestor recebe um aviso no ERP.</p>' : ''}
     ${preco && preco.telhado_do_kit !== preco.telhado ? `<p class="aviso">Não há kit deste tamanho para telhado ${esc(preco.telhado)}. O preço é o do kit para ${esc(preco.telhado_do_kit)}, e o gestor recebe um aviso para conferir.</p>` : ''}
     <fieldset><legend>Desconto</legend><div class="opcoes">${[0, 1, 2, 3].map((p) => `<button type="button" class="op" data-desconto="${p}" aria-pressed="${numero(d.desconto) === p}">${p ? `${p}%` : 'Sem'}</button>`).join('')}
       <label class="outro"><input data-campo="desconto" inputmode="decimal" value="${esc(d.desconto)}" aria-label="Outro desconto, em porcentagem"><span>%</span></label></div></fieldset>
     <fieldset><legend>Forma de pagamento</legend><div class="opcoes uma">${Object.entries(opcoes.formas).map(([k, n]) => `<button type="button" class="op" data-forma="${k}" aria-pressed="${d.forma === k}">${n}</button>`).join('')}</div></fieldset>
     ${preco ? `<dl class="resumo"><div><dt>Sistema</dt><dd>${preco.kit.modulos} módulos, ${nBR(preco.kit.kwp, 2)} kWp</dd></div><div><dt>Geração média</dt><dd>${nBR(preco.kit.geracao_mes)} kWh por mês</dd></div><div><dt>Economia estimada</dt><dd>${brl(preco.economia_mes)} por mês</dd></div><div><dt>Validade</dt><dd>${preco.validade_dias} dias</dd></div></dl>` : ''}
-    </main><footer>${botao('gerar', d.orcamento_id ? 'Atualizar orçamento' : 'Gerar orçamento', 'pri', preco && !ocupado ? '' : 'disabled')}</footer>`,
+    </main><footer>${botao('gerar', d.orcamento_id ? 'Atualizar orçamento' : 'Gerar orçamento', 'pri', preco && !ocupado && !calculando ? '' : 'disabled')}</footer>`,
 
-  pronto: () => (pronto ? `${topo(pronto.preco ? 'Orçamento pronto' : 'Orçamento', 'inicio')}<main>${falha()}
+  pronto: () => (pronto ? `${topo(pronto.preco ? 'Orçamento pronto' : 'Orçamento', pronto.preco ? 'inicio' : `ficha/${pronto.oportunidade_id}`, true)}<main>${falha()}
     <section class="precao"><span>${esc(pronto.cliente)}</span>${pronto.preco || pronto.valor ? `<strong>${brl(pronto.preco ? pronto.preco.preco : pronto.valor)}</strong>` : ''}<small>${esc(pronto.numero)}</small></section>
     ${pronto.preco ? `<ul class="feitos"><li>${d.orcamento_id && pronto.atualizado ? 'Orçamento atualizado no CRM.' : 'Oportunidade e orçamento gravados no CRM.'}</li>${pronto.retorno ? `<li>Tarefa de retorno marcada para ${dataBR(pronto.retorno)}.</li>` : ''}${pronto.gestor_avisado ? '<li>O gestor recebeu um aviso para conferir.</li>' : ''}</ul>` : ''}
     ${(pronto.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
@@ -96,7 +97,7 @@ const TELAS = {
     <div class="acoes">${botao('compartilhar', 'Enviar pelo WhatsApp', 'pri', pdf ? '' : 'disabled')}${pdf ? `<a class="b sec" href="${pdf.url}" download="${esc(pdf.nome)}">Baixar o PDF</a>` : erro ? botao('pdf', 'Tentar o PDF de novo', 'sec') : ''}
     ${pronto.preco ? botao('mudarPreco', 'Mudar o preço', 'sec') : ''}</div><p class="fraco">Você escolhe o contato no WhatsApp. Nada é enviado sozinho.</p></main>` : TELAS.inicio()),
 
-  pedido: () => (pedido ? `${topo('Pedido enviado', 'inicio')}<main><section class="precao"><span>${esc(pedido.cliente)}</span><small>${esc(pedido.numero)}</small></section>
+  pedido: () => (pedido ? `${topo('Pedido enviado', 'inicio', true)}<main><section class="precao"><span>${esc(pedido.cliente)}</span><small>${esc(pedido.numero)}</small></section>
     <p>O gestor recebeu o pedido no ERP e vai montar este orçamento. A oportunidade já está no seu nome no CRM.</p>${pedido.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}</main><footer>${botao('fim', 'Voltar ao início')}</footer>` : TELAS.inicio()),
 }
 const CIDADES_OPCOES = CIDADES.map((c) => `<option value="${esc(c)}">`).join('')
@@ -119,7 +120,7 @@ const DIAS = [[1, 'Amanhã'], [3, '3 dias'], [7, '1 semana']]
 const escolheData = () => `<div class="opcoes">${DIAS.map(([n, r]) => `<button type="button" class="op" data-dia="${somaDias(n)}" aria-pressed="${form.data === somaDias(n)}">${r}</button>`).join('')}</div>
   <label class="campo"><span>Data</span><input type="date" data-form-campo="data" min="${rotina.hoje}" value="${esc(form.data || '')}"></label>`
 const texto = (k, rotulo, linhas = 3) => `<label class="campo"><span>${rotulo}</span><textarea data-form-campo="${k}" rows="${linhas}" maxlength="1500">${esc(form[k] || '')}</textarea></label>`
-const painel = (titulo, corpo, acao, rotulo) => `<section class="painel"><h2>${titulo}</h2>${falha()}${corpo}${botao(acao, rotulo)}<button class="b sec" data-abrir="">Cancelar</button></section>`
+const painel = (titulo, corpo, acao, rotulo) => `<section class="painel"><h2>${titulo}</h2>${falha()}${corpo}${botao(acao, rotulo)}<button class="b sec" data-volta="${`ficha/${ficha.id}`}">Cancelar</button></section>`
 const PAINEIS = {
   adiar: () => painel('Mudar a data', escolheData(), 'adiar', 'Salvar a nova data'),
   agendar: () => painel('Próxima ação', `<label class="campo"><span>O que fazer</span><input data-form-campo="texto" maxlength="300" value="${esc(form.texto || '')}"></label>${escolheData()}`, 'agendar', 'Marcar'),
@@ -131,7 +132,7 @@ const PAINEIS = {
 function telaFicha() {
   const f = ficha, zap = f.telefone.length >= 10
   const cabeca = topo(esc(f.cliente), 'inicio')
-  if (aberto) return `${cabeca}<main>${PAINEIS[aberto]()}</main>`
+  if (aberto()) return `${cabeca}<main>${PAINEIS[aberto()]()}</main>`
   return `${cabeca}<main>${falha()}
     <section class="precao">${f.valor ? `<strong class="menor">${brl(f.valor)}</strong>` : ''}<span>${esc([f.etapa_nome, f.dias_etapa ? `há ${f.dias_etapa} ${f.dias_etapa === 1 ? 'dia' : 'dias'}` : ''].filter(Boolean).join(' '))}</span><small>${esc([f.numero, f.cidade].filter(Boolean).join(' · '))}</small></section>
     ${f.encerrada ? '<p class="aviso">Esta oportunidade está encerrada no CRM.</p>' : ''}${f.fechou_em ? `<p class="aviso">O gestor foi avisado em ${dataBR(f.fechou_em)} de que este cliente fechou.</p>` : ''}${(f.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
@@ -153,14 +154,18 @@ function sistema() {
   return `<fieldset><legend>Sistema</legend><div class="opcoes uma">${perto.map((k) => `<button type="button" class="op larga" data-kit="${k.id}" aria-pressed="${d.kit_id === k.id}"><b>${k.modulos} módulos, ${nBR(k.kwp, 2)} kWp</b><small>Gera ${nBR(k.geracao_mes)} kWh por mês${k.id === kits.sugerido ? '. Indicado para este consumo' : ''}</small></button>`).join('')}</div></fieldset>`
 }
 
+const mostrar = (q) => raiz.querySelector(q)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 let telaAntes = ''
 function desenhar() {
   const t = pessoa ? (TELAS[tela()] ? tela() : 'inicio') : 'entrar'
-  const foco = document.activeElement?.dataset?.campo, pos = foco ? document.activeElement.selectionStart : null, rolar = t === telaAntes ? scrollY : 0
-  raiz.innerHTML = TELAS[t]()
+  const caminho = pessoa ? location.hash : 'entrar'
+  const foco = document.activeElement?.dataset?.campo, pos = foco ? document.activeElement.selectionStart : null, rolar = caminho === telaAntes ? scrollY : 0
+  const marca = (b) => JSON.stringify(b.dataset) + b.name, botaoFoco = document.activeElement?.closest?.('button') ? marca(document.activeElement) : ''
+  raiz.innerHTML = (navigator.onLine ? '' : '<p class="faixa" role="status">Sem internet. O orçamento que você preencher fica guardado neste celular.</p>') + TELAS[t]() + (recado ? `<p id="recado" role="status">${esc(recado)}</p>` : '')
   raiz.dataset.tela = t
-  if (foco && t === telaAntes) { const c = raiz.querySelector(`[data-campo="${foco}"]`); c?.focus({ preventScroll: true }); try { c?.setSelectionRange(pos, pos) } catch { /* campo sem seleção */ } }
-  scrollTo(0, rolar); telaAntes = t
+  if (foco && caminho === telaAntes) { const c = raiz.querySelector(`[data-campo="${foco}"]`); c?.focus({ preventScroll: true }); try { c?.setSelectionRange(pos, pos) } catch { /* campo sem seleção */ } }
+  if (botaoFoco && botaoFoco !== '{}') [...raiz.querySelectorAll('button')].find((b) => marca(b) === botaoFoco)?.focus({ preventScroll: true })
+  scrollTo(0, rolar); telaAntes = caminho
 }
 async function fazer(nome, fn) {
   if (ocupado) return
@@ -175,16 +180,27 @@ async function carregarRotina() { try { rotina = await api('rotina') } catch (e)
 async function carregarFicha() {
   const id = idFicha(); if (ficha?.id !== id) ficha = null
   try { const [f, r] = await Promise.all([api(`oportunidades/${id}`), rotina || api('rotina')]); if (id !== idFicha()) return; ficha = f; rotina = r } catch (e) { if (e.status !== 401) erro = e.message }
-  if (tela() === 'ficha') desenhar()
+  if (tela() === 'ficha') { if (ficha && aberto()) preparar(aberto()); desenhar() }
 }
 // toda ação da ficha devolve a ficha atualizada
-const agir = (nome, rota, corpo, depois) => fazer(nome, async () => { ficha = await api(`oportunidades/${ficha.id}/${rota}`, corpo()); aberto = ''; form = {}; scrollTo(0, 0); depois?.() })
+const agir = (nome, rota, corpo, texto, depois) => fazer(nome, async () => {
+  ficha = { ...await api(`oportunidades/${ficha.id}/${rota}`, corpo()), nova: true }
+  avisar(texto)
+  if (depois) depois(); else if (aberto()) voltar(`ficha/${ficha.id}`)
+})
+let some = 0
+function avisar(texto) { recado = texto; clearTimeout(some); some = setTimeout(() => { recado = ''; document.getElementById('recado')?.remove() }, 3500) }
+function voltar(destino) { if (fundo > 0) history.back(); else location.replace(`#/${destino}`) }
+function preparar(painel) {
+  form = { tarefa: partes()[3], tipo: 'WhatsApp', data: painel === 'agendar' ? somaDias(1) : '', texto: painel === 'agendar' ? 'Retornar ao cliente' : '', valor: ficha.valor ? ficha.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', forma: '' }
+}
 const lerValor = (v) => { const t = String(v || '').replace(/[^\d,.]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/\.(?=\d{3}(\D|$))/g, '')) || 0 }
 async function calcular() {
   const n = ++pedidoPreco
-  preco = null; desenhar()
+  calculando = true; desenhar()
   try { const p = await api('preco', { ...d, consumo: numero(d.consumo), desconto: numero(d.desconto), conta: null }); if (n === pedidoPreco) { preco = p; erro = '' } }
-  catch (e) { if (n === pedidoPreco && e.status !== 401) erro = e.message }
+  catch (e) { if (n === pedidoPreco) { preco = null; if (e.status !== 401) erro = e.message } }
+  if (n === pedidoPreco) calculando = false
   if (n === pedidoPreco && tela() === 'preco') desenhar()
 }
 async function buscarPdf(id) {
@@ -205,12 +221,13 @@ const ACOES = {
     if (d.oportunidade_id || d.cliente_id) return ir('consumo')
     const r = await api('repetidos', { nome: d.nome, whatsapp: digitos(d.whatsapp) })
     if (r.oportunidades.length || r.cadastros.length) repetidos = r; else ir('consumo')
-  }),
+  }).then(() => mostrar('.achados')),
+  async instalarApp() { const i = instalar; instalar = null; await i.prompt(); desenhar() },
   outraPessoa() { repetidos = null; ir('consumo') },
   verKits: () => fazer('verKits', async () => {
     kits = await api('kits', { consumo: numero(d.consumo), telhado: d.telhado })
     d.kit_id = kits.kits.some((k) => k.id === d.kit_id) && !kits.acima_do_maior ? d.kit_id : kits.sugerido
-  }),
+  }).then(() => mostrar('[data-kit], main .aviso')),
   verPreco() { preco = null; ir('preco') },
   pedir: () => fazer('pedir', async () => { pedido = await api('pedidos', envio()).catch(guardarOp); const p = pedido; limpar(); pedido = p; ir('pedido') }),
   gerar: () => fazer('gerar', async () => {
@@ -225,11 +242,11 @@ const ACOES = {
   verParados() { todosParados = true; desenhar() },
   abrirPdf() { const o = ficha; pronto = { oportunidade_id: o.id, cliente: o.cliente, numero: o.numero, valor: o.valor }; soltarPdf(); ir('pronto'); buscarPdf(o.id) },
   orcar() { const o = ficha; limpar(); Object.assign(d, { nome: o.cliente, whatsapp: o.telefone, cidade: o.cidade, oportunidade_id: o.id }); guardar(); ir('cliente') },
-  adiar: () => agir('adiar', 'tarefa', () => ({ tarefa_id: form.tarefa, data: form.data || 'falta' })),
-  agendar: () => agir('agendar', 'agendar', () => ({ texto: form.texto, data: form.data })),
-  anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto })),
-  perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), () => { ir('inicio') }),
-  fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), forma: form.forma, obs: form.obs })),
+  adiar: () => agir('adiar', 'tarefa', () => ({ tarefa_id: form.tarefa, data: form.data || 'falta' }), 'Data alterada.'),
+  agendar: () => agir('agendar', 'agendar', () => ({ texto: form.texto, data: form.data }), 'Próxima ação marcada.'),
+  anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto }), 'Conversa anotada no CRM.'),
+  perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), 'Marcado como perdido.', () => ir('inicio')),
+  fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), forma: form.forma, obs: form.obs }), 'Gestor avisado.'),
   async compartilhar() {
     const f = new File([pdf.blob], pdf.nome, { type: 'application/pdf' })
     if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: pdf.nome }) } catch (e) { if (e.name !== 'AbortError') { erro = 'O celular não abriu o compartilhamento. Baixe o PDF e envie pelo WhatsApp.'; desenhar() } } }
@@ -240,15 +257,13 @@ raiz.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return
   const x = b.dataset
   if (x.ir) return ir(x.ir)
-  if (x.abrir !== undefined) {
-    aberto = x.abrir; erro = ''
-    form = { tarefa: x.tarefa, tipo: 'WhatsApp', data: aberto === 'agendar' ? somaDias(1) : '', texto: aberto === 'agendar' ? 'Retornar ao cliente' : '', valor: ficha.valor ? ficha.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', forma: '' }
-    desenhar(); return scrollTo(0, 0)
-  }
-  if (x.feita) return agir('feita', 'tarefa', () => ({ tarefa_id: x.feita }))
+  if (x.volta) return x.fixa !== undefined ? ir(x.volta) : voltar(x.volta)
+  if (x.abrir) return ir(`ficha/${ficha.id}/${x.abrir}${x.tarefa ? `/${x.tarefa}` : ''}`)
+  // concluiu a última tarefa: já pergunta qual é a próxima, para o cliente não ficar parado
+  if (x.feita) return agir('feita', 'tarefa', () => ({ tarefa_id: x.feita }), 'Tarefa concluída.', () => { if (!ficha.tarefas.length) { avisar('Tarefa concluída. Marque a próxima ação.'); ir(`ficha/${ficha.id}/agendar`) } })
   for (const [k, c] of [['dia', 'data'], ['tipo', 'tipo'], ['motivo', 'motivo'], ['pagto', 'forma']]) if (x[k]) { form[c] = x[k]; return desenhar() }
   if (x.acao) return ACOES[x.acao](b)
-  if (x.telhado) { if (d.telhado !== x.telhado) { d.telhado = x.telhado; kits = null; d.kit_id = null } guardar(); return desenhar() }
+  if (x.telhado) { if (d.telhado !== x.telhado) { d.telhado = x.telhado; kits = null; d.kit_id = null } guardar(); return numero(d.consumo) >= 30 && !kits ? ACOES.verKits() : desenhar() }
   if (x.kit) { d.kit_id = Number(x.kit); guardar(); return desenhar() }
   if (x.forma) { d.forma = x.forma; guardar(); return calcular() }
   if (x.desconto !== undefined) { d.desconto = x.desconto === '0' ? '' : x.desconto; guardar(); return calcular() }
@@ -264,7 +279,7 @@ raiz.addEventListener('input', (e) => {
   d[k] = e.target.value
   if (k === 'nome' || k === 'whatsapp') { d.oportunidade_id = d.cliente_id = d.orcamento_id = null; if (repetidos) { repetidos = null; desenhar() } }
   if (k === 'consumo' && kits) { kits = null; d.kit_id = null; desenhar() }
-  if (k === 'desconto') { clearTimeout(espera); pedidoPreco++; espera = setTimeout(calcular, 500) }
+  if (k === 'desconto') { clearTimeout(espera); pedidoPreco++; calculando = true; const g = raiz.querySelector('[data-acao=gerar]'); if (g) g.disabled = true; espera = setTimeout(calcular, 500) }
   guardar()
 })
 raiz.addEventListener('change', (e) => {
@@ -292,11 +307,23 @@ function aoTrocar() {
   if (t === 'inicio' && d.orcamento_id) limpar()          // orçamento terminado: o próximo começa limpo
   if (t === 'consumo' && d.kit_id && !kits) ACOES.verKits()
   if (t === 'preco') { if (!d.kit_id) return ir('consumo'); return calcular() }
-  aberto = ''; form = {}
+  if (t !== 'ficha') form = {}
   if (t === 'inicio' || t === 'clientes') carregarRotina()
-  if (t === 'ficha') carregarFicha()
+  if (t === 'ficha') {
+    if (ficha?.id !== idFicha() || !rotina) carregarFicha()
+    else if (aberto()) preparar(aberto())
+    else if (ficha.nova) delete ficha.nova
+    else carregarFicha()
+  }
   desenhar()
 }
-addEventListener('hashchange', aoTrocar)
+// cada página sabe a que distância está da entrada: o voltar nunca sai do app sem querer
+addEventListener('hashchange', () => { if (history.state?.n === undefined) history.replaceState({ n: fundo + 1 }, ''); fundo = history.state.n; erro = ''; aoTrocar() })
+addEventListener('online', () => { erro = ''; aoTrocar() })
+addEventListener('offline', () => desenhar())
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; if (tela() === 'inicio' && pessoa) desenhar() })
+// voltou ao app depois de atender o cliente: a lista do dia se atualiza sozinha
+document.addEventListener('visibilitychange', () => { if (!document.hidden && pessoa && !ocupado && ['inicio', 'clientes'].includes(tela())) carregarRotina() })
+raiz.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-campo], input[data-form-campo]')) { e.preventDefault(); e.target.blur(); raiz.querySelector('footer .pri:not(:disabled), .painel .pri:not(:disabled)')?.click() } })
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {})
 abrirSessao().catch((e) => { if (e.status !== 401) erro = e.message; else erro = '' }).finally(aoTrocar)
