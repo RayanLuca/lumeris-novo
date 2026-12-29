@@ -375,7 +375,11 @@ async function obter(tab, ref, usuario) {
     baixa: r && truthy(r.baixa_em) ? { data: r.baixa_data, responsavel: r.baixa_responsavel, por: r.baixa_por, em: r.baixa_em } : null,
     tem_pdf: Boolean(r && truthy(r.gerado_em)) || pdfLocal(tab, ref, "pdf") !== null, tem_ppt: Boolean(r && truthy(r.gerado_em)) || pdfLocal(tab, ref, "pptx") !== null,
     materiais_estoque: await materiaisEstoque(tab, ref), notas: await notasProjeto(tab, ref),
-    pasta: pasta ? path.basename(pasta) : null, drive: baseDrive() !== null,
+    pasta: pasta ? path.basename(pasta) : null,
+    // Drive novo (Apps Script) conta como configurado; pasta local antiga
+    // so serve para escolher pasta ja existente no disco sincronizado.
+    drive: baseDrive() !== null || !require("./drive-pastas").avisoConfig(),
+    drive_local: baseDrive() !== null,
     arquivos: arquivosPasta(pasta, usuario), contato: await contato(p.empresa),
     pode_contato: financeiro(usuario), estimativa: { hsp: HSP_SOROCABA, pr: PR },
     checklist: CHECKLIST_MANUTENCAO, carregado_em: agoraTxt(), campo: await campoDoProjeto(tab, ref),
@@ -456,7 +460,7 @@ async function salvar(tab, ref, dados0, usuario, carregadoEm) {
     [tab, ref, JSON.stringify(novo), agoraIso()]);
   return obter(tab, ref, usuario);
 }
-async function guardarFoto(tab, ref, b640) {
+async function guardarFoto(tab, ref, b640, destino) {
   await projeto(tab, ref);
   const b64 = s(b640);
   const k = b64.indexOf(",");
@@ -468,7 +472,41 @@ async function guardarFoto(tab, ref, b640) {
   if (dados.length > 12 * 1024 * 1024) throw new ApiError("Foto grande demais.");
   const nome = crypto.randomUUID().replace(/-/g, "").slice(0, 12) + ".jpg";
   fs.writeFileSync(path.join(dirEntrega(tab, ref), nome), dados);
-  return nome;
+  // 29/12/2026: foto da entrega vai para 05- Entrega técnica na árvore
+  // cliente/projeto; página de nota vai para 06- Notas e outros.
+  // Falha do Drive não trava a foto (fica no sistema, com aviso).
+  let drive = null;
+  try {
+    const dp = require("./drive-pastas");
+    const subpasta = destino === "nota" ? dp.SUB.notas : dp.SUB.entrega;
+    drive = await dp.sincronizarProjeto(tab, ref, [
+      { subpasta, nome, buffer: dados, mimeType: "image/jpeg" },
+    ]);
+  } catch { drive = null; }
+  return { arquivo: nome, drive };
+}
+// PDF de nota anexado na entrega: guarda o original em 06- Notas e outros
+// (29/12/2026), sem emitir nada. Só PDF, como a tela já exigia.
+async function guardarNotaPdf(tab, ref, corpo) {
+  await projeto(tab, ref);
+  const b64 = s(corpo && corpo.base64);
+  const k = b64.indexOf(",");
+  let dados;
+  try { dados = Buffer.from(k >= 0 ? b64.slice(k + 1) : b64, "base64"); } catch { dados = Buffer.alloc(0); }
+  if (dados.length < 4 || dados.subarray(0, 4).toString() !== "%PDF") {
+    throw new ApiError("A nota precisa ser anexada em PDF.");
+  }
+  if (dados.length > 20 * 1024 * 1024) throw new ApiError("PDF da nota grande demais (máx. 20 MB).");
+  const titulo = txt(corpo && corpo.titulo, 120).trim() || "Nota fiscal";
+  const nome = (titulo.replace(/[\\/:*?"<>|]/g, "-").slice(0, 120) || "Nota fiscal") + ".pdf";
+  let drive = null;
+  try {
+    const dp = require("./drive-pastas");
+    drive = await dp.sincronizarProjeto(tab, ref, [
+      { subpasta: dp.SUB.notas, nome, buffer: dados, mimeType: "application/pdf" },
+    ]);
+  } catch { drive = null; }
+  return { ok: true, nome, drive };
 }
 function caminhoFoto(tab, ref, nome) {
   if (!fotoOk(nome)) throw new ApiError("Foto inválida.");
@@ -1050,9 +1088,13 @@ async function rotaEntrega(method, sub, body, queryParams, quem, ip, usuario) {
       : await obter(tab, ref, usuario);
     return { tratado: true, valor };
   }
+  if (acao === "nota" && method === "POST") {
+    return { tratado: true, valor: await guardarNotaPdf(tab, ref, corpo) };
+  }
   if (acao === "foto") {
     if (method === "POST") {
-      return { tratado: true, valor: { arquivo: await guardarFoto(tab, ref, ou(corpo.base64, "")) } };
+      const r = await guardarFoto(tab, ref, ou(corpo.base64, ""), s(corpo.destino));
+      return { tratado: true, valor: r };
     }
     const f = caminhoFoto(tab, ref, partes[4] || "");
     return { tratado: true, arquivo: { contentType: "image/jpeg", nome: path.basename(f), buffer: fs.readFileSync(f) } };

@@ -197,3 +197,32 @@ test("resposta do download expõe o resultado do Drive e a tela mostra (29/12/20
   const gs = fs.readFileSync(path.join(__dirname, "..", "..", "AppsScript_Code.gs"), "utf8");
   assert.match(gs, /var nomes = DRIVE_SUBPASTAS_PADRAO;/, "subpastas novas sempre no padrão aprovado");
 });
+
+test("anexos CRM/entrega/nota nas subpastas certas (29/12/2026)", async () => {
+  // categorias das telas vencem o mime: documento em imagem -> 03, nao 04
+  assert.equal(dp.subpastaPorArquivo("image/png", "doc.png", "documento"), "03- Documentação");
+  assert.equal(dp.subpastaPorArquivo("image/png", "foto.png", "foto"), "04- Fotos e vídeos");
+  assert.equal(dp.subpastaPorArquivo("application/pdf", "conta.pdf", "conta_energia"), "03- Documentação");
+  assert.equal(dp.subpastaPorArquivo("application/pdf", "nota.pdf", "nota"), "06- Notas e outros");
+  assert.equal(dp.subpastaPorArquivo("image/jpeg", "entrega.jpg", "entrega"), "05- Entrega técnica");
+  const gw = gatewaySimulado();
+  const casos = [
+    [{ nome: "foto-local.png", mimeType: "image/png", categoria: "foto", buffer: Buffer.from("f") }, "04- Fotos e vídeos"],
+    [{ nome: "documento.png", mimeType: "image/png", categoria: "documento", buffer: Buffer.from("d") }, "03- Documentação"],
+    [{ nome: "foto-entrega.jpg", mimeType: "image/jpeg", subpasta: dp.SUB.entrega, buffer: Buffer.from("e") }, "05- Entrega técnica"],
+    [{ nome: "Nota fiscal.pdf", mimeType: "application/pdf", subpasta: dp.SUB.notas, buffer: Buffer.from("%PDF-n") }, "06- Notas e outros"],
+  ];
+  for (const [arq, sub] of casos) {
+    const r = await dp.enviarArquivo(ctxLE("TESTE DRIVE - apagar"), arq, gw);
+    assert.equal(r.subpasta, sub, arq.nome);
+  }
+  // caminhos ligados nas telas/servidor, com aviso visivel e sem travar anexo
+  const crm = fs.readFileSync(path.join(__dirname, "..", "v2", "api", "crm.js"), "utf8");
+  assert.match(crm, /sincronizarAnexoOportunidade/);
+  const entrega = fs.readFileSync(path.join(__dirname, "..", "v2", "api", "entrega.js"), "utf8");
+  assert.match(entrega, /SUB\.entrega/);
+  assert.match(entrega, /guardarNotaPdf/);
+  assert.match(entrega, /SUB\.notas/);
+  assert.ok(!/Pasta de projetos do Drive não configurada/.test(
+    fs.readFileSync(path.join(__dirname, "..", "..", "src", "v2", "components", "EntregaTecnica.jsx"), "utf8")));
+});

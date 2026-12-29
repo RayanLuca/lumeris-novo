@@ -3,7 +3,7 @@
 // contatos com QR do WhatsApp. Um botão só: "Gerar entrega técnica" — salva, monta o PDF, grava na pasta do projeto no
 // Drive (escolhida uma vez por projeto) e baixa. Segurança: backend/lumeris/entrega_tecnica.py.
 import { useEffect, useRef, useState } from 'react'
-import { api, baixarPost, download } from '../lib'
+import { api, baixarPost, download, mensagemDrive } from '../lib'
 import { Field, Modal, Tabs } from './ui'
 
 const HSP = 4.7, PR = 0.8
@@ -78,8 +78,9 @@ export default function EntregaTecnica({ tab, id, onClose }) {
   async function enviarFotos(i, blobs) {
     setOcupado('Preparando as fotos…')
     try {
-      const novas = []
-      for (const b of blobs) novas.push({ arquivo: (await api(`${base}/foto`, { method: 'POST', body: { base64: await paraJpeg(b) } })).arquivo, legenda: '' })
+      const novas = [], msgs = []
+      for (const b of blobs) { const r = await api(`${base}/foto`, { method: 'POST', body: { base64: await paraJpeg(b) } }); novas.push({ arquivo: r.arquivo, legenda: '' }); if (r.drive) msgs.push(mensagemDrive(r.drive)) }
+      if (msgs.length) setAviso(msgs.join(' '))
       setD((x) => ({ ...x, secoes: x.secoes.map((s, j) => (j === i ? { ...s, fotos: [...(s.fotos || []), ...novas] } : s)) }))
     } catch (e) { setErro(e.message) }
     setOcupado('')
@@ -102,8 +103,15 @@ export default function EntregaTecnica({ tab, id, onClose }) {
   async function anexarNf(blob, titulo) {
     setOcupado('Convertendo as páginas da nota…')
     try {
-      const pags = []
-      for (const b64 of await pdfEmJpegs(blob)) pags.push((await api(`${base}/foto`, { method: 'POST', body: { base64: b64 } })).arquivo)
+      const pags = [], msgs = []
+      // PDF original da nota vai para 06- Notas e outros (sem emitir nada)
+      try {
+        const b64pdf = await new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = falha; r.readAsDataURL(blob) })
+        const rn = await api(`${base}/nota`, { method: 'POST', body: { base64: b64pdf, titulo } })
+        if (rn && rn.drive) msgs.push(mensagemDrive(rn.drive))
+      } catch (e) { msgs.push('Nota: ' + e.message) }
+      for (const b64 of await pdfEmJpegs(blob)) { const r = await api(`${base}/foto`, { method: 'POST', body: { base64: b64, destino: 'nota' } }); pags.push(r.arquivo); if (r.drive) msgs.push(mensagemDrive(r.drive)) }
+      if (msgs.length) setAviso(msgs.join(' '))
       setD((x) => ({ ...x, nfs_anexas: [...(x.nfs_anexas || []), { titulo, paginas: pags }] }))
     } catch (e) { setErro('Não consegui ler o PDF da nota: ' + e.message) }
     setOcupado('')
@@ -144,7 +152,7 @@ export default function EntregaTecnica({ tab, id, onClose }) {
       footer={<>
         <span className="muted" style={{ marginRight: 'auto', fontSize: 12 }}>
           {t.pasta ? <>Pasta do projeto: <b>{t.pasta}</b> <button className="link" onClick={() => verPastas()}>trocar</button></>
-            : t.drive ? <><button className="btn sm" onClick={() => verPastas()}>Escolher a pasta do projeto no Drive</button> (sem ela, o PDF fica só no sistema)</> : 'Pasta de projetos do Drive não configurada: o PDF fica só no sistema.'}
+            : t.drive_local ? <><button className="btn sm" onClick={() => verPastas()}>Escolher a pasta do projeto no Drive</button> (ou a entrega vai para 05- Entrega técnica na pasta do cliente/projeto)</> : t.drive ? 'Google Drive ligado: a entrega vai para 05- Entrega técnica na pasta do cliente/projeto.' : 'Google Drive não configurado no servidor: o PDF fica só no sistema.'}
           {t.gerado_em && <> · última versão {t.gerado_em.slice(8, 10)}/{t.gerado_em.slice(5, 7)} {t.gerado_em.slice(11, 16)}</>}
           {t.gerado_em && t.pode_contato && <> · <button className="link" onClick={() => setDesfazer('')}>desfazer entrega</button></>}
           {t.tem_pdf && <> · <button className="link" onClick={() => download(`${base}/pdf`)}>baixar a última</button></>}

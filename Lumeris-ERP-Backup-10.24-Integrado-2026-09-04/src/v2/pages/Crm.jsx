@@ -239,12 +239,13 @@ const CATS = [['conta_energia', 'Conta de energia'], ['foto', 'Foto do local'], 
 const lerArquivo = (f) => new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = falha; r.readAsDataURL(f) })
 async function anexarArquivo(id, cat, a) {
   if (a.size > 10 * 1024 * 1024) throw new Error(`${a.name}: maior que 10 MB.`)
-  await api(`crm/oportunidades/${id}/anexos`, { method: 'POST', body: { categoria: cat, nome: a.name, base64: await lerArquivo(a) } })
+  return api(`crm/oportunidades/${id}/anexos`, { method: 'POST', body: { categoria: cat, nome: a.name, base64: await lerArquivo(a) } })
 }
 async function gravarConta(id, conta, extra, arquivos) {
   const r = await api(`crm/oportunidades/${id}/conta-energia`, { method: 'PUT', body: { conta, ...extra } })
-  for (const a of arquivos || []) await anexarArquivo(id, 'conta_energia', a)
-  return r
+  const drives = []
+  for (const a of arquivos || []) { const x = await anexarArquivo(id, 'conta_energia', a); if (x && x.drive) drives.push(x.drive) }
+  return { ...r, drives }
 }
 function SecArquivos({ o, depois }) {
   const [lendo, setLendo] = useState(''), [leitura, setLeitura] = useState(null), [feito, setFeito] = useState('')
@@ -273,13 +274,15 @@ function SecArquivos({ o, depois }) {
   }
   async function salvarConta(c, extra) {
     const r = await gravarConta(o.id, c, extra, leitura.arquivos)
-    setLeitura(null); setFeito(`Dados da conta salvos.${r.completou.length ? ` Também preenchi: ${r.completou.join(', ')}.` : ''}`); load(); depois()
+    setLeitura(null); setFeito(`Dados da conta salvos.${r.completou.length ? ` Também preenchi: ${r.completou.join(', ')}.` : ''}${(r.drives || []).map((d) => ' ' + mensagemDrive(d)).join('')}`); load(); depois()
   }
   function enviar(cat, e) { const arqs = [...e.target.files]; e.target.value = ''; return enviarArquivos(cat, arqs) }
   async function enviarArquivos(cat, arqs) {
-    setEnviando(cat); setErro('')
+    setEnviando(cat); setErro(''); setFeito('')
     try {
-      for (const a of arqs) await anexarArquivo(o.id, cat, a)
+      const msgs = []
+      for (const a of arqs) { const r = await anexarArquivo(o.id, cat, a); if (r && r.drive) msgs.push(mensagemDrive(r.drive)) }
+      setFeito(msgs.length ? msgs.join(' ') : 'Arquivo anexado.')
     } catch (er) { setErro(er.message) } finally { setEnviando(''); load(); depois() }
   }
   async function tirar(a) {
