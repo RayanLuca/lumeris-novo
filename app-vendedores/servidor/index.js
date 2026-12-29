@@ -1,6 +1,7 @@
 "use strict";
 // Servidor do app de vendedores: entrega as telas e faz a ponte com o ERP. Não tem banco nem guarda dado: tudo fica no ERP.
 // Configuração por variável de ambiente: ERP_URL (obrigatória), PORT, HOST e APP_HTTPS=1 quando publicado com https.
+// APP_TREINO=1 liga as taxas de cartão de exemplo; nunca no endereço usado com clientes.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -8,6 +9,7 @@ const { erp, entrar, sessao, ErroApp } = require("./erp");
 const R = require("./orcamento");
 const V = require("./rotina");
 const Referencia = require("./referencia");
+const Cartao = require("./cartao");
 
 const COOKIE = "lumeris_app", LIMITE = 16 * 1024 * 1024, DURACAO = 8 * 3600;
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png",
@@ -24,8 +26,8 @@ function lerCorpo(req) {
 }
 const lerCookie = (req) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]*)`).exec(req.headers.cookie || ""); return m ? decodeURIComponent(m[1]) : ""; };
 
-function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), https = false, dados = process.env.APP_DADOS || path.join(__dirname, "..", "dados") }) {
-  const base = new URL(erpUrl).origin, ref = Referencia.abrir(dados);
+function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), https = false, dados = process.env.APP_DADOS || path.join(__dirname, "..", "dados"), treino = process.env.APP_TREINO === "1" }) {
+  const base = new URL(erpUrl).origin, ref = Referencia.abrir(dados), cartao = Cartao.abrir(dados, treino), apoio = () => ({ ref: ref.atual(), cartao: cartao() });
   const porCookie = (token, idade) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${idade}${https ? "; Secure" : ""}`;
   const pessoa = (u) => ({ nome: R.txt(u.name || u.username, 80), usuario: R.txt(u.username, 60) });
 
@@ -51,10 +53,10 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     if (chamado === "GET rotina") return json(await V.rotina(chamar, (await sessao(base, token)).name));
     if (chamado === "POST repetidos") return json(await R.repetidos(chamar, corpo));
     if (chamado === "POST kits") return json(R.sugerir(await chamar("GET", "kits?ativos=1"), corpo));
-    if (chamado === "POST preco") return json((await R.precificar(chamar, corpo, ref.atual())).publico);
+    if (chamado === "POST preco") return json((await R.precificar(chamar, corpo, apoio())).publico);
     if (chamado === "POST orcamentos" || chamado === "POST pedidos") {
       const quem = pessoa(await sessao(base, token)).nome;
-      return json(await (rota === "pedidos" ? R.pedirAoGestor : R.gerar)(chamar, corpo, quem, ref.atual()));
+      return json(await (rota === "pedidos" ? R.pedirAoGestor : R.gerar)(chamar, corpo, quem, apoio()));
     }
     const o = /^oportunidades\/(\d+)(?:\/(tarefa|agendar|anotar|perder|fechar))?$/.exec(rota);
     if (o && !o[2] && req.method === "GET") return json(await V.ficha(chamar, o[1]));

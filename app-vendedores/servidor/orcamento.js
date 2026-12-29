@@ -4,6 +4,7 @@
 const crypto = require("crypto");
 const { ErroApp } = require("./erp");
 const { materialReal } = require("./referencia");
+const { noCartao, escolher } = require("./cartao");
 
 const TELHADOS = ["Colonial", "Fibrocimento", "Metálico", "Laje", "Solo", "Carport"];
 const FORMAS = { avista: "À vista, PIX ou boleto", financiamento: "Financiamento", cartao: "Cartão" };
@@ -75,13 +76,16 @@ function conferir(d) {
   return pct;
 }
 /** Calcula no ERP. `publico` é o que vai ao celular; `entrada` fica no servidor. */
-async function precificar(chamar, d, ref) {
+/** `apoio`: { ref: material real dos projetos, cartao: taxas por parcela }. */
+async function precificar(chamar, d, { ref = null, cartao = null } = {}) {
   const pct = conferir(d);
   const [kits, base, cfg] = await Promise.all([chamar("GET", "kits?ativos=1"), chamar("GET", "precificacao"), chamar("GET", "precificacao/config")]);
   const kit = kits.find((k) => Number(k.id) === Number(d.kit_id) && k.ativo !== false);
   if (!kit) throw new ErroApp("Este kit saiu do cadastro. Volte e escolha outro.");
   const config = cfg.valores || {};
   let entrada = entradaDaProposta(d, kit, base.padrao || {}, config);
+  const vezes = d.forma === "cartao" && cartao ? escolher(cartao, d.parcelas) : null;
+  if (vezes) entrada.taxa_cartao = vezes[1];
   // o ERP recusa o mesmo envio em menos de 10 s; o cálculo só consulta, então cada um leva uma marca própria
   const calcular = (e) => chamar("POST", "precificacao/calcular", { ...e, consulta: crypto.randomUUID() });
   let res = await calcular(entrada);
@@ -93,14 +97,20 @@ async function precificar(chamar, d, ref) {
   if (pct > 0) {
     entrada = entradaDaProposta(d, kit, base.padrao || {}, config, r2(tabela * (1 - pct / 100)));
     entrada.material = material;
+    if (vezes) entrada.taxa_cartao = vezes[1];
     res = await calcular(entrada);
   }
-  const op = res.opcoes.completa;
+  const op = res.opcoes.completa, imposto = num(res.taxas && res.taxas.total);
+  // o ERP embute a taxa no preço antes de arredondar: refaz esse número pela margem, para a lista não diferir em um centavo
+  const kitCusto = num(res.custos && res.custos.kit), bruto = (num(res.custo_direto) - imposto * kitCusto) / (1 - num(res.comissao_pct) - imposto - num(op.margem)), exato = Math.abs(bruto - num(op.preco)) < 0.01 ? bruto : num(op.preco);
+  const parcela = (n, total) => ({ vezes: n, total, valor: r2(total / n) });
   return { entrada, kit, material_de: material ? real.projetos : 0, publico: {
     kit: kitPublico(kit), telhado: d.telhado, telhado_do_kit: telhadoDe(kit.estrutura) || txt(kit.estrutura, 60),
     preco_tabela: tabela, desconto: pct, preco: num(op.preco),
-    preco_cartao: d.forma === "cartao" && num(op.preco_cliente) > num(op.preco) + 0.005 ? num(op.preco_cliente) : null,
-    sem_taxa_cartao: d.forma === "cartao" && !(num(entrada.taxa_cartao) > 0),
+    preco_cartao: d.forma === "cartao" && !vezes && num(op.preco_cliente) > num(op.preco) + 0.005 ? num(op.preco_cliente) : null,
+    parcelas: vezes ? cartao.taxas.map(([n, taxa]) => parcela(n, n === vezes[0] ? num(op.preco_cliente) : noCartao(exato, taxa, imposto))) : null,
+    parcela: vezes ? parcela(vezes[0], num(op.preco_cliente)) : null, taxa_exemplo: !!(vezes && cartao.exemplo),
+    sem_taxa_cartao: d.forma === "cartao" && !vezes && !(num(entrada.taxa_cartao) > 0),
     abaixo_do_minimo: op.trava === "BLOQUEADO", economia_mes: r2(num(res.valor && res.valor.economia_ano) / 12), validade_dias: num(entrada.validade_dias) || 3,
   } };
 }
@@ -177,15 +187,16 @@ const avisarGestor = (chamar, op, titulo, texto) => chamar("POST", "avisos",
   { titulo: txt(titulo, 200), texto, setor: "COMERCIAL", ref_tipo: "crm_oportunidades", ref_id: op.id });
 
 /** Gera o orçamento: oportunidade com ID, conta de energia, proposta, etapa, tarefa de retorno e aviso de valor baixo. */
-async function gerar(chamar, d, quem, ref) {
+async function gerar(chamar, d, quem, apoio) {
   dadosCliente(d);
-  const p = await precificar(chamar, d, ref), avisos = [];
-  if (Math.abs(num(d.preco_visto) - p.publico.preco) > 0.009) throw new ErroApp("O preço mudou no ERP desde a última conferência. Confira o novo valor.", 409, { preco: p.publico });
+  const p = await precificar(chamar, d, apoio), avisos = [];
+  const total = p.publico.parcela ? p.publico.parcela.total : p.publico.preco, x = p.publico.parcela;
+  if (Math.abs(num(d.preco_visto) - total) > 0.009) throw new ErroApp("O preço mudou no ERP desde a última conferência. Confira o novo valor.", 409, { preco: p.publico });
   const op = await garantirOportunidade(chamar, d, { modulos: p.kit.modulo_qtd, potencia_kwp: p.kit.kwp });
   try {
     const outroTelhado = p.publico.telhado_do_kit !== d.telhado;
     const obs = [`Feito no app de vendedores por ${quem}.`, `Consumo informado: ${Math.round(num(d.consumo))} kWh/mês. Telhado: ${d.telhado}.`,
-      p.material_de ? `Material pelo custo real de ${p.material_de} projetos parecidos.` : "", p.publico.sem_taxa_cartao ? "Cartão sem taxa incluída: a taxa está zerada no ERP." : "",
+      p.material_de ? `Material pelo custo real de ${p.material_de} projetos parecidos.` : "", x ? `Cartão em ${x.vezes}x de ${brl(x.valor)}, total ${brl(x.total)}.${p.publico.taxa_exemplo ? " Taxa de EXEMPLO, não usar com cliente." : ""}` : "", p.publico.sem_taxa_cartao ? "Cartão sem taxa incluída: a taxa está zerada no ERP." : "",
       outroTelhado ? `Preço pelo kit de estrutura ${p.publico.telhado_do_kit}: conferir a estrutura para ${d.telhado}.` : "", p.publico.desconto ? `Desconto de ${p.publico.desconto}% sobre ${brl(p.publico.preco_tabela)}.` : ""].filter(Boolean).join(" ");
     const entrada = { ...p.entrada, cliente: op.cliente_nome, empresa: op.empresa || "LUMERIS" };
     const corpo = { entrada, opcao: "completa", status: "ABERTO", obs, oportunidade_id: op.id };

@@ -70,3 +70,5 @@ textarea { font: inherit; width: 100%; padding: 10px 14px; border: 1px solid #8b
 #recado { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 90px); width: max-content; max-width: min(440px, calc(100vw - 36px)); background: var(--preto); color: #fff; padding: 12px 18px; border-radius: 8px; font-weight: 600; font-size: 15px }
 
 .topo button, .marca button { min-width: 44px }
+
+.parcela { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }

@@ -3,6 +3,7 @@
 Orçamento de instalação solar no celular em três passos (cliente, consumo, preço), ligado ao ERP pelas rotas que ele já tem. O app não tem banco: cliente, oportunidade, proposta, tarefa e aviso ficam no ERP, gravados com o login do próprio vendedor.
 
 - `servidor/`: ponte com o ERP. O preço é calculado pelo ERP; custo, margem, lucro e comissão não vão para o celular.
+- `servidor/cartao.js`: parcelas no cartão. Taxas reais em `dados/cartao.json` ({"taxas": {"1": 0.03}}); as de exemplo só com APP_TREINO=1.
 - `servidor/referencia.js`: material real dos projetos concluídos; só atualiza quando entra no app alguém que já vê as instalações no ERP.
 - `servidor/rotina.js`: tarefas, clientes parados, ficha e "cliente fechou" (avisa o gestor; não registra venda).
 - `web/`: telas, ícone e arquivo de instalação no celular.

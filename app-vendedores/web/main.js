@@ -11,7 +11,7 @@ const digitos = (v) => String(v ?? '').replace(/\D/g, '')
 const numero = (v) => Number(String(v ?? '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')) || 0
 const foneBR = (v) => { let d = digitos(v); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); d = d.slice(0, 11); return d.length < 3 ? d : `(${d.slice(0, 2)}) ${d.length > 10 ? `${d.slice(2, 7)}-${d.slice(7)}` : d.length > 6 ? `${d.slice(2, 6)}-${d.slice(6)}` : d.slice(2)}` }
 
-const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', desconto: '', conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
+const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', parcelas: null, desconto: '', conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
 let pessoa = null, opcoes = { telhados: [], formas: {} }, d = { ...NOVO }, arquivo = null   // o arquivo da conta fica só na memória
 let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, rotina = null, ficha = null, form = {}, recado = '', calculando = false, fundo = history.state?.n || 0, instalar = null, busca = '', todosParados = false, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
 
@@ -79,18 +79,19 @@ const TELAS = {
     ${kits ? sistema() : ''}</main><footer>${!kits ? botao('verKits', 'Ver o sistema indicado') : kits.acima_do_maior && !d.kit_id ? botao('pedir', 'Enviar ao gestor') : botao('verPreco', 'Ver o preço')}</footer>`,
 
   preco: () => `${topo(esc(d.nome || 'Novo orçamento'), 'consumo')}${passos(2)}<main>${falha()}
-    <section class="precao ${calculando ? 'refazendo' : ''}" aria-live="polite">${preco ? `<span>Preço do sistema instalado</span><strong>${brl(preco.preco)}</strong>${preco.desconto ? `<small>Tabela ${brl(preco.preco_tabela)}, desconto de ${nBR(preco.desconto, 2)}%</small>` : ''}${preco.preco_cartao ? `<small>No cartão, com a taxa: ${brl(preco.preco_cartao)}</small>` : ''}` : `<span>Preço do sistema instalado</span><strong>${erro ? '–' : 'Calculando…'}</strong>`}</section>
-    ${preco?.sem_taxa_cartao ? '<p class="aviso">A taxa do cartão não está incluída neste preço. Combine com o gestor antes de fechar.</p>' : ''}
+    <section class="precao ${calculando ? 'refazendo' : ''}" aria-live="polite">${preco ? `${valorPreco(preco)}${preco.desconto ? `<small>Tabela ${brl(preco.preco_tabela)}, desconto de ${nBR(preco.desconto, 2)}%</small>` : ''}${preco.preco_cartao ? `<small>No cartão, com a taxa: ${brl(preco.preco_cartao)}</small>` : ''}` : `<span>Preço do sistema instalado</span><strong>${erro ? '–' : 'Calculando…'}</strong>`}</section>
+    ${preco?.taxa_exemplo ? AVISO_EXEMPLO : ''}${preco?.sem_taxa_cartao ? '<p class="aviso">A taxa do cartão não está incluída neste preço. Combine com o gestor antes de fechar.</p>' : ''}
     ${preco?.abaixo_do_minimo ? '<p class="aviso">Abaixo do valor mínimo. Você pode continuar; o gestor recebe um aviso no ERP.</p>' : ''}
     ${preco && preco.telhado_do_kit !== preco.telhado ? `<p class="aviso">Não há kit deste tamanho para telhado ${esc(preco.telhado)}. O preço é o do kit para ${esc(preco.telhado_do_kit)}, e o gestor recebe um aviso para conferir.</p>` : ''}
     <fieldset><legend>Desconto</legend><div class="opcoes">${[0, 1, 2, 3].map((p) => `<button type="button" class="op" data-desconto="${p}" aria-pressed="${numero(d.desconto) === p}">${p ? `${p}%` : 'Sem'}</button>`).join('')}
       <label class="outro"><input data-campo="desconto" inputmode="decimal" value="${esc(d.desconto)}" aria-label="Outro desconto, em porcentagem"><span>%</span></label></div></fieldset>
     <fieldset><legend>Forma de pagamento</legend><div class="opcoes uma">${Object.entries(opcoes.formas).map(([k, n]) => `<button type="button" class="op" data-forma="${k}" aria-pressed="${d.forma === k}">${n}</button>`).join('')}</div></fieldset>
+    ${preco?.parcelas ? `<fieldset><legend>Parcelas no cartão</legend><div class="opcoes uma">${preco.parcelas.map((p) => `<button type="button" class="op parcela" data-parcelas="${p.vezes}" aria-pressed="${preco.parcela.vezes === p.vezes}"><b>${emVezes(p)}</b><small>Total ${brl(p.total)}</small></button>`).join('')}</div></fieldset>` : ''}
     ${preco ? `<dl class="resumo"><div><dt>Sistema</dt><dd>${preco.kit.modulos} módulos, ${nBR(preco.kit.kwp, 2)} kWp</dd></div><div><dt>Geração média</dt><dd>${nBR(preco.kit.geracao_mes)} kWh por mês</dd></div><div><dt>Economia estimada</dt><dd>${brl(preco.economia_mes)} por mês</dd></div><div><dt>Validade</dt><dd>${preco.validade_dias} dias</dd></div></dl>` : ''}
     </main><footer>${botao('gerar', d.orcamento_id ? 'Atualizar orçamento' : 'Gerar orçamento', 'pri', preco && !ocupado && !calculando ? '' : 'disabled')}</footer>`,
 
   pronto: () => (pronto ? `${topo(pronto.preco ? 'Orçamento pronto' : 'Orçamento', pronto.preco ? 'inicio' : `ficha/${pronto.oportunidade_id}`, true)}<main>${falha()}
-    <section class="precao"><span>${esc(pronto.cliente)}</span>${pronto.preco || pronto.valor ? `<strong>${brl(pronto.preco ? pronto.preco.preco : pronto.valor)}</strong>` : ''}<small>${esc(pronto.numero)}</small></section>
+    <section class="precao"><span>${esc(pronto.cliente)}</span>${pronto.preco ? valorPreco(pronto.preco) : pronto.valor ? `<strong>${brl(pronto.valor)}</strong>` : ''}<small>${esc(pronto.numero)}</small></section>${pronto.preco?.taxa_exemplo ? AVISO_EXEMPLO : ''}${pronto.preco?.parcela ? `<p class="aviso">O PDF mostra o preço à vista, ${brl(pronto.preco.preco)}. Informe ao cliente o valor parcelado.</p>` : ''}
     ${pronto.preco ? `<ul class="feitos"><li>${d.orcamento_id && pronto.atualizado ? 'Orçamento atualizado no CRM.' : 'Oportunidade e orçamento gravados no CRM.'}</li>${pronto.retorno ? `<li>Tarefa de retorno marcada para ${dataBR(pronto.retorno)}.</li>` : ''}${pronto.gestor_avisado ? '<li>O gestor recebeu um aviso para conferir.</li>' : ''}</ul>` : ''}
     ${(pronto.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
     ${pdf ? '' : `<p class="fraco">${erro ? '' : 'Gerando o PDF…'}</p>`}
@@ -100,6 +101,9 @@ const TELAS = {
   pedido: () => (pedido ? `${topo('Pedido enviado', 'inicio', true)}<main><section class="precao"><span>${esc(pedido.cliente)}</span><small>${esc(pedido.numero)}</small></section>
     <p>O gestor recebeu o pedido no ERP e vai montar este orçamento. A oportunidade já está no seu nome no CRM.</p>${pedido.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}</main><footer>${botao('fim', 'Voltar ao início')}</footer>` : TELAS.inicio()),
 }
+const emVezes = (p) => (p.vezes === 1 ? `1x de ${brl(p.total)}` : `${p.vezes}x de ${brl(p.valor)}`)
+const AVISO_EXEMPLO = '<p class="aviso">Treino: a taxa do cartão é de exemplo. Não use este valor com cliente.</p>'
+const valorPreco = (p) => (p.parcela ? `<span>No cartão em ${p.parcela.vezes}x de</span><strong>${brl(p.parcela.valor)}</strong><small>Total no cartão ${brl(p.parcela.total)}. À vista ${brl(p.preco)}.</small>` : `<span>Preço do sistema instalado</span><strong>${brl(p.preco)}</strong>`)
 const CIDADES_OPCOES = CIDADES.map((c) => `<option value="${esc(c)}">`).join('')
 const somaDias = (n) => { const x = new Date(`${rotina?.hoje || new Date().toISOString().slice(0, 10)}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
 const quando = (v) => (!v ? '' : v < rotina.hoje ? `Atrasada, era ${dataBR(v)}` : v === rotina.hoje ? 'Hoje' : dataBR(v))
@@ -232,7 +236,7 @@ const ACOES = {
   pedir: () => fazer('pedir', async () => { pedido = await api('pedidos', envio()).catch(guardarOp); const p = pedido; limpar(); pedido = p; ir('pedido') }),
   gerar: () => fazer('gerar', async () => {
     const antes = d.orcamento_id
-    try { pronto = await api('orcamentos', { ...envio(), preco_visto: preco.preco }) } catch (e) { if (e.dados?.preco) preco = e.dados.preco; guardarOp(e) }
+    try { pronto = await api('orcamentos', { ...envio(), preco_visto: preco.parcela ? preco.parcela.total : preco.preco }) } catch (e) { if (e.dados?.preco) preco = e.dados.preco; guardarOp(e) }
     pronto.atualizado = !!antes
     Object.assign(d, { oportunidade_id: pronto.oportunidade_id, orcamento_id: pronto.orcamento_id, conta_nova: false }); arquivo = null
     soltarPdf(); ir('pronto'); buscarPdf(pronto.oportunidade_id)
@@ -249,7 +253,7 @@ const ACOES = {
   fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), forma: form.forma, obs: form.obs }), 'Gestor avisado.'),
   async compartilhar() {
     const f = new File([pdf.blob], pdf.nome, { type: 'application/pdf' })
-    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: pdf.nome }) } catch (e) { if (e.name !== 'AbortError') { erro = 'O celular não abriu o compartilhamento. Baixe o PDF e envie pelo WhatsApp.'; desenhar() } } }
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: pdf.nome, ...(pronto.preco?.parcela && !pronto.preco.taxa_exemplo ? { text: `No cartão: ${emVezes(pronto.preco.parcela)}, total ${brl(pronto.preco.parcela.total)}` } : {}) }) } catch (e) { if (e.name !== 'AbortError') { erro = 'O celular não abriu o compartilhamento. Baixe o PDF e envie pelo WhatsApp.'; desenhar() } } }
     else { erro = 'Este aparelho não compartilha arquivos por aqui. Baixe o PDF e envie pelo WhatsApp.'; desenhar() }
   },
 }
@@ -265,6 +269,7 @@ raiz.addEventListener('click', (e) => {
   if (x.acao) return ACOES[x.acao](b)
   if (x.telhado) { if (d.telhado !== x.telhado) { d.telhado = x.telhado; kits = null; d.kit_id = null } guardar(); return numero(d.consumo) >= 30 && !kits ? ACOES.verKits() : desenhar() }
   if (x.kit) { d.kit_id = Number(x.kit); guardar(); return desenhar() }
+  if (x.parcelas) { d.parcelas = Number(x.parcelas); guardar(); return calcular() }
   if (x.forma) { d.forma = x.forma; guardar(); return calcular() }
   if (x.desconto !== undefined) { d.desconto = x.desconto === '0' ? '' : x.desconto; guardar(); return calcular() }
   if (x.usarOp) { d.oportunidade_id = Number(x.usarOp); d.nome = x.nome; repetidos = null; guardar(); return ir('consumo') }

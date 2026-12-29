@@ -10,12 +10,12 @@ const { criarServidor } = require("../servidor/index");
 
 const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini trilho"], [3, 12, 7.44, 781, "Colonial"]]
   .map(([id, q, kwp, g, estrutura]) => ({ id, nome: "NOME-INTERNO", modulo_marca: "Marca", modulo_wp: 620, modulo_qtd: q, inversores: [], estrutura, custo: 7777, custo_final: 8888, kwp, inversor_kw: 5, geracao_mes: g, ativo: true }));
-async function montar() {
+async function montar(cartao, treino = false) {
   const ops = [], avisos = [], feitos = [], ats = []; let cortar = false;
   const rotas = {
     "GET crm/opcoes": () => ({}), "GET kits": () => KITS, "GET precificacao/config": () => ({ valores: { lucro_padrao: 0.15 } }),
     "GET precificacao": () => ({ padrao: { lucro_pct: 0.01, tarifa: 0.95, validade_dias: 3, payback_max: 5, taxa_cartao: 0 } }),
-    "POST precificacao/calcular": (b) => { const p = b.valor_combinado || 10000 + (Number(b.material) || 0); return { custos: { kit: 8888, material: 550 }, valor: { economia_ano: 1200 }, opcoes: { completa: { preco: p, preco_cliente: p, margem: 0.5, lucro_reais: 1, trava: p < 9700 ? "BLOQUEADO" : "OK" } } }; },
+    "POST precificacao/calcular": (b) => { const p = b.valor_combinado || 10000 + (Number(b.material) || 0); const tx = b.forma === "cartao" ? Number(b.taxa_cartao) || 0 : 0, pc = tx ? Math.round((p * 0.9) / (0.9 - tx) * 100) / 100 : p; return { taxas: { total: 0.1 }, custos: { kit: 8888, material: 550 }, valor: { economia_ano: 1200 }, opcoes: { completa: { preco: p, preco_cliente: pc, margem: 0.5, lucro_reais: 1, trava: p < 9700 ? "BLOQUEADO" : "OK" } } }; },
     "GET crm/oportunidades": () => ops, "GET fiscal/tomadores": () => [],
     "POST crm/oportunidades": (b) => { const o = { id: ops.length + 1, numero: `LE 000${ops.length + 1}-01-27`, criado_em: new Date(Date.now() - 3 * 3600e3).toISOString(), vendedor: "Pessoa Teste", ...b }; ops.push(o); return o; },
     "POST precificacao/orcamentos": (b) => { if (cortar) { cortar = false; return null; } feitos.push(b); ops[b.oportunidade_id - 1].simulacoes = 1; return { id: feitos.length }; },
@@ -36,7 +36,9 @@ async function montar() {
     });
   });
   await new Promise((r) => erp.listen(0, "127.0.0.1", r));
-  const app = criarServidor({ dados: fs.mkdtempSync(path.join(os.tmpdir(), "app-vend-")), erpUrl: `http://127.0.0.1:${erp.address().port}` });
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), "app-vend-"));
+  if (cartao) fs.writeFileSync(path.join(dados, "cartao.json"), JSON.stringify({ taxas: cartao }));
+  const app = criarServidor({ dados, treino, erpUrl: `http://127.0.0.1:${erp.address().port}` });
   await new Promise((r) => app.listen(0, "127.0.0.1", r));
   let cookie = "";
   const p = async (rota, corpo, cab = {}) => {
@@ -112,4 +114,20 @@ test("material real: só projeto concluído, três parecidos no mínimo, e vence
   assert.deepEqual(materialReal(ref, 8), { valor: 900, projetos: 3 });
   assert.equal(materialReal(ref, 40), null); assert.equal(materialReal(null, 8), null);
   assert.equal(materialReal(ref, 8, Date.now() + 91 * 864e5), null);
+});
+test("cartão parcelado: taxa embutida, exemplo só no treino, e sem tabela só avisa", async () => {
+  const c = { ...D, forma: "cartao" }, entra = async (...a) => { const t = await montar(...a); await t.p("entrar", { usuario: "pessoa", senha: "certa" }); return t; };
+  const t = await entra({ 1: 0.03, 12: 0.1, 99: 0.1, 6: 0.9 }), sem = await entra(), treino = await entra(null, true);
+  try {
+    const v = (await t.p("preco", c)).v;
+    assert.deepEqual(v.parcelas, [{ vezes: 1, total: 10344.83, valor: 10344.83 }, { vezes: 12, total: 11250, valor: 937.5 }]);
+    assert.equal(v.parcela.vezes, 12); assert.equal(v.preco, 10000); assert.equal(v.taxa_exemplo, false); assert.equal(v.sem_taxa_cartao, false);
+    assert.equal((await t.p("preco", { ...c, parcelas: 1 })).v.parcela.total, 10344.83);
+    assert.equal((await t.p("preco", D)).v.parcelas, null);
+    assert.equal((await t.p("orcamentos", { ...c, preco_visto: 10000 })).s, 409);   // viu o valor à vista, não o do cartão
+    assert.equal((await t.p("orcamentos", { ...c, preco_visto: 11250 })).s, 200);
+    assert.equal(t.feitos[0].entrada.taxa_cartao, 0.1); assert.match(t.feitos[0].obs, /12x de R\$ 937,50/); assert.doesNotMatch(t.feitos[0].obs, /EXEMPLO/);
+    const s = (await sem.p("preco", c)).v; assert.equal(s.parcelas, null); assert.equal(s.sem_taxa_cartao, true);
+    const e = (await treino.p("preco", c)).v; assert.equal(e.taxa_exemplo, true); assert.equal(e.parcelas.length, 7);
+  } finally { t.fim(); sem.fim(); treino.fim(); }
 });
