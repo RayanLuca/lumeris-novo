@@ -316,11 +316,14 @@ async function lerAcompanhamento(tab0, id0, usuario) {
          WHERE p.projeto_id=$1
             OR p.oportunidade_id IN (SELECT oportunidade_id FROM vendas WHERE destino_tab=$2 AND destino_ref=$1)
          ORDER BY p.id`, [id, tab]).catch(() => []),
-    all(`SELECT c.numero, c.modelo, c.status, c.criado_em FROM contratos c
+    all(`SELECT c.id, c.precificacao_id, c.numero, c.modelo, c.status, c.criado_em FROM contratos c
          JOIN precificacoes p ON p.id=c.precificacao_id
          WHERE p.projeto_id=$1
             OR c.oportunidade_id IN (SELECT oportunidade_id FROM vendas WHERE destino_tab=$2 AND destino_ref=$1)
-         ORDER BY c.id`, [id, tab]).catch(() => []),
+         ORDER BY c.id`, [id, tab])
+      // o contrato aparece com o ID do projeto, mesmo o gerado antes dessa regra
+      .then((cs) => Promise.all(cs.map(async (c) => ({ ...c, numero: await require("./contrato").numeroDoContrato({ one }, c.precificacao_id, c.id, c.numero) }))))
+      .catch(() => []),
     all(`SELECT quando, papel, acao, tabela, depois FROM trilha
          WHERE (tabela=$1 AND ref=$2) OR (tabela='obra_status' AND ref=$3)
             OR (tabela='projeto_detalhes' AND ref=$2)

@@ -63,6 +63,19 @@ test("contrato completa pelos cadastros, sem misturar pessoas", { skip: semBanco
   const imp = await c.arquivoContrato(pa, "pdf", true), baixa = await c.arquivoContrato(pa, "pdf");
   assert.deepEqual([imp.abrir, baixa.abrir], [true, false]);
 
+  // o contrato leva o ID do projeto e acompanha quando o ID é corrigido
+  const opA = (await v2.one("SELECT oportunidade_id AS o FROM precificacoes WHERE id=$1", [pa])).o;
+  await v2.query("UPDATE crm_oportunidades SET numero='LE 1439-12-26' WHERE id=$1", [opA]);
+  assert.match((await c.arquivoContrato(pa, "pdf")).nome, /^Contrato LE 1439-12-26 - /);
+  await v2.query("UPDATE crm_oportunidades SET numero='LE 1424-12-26' WHERE id=$1", [opA]);
+  assert.equal((await c.previaContrato(pa)).contrato.numero, "LE 1424-12-26");
+  const salvo = (await v2.one("SELECT dados FROM contratos WHERE precificacao_id=$1", [pa])).dados;
+  assert.equal((await c.salvarContrato(pa, JSON.parse(salvo), "teste")).numero, "LE 1424-12-26");
+  assert.equal((await v2.one("SELECT numero FROM contratos WHERE precificacao_id=$1", [pa])).numero, "LE 1424-12-26");
+  // segunda proposta do mesmo projeto não repete o número
+  const pa2 = (await v2.one("INSERT INTO precificacoes (cliente, empresa, entrada, resultado, opcao, preco, margem, status, oportunidade_id) SELECT cliente, empresa, entrada, resultado, opcao, preco, margem, status, oportunidade_id FROM precificacoes WHERE id=$1 RETURNING id", [pa])).id;
+  assert.equal((await c.salvarContrato(pa2, JSON.parse(salvo), "teste")).numero, "LE 1424-12-26 (2)");
+
   // editar o cliente não apaga o código da Aplicação 1
   await fiscal._internos.salvarCliente({ id: a, nome: "Cliente Fictício Um", ...end }, "teste", null);
   const dados = JSON.parse((await v2.one("SELECT dados FROM fiscal_tomadores WHERE id=$1", [a])).dados);

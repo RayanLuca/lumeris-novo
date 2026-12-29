@@ -181,7 +181,7 @@ export default function ContratoModal({ oportunidade, onClose }) {
           Confira os campos preenchidos da proposta{previa.proposta.numero_proposta ? ` ${previa.proposta.numero_proposta}` : ''},
           dos cadastros e da empresa. {faltando.size ? `Falta preencher ${faltando.size} ${faltando.size === 1 ? 'campo, marcado' : 'campos, marcados'} com *.` : 'Está tudo preenchido.'}
           {' '}O texto das cláusulas é o do modelo enviado. <button type="button" className="btn sm" onClick={() => setConfig(true)}>Dados do contrato</button>
-          {gerado ? ` Contrato já gerado: ${gerado.numero} (regerar mantém o número).` : ''}
+          {gerado ? ` Contrato já gerado: ${gerado.numero} (regerar mantém o ID).` : ''}
         </div>
         {previa.empresa_proposta !== previa.empresa && <div className="note warn" style={{ marginBottom: 10 }}>O contrato sai pela {previa.empresa}, mas o preço foi calculado pela {previa.empresa_proposta}. Abra a Proposta e salve de novo antes de gerar.</div>}
         {previa.fonte_cliente && <div className="note info" style={{ marginBottom: 10 }}>Os dados do cliente que faltavam no cadastro vieram de: {previa.fonte_cliente}. Confira.</div>}

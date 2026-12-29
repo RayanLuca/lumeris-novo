@@ -87,11 +87,21 @@ test("PDF e DOCX gerados a partir dos dados", async () => {
   const pdf = await gerarPdf(dados, "CTR-0001-12-26");
   assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
   assert.ok(pdf.length > 3000);
-  const docx = gerarDocx(dados);
+  const docx = gerarDocx(dados, "LE 1424-12-26");
   assert.equal(docx.subarray(0, 2).toString(), "PK");
   const { unzipSync, strFromU8 } = require("fflate");
   const partes = unzipSync(new Uint8Array(docx));
   const xml = strFromU8(partes["word/document.xml"]);
+  assert.match(strFromU8(partes["word/header1.xml"]), /Contrato LE 1424-12-26/);
+  assert.match(xml, /<w:jc w:val="both"\/>/);
+  // negrito no que o sistema preenche e no começo das cláusulas; o texto fixo não
+  const negrito = [...xml.matchAll(/<w:b\/>.*?<w:t[^>]*>([^<]*)/g)].map((m) => m[1]);
+  for (const t of [dados.contratante_nome, dados.contratante_documento, dados.instalacao_endereco, dados.representante_nome.toUpperCase(), dados.itens[0], "CLÁUSULA PRIMEIRA - DO OBJETO:", "Parágrafo único:", "Item I -"]) {
+    assert.ok(negrito.includes(t), `em negrito: ${t}`);
+  }
+  assert.ok(negrito.some((t) => /^R\$ 22\.078,81 \(/.test(t)));
+  assert.ok(!negrito.some((t) => /pessoa Física|Constitui objeto/.test(t)));
+  assert.ok(!/[\x01\x02]/.test(xml + textoContrato(dados)));
   const logo = fs.readFileSync(path.join(raiz, "server/v2/api/marca/logo-contrato.png"));
   assert.ok(Buffer.from(partes["word/media/logo.png"]).equals(logo), "o logo do modelo vai no Word");
   assert.match(strFromU8(partes["word/header1.xml"]), /r:embed="rId1"/);
