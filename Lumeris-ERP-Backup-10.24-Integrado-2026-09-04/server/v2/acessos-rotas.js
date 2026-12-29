@@ -28,7 +28,6 @@ const ROTAS = {
   protocolos: ["GET crm/opcoes", "* obras/protocolos/**", "GET obras/painel", "GET obras/protocolos-opcoes", "* obras/protocolos-listas/**"],
   "v2-visaogeral": ["GET acompanhamento", "GET crm/opcoes", "GET obras/painel", "PUT obras/status", "* obras/projetos/**"],
   "v2-kits": ["* kits/**"],
-  "v2-homologacoes": ["GET crm/opcoes", "* homologacoes/**", ...CLIENTE],
   "v2-bonificacao": ["* pessoas/bonus/**"],
   "v2-projeto360": ["GET instalacao", "GET manutencao", "GET estoque/saidas", "GET estoque/projeto/**", "GET pessoas/rateio", "GET pessoas/escala",
     "GET relatorios/projeto360/**", ...DRE_PROJETO],

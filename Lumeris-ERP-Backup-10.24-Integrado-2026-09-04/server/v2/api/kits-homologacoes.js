@@ -5,6 +5,7 @@
 // kits/:id         GET · PUT · DELETE (só quem tem Projetos/Protocolos escreve; ver auth-util)
 // homologacoes/    GET lista · POST cria (pode nascer antes da venda: lead de homologação)
 // homologacoes/:id GET · PUT · DELETE
+// 29/12/2026: a tela de Homologações saiu do ERP; os registros ficaram no banco e só o administrador os lê por aqui.
 //
 // Potência e geração do kit não se digitam: saem da composição (módulos × Wp) e do mesmo
 // fator de geração da Configuração de propostas, para baterem com a conta da Proposta.

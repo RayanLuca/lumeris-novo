@@ -213,8 +213,8 @@ function masterPode(method, path) {
 // a guarda libera por prefixo conhecido até o módulo entrar. Aba "só ver"
 // (abas_ver) vale só para GET, como no Java.
 const PREFIXOS_ABA = {
-  crm: ["crm", "acompanhamento"], vendas: ["crm"], campo: ["campo", "entrega", "acompanhamento"], obras: ["obras", "crm", "kits", "homologacoes", "acompanhamento"],
-  instalacoes: ["obras", "acompanhamento"], protocolos: ["obras", "crm", "kits", "homologacoes", "acompanhamento"], avisos: ["avisos", "crm"],
+  crm: ["crm", "acompanhamento"], vendas: ["crm"], campo: ["campo", "entrega", "acompanhamento"], obras: ["obras", "crm", "kits", "acompanhamento"],
+  instalacoes: ["obras", "acompanhamento"], protocolos: ["obras", "crm", "kits", "acompanhamento"], avisos: ["avisos", "crm"],
   comercial: ["comercial", "operacional"], financeiro: ["dre", "resumo", "kpis", "painel", "relatorio", "relatorios", "fluxo", "export", "banco", "contas", "instalacao", "manutencao", "pontes"],
   dre_contabil: ["dre-contabil", "relatorios"], planejamento: ["planejamento", "relatorios"],
   projeto360: ["instalacao", "manutencao", "estoque", "pessoas", "projeto-dre", "export", "pontes", "acompanhamento"],
@@ -401,9 +401,9 @@ async function podeOperacional(u, method, sub, body, query) {
     return false;
   }
   const head = p.split("/")[0];
-  // 21/12/2026: Kits e Homologações — o vendedor só lê (a aba obras dele é a do Status Vendas);
+  // 21/12/2026: Kits — o vendedor só lê (a aba obras dele é a do Status Vendas);
   // grava quem é de Projetos, Engenharia ou Protocolos (aba protocolos)
-  if ((head === "kits" || head === "homologacoes") && method !== "GET") return abas.has("protocolos");
+  if (head === "kits" && method !== "GET") return abas.has("protocolos");
   return [...abas].some((aba) => (PREFIXOS_ABA[aba] || []).includes(head));
 }
 async function usuarioPode(u, method, sub, body, query) {
