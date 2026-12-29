@@ -253,7 +253,7 @@ async function arquivoDaPasta(tab, ref, rel0, usuario) {
 async function listaProjetos() {
   const tabs = Object.entries(TABS);
   const [feitasRows, ...porTab] = await Promise.all([
-    all("SELECT vinc_tab, vinc_ref, gerado_em, atualizado_em FROM entregas_tecnicas"),
+    all("SELECT vinc_tab, vinc_ref, gerado_em, atualizado_em, baixa_data, baixa_responsavel, baixa_por, baixa_em FROM entregas_tecnicas"),
     ...tabs.map(([tab, [kCod, kConc]]) => {
       const cols = `id, ${kCod}, cliente, cliente_id, empresa, ${kConc}` + (tab === "instalacao" ? ", status_projeto" : "");
       return all(`SELECT ${cols} FROM ${tab} ORDER BY id DESC`);
@@ -270,8 +270,12 @@ async function listaProjetos() {
         tab, id: r.id, tipo: tab === "instalacao" ? "Instalação" : "Manutenção",
         codigo: s(r[kCod]).trim(), cliente: s(r.cliente).trim(), cliente_id: r.cliente_id, empresa: s(r.empresa).toUpperCase(),
         conclusao: r[kConc] ?? null, obra: tab === "instalacao" ? ou(r.status_projeto, concl) : concl,
-        entrega: e && truthy(e.gerado_em) ? "gerada" : e ? "em preenchimento" : "",
+        entrega: e && truthy(e.gerado_em) ? "gerada" : e && truthy(e.baixa_em) ? "baixa" : e ? "em preenchimento" : "",
         gerado_em: e ? e.gerado_em ?? null : null,
+        baixa_data: e ? e.baixa_data ?? null : null,
+        baixa_responsavel: e ? e.baixa_responsavel ?? null : null,
+        baixa_por: e ? e.baixa_por ?? null : null,
+        baixa_em: e ? e.baixa_em ?? null : null,
       });
     }
   });
@@ -363,11 +367,12 @@ async function campoDoProjeto(tab, ref) {
 }
 async function obter(tab, ref, usuario) {
   const p = await projeto(tab, ref);
-  const r = await one("SELECT gerado_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+  const r = await one("SELECT gerado_em, baixa_data, baixa_responsavel, baixa_por, baixa_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
   const dados = await dadosEntrega(tab, ref);
   const pasta = pastaProjeto(dados.pasta);
   return {
     projeto: p, dados, gerado_em: r ? r.gerado_em ?? null : null,
+    baixa: r && truthy(r.baixa_em) ? { data: r.baixa_data, responsavel: r.baixa_responsavel, por: r.baixa_por, em: r.baixa_em } : null,
     tem_pdf: Boolean(r && truthy(r.gerado_em)) || pdfLocal(tab, ref, "pdf") !== null, tem_ppt: Boolean(r && truthy(r.gerado_em)) || pdfLocal(tab, ref, "pptx") !== null,
     materiais_estoque: await materiaisEstoque(tab, ref), notas: await notasProjeto(tab, ref),
     pasta: pasta ? path.basename(pasta) : null, drive: baseDrive() !== null,
@@ -554,7 +559,8 @@ async function gerar(tab, ref, usuario, geradoEm = null) {
   const agora = agoraIso();
   await query(
     "INSERT INTO entregas_tecnicas (vinc_tab, vinc_ref, dados, pdf_path, gerado_em, atualizado_em, design) VALUES ($1,$2,$3,$4,$5,$6,$7) " +
-    "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET pdf_path=excluded.pdf_path, gerado_em=excluded.gerado_em, design=excluded.design",
+    "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET pdf_path=excluded.pdf_path, gerado_em=excluded.gerado_em, design=excluded.design, " +
+    "baixa_data=NULL, baixa_responsavel=NULL, baixa_por=NULL, baixa_em=NULL",
     [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", geradoEm || agora, agora, DESIGN]);
   return { pdf, ppt, nome, nomePpt, noDrive };
 }
@@ -595,6 +601,73 @@ async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
   const out = await obter(tab, ref, usuario);
   out.nao_apagados = naoApagados;
   return out;
+}
+// ------------------------------------------------------------------ baixa manual em lote
+// Entrega já feita na prática (29/12/2026): sai das pendências com data e
+// responsável, sem gerar PDF/PPT retroativo. Distinto de gerado_em.
+function podeBaixa(usuario) {
+  if (ehAdmin(usuario)) return true;
+  const abas = (usuario && usuario.abas) || [];
+  return abas.includes("entregas") || abas.includes("campo");
+}
+async function baixaLote(corpo, usuario, quem, ip) {
+  if (!podeBaixa(usuario)) throw new ApiError("A baixa de entrega técnica é só para quem faz entrega técnica.", 403);
+  const data = txt(corpo.data, 10).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data + "T12:00:00"))) {
+    throw new ApiError("Informe a data em que a entrega foi feita.");
+  }
+  if (data > hojeIso()) throw new ApiError("A data da entrega não pode ser no futuro.");
+  const responsavel = txt(corpo.responsavel, 120).trim();
+  if (responsavel.length < 2) throw new ApiError("Informe quem foi o responsável pela entrega.");
+  const itens = asList(corpo.itens);
+  if (!itens.length) throw new ApiError("Selecione ao menos um projeto para baixar.");
+  if (itens.length > 500) throw new ApiError("Baixe no máximo 500 projetos por vez.");
+  const vistos = new Set();
+  const baixados = [], pulados = [];
+  for (const item0 of itens) {
+    const item = asMap(item0);
+    const tab = s(item.tab), ref = toInt(item.id);
+    const chave = `${tab}:${ref}`;
+    if (!TABS[tab] || !ref || ref < 1) { pulados.push({ tab, id: item.id ?? null, motivo: "projeto inválido" }); continue; }
+    if (vistos.has(chave)) { pulados.push({ tab, id: ref, motivo: "repetido na seleção" }); continue; }
+    vistos.add(chave);
+    let p;
+    try { p = await projeto(tab, ref); } catch { pulados.push({ tab, id: ref, motivo: "projeto não encontrado" }); continue; }
+    const r = await one("SELECT gerado_em, baixa_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+    if (r && truthy(r.gerado_em)) { pulados.push({ tab, id: ref, codigo: p.codigo, motivo: "entrega já gerada pelo sistema" }); continue; }
+    if (r && truthy(r.baixa_em)) { pulados.push({ tab, id: ref, codigo: p.codigo, motivo: "já baixada manualmente" }); continue; }
+    const agora = agoraIso();
+    await query(
+      "INSERT INTO entregas_tecnicas (vinc_tab, vinc_ref, dados, atualizado_em, baixa_data, baixa_responsavel, baixa_por, baixa_em) " +
+      "VALUES ($1,$2,NULL,$3,$4,$5,$6,$3) " +
+      "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET atualizado_em=excluded.atualizado_em, baixa_data=excluded.baixa_data, " +
+      "baixa_responsavel=excluded.baixa_responsavel, baixa_por=excluded.baixa_por, baixa_em=excluded.baixa_em",
+      [tab, ref, agora, data, responsavel, s(quem) || null]);
+    await trilha(quem, ip, "baixa_manual_entrega", "entregas_tecnicas", chave,
+      { gerado_em: r ? r.gerado_em ?? null : null },
+      { baixa_data: data, baixa_responsavel: responsavel, baixa_em: agora, codigo: p.codigo });
+    baixados.push({ tab, id: ref, codigo: p.codigo });
+  }
+  return { baixados, pulados, total_baixados: baixados.length, total_pulados: pulados.length };
+}
+async function desfazerBaixa(tab, ref, usuario, quem, ip) {
+  if (!podeBaixa(usuario)) throw new ApiError("A baixa de entrega técnica é só para quem faz entrega técnica.", 403);
+  const p = await projeto(tab, ref);
+  const r = await one("SELECT dados, gerado_em, baixa_data, baixa_responsavel, baixa_por, baixa_em FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+  if (!r || !truthy(r.baixa_em)) throw new ApiError("Este projeto não tem baixa manual para desfazer.");
+  if (truthy(r.gerado_em)) throw new ApiError("A entrega já foi gerada pelo sistema; desfaça a entrega gerada.");
+  // Linha criada só para a baixa some de vez (volta a pendente limpo);
+  // se havia preenchimento salvo, ele fica e só a baixa é retirada.
+  if (!truthy(r.dados)) {
+    await query("DELETE FROM entregas_tecnicas WHERE vinc_tab=$1 AND vinc_ref=$2", [tab, ref]);
+  } else {
+    await query("UPDATE entregas_tecnicas SET baixa_data=NULL, baixa_responsavel=NULL, baixa_por=NULL, baixa_em=NULL, atualizado_em=$1 WHERE vinc_tab=$2 AND vinc_ref=$3",
+      [agoraIso(), tab, ref]);
+  }
+  await trilha(quem, ip, "desfazer_baixa_manual_entrega", "entregas_tecnicas", `${tab}:${ref}`,
+    { baixa_data: r.baixa_data, baixa_responsavel: r.baixa_responsavel, baixa_por: r.baixa_por, baixa_em: r.baixa_em },
+    { baixa_em: null, codigo: p.codigo });
+  return { ok: true, tab, id: ref, codigo: p.codigo };
 }
 // Entrega gerada com um desenho anterior é refeita uma vez ao abrir; a data em que foi gerada não muda.
 async function refazerDesenhoAntigo(tab, ref, usuario) {
@@ -828,7 +901,7 @@ async function porProjetoCampo() {
 async function andamentoCampo() {
   const c = await cfgCampo();
   const prog = asMap(jl(c.progresso, {}));
-  const ger = new Set((await all("SELECT vinc_tab, vinc_ref FROM entregas_tecnicas WHERE gerado_em IS NOT NULL"))
+  const ger = new Set((await all("SELECT vinc_tab, vinc_ref FROM entregas_tecnicas WHERE gerado_em IS NOT NULL OR baixa_em IS NOT NULL"))
     .map((r) => `${r.vinc_tab}:${r.vinc_ref}`));
   const rec = new Map();
   for (const r of await all("SELECT tab, ref, tipo, COUNT(*) AS q, MAX(recebido_em) AS ult FROM campo_recebidos GROUP BY tab, ref, tipo")) {
@@ -944,6 +1017,9 @@ async function rotaEntrega(method, sub, body, queryParams, quem, ip, usuario) {
   if (partes.length === 2 && partes[1] === "projetos") {
     return { tratado: true, valor: await listaProjetos() };
   }
+  if (partes.length === 2 && partes[1] === "baixa-lote" && method === "POST") {
+    return { tratado: true, valor: await baixaLote(corpo, usuario, quem, ip) };
+  }
   if (partes.length === 3 && partes[1] === "contato") {
     const valor = method === "PUT"
       ? await salvarContato(partes[2], corpo, usuario)
@@ -991,6 +1067,9 @@ async function rotaEntrega(method, sub, body, queryParams, quem, ip, usuario) {
   }
   if (acao === "reabrir" && method === "POST") {
     return { tratado: true, valor: await reabrir(tab, ref, corpo.motivo, usuario, quem, ip) };
+  }
+  if (acao === "desfazer-baixa" && method === "POST") {
+    return { tratado: true, valor: await desfazerBaixa(tab, ref, usuario, quem, ip) };
   }
   if (acao === "ppt" && method === "GET") {
     const f = await pptSalvo(tab, ref, usuario);
