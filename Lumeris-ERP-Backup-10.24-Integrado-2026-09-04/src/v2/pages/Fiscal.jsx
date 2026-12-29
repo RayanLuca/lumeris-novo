@@ -4,6 +4,7 @@ import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import { CfgProdutos } from './FiscalProdutos'
 import { CartaCorrecao, CfgNfeExtra, CreditoRecebida, PainelReforma } from './FiscalReforma'
 import { CamposFiscais, CfgOperacoes, ConfirmarEmissao, EMP, Emissor, FiscalModelos, PADRAO, SeloNota, TIPO, cap, corNota, destino, fmtDoc, operacaoDe } from './FiscalEmissor'
+import { CfgDrive } from './FiscalDrive'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 
@@ -458,7 +459,7 @@ export function FiscalConfig() {
       <span className="spacer" /><TestarSefaz />
     </div>
     {remoto && <div className="note" style={{ marginBottom: 10 }}>Pelo acesso da rede você vê a configuração, mas certificado, chaves e dados fiscais só podem ser alterados no computador do sistema.</div>}
-    <Tabs value={aba} onChange={setAba} tabs={[['modelos', 'Modelos de nota'], ['produtos', 'Produtos'], ['dados', 'Dados fiscais'], ['nfse', 'NFS-e'], ['nfe', 'NF-e (produto)'], ['reforma', 'Reforma tributária'], ['cert', 'Certificado A1'], ['integ', 'Integrações e webhooks']]} />
+    <Tabs value={aba} onChange={setAba} tabs={[['modelos', 'Modelos de nota'], ['produtos', 'Produtos'], ['dados', 'Dados fiscais'], ['nfse', 'NFS-e'], ['nfe', 'NF-e (produto)'], ['reforma', 'Reforma tributária'], ['cert', 'Certificado A1'], ['integ', 'Integrações e webhooks'], ['drive', 'Google Drive']]} />
     {aba === 'modelos' && <FiscalModelos key={emp + 'm'} emp={emp} d={d} remoto={remoto} salvo={(m) => { setToast(m); load() }} />}
     {aba === 'reforma' && <><div className="note" style={{ marginBottom: 10 }}>
       <b>2026:</b> CBS 0,9% e IBS 0,1% só destacados (teste, não cobrados). <b>A partir de 2027:</b> PIS/COFINS acabam; no regime regular a CBS
@@ -473,6 +474,7 @@ export function FiscalConfig() {
     {aba === 'produtos' && <CfgProdutos emp={emp} remoto={remoto} salvo={(m) => setToast(m)} />}
     {aba === 'cert' && <CfgCertificado emp={emp} cert={d.certificados[emp]} ok={d.segredo_disponivel} salvo={(m) => { setToast(m); load() }} />}
     {aba === 'integ' && <CfgIntegracoes emp={emp} d={d} salvo={(m) => { setToast(m); load() }} />}
+    {aba === 'drive' && <CfgDrive setToast={setToast} />}
     {toast}
   </div>
 }

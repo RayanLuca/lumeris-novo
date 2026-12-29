@@ -1923,8 +1923,15 @@ async function cancelar(nid, motivo0, desmarcarProjeto) {
   if (ed) {
     try {
       const ctx = await contextoEnvio(n, serv, ed);
-      if (serv === "nfe") await NFE.cancelar(ctx, motivo.trim());
-      else {
+      if (serv === "nfe") {
+        // guarda a resposta da SEFAZ, como já era feito na NFS-e (vai para 03- Canceladas e correções no Drive)
+        const rc = await NFE.cancelar(ctx, motivo.trim());
+        // a SEFAZ já cancelou: falha ao gravar o arquivo não pode desfazer o cancelamento aqui
+        try {
+          if (rc && rc.resp) gravarArquivo(path.join(pastaFiscal("emitidas", s(n.empresa).toLowerCase()),
+            `${hojeIso().slice(0, 7)}_nfe_cancelamento_${dig(n.chave)}.xml`), rc.resp);
+        } catch (e) { console.error("XML do cancelamento não gravado:", e.message); }
+      } else {
         const rc = await NFSE.cancelar(ctx, motivo.trim());
         if (rc.evento_xml) gravarArquivo(path.join(pastaFiscal("emitidas", s(n.empresa).toLowerCase()),
           `${hojeIso().slice(0, 7)}_nfse_cancelamento_${dig(n.chave)}.xml`), rc.evento_xml);
@@ -2281,6 +2288,7 @@ function iniciarBuscaAutomatica() {
   const rodar = () => buscarNotasAutomatico().catch((e) => console.error("Busca automática de notas:", e.message));
   setTimeout(rodar, 60 * 1000).unref();
   setInterval(rodar, 10 * 60 * 1000).unref();
+  require("./fiscal-drive").iniciar();
 }
 async function marcarCredito(rid, vedado, motivo) {
   const r = await one("SELECT dados FROM fiscal_recebidas WHERE id=$1", [rid]);
@@ -3306,6 +3314,17 @@ async function rotaFiscal(method, sub, body, queryParams, quem, ip, usuario) {
     }
     return tratado(await produtosConfig(true));
   }
+  // Notas no Google Drive (07- Fiscal): situação, ligar/desligar e enviar agora; só administrador, como o resto da configuração
+  if (sub2 === "config" && a2 === "drive") {
+    const FD = require("./fiscal-drive");
+    if (method === "PUT") {
+      await FD.ligar(truthy(corpo.ligado));
+      await evento(null, null, "drive", `Envio das notas ao Google Drive ${truthy(corpo.ligado) ? "ligado" : "desligado"} por ${s(quem)}.`);
+    }
+    if (method === "POST" && !(await FD.ligado())) throw erro("Ligue primeiro o envio das notas ao Drive.");
+    if ((method === "PUT" && truthy(corpo.ligado)) || method === "POST") FD.enviarEmSegundoPlano({ agora: true });
+    return tratado(await FD.situacao());
+  }
   if (sub2 === "config") {
     if (a2 === "empresa" && a3 !== null && method === "PUT") await salvarEmpresa(a3, corpo);
     else if (a2 === "certificado" && a3 !== null && method === "POST")
@@ -3331,7 +3350,7 @@ module.exports = {
   rotaFiscal, iniciarBuscaAutomatica, impostosPorProjeto, vendasParaDre, creditosIbsCbs,
   _internos: {
     empresaCfg, salvarEmpresa, validar, calcular, notas, nota, salvarNota,
-    recebidas, salvarXmlRecebido, creditosIbsCbs, apuracaoIbsCbs,
+    recebidas, salvarXmlRecebido, creditosIbsCbs, apuracaoIbsCbs, pdfEmitida, pdfRecebida, cancelar,
     simularProjeto, agendaReforma, painel, opcoes, produtosConfig,
     salvarProduto, salvarRegra, regras, sugestoes, aplicarSugestoes,
     tomadores, salvarCliente, clienteDoProjeto, projetosParaNota,
