@@ -170,8 +170,7 @@ export default function LegacyOverlays() {
               <select id={"transactionProjectClass"}>
                 <option value={""}>Manter classificação atual</option>
                 <option value={"LE"}>LE</option>
-                <option value={"IE"}>IE</option>
-                <option value={"LMN"}>LMN / MN</option>
+                <option value={"LMN"}>LMN</option>
                 <option value={"LSS"}>LSS</option>
                 <option value={"none"}>Sem classificação</option>
               </select>
@@ -404,7 +403,7 @@ export default function LegacyOverlays() {
             <button className={"icon-btn"} value={"cancel"} aria-label={"Fechar"} type={"submit"}>×</button>
           </div>
           <div className={"opportunity-type-options"}>
-            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><span className={"opportunity-type-icon"}>MN</span><strong>LMN</strong><small>Manutenção e serviços</small><span className={"opportunity-type-arrow"}>→</span></button>
+            <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LMN"}><span className={"opportunity-type-icon"}>LMN</span><strong>LMN</strong><small>Manutenção e serviços</small><span className={"opportunity-type-arrow"}>→</span></button>
             <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LE"}><span className={"opportunity-type-icon"}>☀</span><strong>LE</strong><small>Energia fotovoltaica</small><span className={"opportunity-type-arrow"}>→</span></button>
             <button type={"button"} className={"opportunity-type-option"} data-create-opportunity-type={"LSS"}><span className={"opportunity-type-icon"}>S</span><strong>LSS</strong><small>Seguro e monitoramento</small><span className={"opportunity-type-arrow"}>→</span></button>
           </div>
@@ -436,7 +435,7 @@ export default function LegacyOverlays() {
           <section className={"opportunity-wizard-type opportunity-wizard-panel"} data-opportunity-wizard-panel={"1"} id={"opportunitySectionType"}>
             <div className={"opportunity-wizard-page-head"}><span>Etapa 1 de 6</span><h3>Escolha o tipo do projeto</h3><p>Esta seleção define o modelo e os campos da proposta.</p></div>
             <div className={"opportunity-wizard-type-options"}>
-              <button type={"button"} data-wizard-opportunity-type={"LMN"}><span className={"opportunity-wizard-type-icon"}>MN</span><strong>LMN</strong><small>Manutenção e serviços</small></button>
+              <button type={"button"} data-wizard-opportunity-type={"LMN"}><span className={"opportunity-wizard-type-icon"}>LMN</span><strong>LMN</strong><small>Manutenção e serviços</small></button>
               <button type={"button"} data-wizard-opportunity-type={"LE"}><span className={"opportunity-wizard-type-icon"}>☀</span><strong>LE</strong><small>Energia fotovoltaica</small></button>
               <button type={"button"} data-wizard-opportunity-type={"LSS"}><span className={"opportunity-wizard-type-icon"}>S</span><strong>LSS</strong><small>Seguro e monitoramento</small></button>
             </div>
@@ -1753,7 +1752,7 @@ export default function LegacyOverlays() {
                 <option value={"LMN"}>{"LMN"}</option>
                 <option value={"LSS"}>{"LSS"}</option>
                 <option value={"LE"}>{"LE"}</option>
-                <option value={"IE"}>{"IE (cadastro legado)"}</option>
+                <option value={"IE"}>{"LE (cadastro antigo IE)"}</option>
               </select>
             </label>
           </div>

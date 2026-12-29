@@ -35,6 +35,16 @@ const TIPOS_NEGOCIO = [
 // modelo da proposta pelo tipo de negócio (28/12/2026): instalação LE,
 // manutenção/preventiva LMN, seguro LSS; monitoramento/material sem modelo
 const MODELO_DO_TIPO = { instalacao: 'LE', manutencao: 'LMN', preventiva: 'LMN', seguro: 'LSS' }
+// 29/12/2026: tipo do projeto visível no card e na lista, como na aplicação antiga
+// (número com a sigla logo junto ao nome), já nas siglas novas LE/LMN/LSS.
+// Monitoramento e venda de material não têm sigla LE/LMN/LSS: mostram o nome.
+const SIGLA_TIPO = { ...MODELO_DO_TIPO, monitoramento: 'Monitoramento', material: 'Material' }
+const SIGLA_ANTIGA = { instalacao: 'IE', manutencao: 'MN', preventiva: 'MN', seguro: 'ISS' }
+function TipoProjeto({ tipo, nomes }) {
+  const sigla = SIGLA_TIPO[tipo]
+  if (!sigla) return <Badge tone="warn">Sem tipo</Badge>
+  return <span title={nomes?.[tipo] || sigla} style={{ flex: 'none' }}><Badge tone="info">{sigla}</Badge></span>
+}
 const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Proposta'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas'], ['financeiro', 'Pedir ao financeiro']]
 
 export function useOpcoes() {
@@ -565,7 +575,7 @@ const parada = (r) => !fechada(r) && (diasDesde(r.atualizado_em || r.etapa_desde
 
 function filtrar(rows, f) {
   const min = f.vmin === '' ? null : Number(f.vmin), max = f.vmax === '' ? null : Number(f.vmax)
-  const achados = filtraBusca(rows, f.busca, (r) => [r.cliente_nome, r.titulo, r.id_projeto, r.numero, r.cliente_codigo, r.cliente_codigo_legado, r.cpf_cnpj, r.telefone, r.email, r.cidade, r.vendedor], (r) => casaCodigoCliente(f.busca, r))
+  const achados = filtraBusca(rows, f.busca, (r) => [r.cliente_nome, r.titulo, r.id_projeto, r.numero, r.cliente_codigo, r.cliente_codigo_legado, r.cpf_cnpj, r.telefone, r.email, r.cidade, r.vendedor, SIGLA_TIPO[r.tipo], SIGLA_ANTIGA[r.tipo]], (r) => casaCodigoCliente(f.busca, r))
   return achados.filter((r) => {
     if (f.empresa && r.empresa !== f.empresa) return false
     if (f.tipo && r.tipo !== f.tipo) return false
@@ -663,15 +673,15 @@ function Funil({ op }) {
         ? <Quadro colunas={op.etapas.map((e) => [e, NOMES_ETAPA[e]])} rows={lista} onOpen={abrir} onMove={mover}
           total={(l) => brl(l.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0))}
           cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
-            <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div>{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
+            <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div><TipoProjeto tipo={r.tipo} nomes={op.tipos} />{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
             <div className="kvend">{r.id_projeto ? `${converterCodigoComercial(r.id_projeto)} · ` : ''}{r.vendedor || 'sem vendedor'}</div>
-            <div className="kmeta"><span>{op.tipos[r.tipo]}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
+            <div className="kmeta"><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
             {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
             {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
             {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
           </> }} />
         : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
-          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{converterCodigoComercial(r.id_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td>{op.tipos[r.tipo]}</td><td>{NOMES_ETAPA[r.etapa]}</td>
+          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{converterCodigoComercial(r.id_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><TipoProjeto tipo={r.tipo} nomes={op.tipos} /><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span></span></td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
             <td>{aberta ? (r.proxima_acao ? <span style={r.atrasada ? { color: 'var(--bad)' } : undefined}>{dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao}</span> : <span className="muted">nenhuma</span>) : '–'}</td>
             <td>{aberta ? falta(r).join(', ') || 'nada' : '–'}</td>
