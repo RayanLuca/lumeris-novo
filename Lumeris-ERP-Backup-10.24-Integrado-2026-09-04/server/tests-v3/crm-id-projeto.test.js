@@ -98,6 +98,16 @@ test("ID do projeto na oportunidade", { skip: semBanco }, async (t) => {
   await v2.query("UPDATE crm_oportunidades SET etapa='GANHO', numero=NULL WHERE id=$1", [velha2.id]);
   await assert.rejects(id(velha2, "LEV 42-09-26"), /outra oportunidade/);
   assert.equal(JSON.stringify(await v2.all("SELECT * FROM instalacao ORDER BY id")), antes);
+  // venda que aponta para um registro sem ID (ou apagado) e o projeto certo está à parte
+  for (const [interno, ref, novo] of [["APP1-8CB2BA", null, "LMN 354-11-26"], [null, 999999, "LMN 354-11-26"]]) {
+    await v2.query("INSERT INTO manutencao (id_projeto, cliente) SELECT 'MN 354-11-26','Venda Antiga' WHERE NOT EXISTS (SELECT 1 FROM manutencao WHERE id_projeto='MN 354-11-26')");
+    await v2.query("UPDATE crm_oportunidades SET numero=NULL WHERE id=$1", [a.id]);
+    if (!ref) await v2.query("UPDATE instalacao SET id_projeto=$1 WHERE id=(SELECT destino_ref FROM vendas WHERE oportunidade_id=$2)", [interno, a.id]);
+    await v2.query("UPDATE vendas SET id_projeto=$1, destino_ref=COALESCE($3,destino_ref) WHERE oportunidade_id=$2", [interno, a.id, ref]);
+    const fin = JSON.stringify([await v2.all("SELECT * FROM instalacao ORDER BY id"), await v2.all("SELECT * FROM manutencao ORDER BY id"), await v2.all("SELECT * FROM vendas ORDER BY id")]);
+    assert.equal((await id(a, "MN 354-11-26")).codigo_projeto, novo);
+    assert.equal(JSON.stringify([await v2.all("SELECT * FROM instalacao ORDER BY id"), await v2.all("SELECT * FROM manutencao ORDER BY id"), await v2.all("SELECT * FROM vendas ORDER BY id")]), fin);
+  }
 
   // a lista de propostas e a de homologação mostram o ID antes do PDF e da venda
   const nova = await abre("instalacao", "Sem PDF");

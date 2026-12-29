@@ -471,13 +471,18 @@ function idDaOportunidade(numeroOp) {
 // nada é criado nem alterado no Financeiro.
 const codigoComercial = (v) => require("./projeto-codigo").extrairCodigoProjeto(v, "").codigo;
 const mesmoCodigo = (v) => { const m = RE_ID.exec(codigoComercial(v)); return m ? [m[1], Number(m[2]), Number(m[3]), ano2(m[4])].join("|") : ""; };
+async function noFinanceiro(tx, digitado) {
+  const chave = mesmoCodigo(digitado);
+  let achado = null;
+  for (const [tab, col] of FONTES_ID) {
+    for (const r of await tx.all(`SELECT ${col} AS v FROM ${tab} WHERE ${col} IS NOT NULL`)) if (chave && mesmoCodigo(r.v) === chave) achado = codigoComercial(r.v);
+  }
+  return achado;
+}
 async function idDoFinanceiro(tx, rid, digitado) {
   const chave = mesmoCodigo(digitado);
   if (!chave) throw new ApiError("Escreva o ID completo do projeto, como está no Financeiro (LE 1426-12-26).");
-  let achado = null;
-  for (const [tab, col] of FONTES_ID) {
-    for (const r of await tx.all(`SELECT ${col} AS v FROM ${tab} WHERE ${col} IS NOT NULL`)) if (mesmoCodigo(r.v) === chave) achado = codigoComercial(r.v);
-  }
+  const achado = await noFinanceiro(tx, digitado);
   if (!achado) throw new ApiError("Não existe projeto com esse ID no Financeiro.");
   for (const r of await tx.all("SELECT numero AS v FROM crm_oportunidades WHERE id<>$1 AND numero IS NOT NULL UNION ALL SELECT id_projeto FROM vendas WHERE oportunidade_id IS NOT NULL AND oportunidade_id<>$1 AND id_projeto IS NOT NULL", [rid])) {
     if (mesmoCodigo(r.v) === chave) throw new ApiError(`O ID ${achado} já é de outra oportunidade.`);
@@ -516,14 +521,6 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
     const semLigacao = !venda && (o.etapa === "GANHO" || truthy(o.venda_id));
     if ((venda || semLigacao) && !GESTAO.includes(ctx.papel)) throw new ApiError("Só o administrador ou o financeiro troca o ID depois da venda.", 403);
     if ((venda || semLigacao) && digitado === "") throw new ApiError("Escreva o ID correto da pasta.");
-    if (semLigacao) {
-      const id = await idDoFinanceiro(tx, rid, digitado);
-      if (id === str(o.numero).trim()) return;
-      await tx.query("UPDATE crm_oportunidades SET numero=$1, atualizado_em=$2 WHERE id=$3", [id, agoraIso(), rid]);
-      await historico(tx, ctx, rid, "ID", `ID do projeto: ${id}`);
-      await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, o, { ...o, numero: id });
-      return;
-    }
     // venda sem o código, mas com o projeto já identificado no Financeiro (inclusive LEV/IEV)
     const colProj = venda ? Object.fromEntries(FONTES_ID)[s(venda.destino_tab)] : null;
     const doProjeto = colProj ? codigoComercial((await tx.one(`SELECT ${colProj} AS v FROM ${venda.destino_tab} WHERE id=$1`, [venda.destino_ref]) || {}).v) : "";
@@ -531,6 +528,17 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
       await tx.query("UPDATE vendas SET id_projeto=$1 WHERE id=$2", [doProjeto, venda.id]);
       await registrarTrilha(tx, quem, ip, "alterar", "vendas", venda.id, { id_projeto: venda.id_projeto }, { id_projeto: doProjeto });
       await historico(tx, ctx, rid, "ID", `ID do projeto: ${doProjeto}`);
+      return;
+    }
+    // ... ou com o projeto certo gravado à parte no Financeiro: a venda aponta para um registro sem
+    // código (ou que não existe mais) e o ID digitado é o de outro projeto que já está lá
+    const separado = venda && !doProjeto && !codigoComercial(venda.id_projeto) && (await noFinanceiro(tx, digitado));
+    if (semLigacao || separado) {
+      const id = await idDoFinanceiro(tx, rid, digitado);
+      if (id === str(o.numero).trim()) return;
+      await tx.query("UPDATE crm_oportunidades SET numero=$1, atualizado_em=$2 WHERE id=$3", [id, agoraIso(), rid]);
+      await historico(tx, ctx, rid, "ID", `ID do projeto: ${id}`);
+      await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, o, { ...o, numero: id });
       return;
     }
     const sigla = SIGLA[s(venda ? venda.tipo : o.tipo)];
@@ -548,13 +556,15 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
       if (!so && (!m || !/^\s*[A-Za-z]+[\s-]*\d+-\d{1,2}-\d{2,4}\s*$/.test(digitado) || m.mes < 1 || m.mes > 12)) {
         throw new ApiError(`Escreva só o número (1426) ou o ID completo (${sigla} 1426-12-26).`);
       }
-      if (m && m.sigla !== sigla) throw new ApiError(`Esta oportunidade é ${sigla}; o ID digitado é ${m.sigla}.`);
+      // depois da venda vale a sigla da pasta (serviço vendido como instalação tem pasta MN)
+      if (m && !venda && m.sigla !== sigla) throw new ApiError(`Esta oportunidade é ${sigla}; o ID digitado é ${m.sigla}.`);
       const n = so ? Number(digitado) : m.numero;
       if (n < 1) throw new ApiError("Informe um número maior que zero.");
-      if ((await numerosUsados(tx, rid, venda))[sigla].has(n)) throw new ApiError(`O número ${sigla} ${n} já é de outro cliente.`);
+      const sig = m ? m.sigla : sigla;
+      if ((await numerosUsados(tx, rid, venda))[sig].has(n)) throw new ApiError(`O número ${sig} ${n} já é de outro cliente.`);
       const base = parseDate(o.criado_em) || hojeIso();
       // ID completo fica com o número escrito como na pasta ("MN 371-12-26" vira "LMN 371-12-26")
-      novo = m ? `${sigla} ${RE_ID.exec(digitado)[2]}-${mm(m.mes)}-${ano2(m.ano)}` : formatarId(sigla, n, Number(base.slice(5, 7)), Number(base.slice(0, 4)));
+      novo = m ? `${sig} ${RE_ID.exec(digitado)[2]}-${mm(m.mes)}-${ano2(m.ano)}` : formatarId(sigla, n, Number(base.slice(5, 7)), Number(base.slice(0, 4)));
     }
     if (novo === antigo && novo === str(o.numero).trim()) return;
     if (venda) await trocarIdDaVenda(tx, quem, ip, venda, antigo, novo);
@@ -626,8 +636,9 @@ async function ajudaVenda(db, rows) {
     const id = toInt(r.id);
     r.id_projeto = projetoDaOp.has(id) ? projetoDaOp.get(id) : null;
     // o que a tela mostra: o do projeto vendido ou o que já nasceu com a oportunidade
-    r.codigo_projeto = r.id_projeto || (idDaOportunidade(r.numero) ? str(r.numero).trim() : null)
-      || (r.etapa === "GANHO" && codigoComercial(r.numero)) || null;
+    // (código interno APP1-... só aparece quando não há ID de verdade)
+    r.codigo_projeto = codigoComercial(r.id_projeto) || (idDaOportunidade(r.numero) ? str(r.numero).trim() : null)
+      || (r.etapa === "GANHO" && codigoComercial(r.numero)) || r.id_projeto || null;
     r.tarefas_abertas = pend.has(id) ? pend.get(id) : 0;
     const p = prox.get(id);
     r.proxima_acao = p ? p[0] : null;
