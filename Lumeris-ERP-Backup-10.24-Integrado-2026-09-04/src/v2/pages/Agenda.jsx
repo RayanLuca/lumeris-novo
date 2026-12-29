@@ -156,6 +156,7 @@ export default function Agenda() {
   const [aba, setAba] = useState(() => { try { return localStorage.getItem('aba_agenda') || 'hoje' } catch { return 'hoje' } })
   // de quem é a agenda na tela: a própria; o administrador e o master podem ver a de todos ou a de uma pessoa
   const [ver, setVerSt] = useState(() => { try { return localStorage.getItem('agenda_ver') || '' } catch { return '' } })
+  const prefVerSalva = useRef((() => { try { return localStorage.getItem('agenda_ver') !== null } catch { return false } })())
   const setVer = (v) => { setVerSt(v); try { localStorage.setItem('agenda_ver', v) } catch { /* ok */ } }
   const hoje = iso(new Date())
   const [ref, setRef] = useState(hoje)                 // dia de referência do calendário (mês) e do cronograma (semana)
@@ -171,6 +172,11 @@ export default function Agenda() {
   const load = useCallback(() => api(`agenda?de=${de}&ate=${ate}${ver ? `&ver=${encodeURIComponent(ver)}` : ''}`).then((r) => { setD(r); setErro('') }).catch((e) => setErro(e.message)), [de, ate, ver])
   useEffect(() => { load() }, [load, refreshKey])
   useEffect(() => { window.addEventListener('agenda-concluida', load); return () => window.removeEventListener('agenda-concluida', load) }, [load])
+  // 29/12/2026: chefe/gestor sem preferência salva abre vendo a equipe
+  // inteira; compromisso de outra pessoa não some sem filtro claro.
+  useEffect(() => {
+    if (d && !prefVerSalva.current && ver === '' && (d.chefe || d.gestor)) { prefVerSalva.current = true; setVer('todos') }
+  }, [d]) // eslint-disable-line
   const salvo = (m) => { setEdItem(null); setEdRot(null); setMover(null); setToast(m); load(); window.dispatchEvent(new Event('agenda-mudou')) }
 
   async function marcar(o, feito) {
@@ -255,8 +261,13 @@ export default function Agenda() {
 
   // ---------------------------------------------------------------- CRONOGRAMA SEMANAL
   const vig = d.rotinas.filter((r) => r.ativo && (!r.de || r.de <= mais(sem0, 6)) && (!r.ate || r.ate >= sem0))
-  const nDias = vig.some((r) => r.dia_semana === 6) ? 7 : vig.some((r) => r.dia_semana === 5) ? 6 : 5
-  const h0 = Math.min(7, ...vig.map((r) => Math.floor(min(r.hora_ini) / 60))), h1 = Math.max(18, ...vig.map((r) => Math.ceil(min(r.hora_fim) / 60))), PX = 52
+  // compromisso único (calendário/CRM) também entra no cronograma da semana
+  const unicosSem = d.ocorrencias.filter((o) => (o.tipo === 'cal' || o.tipo === 'crm') && !o.bloqueio && o.data >= sem0 && o.data <= mais(sem0, 6))
+  const nDias = Math.max(vig.some((r) => r.dia_semana === 6) ? 7 : vig.some((r) => r.dia_semana === 5) ? 6 : 5,
+    unicosSem.length ? Math.max(...unicosSem.map((o) => diaSem(o.data))) + 1 : 5)
+  const horasUnicos = unicosSem.filter((o) => o.hora_ini)
+  const h0 = Math.min(7, ...vig.map((r) => Math.floor(min(r.hora_ini) / 60)), ...horasUnicos.map((o) => Math.floor(min(o.hora_ini) / 60)))
+  const h1 = Math.max(18, ...vig.map((r) => Math.ceil(min(r.hora_fim) / 60)), ...horasUnicos.map((o) => Math.ceil(min(o.hora_fim || o.hora_ini) / 60) || 0)), PX = 52
   const horas = []; for (let h = h0; h < h1; h++) horas.push(h)
   function blocos(k) {             // rotinas do dia k, com a coluna de cada uma quando os horários se sobrepõem
     const data = mais(sem0, k), l = vig.filter((r) => r.dia_semana === k && (!r.de || r.de <= data) && (!r.ate || r.ate >= data)).sort((a, b) => min(a.hora_ini) - min(b.hora_ini))
@@ -288,6 +299,12 @@ export default function Agenda() {
           {fer && <div className="ag-fer">Feriado: sem rotina</div>}
           {(porDia[x] || []).filter((t) => t.bloqueio).map((t) => { const a = t.hora_ini ? min(t.hora_ini) : h0 * 60, b = t.hora_fim ? min(t.hora_fim) : h1 * 60
             return <div key={'t' + t.ref} className="ag-trava-bloco" style={{ top: ((a - h0 * 60) / 60) * PX, height: Math.max(20, ((b - a) / 60) * PX) }} title={`Agenda travada: ${t.titulo}`}><b>Agenda travada</b><small>{t.titulo}</small></div> })}
+          {(porDia[x] || []).filter((o) => (o.tipo === 'cal' || o.tipo === 'crm') && !o.bloqueio).map((o) => { const a = o.hora_ini ? min(o.hora_ini) : 8 * 60, b = o.hora_fim ? min(o.hora_fim) : a + 60
+            return <div key={'u' + o.tipo + o.ref} className={'ag-bloco' + (o.feito ? ' feito' : '')} onClick={() => editar(o)}
+              style={{ top: ((a - h0 * 60) / 60) * PX, height: Math.max(22, ((b - a) / 60) * PX - 3), left: 2, right: 2, background: cor(o.categoria), outline: '2px dashed rgba(255,255,255,.75)', outlineOffset: -4, cursor: 'pointer', zIndex: 1 }}
+              title={`${o.titulo} · compromisso único${o.hora_ini ? ` · ${o.hora_ini}${o.hora_fim ? ' às ' + o.hora_fim : ''}` : ''}${o.responsavel ? ' · ' + o.responsavel : ''}`}>
+              <input type="checkbox" checked={o.feito} onClick={(e) => e.stopPropagation()} onChange={(e) => marcar(o, e.target.checked)} aria-label={`Feito: ${o.titulo}`} />
+              <span><b>{o.titulo}</b><small>{o.hora_ini || 'sem horário'}{o.responsavel ? ` · ${o.responsavel}` : ''}</small></span></div> })}
           {!fer && blocos(k).map((r) => { const o = (porDia[x] || []).find((y) => y.tipo === 'rot' && y.ref === r.id), top = ((min(r.hora_ini) - h0 * 60) / 60) * PX, alt = Math.max(22, ((min(r.hora_fim) - min(r.hora_ini)) / 60) * PX - 3)
             return <div key={r.id} className={'ag-bloco' + (o?.feito ? ' feito' : '') + (o?.travada ? ' travada' : '')} draggable onDragStart={(e) => { arrasto.current = { r, dy: e.clientY - e.currentTarget.getBoundingClientRect().top }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(r.id)) }}
               style={{ top, height: alt, left: `calc(${(r._c / r._n) * 100}% + 2px)`, width: `calc(${100 / r._n}% - 4px)`, background: cor(r.categoria) }} onClick={() => setEdRot(r)} title={`${r.titulo} · ${r.hora_ini} às ${r.hora_fim}${r.descricao ? '\n\n' + r.descricao : ''}`}>
@@ -308,6 +325,9 @@ export default function Agenda() {
           {d.pessoas.filter((p) => p.id !== d.eu).map((p) => <option key={p.id} value={String(p.id)}>{p.nome}</option>)}</select>
         <span className="muted">{d.chefe ? 'Você vê a agenda de qualquer login e pode travar a de todos (ex.: reunião geral) em Agenda (calendário).'
           : d.gestor ? 'Você vê e organiza a agenda da sua equipe.' : 'Você vê a agenda dos outros, sem mexer.'}</span></div>}
+      {minha && d.pessoas.length > 1 && (d.chefe || d.gestor) && <div className="note warn row noprint" style={{ marginBottom: 12 }}>
+        <span>Você está vendo <b>só a sua agenda</b>. Compromissos da equipe ficam escondidos neste filtro.</span><span className="spacer" />
+        <button className="btn sm" onClick={() => setVer('todos')}>{d.chefe ? 'Ver todos' : 'Ver toda a equipe'}</button></div>}
       {vazio && minha && d.chefe && <div className="note info row noprint" style={{ marginBottom: 12 }}><span>A agenda e o cronograma estão vazios. Você pode começar do zero ou carregar um <b>modelo sugerido</b> com as rotinas do financeiro (conciliação, contas a pagar e a receber, estoque, NFs, fechamento semanal…) e ajustar os dias e horários depois.</span><span className="spacer" /><button className="btn gold" onClick={() => modelo('tudo')}>Carregar modelo sugerido</button></div>}
       {vazio && !d.chefe && <div className="note info noprint" style={{ marginBottom: 12 }}>Esta é a sua agenda. Crie seus compromissos em Agenda (calendário) e suas rotinas no Cronograma semanal; as tarefas do CRM entram aqui sozinhas.</div>}
       {erro && <div className="err" style={{ marginBottom: 10 }}>{erro}</div>}

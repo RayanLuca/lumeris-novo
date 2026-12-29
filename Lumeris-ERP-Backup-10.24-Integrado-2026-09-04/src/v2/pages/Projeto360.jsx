@@ -4,7 +4,7 @@
 // timeline) e cai para as rotas atuais (instalacao/manutencao/estoque/presença)
 // se a rota nova falhar — a ficha continua completa com os dados de sempre.
 import { useEffect, useMemo, useState } from 'react'
-import { api, brl, cap, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
+import { api, brl, cacheTela, cap, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
 import { Badge, Kpi } from '../components/ui'
 import { arr, ehObj, fmtCelula, fracao, num, pick, rotulo, TabelaGenerica } from '../lib/generico'
 import { casaCodigoCliente } from '../lib/codigoCliente'
@@ -133,11 +133,11 @@ function Consolidado({ det, p }) {
 
 export default function Projeto360() {
   const { refreshKey, go, visao } = useApp()
-  const [d, setD] = useState(null), [erro, setErro] = useState('')
+  const [d, setD] = useState(() => cacheTela.get('projeto360')), [erro, setErro] = useState('')
   const [sel, setSel] = useState(() => { try { return sessionStorage.getItem('p360') || '' } catch { return '' } }), [q, setQ] = useState(''), [soAbertos, setSoAbertos] = useState(true), [mesFim, setMesFim] = useState('')
   useEffect(() => {
     Promise.all([api('instalacao'), api('manutencao'), api('estoque/saidas'), api('pessoas/rateio'), api('pessoas/escala')])
-      .then(([inst, man, saidas, rateio, escala]) => { setD({ projetos: [...inst.map((r) => montar('instalacao', r)), ...man.map((r) => montar('manutencao', r))].filter((p) => p.venda > 0), saidas, rateio, escala }); setErro('') })
+      .then(([inst, man, saidas, rateio, escala]) => { const novo = { projetos: [...inst.map((r) => montar('instalacao', r)), ...man.map((r) => montar('manutencao', r))].filter((p) => p.venda > 0), saidas, rateio, escala }; cacheTela.set('projeto360', novo); setD(novo); setErro('') })
       .catch((e) => setErro(e.message))
   }, [refreshKey])
   const lista = useMemo(() => (d ? filtraBusca(d.projetos, q, (p) => [p.codigo, p.cli, p.cliente_codigo], (p) => casaCodigoCliente(q, p)).filter((p) => (visao === 'TOTAL' || p.emp === visao) && (mesFim ? String(p.fim || '').slice(0, 7) === mesFim : !soAbertos || p.st !== 'FINALIZADO' || p.chave === sel)).sort((a, b) => b.venda - a.venda) : []), [d, visao, soAbertos, q, sel, mesFim])

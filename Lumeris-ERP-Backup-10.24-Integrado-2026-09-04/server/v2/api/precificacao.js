@@ -850,11 +850,11 @@ async function listar(ctx) {
   for (const r of tab(data, "instalacao")) proj.set(toInt(r.id), r);
   const ops = new Map();
   // 21/12/2026: sem número OP; mostra o ID do projeto quando a oportunidade já virou venda
-  for (const r of await all("SELECT o.id, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id")) ops.set(r.id, r.id_projeto);
+  for (const r of await all("SELECT o.id, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id")) ops.set(Number(r.id), r.id_projeto);
   const out = [];
   for (const r of await all("SELECT * FROM precificacoes ORDER BY id DESC")) {
     const d = { ...r };
-    const numero = ops.get(d.oportunidade_id);
+    const numero = d.oportunidade_id === null || d.oportunidade_id === undefined ? null : ops.get(Number(d.oportunidade_id));
     // venda feita: o código do projeto; antes disso, o número da proposta, se já saiu o PDF
     // (exibição na sigla nova: IE->LE, MN->LMN, ISS->LSS)
     const conv = require("./projeto-codigo").converterCodigoComercial;
@@ -869,7 +869,7 @@ async function listar(ctx) {
       const op = asMap(asMap(ou(res.opcoes, {}))[s(d.opcao)] || {});
       d.lucro_liquido = op.lucro_liquido === undefined ? null : op.lucro_liquido;
     } catch { d.lucro_liquido = null; }
-    d.real = real(truthy(d.projeto_id) ? proj.get(toInt(d.projeto_id)) : null, p);
+    d.real = real(truthy(d.projeto_id) ? proj.get(Number(d.projeto_id)) : null, p);
     out.push(d);
   }
   return out;

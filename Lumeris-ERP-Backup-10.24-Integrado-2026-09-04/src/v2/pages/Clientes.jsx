@@ -256,6 +256,14 @@ export default function Clientes() {
   const setPagina = (v) => { paginaGuardada = v; setPaginaState(v) }
   const load = () => api(`fiscal/tomadores/servicos?q=${encodeURIComponent(q)}`).then((d) => { setDados(d); setErro('') }).catch((e) => setErro(e.message))
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t) }, [q]) // eslint-disable-line
+  // Busca global do topo (29/12/2026): clicar no cliente abre esta tela já
+  // filtrada pelo ID L001/nome dele.
+  useEffect(() => {
+    if (window.__lumerisClienteBusca) { setQ(window.__lumerisClienteBusca); window.__lumerisClienteBusca = '' }
+    const aoAbrir = (e) => { if (e.detail?.busca) setQ(e.detail.busca) }
+    window.addEventListener('lumeris:abrir-cliente', aoAbrir)
+    return () => window.removeEventListener('lumeris:abrir-cliente', aoAbrir)
+  }, []) // eslint-disable-line
   const mudou = (m) => { if (m) setToast(m); load() }
   const lista = dados ? dados.clientes : []
   const resumo = dados ? dados.resumo : null

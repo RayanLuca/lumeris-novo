@@ -120,9 +120,19 @@ const BLOQUEIOS = [
   [/\b(gerar|gera|emitir)\b.*\bboleto\b/, "Gerar boleto"],
   [/\b(pagar|paga|baixar|baixa|quitar)\b.*\b(conta|titulo|parcela|boleto)\b/, "Pagar/baixar conta"],
   [/\b(folha|salario|holerite|adiantamento)\b/, "Folha/salário"],
-  [/\b(apagar|apaga|excluir|exclui|deletar|remover)\b/, "Apagar registro"],
   [/\b(pix|transferir|transferencia|dado bancario|conta bancaria)\b/, "Movimentação/dado bancário"],
 ];
+/* Apagar só bloqueia em comando claro de exclusão (29/12/2026, simulação
+ * LE+LMN): a palavra dentro do nome do cliente ("TESTE ... - apagar")
+ * numa consulta não é pedido de exclusão. Comando claro: verbo no início
+ * ("apaga o lead João", "excluir projeto LE...") ou verbo + tipo de
+ * registro. Consulta (ver/busca/ficha/projetos...) nunca bloqueia. */
+function comandoApagar(t) {
+  if (/^(ver|ve|mostra|mostrar|lista|listar|quais|busca|buscar|acha|achar|procura|procurar|ficha|como|quanto|status)\b/.test(t))
+    return false;
+  return /^(apagar|apaga|excluir|exclui|deletar|deleta|remover|remove)\b/.test(t) ||
+    /\b(apagar|apaga|excluir|exclui|deletar|deleta|remover|remove)\s+(o|a|os|as|esse|essa|este|esta|aquele|aquela)?\s*(cliente|projeto|lead|oportunidade|proposta|contrato|conta|registro|item|compromisso|fornecedor|funcionario|venda|orcamento)\b/.test(t);
+}
 /* Tipos de negócio REAIS do CRM (crm.js TIPOS / tela Crm.jsx
  * TIPOS_NEGOCIO): são os únicos valores que a oportunidade aceita. */
 const TIPOS_NEGOCIO = {
@@ -240,6 +250,7 @@ function interpretar(textoOriginal) {
       valor: pegar("vNF") ? Number(pegar("vNF")) : null,
       chave: (original.match(/Id="NFe(\d{44})"/) || [])[1] || null } };
   }
+  if (comandoApagar(t)) return { intencao: "bloqueado", rotulo: "Apagar registro" };
   for (const [re, rotulo] of BLOQUEIOS) {
     if (re.test(t)) return { intencao: "bloqueado", rotulo };
   }
@@ -1217,19 +1228,46 @@ async function fichaCruzada(usuario, termo) {
 
 const CONSULTAS_NOVAS = {
   async projetos_lista(usuario, p) {
-    exigirAba(usuario, ["obras", "instalacoes", "instalacao", "projeto360", "visaogeral"], "projetos");
+    exigirAba(usuario, ["obras", "instalacoes", "instalacao", "projeto360", "visaogeral", "clientes", "crm"], "projetos");
     await sincronizarPonte();
-    const rows = await all(
-      `SELECT id,id_projeto,cliente,status_projeto,status_nf,venda_valor FROM instalacao
-       ${p.termo ? "WHERE cliente ILIKE $1 OR COALESCE(id_projeto,'') ILIKE $1" : ""}
-       ORDER BY id DESC LIMIT 12`, p.termo ? [like(p.termo)] : []);
-    if (!rows.length) return { texto: p.termo
-      ? `Não encontrei projeto com "${p.termo}". Tenta o código (ex.: LE 1424-12-26) ou "ver projetos".`
+    // "ver projetos do cliente L1094" (29/12/2026): o termo chega como
+    // "cliente L1094"; resolve o ID para o cliente e lista os projetos
+    // dele em todas as tabelas (LE, LMN, preventiva e LSS), não só
+    // instalação por nome.
+    const termo = String(p.termo || "").replace(/^cliente\s+/i, "").trim() || null;
+    const cliCod = termo
+      ? await require("./cliente-codigo").clientePorCodigo(all, termo).catch(() => null)
+      : null;
+    const busca = cliCod ? cliCod.nome : termo;
+    const tabs = [
+      ["instalacao", "id_projeto", "status_projeto", "venda_valor", "Instalação"],
+      ["manutencao", "id_projeto", "status_fin", "venda_valor", "Manutenção"],
+      ["preventiva", "id_contrato", "status_fin", "venda_valor", "Preventiva"],
+      ["seguros", "numero", "status_fin", "valor", "Seguro"],
+    ];
+    const rows = [];
+    for (const [tab, colCod, colStatus, colValor, tipo] of tabs) {
+      const cond = termo
+        ? `WHERE cliente_id=$2 OR cliente ILIKE $1 OR COALESCE(${colCod},'') ILIKE $1`
+        : "";
+      const rs = await all(
+        `SELECT id, ${colCod} AS id_projeto, cliente, ${colStatus} AS status, ${colValor} AS valor
+         FROM ${tab} ${cond} ORDER BY id DESC LIMIT 12`,
+        termo ? [like(busca), cliCod ? cliCod.id : -1] : []).catch(() => []);
+      for (const r of rs) rows.push({ ...r, tipo });
+    }
+    rows.sort((a, b) => Number(b.id) - Number(a.id));
+    const lista = rows.slice(0, 12);
+    if (!lista.length) return { texto: termo
+      ? `Não encontrei projeto com "${termo}". Tenta o código (ex.: LE 1424-12-26), o ID do cliente (ex.: L001) ou "ver projetos".`
       : "Nenhum projeto cadastrado ainda.",
       acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
-    return { texto: `🏗️ Projetos (${rows.length}${rows.length === 12 ? "+" : ""}):` + "\n" +
-      rows.map((r) => `• ${rotuloProj(r)} · ${r.status_projeto || ""}` +
-        `${r.venda_valor ? " · " + brl(r.venda_valor) : ""}`).join("\n") +
+    const titulo = cliCod
+      ? `🏗️ Projetos de ${cliCod.nome} (${cliCod.codigo_lumeris || termo}) (${lista.length}):`
+      : `🏗️ Projetos (${lista.length}${rows.length > 12 ? "+" : ""}):`;
+    return { texto: titulo + "\n" +
+      lista.map((r) => `• ${rotuloProj(r)} · ${r.tipo}${r.status ? " · " + r.status : ""}` +
+        `${r.valor ? " · " + brl(r.valor) : ""}`).join("\n") +
       "\n\n" + 'Para ver um: "como está o projeto da Maria?"',
       acoes: [{ rotulo: "Abrir Status dos Projetos", tela: "obras" }] };
   },
