@@ -49,6 +49,10 @@ export default function EntregaTecnica({ tab, id, onClose }) {
   const [aviso, setAviso] = useState('')
   const base = `entrega/${tab}/${id}`
   const pronto = useRef(false)
+  // 29/12/2026: abrir a pendência só para olhar não pode criar o registro
+  // (virava "em preenchimento"): o primeiro disparo do salva-sozinho, com os
+  // dados como vieram do servidor, é ignorado; só mudança de verdade salva.
+  const recemCarregado = useRef(true)
   // hora em que a tela abriu: foto que chegar do app de campo depois disso o servidor mantém ao salvar (2/12/2026)
   const carregadoEm = useRef(null)
 
@@ -56,6 +60,7 @@ export default function EntregaTecnica({ tab, id, onClose }) {
   // salva sozinho (1,2 s depois da última mudança)
   useEffect(() => {
     if (!pronto.current || !d) return
+    if (recemCarregado.current) { recemCarregado.current = false; return }
     const h = setTimeout(() => api(base, { method: 'PUT', body: { dados: d, carregado_em: carregadoEm.current } }).catch((e) => setErro(e.message)), 1200)
     return () => clearTimeout(h)
   }, [d, base])
@@ -149,6 +154,9 @@ export default function EntregaTecnica({ tab, id, onClose }) {
       {erro && <div className="err" style={{ marginBottom: 8 }}>{erro}</div>}
       {ocupado && <div className="note info">{ocupado}</div>}
       {aviso && <div className="note" style={{ marginBottom: 8 }}>{aviso}</div>}
+      {t.baixa && !t.gerado_em && <div className="note" style={{ marginBottom: 8 }}>
+        <b>Já entregue (baixa manual)</b> em {t.baixa.data ? `${t.baixa.data.slice(8, 10)}/${t.baixa.data.slice(5, 7)}/${t.baixa.data.slice(0, 4)}` : '—'}
+        {t.baixa.responsavel ? <>, responsável: {t.baixa.responsavel}</> : null}. Gerar aqui cria o documento de verdade e substitui a baixa.</div>}
       {t.campo && (t.campo.fotos > 0 || t.campo.videos?.length > 0 || t.campo.aviso) && <div className="note" style={{ marginBottom: 8 }}>
         <b>App de campo:</b> {t.campo.fotos} foto(s) já colocadas nas seções{t.campo.videos?.length ? ` · ${t.campo.videos.length} vídeo(s) ${t.campo.videos.some((v) => v.destino === 'local') ? 'guardados no sistema: escolha a pasta do projeto no Drive e eles vão para lá, em “Vídeos da entrega técnica”' : 'na pasta do projeto, em “Vídeos da entrega técnica”'}` : ''}.
         {t.campo.aviso && <> Equipe avisou que concluiu em {t.campo.aviso.em?.slice(8, 10)}/{t.campo.aviso.em?.slice(5, 7)} ({t.campo.aviso.pessoa}){t.campo.aviso.obs ? `: “${t.campo.aviso.obs}”` : ''}.</>}
