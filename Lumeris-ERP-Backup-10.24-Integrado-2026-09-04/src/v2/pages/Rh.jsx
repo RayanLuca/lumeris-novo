@@ -36,7 +36,7 @@ function Fichas({ salvo, vista = 'ativa' }) {
     f.taxa_coop_pct && `taxa coop. ${f.taxa_coop_pct}%`, f.outros_beneficios && `outros ${brl(f.outros_beneficios)}`, f.tipo === 'CLT' && `adiant. ${f.adiantamento_pct ?? 40}%`].filter(Boolean).join(' · ')
   const abrirResc = (e, f) => { e.stopPropagation(); const r = ultimaResc(f.id); setRs({ f, rid: r && (r.status === 'rascunho' || desligado(f)) ? r.id : null }) }
   const fechar = (m) => { setEd(null); setRs(null); load(); if (m) salvo(m) }
-  const cab = <tr><th>Nome</th><th>Função</th><th>Área</th><th>Empresa</th><th className="num">Salário / valor</th><th className="num" title="Salário ÷ 220. É a mesma hora na folha e no custo das obras">Valor da hora</th><th>Benefícios</th><th /></tr>
+  const cab = <tr><th>Nome</th><th>Função</th><th>Área</th><th>Empresa</th><th className="num">Salário / valor</th><th className="num" title="Salário ÷ 220; CLT ÷ 210. É a mesma hora na folha e no custo das obras">Valor da hora</th><th>Benefícios</th><th /></tr>
   return <>
     <div className="row" style={{ marginBottom: 10 }}>
       <div className="muted">{vista === 'ativa' ? `${ativos.length} na folha. Clique no funcionário para lançar salário e benefícios; para desligar, use o botão da linha.` : `${fora.length} desligado(s). Abra a rescisão (CLT) ou o acerto de saída (cooperado/estagiário), confira os valores e confirme.`}</div>
@@ -52,7 +52,7 @@ function Fichas({ salvo, vista = 'ativa' }) {
           <tr style={{ background: 'var(--paper)' }}><td colSpan={8}><b>{titulo}</b> <span className="muted">· {fs.length} pessoa(s){tipo !== 'TERCEIRIZADO' ? ` · ${brl(mensal)}/mês em valores fixos` : ''}{nDia ? ` · ${nDia} diarista(s)` : ''}</span></td></tr>
           {fs.map((f) => <tr key={f.id} className="click" onClick={() => setEd(f)}>
             <td><b>{f.nome}</b></td><td>{f.funcao}</td><td>{rotuloArea(f.area)}</td><td>{f.empresa}</td>
-            <td className="num">{base(f)}</td><td className="num">{f.tipo === 'TERCEIRIZADO' ? '–' : f.salario ? brl(Number(f.salario) / (diarista(f) ? 8 : 220)) : <span className="warn-t">sem salário</span>}</td><td className="muted" style={{ maxWidth: 360 }}>{beneficios(f) || (f.tipo === 'TERCEIRIZADO' ? 'custo no cadastro do projeto' : 'a preencher')}</td>
+            <td className="num">{base(f)}</td><td className="num">{f.tipo === 'TERCEIRIZADO' ? '–' : f.salario ? brl(Number(f.salario) / (diarista(f) ? 8 : f.tipo === 'CLT' ? 210 : 220)) : <span className="warn-t">sem salário</span>}</td><td className="muted" style={{ maxWidth: 360 }}>{beneficios(f) || (f.tipo === 'TERCEIRIZADO' ? 'custo no cadastro do projeto' : 'a preencher')}</td>
             <td>{f.tipo !== 'TERCEIRIZADO' && <button className="btn sm" onClick={(e) => abrirResc(e, f)}>{ultimaResc(f.id)?.status === 'rascunho' ? 'Rescisão (rascunho)' : 'Desligar…'}</button>}</td></tr>)}
         </Fragment>
       })}
@@ -228,7 +228,7 @@ function FolhaDetalhe({ l, d, ym, onClose }) {
     </div>
     <section className="det-bloco">
       <h4>Como foi calculado</h4>
-      {l.valor_hora ? <div className="det-txt">Valor da hora {brl(l.valor_hora)} ({l.diarista ? `diária ÷ ${d.regras.jornada} h` : `salário ÷ ${d.regras.horas_mes} h`}) · extra +50% {brl(l.valor_hora_extra)} × {c.horas_extras_50 || 0} h · extra +100% {brl(l.valor_hora_extra_100)} × {c.horas_extras_100 || 0} h = {brl(l.valor_extras)} de extras · {c.sabados || 0} sábado(s) e {c.domingos || 0} domingo(s)/feriado(s) trabalhados · custo por hora {brl(l.custo_hora)}.</div> : null}
+      {l.valor_hora ? <div className="det-txt">Valor da hora {brl(l.valor_hora)} ({l.diarista ? `diária ÷ ${d.regras.jornada} h` : `salário ÷ ${l.divisor_hora || d.regras.horas_mes} h`}) · extra +{Math.round((clt ? d.regras.adicional_clt : d.regras.adicional) * 100)}% {brl(l.valor_hora_extra)} × {c.horas_extras_50 || 0} h · extra +100% {brl(l.valor_hora_extra_100)} × {c.horas_extras_100 || 0} h = {brl(l.valor_extras)} de extras · {c.sabados || 0} sábado(s) e {c.domingos || 0} domingo(s)/feriado(s) trabalhados · custo por hora {brl(l.custo_hora)}.{(c.por_divisor || []).length > 1 ? ' Os dias até 15/12/2026 usam salário ÷ 220.' : ''}</div> : null}
       <div className="det-txt">Dias: {c.presentes} trabalhados ({c.meio_periodo} meio período) · {c.faltas} faltas · {c.atestados} atestados · {c.ferias} férias · {c.folgas} folgas · {c.dias_uteis} dias úteis no vínculo{c.nao_marcados ? ` · ${c.nao_marcados} dias úteis sem marcação` : ''}.</div>
       {clt && <div className="det-txt">Saldo, FGTS e INSS: digite o valor da contabilidade na tabela para substituir o estimado (o saldo estimado não desconta INSS/IRRF do funcionário).</div>}
       {l.fonte === 'contabilidade' && <div className="det-txt">Valores do Extrato Mensal da contabilidade.</div>}
@@ -252,7 +252,7 @@ function Rateio() {
   const total = soma(obras, 'valor')
   const semSalario = [...new Set(obras.filter((x) => !x.valor_hora).map((x) => x.nome))]
   return <>
-    <div className="row" style={{ marginBottom: 10 }}>{nav}<span className="spacer" /><span className="muted">hora = salário ÷ 220 · extra +50% em dia útil e sábado, +100% em domingo e feriado</span></div>
+    <div className="row" style={{ marginBottom: 10 }}>{nav}<span className="spacer" /><span className="muted">hora = salário ÷ 220 (CLT ÷ 210 desde 16/12/2026) · extra +50% (CLT +60%) em dia útil e sábado, +100% em domingo e feriado</span></div>
     <div className="grid g4" style={{ marginBottom: 12 }}>
       <Kpi label="Custo de mão de obra nas obras" value={brl(total)} hint={`${ordem.filter(([d]) => d !== '(sem local)').length} obras no mês`} />
       <Kpi label="Horas em obra" value={um(soma(obras, 'horas'))} hint={`${um(soma(obras, 'dias'))} dias · ${um(soma(obras, 'horas_extras'))} h extras`} />

@@ -3,7 +3,7 @@
 // da contabilidade/holerite e rescisões. Porte de pessoas/PessoasBase.java,
 // PessoasFolha.java, PessoasFerias.java, PessoasContas.java,
 // FolhaContabil.java e PessoasRescisao.java (Aplicação 2), cálculo por
-// cálculo, sem mudar regra: salário ÷ 220, extra +50% (CLT +60% pela
+// cálculo, sem mudar regra: salário ÷ 220 (CLT ÷ 210 desde 16/12/2026), extra +50% (CLT +60% pela
 // regra), domingo/feriado +100%, falta = salário ÷ 30, DSR, INSS/IRRF 2026.
 const { query, one, all, transacao } = require("../core/database");
 const { ApiError } = require("../core/auth-util");
@@ -70,6 +70,10 @@ async function funcionariosTodos() {
 }
 
 // ------------------------------------------------------------------ regras/INSS/IRRF
+// Jornada de 42 h (Emenda 141/2026, Decreto 13.173/2026): a hora do CLT é salário ÷ 210 desde 16/12/2026. Os dias até
+// 15/12/2026 e os outros vínculos seguem em ÷ 220.
+const INICIO_42H = "2026-12-16";
+const divisorHora = (tipo, dia, rg) => (str(ou(tipo, "CLT")).toUpperCase() === "CLT" && dia >= INICIO_42H ? rg.horasMesClt : rg.horasMes);
 const INSS_FAIXAS_2026 = [[1621.0, 7.5], [2902.84, 9.0], [4354.27, 12.0], [8475.55, 14.0]];
 function regras(p) {
   let faixas;
@@ -88,6 +92,7 @@ function regras(p) {
     jornada: num(p.folha_jornada_horas) || 8,
     meio: num(p.folha_meio_periodo_horas) || 4,
     horasMes: num(p.folha_horas_mes) || 220,
+    horasMesClt: num(p.folha_horas_mes_clt) || 210,
     adicional: ad,
     adicionalClt: !vazio("folha_adicional_extra_clt_pct") ? num(p.folha_adicional_extra_clt_pct) / 100 : ad,
     adicional100: (num(p.folha_adicional_domingo_pct) || 100) / 100,
@@ -98,7 +103,7 @@ function regras(p) {
   };
 }
 const regrasMapa = (rg) => ({
-  jornada: rg.jornada, meio: rg.meio, horas_mes: rg.horasMes, adicional: rg.adicional,
+  jornada: rg.jornada, meio: rg.meio, horas_mes: rg.horasMes, horas_mes_clt: rg.horasMesClt, adicional: rg.adicional,
   adicional_clt: rg.adicionalClt, adicional_100: rg.adicional100, vt_desconto: rg.vtDesconto,
   contribuicao: rg.contribuicao, inss_faixas: rg.inssFaixas.map((x) => [x[0], x[1]]),
   tolerancia_atraso: rg.toleranciaAtraso,
@@ -168,6 +173,7 @@ async function contagem(f, ano, mes, fer, rg) {
   const c = {};
   for (const k of ["P", "M", "F", "A", "FE", "FO"]) c[k] = [...marc.values()].filter((v) => v[0] === k).length;
   const porDia = {};
+  const porDivisor = new Map(); // divisor da hora -> [extra 50, extra 100, atraso]
   let atrasoTotal = 0, atrasoMin = 0, diasAtraso = 0, sabados = 0, domingos = 0;
   for (const [d, [sit, he, at]] of marc) {
     const td = tipoDia(d, fer);
@@ -177,6 +183,9 @@ async function contagem(f, ano, mes, fer, rg) {
     if (TRABALHO.has(str(sit)) && td === "sabado") sabados++;
     else if (TRABALHO.has(str(sit)) && td === "domingo") domingos++;
     if (h[0] || h[1] || h[2]) porDia[d] = [h[0], h[1], h[2]];
+    const dv = divisorHora(f.tipo, d, rg);
+    const pd = porDivisor.get(dv) || [0, 0, 0];
+    porDivisor.set(dv, [pd[0] + h[1], pd[1] + h[2], pd[2] + h[3]]);
   }
   const domPerdidos = new Set();
   for (const [d, v] of marc) {
@@ -207,6 +216,9 @@ async function contagem(f, ano, mes, fer, rg) {
     horas_extras_100: pyRound(soma(2), 2), horas_extras: pyRound(soma(1) + soma(2), 2),
     atraso_min: pyRound(atrasoMin), dias_atraso: diasAtraso,
     horas_atraso: pyRound(atrasoTotal, 4), por_dia: porDia,
+    por_divisor: [...porDivisor].sort((a, b) => b[0] - a[0])
+      .map(([divisor, x]) => ({ divisor, h50: pyRound(x[0], 2), h100: pyRound(x[1], 2), atraso: pyRound(x[2], 4) })),
+    divisor_hora: divisorHora(f.tipo, dias.length ? dias[dias.length - 1] : isoDia(ano, mes, diasNoMes(ano, mes)), rg),
     nao_marcados: uteis.filter((d) => !marc.has(d)).length,
   };
 }
@@ -570,7 +582,8 @@ function calcularClt(f, cont, p, ajustes, rg, real, ano, mes) {
   const inssPct = num(p[`folha_inss_${emp.toLowerCase()}_pct`]) / 100;
   const fgtsPct = num(ou(p.folha_fgts_pct, 8)) / 100;
   const prov = str("folha_provisoes" in p ? p.folha_provisoes : "1") === "1";
-  const vh = sal / rg.horasMes;
+  const vh = sal / cont.divisor_hora;
+  const somaHoras = (k) => cont.por_divisor.reduce((t, x) => t + x[k] * (sal / x.divisor), 0);
   const vtDia = num(f.vt_dia);
   const v = {};
   v.vt_a_pagar = ajVal(ajustes, "vt") !== null ? ajVal(ajustes, "vt") : vtDia * num(cont.dias_uteis_vt_prox);
@@ -618,9 +631,9 @@ function calcularClt(f, cont, p, ajustes, rg, real, ano, mes) {
     }
     const desc = (sal / 30) * num(cont.faltas);
     const descDsr = (sal / 30) * num(cont.dsr_perdidos);
-    const descAtraso = num(cont.horas_atraso) * vh;
-    const ex50 = num(cont.horas_extras_50) * vh * (1 + rg.adicionalClt);
-    const ex100 = num(cont.horas_extras_100) * vh * (1 + rg.adicional100);
+    const descAtraso = somaHoras("atraso");
+    const ex50 = somaHoras("h50") * (1 + rg.adicionalClt);
+    const ex100 = somaHoras("h100") * (1 + rg.adicional100);
     extras = ex50 + ex100;
     const dsr = num(cont.dsr_uteis) ? (extras * num(cont.dsr_dias)) / num(cont.dsr_uteis) : 0;
     bruto = Math.max(base - desc - descDsr - descAtraso, 0) + extras + dsr;
@@ -704,7 +717,8 @@ function calcularFuncionario(f, cont, p, ajustes, ano, mes, real) {
     const c = calcularClt(f, cont, p, ajustes, rg, real, ano, mes);
     return { tipo, verbas: verbasR2(c.v), pagar: r2(c.pagar), custo: r2(c.custo),
       valor_extras: r2(c.extras), valor_hora: pyRound(c.vh, 2),
-      valor_hora_extra: pyRound(c.vh * (1 + rg.adicionalClt), 2), valor_hora_extra_100: vhx100,
+      valor_hora_extra: pyRound(c.vh * (1 + rg.adicionalClt), 2),
+      valor_hora_extra_100: pyRound(c.vh * (1 + rg.adicional100), 2), divisor_hora: cont.divisor_hora,
       diarista: false, fonte: c.fonte, ajustado: ajustadoLista(ajustes) };
   }
   const v = {};
@@ -860,11 +874,12 @@ async function rateio(ano, mes) {
       const f = l.funcionario;
       let vh, base;
       if (truthy(l.diarista)) { vh = num(f.salario) / rg.jornada; base = "diária"; }
-      else { vh = num(f.salario) / rg.horasMes; base = `salário ÷ ${fmtG(rg.horasMes)} h`; }
+      else { vh = num(f.salario) / l.contagem.divisor_hora; base = `salário ÷ ${fmtG(l.contagem.divisor_hora)} h`; }
       const ad = l.tipo === "CLT" ? rg.adicionalClt : rg.adicional;
-      const chn = vh, cx = vh * (1 + ad), cx100 = vh * (1 + rg.adicional100);
       for (const [d, [hn, h50, h100]] of Object.entries(l._por_dia || {})) {
         const hx = h50 + h100;
+        const chn = truthy(l.diarista) ? vh : num(f.salario) / divisorHora(l.tipo, d, rg);
+        const cx = chn * (1 + ad), cx100 = chn * (1 + rg.adicional100);
         const valor = hn * chn + h50 * cx + h100 * cx100;
         if (valor <= 0) continue;
         const ls = locais.get(`${fid}|${d}`) && locais.get(`${fid}|${d}`).length ? locais.get(`${fid}|${d}`) : ["(sem local)"];
@@ -872,7 +887,7 @@ async function rateio(ano, mes) {
           const k = `${dest}\u0000${fid}`;
           if (!acc.has(k)) {
             acc.set(k, { destino: dest, ano: a, mes: m, func_id: fid, nome: f.nome,
-              dias: 0, horas: 0, horas_extras: 0, valor: 0, base, valor_hora: pyRound(chn, 2) });
+              dias: 0, horas: 0, horas_extras: 0, valor: 0, base, valor_hora: pyRound(vh, 2) });
           }
           const x = acc.get(k);
           const q = ls.length;

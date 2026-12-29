@@ -143,6 +143,7 @@ function regras(p) {
     jornada,
     meio,
     horas_mes: num(p.folha_horas_mes) || 220,
+    horas_mes_clt: num(p.folha_horas_mes_clt) || 210,
     adicional,
     adicional_clt: !vazio("folha_adicional_extra_clt_pct") ? num(p.folha_adicional_extra_clt_pct) / 100 : adicional,
     adicional_100: (num(p.folha_adicional_domingo_pct) || 100) / 100,
