@@ -492,7 +492,7 @@ async function ajudaVenda(db, rows) {
   }
   const sims = new Map();
   for (const r of await db.all(
-    "SELECT oportunidade_id, COUNT(*) AS n FROM precificacoes WHERE oportunidade_id IS NOT NULL GROUP BY oportunidade_id")) {
+    "SELECT oportunidade_id, COUNT(*) AS n FROM precificacoes WHERE oportunidade_id IS NOT NULL AND status<>'RASCUNHO' GROUP BY oportunidade_id")) {
     sims.set(toInt(r.oportunidade_id), toInt(r.n));
   }
   const projetoDaOp = new Map();

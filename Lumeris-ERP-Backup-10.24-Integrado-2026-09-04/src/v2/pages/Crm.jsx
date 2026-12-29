@@ -473,7 +473,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (!podePrecificar) { setToast('A Proposta não foi liberada para o seu usuário. Peça ao responsável para liberar ou gerar o arquivo.'); return }
     try {
       const sims = await api(`crm/oportunidades/${o.id}/simulacoes`)
-      const ult = [...sims].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
+      const ult = sims.filter((s) => s.status !== 'RASCUNHO').sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
       if (!ult) { setToast('Ainda não há proposta salva: salve uma na etapa 3 (Proposta) para gerar o arquivo de impressão.'); setSecao('precificacao'); return }
       download(`precificacao/orcamentos/${ult.id}/pdf?modelo=${ult.modelo || MODELO_DO_TIPO[o.tipo] || 'LE'}`)
     } catch (e) { setErro(e.message) }

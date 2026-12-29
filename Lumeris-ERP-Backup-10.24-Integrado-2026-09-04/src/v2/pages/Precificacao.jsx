@@ -9,8 +9,8 @@ import { Parcelas } from '../components/ContratoCampos'
 import DadosContrato from './DadosContrato'
 
 const OPC = [['essencial', 'Essencial', 'Só o sistema'], ['completa', 'Completa', 'Sistema + monitoramento'], ['premium', 'Premium', 'Sistema + monitoramento + seguro + preventiva']]
-const ST = { ABERTO: 'Em negociação', FECHADO: 'Fechado', PERDIDO: 'Perdido' }
-const tomStatus = { ABERTO: 'warn', FECHADO: 'ok', PERDIDO: 'bad' }
+const ST = { RASCUNHO: 'Rascunho', ABERTO: 'Em negociação', FECHADO: 'Fechado', PERDIDO: 'Perdido' }
+const tomStatus = { RASCUNHO: '', ABERTO: 'warn', FECHADO: 'ok', PERDIDO: 'bad' }
 const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })   // kW e kWp com até 2 casas (2,25 kW; 4,96 kWp)
 // porcentagens: a tela mostra 0–100, o servidor recebe 0–1
 const p100 = (v) => (isNum(v) ? String(Math.round(v * 10000) / 100) : '')
@@ -113,6 +113,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
   const [opcao, setOpcao] = useState('completa'), [status, setStatus] = useState('ABERTO'), [projeto, setProjeto] = useState(''), [obs, setObs] = useState('')
   const [erro, setErro] = useState(''), [toast, setToast] = useToast()
   const [sujo, setSujo] = useState(false)   // alterado depois de salvar
+  const [salvoEm, setSalvoEm] = useState(''), [salvandoRascunho, setSalvandoRascunho] = useState(false)
   const topo = useRef(null)
   const [dadosCtr, setDadosCtr] = useState(false)     // janela dos Dados do contrato
   const [cfg, setCfg] = useState(false)               // janela da Configuração de propostas
@@ -124,7 +125,11 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
 
 
   const carregar = useCallback(() => api('precificacao').then((d) => { setB(d); return d }).catch((e) => setErro(e.message)), [])
-  useEffect(() => { carregar().then((d) => d && setF(daOp(d))) }, [carregar]) // eslint-disable-line
+  useEffect(() => { carregar().then((d) => { if (!d) return
+    // rascunho desta oportunidade retoma onde parou (29/12/2026)
+    const rasc = oportunidade && d.orcamentos.find((o) => o.oportunidade_id === oportunidade.id && o.status === 'RASCUNHO' && (o.modelo || 'LE') === 'LE')
+    if (rasc) { setEdit(rasc); setF(doSalvo(rasc.entrada)); setOpcao(rasc.opcao || 'completa'); setStatus('RASCUNHO'); setObs(rasc.obs || ''); setSalvoEm((rasc.atualizado_em || '').slice(11, 16)); setSujo(false) }
+    else setF(daOp(d)) }) }, [carregar]) // eslint-disable-line
 
   // dentro do CRM a empresa é a do botão da oportunidade
   const empOp = oportunidade ? oportunidade.empresa || 'LUMERIS' : ''
@@ -172,6 +177,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
     setSujo(false); topo.current?.scrollIntoView({ behavior: 'smooth' })
   }
   function baixarPdf() {
+    if (status === 'RASCUNHO') { setToast('Isto ainda é um rascunho: complete e salve a proposta antes de baixar o PDF.'); return }
     if (sujo) { setToast('Salve as alterações antes de baixar: o PDF sai igual ao que está gravado.'); return }
     download(`precificacao/orcamentos/${edit.id}/pdf`)
   }
@@ -187,12 +193,24 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
   }
   async function salvar() {
     try {
-      const body = { entrada: entrada(f), opcao, status, projeto_id: projeto ? Number(projeto) : null, obs, oportunidade_id: oportunidade?.id ?? edit?.oportunidade_id ?? null }
+      const body = { entrada: entrada(f), opcao, status: status === 'RASCUNHO' ? 'ABERTO' : status, projeto_id: projeto ? Number(projeto) : null, obs, oportunidade_id: oportunidade?.id ?? edit?.oportunidade_id ?? null }
       const x = await api(edit ? `precificacao/orcamentos/${edit.id}` : 'precificacao/orcamentos', { method: edit ? 'PUT' : 'POST', body })
       const d = await carregar()
-      setEdit({ ...(d.orcamentos.find((o) => o.id === x.id) || { id: x.id }) }); setSujo(false); aoSalvar?.()
+      setEdit({ ...(d.orcamentos.find((o) => o.id === x.id) || { id: x.id }) }); setSujo(false); if (status === 'RASCUNHO') setStatus('ABERTO'); setSalvoEm(new Date().toTimeString().slice(0, 5)); aoSalvar?.()
       setToast(edit ? 'Proposta atualizada.' : 'Proposta salva. Já dá para baixar o PDF.')
     } catch (e) { setToast(e.message) }
+  }
+  // Salvar rascunho (29/12/2026): grava o parcial para parar no meio sem perder;
+  // não gera PDF, não reserva número e não muda a etapa do funil.
+  async function salvarRascunho() {
+    setSalvandoRascunho(true)
+    try {
+      const body = { rascunho: true, entrada: entrada(f), opcao, obs, oportunidade_id: oportunidade?.id ?? edit?.oportunidade_id ?? null }
+      const x = await api(edit ? `precificacao/orcamentos/${edit.id}` : 'precificacao/orcamentos', { method: edit ? 'PUT' : 'POST', body })
+      setEdit({ ...(edit || {}), id: x.id, oportunidade_id: body.oportunidade_id }); setStatus('RASCUNHO'); setSujo(false)
+      setSalvoEm((x.atualizado_em || '').slice(11, 16) || new Date().toTimeString().slice(0, 5))
+      await carregar(); setToast('Rascunho salvo. Pode fechar e retomar depois, do ponto onde parou.')
+    } catch (e) { setToast('Não consegui salvar o rascunho: ' + e.message) } finally { setSalvandoRascunho(false) }
   }
   async function excluir() {
     if (!window.confirm(`Excluir o orçamento de ${edit.cliente}?`)) return
@@ -212,7 +230,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
       await carregar(); setVinc(false); setToast(`Orçamento de ${o.cliente} ligado a esta oportunidade.`)
     } catch (e) { setToast(e.message) }
   }
-  const fechados = orcs.filter((o) => o.status === 'FECHADO').length, decididos = orcs.filter((o) => o.status !== 'ABERTO').length
+  const fechados = orcs.filter((o) => o.status === 'FECHADO').length, decididos = orcs.filter((o) => !['ABERTO', 'RASCUNHO'].includes(o.status)).length
 
   return (
     <div className="grid" style={{ gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }} ref={topo}>
@@ -223,8 +241,15 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
       <div className="grid pz-main">
         {/* ------------------------------------------------ entrada */}
         <div className="card">
-          <h2>{edit ? `Proposta #${edit.id}` : 'Nova proposta'}</h2>
-          <div className="sub">Instalação. O preço é recalculado a cada mudança.</div>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ margin: 0 }}>{edit ? `Proposta #${edit.id}` : 'Nova proposta'}{status === 'RASCUNHO' ? ' · rascunho' : ''}</h2>
+            <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+              {salvoEm && !sujo && <span className="muted" style={{ fontSize: 12 }}>Salvo às {salvoEm}</span>}
+              {sujo && <span className="muted" style={{ fontSize: 12 }}>Alterações não salvas</span>}
+              <button type="button" className="btn" onClick={salvarRascunho} disabled={salvandoRascunho} title="Guarda o que já foi preenchido para retomar depois, sem gerar PDF nem número">{salvandoRascunho ? 'Salvando…' : 'Salvar rascunho'}</button>
+            </span>
+          </div>
+          <div className="sub">Instalação. O preço é recalculado a cada mudança. Parou no meio? Salve o rascunho e retome depois.</div>
           <div className="fields" style={{ gridTemplateColumns: f.kit_pronto === 'sim' ? '0.8fr 2fr' : '1fr 1fr' }}>
             <Field label="Kit pronto"><select value={f.kit_pronto} onChange={(e) => { setF({ ...f, kit_pronto: e.target.value, ...(e.target.value === 'nao' ? { kit_id: '', kit_snap: null } : {}) }); setSujo(true) }}>
               <option value="nao">Não</option><option value="sim">Sim</option></select></Field>

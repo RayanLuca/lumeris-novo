@@ -48,8 +48,8 @@ export default function PropostaModelo({ oportunidade, modelo }) {
   useEffect(() => { if (empresa !== empOp) { setEmpresa(empOp); setSujo(true) } }, [empOp, empresa]) // eslint-disable-line
 
   const carregar = () => api(`crm/oportunidades/${oportunidade.id}/simulacoes`)
-    .then((rows) => setSalvas(rows.filter((r) => (r.modelo || 'LE') === modelo))).catch(() => setSalvas([]))
-  useEffect(() => { carregar() }, []) // eslint-disable-line
+    .then((rows) => { const minhas = rows.filter((r) => (r.modelo || 'LE') === modelo); setSalvas(minhas); return minhas }).catch(() => { setSalvas([]); return [] })
+  useEffect(() => { carregar().then((minhas) => { const rasc = minhas.find((r) => r.status === 'RASCUNHO'); if (rasc) abrir(rasc.id) }) }, []) // eslint-disable-line
   const tocou = (fn) => (v) => { fn(v); setSujo(true) }
 
   const somaItens = (itens) => itens.reduce((s, it) => s + n(it.quantidade) * n(it.valor), 0)
@@ -71,29 +71,43 @@ export default function PropostaModelo({ oportunidade, modelo }) {
         setP1(String(d.price1Year || '')); setP2(String(d.price2Years || '')); setP3(String(d.price3Years || ''))
         setAnos(String(d.anos || 1))
       }
-      setObs(d.notes || ''); setSujo(false)
+      setObs(d.notes || ''); setSujo(false); setRascunho(o.status === 'RASCUNHO'); setSalvoEm((o.atualizado_em || '').slice(11, 16))
     } catch (e) { setToast(e.message) }
   }
 
-  async function salvar() {
-    const dados = modelo === 'LMN'
+  const montarDados = () => modelo === 'LMN'
       ? { services: servicos.filter((i) => i.descricao.trim()).map((i) => ({ description: i.descricao.trim(), quantity: n(i.quantidade), value: n(i.valor) })),
           materials: materiais.filter((i) => i.descricao.trim()).map((i) => ({ description: i.descricao.trim(), quantity: n(i.quantidade), value: n(i.valor) })),
           distanceKm: n(km), tollQuantity: n(pedQtd), tollValue: n(pedValor), discount: n(desconto), notes: obs }
       : { price1Year: n(p1), price2Years: n(p2), price3Years: n(p3), anos: Number(anos), notes: obs }
+  async function salvarRascunho() {
+    setSalvandoRascunho(true)
+    try {
+      const x = await api(editId ? `precificacao/orcamentos/${editId}` : 'precificacao/orcamentos', {
+        method: editId ? 'PUT' : 'POST',
+        body: { rascunho: true, oportunidade_id: oportunidade.id,
+          entrada: { cliente: oportunidade.cliente_nome, empresa, modelo, validade_dias: n(validade) || 5, dados: montarDados() } },
+      })
+      setEditId(x.id); setRascunho(true); setSujo(false)
+      setSalvoEm((x.atualizado_em || '').slice(11, 16) || new Date().toTimeString().slice(0, 5))
+      await carregar(); setToast('Rascunho salvo. Pode fechar e retomar depois, do ponto onde parou.')
+    } catch (e) { setToast('Não consegui salvar o rascunho: ' + e.message) } finally { setSalvandoRascunho(false) }
+  }
+  async function salvar() {
+    const dados = montarDados()
     try {
       const x = await api(editId ? `precificacao/orcamentos/${editId}` : 'precificacao/orcamentos', {
         method: editId ? 'PUT' : 'POST',
         body: { oportunidade_id: oportunidade.id, status: 'ABERTO',
           entrada: { cliente: oportunidade.cliente_nome, empresa, modelo, validade_dias: n(validade) || 5, dados } },
       })
-      setEditId(x.id); setSujo(false); await carregar()
+      setEditId(x.id); setSujo(false); setRascunho(false); setSalvoEm(new Date().toTimeString().slice(0, 5)); await carregar()
       setToast(`Proposta ${modelo} salva. Já dá para gerar o arquivo para impressão.`)
     } catch (e) { setToast(e.message) }
   }
 
   function imprimir() {
-    if (!editId) { setToast('Salve a proposta antes de gerar o arquivo para impressão.'); return }
+    if (!editId || rascunho) { setToast('Isto ainda é um rascunho: complete e salve a proposta antes de gerar o arquivo para impressão.'); return }
     if (sujo) { setToast('Salve as alterações antes de imprimir: o PDF sai igual ao que está gravado.'); return }
     download(`precificacao/orcamentos/${editId}/pdf?modelo=${modelo}`)
   }
@@ -101,14 +115,14 @@ export default function PropostaModelo({ oportunidade, modelo }) {
   return (
     <div>
       {toast}
-      <h2 className="op-h">Proposta {modelo} {modelo === 'LMN' ? '(manutenção)' : '(seguro)'}</h2>
+      <h2 className="op-h">Proposta {modelo} {modelo === 'LMN' ? '(manutenção)' : '(seguro)'}{rascunho ? ' · rascunho' : ''}</h2>
       <div className="sub">Preencha os dados da planilha {modelo === 'LMN' ? 'MN' : 'LSS'}, salve e gere o arquivo para impressão, igual à LE. A proposta fica ligada a esta oportunidade.</div>
       {salvas.length > 0 && (
         <div style={{ margin: '10px 0' }}>
           <span className="muted" style={{ marginRight: 8 }}>Propostas {modelo} salvas:</span>
           {salvas.map((s) => (
             <button key={s.id} type="button" className="btn sm" style={{ marginRight: 6 }} onClick={() => abrir(s.id)}>
-              #{s.id} · {brl(s.preco)}{s.numero_proposta ? ` · ${s.numero_proposta}` : ''}
+              #{s.id} · {s.status === 'RASCUNHO' ? 'rascunho' : brl(s.preco)}{s.numero_proposta ? ` · ${s.numero_proposta}` : ''}
             </button>
           ))}
           <button type="button" className="link" onClick={() => { setEditId(null); setSujo(false) }}>+ nova</button>
@@ -151,7 +165,10 @@ export default function PropostaModelo({ oportunidade, modelo }) {
       )}
       <Field label="Observações"><input value={obs} onChange={(e) => { setObs(e.target.value); setSujo(true) }} placeholder="Vai no campo OBS da proposta" /></Field>
       <div className="toolbar" style={{ marginTop: 12, gap: 8 }}>
-        <button type="button" className="btn pri" onClick={salvar}>{editId ? 'Salvar alterações' : `Salvar proposta ${modelo}`}</button>
+        <button type="button" className="btn" onClick={salvarRascunho} disabled={salvandoRascunho} title="Guarda o que já foi preenchido para retomar depois, sem gerar PDF nem número">{salvandoRascunho ? 'Salvando…' : 'Salvar rascunho'}</button>
+        {salvoEm && !sujo && <span className="muted" style={{ fontSize: 12 }}>Salvo às {salvoEm}</span>}
+        {sujo && <span className="muted" style={{ fontSize: 12 }}>Alterações não salvas</span>}
+        <button type="button" className="btn pri" onClick={salvar}>{editId && !rascunho ? 'Salvar alterações' : `Salvar proposta ${modelo}`}</button>
         <button type="button" className="btn" onClick={imprimir}>🖨️ Gerar arquivo para impressão (PDF {modelo})</button>
       </div>
     </div>

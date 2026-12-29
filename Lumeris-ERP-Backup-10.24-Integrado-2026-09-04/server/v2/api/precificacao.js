@@ -888,6 +888,69 @@ function validadeDias(e) {
   if (!(v >= 1 && v <= 90)) throw new ApiError("Validade da proposta: de 1 a 90 dias.");
   return v;
 }
+// Rascunho da proposta (29/12/2026, pedido do Rayan): grava o estado parcial
+// para parar no meio e retomar depois. Sem cálculo obrigatório, sem cliente
+// obrigatório, sem número de proposta e sem mexer na etapa do funil. Um
+// rascunho por oportunidade+modelo: salvar de novo atualiza o mesmo.
+async function salvarRascunho(body0, oid, ctx) {
+  const body = asMap(body0), e = asMap(ou(body.entrada, {}));
+  const modelos = require("./proposta-modelos");
+  const modelo = modelos.normalizarModelo(e.modelo || body.modelo) || "LE";
+  const op0 = Math.trunc(num(body.oportunidade_id));
+  const opid = op0 !== 0 ? op0 : null;
+  let cliente = s(e.cliente).trim().slice(0, 200);
+  if (opid !== null) {
+    const op = await one("SELECT cliente_nome FROM crm_oportunidades WHERE id=$1", [opid]);
+    if (!op) throw new ApiError("Oportunidade do CRM não encontrada.");
+    if (!cliente) cliente = s(op.cliente_nome).trim().slice(0, 200);
+  }
+  if (!cliente) cliente = "Rascunho";
+  const empresa = EMPRESAS.includes(s(e.empresa).toUpperCase()) ? s(e.empresa).toUpperCase() : "LUMERIS";
+  const entrada = { ...e, cliente, empresa, ...(modelo !== "LE" ? { modelo } : {}) };
+  let resultado = {}, preco = null, margem = null;
+  try {
+    if (modelo === "LE") {
+      resultado = await calcularInterno(entrada, ctx);
+      const opcao = em(OPCOES, body.opcao) ? body.opcao : "completa";
+      preco = resultado.opcoes[opcao].preco; margem = resultado.opcoes[opcao].margem;
+    } else {
+      resultado = modelos.prepararModelo(modelo, e.dados || e).resultado;
+      preco = resultado.total;
+    }
+  } catch { /* parcial de verdade: guarda a entrada, o cálculo vem ao completar */ }
+  const opcao = modelo !== "LE" ? modelo.toLowerCase() : (em(OPCOES, body.opcao) ? body.opcao : "completa");
+  const obs = s(body.obs).trim().slice(0, 1000), agora = agoraTxt();
+  const vals = [cliente, empresa, JSON.stringify(entrada), JSON.stringify(resultado), opcao, preco, margem, obs, agora];
+  const id = await transacao(async (tx) => {
+    let alvo = oid;
+    if (alvo === null && opid !== null) {
+      const r = await tx.one(
+        "SELECT id, entrada FROM precificacoes WHERE oportunidade_id=$1 AND status='RASCUNHO' ORDER BY id DESC LIMIT 1", [opid]);
+      if (r) {
+        let m = "LE"; try { m = modelos.normalizarModelo(JSON.parse(r.entrada || "{}").modelo) || "LE"; } catch { /* antigo */ }
+        if (m === modelo) alvo = Number(r.id);
+      }
+    }
+    if (alvo !== null) {
+      const antes = await tx.one("SELECT status FROM precificacoes WHERE id=$1", [alvo]);
+      if (!antes) throw new ApiError("Orçamento não encontrado.");
+      if (antes.status !== "RASCUNHO" && oid === null) alvo = null;
+      else {
+        await tx.query(
+          "UPDATE precificacoes SET cliente=$1, empresa=$2, entrada=$3, resultado=$4, opcao=$5, preco=$6, margem=$7, " +
+          "status='RASCUNHO', obs=$8, atualizado_em=$9, oportunidade_id=COALESCE($10, oportunidade_id) WHERE id=$11",
+          [...vals, opid, alvo]);
+        return alvo;
+      }
+    }
+    const r = await tx.one(
+      "INSERT INTO precificacoes (cliente, empresa, entrada, resultado, opcao, preco, margem, status, " +
+      "projeto_id, obs, atualizado_em, criado_em, oportunidade_id) VALUES ($1,$2,$3,$4,$5,$6,$7,'RASCUNHO',NULL,$8,$9,$9,$10) RETURNING id",
+      [...vals, opid]);
+    return r.id;
+  });
+  return { id: Number(id), rascunho: true, atualizado_em: agora };
+}
 async function salvar(body0, oid, ctx) {
   const body = asMap(body0);
   const e = asMap(ou(body.entrada, {}));
@@ -1090,6 +1153,7 @@ const { lerConta, consumoMensal, enderecoLinha } = require("../core/conta-energi
 const FATORES_MES = [1.08, 1.03, 1.13, 0.97, 0.92, 0.80, 0.88, 0.90, 0.93, 1.11, 1.15, 1.12];
 async function pdfProposta(oid, modeloPedido) {
   const o = await ler(oid);
+  if (o.status === "RASCUNHO") throw new ApiError("Esta proposta ainda é um rascunho: complete e salve a proposta antes de gerar o PDF.");
   const e = asMap(o.entrada), res = asMap(o.resultado);
   const op = o.oportunidade_id ? await one(
     "SELECT o.cliente_nome, o.cliente_id, o.cpf_cnpj, o.telefone, o.cidade, o.vendedor, o.tipo, o.conta_energia, v.id_projeto FROM crm_oportunidades o " +
@@ -1250,10 +1314,12 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
     if (partes.length > 3) throw new ApiError("Rota da Precificação não encontrada.", 404);
     if (method === "POST" && !temOid) {
       await conferirComissao(usuario, body, null);
+      if (body && body.rascunho) return { tratado: true, valor: await salvarRascunho(body, null, await contexto()) };
       return { tratado: true, valor: { id: await salvar(body, null, await contexto()) } };
     }
     if (method === "PUT" && temOid) {
       await conferirComissao(usuario, body, oid);
+      if (body && body.rascunho) return { tratado: true, valor: await salvarRascunho(body, oid, await contexto()) };
       return { tratado: true, valor: { id: await salvar(body, oid, await contexto()) } };
     }
     if (method === "DELETE" && temOid) {
