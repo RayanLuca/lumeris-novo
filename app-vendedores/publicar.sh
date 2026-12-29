@@ -3,10 +3,13 @@
 #   bash publicar.sh            publica a versão da main
 #   bash publicar.sh --voltar   volta à versão anterior do app
 set -euo pipefail
-REPO="${REPO:-git@github.com:RayanLuca/lumeris-novo.git}"; RAMO="${RAMO:-main}"; CASA="${CASA:-$HOME}"
+REPO="${REPO:-https://github.com/RayanLuca/lumeris-novo.git}"; RAMO="${RAMO:-main}"; CASA="${CASA:-$HOME}"
+# a montagem das telas precisa do Node 22; o app em si roda também no 16
+if [[ -d /opt/cpanel/ea-nodejs22/bin ]]; then export PATH="/opt/cpanel/ea-nodejs22/bin:$PATH"; fi
 [[ -n "$CASA" && -d "$CASA" ]] || { echo "Pasta de destino não encontrada."; exit 1; }
 ATUAL="$CASA/app-vendedores"; ANTES="$CASA/app-vendedores-anterior"
-reiniciar() { mkdir -p "$ATUAL/tmp"; touch "$ATUAL/tmp/restart.txt"; }
+# reinicia só o processo deste app; o do ERP (lsnode:.../lumeris-erp/) não entra no filtro
+reiniciar() { mkdir -p "$ATUAL/tmp"; touch "$ATUAL/tmp/restart.txt"; pkill -u "$(id -u)" -f "lsnode:.*/app-vendedores/" 2>/dev/null || true; }
 if [[ "${1:-}" == "--voltar" ]]; then
   [[ -d "$ANTES" ]] || { echo "Não há versão anterior do app."; exit 1; }
   TROCA="$CASA/app-vendedores-troca-$$"; mv "$ATUAL" "$TROCA"; mv "$ANTES" "$ATUAL"; mv "$TROCA" "$ANTES"; reiniciar; echo "APP VOLTOU"; exit 0
