@@ -81,6 +81,10 @@ test("ID do projeto na oportunidade", { skip: semBanco }, async (t) => {
   assert.equal((await id(a, "LE 1386-12-26")).codigo_projeto, "LE 1386-12-26");
   assert.equal((await v2.one("SELECT i.id_projeto v FROM instalacao i JOIN vendas v ON v.destino_ref=i.id WHERE v.oportunidade_id=$1", [a.id])).v, "IE 1386-12-26");
 
+  await v2.query("UPDATE instalacao SET id_projeto='LEV 0061-09-26' WHERE id=(SELECT destino_ref FROM vendas WHERE oportunidade_id=$1)", [a.id]);
+  await v2.query("UPDATE vendas SET id_projeto=NULL WHERE oportunidade_id=$1", [a.id]);
+  assert.equal((await id(a, "LEV 0061-09-26")).codigo_projeto, "LEV 0061-09-26");
+
   // venda antiga sem ligação: mostra o ID do projeto que já existe no Financeiro, sem mexer nele
   const velha = await abre("instalacao", "Venda Antiga");
   await v2.query("UPDATE crm_oportunidades SET etapa='GANHO', numero='OP-1-0001-09-26' WHERE id=$1", [velha.id]);

@@ -524,6 +524,15 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
       await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, o, { ...o, numero: id });
       return;
     }
+    // venda sem o código, mas com o projeto já identificado no Financeiro (inclusive LEV/IEV)
+    const colProj = venda ? Object.fromEntries(FONTES_ID)[s(venda.destino_tab)] : null;
+    const doProjeto = colProj ? codigoComercial((await tx.one(`SELECT ${colProj} AS v FROM ${venda.destino_tab} WHERE id=$1`, [venda.destino_ref]) || {}).v) : "";
+    if (doProjeto && !codigoComercial(venda.id_projeto) && mesmoCodigo(doProjeto) === mesmoCodigo(digitado)) {
+      await tx.query("UPDATE vendas SET id_projeto=$1 WHERE id=$2", [doProjeto, venda.id]);
+      await registrarTrilha(tx, quem, ip, "alterar", "vendas", venda.id, { id_projeto: venda.id_projeto }, { id_projeto: doProjeto });
+      await historico(tx, ctx, rid, "ID", `ID do projeto: ${doProjeto}`);
+      return;
+    }
     const sigla = SIGLA[s(venda ? venda.tipo : o.tipo)];
     if (!sigla) throw new ApiError("Escolha primeiro o tipo de negócio.");
     const antigo = str(venda ? venda.id_projeto : o.numero).trim();
