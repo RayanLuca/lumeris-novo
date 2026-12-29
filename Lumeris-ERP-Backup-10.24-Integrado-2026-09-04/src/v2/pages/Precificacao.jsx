@@ -126,8 +126,11 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
 
   const carregar = useCallback(() => api('precificacao').then((d) => { setB(d); return d }).catch((e) => setErro(e.message)), [])
   useEffect(() => { carregar().then((d) => { if (!d) return
-    // rascunho desta oportunidade retoma onde parou (29/12/2026)
-    const rasc = oportunidade && d.orcamentos.find((o) => o.oportunidade_id === oportunidade.id && o.status === 'RASCUNHO' && (o.modelo || 'LE') === 'LE')
+    // rascunho desta oportunidade retoma onde parou (29/12/2026), só se for o
+    // registro LE mais recente: rascunho antigo não esconde a proposta salva
+    const minhas = oportunidade ? d.orcamentos.filter((o) => o.oportunidade_id === oportunidade.id && (o.modelo || 'LE') === 'LE') : []
+    const ult = [...minhas].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
+    const rasc = ult && ult.status === 'RASCUNHO' ? ult : null
     if (rasc) { setEdit(rasc); setF(doSalvo(rasc.entrada)); setOpcao(rasc.opcao || 'completa'); setStatus('RASCUNHO'); setObs(rasc.obs || ''); setSalvoEm((rasc.atualizado_em || '').slice(11, 16)); setSujo(false) }
     else setF(daOp(d)) }) }, [carregar]) // eslint-disable-line
 
@@ -179,7 +182,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
   function baixarPdf() {
     if (status === 'RASCUNHO') { setToast('Isto ainda é um rascunho: complete e salve a proposta antes de baixar o PDF.'); return }
     if (sujo) { setToast('Salve as alterações antes de baixar: o PDF sai igual ao que está gravado.'); return }
-    download(`precificacao/orcamentos/${edit.id}/pdf`)
+    download(`precificacao/orcamentos/${edit.id}/pdf`).catch((e) => setToast('Não consegui gerar o PDF: ' + e.message))
   }
   // Kit pronto: preenche módulos, Wp, inversor e custo do kit; os campos continuam editáveis
   function escolherKit(id) {
@@ -246,7 +249,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
             <span className="row" style={{ gap: 8, alignItems: 'center' }}>
               {salvoEm && !sujo && <span className="muted" style={{ fontSize: 12 }}>Salvo às {salvoEm}</span>}
               {sujo && <span className="muted" style={{ fontSize: 12 }}>Alterações não salvas</span>}
-              <button type="button" className="btn" onClick={salvarRascunho} disabled={salvandoRascunho} title="Guarda o que já foi preenchido para retomar depois, sem gerar PDF nem número">{salvandoRascunho ? 'Salvando…' : 'Salvar rascunho'}</button>
+              {(!edit || status === 'RASCUNHO') && <button type="button" className="btn" onClick={salvarRascunho} disabled={salvandoRascunho} title="Guarda o que já foi preenchido para retomar depois, sem gerar PDF nem número">{salvandoRascunho ? 'Salvando…' : 'Salvar rascunho'}</button>}
             </span>
           </div>
           <div className="sub">Instalação. O preço é recalculado a cada mudança. Parou no meio? Salve o rascunho e retome depois.</div>
@@ -374,7 +377,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
                 {edit && <button className="link" style={{ marginRight: 'auto' }} onClick={limpar}>+ Nova proposta</button>}
                 {edit && <button className="link" style={{ color: 'var(--bad)' }} onClick={excluir}>Excluir</button>}
                 {edit && <button className="btn" onClick={baixarPdf} title={sujo ? 'Salve as alterações antes de baixar' : 'Proposta comercial em PDF, para imprimir ou enviar ao cliente'}>Baixar PDF da proposta</button>}
-                <button className="btn gold" onClick={salvar} disabled={!f.cliente.trim()}>{edit ? 'Salvar alterações' : `Salvar proposta · ${OPC.find((o) => o[0] === opcao)[1]} ${brl(r.opcoes[opcao].preco)}`}</button>
+                <button className="btn gold" onClick={salvar} disabled={!f.cliente.trim()}>{edit && status !== 'RASCUNHO' ? 'Salvar alterações' : `Salvar proposta · ${OPC.find((o) => o[0] === opcao)[1]} ${brl(r.opcoes[opcao].preco)}`}</button>
               </div>
             </div>
           </>}

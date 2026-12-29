@@ -35,6 +35,7 @@ export default function PropostaModelo({ oportunidade, modelo }) {
   const [salvas, setSalvas] = useState([])
   const [editId, setEditId] = useState(null)
   const [sujo, setSujo] = useState(false)
+  const [rascunho, setRascunho] = useState(false), [salvoEm, setSalvoEm] = useState(''), [salvandoRascunho, setSalvandoRascunho] = useState(false)
   const [empresa, setEmpresa] = useState(oportunidade.empresa || 'LUMERIS')
   const [validade, setValidade] = useState('5')
   const [servicos, setServicos] = useState([linhaVazia()])
@@ -49,7 +50,9 @@ export default function PropostaModelo({ oportunidade, modelo }) {
 
   const carregar = () => api(`crm/oportunidades/${oportunidade.id}/simulacoes`)
     .then((rows) => { const minhas = rows.filter((r) => (r.modelo || 'LE') === modelo); setSalvas(minhas); return minhas }).catch(() => { setSalvas([]); return [] })
-  useEffect(() => { carregar().then((minhas) => { const rasc = minhas.find((r) => r.status === 'RASCUNHO'); if (rasc) abrir(rasc.id) }) }, []) // eslint-disable-line
+  // retoma o rascunho só se ele for o registro mais recente do modelo: rascunho
+  // antigo não pode esconder a proposta já salva (e travar o PDF dela)
+  useEffect(() => { carregar().then((minhas) => { const ult = [...minhas].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]; if (ult && ult.status === 'RASCUNHO') abrir(ult.id) }) }, []) // eslint-disable-line
   const tocou = (fn) => (v) => { fn(v); setSujo(true) }
 
   const somaItens = (itens) => itens.reduce((s, it) => s + n(it.quantidade) * n(it.valor), 0)
@@ -109,7 +112,7 @@ export default function PropostaModelo({ oportunidade, modelo }) {
   function imprimir() {
     if (!editId || rascunho) { setToast('Isto ainda é um rascunho: complete e salve a proposta antes de gerar o arquivo para impressão.'); return }
     if (sujo) { setToast('Salve as alterações antes de imprimir: o PDF sai igual ao que está gravado.'); return }
-    download(`precificacao/orcamentos/${editId}/pdf?modelo=${modelo}`)
+    download(`precificacao/orcamentos/${editId}/pdf?modelo=${modelo}`).catch((e) => setToast('Não consegui gerar o PDF: ' + e.message))
   }
 
   return (
@@ -165,7 +168,7 @@ export default function PropostaModelo({ oportunidade, modelo }) {
       )}
       <Field label="Observações"><input value={obs} onChange={(e) => { setObs(e.target.value); setSujo(true) }} placeholder="Vai no campo OBS da proposta" /></Field>
       <div className="toolbar" style={{ marginTop: 12, gap: 8 }}>
-        <button type="button" className="btn" onClick={salvarRascunho} disabled={salvandoRascunho} title="Guarda o que já foi preenchido para retomar depois, sem gerar PDF nem número">{salvandoRascunho ? 'Salvando…' : 'Salvar rascunho'}</button>
+        {(!editId || rascunho) && <button type="button" className="btn" onClick={salvarRascunho} disabled={salvandoRascunho} title="Guarda o que já foi preenchido para retomar depois, sem gerar PDF nem número">{salvandoRascunho ? 'Salvando…' : 'Salvar rascunho'}</button>}
         {salvoEm && !sujo && <span className="muted" style={{ fontSize: 12 }}>Salvo às {salvoEm}</span>}
         {sujo && <span className="muted" style={{ fontSize: 12 }}>Alterações não salvas</span>}
         <button type="button" className="btn pri" onClick={salvar}>{editId && !rascunho ? 'Salvar alterações' : `Salvar proposta ${modelo}`}</button>
