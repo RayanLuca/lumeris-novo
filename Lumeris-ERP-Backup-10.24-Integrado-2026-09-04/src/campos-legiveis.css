@@ -1,0 +1,33 @@
+/* Letra das caixas de preenchimento (29/12/2026, pedido do usuário): escura e em seminegrito em todas as telas, no
+   claro e no escuro. O texto de exemplo (placeholder) fica legível, mas mais leve, para não parecer preenchido.
+   Fica aqui, por último, para não repetir a regra em cada tela. Fora: login, busca do topo (fundo escuro) e telas de TV. */
+:root {
+  --campo-texto: #0b1220;
+  --campo-exemplo: #596273;
+}
+:root[data-theme="dark"] {
+  --campo-texto: #ffffff;
+  --campo-exemplo: #aab4c2;
+}
+/* só na tela: a impressão dos relatórios tem tamanhos próprios */
+@media screen {
+  :root:root :is(.app-shell .main, dialog, .overlay, .v2-app) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea):not(.topbar *, .ranking-tv-screen *, #loginScreen *) {
+    color: var(--campo-texto) !important;
+    -webkit-text-fill-color: currentColor;
+    font-weight: 600 !important;
+    font-size: 13px !important;
+    opacity: 1;
+  }
+  :root:root :is(.app-shell .main, dialog, .overlay, .v2-app) :is(input, textarea):not(.topbar *, .ranking-tv-screen *, #loginScreen *)::placeholder {
+    color: var(--campo-exemplo) !important;
+    -webkit-text-fill-color: currentColor;
+    font-weight: 500 !important;
+    opacity: 1 !important;
+  }
+}
+/* celular: 16px, senão o iPhone dá zoom ao tocar na caixa */
+@media screen and (max-width: 700px) {
+  :root:root :is(.app-shell .main, dialog, .overlay, .v2-app) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea):not(.topbar *, .ranking-tv-screen *, #loginScreen *) {
+    font-size: 16px !important;
+  }
+}
