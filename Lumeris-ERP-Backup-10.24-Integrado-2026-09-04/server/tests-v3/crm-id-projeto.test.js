@@ -70,6 +70,31 @@ test("ID do projeto na oportunidade", { skip: semBanco }, async (t) => {
   await v2.query("UPDATE instalacao SET id_projeto='LE 9-12-26' WHERE id_projeto='LE 1405-12-26'");
   await assert.rejects(id(a, "1406"), /alterado no Financeiro/);
 
+  // venda que ficou sem o código (campo vazio ou código interno): recebe o ID do projeto dela
+  for (const interno of [null, "APP1-054901"]) {
+    await v2.query("UPDATE instalacao SET id_projeto=$1 WHERE id=(SELECT destino_ref FROM vendas WHERE oportunidade_id=$2)", [interno, a.id]);
+    await v2.query("UPDATE vendas SET id_projeto=$1 WHERE oportunidade_id=$2", [interno, a.id]);
+    assert.equal((await id(a, "IE 1386-12-26")).codigo_projeto, "LE 1386-12-26");
+  }
+  await v2.query("UPDATE instalacao SET id_projeto='IE 1386-12-26' WHERE id=(SELECT destino_ref FROM vendas WHERE oportunidade_id=$1)", [a.id]);
+  await v2.query("UPDATE vendas SET id_projeto=NULL WHERE oportunidade_id=$1", [a.id]);
+  assert.equal((await id(a, "LE 1386-12-26")).codigo_projeto, "LE 1386-12-26");
+  assert.equal((await v2.one("SELECT i.id_projeto v FROM instalacao i JOIN vendas v ON v.destino_ref=i.id WHERE v.oportunidade_id=$1", [a.id])).v, "IE 1386-12-26");
+
+  // venda antiga sem ligação: mostra o ID do projeto que já existe no Financeiro, sem mexer nele
+  const velha = await abre("instalacao", "Venda Antiga");
+  await v2.query("UPDATE crm_oportunidades SET etapa='GANHO', numero='OP-1-0001-09-26' WHERE id=$1", [velha.id]);
+  await v2.query("INSERT INTO instalacao (id_projeto, cliente) VALUES ('LEV 0042-09-26','Venda Antiga'), ('IE 1274-07-26','Outra')");
+  const antes = JSON.stringify(await v2.all("SELECT * FROM instalacao ORDER BY id"));
+  await assert.rejects(id(velha, "LE 1999-07-26"), /Não existe projeto/);
+  await assert.rejects(id(velha, "LEV 0042-09-26", comum), /administrador/);
+  assert.equal((await id(velha, "LE 1274-07-26")).codigo_projeto, "LE 1274-07-26");
+  assert.equal((await id(velha, "LEV 0042-09-26")).codigo_projeto, "LEV 0042-09-26");
+  const velha2 = await abre("instalacao", "Venda Antiga 2");
+  await v2.query("UPDATE crm_oportunidades SET etapa='GANHO', numero=NULL WHERE id=$1", [velha2.id]);
+  await assert.rejects(id(velha2, "LEV 42-09-26"), /outra oportunidade/);
+  assert.equal(JSON.stringify(await v2.all("SELECT * FROM instalacao ORDER BY id")), antes);
+
   // a lista de propostas e a de homologação mostram o ID antes do PDF e da venda
   const nova = await abre("instalacao", "Sem PDF");
   await prec(nova, "LE");
