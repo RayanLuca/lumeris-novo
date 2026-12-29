@@ -130,6 +130,7 @@
 .v2-app .valor-muda { margin-top: 14px; font-size: 13px; }.v2-app .valor-muda h4 { margin: 0 0 6px; }.v2-app .valor-muda ul { margin: 0 0 8px; padding-left: 18px; }.v2-app .valor-muda li { margin: 3px 0; }.v2-app .valor-muda .muted { margin-top: 4px; }
 /* campo com lista suspensa que aceita digitar */
 .v2-app .lista-ed { position: relative; }.v2-app .lista-ed input { width: 100%; padding-right: 34px; }
-.v2-app .lista-ed > button { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 32px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.v2-app .lista-ed > button { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 32px; min-width: 0; min-height: 0; padding: 0 !important; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.v2-app .lista-ed svg { width: 12px; height: 8px; flex: none; }
 .v2-app .lista-ed ul { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--card); color: var(--ink); border: 1px solid var(--borda-campo); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); max-height: 240px; overflow: auto; }
 .v2-app .lista-ed li { padding: 8px 10px; border-radius: 6px; font-size: 14px; cursor: pointer; }.v2-app .lista-ed li[aria-selected="true"] { font-weight: 700; }.v2-app .lista-ed li.marcada { background: var(--gold); color: #1a1a1a; }
