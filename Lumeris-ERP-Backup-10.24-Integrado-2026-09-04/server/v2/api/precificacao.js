@@ -787,7 +787,7 @@ async function calcularInterno(e0, ctx) {
   mercado.greener_rwp = GREENER_RWP;
   mercado.preco_greener = round2(GREENER_RWP * mod * wp);
   const semAdic = Object.values(adic).every((a) => a.venda === 0);
-  return {
+  const calculado = {
     empresa,
     kwp: round(kwp, 2),
     wp_total: round(mod * wp, 0),
@@ -828,6 +828,9 @@ async function calcularInterno(e0, ctx) {
     opcoes,
     sem_adicionais: semAdic,
   };
+  // valor combinado com o cliente (29/12/2026): vale no lugar do preço calculado, na opção em que foi combinado
+  const combinado = num(e.valor_combinado), daOpcao = s(e.valor_combinado_opcao);
+  return combinado > 0 && OPCOES.includes(daOpcao) ? require("./crm-valor").aplicarCombinado(calculado, daOpcao, combinado) : calculado;
 }
 // Exportado p/ outros módulos (CRM): carrega params/dados/config e recalcula.
 async function calcular(entrada) {
@@ -985,9 +988,9 @@ async function salvar(body0, oid, ctx) {
       modelo.toLowerCase(), resultado.total, null, status, null, obs, agoraTxt()];
     return transacao(async (tx) => {
       if (oid !== null) {
-        if (!(await tx.one("SELECT 1 AS ok FROM precificacoes WHERE id=$1", [oid]))) {
-          throw new ApiError("Orçamento não encontrado.");
-        }
+        const antes = await tx.one("SELECT preco, status, oportunidade_id FROM precificacoes WHERE id=$1", [oid]);
+        if (!antes) throw new ApiError("Orçamento não encontrado.");
+        await require("./crm-valor").seguirProposta(tx, opid || antes.oportunidade_id, antes, { preco: resultado.total, status });
         await tx.query(
           "UPDATE precificacoes SET cliente=$1, empresa=$2, entrada=$3, resultado=$4, opcao=$5, preco=$6, margem=$7, " +
           "status=$8, projeto_id=$9, obs=$10, atualizado_em=$11, oportunidade_id=COALESCE($12, oportunidade_id) WHERE id=$13",
@@ -998,6 +1001,7 @@ async function salvar(body0, oid, ctx) {
         "INSERT INTO precificacoes (cliente, empresa, entrada, resultado, opcao, preco, margem, status, " +
         "projeto_id, obs, atualizado_em, criado_em, oportunidade_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
         [...vals, agoraTxt(), opid]);
+      await require("./crm-valor").seguirProposta(tx, opid, null, { preco: resultado.total, status });
       return r.id;
     });
   }
@@ -1029,9 +1033,9 @@ async function salvar(body0, oid, ctx) {
     op.preco, op.margem, status, pid, obs, agoraTxt()];
   return transacao(async (tx) => {
     if (oid !== null) {
-      if (!(await tx.one("SELECT 1 AS ok FROM precificacoes WHERE id=$1", [oid]))) {
-        throw new ApiError("Orçamento não encontrado.");
-      }
+      const antes = await tx.one("SELECT preco, status, oportunidade_id FROM precificacoes WHERE id=$1", [oid]);
+      if (!antes) throw new ApiError("Orçamento não encontrado.");
+      await require("./crm-valor").seguirProposta(tx, opid || antes.oportunidade_id, antes, { preco: op.preco, status });
       await tx.query(
         "UPDATE precificacoes SET cliente=$1, empresa=$2, entrada=$3, resultado=$4, opcao=$5, preco=$6, margem=$7, " +
         "status=$8, projeto_id=$9, obs=$10, atualizado_em=$11, oportunidade_id=COALESCE($12, oportunidade_id) WHERE id=$13",
@@ -1044,6 +1048,7 @@ async function salvar(body0, oid, ctx) {
       "projeto_id, obs, atualizado_em, criado_em, oportunidade_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
       [...vals, agoraTxt(), opid]
     );
+    await require("./crm-valor").seguirProposta(tx, opid, null, { preco: op.preco, status });
     return r.id;
   });
 }

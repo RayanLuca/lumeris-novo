@@ -1533,7 +1533,7 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
     // escondido) e o fechamento do status com vínculo ao projeto.
     const modeloTipo = { instalacao: "LE", manutencao: "LMN", preventiva: "LMN", seguro: "LSS" }[tipo] || null;
     const propostas = await tx.all(
-      "SELECT id, entrada, resultado, status, numero_proposta FROM precificacoes " +
+      "SELECT * FROM precificacoes " +
       "WHERE oportunidade_id=$1 AND status NOT IN ('RASCUNHO','PERDIDO') ORDER BY id DESC", [o.id])
       .catch(() => []);
     const modeloDe = (r) => {
@@ -1562,6 +1562,11 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
     }
     await tx.query("UPDATE vendas SET destino_tab=$1, destino_ref=$2, id_projeto=$3 WHERE id=$4",
       [dest.tab, ref, venda.id_projeto, venda.id]);
+    // vendida por outro valor: a proposta (e o contrato que sai dela) fica com o valor da venda
+    if (proposta && Math.abs(num(proposta.preco) - valor) > 0.009) {
+      const r = await require("./crm-valor").valorNaProposta(tx, proposta, valor, agoraTxt(), "");
+      if (modeloTipo === "LE") await require("./contrato").valorNoContrato(tx, proposta, valor, r);
+    }
     if (proposta) {
       // Venda registrada fecha a proposta e liga ao projeto criado: a
       // tabela de simulações não fica "Em negociação" com ID "—".
@@ -1572,8 +1577,8 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
         await tx.query("UPDATE precificacoes SET status='FECHADO' WHERE id=$1", [proposta.id]);
     }
     await tx.query(
-      "UPDATE crm_oportunidades SET etapa='GANHO', venda_id=$1, cliente_id=$2, atualizado_em=$3 WHERE id=$4",
-      [venda.id, clienteId, agoraIso(), o.id]);
+      "UPDATE crm_oportunidades SET etapa='GANHO', venda_id=$1, cliente_id=$2, atualizado_em=$3, valor_estimado=$5 WHERE id=$4",
+      [venda.id, clienteId, agoraIso(), o.id, valor]);
     const reg = {};
     for (const k of ["oportunidade_id", "id_projeto", "tipo", "empresa", "cliente_nome", "valor", "vendedor"]) {
       reg[k] = venda[k];
@@ -2214,6 +2219,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         await checarOpCtx(ctx, poolDb, rid);
         const acao = partes[3];
         if (acao === "pasta" && method === "POST") return ok(await require("./pasta-proposta").garantirPasta(rid));
+        if (acao === "valor" && method === "PUT") return ok(await require("./crm-valor").alterarValor({ historico, registrarTrilha, agoraIso, agoraTxt, GESTAO }, ctx, quem, ip, rid, corpo));
         if (acao === "id-projeto" && method === "PUT") return ok(await definirIdProjeto(ctx, quem, ip, rid, corpo));
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));
