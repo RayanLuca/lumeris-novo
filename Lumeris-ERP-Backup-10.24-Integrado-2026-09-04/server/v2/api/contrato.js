@@ -243,7 +243,7 @@ async function valorNoContrato(tx, prec, valor, { forma, pagamento }) {
   dados.valor_total = round2(valor);
   dados.pagamento = linhas.length ? linhas : [`${brl(valor)} (${valorExtenso(valor)}).`];
   await tx.query("UPDATE contratos SET dados=$1, valor=$2, atualizado_em=$3 WHERE id=$4", [JSON.stringify(dados), dados.valor_total, new Date().toISOString(), c.id]);
-  return { numero: c.numero };
+  return { numero: await numeroDoContrato(tx, prec.id, c.id, c.numero) };
 }
 
 /* Monta os dados do contrato a partir da proposta salva (LE), da
@@ -338,30 +338,52 @@ function montarDados({ prec, op, tom, emp, anterior, config, extra } = {}) {
 }
 
 const romano = (n) => ["", "X", "XX", "XXX", "XL", "L", "LX"][Math.floor(n / 10)] + ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][n % 10];
+/* Negrito do contrato, como no modelo assinado (29/12/2026): o começo das cláusulas, parágrafos e itens, e tudo o que
+ * o sistema preenche. n() marca o trecho; linhas = [[{ t, b }]] é o que o PDF e o Word desenham; texto sai sem marcas. */
+const MARCAS = /[\x01\x02]/g;
+const n = (v) => { const x = String(v ?? "").replace(MARCAS, ""); return x ? `\x01${x}\x02` : ""; };
+const ROTULO = /^(CLÁUSULA (?:[^:]*:|.*$)|Parágrafo [^:]{3,24}:|Item [IVXL]+ ?[-–.]|TESTEMUNHAS:)/;
+function linhasMarcadas(tipo, marcado) {
+  let x = marcado;
+  if (tipo === "titulo") x = n(x);
+  // "R$ 10,00 (dez reais)": o parêntese entre dois dados acompanha o negrito
+  x = x.replace(/\x02 \(\x01([^\x01\x02]*)\x02\)/g, " ($1)\x02");
+  const rot = tipo === "titulo" ? null : x.match(ROTULO);
+  if (rot && !/[\x01\x02]/.test(rot[0])) x = n(rot[0]) + x.slice(rot[0].length);
+  let b = false;
+  return x.split("\n").map((linha) => {
+    const partes = [];
+    for (const t of linha.split(/([\x01\x02])/)) {
+      if (t === "\x01") b = true; else if (t === "\x02") b = false; else if (t) partes.push({ t, b });
+    }
+    return partes;
+  });
+}
 /* Parágrafos do contrato, fiéis ao modelo enviado. { tipo, texto }:
  * titulo, corpo, item, assinatura. */
 function paragrafos(d) {
   const doc = String(d.contratante_documento || "").replace(/\D/g, "");
   const tipoPessoa = doc.length === 14 ? "pessoa Jurídica" : "pessoa Física";
   const docRotulo = doc.length === 14 ? "CNPJ" : "CPF";
-  const itens = (Array.isArray(d.itens) ? d.itens : []).map((x, i) => `${i + 1}- ${x};`);
+  const itens = (Array.isArray(d.itens) ? d.itens : []).map((x, i) => `${i + 1}- ${n(x)};`);
   const pagamento = (Array.isArray(d.pagamento) ? d.pagamento : [])
-    .map((x, i) => `Item ${romano(i + 1)}. ${x}`);
+    .map((x, i) => `Item ${romano(i + 1)}. ${n(x)}`);
   const fornecedor = `${d.fornecedor_nome}` +
     (d.fornecedor_documento ? ` - CNPJ ${d.fornecedor_documento}` : "") +
     (d.fornecedor_endereco ? `, ${d.fornecedor_endereco}` : "") +
     (d.fornecedor_telefone ? ` Telefone: ${d.fornecedor_telefone}` : "");
   const P = [];
-  const titulo = (textoP) => P.push({ tipo: "titulo", texto: textoP });
-  const corpo = (textoP) => P.push({ tipo: "corpo", texto: textoP });
-  const item = (textoP) => P.push({ tipo: "item", texto: textoP });
+  const poe = (tipo, marcado, mais) => P.push({ tipo, texto: marcado.replace(MARCAS, ""), linhas: linhasMarcadas(tipo, marcado), ...mais });
+  const titulo = (textoP) => poe("titulo", textoP);
+  const corpo = (textoP) => poe("corpo", textoP);
+  const item = (textoP) => poe("item", textoP);
 
   titulo("INSTRUMENTO PARTICULAR DE INSTALAÇÃO E ACOMPANHAMENTO DE SISTEMA FOTOVOLTAICO E OUTRAS AVENÇAS QUE AS PARTES CELEBRAM, EM CARÁTER DEFINITIVO, IRREVOGÁVEL E IRRETRATÁVEL, NA FORMA ABAIXO DESCRITA:");
   corpo("Os signatários, que celebram amigavelmente nas qualidades indicadas neste instrumento, têm entre si ajustados o presente instrumento particular de prestação de serviço, para instalação de sistema fotovoltaico e outras avenças, em caráter definitivo, irrevogável e irretratável, mediante as cláusulas e condições a seguir descritas na presente:");
-  corpo(`Pelo presente instrumento particular, de um lado ${d.contratante_nome}, ${tipoPessoa}, inscrito no ${docRotulo} sob nº.${d.contratante_documento}, Localizado em ${d.contratante_endereco}, CEP: ${d.contratante_cep}, no município ${d.contratante_cidade}, no Estado de ${d.contratante_uf}, doravante simplesmente denominado CONTRATANTE e de outro lado, ${d.contratada_nome} empresa individual, inscrito no CNPJ nº ${d.contratada_documento} , com sede na ${d.contratada_endereco}, no Município de ${d.contratada_cidade}, no Estado de ${d.contratada_uf}, CEP: ${d.contratada_cep}, neste ato representada seu proprietário, Sr. ${String(d.representante_nome || "").toUpperCase()}, portador da cédula de identidade RG nº ${d.representante_rg} SSP/${d.representante_uf || "SP"}, inscrito no CPF/MF nº ${d.representante_documento}, residente e domiciliado na ${d.representante_endereco}, Município de ${d.representante_cidade}, Estado de ${d.representante_uf}, CEP: ${d.representante_cep}, doravante simplesmente denominada CONTRATADA têm entre si justo e acertado o presente CONTRATO DE PRESTAÇÃO DE SERVIÇOS, que se regerá pelas disposições do Código Civil Brasileiro e demais cláusulas:`);
+  corpo(`Pelo presente instrumento particular, de um lado ${n(d.contratante_nome)}, ${tipoPessoa}, inscrito no ${docRotulo} sob nº.${n(d.contratante_documento)}, Localizado em ${n(d.contratante_endereco)}, CEP: ${n(d.contratante_cep)}, no município ${n(d.contratante_cidade)}, no Estado de ${n(d.contratante_uf)}, doravante simplesmente denominado CONTRATANTE e de outro lado, ${n(d.contratada_nome)} empresa individual, inscrito no CNPJ nº ${n(d.contratada_documento)} , com sede na ${n(d.contratada_endereco)}, no Município de ${n(d.contratada_cidade)}, no Estado de ${n(d.contratada_uf)}, CEP: ${n(d.contratada_cep)}, neste ato representada seu proprietário, Sr. ${n(String(d.representante_nome || "").toUpperCase())}, portador da cédula de identidade RG nº ${n(d.representante_rg)} SSP/${n(d.representante_uf || "SP")}, inscrito no CPF/MF nº ${n(d.representante_documento)}, residente e domiciliado na ${n(d.representante_endereco)}, Município de ${n(d.representante_cidade)}, Estado de ${n(d.representante_uf)}, CEP: ${n(d.representante_cep)}, doravante simplesmente denominada ${n("CONTRATADA")} têm entre si justo e acertado o presente ${n("CONTRATO DE PRESTAÇÃO DE SERVIÇOS")}, que se regerá pelas disposições do Código Civil Brasileiro e demais cláusulas:`);
   corpo("CLÁUSULA PRIMEIRA - DO OBJETO: Constitui objeto do presente contrato a prestação de serviços para desenvolvimento de projeto, assessoria de compra e instalação de Sistema Fotovoltaico, cuja finalidade é a produção de energia solar.");
   corpo("Parágrafo primeiro: A contratada após a aquisição pela contratante do sistema de geração de energia fotovoltaica, realizará no local melhor indicado à captação de energia, a instalação do sistema de geração de energia fotovoltaica.");
-  corpo(`Parágrafo segundo: A contratada desenvolverá o projeto adequado e instalará para a Contratante – no endereço localizado ${d.instalacao_endereco}, CEP: ${d.instalacao_cep}, no município ${d.instalacao_cidade}, no Estado de ${d.instalacao_uf} o sistema de energia fotovoltaico por ela adquiridos, composto pelos seguintes itens:`);
+  corpo(`Parágrafo segundo: A contratada desenvolverá o projeto adequado e instalará para a Contratante – no endereço localizado ${n(d.instalacao_endereco)}, CEP: ${n(d.instalacao_cep)}, no município ${n(d.instalacao_cidade)}, no Estado de ${n(d.instalacao_uf)} o sistema de energia fotovoltaico por ela adquiridos, composto pelos seguintes itens:`);
   itens.forEach(item);
   corpo("Parágrafo terceiro: Os itens acima descritos, caso não disponível no fornecedor eleito pelo Contratante, poderão ser alterados, a critério da Contratada, desde que a potência nominal seja igual ou superior a descrita no item ‘1’.");
   corpo("Parágrafo quarto: Os itens serão entregues pelo fornecedor no endereço do Contratante, cabendo ao fornecedor a responsabilidade.");
@@ -369,28 +391,28 @@ function paragrafos(d) {
   item("1 - MONITORAMENTO WI-FI;");
   item("2 - PROJETO ELÉTRICO, APROVAÇÃO E HOMOLOGAÇÃO DO PROJETO JUNTO A CONCESSIONÁRIA LOCAL DE ENERGIA;");
   item("3 – MÃO DE OBRA PARA INSTALAÇÃO DO SISTEMA SOLAR ACIMA ESPECIFICADO.");
-  corpo(`CLÁUSULA SEGUNDA – DO PRAZO: O prazo para instalação do sistema objeto do presente instrumento é de até ${d.prazo_instalacao_dias} (${extensoInteiro(num(d.prazo_instalacao_dias))}) dias uteis de sol, a contar da data de chegada do kit.`);
+  corpo(`CLÁUSULA SEGUNDA – DO PRAZO: O prazo para instalação do sistema objeto do presente instrumento é de até ${n(d.prazo_instalacao_dias)} (${n(extensoInteiro(num(d.prazo_instalacao_dias)))}) dias uteis de sol, a contar da data de chegada do kit.`);
   corpo("Parágrafo único: O prazo para instalação do sistema não se confunde com a data de funcionamento, visto que este último depende da aprovação e cumprimento das exigências das concessionárias de serviço.");
   corpo("CLÁUSULA TERCEIRA – DO PRAZO DE GARANTIA DO SERVIÇO E DE FÁBRICA:");
-  item(`Item I - A garantia pelo serviço realizado pela Contratada, será de ${d.garantia_servico_meses} (${extensoInteiro(num(d.garantia_servico_meses))}) meses;`);
-  item(`Item II - A garantia de ${d.garantia_servico_meses} meses passa a contar da data da efetiva instalação do sistema;`);
-  item(`Item III - A garantia dos painéis fotovoltaicos é ofertada pela fabricante, e será de ${d.garantia_modulos_anos} (${extensoInteiro(num(d.garantia_modulos_anos))}) anos, contra defeitos de fabricação;`);
-  item(`Item IV - A garantia dos inversores é de ${d.garantia_inversor_anos} (${extensoInteiro(num(d.garantia_inversor_anos)).toUpperCase()}) anos, ofertada pela fabricante;`);
+  item(`Item I - A garantia pelo serviço realizado pela Contratada, será de ${n(d.garantia_servico_meses)} (${n(extensoInteiro(num(d.garantia_servico_meses)))}) meses;`);
+  item(`Item II - A garantia de ${n(d.garantia_servico_meses)} meses passa a contar da data da efetiva instalação do sistema;`);
+  item(`Item III - A garantia dos painéis fotovoltaicos é ofertada pela fabricante, e será de ${n(d.garantia_modulos_anos)} (${n(extensoInteiro(num(d.garantia_modulos_anos)))}) anos, contra defeitos de fabricação;`);
+  item(`Item IV - A garantia dos inversores é de ${n(d.garantia_inversor_anos)} (${n(extensoInteiro(num(d.garantia_inversor_anos)).toUpperCase())}) anos, ofertada pela fabricante;`);
   item("Item V – A fabricante resguarda uma capacidade de geração das placas em até 90% da capacidade inicial de produção de energia fotovoltaica;");
   corpo("Parágrafo primeiro: Durante o prazo de garantia supra, a contratada não se responsabilizará/garantirá por serviços de terceiros em seus produtos/instalação, por exemplo, manutenção, adaptação, ampliação.");
   corpo("Parágrafo segundo: A contratante não se responsabilizará/garantirá por danos aos equipamentos e instalações, em razão de caso fortuito e/ou força maior.");
-  corpo(`Parágrafo terceiro: A GARANTIA DOS EQUIPAMENTOS SERÁ FORNECIDA DIRETAMENTE PELA FORNECEDORA elegida pelo Contratante, o sistema de energia fotovoltaico por ela adquiridos junto à ${fornecedor}.`);
-  corpo(`CLÁUSULA TERCEIRA - DO VALOR E FORMA DE PAGAMENTO: O valor total, incluindo a aquisição do Sistema, o projeto, a mão de obra e assessoria para instalação do produto soma a importância de ${brl(d.valor_total)} (${valorExtenso(d.valor_total)}), os quais serão pagos, conforme descrito nos itens seguintes:`);
+  corpo(`Parágrafo terceiro: A GARANTIA DOS EQUIPAMENTOS SERÁ FORNECIDA DIRETAMENTE PELA FORNECEDORA elegida pelo Contratante, o sistema de energia fotovoltaico por ela adquiridos junto à ${n(fornecedor)}.`);
+  corpo(`CLÁUSULA TERCEIRA - DO VALOR E FORMA DE PAGAMENTO: O valor total, incluindo a aquisição do Sistema, o projeto, a mão de obra e assessoria para instalação do produto soma a importância de ${n(brl(d.valor_total))} (${n(valorExtenso(d.valor_total))}), os quais serão pagos, conforme descrito nos itens seguintes:`);
   pagamento.forEach(item);
-  if (Array.isArray(d.conta_recebimento) && d.conta_recebimento.length) item(d.conta_recebimento.join("\n"));
+  if (Array.isArray(d.conta_recebimento) && d.conta_recebimento.length) item(d.conta_recebimento.map(n).join("\n"));
   corpo("Parágrafo primeiro: Os pagamentos a serem realizados pela Contratante em favor da Contratada deverão ser realizados nas datas de vencimento, sob pena de acréscimo de multa não compensatória de 10% (dez por cento) sobre o valor total, juros moratórios de 1% (um por cento) ao mês, correção monetária pelo IPCA, até a data do efetivo pagamento, bem como o vencimento antecipado das parcelas vincendas, quando a inadimplência superar 30 dias.");
   corpo("Parágrafo Segundo: Os pagamentos realizados por intermédio de financiamento bancário deverão ser tratados exclusivamente com os correspondentes bancários ou instituições responsáveis, visto que a atividade da Contratada não se confunde com a das financiadoras, estando impossibilitada de emitir boleto, antecipar pagamento, negociar taxas, etc.");
   corpo("Parágrafo Terceiro: O Contratante autoriza a contrata a repassar o valor necessário para aquisição do produto à fornecedora/distribuidora responsável pela venda do sistema de geração fotovoltaico.");
   corpo("CLÁUSULA QUARTA – DAS OBRIGAÇÕES DA CONTRATADA:");
-  corpo("Parágrafo primeiro: A Contratada se obriga a assessorar a compra e instalar o sistema mencionado na CLÁUSULA PRIMEIRA no PARÁGRAFO SEGUNDO, observando as normas técnicas.");
+  corpo("Parágrafo primeiro: A Contratada se obriga a assessorar a compra e instalar o sistema mencionado na " + n("CLÁUSULA PRIMEIRA") + " no " + n("PARÁGRAFO SEGUNDO") + ", observando as normas técnicas.");
   corpo("Parágrafo segundo: Feito o pagamento da entrada, a Contratada procederá com a aquisição dos módulos fotovoltaicos e todos os demais itens necessários para instalação e funcionamento, perante o fornecedor escolhido pela Contratante.");
-  corpo("Parágrafo terceiro: A Contratada obriga-se a entregar o sistema instalado em condições de funcionamento no prazo de " + d.prazo_instalacao_dias + " dias uteis de sol, a contar da chegada do kit.");
-  corpo("Parágrafo quarto: A entrega do sistema fotovoltaico é de exclusiva reponsabilidade da fornecedora, identificada na CLÁUSULA TERCEIRA – PARÁGRAFO TERCEIRO e poderá sofrer atrasos em razão de instabilidade no setor produtor, importador, alfandegário.");
+  corpo("Parágrafo terceiro: A Contratada obriga-se a entregar o sistema instalado em condições de funcionamento no prazo de " + n(d.prazo_instalacao_dias) + " dias uteis de sol, a contar da chegada do kit.");
+  corpo("Parágrafo quarto: A entrega do sistema fotovoltaico é de exclusiva reponsabilidade da fornecedora, identificada na " + n("CLÁUSULA TERCEIRA – PARÁGRAFO TERCEIRO") + " e poderá sofrer atrasos em razão de instabilidade no setor produtor, importador, alfandegário.");
   corpo("Parágrafo quinto: A Contratada obriga-se a cumprir todas legislações, civis, comerciais, trabalhistas e fiscais, que lhe são atribuídas pela lei em face de seus subordinados, não havendo qualquer vínculo trabalhista com a Contratante.");
   corpo("Parágrafo sexto: A Contratada deve atender além das obrigações citadas nas cláusulas acima, como também, todas as demais pertinentes a sua atividade, nas esferas municipal, estadual e federal, como alvarás, licenças e demais obrigações.");
   item("Item I – A contratada não se responsabilizará pelo trâmite burocrático no que tange a aprovação do financiamento junto a instituição financeira.");
@@ -419,13 +441,14 @@ function paragrafos(d) {
   corpo("Parágrafo segundo: Obrigam-se ao cumprimento de todas as cláusulas constantes deste instrumento, todos os herdeiros e sucessores, no caso de falecimento de qualquer uma das partes.");
   corpo("Parágrafo terceiro: Todo e qualquer ajuste entre as partes, para integrar o presente contrato, deverá ser feita por escrito, em forma de aditivo.");
   corpo("CLÁUSULA NONA – DO FORO: Para as questões oriundas do presente contrato fica eleito desde já o foro da cidade e comarca de Sorocaba, Estado de São Paulo, com renúncia expressa de qualquer outro por mais privilegiado que seja ou venha a ser.");
-  corpo("E, assim, por estarem justos e contratos, assinam o presente instrumento em 03 (três) vias de igual teor e forma, que a seguir vai assinado por 02 (duas) testemunhas presenciais, para que surta seus jurídicos e legais efeitos.");
-  corpo(`${d.cidade_assinatura}, ${dataExtenso(d.data)}`);
-  P.push({ tipo: "assinatura", texto: "____________________________\nCONTRATANTE" });
-  P.push({ tipo: "assinatura", texto: "____________________________\nCONTRATADA" });
+  // daqui até o fim fica na mesma página: assinatura não sai em folha sem texto do contrato
+  poe("corpo", "E, assim, por estarem justos e contratos, assinam o presente instrumento em 03 (três) vias de igual teor e forma, que a seguir vai assinado por 02 (duas) testemunhas presenciais, para que surta seus jurídicos e legais efeitos.", { fecho: true });
+  poe("corpo", `${n(d.cidade_assinatura)}, ${n(dataExtenso(d.data))}`, { centro: true });
+  poe("assinatura", "____________________________\n" + n("CONTRATANTE"), { centro: true });
+  poe("assinatura", "____________________________\n" + n("CONTRATADA"), { centro: true });
   corpo("TESTEMUNHAS:");
   for (let i = 0; i < 2; i++) {
-    P.push({ tipo: "assinatura", texto: "____________________________\nNome:\nCPF:" });
+    poe("assinatura", "____________________________\nNome:\nCPF:");
   }
   return P;
 }
@@ -465,33 +488,68 @@ async function gerarPdf(dados, numero, imprimir) {
       size: 8, font: regular, color: PDFLib.rgb(0.3, 0.3, 0.3) });
   };
   rodape();
-  const quebrar = (textoP, fonte, tamanho, larguraMax) => {
-    const palavras = limpo(textoP).split(/\s+/).filter(Boolean);
-    const linhas = [];
-    let atual = "";
-    for (const palavra of palavras) {
-      const teste = atual ? atual + " " + palavra : palavra;
-      if (fonte.widthOfTextAtSize(teste, tamanho) > larguraMax && atual) {
-        linhas.push(atual); atual = palavra;
-      } else atual = teste;
+  // soma letra por letra: a medida da biblioteca desconta o encaixe entre letras (AV, TA), que o desenho não aplica
+  const letras = new Map();
+  const medir = (t, b, tamanho) => {
+    let soma = 0;
+    for (const c of t) {
+      const k = (b ? "b" : "r") + c;
+      if (!letras.has(k)) letras.set(k, (b ? bold : regular).widthOfTextAtSize(c, 1000) / 1000);
+      soma += letras.get(k);
     }
-    if (atual) linhas.push(atual);
+    return soma * tamanho;
+  };
+  // quebra em linhas guardando o negrito de cada pedaço; cada linha = { partes: [{ t, b }], larg, vaos, ultima }
+  const quebrar = (partes, tamanho, larguraMax) => {
+    const palavras = [[]];
+    for (const { t, b } of partes) {
+      for (const x of limpo(t).split(/(\s+)/)) {
+        if (!x) continue;
+        if (/^\s+$/.test(x)) { if (palavras.at(-1).length) palavras.push([]); }
+        else palavras.at(-1).push({ t: x, b });
+      }
+    }
+    if (!palavras.at(-1).length) palavras.pop();
+    const larg = (ps) => ps.reduce((s0, x) => s0 + medir(x.t, x.b, tamanho), 0);
+    const linhas = [];
+    let atual = null;
+    for (const p of palavras) {
+      // o espaço fica em negrito só entre dois pedaços em negrito
+      const vao = atual ? { t: " ", b: atual.partes.at(-1).b && p[0].b } : null, soma = atual ? larg([vao, ...p]) : 0;
+      if (atual && atual.larg + soma <= larguraMax) { atual.partes.push(vao, ...p); atual.larg += soma; atual.vaos += 1; }
+      else { atual = { partes: [...p], larg: larg(p), vaos: 0, ultima: false }; linhas.push(atual); }
+    }
+    if (atual) atual.ultima = true;
     return linhas;
   };
-  for (const p of paragrafos(dados)) {
-    const tamanho = p.tipo === "titulo" ? 11 : 10.5;
-    const fonte = p.tipo === "titulo" ? bold : regular;
-    const recuo = p.tipo === "item" ? 18 : 0;
-    const linhas = p.texto.split("\n").flatMap((trecho) =>
-      trecho.trim() ? quebrar(trecho, fonte, tamanho, largura - recuo) : [""]);
-    const altura = linhas.length * (tamanho + 4) + 8;
+  const desenhar = (linha, p, x0, larguraMax, tamanho) => {
+    const justifica = !linha.ultima && !p.centro && linha.vaos > 0;
+    const extra = justifica ? (larguraMax - linha.larg) / linha.vaos : 0;
+    let x = p.centro ? x0 + (larguraMax - linha.larg) / 2 : x0;
+    const inicio = x, juntas = [];
+    for (const q of linha.partes) { const u = juntas.at(-1); if (u && u.b === q.b) u.t += q.t; else juntas.push({ ...q }); }
+    pagina.pushOperators(PDFLib.setWordSpacing(extra));
+    for (const { t, b } of juntas) {
+      const fonte = b ? bold : regular;
+      pagina.drawText(t, { x, y, size: tamanho, font: fonte, color: PDFLib.rgb(0, 0, 0) });
+      x += medir(t, b, tamanho) + extra * (t.split(" ").length - 1);
+    }
+    pagina.pushOperators(PDFLib.setWordSpacing(0));
+    if (p.tipo === "titulo") pagina.drawLine({ start: { x: inicio, y: y - 1.6 }, end: { x, y: y - 1.6 }, thickness: 0.7, color: PDFLib.rgb(0, 0, 0) });
+  };
+  const prontos = paragrafos(dados).map((p) => {
+    const tamanho = p.tipo === "titulo" ? 11 : 10.5, recuo = p.tipo === "item" ? 18 : 0;
+    const linhas = p.linhas.flatMap((partes) => (partes.length ? quebrar(partes, tamanho, largura - recuo) : [null]));
+    return { p, tamanho, recuo, linhas, altura: linhas.length * (tamanho + 4) + 8 };
+  });
+  for (const [i, { p, tamanho, recuo, linhas, altura: propria }] of prontos.entries()) {
+    const altura = p.fecho ? prontos.slice(i).reduce((s0, x) => s0 + x.altura, 0) : propria;
     if (y - altura < margem + 14 && altura < H - LOGO.corpo - margem) {
       pagina = doc.addPage([W, H]); y = H - LOGO.corpo; rodape();
     }
     for (const linha of linhas) {
       if (y < margem + 14) { pagina = doc.addPage([W, H]); y = H - LOGO.corpo; rodape(); }
-      if (linha) pagina.drawText(linha, { x: margem + recuo, y, size: tamanho,
-        font: fonte, color: PDFLib.rgb(0, 0, 0) });
+      if (linha) desenhar(linha, p, margem + recuo, largura - recuo, tamanho);
       y -= tamanho + 4;
     }
     y -= 8;
@@ -503,18 +561,21 @@ async function gerarPdf(dados, numero, imprimir) {
 
 /* DOCX editável mínimo (fflate já é dependência do projeto), mesmo
  * texto do PDF, para ajuste fino antes de assinar. */
-function gerarDocx(dados) {
+function gerarDocx(dados, numero) {
   const { zipSync, strToU8 } = require("fflate");
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const corpoXml = paragrafos(dados).map((p) => {
-    const negrito = p.tipo === "titulo" ? "<w:b/>" : "";
+  const fonteXml = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>';   // a mesma do PDF
+  const ps = paragrafos(dados), fecho = ps.findIndex((p) => p.fecho);
+  const corpoXml = ps.map((p, ip) => {
+    const junto = ip >= fecho && ip < ps.length - 1 ? "<w:keepNext/>" : "";
     const recuo = p.tipo === "item" ? '<w:ind w:left="360"/>' : "";
-    const alinhamento = p.tipo === "titulo" ? '<w:jc w:val="center"/>' : '<w:jc w:val="both"/>';
-    const runs = p.texto.split("\n").map((trecho, i) =>
-      `${i ? "<w:br/>" : ""}<w:r><w:rPr>${negrito}<w:sz w:val="21"/></w:rPr>` +
-      `<w:t xml:space="preserve">${esc(trecho)}</w:t></w:r>`).join("");
-    return `<w:p><w:pPr>${alinhamento}${recuo}<w:spacing w:after="160"/></w:pPr>${runs}</w:p>`;
+    // quebra de linha dentro do parágrafo (conta, assinatura) não pode esticar: alinhado à esquerda
+    const alinhamento = p.centro ? '<w:jc w:val="center"/>' : `<w:jc w:val="${p.linhas.length > 1 ? "left" : "both"}"/>`;
+    const runs = p.linhas.map((partes, i) => (i ? "<w:r><w:br/></w:r>" : "") + partes.map(({ t, b }) =>
+      `<w:r><w:rPr>${fonteXml}${b ? "<w:b/>" : ""}<w:sz w:val="21"/>${p.tipo === "titulo" ? '<w:u w:val="single"/>' : ""}</w:rPr>` +
+      `<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`).join("")).join("");
+    return `<w:p><w:pPr>${junto}<w:keepLines/><w:spacing w:after="160"/>${recuo}${alinhamento}</w:pPr>${runs}</w:p>`;
   }).join("");
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>` +
@@ -526,7 +587,10 @@ function gerarDocx(dados) {
   const headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
     `xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
-    `xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:drawing>` +
+    `xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    // o ID fica no alto à esquerda, na altura do logo, como no PDF
+    `${numero ? `<w:p><w:pPr><w:framePr w:w="4800" w:wrap="around" w:vAnchor="page" w:hAnchor="margin" w:x="1" w:y="560"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr>${fonteXml}<w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${esc(`Contrato ${numero}`)}</w:t></w:r></w:p>` : ""}` +
+    `<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:drawing>` +
     `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${emu(cx.w)}" cy="${emu(cx.h)}"/><wp:docPr id="1" name="Logo" descr="${nomeLogo}"/>` +
     `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(cx.w)}" cy="${emu(cx.h)}"/></a:xfrm>` +
@@ -646,11 +710,25 @@ async function contextoContrato(precId) {
   return { prec, op, empresa, tom: cliente, fonteCliente: fonte, emp, config: await configContrato(),
     anterior: anterior ? jsonMapa(anterior.dados) : {} };
 }
+/* O contrato leva o ID do projeto (29/12/2026, pedido do usuário), o mesmo da pasta: o da venda, o da oportunidade ou o
+ * da proposta. Lido na hora, para acompanhar quando o ID é corrigido. Segunda proposta do mesmo projeto: "LE 1-12-26 (2)".
+ * Sem ID nenhum, fica o CTR-0001-MM-AA. */
+const RE_ID_PROJETO = /^[A-Z]{2,4}[\s-]*\d+-\d{1,2}-\d{2,4}$/i;
+async function numeroDoContrato(q, precId, contratoId, reserva) {
+  const r = await q.one(`SELECT p.numero_proposta, p.oportunidade_id, o.numero,
+      (SELECT v.id_projeto FROM vendas v WHERE v.oportunidade_id=o.id AND v.id_projeto IS NOT NULL ORDER BY v.id DESC LIMIT 1) AS vendido
+    FROM precificacoes p LEFT JOIN crm_oportunidades o ON o.id=p.oportunidade_id WHERE p.id=$1`, [precId]);
+  const id = r && [r.vendido, r.numero, r.numero_proposta].map((x) => String(x || "").trim()).find((x) => RE_ID_PROJETO.test(x));
+  if (!id) return reserva;
+  const antes = r.oportunidade_id ? num((await q.one("SELECT COUNT(*) AS n FROM contratos c JOIN precificacoes p ON p.id=c.precificacao_id WHERE p.oportunidade_id=$1 AND c.id<$2",
+    [r.oportunidade_id, contratoId])).n) : 0;
+  return antes ? `${id} (${antes + 1})` : id;
+}
 async function contratoSalvo(precId) {
   const r = await one("SELECT * FROM contratos WHERE precificacao_id=$1", [precId])
     .catch(() => null);
   if (!r) return null;
-  return { ...r, dados: jsonMapa(r.dados) };
+  return { ...r, numero: await numeroDoContrato({ one }, precId, r.id, r.numero), dados: jsonMapa(r.dados) };
 }
 async function previaContrato(precId, extra) {
   const ctx = await contextoContrato(precId);
@@ -677,9 +755,8 @@ async function previaContrato(precId, extra) {
       numero_proposta: ctx.prec.numero_proposta || null,
       oportunidade_id: ctx.prec.oportunidade_id || null } };
 }
-/* Salva (ou regera) o contrato da proposta: um por proposta, número
- * estável CTR-<id>-MM-AA na primeira gravação; regerar atualiza os
- * dados sem duplicar numeração. */
+/* Salva (ou regera) o contrato da proposta: um por proposta, com o ID do
+ * projeto; regerar atualiza os dados e acompanha o ID corrigido. */
 async function salvarContrato(precId, extra, quem) {
   const ctx = await contextoContrato(precId);
   const { dados, faltantes } = montarDados({ ...ctx, extra });
@@ -691,13 +768,20 @@ async function salvarContrato(precId, extra, quem) {
   }
   const agora = new Date().toISOString();
   return transacao(async (tx) => {
+    // o índice do banco não aceita dois contratos com o mesmo número: se outro já usa, fica a reserva
+    const numerar = async (id, reserva) => {
+      const numero = await numeroDoContrato(tx, precId, id, reserva);
+      const livre = !(await tx.one("SELECT 1 AS ok FROM contratos WHERE numero=$1 AND id<>$2", [numero, id]));
+      await tx.query("UPDATE contratos SET numero=$1 WHERE id=$2", [livre ? numero : reserva, id]);
+      return numero;
+    };
     const existente = await tx.one(
       "SELECT id, numero FROM contratos WHERE precificacao_id=$1", [precId]);
     if (existente) {
       await tx.query(
         "UPDATE contratos SET dados=$1, valor=$2, cliente_nome=$3, atualizado_em=$4 WHERE id=$5",
         [JSON.stringify(dados), dados.valor_total, dados.contratante_nome, agora, existente.id]);
-      return { id: existente.id, numero: existente.numero, dados };
+      return { id: existente.id, numero: await numerar(existente.id, existente.numero), dados };
     }
     const r = await tx.one(
       "INSERT INTO contratos (precificacao_id, oportunidade_id, cliente_id, cliente_nome, " +
@@ -707,9 +791,8 @@ async function salvarContrato(precId, extra, quem) {
         ctx.op && ctx.op.cliente_id ? ctx.op.cliente_id : null,
         dados.contratante_nome, JSON.stringify(dados), dados.valor_total,
         texto(quem, 120) || null, agora]);
-    const numero = `CTR-${String(r.id).padStart(4, "0")}-${dados.data.slice(5, 7)}-${dados.data.slice(2, 4)}`;
-    await tx.query("UPDATE contratos SET numero=$1 WHERE id=$2", [numero, r.id]);
-    return { id: r.id, numero, dados };
+    const reserva = `CTR-${String(r.id).padStart(4, "0")}-${dados.data.slice(5, 7)}-${dados.data.slice(2, 4)}`;
+    return { id: r.id, numero: await numerar(r.id, reserva), dados };
   });
 }
 async function arquivoContrato(precId, formato, imprimir) {
@@ -719,7 +802,7 @@ async function arquivoContrato(precId, formato, imprimir) {
     .replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
   if (formato === "docx") {
     return { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      nome: nomeBase + ".docx", buffer: gerarDocx(salvo.dados) };
+      nome: nomeBase + ".docx", buffer: gerarDocx(salvo.dados, salvo.numero) };
   }
   return { contentType: "application/pdf", nome: nomeBase + ".pdf", abrir: !!imprimir,
     buffer: await gerarPdf(salvo.dados, salvo.numero, imprimir) };
@@ -765,5 +848,5 @@ async function propostaLeDoCliente(termo) {
 }
 
 module.exports = { CAMPOS, montarDados, paragrafos, textoContrato, gerarPdf,
-  gerarDocx, valorNoContrato, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
+  gerarDocx, numeroDoContrato, valorNoContrato, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
   propostaLeDoCliente, fornecedoresContrato, completarCliente, faltasDoContrato };
