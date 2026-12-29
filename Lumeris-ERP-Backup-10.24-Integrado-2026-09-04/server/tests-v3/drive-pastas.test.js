@@ -164,3 +164,36 @@ test("Apps Script entregue tem as ações novas e a migração 018 existe", () =
   assert.match(mig, /fiscal_tomadores ADD COLUMN IF NOT EXISTS drive_pasta_id/);
   assert.match(mig, /crm_oportunidades ADD COLUMN IF NOT EXISTS drive_pasta_url/);
 });
+
+test("upload do PDF tenta de novo em falha rápida e não duplica (29/12/2026)", async () => {
+  const gw = gatewaySimulado();
+  let chamadas = 0;
+  const instavel = { post: async (action, body, timeout) => {
+    if (action === "drive.uploadProjectFile") {
+      chamadas++;
+      assert.ok(timeout <= 45000, "timeout cabe no limite de 60 s da Vercel");
+      if (chamadas === 1) { const e = new Error("apps_script_http_502"); e.code = "apps_script_http_502"; throw e; }
+    }
+    return gw.post(action, body);
+  } };
+  const r = await dp.enviarArquivo(ctxLE("Maria"),
+    { nome: "Proposta LE 1429-12-26.pdf", buffer: Buffer.from("pdf"), subpasta: dp.SUB.proposta }, instavel);
+  assert.equal(r.ok, true);
+  assert.equal(r.subpasta, "01- Proposta");
+  assert.equal(chamadas, 2);
+  assert.equal(gw.arquivos.length, 1);
+});
+
+test("resposta do download expõe o resultado do Drive e a tela mostra (29/12/2026)", () => {
+  const idx = fs.readFileSync(path.join(__dirname, "..", "v2", "index.js"), "utf8");
+  assert.match(idx, /X-Lumeris-Drive-Mensagem/);
+  const lib = fs.readFileSync(path.join(__dirname, "..", "..", "src", "v2", "lib.js"), "utf8");
+  assert.match(lib, /driveDoDownload/);
+  assert.match(lib, /mensagemDrive/);
+  for (const tela of ["Precificacao.jsx", "PropostaModelo.jsx", "Crm.jsx"]) {
+    const t = fs.readFileSync(path.join(__dirname, "..", "..", "src", "v2", "pages", tela), "utf8");
+    assert.match(t, /mensagemDrive/, tela);
+  }
+  const gs = fs.readFileSync(path.join(__dirname, "..", "..", "AppsScript_Code.gs"), "utf8");
+  assert.match(gs, /var nomes = DRIVE_SUBPASTAS_PADRAO;/, "subpastas novas sempre no padrão aprovado");
+});

@@ -43,15 +43,32 @@ async function _api(path, { method = 'GET', body } = {}) {
 // Baixa um arquivo da API mostrando o erro do servidor quando ele recusa
 // (29/12/2026: o clique num <a> navegava para a página de erro e o PDF
 // "não gerava" sem explicação). Devolve o nome do arquivo baixado.
+// Resultado do envio ao Drive que veio nos cabeçalhos do download, para a
+// tela mostrar sucesso/erro/link (29/12/2026: antes era descartado).
+export function driveDoDownload(res) {
+  const estado = res.headers.get('X-Lumeris-Drive')
+  if (!estado) return null
+  let mensagem = ''
+  try { mensagem = decodeURIComponent(res.headers.get('X-Lumeris-Drive-Mensagem') || '') } catch { /* ok */ }
+  return { ok: estado === 'ok', mensagem, url: res.headers.get('X-Lumeris-Drive-Url') || '' }
+}
+// Frase pronta do Drive a partir da resposta JSON (salvar proposta) ou do download.
+export function mensagemDrive(drive) {
+  if (!drive) return ''
+  if (drive.ok) return drive.mensagem || 'Google Drive: pasta/arquivo pronto.'
+  return drive.aviso || drive.mensagem || 'Google Drive: não foi possível enviar.'
+}
+
 export async function download(path) {
   const res = await fetch('/api/v2/' + path, { headers: { 'X-Lumeris': '1' } })
   if (!res.ok) { let m = `Erro ${res.status}`; try { m = (await res.json()).erro || m } catch { /* sem corpo */ } throw new Error(m) }
   const cd = res.headers.get('Content-Disposition') || ''
   const nome = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || (cd.match(/filename="([^"]+)"/) || [])[1] || 'arquivo')
+  const drive = driveDoDownload(res)
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a'); a.href = url; a.download = nome; a.click()
   setTimeout(() => URL.revokeObjectURL(url), 5000)
-  return nome
+  return { nome, drive }
 }
 
 /** POST que devolve um arquivo (ex.: gerar o PDF da entrega técnica, que grava no Drive): baixa com o nome do servidor. */
@@ -60,10 +77,11 @@ export async function baixarPost(path, body = {}) {
   if (!res.ok) { let m = `Erro ${res.status}`; try { m = (await res.json()).erro || m } catch { /* ok */ } throw new Error(m) }
   const cd = res.headers.get('Content-Disposition') || ''
   const nome = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || 'arquivo')
+  const drive = driveDoDownload(res)
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a'); a.href = url; a.download = nome; a.click()
   setTimeout(() => URL.revokeObjectURL(url), 5000)
-  return nome
+  return { nome, drive }
 }
 
 export function fileToBase64(file) {

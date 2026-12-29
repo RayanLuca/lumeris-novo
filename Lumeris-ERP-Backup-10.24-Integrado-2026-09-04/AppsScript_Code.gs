@@ -225,7 +225,10 @@ function ensureClientProjectTree(body) {
   var root = getCrmAttachmentsRootFolder();
   var cliente = pastaCliente_(root, body);
   var projeto = pastaProjeto_(cliente, root, body);
-  var nomes = (body.subpastas && body.subpastas.length) ? body.subpastas : DRIVE_SUBPASTAS_PADRAO;
+  // Padrão aprovado é fixo aqui (29/12/2026): lista divergente vinda de
+  // qualquer chamador não cria subpasta fora do padrão. Pastas já criadas
+  // com outro nome não são renomeadas nem apagadas.
+  var nomes = DRIVE_SUBPASTAS_PADRAO;
   var subpastas = {};
   for (var i = 0; i < nomes.length; i++) {
     var sub = findOrCreateChildFolder_(projeto, sanitizeDriveName(nomes[i]));
@@ -249,6 +252,7 @@ function uploadProjectFile(body) {
 
   var arvore = ensureClientProjectTree(body);
   var subNome = sanitizeDriveName(body.subpasta || "03- Documentação");
+  if (DRIVE_SUBPASTAS_PADRAO.indexOf(subNome) < 0) subNome = "03- Documentação";
   var subInfo = arvore.subpastas[subNome];
   var projeto = DriveApp.getFolderById(arvore.projetoFolderId);
   var sub = subInfo ? DriveApp.getFolderById(subInfo.folderId) : findOrCreateChildFolder_(projeto, subNome);

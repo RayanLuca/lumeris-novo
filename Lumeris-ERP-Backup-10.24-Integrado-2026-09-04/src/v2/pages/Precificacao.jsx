@@ -1,7 +1,7 @@
 // Precificação de projetos de instalação (24/11/2026): piso (margem mínima), alvo (custo fixo + lucro), régua de mercado (R$/Wp),
 // teto pelo valor (payback do cliente) e 3 opções de proposta. O cálculo é do servidor (backend/lumeris/precificacao.py).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, brl, dateBR, dec, download, isNum, pct } from '../lib'
+import { api, brl, dateBR, dec, download, isNum, mensagemDrive, pct } from '../lib'
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import EquipamentosProposta, { totalInversores } from '../components/EquipamentosProposta'
 import { baseDosKits } from '../lib/baseKits'
@@ -182,7 +182,10 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
   function baixarPdf() {
     if (status === 'RASCUNHO') { setToast('Isto ainda é um rascunho: complete e salve a proposta antes de baixar o PDF.'); return }
     if (sujo) { setToast('Salve as alterações antes de baixar: o PDF sai igual ao que está gravado.'); return }
-    download(`precificacao/orcamentos/${edit.id}/pdf`).catch((e) => setToast('Não consegui gerar o PDF: ' + e.message))
+    setToast('Gerando o PDF e enviando ao Google Drive…')
+    download(`precificacao/orcamentos/${edit.id}/pdf`)
+      .then((r) => setToast(r.drive ? mensagemDrive(r.drive) : 'PDF baixado.'))
+      .catch((e) => setToast('Não consegui gerar o PDF: ' + e.message))
   }
   // Kit pronto: preenche módulos, Wp, inversor e custo do kit; os campos continuam editáveis
   function escolherKit(id) {
@@ -200,7 +203,8 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
       const x = await api(edit ? `precificacao/orcamentos/${edit.id}` : 'precificacao/orcamentos', { method: edit ? 'PUT' : 'POST', body })
       const d = await carregar()
       setEdit({ ...(d.orcamentos.find((o) => o.id === x.id) || { id: x.id }) }); setSujo(false); if (status === 'RASCUNHO') setStatus('ABERTO'); setSalvoEm(new Date().toTimeString().slice(0, 5)); aoSalvar?.()
-      setToast(edit ? 'Proposta atualizada.' : 'Proposta salva. Já dá para baixar o PDF.')
+      const avisoDrive = mensagemDrive(x.drive)
+      setToast((edit ? 'Proposta atualizada.' : 'Proposta salva. Já dá para baixar o PDF.') + (avisoDrive ? ' ' + avisoDrive : ''))
     } catch (e) { setToast(e.message) }
   }
   // Salvar rascunho (29/12/2026): grava o parcial para parar no meio sem perder;
