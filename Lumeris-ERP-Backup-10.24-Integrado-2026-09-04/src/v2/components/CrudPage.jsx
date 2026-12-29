@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, dateBR, isNum, MESES_LONGOS, money, nomePorCnpj, pct, useApp } from '../lib'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, cacheTela, dateBR, isNum, MESES_LONGOS, money, nomePorCnpj, pct, useApp } from '../lib'
 import { Badge, Empty, Field, Icon, Modal, statusTone, Tabs, useToast } from './ui'
 import ProjetoDre from './ProjetoDre'
 import Kanban from './Kanban'
@@ -117,7 +117,7 @@ const valorCol = (c, r) => {
 
 export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovoConsumido, abrirId, onAbrirConsumido, onVoltarOrigem, extraFilter, extraBar, rowsHook, nomeBotao, podeNovo = true }) {
   const { visao, meta, refreshKey, bump, ano } = useApp()
-  const [rows, setRows] = useState(null)
+  const [rows, setRows] = useState(() => cacheTela.get('crud:' + tabela))
   const [erro, setErro] = useState('')
   const [q, setQ] = useState('')
   const [soAlerta, setSoAlerta] = useState(false)
@@ -164,8 +164,11 @@ export default function CrudPage({ tabela, schema, defaults, novoInicial, onNovo
   const [novoCli, setNovoCli] = useState(null)     // { campo, nome } do 'Cadastrar cliente' aberto de dentro do projeto
   const temVendedor = schema.cols.some((c) => c.t === 'vendedor')
   useEffect(() => { if (temVendedor) api('comercial?vendedores=1').then((l) => { VENDEDORES = l || []; setContasOk((n) => n + 1) }).catch(() => {}) }, [temVendedor, refreshKey])
+  const loadSeq = useRef(0)
   const load = useCallback(() => {
-    api(tabela).then((r) => { setRows(r); setErro('') }).catch((e) => setErro(e.message))
+    const seq = ++loadSeq.current
+    api(tabela).then((r) => { if (seq !== loadSeq.current) return; cacheTela.set('crud:' + tabela, r); setRows(r); setErro('') })
+      .catch((e) => { if (seq === loadSeq.current) setErro(e.message) })
   }, [tabela])
   useEffect(load, [load, refreshKey])
   function abrir(values, id) {

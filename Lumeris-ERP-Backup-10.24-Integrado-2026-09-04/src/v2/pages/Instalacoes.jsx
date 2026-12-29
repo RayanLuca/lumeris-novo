@@ -2,7 +2,7 @@
 // Cada indicador é clicável: filtra a lista e mostra o que o número conta. #instalacoes/novo e #instalacoes/12 abrem o
 // serviço em página inteira. Servidor: instalacoes.py ("Instalação de projeto" avança o Status dos projetos).
 import { useEffect, useMemo, useState } from 'react'
-import { api, brl, dateBR } from '../lib'
+import { api, brl, cacheTela, dateBR, useApp } from '../lib'
 import { Badge, Field, useToast } from '../components/ui'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
@@ -91,14 +91,15 @@ function Formulario({ id, op, rows, depois, projetoInicial }) {
 }
 
 export default function Instalacoes({ rota = 'instalacoes' }) {
+  const { refreshKey } = useApp()
   const [sub0, qs] = (rota.split('/')[1] || '').split('?')
   const sub = sub0 || ''
-  const [d, setD] = useState(null), [op, setOp] = useState(null), [erro, setErro] = useState('')
+  const [d, setD] = useState(() => cacheTela.get('instalacoes')?.d || null), [op, setOp] = useState(() => cacheTela.get('instalacoes')?.op || null), [erro, setErro] = useState('')
   const [f, setF] = useState(() => { try { return { ...FILTRO_VAZIO, ...JSON.parse(localStorage.getItem('instFiltros') || '{}') } } catch { return FILTRO_VAZIO } })
   useEffect(() => { try { localStorage.setItem('instFiltros', JSON.stringify(f)) } catch { /* ok */ } }, [f])
   const [toast, setToast] = useToast()
-  const load = () => Promise.all([api('obras/servicos'), api('obras/servicos-opcoes')]).then(([a, b]) => { setD(a); setOp(b) }).catch((e) => setErro(e.message))
-  useEffect(() => { load() }, [sub]) // eslint-disable-line
+  const load = () => Promise.all([api('obras/servicos'), api('obras/servicos-opcoes')]).then(([a, b]) => { cacheTela.set('instalacoes', { d: a, op: b }); setD(a); setOp(b) }).catch((e) => setErro(e.message))
+  useEffect(() => { load() }, [sub, refreshKey]) // eslint-disable-line
   const rows = d?.servicos || []
   const doPeriodo = useMemo(() => rows.filter((r) => !(f.de || f.ate) || [r.data_entrada, r.data_prevista, r.data_conclusao].some((x) => dentro(x, f.de, f.ate))), [rows, f.de, f.ate])
   const lista = useMemo(() => {

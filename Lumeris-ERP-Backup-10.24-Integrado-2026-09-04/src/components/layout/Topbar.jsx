@@ -4,6 +4,7 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
   const [communicationCounts, setCommunicationCounts] = useState({ notifications: 0, conversations: 0 });
   const [clientProjectQuery, setClientProjectQuery] = useState('');
   const [clientProjectResults, setClientProjectResults] = useState([]);
+  const [clientV2Results, setClientV2Results] = useState([]);
   const [clientProjectSearchOpen, setClientProjectSearchOpen] = useState(false);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || localStorage.getItem('lumeris-theme') || 'light');
   const [currentUser, setCurrentUser] = useState('');
@@ -16,9 +17,20 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
   };
 
   const openClientProjectResult = (result) => {
-    window.dispatchEvent(new CustomEvent('lumeris:open-client-project-search-result', { detail: result }));
+    if (result.kind === 'client-v2') {
+      // Cliente do cadastro único (v2): abre Clientes e serviços já filtrado
+      // pelo ID L001 (ou pelo nome), onde ficam os projetos dele.
+      const busca = result.codigo || result.label || '';
+      window.__lumerisClienteBusca = busca;
+      window.dispatchEvent(new CustomEvent('lumeris:abrir-cliente', { detail: { busca } }));
+      if (typeof window.LumerisSetView === 'function') window.LumerisSetView('v2-clientes-fiscais');
+      else document.querySelector('.nav-item[data-view="v2-clientes-fiscais"]')?.click();
+    } else {
+      window.dispatchEvent(new CustomEvent('lumeris:open-client-project-search-result', { detail: result }));
+    }
     setClientProjectQuery('');
     setClientProjectResults([]);
+    setClientV2Results([]);
     setClientProjectSearchOpen(false);
     clientProjectSearchRef.current?.querySelector('input')?.blur();
   };
@@ -39,6 +51,38 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
       document.removeEventListener('pointerdown', handleOutsideClick);
     };
   }, [clientProjectQuery]);
+
+  // 29/12/2026 (simulação LE+LMN): a busca do topo só lia o estado da
+  // Aplicação 1; cliente criado no CRM novo (fiscal_tomadores, ID L001)
+  // não aparecia nem pelo ID nem pelo nome. Soma a mesma rota da tela
+  // Clientes e serviços, que já casa L001/l01/001 e nome sem acento.
+  useEffect(() => {
+    const q = clientProjectQuery.trim();
+    if (q.length < 2) { setClientV2Results([]); return undefined; }
+    let vivo = true;
+    const t = window.setTimeout(() => {
+      fetch(`/api/v2/fiscal/tomadores?q=${encodeURIComponent(q)}`, {
+        credentials: 'same-origin', cache: 'no-store', headers: { 'X-Lumeris': '1' },
+      }).then((r) => (r.ok ? r.json() : [])).then((lista) => {
+        if (!vivo || !Array.isArray(lista)) return;
+        setClientV2Results(lista.slice(0, 5).map((c) => ({
+          kind: 'client-v2',
+          id: String(c.id),
+          codigo: c.codigo_lumeris || c.codigo_cliente || '',
+          label: c.nome || 'Cliente sem nome',
+          description: [c.codigo_lumeris || c.codigo_cliente, c.municipio ? `${c.municipio}${c.uf ? '/' + c.uf : ''}` : '', 'Abrir em Clientes e serviços'].filter(Boolean).join(' · '),
+        })));
+      }).catch(() => { if (vivo) setClientV2Results([]); });
+    }, 250);
+    return () => { vivo = false; window.clearTimeout(t); };
+  }, [clientProjectQuery]);
+
+  const normNome = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const nomesV2 = new Set(clientV2Results.map((r) => normNome(r.label)));
+  const mergedResults = [
+    ...clientV2Results,
+    ...clientProjectResults.filter((r) => r.kind !== 'client' || !nomesV2.has(normNome(r.label))),
+  ];
 
   useEffect(() => {
     let mounted = true;
@@ -136,15 +180,15 @@ export default function Topbar({ sidebarCollapsed, onToggleSidebar }) {
               if (event.key === 'Escape') {
                 setClientProjectSearchOpen(false);
                 event.currentTarget.blur();
-              } else if (event.key === 'Enter' && clientProjectResults.length) {
+              } else if (event.key === 'Enter' && mergedResults.length) {
                 event.preventDefault();
-                openClientProjectResult(clientProjectResults[0]);
+                openClientProjectResult(mergedResults[0]);
               }
             }}
           />
           {clientProjectSearchOpen && clientProjectQuery.trim() && (
             <div className="topbar-client-search-results" id="topbarClientProjectResults" role="listbox" aria-label="Clientes e projetos encontrados">
-              {clientProjectResults.length ? clientProjectResults.map((result) => (
+              {mergedResults.length ? mergedResults.map((result) => (
                 <button
                   type="button"
                   className="topbar-client-search-result"

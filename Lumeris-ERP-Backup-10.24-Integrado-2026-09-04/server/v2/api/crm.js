@@ -1369,25 +1369,49 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
       if (jaUsado) break;
     }
     venda.id_projeto = idLe && !jaUsado ? idLe : await montarId(tx, SIGLA[tipo], ou(o.criado_em, data));
+    // Proposta que fechou a venda (29/12/2026, simulação LE+LMN): a mais
+    // recente da oportunidade no modelo do tipo, fora rascunho/perdida.
+    // Dela vêm a comissão digitada (zero explícito vale zero, sem padrão
+    // escondido) e o fechamento do status com vínculo ao projeto.
+    const modeloTipo = { instalacao: "LE", manutencao: "LMN", preventiva: "LMN", seguro: "LSS" }[tipo] || null;
+    const propostas = await tx.all(
+      "SELECT id, entrada, resultado, status, numero_proposta FROM precificacoes " +
+      "WHERE oportunidade_id=$1 AND status NOT IN ('RASCUNHO','PERDIDO') ORDER BY id DESC", [o.id])
+      .catch(() => []);
+    const modeloDe = (r) => {
+      try { return JSON.parse(r.entrada || "{}").modelo || "LE"; } catch { return "LE"; }
+    };
+    const proposta = propostas.find((r) => modeloTipo && modeloDe(r) === modeloTipo &&
+        str(r.numero_proposta).toUpperCase() === str(venda.id_projeto).toUpperCase())
+      || propostas.find((r) => modeloTipo && modeloDe(r) === modeloTipo)
+      || null;
     const dest = projetoDestino(o, venda, clienteId, parcelas);
+    if (dest.tab === "instalacao" && proposta) {
+      let pct = null;
+      try {
+        const ent = JSON.parse(proposta.entrada || "{}");
+        const res = JSON.parse(proposta.resultado || "{}");
+        const bruto = ent.comissao_pct !== null && ent.comissao_pct !== undefined && ent.comissao_pct !== ""
+          ? ent.comissao_pct : res.comissao_pct;
+        if (bruto !== null && bruto !== undefined && bruto !== "" && Number.isFinite(Number(bruto)))
+          pct = Number(bruto);
+      } catch { /* proposta antiga sem entrada legível: segue a regra padrão */ }
+      if (pct !== null) dest.campos.comissao = round2(pct * valor);
+    }
     const ref = await insertProjeto(tx, dest.tab, dest.campos);
     if (parcelas.length > 0 && FP_ORIGENS.includes(dest.tab)) {
       await salvarParcelasProjeto(tx, dest.tab, ref, parcelas);
     }
     await tx.query("UPDATE vendas SET destino_tab=$1, destino_ref=$2, id_projeto=$3 WHERE id=$4",
       [dest.tab, ref, venda.id_projeto, venda.id]);
-    if (dest.tab === "instalacao") {
-      let sims = (await tx.all(
-        "SELECT id FROM precificacoes WHERE oportunidade_id=$1 AND status='FECHADO'", [o.id]))
-        .map((r) => r.id);
-      if (sims.length === 0) {
-        sims = (await tx.all(
-          "SELECT id FROM precificacoes WHERE oportunidade_id=$1 ORDER BY id DESC LIMIT 1", [o.id]))
-          .map((r) => r.id);
-      }
-      for (const sid of sims) {
-        await tx.query("UPDATE precificacoes SET projeto_id=$1 WHERE id=$2 AND projeto_id IS NULL", [ref, sid]);
-      }
+    if (proposta) {
+      // Venda registrada fecha a proposta e liga ao projeto criado: a
+      // tabela de simulações não fica "Em negociação" com ID "—".
+      if (dest.tab === "instalacao")
+        await tx.query("UPDATE precificacoes SET status='FECHADO', projeto_id=$1 WHERE id=$2",
+          [ref, proposta.id]);
+      else
+        await tx.query("UPDATE precificacoes SET status='FECHADO' WHERE id=$1", [proposta.id]);
     }
     await tx.query(
       "UPDATE crm_oportunidades SET etapa='GANHO', venda_id=$1, cliente_id=$2, atualizado_em=$3 WHERE id=$4",

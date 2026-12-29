@@ -128,7 +128,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
   useEffect(() => { carregar().then((d) => { if (!d) return
     // rascunho desta oportunidade retoma onde parou (29/12/2026), só se for o
     // registro LE mais recente: rascunho antigo não esconde a proposta salva
-    const minhas = oportunidade ? d.orcamentos.filter((o) => o.oportunidade_id === oportunidade.id && (o.modelo || 'LE') === 'LE') : []
+    const minhas = oportunidade ? d.orcamentos.filter((o) => Number(o.oportunidade_id) === Number(oportunidade.id) && (o.modelo || 'LE') === 'LE') : []
     const ult = [...minhas].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
     const rasc = ult && ult.status === 'RASCUNHO' ? ult : null
     if (rasc) { setEdit(rasc); setF(doSalvo(rasc.entrada)); setOpcao(rasc.opcao || 'completa'); setStatus('RASCUNHO'); setObs(rasc.obs || ''); setSalvoEm((rasc.atualizado_em || '').slice(11, 16)); setSujo(false) }
@@ -222,7 +222,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
 
   const alterados = [['instalacao', 'instalador'], ['material', 'material'], ['art', 'ART'], ['km', 'deslocamento']].filter(([k]) => f[k] !== '' && f[k] != null).map(([, l]) => l)
   const hist = b.adicionais_historico
-  const orcs = oportunidade ? b.orcamentos.filter((o) => o.oportunidade_id === oportunidade.id) : b.orcamentos
+  const orcs = oportunidade ? b.orcamentos.filter((o) => Number(o.oportunidade_id) === Number(oportunidade.id)) : b.orcamentos
   // orçamentos salvos fora do CRM (sem oportunidade), os do mesmo cliente primeiro
   const chaveCli = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
   const livres = oportunidade ? b.orcamentos.filter((o) => !o.oportunidade_id)

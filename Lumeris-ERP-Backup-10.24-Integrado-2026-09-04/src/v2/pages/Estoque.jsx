@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, brl, dateBR, isNum, money, useApp } from '../lib'
+import { api, brl, cacheTela, dateBR, isNum, money, useApp } from '../lib'
 import { readStockXlsxFile } from '../../utils/stockXlsxReader'
 import { parseStockSpreadsheetRows } from '../../utils/stockSpreadsheetRows'
 import { Badge, Empty, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
@@ -569,12 +569,12 @@ export function EstoqueRelatorio() {
 export default function Estoque() {
   const { refreshKey, bump, go, meta } = useApp()
   const [aba, setAba] = useState(() => { try { return localStorage.getItem('aba_estoque') || 'painel' } catch { return 'painel' } })
-  const [d, setD] = useState(null), [erro, setErro] = useState('')
+  const [d, setD] = useState(() => cacheTela.get('estoque')), [erro, setErro] = useState('')
   const [toast, setToast] = useToast()
   // lista vinda de um pedido de compra (Produtos) para dar entrada da mercadoria
   const [nota, setNota] = useState(() => { try { const n = JSON.parse(sessionStorage.getItem('estoque_nota_inicial')); sessionStorage.removeItem('estoque_nota_inicial'); return n } catch { return null } })
   const carregar = useCallback(() => Promise.all(['painel', 'itens', 'saidas', 'entradas', 'destinos', 'opcoes', 'reposicao', 'nf/fila', 'pessoas'].map((k) => (k === 'nf/fila' || k === 'pessoas' ? api('estoque/' + k).catch(() => []) : api('estoque/' + k))))
-    .then(([painel, itens, saidas, entradas, destinos, opcoes, reposicao, fila, pessoas]) => { setD({ painel, itens, saidas, entradas, destinos, opcoes, reposicao, fila, pessoas }); setErro('') })
+    .then(([painel, itens, saidas, entradas, destinos, opcoes, reposicao, fila, pessoas]) => { const novo = { painel, itens, saidas, entradas, destinos, opcoes, reposicao, fila, pessoas }; cacheTela.set('estoque', novo); setD(novo); setErro('') })
     .catch((e) => setErro(e.message)), [])
   useEffect(() => { carregar() }, [carregar, refreshKey])
   const irPara = (a) => { if (['reposicao', 'itens', 'controle'].includes(a)) return irEstoque(go, a); setAba(a); try { localStorage.setItem('aba_estoque', a) } catch { /* ok */ } }

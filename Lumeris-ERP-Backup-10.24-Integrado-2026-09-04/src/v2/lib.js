@@ -7,6 +7,16 @@ export const useApp = () => useContext(Ctx)
 
 const EM_ANDAMENTO = new Map()
 
+/* Última leitura de cada tela (29/12/2026, simulação LE+LMN): ao voltar
+ * para Instalações/Projeto 360°/Estoque/listas, a tela mostra o que já
+ * tinha e atualiza por trás, em vez de ficar segundos em "Carregando…".
+ * Só memória da aba; a leitura nova sempre substitui. */
+const CACHE_TELA = new Map()
+export const cacheTela = {
+  get: (k) => CACHE_TELA.get(k) ?? null,
+  set: (k, v) => { if (v !== null && v !== undefined) CACHE_TELA.set(k, v) },
+}
+
 export function api(path, opcoes = {}) {
   const { method = 'GET', body } = opcoes
   if (method === 'GET') return _api(path, opcoes)
