@@ -24,11 +24,14 @@ test("cada tipo de venda segue a sua sequência", { skip: semBanco }, async (t) 
     await chama("POST", `crm/oportunidades/${id}/vender`, { tipo, valor: 1000, data: "2026-12-10", vendedor: "Vend Teste" });
     return (await v2.one("SELECT id_projeto, destino_tab FROM vendas WHERE oportunidade_id=$1", [id]));
   };
-  const cod = async (tipo) => (await vende(tipo)).id_projeto;
+  // o ID nasce com a oportunidade (mês de hoje); os casos abaixo comparam sempre em 12-26
+  const dez = (v) => String(v).replace(/-\d{2}-\d{2}$/, "-12-26");
+  const cod = async (tipo) => dez((await vende(tipo)).id_projeto);
 
   assert.deepEqual([await cod("instalacao"), await cod("manutencao"), await cod("seguro"), await cod("monitoramento"), await cod("preventiva")],
     ["LE 1424-12-26", "LMN 0374-12-26", "LSS 076-12-26", "IMS 003-12-26", "MP 0105-12-26"]);
-  assert.deepEqual(await vende("material"), { id_projeto: "MAT 0103-12-26", destino_tab: "manutencao" });
+  const mv = await vende("material");
+  assert.deepEqual({ ...mv, id_projeto: dez(mv.id_projeto) }, { id_projeto: "MAT 0103-12-26", destino_tab: "manutencao" });
   assert.equal(await cod("instalacao"), "LE 1425-12-26", "um tipo não mexe no outro");
 
   // número que já existe (qualquer mês, sigla antiga ou nova) é pulado
@@ -47,8 +50,8 @@ test("cada tipo de venda segue a sua sequência", { skip: semBanco }, async (t) 
   // duas vendas ao mesmo tempo não repetem número
   const ids = [await abre("manutencao"), await abre("manutencao"), await abre("manutencao")];
   await Promise.all(ids.map((id) => chama("POST", `crm/oportunidades/${id}/vender`, { tipo: "manutencao", valor: 10, data: "2026-12-10", vendedor: "Vend Teste" })));
-  assert.deepEqual((await v2.all("SELECT id_projeto v FROM vendas WHERE oportunidade_id = ANY($1) ORDER BY 1", [ids])).map((x) => x.v), ["LMN 0501-12-26", "LMN 0502-12-26", "LMN 0503-12-26"]);
+  assert.deepEqual((await v2.all("SELECT id_projeto v FROM vendas WHERE oportunidade_id = ANY($1) ORDER BY 1", [ids])).map((x) => dez(x.v)), ["LMN 0501-12-26", "LMN 0502-12-26", "LMN 0503-12-26"]);
 
   const mat = (await vendasComercial(2026, null)).filter((x) => x.tipo === "material");
-  assert.deepEqual(mat.map((x) => x.codigo), ["MAT 0103-12-26"]);
+  assert.deepEqual(mat.map((x) => dez(x.codigo)), ["MAT 0103-12-26"]);
 });

@@ -414,11 +414,27 @@ function SecFinanceiro({ o, ganho, depois, toast, imprimir, temProposta, podePre
 }
 
 // ------------------------------------------------------------------ a página da OP
+// ID do projeto = ID da pasta do cliente. Vazio: o próximo da sequência; preenchido: o da pasta que já existe.
+function IdProjetoModal({ o, onClose, onFeito }) {
+  const atual = converterCodigoComercial(o.codigo_projeto)
+  const [n, setN] = useState(''), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
+  async function gravar() {
+    setOcupado(true)
+    try { onFeito(await api(`crm/oportunidades/${o.id}/id-projeto`, { method: 'PUT', body: { numero: n.trim() } })) } catch (e) { setErro(e.message); setOcupado(false) }
+  }
+  return <Modal title={`ID do projeto · ${o.cliente_nome}`} onClose={onClose}
+    footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" disabled={ocupado || (!!atual && !n.trim())} onClick={gravar}>{n.trim() || atual ? 'Salvar ID' : 'Gerar próximo ID'}</button></>}>
+    <Field label="Número da pasta no Drive"><input autoFocus value={n} onChange={(e) => setN(e.target.value)} placeholder={atual || 'Ex.: 1426'} /></Field>
+    <div className="muted">{atual ? 'Escreva o número correto da pasta. A proposta passa a sair com ele.' : 'Se o cliente já tem pasta, escreva o número dela. Se não tem, deixe em branco e o sistema usa o próximo da sequência.'}</div>
+    {erro && <div className="err">{erro}</div>}
+  </Modal>
+}
+
 function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const nova = !id
   const [o, setO] = useState(nova ? { ...VAZIA } : null)
   const [secao, setSecaoSt] = useState(sec0 || (nova ? 'tipo' : 'dados'))
-  const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false), [vender, setVender] = useState(false), [contrato, setContrato] = useState(false)
+  const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false), [vender, setVender] = useState(false), [contrato, setContrato] = useState(false), [mudarId, setMudarId] = useState(false)
   const [toast, setToast] = useToast()
   const recarregar = () => api(`crm/oportunidades/${id}`).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
   useEffect(() => { if (!nova) recarregar() }, [id]) // eslint-disable-line
@@ -494,7 +510,8 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     <div className="op-topo">
       <button className="btn" onClick={voltar}>← Voltar ao CRM</button>
       <div className="op-tit">
-        <small>{converterCodigoComercial(o.id_projeto) || (o.id ? 'Oportunidade' : 'Nova oportunidade')}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}</small>
+        <small>{o.id ? (o.codigo_projeto ? <b className="op-id" style={{ color: 'var(--ink)', fontSize: 15 }}>{converterCodigoComercial(o.codigo_projeto)}</b> : 'Sem ID') : 'Nova oportunidade'}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}
+          {o.id && o.tipo && !ganho && <> <button type="button" className={o.codigo_projeto ? 'link' : 'btn sm'} onClick={() => setMudarId(true)}>{o.codigo_projeto ? 'trocar ID' : 'Gerar ID'}</button></>}</small>
         <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
       </div>
       <div className="op-empresa" role="group" aria-label="Empresa do projeto"><small>Empresa</small>
@@ -543,6 +560,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
       </section>
     </div>
+    {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
     {contrato && <ContratoModal oportunidade={o} onClose={() => { setContrato(false); verFaltas() }} />}
     {cadastro && <ClienteModal semExcluir c={cadastro} onClose={() => setCadastro(null)} onSalvo={(m) => { setCadastro(null); setToast(m); recarregar() }} />}
     {dadosCtr && <DadosContrato onClose={() => setDadosCtr(false)} onSalvo={() => { setDadosCtr(false); setToast('Dados do contrato salvos.'); verFaltas() }} />}
@@ -674,14 +692,14 @@ function Funil({ op }) {
           total={(l) => brl(l.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0))}
           cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
             <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div><TipoProjeto tipo={r.tipo} nomes={op.tipos} />{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
-            <div className="kvend">{r.id_projeto ? `${converterCodigoComercial(r.id_projeto)} · ` : ''}{r.vendedor || 'sem vendedor'}</div>
+            <div className="kvend">{r.codigo_projeto && <><b className="kid">{converterCodigoComercial(r.codigo_projeto)}</b> · </>}{r.vendedor || 'sem vendedor'}</div>
             <div className="kmeta"><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
             {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
             {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
             {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
           </> }} />
-        : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
-          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td>{converterCodigoComercial(r.id_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><TipoProjeto tipo={r.tipo} nomes={op.tipos} /><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span></span></td><td>{NOMES_ETAPA[r.etapa]}</td>
+        : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID do projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
+          {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td style={{ whiteSpace: 'nowrap' }}>{converterCodigoComercial(r.codigo_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><TipoProjeto tipo={r.tipo} nomes={op.tipos} /><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span></span></td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
             <td>{aberta ? (r.proxima_acao ? <span style={r.atrasada ? { color: 'var(--bad)' } : undefined}>{dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao}</span> : <span className="muted">nenhuma</span>) : '–'}</td>
             <td>{aberta ? falta(r).join(', ') || 'nada' : '–'}</td>
