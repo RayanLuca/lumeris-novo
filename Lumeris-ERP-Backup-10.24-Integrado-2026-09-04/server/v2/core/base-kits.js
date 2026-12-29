@@ -8,7 +8,10 @@ const num = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
 const chave = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
   .replace(/\b(solar|energy|bifacial)\b/g, "").replace(/[^a-z0-9.]+/g, "");
 const TEXTOS = ["estrutura", "cabos", "inclusos", "padrao_entrada", "garantia_modulo", "garantia_inversor", "garantia_servico"];
-const custoKit = (k) => num(k.custo_final) || num(k.custo) + num(k.frete) + num(k.seguro);
+// o valor digitado pode ser o dos produtos, produtos+frete/seguro ou o final (29/12/2026:
+// kit de R$ 7.626,25 de produtos + frete/seguro = R$ 8.280,34 não casava e a proposta saía "A DEFINIR")
+const valoresKit = (k) => [num(k.custo), num(k.custo) + num(k.frete), num(k.custo) + num(k.seguro),
+  num(k.custo_final) || num(k.custo) + num(k.frete) + num(k.seguro)].filter((v) => v > 0);
 const inversoresDe = (k) => (Array.isArray(k.inversores) ? k.inversores : []).map((i) => ({ marca: i.marca || "", modelo: "", tipo: i.tipo, kw: num(i.kw), qtd: num(i.qtd) }));
 const totalKw = (invs) => Math.round(invs.reduce((a, i) => a + i.kw * i.qtd, 0) * 100) / 100;
 
@@ -28,7 +31,7 @@ function baseDosKits(kits, { modulos, wp, kit, inversor_kw } = {}) {
   if (!exata) lista = mesmoWp;
   if (!lista.length) return null;
   if (exata && num(kit) > 0) {
-    const dif = (k) => Math.abs(custoKit(k) - num(kit)) / num(kit), menor = Math.min(...lista.map(dif));
+    const dif = (k) => Math.min(...valoresKit(k).map((v) => Math.abs(v - num(kit)) / num(kit))), menor = Math.min(...lista.map(dif));
     if (menor <= 0.01) lista = lista.filter((k) => dif(k) - menor < 0.0001);
   }
   const semQtd = (invs) => invs.map((i) => [chave(i.marca), i.tipo, i.kw].join("|")).join("+");

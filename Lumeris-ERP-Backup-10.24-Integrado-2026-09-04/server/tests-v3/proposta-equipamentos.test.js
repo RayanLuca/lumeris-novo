@@ -127,3 +127,23 @@ test("proposta mostra marca, inversores, estrutura, cabos e padrão do kit", { s
   const depois = await lerKit(k1.id);
   assert.deepEqual([depois.padrao_entrada, depois.modulo_bifacial], ["3 X 63A", false]);
 });
+
+test("base de kits: valor de produtos (sem frete/seguro) também identifica o kit", async () => {
+  const { baseDosKits } = require("../v2/core/base-kits");
+  const tela = await import("data:text/javascript;base64," + require("node:fs").readFileSync(require("node:path").join(__dirname, "../../src/v2/lib/baseKits.js")).toString("base64"));
+  // captura do Rayan (29/12/2026): kit 8x620 Ronma, 2 micro Areswatt 2,5 kW, Colonial,
+  // produtos R$ 7.626,25 + frete R$ 554,70 + seguro R$ 99,39 = R$ 8.280,34
+  const kits = [
+    { modulo_marca: "Ronma", modulo_wp: 620, modulo_qtd: 8, estrutura: "Colonial", cabos: "6mm² - kit",
+      inclusos: "Monitoramento / aterramento / string box ou proteção / homologação",
+      custo: 7626.25, frete: 554.70, seguro: 99.39,
+      inversores: [{ marca: "Areswatt", modelo: "AW-MIP2.5", tipo: "micro", kw: 2.5, qtd: 2 }] },
+    { modulo_marca: "Outra", modulo_wp: 620, modulo_qtd: 8, estrutura: "Metálica", cabos: "6mm² - kit",
+      custo: 9000, inversores: [{ marca: "X", tipo: "string", kw: 5, qtd: 1 }] }];
+  for (const kit of [7626.25, 8180.95, 8280.34]) {
+    const r = baseDosKits(kits, { modulos: 8, wp: 620, kit, inversor_kw: 2.5 });
+    assert.deepEqual(tela.baseDosKits(kits, { modulos: 8, wp: 620, kit, inversor_kw: 2.5 }), r);
+    assert.deepEqual([r.modulo_marca, r.estrutura, r.inversores.map((i) => `${i.qtd}x${i.kw} ${i.marca} ${i.tipo}`).join("+")],
+      ["Ronma", "Colonial", "2x2.5 Areswatt micro"], "kit=" + kit);
+  }
+});

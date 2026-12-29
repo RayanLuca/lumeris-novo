@@ -100,12 +100,20 @@ async function listarKits(q) {
 // Equipamentos de uma proposta: os do kit escolhido ou ajustados à mão; sem isso, os da base de kits (core/base-kits.js).
 async function equipamentosDaProposta(entrada) {
   const e = entrada || {}, snap = e.kit_snap && typeof e.kit_snap === "object" ? e.kit_snap : null;
-  if (snap && !snap.auto) {
-    if (snap.padrao_entrada !== undefined || !snap.id) return snap;
-    // proposta salva antes de o kit ter o padrão: busca só o que faltava
-    const k = await one("SELECT padrao_entrada, modulo_bifacial FROM kits_proposta WHERE id=$1", [snap.id]);
-    return k ? { ...snap, padrao_entrada: k.padrao_entrada, modulo_bifacial: k.modulo_bifacial } : snap;
+  // kit escolhido (kit_id ou snapshot com id): o que faltar no snapshot vem do cadastro
+  // do kit (29/12/2026: snapshot parcial saía "A DEFINIR" mesmo com o kit cadastrado)
+  const kitId = Number(e.kit_id) || Number(snap && snap.id) || 0;
+  if (kitId && (!snap || !snap.auto)) {
+    const r = await one("SELECT * FROM kits_proposta WHERE id=$1", [kitId]).catch(() => null);
+    if (r) {
+      const doKit = kitSaida(r, await fatorGeracao());
+      if (!snap) return doKit;
+      const cheio = (v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== "");
+      return { ...doKit, ...Object.fromEntries(Object.entries(snap).filter(([, v]) => cheio(v))) };
+    }
+    if (snap) return snap;
   }
+  if (snap && !snap.auto) return snap;
   const base = baseDosKits(await all("SELECT * FROM kits_proposta WHERE ativo ORDER BY id", []), e);
   if (!snap || !base) return snap || base;
   // preenchida pelo sistema e salva com campo em branco: completa só o que faltou
