@@ -1,0 +1,17 @@
+# App de vendedores
+
+Orçamento de instalação solar no celular em três passos (cliente, consumo, preço), ligado ao ERP pelas rotas que ele já tem. O app não tem banco: cliente, oportunidade, proposta, tarefa e aviso ficam no ERP, gravados com o login do próprio vendedor.
+
+- `servidor/`: ponte com o ERP. O preço é calculado pelo ERP; custo, margem, lucro e comissão não vão para o celular.
+- `web/`: telas, ícone e arquivo de instalação no celular.
+- `testes/`: `node --test testes/app.test.js`
+
+O vendedor precisa ter CRM, Precificação e Avisos liberados no ERP.
+
+## Rodar
+
+Gerar as telas (usa as ferramentas do ERP, com `npm install` já feito lá):
+
+    node ../Lumeris-ERP-Backup-10.24-Integrado-2026-09-04/node_modules/vite/bin/vite.js build --config vite.config.js
+
+Ligar: `ERP_URL=http://127.0.0.1:8787 node servidor/index.js` (porta 8810; muda com `PORT` e `HOST`). Publicado com https, usar também `APP_HTTPS=1`.

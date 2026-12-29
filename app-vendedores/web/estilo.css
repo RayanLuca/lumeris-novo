@@ -1,0 +1,57 @@
+@font-face { font-family: Montserrat; font-weight: 400; font-display: swap; src: url('@fontes/montserrat-latin-400-normal.woff2') format('woff2') }
+@font-face { font-family: Montserrat; font-weight: 600; font-display: swap; src: url('@fontes/montserrat-latin-600-normal.woff2') format('woff2') }
+@font-face { font-family: Montserrat; font-weight: 700; font-display: swap; src: url('@fontes/montserrat-latin-700-normal.woff2') format('woff2') }
+:root { --preto: #14130f; --amarelo: #fbbf07; --papel: #fff; --fundo: #f4f3ef; --linha: #d3d1c8; --fraco: #5b5950; --erro: #a11d13; color-scheme: light }
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--fundo); color: var(--preto); font: 400 16px/1.45 Montserrat, system-ui, sans-serif }
+#app { max-width: 520px; min-height: 100dvh; margin: 0 auto; background: var(--papel); display: flex; flex-direction: column }
+main { flex: 1; padding: 20px 18px 28px; display: grid; gap: 18px; align-content: start; grid-template-columns: minmax(0, 1fr) }
+h1, h2, p, ul, ol, dl, dd { margin: 0; padding: 0 }
+h1 { font-size: 20px; line-height: 1.25 } h2 { font-size: 16px }
+b, strong { font-weight: 700 }
+small, .fraco { color: var(--fraco); font-size: 14px }
+button, input { font: inherit; color: inherit }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation }
+:focus-visible { outline: 3px solid var(--amarelo); outline-offset: 2px; box-shadow: 0 0 0 2px var(--preto) }
+
+.topo, .marca { background: var(--preto); color: #fff; padding: calc(env(safe-area-inset-top) + 12px) 18px 12px; display: flex; align-items: center; gap: 8px; min-height: 60px }
+.topo h1 { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.volta { background: none; border: 0; color: #fff; width: 44px; height: 44px; margin-left: -12px; display: grid; place-items: center; flex: none }
+.marca { justify-content: space-between } .marca img { height: auto }
+.sair { background: none; border: 0; color: #fff; min-height: 44px; padding: 0 4px; text-decoration: underline; text-underline-offset: 4px }
+.passos { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); font-size: 14px; border-bottom: 1px solid var(--linha) }
+.passos li { text-align: center; padding: 11px 4px 8px; color: var(--fraco); border-bottom: 3px solid transparent }
+.passos .atual { color: var(--preto); font-weight: 700; border-color: var(--amarelo) } .passos .feito { color: var(--preto) }
+
+.campo { display: grid; gap: 6px } .campo > span, legend { font-weight: 600; font-size: 15px }
+.campo input { width: 100%; min-height: 50px; padding: 10px 14px; border: 1px solid #8b897f; border-radius: 8px; background: #fff; font-size: 17px }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0 } legend { padding: 0; margin-bottom: 8px }
+.opcoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px } .opcoes.uma { grid-template-columns: minmax(0, 1fr) }
+[data-tela=preco] .opcoes:not(.uma) { grid-template-columns: repeat(4, minmax(0, 1fr)) 1.5fr }
+.op { min-height: 48px; padding: 8px 6px; border: 1px solid #8b897f; border-radius: 8px; background: #fff; font-size: 15px }
+.uma .op, .op.larga { text-align: left; padding: 11px 14px } .op.larga { display: grid; gap: 2px; width: 100% }
+.op[aria-pressed=true] { background: var(--preto); border-color: var(--preto); color: #fff } .op[aria-pressed=true] small { color: #dcd9cf }
+.outro { display: flex; align-items: center; border: 1px solid #8b897f; border-radius: 8px; padding-right: 10px; background: #fff }
+.outro input { width: 100%; min-width: 0; height: 46px; border: 0; background: none; text-align: right; padding: 0 4px; border-radius: 8px }
+.foto { position: relative; display: flex; gap: 14px; align-items: center; min-height: 76px; padding: 12px 16px; border: 1px dashed #8b897f; border-radius: 8px; cursor: pointer }
+.foto input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer } .foto:focus-within { outline: 3px solid var(--amarelo) }
+.foto svg { flex: none } .foto span { display: grid; gap: 2px } .foto.lendo { background: #fff8e0 }
+
+.b { display: grid; place-items: center; width: 100%; min-height: 52px; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--preto); font-weight: 700; text-align: center; text-decoration: none; color: var(--preto) }
+.pri { background: var(--amarelo); border-color: var(--amarelo) } .sec { background: #fff }
+.b:disabled { background: #e7e5dd; border-color: #e7e5dd; color: #6a685f; cursor: default } .grande { min-height: 60px; font-size: 18px }
+footer { position: sticky; bottom: 0; background: var(--papel); padding: 12px 18px calc(env(safe-area-inset-bottom) + 12px); border-top: 1px solid var(--linha) } footer:empty { display: none }
+.acoes, .achados { display: grid; gap: 10px }
+.erro { color: var(--erro); font-weight: 600 } .aviso { background: #fff3cc; padding: 12px 14px; border-radius: 8px; font-size: 15px }
+
+.ola { font-size: 24px } .continuar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--linha) }
+.continuar div { display: grid; min-width: 0 } .continuar .b { width: auto; min-height: 44px }
+.lista, .feitos { list-style: none } .lista li { border-top: 1px solid var(--linha) } .lista li:last-child { border-bottom: 1px solid var(--linha) }
+.lista button { width: 100%; min-height: 64px; padding: 10px 0; background: none; border: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left }
+.lista span { display: grid; min-width: 0 } .lista b { overflow-wrap: anywhere } .valor { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums }
+.precao { display: grid; gap: 4px } .precao strong { font-size: 34px; line-height: 1.15; font-variant-numeric: tabular-nums }
+.resumo { border-top: 1px solid var(--linha) } .resumo div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--linha); font-size: 15px } .resumo dt { color: var(--fraco) } .resumo dd { text-align: right; font-weight: 600 }
+.feitos li { padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: 15px }
+#app[data-tela=entrar] { background: var(--preto) } .login { align-content: center; justify-items: center; gap: 32px } .login img { max-width: 80%; height: auto }
+.login form { width: 100%; background: #fff; border-radius: 12px; padding: 24px 20px; display: grid; gap: 16px }
