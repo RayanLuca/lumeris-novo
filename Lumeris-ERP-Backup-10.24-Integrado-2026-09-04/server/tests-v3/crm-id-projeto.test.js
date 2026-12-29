@@ -58,5 +58,22 @@ test("ID do projeto na oportunidade", { skip: semBanco }, async (t) => {
   await v2.query("UPDATE crm_oportunidades SET numero=NULL WHERE id=$1", [c.id]);
   assert.equal(num((await id(c, "")).codigo_projeto), "LE 1444");
   assert.match((await chama("PUT", `crm/oportunidades/${c.id}`, { tipo: "manutencao" })).codigo_projeto, /^LMN 0375-/);
-  await assert.rejects(id(a, "1500"), /venda já foi registrada/);
+  // venda registrada: só a gestão troca, e venda, projeto e proposta mudam juntos
+  await assert.rejects(id(a, "1500", comum), /administrador/);
+  await assert.rejects(id(a, ""), /Escreva o ID/);
+  const preco = await v2.one("SELECT i.venda_valor v FROM instalacao i JOIN vendas v ON v.destino_ref=i.id WHERE v.oportunidade_id=$1", [a.id]);
+  assert.equal((await id(a, "LE 1405-12-26")).codigo_projeto, "LE 1405-12-26");
+  assert.deepEqual({ ...(await v2.one("SELECT v.id_projeto a, i.id_projeto b, i.venda_valor v FROM vendas v JOIN instalacao i ON i.id=v.destino_ref WHERE v.oportunidade_id=$1", [a.id])) },
+    { a: "LE 1405-12-26", b: "LE 1405-12-26", v: preco.v });
+  assert.equal((await v2.one("SELECT numero_proposta v FROM precificacoes WHERE id=$1", [p])).v, "LE 1405-12-26");
+  await assert.rejects(id(a, "1427"), /já é de outro cliente/);
+  await v2.query("UPDATE instalacao SET id_projeto='LE 9-12-26' WHERE id_projeto='LE 1405-12-26'");
+  await assert.rejects(id(a, "1406"), /alterado no Financeiro/);
+
+  // a lista de propostas e a de homologação mostram o ID antes do PDF e da venda
+  const nova = await abre("instalacao", "Sem PDF");
+  await prec(nova, "LE");
+  const u = require("../v2/api/precificacao");
+  const lista = (await u.rotaPrecificacao("GET", "precificacao/orcamentos", {}, {}, admin.nome, "local", admin)).valor;
+  assert.equal(lista.find((x) => Number(x.oportunidade_id) === Number(nova.id)).oportunidade_numero, nova.codigo_projeto);
 });

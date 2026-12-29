@@ -425,7 +425,7 @@ function IdProjetoModal({ o, onClose, onFeito }) {
   return <Modal title={`ID do projeto · ${o.cliente_nome}`} onClose={onClose}
     footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" disabled={ocupado || (!!atual && !n.trim())} onClick={gravar}>{n.trim() || atual ? 'Salvar ID' : 'Gerar próximo ID'}</button></>}>
     <Field label="Número da pasta no Drive"><input autoFocus value={n} onChange={(e) => setN(e.target.value)} placeholder={atual || 'Ex.: 1426'} /></Field>
-    <div className="muted">{atual ? 'Escreva o número correto da pasta. A proposta passa a sair com ele.' : 'Se o cliente já tem pasta, escreva o número dela. Se não tem, deixe em branco e o sistema usa o próximo da sequência.'}</div>
+    <div className="muted">{atual ? 'Escreva o número correto da pasta. A proposta passa a sair com ele' + (o.venda_id ? ' e o projeto no Financeiro também muda. Nota já emitida não muda.' : '.') : 'Se o cliente já tem pasta, escreva o número dela. Se não tem, deixe em branco e o sistema usa o próximo da sequência.'}</div>
     {erro && <div className="err">{erro}</div>}
   </Modal>
 }
@@ -517,7 +517,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       <button className="btn" onClick={voltar}>← Voltar ao CRM</button>
       <div className="op-tit">
         <small>{o.id ? (o.codigo_projeto ? <b className="op-id" style={{ color: 'var(--ink)', fontSize: 15 }}>{converterCodigoComercial(o.codigo_projeto)}</b> : 'Sem ID') : 'Nova oportunidade'}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}
-          {o.id && o.tipo && !ganho && <> <button type="button" className={o.codigo_projeto ? 'link' : 'btn sm'} onClick={() => setMudarId(true)}>{o.codigo_projeto ? 'trocar ID' : 'Gerar ID'}</button></>}
+          {o.id && o.tipo && (!ganho || (op.gestao && o.codigo_projeto)) && <> <button type="button" className={o.codigo_projeto ? 'link' : 'btn sm'} onClick={() => setMudarId(true)}>{o.codigo_projeto ? 'trocar ID' : 'Gerar ID'}</button></>}
           {o.id && o.codigo_projeto && (o.pasta_proposta_url || !ganho) && <> <button type="button" className="link" onClick={abrirPasta}>abrir pasta</button></>}</small>
         <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
       </div>

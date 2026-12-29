@@ -298,13 +298,13 @@ function daConta(texto) {
 }
 async function opcoesHom() {
   const ops = await all(
-    "SELECT o.id, o.cliente_nome, o.cidade, o.conta_energia, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id " +
+    "SELECT o.id, o.numero, o.cliente_nome, o.cidade, o.conta_energia, v.id_projeto FROM crm_oportunidades o LEFT JOIN vendas v ON v.oportunidade_id=o.id " +
     "WHERE o.tipo='instalacao' AND o.etapa<>'PERDIDO' ORDER BY o.id DESC LIMIT 300");
   return {
     etapas: ETAPAS.map(([k, n, p]) => ({ chave: k, nome: n, prazo_dias: p })),
     documentos: DOCUMENTOS.map(([k, n]) => ({ chave: k, nome: n })),
     distribuidoras: Object.entries(DISTRIBUIDORAS).map(([nome, portal]) => ({ nome, portal })),
-    oportunidades: ops.map((o) => ({ id: Number(o.id), cliente: o.cliente_nome, cidade: o.cidade || "", id_projeto: o.id_projeto || null, ...daConta(o.conta_energia) })),
+    oportunidades: ops.map((o) => ({ id: Number(o.id), cliente: o.cliente_nome, cidade: o.cidade || "", id_projeto: o.id_projeto || (require("./crm").idDaOportunidade(o.numero) ? o.numero : null), ...daConta(o.conta_energia) })),
     kits: (await listarKits({ ativos: "1" })).map((k) => ({ id: k.id, nome: k.nome, kwp: k.kwp })),
   };
 }

@@ -464,6 +464,19 @@ function idDaOportunidade(numeroOp) {
   return SIGLAS_PROJETO.includes(sigla) ? { sigla, numero: Number(m[2]), mes: Number(m[3]), ano: m[4] } : null;
 }
 
+// Venda já registrada: troca o ID na venda e no registro do projeto que ela criou. Só mexe se o
+// projeto ainda tem o ID da venda; valores, parcelas e notas não mudam.
+async function trocarIdDaVenda(tx, quem, ip, venda, antigo, novo) {
+  const col = Object.fromEntries(FONTES_ID)[s(venda.destino_tab)];
+  const proj = col ? await tx.one(`SELECT id, ${col} AS codigo FROM ${venda.destino_tab} WHERE id=$1 FOR UPDATE`, [venda.destino_ref]) : null;
+  if (!proj || str(proj.codigo).trim() !== antigo) throw new ApiError("O projeto desta venda foi alterado no Financeiro: corrija o ID por lá.");
+  await tx.query(`UPDATE ${venda.destino_tab} SET ${col}=$1 WHERE id=$2`, [novo, proj.id]);
+  await registrarTrilha(tx, quem, ip, "alterar", venda.destino_tab, proj.id, { [col]: antigo }, { [col]: novo });
+  await tx.query("UPDATE vendas SET id_projeto=$1 WHERE id=$2", [novo, venda.id]);
+  await registrarTrilha(tx, quem, ip, "alterar", "vendas", venda.id, { id_projeto: antigo }, { id_projeto: novo });
+  await tx.query("UPDATE homologacoes SET id_projeto=$1 WHERE oportunidade_id=$2 AND id_projeto=$3", [novo, venda.oportunidade_id, antigo]);
+}
+
 // Dá o ID à oportunidade: sem número digitado, o próximo da sequência; com número, o da pasta
 // que já existe ("1426" ou "LE 1426-12-26"), desde que ninguém mais use.
 async function definirIdProjeto(ctx, quem, ip, rid, d0) {
@@ -472,10 +485,15 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
     await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
     const o = await tx.one("SELECT * FROM crm_oportunidades WHERE id=$1 FOR UPDATE", [rid]);
     if (!o) throw new ApiError("Registro não encontrado.");
-    if (o.etapa === "GANHO" || truthy(o.venda_id)) throw new ApiError("A venda já foi registrada: o ID é o do projeto no Financeiro.");
-    const sigla = SIGLA[s(o.tipo)];
+    // venda registrada: o ID também está na venda e no projeto do Financeiro; os três mudam juntos
+    const venda = await tx.one("SELECT * FROM vendas WHERE oportunidade_id=$1 ORDER BY id DESC LIMIT 1 FOR UPDATE", [rid]);
+    if (!venda && (o.etapa === "GANHO" || truthy(o.venda_id))) throw new ApiError("Esta venda não tem projeto ligado: corrija o ID no Financeiro.");
+    if (venda && !GESTAO.includes(ctx.papel)) throw new ApiError("Só o administrador ou o financeiro troca o ID depois da venda.", 403);
+    if (venda && digitado === "") throw new ApiError("Escreva o ID correto da pasta.");
+    const sigla = SIGLA[s(venda ? venda.tipo : o.tipo)];
     if (!sigla) throw new ApiError("Escolha primeiro o tipo de negócio.");
-    const atual = idDaOportunidade(o.numero);
+    const antigo = str(venda ? venda.id_projeto : o.numero).trim();
+    const atual = idDaOportunidade(antigo);
     if (atual && !GESTAO.includes(ctx.papel) && !ctx.gestor) throw new ApiError("Só o administrador ou o gestor troca um ID que já existe.", 403);
     let novo;
     if (digitado === "") {
@@ -494,11 +512,12 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
       const base = parseDate(o.criado_em) || hojeIso();
       novo = m ? formatarId(sigla, n, m.mes, m.ano) : formatarId(sigla, n, Number(base.slice(5, 7)), Number(base.slice(0, 4)));
     }
-    if (novo === str(o.numero).trim()) return;
+    if (novo === antigo && novo === str(o.numero).trim()) return;
+    if (venda) await trocarIdDaVenda(tx, quem, ip, venda, antigo, novo);
     await tx.query("UPDATE crm_oportunidades SET numero=$1, atualizado_em=$2 WHERE id=$3", [novo, agoraIso(), rid]);
     // a proposta já numerada acompanha, para o PDF e o contrato saírem com o ID da pasta
-    if (atual) await tx.query("UPDATE precificacoes SET numero_proposta=$1 WHERE oportunidade_id=$2 AND numero_proposta=$3", [novo, rid, o.numero]);
-    await historico(tx, ctx, rid, "ID", atual ? `ID do projeto: ${str(o.numero).trim()} → ${novo}` : `ID do projeto: ${novo}`);
+    if (atual) await tx.query("UPDATE precificacoes SET numero_proposta=$1 WHERE oportunidade_id=$2 AND numero_proposta IN ($3,$4)", [novo, rid, antigo, o.numero]);
+    await historico(tx, ctx, rid, "ID", atual ? `ID do projeto: ${antigo} → ${novo}` : `ID do projeto: ${novo}`);
     await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, o, { ...o, numero: novo });
   });
   require("./pasta-proposta").garantirEmSegundoPlano(rid);
@@ -2183,7 +2202,7 @@ module.exports = {
   checarOp, painelObras,
   mudarStatusObra: (body, quem, ip, usuario) => mudarStatusObra(contexto(usuario, quem), quem, ip, body),
   montarId: (sigla, dataIso) => montarId(poolDb, sigla, dataIso),
-  numeroProposta, numeroPropostaModelo,
+  numeroProposta, numeroPropostaModelo, idDaOportunidade,
   opcoesCrm: (usuario, quem) => opcoesCrm(contexto(usuario, quem)),
   vendedoresCrm, horaAgenda, checarTravaAgenda: (data, hora) => checarTravaAgenda(poolDb, data, hora),
   pessoasAgenda: (usuario, soEquipe) => pessoasAgenda(contexto(usuario), soEquipe),
