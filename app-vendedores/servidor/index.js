@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const { erp, entrar, sessao, ErroApp } = require("./erp");
 const R = require("./orcamento");
+const V = require("./rotina");
 
 const COOKIE = "lumeris_app", LIMITE = 16 * 1024 * 1024, DURACAO = 8 * 3600;
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png",
@@ -43,12 +44,8 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     const token = lerCookie(req);
     if (!token) throw new ErroApp("Entre com o seu usuário do ERP.", 401);
     const chamar = (metodo, sub, dados, opcoes) => erp(base, token, metodo, sub, dados, opcoes);
-    if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS });
-    if (chamado === "GET orcamentos") {
-      const [ops, u] = await Promise.all([chamar("GET", "crm/oportunidades"), sessao(base, token)]);
-      const eu = R.txt(u.name).toLowerCase();   // o gestor vê todos no ERP; aqui, cada um vê os seus
-      return json(ops.filter((o) => !R.FECHADAS.includes(o.etapa) && Number(o.simulacoes) > 0 && R.txt(o.vendedor).toLowerCase() === eu).slice(0, 30).map(R.opPublica));
-    }
+    if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS, conversas: V.CONVERSAS });
+    if (chamado === "GET rotina") return json(await V.rotina(chamar, (await sessao(base, token)).name));
     if (chamado === "POST repetidos") return json(await R.repetidos(chamar, corpo));
     if (chamado === "POST kits") return json(R.sugerir(await chamar("GET", "kits?ativos=1"), corpo));
     if (chamado === "POST preco") return json((await R.precificar(chamar, corpo)).publico);
@@ -56,6 +53,9 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       const quem = pessoa(await sessao(base, token)).nome;
       return json(await (rota === "pedidos" ? R.pedirAoGestor : R.gerar)(chamar, corpo, quem));
     }
+    const o = /^oportunidades\/(\d+)(?:\/(tarefa|agendar|anotar|perder|fechar))?$/.exec(rota);
+    if (o && !o[2] && req.method === "GET") return json(await V.ficha(chamar, o[1]));
+    if (o && o[2] && req.method === "POST") return json(await V.agir(chamar, o[1], o[2], corpo, pessoa(await sessao(base, token)).nome));
     const m = /^oportunidades\/(\d+)\/pdf$/.exec(rota);
     if (m && req.method === "GET") {
       // o ERP confere aqui se a oportunidade é deste vendedor

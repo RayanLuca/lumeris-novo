@@ -153,17 +153,18 @@ async function guardarConta(chamar, op, d, avisos) {
       { categoria: "conta_energia", nome: txt(d.arquivo.nome, 120) || "conta-de-energia.jpg", base64: String(d.arquivo.base64) }));
   }
 }
-async function marcarRetorno(chamar, op, avisos) {
-  const abertas = (await chamar("GET", `crm/oportunidades/${op.id}/atividades`)).filter((a) => !a.feito_em && /^Retornar ao cliente sobre o orçamento/.test(a.descricao || ""));
+const RETORNO = "Retornar ao cliente sobre o orçamento enviado";
+async function marcarTarefa(chamar, op, avisos, descricao = RETORNO) {
+  const abertas = (await chamar("GET", `crm/oportunidades/${op.id}/atividades`)).filter((a) => !a.feito_em && String(a.descricao || "") === descricao);
   if (abertas.length) return abertas[0].data;
   let erro = null;
   for (let k = 0; k < 4; k++) {        // agenda travada no dia: tenta o seguinte
     const data = hoje(DIAS_RETORNO + k);
     if (new Date(`${data}T12:00:00Z`).getUTCDay() === 0) continue;
-    try { await chamar("POST", `crm/oportunidades/${op.id}/atividades`, { tipo: "Tarefa", tarefa: true, data, descricao: "Retornar ao cliente sobre o orçamento enviado" }); return data; }
+    try { await chamar("POST", `crm/oportunidades/${op.id}/atividades`, { tipo: "Tarefa", tarefa: true, data, descricao }); return data; }
     catch (e) { if (e.status === 401) throw e; erro = e; }
   }
-  if (erro) avisos.push(`A tarefa de retorno não foi criada (${erro.message})`);
+  if (erro) avisos.push(`A tarefa não foi criada (${erro.message})`);
   return null;
 }
 const avisarGestor = (chamar, op, titulo, texto) => chamar("POST", "avisos",
@@ -188,7 +189,7 @@ async function gerar(chamar, d, quem) {
     // daqui para baixo nada impede o orçamento: uma nova tentativa não repete anexo nem tarefa
     await guardarConta(chamar, op, d, avisos);
     if (ANTES_DA_PROPOSTA.includes(op.etapa)) await tentar(avisos, "A etapa não mudou no CRM.", () => chamar("PUT", `crm/oportunidades/${op.id}`, { etapa: "PROPOSTA" }));
-    const retorno = await tentar(avisos, "A tarefa de retorno não foi criada.", () => marcarRetorno(chamar, op, avisos));
+    const retorno = await tentar(avisos, "A tarefa de retorno não foi criada.", () => marcarTarefa(chamar, op, avisos));
     let gestorAvisado = false;
     if (p.publico.abaixo_do_minimo || outroTelhado) {
       const motivo = [p.publico.abaixo_do_minimo ? `${brl(p.publico.preco)}, abaixo do valor mínimo` : "", outroTelhado ? `telhado ${d.telhado} com preço do kit ${p.publico.telhado_do_kit}` : ""].filter(Boolean).join("; ");
@@ -216,4 +217,4 @@ async function pedirAoGestor(chamar, d, quem) {
   return { oportunidade_id: op.id, numero: op.numero || "", cliente: op.cliente_nome, avisos };
 }
 
-module.exports = { TELHADOS, FORMAS, sugerir, precificar, repetidos, gerar, pedirAoGestor, opPublica, FECHADAS, txt, mesmoFone };
+module.exports = { TELHADOS, FORMAS, sugerir, precificar, repetidos, gerar, pedirAoGestor, opPublica, FECHADAS, txt, num, r2, brl, chave, fone, hoje, tentar, avisarGestor, marcarTarefa };

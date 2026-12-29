@@ -13,7 +13,7 @@ const foneBR = (v) => { let d = digitos(v); if (d.length > 11 && d.startsWith('5
 
 const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', desconto: '', conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
 let pessoa = null, opcoes = { telhados: [], formas: {} }, d = { ...NOVO }, arquivo = null   // o arquivo da conta fica só na memória
-let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, meus = null, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
+let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, rotina = null, ficha = null, aberto = '', form = {}, busca = '', todosParados = false, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
 
 // ------------------------------------------------------------------ ERP e rascunho
 async function api(rota, corpo) {
@@ -39,8 +39,8 @@ function limpar() { d = { ...NOVO }; arquivo = kits = preco = pronto = pedido = 
 function soltarPdf() { if (pdf?.url) URL.revokeObjectURL(pdf.url); pdf = null }
 
 // ------------------------------------------------------------------ telas
-const tela = () => location.hash.replace(/^#\/?/, '') || 'inicio'
-const ir = (t) => { erro = ''; if (tela() === t) desenhar(); else location.hash = `/${t}` }
+const partes = () => location.hash.replace(/^#\/?/, '').split('/'), tela = () => partes()[0] || 'inicio', idFicha = () => Number(partes()[1]) || 0
+const ir = (t) => { erro = ''; if (location.hash === `#/${t}`) desenhar(); else location.hash = `/${t}` }
 const PASSOS = ['cliente', 'consumo', 'preco']
 const topo = (titulo, volta) => `<header class="topo">${volta ? `<button class="volta" data-ir="${volta}" aria-label="Voltar"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}<h1>${titulo}</h1></header>`
 const passos = (i) => `<ol class="passos">${['Cliente', 'Consumo', 'Preço'].map((n, k) => `<li class="${k < i ? 'feito' : k === i ? 'atual' : ''}"${k === i ? ' aria-current="step"' : ''}>${n}</li>`).join('')}</ol>`
@@ -58,8 +58,11 @@ const TELAS = {
     <h1 class="ola">Olá, ${esc((pessoa.nome || '').split(' ')[0])}</h1>${falha()}
     ${temAlgo() && !d.orcamento_id ? `<section class="continuar"><div><b>${esc(d.nome || 'Orçamento começado')}</b><span class="fraco">Rascunho guardado neste celular</span></div><button class="b sec" data-ir="cliente">Continuar</button></section>` : ''}
     <button class="b pri grande" data-acao="novo">Novo orçamento</button>
-    <h2>Seus orçamentos em aberto</h2>${meus === null ? '<p class="fraco">Buscando no ERP…</p>' : !meus.length ? '<p class="fraco">Os orçamentos que você fizer aparecem aqui.</p>'
-      : `<ul class="lista">${meus.map((o) => `<li><button data-acao="abrir" data-id="${o.id}"><span><b>${esc(o.cliente)}</b><small>${esc([o.numero, o.cidade].filter(Boolean).join(' · '))}</small></span><span class="valor">${o.valor ? brl(o.valor) : ''}</span></button></li>`).join('')}</ul>`}</main>`,
+    ${rotina === null ? '<p class="fraco">Buscando no ERP…</p>' : agenda()}</main>`,
+
+  clientes: () => `${topo('Seus clientes', 'inicio')}<main>${falha()}<label class="campo"><span>Procurar</span><input type="search" data-busca value="${esc(busca)}" autocomplete="off" placeholder="Nome, cidade ou número"></label><div id="achados">${rotina ? listaClientes(procurados()) : '<p class="fraco">Buscando no ERP…</p>'}</div></main>`,
+
+  ficha: () => (ficha && ficha.id === idFicha() ? telaFicha() : `${topo('Cliente', 'inicio')}<main>${falha() || '<p class="fraco">Buscando no ERP…</p>'}</main>`),
 
   cliente: () => `${topo('Novo orçamento', 'inicio')}${passos(0)}<main>${falha()}
     <label class="foto ${ocupado === 'conta' ? 'lendo' : ''}"><input type="file" accept="image/*,application/pdf" data-arquivo ${ocupado ? 'disabled' : ''}>
@@ -97,6 +100,47 @@ const TELAS = {
     <p>O gestor recebeu o pedido no ERP e vai montar este orçamento. A oportunidade já está no seu nome no CRM.</p>${pedido.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}</main><footer>${botao('fim', 'Voltar ao início')}</footer>` : TELAS.inicio()),
 }
 const CIDADES_OPCOES = CIDADES.map((c) => `<option value="${esc(c)}">`).join('')
+const somaDias = (n) => { const x = new Date(`${rotina?.hoje || new Date().toISOString().slice(0, 10)}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
+const quando = (v) => (!v ? '' : v < rotina.hoje ? `Atrasada, era ${dataBR(v)}` : v === rotina.hoje ? 'Hoje' : dataBR(v))
+const linha = (o, texto, lado = '', alerta = false) => `<li><a href="#/ficha/${o.id}"><span><b>${esc(o.cliente)}</b><small${alerta ? ' class="alerta"' : ''}>${esc(texto)}</small></span>${lado ? `<span class="valor">${lado}</span>` : ''}</a></li>`
+const lista = (itens) => `<ul class="lista">${itens.join('')}</ul>`
+const parada = (o) => [o.etapa_nome, o.dias_etapa ? `há ${o.dias_etapa} ${o.dias_etapa === 1 ? 'dia' : 'dias'}` : '', o.cidade].filter(Boolean).join(', ')
+const listaClientes = (l) => (l.length ? lista(l.slice(0, 200).map((o) => linha(o, [o.numero, o.etapa_nome, o.cidade].filter(Boolean).join(' · '), o.valor ? brl(o.valor) : ''))) : '<p class="fraco">Nenhum cliente encontrado.</p>')
+const semAcento = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const procurados = () => { const p = semAcento(busca).split(/\s+/).filter(Boolean); return rotina.clientes.filter((o) => { const t = semAcento(`${o.cliente} ${o.cidade} ${o.numero}`); return p.every((x) => t.includes(x)) }) }
+function agenda() {
+  const fazerHoje = rotina.clientes.filter((o) => o.data && o.data <= rotina.hoje).sort((a, b) => a.data.localeCompare(b.data))
+  const parados = rotina.clientes.filter((o) => o.parado).sort((a, b) => b.dias_etapa - a.dias_etapa), mostra = todosParados ? parados : parados.slice(0, 5)
+  return `<section><h2>Para fazer hoje${fazerHoje.length ? ` (${fazerHoje.length})` : ''}</h2>${fazerHoje.length ? lista(fazerHoje.map((o) => linha(o, `${quando(o.data)}. ${o.tarefa}`, '', o.data < rotina.hoje))) : '<p class="fraco">Nenhuma tarefa para hoje.</p>'}</section>
+    <section><h2>Clientes parados${parados.length ? ` (${parados.length})` : ''}</h2>${parados.length ? `<p class="fraco">Sem próxima ação marcada.</p>${lista(mostra.map((o) => linha(o, parada(o))))}${parados.length > mostra.length ? '<button class="b sec" data-acao="verParados">Ver todos os parados</button>' : ''}` : '<p class="fraco">Nenhum cliente parado.</p>'}</section>
+    <button class="b sec" data-ir="clientes">Todos os seus clientes (${rotina.clientes.length})</button>`
+}
+const DIAS = [[1, 'Amanhã'], [3, '3 dias'], [7, '1 semana']]
+const escolheData = () => `<div class="opcoes">${DIAS.map(([n, r]) => `<button type="button" class="op" data-dia="${somaDias(n)}" aria-pressed="${form.data === somaDias(n)}">${r}</button>`).join('')}</div>
+  <label class="campo"><span>Data</span><input type="date" data-form-campo="data" min="${rotina.hoje}" value="${esc(form.data || '')}"></label>`
+const texto = (k, rotulo, linhas = 3) => `<label class="campo"><span>${rotulo}</span><textarea data-form-campo="${k}" rows="${linhas}" maxlength="1500">${esc(form[k] || '')}</textarea></label>`
+const painel = (titulo, corpo, acao, rotulo) => `<section class="painel"><h2>${titulo}</h2>${falha()}${corpo}${botao(acao, rotulo)}<button class="b sec" data-abrir="">Cancelar</button></section>`
+const PAINEIS = {
+  adiar: () => painel('Mudar a data', escolheData(), 'adiar', 'Salvar a nova data'),
+  agendar: () => painel('Próxima ação', `<label class="campo"><span>O que fazer</span><input data-form-campo="texto" maxlength="300" value="${esc(form.texto || '')}"></label>${escolheData()}`, 'agendar', 'Marcar'),
+  anotar: () => painel('Anotar conversa', `<div class="opcoes quatro">${opcoes.conversas.map((t) => `<button type="button" class="op" data-tipo="${t}" aria-pressed="${form.tipo === t}">${t}</button>`).join('')}</div>${texto('texto', 'O que foi conversado')}`, 'anotar', 'Salvar anotação'),
+  perder: () => painel('Marcar como perdido', `<div class="opcoes uma">${['Achou caro', 'Fechou com outra empresa', 'Desistiu do projeto', 'Não responde'].map((t) => `<button type="button" class="op" data-motivo="${t}" aria-pressed="${form.motivo === t}">${t}</button>`).join('')}</div>${texto('motivo', 'Motivo', 2)}`, 'perder', 'Confirmar que perdeu'),
+  fechar: () => painel('Cliente fechou', `<p>O gestor recebe um aviso no ERP, confere e registra a venda.</p><label class="campo"><span>Valor combinado (R$)</span><input data-form-campo="valor" inputmode="decimal" value="${esc(form.valor || '')}"></label>
+    <fieldset><legend>Forma de pagamento</legend><div class="opcoes uma">${Object.entries(opcoes.formas).map(([k, n]) => `<button type="button" class="op" data-pagto="${k}" aria-pressed="${form.forma === k}">${n}</button>`).join('')}</div></fieldset>${texto('obs', 'Observação (opcional)', 2)}`, 'fechar', 'Avisar o gestor'),
+}
+function telaFicha() {
+  const f = ficha, zap = f.telefone.length >= 10
+  const cabeca = topo(esc(f.cliente), 'inicio')
+  if (aberto) return `${cabeca}<main>${PAINEIS[aberto]()}</main>`
+  return `${cabeca}<main>${falha()}
+    <section class="precao">${f.valor ? `<strong class="menor">${brl(f.valor)}</strong>` : ''}<span>${esc([f.etapa_nome, f.dias_etapa ? `há ${f.dias_etapa} ${f.dias_etapa === 1 ? 'dia' : 'dias'}` : ''].filter(Boolean).join(' '))}</span><small>${esc([f.numero, f.cidade].filter(Boolean).join(' · '))}</small></section>
+    ${f.encerrada ? '<p class="aviso">Esta oportunidade está encerrada no CRM.</p>' : ''}${f.fechou_em ? `<p class="aviso">O gestor foi avisado em ${dataBR(f.fechou_em)} de que este cliente fechou.</p>` : ''}${(f.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
+    ${zap ? `<div class="dupla"><a class="b sec" href="tel:+55${f.telefone}">Ligar</a><a class="b sec" href="https://wa.me/55${f.telefone}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>` : '<p class="fraco">Sem telefone no CRM.</p>'}
+    ${f.orcamentos ? '<button class="b sec" data-acao="abrirPdf">Ver e enviar o orçamento</button>' : f.tipo === 'instalacao' && !f.encerrada ? '<button class="b sec" data-acao="orcar">Fazer orçamento</button>' : ''}
+    ${f.encerrada ? '' : `<section><h2>Tarefas</h2>${f.tarefas.length ? `<ul class="tarefas">${f.tarefas.map((t) => `<li><span><b>${esc(t.texto)}</b><small${t.data && t.data < rotina.hoje ? ' class="alerta"' : ''}>${esc([quando(t.data), t.hora].filter(Boolean).join(', '))}</small></span><div class="dupla"><button class="b pri" data-feita="${t.id}" ${ocupado ? 'disabled' : ''}>Feita</button><button class="b sec" data-abrir="adiar" data-tarefa="${t.id}">Mudar data</button></div></li>`).join('')}</ul>` : '<p class="fraco">Nenhuma tarefa marcada.</p>'}<button class="b sec" data-abrir="agendar">Marcar próxima ação</button></section>`}
+    <section><h2>Conversas</h2>${f.encerrada ? '' : '<button class="b sec" data-abrir="anotar">Anotar conversa</button>'}${f.historico.length ? `<ul class="historico">${f.historico.map((h) => `<li><small>${dataBR(h.quando)}, ${esc(h.tipo)}${h.por ? `, ${esc(h.por)}` : ''}</small><span>${esc(h.texto)}</span></li>`).join('')}</ul>` : '<p class="fraco">Nada anotado ainda.</p>'}</section>
+    ${f.encerrada ? '' : '<button class="link" data-abrir="perder">Marcar como perdido</button>'}</main><footer>${f.encerrada || f.fechou_em ? '' : '<button class="b pri" data-abrir="fechar">Cliente fechou</button>'}</footer>`
+}
 function achados() {
   return `<section class="achados"><h2>Este cliente já existe</h2>
     ${repetidos.oportunidades.map((o) => `<button class="op larga" data-usar-op="${o.id}" data-nome="${esc(o.cliente)}"><b>Continuar em ${esc(o.numero || 'oportunidade aberta')}</b><small>${esc(o.cliente)}${o.cidade ? `, ${esc(o.cidade)}` : ''}</small></button>`).join('')}
@@ -127,7 +171,15 @@ async function fazer(nome, fn) {
 
 // ------------------------------------------------------------------ ações
 async function abrirSessao() { const x = await api('eu'); pessoa = x.pessoa; opcoes = x; abrirRascunho() }
-async function carregarMeus() { try { meus = await api('orcamentos') } catch (e) { meus = meus || []; if (e.status !== 401) erro = e.message } if (tela() === 'inicio') desenhar() }
+async function carregarRotina() { try { rotina = await api('rotina') } catch (e) { if (e.status !== 401) { erro = e.message; rotina = rotina || { hoje: new Date().toISOString().slice(0, 10), clientes: [] } } } if (['inicio', 'clientes'].includes(tela())) desenhar() }
+async function carregarFicha() {
+  const id = idFicha(); if (ficha?.id !== id) ficha = null
+  try { const [f, r] = await Promise.all([api(`oportunidades/${id}`), rotina || api('rotina')]); if (id !== idFicha()) return; ficha = f; rotina = r } catch (e) { if (e.status !== 401) erro = e.message }
+  if (tela() === 'ficha') desenhar()
+}
+// toda ação da ficha devolve a ficha atualizada
+const agir = (nome, rota, corpo, depois) => fazer(nome, async () => { ficha = await api(`oportunidades/${ficha.id}/${rota}`, corpo()); aberto = ''; form = {}; scrollTo(0, 0); depois?.() })
+const lerValor = (v) => { const t = String(v || '').replace(/[^\d,.]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/\.(?=\d{3}(\D|$))/g, '')) || 0 }
 async function calcular() {
   const n = ++pedidoPreco
   preco = null; desenhar()
@@ -146,9 +198,10 @@ const guardarOp = (e) => { if (e.dados?.oportunidade_id) d.oportunidade_id = e.d
 const ACOES = {
   novo() { limpar(); ir('cliente') },
   fim() { limpar(); ir('inicio') },
-  async sair() { if (!confirm('Sair do app neste celular? O rascunho deste celular será apagado.')) return; limpar(); await api('sair', {}).catch(() => {}); pessoa = meus = null; ir('inicio') },
+  async sair() { if (!confirm('Sair do app neste celular? O rascunho deste celular será apagado.')) return; limpar(); await api('sair', {}).catch(() => {}); pessoa = rotina = ficha = null; ir('inicio') },
   conferirCliente: () => fazer('conferirCliente', async () => {
     if (!d.cidade.trim()) throw new Error('Informe a cidade da instalação.')
+    if (digitos(d.whatsapp).length < 10) throw new Error('Informe o WhatsApp com DDD.')
     if (d.oportunidade_id || d.cliente_id) return ir('consumo')
     const r = await api('repetidos', { nome: d.nome, whatsapp: digitos(d.whatsapp) })
     if (r.oportunidades.length || r.cadastros.length) repetidos = r; else ir('consumo')
@@ -164,12 +217,19 @@ const ACOES = {
     const antes = d.orcamento_id
     try { pronto = await api('orcamentos', { ...envio(), preco_visto: preco.preco }) } catch (e) { if (e.dados?.preco) preco = e.dados.preco; guardarOp(e) }
     pronto.atualizado = !!antes
-    Object.assign(d, { oportunidade_id: pronto.oportunidade_id, orcamento_id: pronto.orcamento_id, conta_nova: false }); arquivo = null; meus = null
+    Object.assign(d, { oportunidade_id: pronto.oportunidade_id, orcamento_id: pronto.orcamento_id, conta_nova: false }); arquivo = null
     soltarPdf(); ir('pronto'); buscarPdf(pronto.oportunidade_id)
   }),
   pdf() { erro = ''; soltarPdf(); desenhar(); buscarPdf(pronto.oportunidade_id) },
   mudarPreco() { ir('preco') },
-  abrir(b) { const o = meus.find((x) => String(x.id) === b.dataset.id); pronto = { oportunidade_id: o.id, cliente: o.cliente, numero: o.numero, valor: o.valor }; soltarPdf(); ir('pronto'); buscarPdf(o.id) },
+  verParados() { todosParados = true; desenhar() },
+  abrirPdf() { const o = ficha; pronto = { oportunidade_id: o.id, cliente: o.cliente, numero: o.numero, valor: o.valor }; soltarPdf(); ir('pronto'); buscarPdf(o.id) },
+  orcar() { const o = ficha; limpar(); Object.assign(d, { nome: o.cliente, whatsapp: o.telefone, cidade: o.cidade, oportunidade_id: o.id }); guardar(); ir('cliente') },
+  adiar: () => agir('adiar', 'tarefa', () => ({ tarefa_id: form.tarefa, data: form.data || 'falta' })),
+  agendar: () => agir('agendar', 'agendar', () => ({ texto: form.texto, data: form.data })),
+  anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto })),
+  perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), () => { ir('inicio') }),
+  fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), forma: form.forma, obs: form.obs })),
   async compartilhar() {
     const f = new File([pdf.blob], pdf.nome, { type: 'application/pdf' })
     if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: pdf.nome }) } catch (e) { if (e.name !== 'AbortError') { erro = 'O celular não abriu o compartilhamento. Baixe o PDF e envie pelo WhatsApp.'; desenhar() } } }
@@ -180,6 +240,13 @@ raiz.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return
   const x = b.dataset
   if (x.ir) return ir(x.ir)
+  if (x.abrir !== undefined) {
+    aberto = x.abrir; erro = ''
+    form = { tarefa: x.tarefa, tipo: 'WhatsApp', data: aberto === 'agendar' ? somaDias(1) : '', texto: aberto === 'agendar' ? 'Retornar ao cliente' : '', valor: ficha.valor ? ficha.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', forma: '' }
+    desenhar(); return scrollTo(0, 0)
+  }
+  if (x.feita) return agir('feita', 'tarefa', () => ({ tarefa_id: x.feita }))
+  for (const [k, c] of [['dia', 'data'], ['tipo', 'tipo'], ['motivo', 'motivo'], ['pagto', 'forma']]) if (x[k]) { form[c] = x[k]; return desenhar() }
   if (x.acao) return ACOES[x.acao](b)
   if (x.telhado) { if (d.telhado !== x.telhado) { d.telhado = x.telhado; kits = null; d.kit_id = null } guardar(); return desenhar() }
   if (x.kit) { d.kit_id = Number(x.kit); guardar(); return desenhar() }
@@ -190,6 +257,8 @@ raiz.addEventListener('click', (e) => {
 })
 let espera = 0
 raiz.addEventListener('input', (e) => {
+  if (e.target.dataset.busca !== undefined) { busca = e.target.value; document.getElementById('achados').innerHTML = rotina ? listaClientes(procurados()) : ''; return }
+  if (e.target.dataset.formCampo) { form[e.target.dataset.formCampo] = e.target.value; return }
   const k = e.target.dataset.campo; if (!k) return
   if (k === 'whatsapp' && e.inputType !== 'deleteContentBackward') e.target.value = foneBR(e.target.value)
   d[k] = e.target.value
@@ -215,7 +284,7 @@ raiz.addEventListener('change', (e) => {
 raiz.addEventListener('submit', (e) => {
   e.preventDefault()
   const f = new FormData(e.target)
-  fazer('entrar', async () => { await api('entrar', { usuario: f.get('usuario'), senha: f.get('senha') }); await abrirSessao(); meus = null; if (tela() === 'inicio') carregarMeus(); else aoTrocar() })
+  fazer('entrar', async () => { await api('entrar', { usuario: f.get('usuario'), senha: f.get('senha') }); await abrirSessao(); rotina = null; aoTrocar() })
 })
 function aoTrocar() {
   if (!pessoa) return desenhar()
@@ -223,7 +292,9 @@ function aoTrocar() {
   if (t === 'inicio' && d.orcamento_id) limpar()          // orçamento terminado: o próximo começa limpo
   if (t === 'consumo' && d.kit_id && !kits) ACOES.verKits()
   if (t === 'preco') { if (!d.kit_id) return ir('consumo'); return calcular() }
-  if (t === 'inicio') carregarMeus()
+  aberto = ''; form = {}
+  if (t === 'inicio' || t === 'clientes') carregarRotina()
+  if (t === 'ficha') carregarFicha()
   desenhar()
 }
 addEventListener('hashchange', aoTrocar)

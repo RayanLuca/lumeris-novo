@@ -48,10 +48,19 @@ footer { position: sticky; bottom: 0; background: var(--papel); padding: 12px 18
 .ola { font-size: 24px } .continuar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--linha) }
 .continuar div { display: grid; min-width: 0 } .continuar .b { width: auto; min-height: 44px }
 .lista, .feitos { list-style: none } .lista li { border-top: 1px solid var(--linha) } .lista li:last-child { border-bottom: 1px solid var(--linha) }
-.lista button { width: 100%; min-height: 64px; padding: 10px 0; background: none; border: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left }
+.lista a { width: 100%; min-height: 64px; padding: 10px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: inherit; text-decoration: none }
 .lista span { display: grid; min-width: 0 } .lista b { overflow-wrap: anywhere } .valor { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums }
 .precao { display: grid; gap: 4px } .precao strong { font-size: 34px; line-height: 1.15; font-variant-numeric: tabular-nums }
 .resumo { border-top: 1px solid var(--linha) } .resumo div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--linha); font-size: 15px } .resumo dt { color: var(--fraco) } .resumo dd { text-align: right; font-weight: 600 }
 .feitos li { padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: 15px }
 #app[data-tela=entrar] { background: var(--preto) } .login { align-content: center; justify-items: center; gap: 32px } .login img { max-width: 80%; height: auto }
 .login form { width: 100%; background: #fff; border-radius: 12px; padding: 24px 20px; display: grid; gap: 16px }
+
+section { min-width: 0 } main > section:not(.precao):not(.continuar) { display: grid; gap: 10px } main > section > h2 { margin-top: 6px }
+.alerta { color: var(--erro); font-weight: 600 }
+textarea { font: inherit; width: 100%; padding: 10px 14px; border: 1px solid #8b897f; border-radius: 8px; background: #fff; color: inherit; resize: vertical }
+.dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 8px } .opcoes.quatro { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.precao .menor { font-size: 26px }
+.tarefas, .historico { list-style: none } .tarefas li { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--linha) } .tarefas span, .historico li { display: grid; gap: 2px; overflow-wrap: anywhere }
+.historico li { padding: 10px 0; border-bottom: 1px solid var(--linha) } .historico span { font-size: 15px }
+.link { background: none; border: 0; min-height: 44px; color: var(--erro); text-decoration: underline; text-underline-offset: 4px }

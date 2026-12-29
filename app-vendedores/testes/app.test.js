@@ -9,7 +9,7 @@ const { criarServidor } = require("../servidor/index");
 const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini trilho"], [3, 12, 7.44, 781, "Colonial"]]
   .map(([id, q, kwp, g, estrutura]) => ({ id, nome: "NOME-INTERNO", modulo_marca: "Marca", modulo_wp: 620, modulo_qtd: q, inversores: [], estrutura, custo: 7777, custo_final: 8888, kwp, inversor_kw: 5, geracao_mes: g, ativo: true }));
 async function montar() {
-  const ops = [], avisos = [], feitos = []; let cortar = false;
+  const ops = [], avisos = [], feitos = [], ats = []; let cortar = false;
   const rotas = {
     "GET crm/opcoes": () => ({}), "GET kits": () => KITS, "GET precificacao/config": () => ({ valores: { lucro_padrao: 0.15 } }),
     "GET precificacao": () => ({ padrao: { lucro_pct: 0.01, tarifa: 0.95, validade_dias: 3, payback_max: 5, taxa_cartao: 0 } }),
@@ -27,7 +27,7 @@ async function montar() {
       if (req.headers.authorization !== "Bearer abc") return sai({}, 401);
       if (u.pathname === "/api/auth/session") return sai({ user: { name: "Pessoa Teste", username: "pessoa" } });
       let m = /^crm\/oportunidades\/(\d+)(?:\/(.+))?$/.exec(sub), v;
-      if (m) v = m[2] === "simulacoes" ? feitos.map((f, i) => ({ id: i + 1, modelo: "LE", status: "ABERTO", op: f.oportunidade_id })).filter((x) => x.op === Number(m[1])) : m[2] ? (req.method === "GET" ? [] : { ok: true }) : Object.assign(ops[m[1] - 1], b);
+      if (m) v = m[2] === "simulacoes" ? feitos.map((f, i) => ({ id: i + 1, modelo: "LE", status: "ABERTO", op: f.oportunidade_id })).filter((x) => x.op === Number(m[1])) : m[2] ? (req.method === "GET" ? ats.filter((x) => x.op === Number(m[1])) : m[2] === "atividades" ? (ats.push({ id: ats.length + 1, op: Number(m[1]), criado_em: "2027-01-01", feito_em: b.tarefa ? null : "2027-01-01", ...b }), { ok: true }) : { ok: true }) : Object.assign(ops[m[1] - 1], b);
       else if ((m = /^precificacao\/orcamentos\/(\d+)$/.exec(sub))) { feitos[m[1] - 1] = b; v = { id: Number(m[1]) }; }
       else { const f = rotas[`${req.method} ${sub}`]; v = f ? f(b) : undefined; }
       return v === undefined ? sai({ erro: "rota não prevista: " + sub }, 404) : v === null ? sai({}, 500) : sai(v);
@@ -42,14 +42,14 @@ async function montar() {
     if (rota === "entrar" && r.ok) cookie = r.headers.get("set-cookie").split(";")[0];
     const texto = await r.text(); return { s: r.status, texto, v: JSON.parse(texto) };
   };
-  return { p, ops, avisos, feitos, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
+  return { p, ops, avisos, feitos, ats, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
 }
 const D = { nome: "Cliente Fictício", whatsapp: "15900001111", cidade: "Sorocaba", consumo: 500, telhado: "Colonial", kit_id: 1, forma: "avista", desconto: 0 };
 
 test("login, sessão e pedido de fora", async () => {
   const t = await montar();
   try {
-    assert.equal((await t.p("orcamentos")).s, 401);
+    assert.equal((await t.p("rotina")).s, 401);
     assert.equal((await t.p("entrar", { usuario: "pessoa", senha: "errada" })).s, 401);
     assert.equal((await t.p("entrar", { usuario: "pessoa", senha: "certa" })).s, 200);
     assert.equal((await t.p("kits", D, { "x-app": "" })).s, 403);
@@ -81,5 +81,24 @@ test("gera uma vez só, mesmo quando a gravação cai no meio, e avisa o gestor 
     const m = await t.p("orcamentos", { ...D, desconto: 10, preco_visto: 9000, oportunidade_id: 1, orcamento_id: g.v.orcamento_id });
     assert.equal(m.v.orcamento_id, g.v.orcamento_id); assert.equal(m.v.gestor_avisado, true); assert.equal(t.avisos.length, 1); assert.equal(t.feitos.length, 1);
     assert.equal((await t.p("pedidos", { ...D, nome: "Cliente Grande", consumo: 9000 })).v.oportunidade_id, 2);
+  } finally { t.fim(); }
+});
+test("rotina: ficha, próxima ação e cliente fechou uma vez só, sem registrar venda", async () => {
+  const t = await montar();
+  try {
+    await t.p("entrar", { usuario: "pessoa", senha: "certa" });
+    const o = (await t.p("orcamentos", { ...D, preco_visto: 10000 })).v.oportunidade_id;
+    t.ops[0].valor_estimado = 10000;
+    assert.equal((await t.p("rotina")).v.clientes.length, 1);
+    assert.equal((await t.p(`oportunidades/${o}/agendar`, { data: "2020-01-01" })).s, 400);
+    assert.equal((await t.p(`oportunidades/${o}/agendar`, { data: "2099-02-31" })).s, 400);
+    assert.equal((await t.p(`oportunidades/${o}/anotar`, { tipo: "Ligação", texto: "Pediu prazo" })).v.historico[0].texto, "Pediu prazo");
+    assert.equal((await t.p(`oportunidades/${o}/fechar`, { valor: 0, forma: "avista" })).s, 400);
+    const f = await t.p(`oportunidades/${o}/fechar`, { valor: 9500, forma: "avista" });
+    assert.equal(f.v.etapa, "NEGOCIACAO"); assert.ok(f.v.fechou_em); assert.equal(t.avisos.length, 1); assert.match(t.avisos[0].texto, /No CRM está/);
+    assert.equal((await t.p(`oportunidades/${o}/fechar`, { valor: 9500, forma: "avista" })).s, 409); assert.equal(t.avisos.length, 1);
+    assert.equal((await t.p(`oportunidades/${o}/perder`, {})).s, 400);
+    assert.equal((await t.p(`oportunidades/${o}/perder`, { motivo: "Desistiu" })).v.encerrada, true);
+    assert.equal((await t.p("rotina")).v.clientes.length, 0);
   } finally { t.fim(); }
 });
