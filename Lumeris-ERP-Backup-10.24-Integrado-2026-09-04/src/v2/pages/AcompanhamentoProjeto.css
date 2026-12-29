@@ -1,0 +1,48 @@
+/* Acompanhamento do projeto (29/12/2026): cards no padrão de
+   Clientes/Estoque, escopado em .aco-* para não vazar. */
+.v2-app .aco-pagina { display: grid; gap: 14px; }
+.v2-app .aco-hero { border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: var(--card, #fff); }
+.v2-app .aco-voltar { margin-bottom: 10px; }
+.v2-app .aco-eyebrow { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.v2-app .aco-hero h2 { margin: 4px 0 2px; font-size: clamp(20px, 3.4vw, 28px); line-height: 1.2; overflow-wrap: anywhere; }
+.v2-app .aco-codigo { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v2-app .aco-hero p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.v2-app .aco-selos, .v2-app .aco-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.v2-app .aco-acoes .btn { flex: none; white-space: nowrap; width: auto; }
+.v2-app .aco-card { min-width: 0; }
+.v2-app .aco-card h3 { margin: 0 0 10px; }
+.v2-app .aco-card h4 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.v2-app .aco-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.v2-app .aco-fluxo { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.v2-app .aco-etapa { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; min-width: 0; }
+.v2-app .aco-etapa .aco-ponto { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 11px; }
+.v2-app .aco-etapa.feita { color: var(--muted); }
+.v2-app .aco-etapa.feita .aco-ponto { background: var(--ok, #1d7a3a); border-color: var(--ok, #1d7a3a); color: #fff; }
+.v2-app .aco-etapa.atual { border-color: var(--gold-deep); background: var(--gold-soft); }
+.v2-app .aco-etapa.atual .aco-ponto { border-color: var(--gold-deep); color: var(--gold-deep); font-size: 9px; }
+.v2-app .aco-etapa small { color: var(--gold-deep); font-weight: 800; text-transform: uppercase; font-size: 10px; letter-spacing: .05em; }
+.v2-app .aco-falta { margin: 12px 0 0; overflow-wrap: anywhere; }
+.v2-app .aco-pendencias { margin: 10px 0 0; padding-left: 18px; color: var(--warn, #9a6200); }
+.v2-app .aco-linha { display: grid; grid-template-columns: minmax(110px, .8fr) minmax(0, 1.6fr); gap: 6px 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.v2-app .aco-linha span { color: var(--muted); font-size: 13px; }
+.v2-app .aco-linha strong { min-width: 0; overflow-wrap: anywhere; }
+.v2-app .aco-item { display: grid; gap: 1px; padding: 7px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.v2-app .aco-item strong, .v2-app .aco-item span { overflow-wrap: anywhere; }
+.v2-app .aco-item span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.v2-app .aco-vazio { border: 1.5px dashed var(--line); border-radius: 10px; padding: 14px; color: var(--muted); font-size: 13.5px; }
+.v2-app .aco-obs { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.v2-app .aco-tempo { list-style: none; margin: 0; padding: 0; display: grid; }
+.v2-app .aco-tempo li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.v2-app .aco-tempo-data { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.v2-app .aco-tempo-txt { display: grid; min-width: 0; }
+.v2-app .aco-tempo-txt strong, .v2-app .aco-tempo-txt small { overflow-wrap: anywhere; }
+.v2-app .aco-tempo-txt small { color: var(--muted); }
+.v2-app .aco-carregando { padding: 30px 18px; text-align: center; color: var(--muted); }
+@media (max-width: 900px) {
+  .v2-app .aco-grade { grid-template-columns: minmax(0, 1fr); }
+  .v2-app .aco-tempo li { grid-template-columns: minmax(0, 1fr) auto; }
+  .v2-app .aco-tempo-data { grid-column: 1; }
+  .v2-app .aco-tempo-txt { grid-column: 1; }
+  .v2-app .aco-tempo .badge { grid-column: 2; grid-row: 1 / span 2; }
+  .v2-app .aco-linha { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

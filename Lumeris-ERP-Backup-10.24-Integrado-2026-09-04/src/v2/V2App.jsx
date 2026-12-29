@@ -43,6 +43,7 @@ import Rh from './pages/Rh'
 import FolhaPagamento from './pages/FolhaPagamento'
 import Relatorios from './pages/RelatoriosAbas'
 import ClientesFiscais from './pages/Clientes'
+import AcompanhamentoProjeto from './pages/AcompanhamentoProjeto'
 import Bonificacao from './pages/Bonificacao'
 import Parametros from './pages/Parametros'
 // fonte Montserrat embutida no build (mesma da Aplicação 2, funciona offline)
@@ -136,6 +137,7 @@ export default function V2App() {
   const [rotaCrm, setRotaCrm] = useState('crm')
   const [rotaVisao, setRotaVisao] = useState('obras')
   const [abrirProjeto, setAbrirProjeto] = useState(null) // {pagina, id}: abrir direto dentro do projeto (vindo de Clientes e serviços)
+  const [acompanhamento, setAcompanhamento] = useState(null) // {tab, id}: acompanhamento sem financeiro, dentro da view de Clientes
   const carregando = useRef(false)
 
   const papelRef = useRef(null)
@@ -207,6 +209,18 @@ export default function V2App() {
       if (btn) { btn.scrollIntoView({ block: 'center' }); btn.focus() }
       return
     }
+    // acompanhamento/<tab>/<id>: mora na view de Clientes (mesma permissão
+    // de quem selecionou o projeto lá); voltar restaura busca/página.
+    if (pagina === 'acompanhamento') {
+      const [, tab, id] = String(p).split('/')
+      if (tab && /^\d+$/.test(id || '')) {
+        setAcompanhamento({ tab, id: Number(id) })
+        if (typeof window.LumerisSetView === 'function') window.LumerisSetView('v2-clientes-fiscais')
+        window.scrollTo(0, 0)
+      }
+      return
+    }
+    if (pagina === 'clientes_fiscais' || pagina === 'clientes') setAcompanhamento(null)
     const view = V2_VIEWS[pagina] || app1[pagina]
     if (!view) return
     if (pagina === 'instalacoes') setRotaInstalacoes('instalacoes')
@@ -282,7 +296,9 @@ export default function V2App() {
     seguro: crud('seguro'),
     monitoramento: crud('monitoramento'),
     continua: crud('continua'),
-    clientes_fiscais: <ClientesFiscais />,
+    clientes_fiscais: acompanhamento
+      ? <AcompanhamentoProjeto tab={acompanhamento.tab} id={acompanhamento.id} onVoltar={() => setAcompanhamento(null)} />
+      : <ClientesFiscais />,
     conciliacao: <Conciliacao />,
     pagar: <ContasLista tipo="pagar" />,
     receber: <ContasLista tipo="receber" />,

@@ -19,6 +19,12 @@ export function rotaProjeto(p) {
   const tela = p.tab === 'seguros' && p.tipo === 'Monitoramento' ? 'monitoramento' : TELA[p.tab]
   return tela && p.id ? `${tela}/${p.id}` : tela
 }
+// Acompanhamento (29/12/2026): selecionar o projeto na janelinha abre a
+// tela de acompanhamento dele (processo inteiro, sem financeiro); o
+// cadastro continua alcançável pelo botão dentro dela.
+export function rotaAcompanhamento(p) {
+  return p.tab && p.id ? `acompanhamento/${p.tab}/${p.id}` : rotaProjeto(p)
+}
 // Busca/página sobrevivem à ida ao projeto e à volta (a tela desmonta ao trocar).
 let buscaGuardada = '', paginaGuardada = 0
 // Nome gravado com dupla codificacao (UTF-8 lido como latin1: "AcentuaÃ§Ã£o"):
@@ -57,7 +63,7 @@ function Historico({ id }) {
     <h4>Histórico de projetos e serviços · {h.qtd} {h.qtd === 1 ? 'registro' : 'registros'} · {brl(h.total)}</h4>
     {h.qtd === 0 ? <div className="muted">Nenhum projeto ligado. Ligue pelo campo “Cliente (cadastro)” dentro do projeto.</div>
       : <div className="tablewrap"><table className="t"><thead><tr><th>Data</th><th>Projeto</th><th>Tipo</th><th>Nome no projeto</th><th>Empresa</th><th className="num">Valor</th></tr></thead><tbody>
-        {h.projetos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(rotaProjeto(p))} title="Abrir este projeto"><td>{dateBR(p.data)}</td><td>{p.codigo || p.cliente}</td><td>{p.tipo}</td><td>{p.cliente}</td><td>{p.empresa}</td><td className="num">{brl(p.valor)}</td></tr>)}
+        {h.projetos.map((p) => <tr key={p.tab + p.id} className="click" onClick={() => go(rotaAcompanhamento(p))} title="Ver o acompanhamento deste projeto"><td>{dateBR(p.data)}</td><td>{p.codigo || p.cliente}</td><td>{p.tipo}</td><td>{p.cliente}</td><td>{p.empresa}</td><td className="num">{brl(p.valor)}</td></tr>)}
       </tbody></table></div>}
   </div>
 }
@@ -215,12 +221,12 @@ function SemVinculo({ mudou }) {
 
 function ServicosDoCliente({ c, podeValor, onAbrir }) {
   const { go } = useApp()
-  const abrir = (p) => { if (onAbrir) onAbrir(); go(rotaProjeto(p)) }
+  const abrir = (p) => { if (onAbrir) onAbrir(); go(rotaAcompanhamento(p)) }
   if (!c.servicos || c.servicos.length === 0)
     return <div className="cli-sem-servico">Nenhum serviço ou projeto ligado a este cliente ainda.</div>
   return <div className={`cli-servicos${podeValor ? '' : ' sem-valor'}`}>
     <div className="cli-serv-cab" aria-hidden="true"><span>Projeto</span><span>Serviço</span><span>Status</span><span>Data</span><span>Vigência até</span>{podeValor && <span className="num">Valor</span>}</div>
-    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Abrir este projeto">
+    {c.servicos.map((p) => <div key={p.tab + p.id} className="cli-servico" role="button" tabIndex={0} onClick={() => abrir(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(p) } }} title="Ver o acompanhamento deste projeto">
       <span className="cli-codigo" title={p.codigo || p.cliente || ''}>{p.codigo || p.cliente || 'Sem código'}</span>
       <span className="cli-tipo">{p.tipo}</span>
       <span className={classeStatus(p.status)}>{p.status || 'Sem status'}</span>
@@ -243,7 +249,7 @@ function JanelaCliente({ c, podeValor, onClose, onEditar }) {
         {meta && <span>{meta}</span>}
         <span className="cli-janela-contagem">{c.qtd_servicos} {c.qtd_servicos === 1 ? 'projeto' : 'projetos'}{podeValor && c.qtd_servicos > 0 ? ` · ${brl(c.total_servicos)}` : ''}</span>
       </div>
-      <p className="sub cli-janela-ajuda">Selecione o projeto que você quer abrir e mexer.</p>
+      <p className="sub cli-janela-ajuda">Selecione o projeto para ver o acompanhamento dele: etapa, agenda, materiais e entrega, sem a parte financeira.</p>
       <ServicosDoCliente c={c} podeValor={podeValor} onAbrir={onClose} />
     </Modal>
   )
