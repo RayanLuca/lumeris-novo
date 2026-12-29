@@ -501,6 +501,7 @@ async function definirIdProjeto(ctx, quem, ip, rid, d0) {
     await historico(tx, ctx, rid, "ID", atual ? `ID do projeto: ${str(o.numero).trim()} → ${novo}` : `ID do projeto: ${novo}`);
     await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, o, { ...o, numero: novo });
   });
+  require("./pasta-proposta").garantirEmSegundoPlano(rid);
   return obterOportunidade(ctx, rid);
 }
 
@@ -751,6 +752,7 @@ async function criarOportunidade(ctx, quem, ip, d) {
     await registrarTrilha(tx, quem, ip, "criar", "crm_oportunidades", id, null, o);
     return id;
   });
+  require("./pasta-proposta").garantirEmSegundoPlano(rid);
   return obterOportunidade(ctx, rid);
 }
 
@@ -763,6 +765,7 @@ async function historico(db, ctx, oportId, tipo, texto) {
 }
 
 async function alterarOportunidade(ctx, quem, ip, rid, d) {
+  let idNovo = false;
   await transacao(async (tx) => {
     // mesma ordem de trava da venda: numeração antes da linha
     if ("tipo" in asMap(d)) await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
@@ -800,6 +803,7 @@ async function alterarOportunidade(ctx, quem, ip, rid, d) {
       const idAtual = idDaOportunidade(antes.numero);
       if (idAtual && idAtual.sigla !== SIGLA[o.tipo]) {
         o.numero = await montarId(tx, SIGLA[o.tipo], hojeIso());
+        idNovo = true;
         await historico(tx, ctx, rid, "ID", `ID do projeto: ${str(antes.numero).trim()} → ${o.numero}`);
       }
     }
@@ -810,6 +814,7 @@ async function alterarOportunidade(ctx, quem, ip, rid, d) {
     await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, antes,
       await linha(tx, "crm_oportunidades", rid));
   });
+  if (idNovo) require("./pasta-proposta").garantirEmSegundoPlano(rid);
   return obterOportunidade(ctx, rid);
 }
 
@@ -2125,6 +2130,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
       } else if (rid !== null && n === 4) {
         await checarOpCtx(ctx, poolDb, rid);
         const acao = partes[3];
+        if (acao === "pasta" && method === "POST") return ok(await require("./pasta-proposta").garantirPasta(rid));
         if (acao === "id-projeto" && method === "PUT") return ok(await definirIdProjeto(ctx, quem, ip, rid, corpo));
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));

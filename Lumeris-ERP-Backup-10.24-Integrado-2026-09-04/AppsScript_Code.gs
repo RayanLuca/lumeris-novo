@@ -11,6 +11,9 @@
 //     Drive da conta lumeris.engenharia@gmail.com. Dentro dela o ERP cria
 //     "L#### - Nome do cliente" > "LE/LMN/LSS ... - Tipo" > subpastas
 //     01- Proposta ... 06- Notas e outros (29/12/2026).
+//   LUMERIS_PROPOSTAS_FOLDER_ID = ID da pasta "02- Propostas", onde o ERP cria a pasta do
+//     cliente ("LE 1438-12-26- Nome") quando a oportunidade ganha o ID. Para mudar de
+//     Drive, troque só este ID.
 //
 // A pasta precisa ser configurada por ID, e não por nome: um Web App do Apps
 // Script não possui uma "pasta atual" confiável e, sem esse vínculo, poderia
@@ -78,6 +81,7 @@ function doPost(e) {
         }
       });
     }
+    if (body.action === "drive.ensureProposalFolder") return jsonResponse(ensureProposalFolder(body));
     if (body.action === "drive.ensureTree") return jsonResponse(ensureClientProjectTree(body));
     if (body.action === "drive.uploadProjectFile") return jsonResponse(uploadProjectFile(body));
     if (body.action === "crm.createLeadFolder") return jsonResponse(createLeadFolder(body));
@@ -101,6 +105,54 @@ function doPost(e) {
   }
 }
 
+
+// ------------------------------------------------- pasta da proposta
+// "02- Propostas" > subpasta do tipo > (ano) > "LE 1438-12-26- Nome". Só cria ou renomeia a
+// pasta do próprio ID: se já existe uma com o mesmo número (feita à mão, sigla antiga ou com
+// zero à esquerda), usa ela como está. Se o ID mudou, renomeia só a pasta que o próprio ERP
+// criou para aquela oportunidade; pasta feita à mão não é renomeada. Nunca apaga.
+var PROPOSALS_ROOT_FOLDER_ID_PROPERTY = "LUMERIS_PROPOSTAS_FOLDER_ID";
+function erroDrive_(code, message) { var e = new Error(message); e.code = code; return e; }
+function ensureProposalFolder(body) {
+  var numero = Number(body.numero), siglas = [String(body.sigla || ""), String(body.siglaAntiga || "")].filter(String);
+  var nome = sanitizeDriveName(body.folderName), caminho = body.caminho || [];
+  if (!(numero > 0) || !siglas.length || !body.folderName || !caminho.length) throw erroDrive_("invalid_proposal_folder", "Dados da pasta incompletos.");
+  var rootId = String(PropertiesService.getScriptProperties().getProperty(PROPOSALS_ROOT_FOLDER_ID_PROPERTY) || "").trim();
+  if (!rootId) throw erroDrive_("proposals_root_not_configured", "Configure LUMERIS_PROPOSTAS_FOLDER_ID.");
+  var root;
+  try { root = DriveApp.getFolderById(rootId); }
+  catch (_) { throw erroDrive_("proposals_root_not_accessible", "Pasta 02- Propostas sem acesso."); }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var pai = root;
+    for (var i = 0; i < caminho.length; i++) {
+      var parte = sanitizeDriveName(caminho[i]);
+      var filhos = pai.getFoldersByName(parte);
+      // o ano novo é criado; a subpasta do tipo precisa existir, para não abrir outra por engano
+      if (filhos.hasNext()) pai = filhos.next();
+      else if (/^20\d{2}$/.test(parte)) pai = pai.createFolder(parte);
+      else throw erroDrive_("proposal_path_not_found", "Subpasta não encontrada: " + parte);
+    }
+    var re = new RegExp("^\\s*(?:" + siglas.map(function (s) { return s.replace(/[^A-Z]/gi, ""); }).join("|") + ")[\\s-]*0*" + numero + "-\\d{1,2}-", "i");
+    var pastas = pai.getFolders(), achada = null;
+    while (pastas.hasNext()) {
+      var f = pastas.next();
+      if (re.test(f.getName()) && (!achada || f.getName().length < achada.getName().length)) achada = f;
+    }
+    var criada = false, marca = "lumeris-oportunidade:" + Number(body.oportunidadeId || 0) + ";";
+    if (!achada && body.folderId) {
+      var propria = pastaPorId_(body.folderId, rootId);
+      if (propria && String(propria.getDescription() || "").indexOf(marca) >= 0) {
+        propria.setName(nome);
+        propria.moveTo(pai);
+        achada = propria;
+      }
+    }
+    if (!achada) { achada = pai.createFolder(nome); achada.setDescription(marca); criada = true; }
+    return { ok: true, created: criada, folderId: achada.getId(), folderUrl: achada.getUrl(), folderName: achada.getName() };
+  } finally { lock.releaseLock(); }
+}
 
 // ------------------------------------------------- pastas cliente/projeto
 // Estrutura padronizada (29/12/2026): dentro da raiz configurada

@@ -481,6 +481,12 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (e === 'PERDIDO') { motivo = window.prompt('Motivo da perda:', o.motivo_perda || ''); if (!motivo || !motivo.trim()) return }
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { etapa: e, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); setO({ ...VAZIA, ...r }); setToast(`Etapa: ${NOMES_ETAPA[e]}.`) } catch (er) { setErro(er.message) }
   }
+  // a pasta nasce junto com o ID; se o Drive falhou na hora, este clique cria
+  async function abrirPasta() {
+    if (o.pasta_proposta_url) { window.open(o.pasta_proposta_url, '_blank', 'noopener'); return }
+    setToast('Procurando a pasta no Drive…')
+    try { const r = await api(`crm/oportunidades/${o.id}/pasta`, { method: 'POST', body: {} }); setO((x) => ({ ...x, pasta_proposta_url: r.url })); setToast(`Pasta pronta: ${r.nome}. Clique de novo em abrir pasta.`) } catch (e) { setToast(''); setErro(e.message) }
+  }
   async function abrirCadastro() {
     try { const l = await api(`fiscal/tomadores?q=${encodeURIComponent(o.cliente_nome)}`); const c = l.find((x) => String(x.id) === String(o.cliente_id)); if (c) setCadastro(c); else setErro('Não achei o cadastro deste cliente: abra em Clientes.') } catch (e) { setErro(e.message) }
   }
@@ -511,7 +517,8 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       <button className="btn" onClick={voltar}>← Voltar ao CRM</button>
       <div className="op-tit">
         <small>{o.id ? (o.codigo_projeto ? <b className="op-id" style={{ color: 'var(--ink)', fontSize: 15 }}>{converterCodigoComercial(o.codigo_projeto)}</b> : 'Sem ID') : 'Nova oportunidade'}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}
-          {o.id && o.tipo && !ganho && <> <button type="button" className={o.codigo_projeto ? 'link' : 'btn sm'} onClick={() => setMudarId(true)}>{o.codigo_projeto ? 'trocar ID' : 'Gerar ID'}</button></>}</small>
+          {o.id && o.tipo && !ganho && <> <button type="button" className={o.codigo_projeto ? 'link' : 'btn sm'} onClick={() => setMudarId(true)}>{o.codigo_projeto ? 'trocar ID' : 'Gerar ID'}</button></>}
+          {o.id && o.codigo_projeto && (o.pasta_proposta_url || !ganho) && <> <button type="button" className="link" onClick={abrirPasta}>abrir pasta</button></>}</small>
         <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
       </div>
       <div className="op-empresa" role="group" aria-label="Empresa do projeto"><small>Empresa</small>
@@ -560,7 +567,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
       </section>
     </div>
-    {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
+    {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto, pasta_proposta_url: null })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
     {contrato && <ContratoModal oportunidade={o} onClose={() => { setContrato(false); verFaltas() }} />}
     {cadastro && <ClienteModal semExcluir c={cadastro} onClose={() => setCadastro(null)} onSalvo={(m) => { setCadastro(null); setToast(m); recarregar() }} />}
     {dadosCtr && <DadosContrato onClose={() => setDadosCtr(false)} onSalvo={() => { setDadosCtr(false); setToast('Dados do contrato salvos.'); verFaltas() }} />}
