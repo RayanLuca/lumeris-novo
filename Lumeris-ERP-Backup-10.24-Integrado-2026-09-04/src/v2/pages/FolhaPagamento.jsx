@@ -6,8 +6,8 @@ import { Folha, ImportarContabil, Rateio } from './Rh'
 
 // Folha de pagamento (4/12/2026): saiu de RH e Pessoas. Uma aba por pagamento, com os valores prontos para somar e pagar:
 // cooperados (fechamento no dia 01, pagos dia 5), Flash (fechado no dia 25 para o mês seguinte), CLT adiantamento (dia 15)
-// e saldo (dia 5, com INSS, IRRF, contribuição e VT), estagiários (dia 5). Regra única para todos os vínculos: hora =
-// salário ÷ 220; extra +50% em dia útil e sábado, +100% em domingo e feriado; falta = salário ÷ 30. Os valores vêm do
+// e saldo (dia 5, com INSS, IRRF, contribuição e VT), estagiários (dia 5). Regra dos vínculos: hora =
+// salário ÷ 220 (CLT ÷ 210 desde 16/12/2026); extra +50% em dia útil e sábado, +100% em domingo e feriado; falta = salário ÷ 30. Os valores vêm do
 // Controle de presença e podem ser trocados numa exceção (o valor digitado vale só naquele mês e pessoa).
 
 const ABAS = [['resumo', 'Resumo e contas a pagar'], ['coop', 'Cooperados · fechamento dia 01'], ['flash', 'Flash · dia 25'],

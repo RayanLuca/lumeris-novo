@@ -70,8 +70,8 @@ export function FuncionarioModal({ f, onClose, onSalvo, rh }) {
         <Field label={clt ? 'Salário (R$/mês)' : est ? 'Bolsa (R$)' : ed.remuneracao_base === 'dia' ? 'Diária (R$/dia)' : 'Valor mensal (R$)'}><input type="number" step="0.01" value={ed.salario ?? ''} onChange={u('salario')} />
           {Number(ed.salario) > 0 && (() => {
             const dia = !clt && ed.remuneracao_base === 'dia'
-            const h = Number(ed.salario) / (dia ? 8 : 220)
-            return <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>Valor da hora {brl(h)} (salário ÷ 220) · extra em dia útil e sábado (+50%) {brl(h * 1.5)} · domingo e feriado (+100%) {brl(h * 2)} · falta {brl(Number(ed.salario) / 30)}/dia. Também é a hora usada no custo das obras.</div>
+            const h = Number(ed.salario) / (dia ? 8 : clt ? 210 : 220)
+            return <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>Valor da hora {brl(h)} (salário ÷ {clt ? 210 : 220}) · extra em dia útil e sábado (+{clt ? 60 : 50}%) {brl(h * (clt ? 1.6 : 1.5))} · domingo e feriado (+100%) {brl(h * 2)} · falta {brl(Number(ed.salario) / 30)}/dia. Também é a hora usada no custo das obras.</div>
           })()}</Field>
         {clt && <Field label="Vale-alimentação (R$/mês, pago na folha)"><input type="number" step="0.01" value={ed.va_mensal ?? ''} onChange={u('va_mensal')} placeholder="ex.: 509,98" /></Field>}
         {(clt || est) && <Field label="Vale-transporte (R$ por dia trabalhado)"><input type="number" step="0.01" value={ed.vt_dia ?? ''} onChange={u('vt_dia')} /></Field>}
@@ -139,7 +139,7 @@ export function FolhaParam() {
   if (!p) return null
   const inp = (k, lab, step = '0.01') => <Field label={lab}><input type="number" step={step} value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} /></Field>
   async function salvar() {
-    const chaves = ['folha_jornada_horas', 'folha_meio_periodo_horas', 'folha_horas_mes', 'folha_tolerancia_atraso_min', 'folha_adicional_extra_pct', 'folha_adicional_domingo_pct', 'folha_adicional_extra_clt_pct', 'folha_fgts_pct', 'folha_inss_iluminar_pct', 'folha_inss_lumeris_pct', 'folha_provisoes', 'folha_dia_adiantamento', 'folha_dia_saldo', 'folha_dia_cooperados', 'folha_dia_fechamento_flash', 'folha_dia_encargos']
+    const chaves = ['folha_jornada_horas', 'folha_meio_periodo_horas', 'folha_horas_mes', 'folha_horas_mes_clt', 'folha_tolerancia_atraso_min', 'folha_adicional_extra_pct', 'folha_adicional_domingo_pct', 'folha_adicional_extra_clt_pct', 'folha_fgts_pct', 'folha_inss_iluminar_pct', 'folha_inss_lumeris_pct', 'folha_provisoes', 'folha_dia_adiantamento', 'folha_dia_saldo', 'folha_dia_cooperados', 'folha_dia_fechamento_flash', 'folha_dia_encargos']
     await api('params', { method: 'PUT', body: Object.fromEntries(chaves.map((k) => [k, p[k]])) }); bump(); setToast('Regras da folha salvas.')
   }
   return (
@@ -148,7 +148,8 @@ export function FolhaParam() {
       <div className="fields" style={{ marginTop: 10 }}>
         {inp('folha_jornada_horas', 'Horas de um dia inteiro no Controle de presença', '0.5')}
         {inp('folha_meio_periodo_horas', 'Meio período (horas)', '0.5')}
-        {inp('folha_horas_mes', 'Horas do mês: salário ÷ horas = valor da hora (todos os vínculos)', '1')}
+        {inp('folha_horas_mes', 'Horas do mês: salário ÷ horas = valor da hora (cooperado e estágio; CLT até 15/12/2026)', '1')}
+        {inp('folha_horas_mes_clt', 'Só CLT, desde 16/12/2026 (jornada de 42 h): horas do mês. Vazio = 210', '1')}
         {inp('folha_tolerancia_atraso_min', 'Tolerância de atraso no dia (minutos). Até este tempo não desconta; passou, desconta o atraso inteiro', '1')}
         {inp('folha_adicional_extra_pct', 'Hora extra em dia útil e sábado (%)', '1')}
         {inp('folha_adicional_domingo_pct', 'Hora trabalhada em domingo e feriado (%)', '1')}
