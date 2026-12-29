@@ -11,6 +11,8 @@
 //     Drive da conta lumeris.engenharia@gmail.com. Dentro dela o ERP cria
 //     "L#### - Nome do cliente" > "LE/LMN/LSS ... - Tipo" > subpastas
 //     01- Proposta ... 06- Notas e outros (29/12/2026).
+//   LUMERIS_FISCAL_FOLDER_ID (opcional) = ID da pasta "07- Fiscal". Sem ela, o script usa a
+//     pasta "07- Fiscal" que fica ao lado de "06- Sistema ERP".
 //   LUMERIS_PROPOSTAS_FOLDER_ID = ID da pasta "02- Propostas", onde o ERP cria a pasta do
 //     cliente ("LE 1438-12-26- Nome") quando a oportunidade ganha o ID. Para mudar de
 //     Drive, troque só este ID.
@@ -84,6 +86,7 @@ function doPost(e) {
     if (body.action === "drive.ensureProposalFolder") return jsonResponse(ensureProposalFolder(body));
     if (body.action === "drive.ensureTree") return jsonResponse(ensureClientProjectTree(body));
     if (body.action === "drive.uploadProjectFile") return jsonResponse(uploadProjectFile(body));
+    if (body.action === "drive.enviarNotaFiscal") return jsonResponse(enviarNotaFiscal(body));
     if (body.action === "crm.createLeadFolder") return jsonResponse(createLeadFolder(body));
     if (body.action === "crm.uploadLeadFile") return jsonResponse(uploadLeadFile(body));
     if (body.action === "technical.createInspectionFolder") return jsonResponse(createTechnicalInspectionFolder(body));
@@ -151,6 +154,69 @@ function ensureProposalFolder(body) {
     }
     if (!achada) { achada = pai.createFolder(nome); achada.setDescription(marca); criada = true; }
     return { ok: true, created: criada, folderId: achada.getId(), folderUrl: achada.getUrl(), folderName: achada.getName() };
+  } finally { lock.releaseLock(); }
+}
+
+// ------------------------------------------------- notas no "07- Fiscal"
+// PDF e XML das notas: ano > empresa > mês > emitidas/recebidas (PDF ou XML) ou canceladas e
+// correções. Só aceita os nomes da estrutura combinada. O mesmo documento (body.doc) nunca é
+// gravado duas vezes; com fileId, move o arquivo que o próprio ERP enviou. Nunca apaga.
+var FISCAL_ROOT_FOLDER_ID_PROPERTY = "LUMERIS_FISCAL_FOLDER_ID", FISCAL_ROOT_NAME = "07- Fiscal";
+var FISCAL_NIVEIS = [/^20\d{2}$/, /^(01- Iluminar|02- Lumeris)$/,
+  /^(01- Janeiro|02- Fevereiro|03- Março|04- Abril|05- Maio|06- Junho|07- Julho|08- Agosto|09- Setembro|10- Outubro|11- Novembro|12- Dezembro)$/,
+  /^(01- Notas emitidas|02- Notas recebidas|03- Canceladas e correções)$/, /^(PDF|XML)$/];
+function pastaFiscal_() {
+  var id = String(PropertiesService.getScriptProperties().getProperty(FISCAL_ROOT_FOLDER_ID_PROPERTY) || "").trim();
+  if (id) {
+    try { return DriveApp.getFolderById(id); }
+    catch (_) { throw erroDrive_("fiscal_root_not_found", "LUMERIS_FISCAL_FOLDER_ID sem acesso."); }
+  }
+  var atual = getCrmAttachmentsRootFolder();
+  for (var i = 0; i < 3; i++) {
+    var pais = atual.getParents();
+    if (!pais.hasNext()) break;
+    atual = pais.next();
+    var achadas = atual.getFoldersByName(FISCAL_ROOT_NAME);
+    if (achadas.hasNext()) return achadas.next();
+  }
+  throw erroDrive_("fiscal_root_not_found", "Pasta 07- Fiscal não encontrada.");
+}
+function enviarNotaFiscal(body) {
+  var caminho = body.caminho || [], doc = String(body.doc || "").trim();
+  var cancelada = caminho[3] === "03- Canceladas e correções";
+  if (caminho.length !== (cancelada ? 4 : 5) || !/^[\w.:-]{5,120}$/.test(doc)) throw erroDrive_("invalid_fiscal_file", "Dados da nota incompletos.");
+  for (var i = 0; i < caminho.length; i++) if (!FISCAL_NIVEIS[i].test(String(caminho[i]))) throw erroDrive_("invalid_fiscal_file", "Pasta fora do padrão: " + caminho[i]);
+  var bytes = null;
+  if (!body.fileId) {
+    try { bytes = Utilities.base64Decode(body.base64 || ""); } catch (_) { throw erroDrive_("invalid_base64", "Arquivo inválido."); }
+    if (!bytes || !bytes.length) throw erroDrive_("empty_file", "Arquivo vazio.");
+    if (bytes.length > MAX_UPLOAD_BYTES) throw erroDrive_("file_too_large", "Arquivo grande demais.");
+  }
+  var marca = "lumeris-nota:" + doc + ";", nome = sanitizeDriveName(body.fileName || "nota");
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var raiz = pastaFiscal_(), pasta = raiz;
+    for (var j = 0; j < caminho.length; j++) pasta = findOrCreateChildFolder_(pasta, String(caminho[j]));
+    var arquivo = null, jaExistia = true, todos = pasta.getFiles();
+    while (todos.hasNext()) {
+      var f = todos.next();
+      if (String(f.getDescription() || "").indexOf(marca) >= 0) { arquivo = f; break; }
+    }
+    if (!arquivo && body.fileId) {
+      try { arquivo = DriveApp.getFileById(String(body.fileId)); } catch (_) { arquivo = null; }
+      if (!arquivo || arquivo.isTrashed() || !isFileInsideRoot_(arquivo, raiz.getId()) || String(arquivo.getDescription() || "").indexOf(marca) < 0)
+        throw erroDrive_("fiscal_file_not_found", "O arquivo enviado antes não está mais na pasta 07- Fiscal.");
+      arquivo.moveTo(pasta);
+    }
+    if (!arquivo) {
+      var ponto = nome.lastIndexOf("."), base = ponto > 0 ? nome.substring(0, ponto) : nome, ext = ponto > 0 ? nome.substring(ponto) : "", final = nome;
+      for (var v = 2; pasta.getFilesByName(final).hasNext(); v++) final = base + " (" + v + ")" + ext;
+      arquivo = pasta.createFile(Utilities.newBlob(bytes, sanitizeMimeType(body.mimeType), final));
+      arquivo.setDescription(marca);
+      jaExistia = false;
+    }
+    return { ok: true, jaExistia: jaExistia, fileId: arquivo.getId(), fileUrl: arquivo.getUrl(), fileName: arquivo.getName() };
   } finally { lock.releaseLock(); }
 }
 
