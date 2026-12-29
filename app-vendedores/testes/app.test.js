@@ -10,7 +10,7 @@ const { criarServidor } = require("../servidor/index");
 
 const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini trilho"], [3, 12, 7.44, 781, "Colonial"]]
   .map(([id, q, kwp, g, estrutura]) => ({ id, nome: "NOME-INTERNO", modulo_marca: "Marca", modulo_wp: 620, modulo_qtd: q, inversores: [], estrutura, custo: 7777, custo_final: 8888, kwp, inversor_kw: 5, geracao_mes: g, ativo: true }));
-async function montar(cartao, treino = false) {
+async function montar(cartao, treino = false, https = false) {
   const ops = [], avisos = [], feitos = [], ats = []; let cortar = false;
   const rotas = {
     "GET crm/opcoes": () => ({}), "GET kits": () => KITS, "GET precificacao/config": () => ({ valores: { lucro_padrao: 0.15 } }),
@@ -38,7 +38,7 @@ async function montar(cartao, treino = false) {
   await new Promise((r) => erp.listen(0, "127.0.0.1", r));
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), "app-vend-"));
   if (cartao) fs.writeFileSync(path.join(dados, "cartao.json"), JSON.stringify({ taxas: cartao }));
-  const app = criarServidor({ dados, treino, erpUrl: `http://127.0.0.1:${erp.address().port}` });
+  const app = criarServidor({ dados, treino, https, erpUrl: `http://127.0.0.1:${erp.address().port}` });
   await new Promise((r) => app.listen(0, "127.0.0.1", r));
   let cookie = "";
   const p = async (rota, corpo, cab = {}) => {
@@ -46,7 +46,8 @@ async function montar(cartao, treino = false) {
     if (rota === "entrar" && r.ok) cookie = r.headers.get("set-cookie").split(";")[0];
     const texto = await r.text(); return { s: r.status, texto, v: JSON.parse(texto) };
   };
-  return { p, ops, avisos, feitos, ats, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
+  const cru = (rota, corpo, cab) => fetch(`http://127.0.0.1:${app.address().port}/api/${rota}`, { method: "POST", headers: { "x-app": "1", ...cab }, body: JSON.stringify(corpo) });
+  return { p, cru, ops, avisos, feitos, ats, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
 }
 const D = { nome: "Cliente Fictício", whatsapp: "15900001111", cidade: "Sorocaba", consumo: 500, telhado: "Colonial", kit_id: 1, forma: "avista", desconto: 0 };
 
@@ -130,4 +131,19 @@ test("cartão parcelado: taxa embutida, exemplo só no treino, e sem tabela só 
     const s = (await sem.p("preco", c)).v; assert.equal(s.parcelas, null); assert.equal(s.sem_taxa_cartao, true);
     const e = (await treino.p("preco", c)).v; assert.equal(e.taxa_exemplo, true); assert.equal(e.parcelas.length, 7);
   } finally { t.fim(); sem.fim(); treino.fim(); }
+});
+test("internet: trava de senha errada, corpo grande sem login, cookie seguro e IP inventado", async () => {
+  const t = await montar(null, false, true), errar = (n, x) => t.p("entrar", { usuario: n, senha: "errada" }, { "x-forwarded-for": x });
+  try {
+    const juntas = await Promise.all(Array.from({ length: 12 }, (_, i) => errar("pessoa", `9.9.9.${i}, 1.1.1.1`)));   // o começo da lista é inventado
+    assert.equal(juntas.filter((r) => r.s === 401).length, 8); assert.equal(juntas.filter((r) => r.s === 429).length, 4);
+    assert.equal((await t.p("entrar", { usuario: "PESSOA", senha: "certa" }, { "x-forwarded-for": "1.1.1.1" })).s, 429);
+    for (let i = 0; i < 22; i++) await errar(`outro${i}`, "1.1.1.1");
+    assert.equal((await errar("mais-um", "1.1.1.1")).s, 429);
+    assert.equal((await t.p("orcamentos", { x: "a".repeat(3e6) })).s, 401);
+    assert.equal((await t.p("entrar", { usuario: "a", senha: "a".repeat(1e5) }, { "x-forwarded-for": "2.2.2.2" })).s, 413);
+    const r = await t.cru("entrar", { usuario: "pessoa", senha: "certa" }, { "x-forwarded-for": "3.3.3.3" });
+    assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /HttpOnly; SameSite=Strict; .*Secure/); assert.match(r.headers.get("strict-transport-security"), /max-age/);
+    assert.doesNotMatch(await r.text(), /abc|token/);
+  } finally { t.fim(); }
 });

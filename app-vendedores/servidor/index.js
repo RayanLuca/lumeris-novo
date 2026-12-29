@@ -10,16 +10,17 @@ const R = require("./orcamento");
 const V = require("./rotina");
 const Referencia = require("./referencia");
 const Cartao = require("./cartao");
+const { contador, ipDe } = require("./protecao");
 
 const COOKIE = "lumeris_app", LIMITE = 16 * 1024 * 1024, DURACAO = 8 * 3600;
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png",
   ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".webmanifest": "application/manifest+json", ".gz": "application/gzip", ".wasm": "application/wasm" };
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-function lerCorpo(req) {
+function lerCorpo(req, limite = LIMITE) {
   return new Promise((ok, falha) => {
     const partes = []; let total = 0;
-    req.on("data", (p) => { total += p.length; if (total > LIMITE) { falha(new ErroApp("Arquivo grande demais.", 413)); req.pause(); } else partes.push(p); });
+    req.on("data", (p) => { total += p.length; if (total > limite) { falha(new ErroApp("Arquivo grande demais.", 413)); req.pause(); } else partes.push(p); });
     req.on("error", falha);
     req.on("end", () => { try { const v = partes.length ? JSON.parse(Buffer.concat(partes).toString("utf8")) : {}; ok(v && typeof v === "object" && !Array.isArray(v) ? v : {}); } catch { falha(new ErroApp("Pedido inválido.")); } });
   });
@@ -31,22 +32,33 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
   const porCookie = (token, idade) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${idade}${https ? "; Secure" : ""}`;
   const pessoa = (u) => ({ nome: R.txt(u.name || u.username, 80), usuario: R.txt(u.username, 60) });
 
+  // senha errada: 8 por pessoa e 30 por endereço a cada 15 minutos; pedidos: 900 por endereço (o ERP ainda limita por usuário)
+  const errosPessoa = contador(8), errosIp = contador(30), pedidos = contador(900);
+
   async function api(req, res, rota) {
     const json = (v, status = 200) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(v)); };
+    const ip = ipDe(req, https), chamado = `${req.method} ${rota}`, token = lerCookie(req);
+    if (pedidos.cheio(ip)) throw new ErroApp("Muitos pedidos seguidos. Espere alguns minutos.", 429);
+    pedidos.soma(ip);
     if (req.method !== "GET" && req.headers["x-app"] !== "1") throw new ErroApp("Pedido não autorizado.", 403);
-    const corpo = req.method === "GET" ? {} : await lerCorpo(req), chamado = `${req.method} ${rota}`;
+    // sem ter entrado, só passa o login, e com corpo pequeno: arquivo grande só de quem tem sessão
+    if (!token && chamado !== "POST entrar" && chamado !== "POST sair") throw new ErroApp("Entre com o seu usuário do ERP.", 401);
+    const corpo = req.method === "GET" ? {} : await lerCorpo(req, /^(orcamentos|pedidos)$/.test(rota) ? LIMITE : 64 * 1024);
     if (chamado === "POST entrar") {
-      const { token, usuario } = await entrar(base, R.txt(corpo.usuario, 80), String(corpo.senha || ""));
+      const nome = R.txt(corpo.usuario, 80), senha = String(corpo.senha || ""), conta = `${ip}|${nome.toLowerCase()}`;
+      if (!nome || !senha || senha.length > 200) throw new ErroApp("Informe usuário e senha.");
+      if (errosPessoa.cheio(conta) || errosIp.cheio(ip)) throw new ErroApp("Muitas tentativas. Espere 15 minutos e tente de novo.", 429);
+      errosPessoa.soma(conta); errosIp.soma(ip);   // conta antes, para tentativas ao mesmo tempo não passarem
+      const { token: novo, usuario } = await entrar(base, nome, senha);
+      errosPessoa.zera(conta);
       // só entra quem tem o CRM e a Precificação liberados no ERP
-      try { await erp(base, token, "GET", "crm/opcoes"); await erp(base, token, "GET", "kits?ativos=1"); await erp(base, token, "GET", "precificacao/config"); }
+      try { await erp(base, novo, "GET", "crm/opcoes"); await erp(base, novo, "GET", "kits?ativos=1"); await erp(base, novo, "GET", "precificacao/config"); }
       catch (e) { if (e.status === 403) throw new ErroApp("Seu usuário ainda não tem o CRM e a Precificação liberados no ERP. Fale com o gestor.", 403); throw e; }
-      res.setHeader("Set-Cookie", porCookie(token, DURACAO));
-      ref.atualizar((m, sub) => erp(base, token, m, sub));   // em segundo plano; só dá certo com quem já vê as instalações
+      res.setHeader("Set-Cookie", porCookie(novo, DURACAO));
+      ref.atualizar((m, sub) => erp(base, novo, m, sub));   // em segundo plano; só dá certo com quem já vê as instalações
       return json({ pessoa: pessoa(usuario) });
     }
     if (chamado === "POST sair") { res.setHeader("Set-Cookie", porCookie("", 0)); return json({ ok: true }); }
-    const token = lerCookie(req);
-    if (!token) throw new ErroApp("Entre com o seu usuário do ERP.", 401);
     const chamar = (metodo, sub, dados, opcoes) => erp(base, token, metodo, sub, dados, opcoes);
     if (chamado === "GET eu") ref.atualizar(chamar);
     if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS, conversas: V.CONVERSAS });
@@ -87,7 +99,11 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     fs.createReadStream(alvo).pipe(res);
   }
 
-  return http.createServer(async (req, res) => {
+  const servidor = http.createServer(async (req, res) => {
+    if (https) res.setHeader("Strict-Transport-Security", "max-age=31536000");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     res.setHeader("Content-Security-Policy", CSP);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -105,6 +121,8 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       return res.end(JSON.stringify({ ...(e.extra || {}), erro: status === 500 ? "O app falhou neste pedido. Tente de novo." : e.message }));
     }
   });
+  servidor.headersTimeout = 20e3; servidor.requestTimeout = 120e3;   // conexão lenta de propósito não prende o servidor
+  return servidor;
 }
 
 if (require.main === module) {

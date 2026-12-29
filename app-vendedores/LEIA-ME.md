@@ -18,3 +18,8 @@ Gerar as telas (usa as ferramentas do ERP, com `npm install` já feito lá):
     node ../Lumeris-ERP-Backup-10.24-Integrado-2026-09-04/node_modules/vite/bin/vite.js build --config vite.config.js
 
 Ligar: `ERP_URL=http://127.0.0.1:8787 node servidor/index.js` (porta 8810; muda com `PORT` e `HOST`). Publicado com https, usar também `APP_HTTPS=1`.
+
+## No servidor da empresa
+
+O app fica em `~/app-vendedores`, com endereço próprio, ao lado do ERP e sem usar a pasta dele. No cPanel, Application Manager: caminho `app-vendedores`, arquivo `app.js`. Não há senha a configurar.
+`bash publicar.sh` publica a main e `bash publicar.sh --voltar` volta à versão anterior. A versão nova é aberta e conferida antes de trocar.
