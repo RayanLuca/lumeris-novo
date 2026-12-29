@@ -27,7 +27,8 @@ const kitsHomologacoes = require("./api/kits-homologacoes");
 const { rotaRelatoriosNotebook } = require("./api/relatorios-notebook"); // Comercial, semanal/mensal, DRE contábil e planejamento
 const relatorios = require("./api/relatorios"); // hub de Relatórios + Projeto 360° (migração 005)
 const pontes = require("./pontes");
-const lumerinho = require("./api/lumerinho"); // agente de ação (fases 1 e 2) // fase 4: pontes App 1<->v2, backup unificado, tabelas de projeto
+const lumerinho = require("./api/lumerinho");
+const acompanhamento = require("./api/acompanhamento"); // acompanhamento do projeto sem financeiro (29/12/2026) // agente de ação (fases 1 e 2) // fase 4: pontes App 1<->v2, backup unificado, tabelas de projeto
 
 // Fase 3 (outra frente, em paralelo): entrega/fiscal/rh entram por
 // require opcional tolerante a ausência. Carregado preguiçosamente a
@@ -336,6 +337,7 @@ async function despachar(req, res) {
   // da fase 3 (entrega/fiscal/rh) antes do financeiro, como no Java.
   const rotas = [
     () => lumerinho.rotaLumerinho(method, sub, body, query, quem, ip, usuario),
+    () => acompanhamento.rotaAcompanhamento(method, sub, body, query, quem, ip, usuario),
     () => cadastros.rotaCadastros(method, sub, body, query, quem, ip),
     () => pessoas.rotaPessoas(method, sub, body, query),
     () => banco.rotaBanco(method, sub, body, query, quem, ip),

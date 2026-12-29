@@ -100,13 +100,15 @@ test("tela e rota de Clientes e serviços existem", () => {
   assert.match(rotas, /clientesServicos\(q\.q, usuario\)/);
 });
 
-test("selecionar projeto abre dentro dele, nos 4 tipos (23/12/2026)", () => {
+test("selecionar projeto abre o acompanhamento dele, nos 4 tipos (23 e 29/12/2026)", () => {
   const tela = ler("src/v2/pages/Clientes.jsx");
   const app = ler("src/v2/V2App.jsx");
   const crud = ler("src/v2/components/CrudPage.jsx");
   // a rota leva o id do projeto, não só o nome da tela
   assert.match(tela, /export function rotaProjeto\(p\)/);
-  assert.match(tela, /go\(rotaProjeto\(p\)\)/);
+  // 29/12/2026: selecionar abre o acompanhamento sem financeiro; o
+  // cadastro segue alcançável pelo botão dentro dele (rotaProjeto)
+  assert.match(tela, /go\(rotaAcompanhamento\(p\)\)/);
   assert.doesNotMatch(tela, /go\(TELA\[p\.tab\]\)/);
   // monitoramento (IMS) abre na tela de Monitoramento, seguro na de Seguro
   assert.match(tela, /p\.tab === 'seguros' && p\.tipo === 'Monitoramento' \? 'monitoramento'/);
