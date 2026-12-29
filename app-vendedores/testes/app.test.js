@@ -10,7 +10,7 @@ const { criarServidor } = require("../servidor/index");
 
 const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini trilho"], [3, 12, 7.44, 781, "Colonial"]]
   .map(([id, q, kwp, g, estrutura]) => ({ id, nome: "NOME-INTERNO", modulo_marca: "Marca", modulo_wp: 620, modulo_qtd: q, inversores: [], estrutura, custo: 7777, custo_final: 8888, kwp, inversor_kw: 5, geracao_mes: g, ativo: true }));
-async function montar(cartao, treino = false, https = false) {
+async function montar(cartao, treino = false, https = false, semApp = []) {
   const ops = [], avisos = [], feitos = [], ats = []; let cortar = false;
   const rotas = {
     "GET crm/opcoes": () => ({}), "GET kits": () => KITS, "GET precificacao/config": () => ({ valores: { lucro_padrao: 0.15 } }),
@@ -38,7 +38,7 @@ async function montar(cartao, treino = false, https = false) {
   await new Promise((r) => erp.listen(0, "127.0.0.1", r));
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), "app-vend-"));
   if (cartao) fs.writeFileSync(path.join(dados, "cartao.json"), JSON.stringify({ taxas: cartao }));
-  const app = criarServidor({ dados, treino, https, erpUrl: `http://127.0.0.1:${erp.address().port}` });
+  const app = criarServidor({ dados, treino, https, semApp, erpUrl: `http://127.0.0.1:${erp.address().port}` });
   await new Promise((r) => app.listen(0, "127.0.0.1", r));
   let cookie = "";
   const p = async (rota, corpo, cab = {}) => {
@@ -46,7 +46,7 @@ async function montar(cartao, treino = false, https = false) {
     if (rota === "entrar" && r.ok) cookie = r.headers.get("set-cookie").split(";")[0];
     const texto = await r.text(); return { s: r.status, texto, v: JSON.parse(texto) };
   };
-  const cru = (rota, corpo, cab) => fetch(`http://127.0.0.1:${app.address().port}/api/${rota}`, { method: "POST", headers: { "x-app": "1", ...cab }, body: JSON.stringify(corpo) });
+  const cru = (rota, corpo, cab, redirect = "follow") => fetch(`http://127.0.0.1:${app.address().port}/api/${rota}`, { method: "POST", redirect, headers: { "x-app": "1", ...cab }, body: JSON.stringify(corpo) });
   return { p, cru, ops, avisos, feitos, ats, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
 }
 const D = { nome: "Cliente Fictício", whatsapp: "15900001111", cidade: "Sorocaba", consumo: 500, telhado: "Colonial", kit_id: 1, forma: "avista", desconto: 0 };
@@ -145,5 +145,14 @@ test("internet: trava de senha errada, corpo grande sem login, cookie seguro e I
     const r = await t.cru("entrar", { usuario: "pessoa", senha: "certa" }, { "x-forwarded-for": "3.3.3.3" });
     assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /HttpOnly; SameSite=Strict; .*Secure/); assert.match(r.headers.get("strict-transport-security"), /max-age/);
     assert.doesNotMatch(await r.text(), /abc|token/);
+  } finally { t.fim(); }
+});
+test("usuário bloqueado no app e http levado para https", async () => {
+  const t = await montar(null, false, true, ["pessoa"]);
+  try {
+    const r = await t.cru("entrar", { usuario: "Pessoa", senha: "certa" }, { "x-forwarded-for": "4.4.4.4" });
+    assert.equal(r.status, 403); assert.equal(r.headers.get("set-cookie"), null);
+    const h = await t.cru("entrar", { usuario: "outra", senha: "x" }, { "x-forwarded-proto": "http" }, "manual");
+    assert.equal(h.status, 301); assert.match(h.headers.get("location"), /^https:/);
   } finally { t.fim(); }
 });

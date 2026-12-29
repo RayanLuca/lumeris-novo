@@ -27,7 +27,7 @@ function lerCorpo(req, limite = LIMITE) {
 }
 const lerCookie = (req) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]*)`).exec(req.headers.cookie || ""); return m ? decodeURIComponent(m[1]) : ""; };
 
-function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), https = false, dados = process.env.APP_DADOS || path.join(__dirname, "..", "dados"), treino = process.env.APP_TREINO === "1" }) {
+function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), https = false, dados = process.env.APP_DADOS || path.join(__dirname, "..", "dados"), treino = process.env.APP_TREINO === "1", semApp = [] }) {
   const base = new URL(erpUrl).origin, ref = Referencia.abrir(dados), cartao = Cartao.abrir(dados, treino), apoio = () => ({ ref: ref.atual(), cartao: cartao() });
   const porCookie = (token, idade) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${idade}${https ? "; Secure" : ""}`;
   const pessoa = (u) => ({ nome: R.txt(u.name || u.username, 80), usuario: R.txt(u.username, 60) });
@@ -51,6 +51,7 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       errosPessoa.soma(conta); errosIp.soma(ip);   // conta antes, para tentativas ao mesmo tempo não passarem
       const { token: novo, usuario } = await entrar(base, nome, senha);
       errosPessoa.zera(conta);
+      if (semApp.includes(R.txt(usuario.username, 80).toLowerCase())) throw new ErroApp("Este usuário não usa o app de vendedores.", 403);
       // só entra quem tem o CRM e a Precificação liberados no ERP
       try { await erp(base, novo, "GET", "crm/opcoes"); await erp(base, novo, "GET", "kits?ativos=1"); await erp(base, novo, "GET", "precificacao/config"); }
       catch (e) { if (e.status === 403) throw new ErroApp("Seu usuário ainda não tem o CRM e a Precificação liberados no ERP. Fale com o gestor.", 403); throw e; }
@@ -107,6 +108,8 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     res.setHeader("Content-Security-Policy", CSP);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
+    // senha nunca viaja sem proteção: quem chega por http vai para https
+    if (https && req.headers["x-forwarded-proto"] === "http" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || "")) { res.writeHead(301, { Location: `https://${req.headers.host}/` }); return res.end(); }
     try {
       const caminho = decodeURIComponent(new URL(req.url, "http://app").pathname);
       if (caminho.startsWith("/api/")) return await api(req, res, caminho.slice(5).replace(/\/+$/, ""));
