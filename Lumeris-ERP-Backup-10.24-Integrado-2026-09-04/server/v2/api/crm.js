@@ -304,7 +304,8 @@ const INICIO_SEQUENCIA = { LE: 1424, LMN: 374, MP: 105, MAT: 103, LSS: 76, IMS: 
 const CASAS_NUMERO = { LE: 4, LMN: 4, MP: 4, MAT: 4, LSS: 3, IMS: 3 };
 const CHAVE_NUMERACAO = "numeracao_projetos";
 const formatarId = (sigla, n, mes, ano) => `${sigla} ${String(n).padStart(CASAS_NUMERO[sigla] || 4, "0")}-${mm(mes)}-${ano2(ano)}`;
-async function numerosUsados(db) {
+// exceto = oportunidade cujo próprio número (e o das propostas dela) não conta como repetido.
+async function numerosUsados(db, exceto = null) {
   const usados = Object.fromEntries(SIGLAS_PROJETO.map((x) => [x, new Set()]));
   // proposta e projeto dividem o número; código gravado na sigla antiga
   // (IE/MN/ISS) ocupa o mesmo número na sequência nova (LE/LMN/LSS)
@@ -316,15 +317,16 @@ async function numerosUsados(db) {
   };
   for (const [tab, col] of FONTES_ID)
     for (const r of await db.all(`SELECT ${col} AS v FROM ${tab} WHERE ${col} IS NOT NULL`)) marcar(r.v);
-  for (const sql of ["SELECT numero AS v FROM crm_oportunidades WHERE numero IS NOT NULL",
-    "SELECT numero_proposta AS v FROM precificacoes WHERE numero_proposta IS NOT NULL",
-    "SELECT id_projeto AS v FROM vendas WHERE id_projeto IS NOT NULL"])
-    for (const r of await db.all(sql)) marcar(r.v);
+  for (const sql of ["SELECT numero AS v FROM crm_oportunidades WHERE numero IS NOT NULL AND id IS DISTINCT FROM $1::bigint",
+    "SELECT numero_proposta AS v FROM precificacoes WHERE numero_proposta IS NOT NULL AND ($1::bigint IS NULL OR oportunidade_id IS DISTINCT FROM $1::bigint)",
+    "SELECT id_projeto AS v FROM vendas WHERE id_projeto IS NOT NULL AND ($1::bigint IS NULL OR oportunidade_id IS DISTINCT FROM $1::bigint)"])
+    for (const r of await db.all(sql, [exceto])) marcar(r.v);
   return usados;
 }
 
-// Número da proposta: "LE 0001-12-26". Nasce no primeiro PDF da proposta e fica guardado na
-// proposta e na oportunidade; quando a venda é registrada o projeto fica com o mesmo número.
+// Número da proposta: "LE 0001-12-26". Desde 29/12/2026 nasce com a oportunidade (é o ID da
+// pasta do cliente); a proposta e, na venda, o projeto ficam com o mesmo número. Proposta sem
+// oportunidade, ou oportunidade antiga sem número, ainda recebe o número no primeiro PDF.
 // Proposta/venda antiga gravada como IE é lida e devolvida como LE (mesmo número).
 const RE_LE = /^\s*(?:LE|IE)\s+(\d+)-(\d{1,2})-(\d{2,4})\s*$/i;
 const comoLe = (v) => { const m = RE_LE.exec(str(v)); return m ? `LE ${m[1]}-${m[2]}-${m[3]}` : str(v).trim(); };
@@ -355,8 +357,8 @@ async function numeroProposta(precId, oportId) {
   });
 }
 // Número da proposta LMN/LSS (28/12/2026): mesma sequência do projeto que ela
-// vira na venda, reservado no 1º PDF e guardado na proposta; na oportunidade
-// só entra se ela ainda não tem número (não sobrescreve o número de outro
+// vira na venda. Usa o número da oportunidade (29/12/2026) ou, se ela não tem,
+// reserva no 1º PDF; na oportunidade só entra se ela ainda não tem número (não sobrescreve o número de outro
 // modelo já reservado). Número antigo gravado MN/ISS é devolvido LMN/LSS.
 const SEQ_MODELO = { LMN: "LMN", LSS: "LSS" };
 const ANTIGA_MODELO = { LMN: "MN", LSS: "ISS" };
@@ -373,6 +375,14 @@ async function numeroPropostaModelo(precId, oportId, modelo) {
     const re = new RegExp("^\\s*(?:" + modelo + "|" + ANTIGA_MODELO[modelo] + ")\\s+(\\d+-\\d{1,2}-\\d{2,4})\\s*$", "i");
     const mAnt = p ? re.exec(str(p.numero_proposta)) : null;
     let n = mAnt ? `${modelo} ${mAnt[1]}` : "";
+    if (!n && oportId) {
+      const op = await tx.one("SELECT numero FROM crm_oportunidades WHERE id=$1", [oportId]);
+      const mOp = op ? re.exec(str(op.numero)) : null;
+      if (mOp) {
+        n = `${modelo} ${mOp[1]}`;
+        if (p) await tx.query("UPDATE precificacoes SET numero_proposta=$1 WHERE id=$2", [n, precId]);
+      }
+    }
     if (!n) {
       const hoje = hojeIso();
       const k = await reservarNumero(tx, seq);
@@ -445,6 +455,55 @@ async function montarId(tx, sigla, dataIso) {
   return formatarId(sigla, await reservarNumero(tx, sigla), Number(d.slice(5, 7)), Number(d.slice(0, 4)));
 }
 
+// ID do projeto da oportunidade (29/12/2026, pedido do usuário): é o mesmo ID da pasta do
+// cliente ("LE 1426-12-26"). Número antigo (OP-...) não é ID de projeto.
+function idDaOportunidade(numeroOp) {
+  const m = RE_ID.exec(str(numeroOp));
+  if (!m) return null;
+  const sigla = ({ IE: "LE", MN: "LMN", ISS: "LSS" })[m[1].toUpperCase()] || m[1].toUpperCase();
+  return SIGLAS_PROJETO.includes(sigla) ? { sigla, numero: Number(m[2]), mes: Number(m[3]), ano: m[4] } : null;
+}
+
+// Dá o ID à oportunidade: sem número digitado, o próximo da sequência; com número, o da pasta
+// que já existe ("1426" ou "LE 1426-12-26"), desde que ninguém mais use.
+async function definirIdProjeto(ctx, quem, ip, rid, d0) {
+  const digitado = s(asMap(d0).numero).trim();
+  await transacao(async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
+    const o = await tx.one("SELECT * FROM crm_oportunidades WHERE id=$1 FOR UPDATE", [rid]);
+    if (!o) throw new ApiError("Registro não encontrado.");
+    if (o.etapa === "GANHO" || truthy(o.venda_id)) throw new ApiError("A venda já foi registrada: o ID é o do projeto no Financeiro.");
+    const sigla = SIGLA[s(o.tipo)];
+    if (!sigla) throw new ApiError("Escolha primeiro o tipo de negócio.");
+    const atual = idDaOportunidade(o.numero);
+    if (atual && !GESTAO.includes(ctx.papel) && !ctx.gestor) throw new ApiError("Só o administrador ou o gestor troca um ID que já existe.", 403);
+    let novo;
+    if (digitado === "") {
+      if (atual && atual.sigla === sigla) return;
+      novo = await montarId(tx, sigla, hojeIso());
+    } else {
+      const so = /^\d{1,6}$/.test(digitado);
+      const m = so ? null : idDaOportunidade(digitado);
+      if (!so && (!m || !/^\s*[A-Za-z]+[\s-]*\d+-\d{1,2}-\d{2,4}\s*$/.test(digitado) || m.mes < 1 || m.mes > 12)) {
+        throw new ApiError(`Escreva só o número (1426) ou o ID completo (${sigla} 1426-12-26).`);
+      }
+      if (m && m.sigla !== sigla) throw new ApiError(`Esta oportunidade é ${sigla}; o ID digitado é ${m.sigla}.`);
+      const n = so ? Number(digitado) : m.numero;
+      if (n < 1) throw new ApiError("Informe um número maior que zero.");
+      if ((await numerosUsados(tx, rid))[sigla].has(n)) throw new ApiError(`O número ${sigla} ${n} já é de outro cliente.`);
+      const base = parseDate(o.criado_em) || hojeIso();
+      novo = m ? formatarId(sigla, n, m.mes, m.ano) : formatarId(sigla, n, Number(base.slice(5, 7)), Number(base.slice(0, 4)));
+    }
+    if (novo === str(o.numero).trim()) return;
+    await tx.query("UPDATE crm_oportunidades SET numero=$1, atualizado_em=$2 WHERE id=$3", [novo, agoraIso(), rid]);
+    // a proposta já numerada acompanha, para o PDF e o contrato saírem com o ID da pasta
+    if (atual) await tx.query("UPDATE precificacoes SET numero_proposta=$1 WHERE oportunidade_id=$2 AND numero_proposta=$3", [novo, rid, o.numero]);
+    await historico(tx, ctx, rid, "ID", atual ? `ID do projeto: ${str(o.numero).trim()} → ${novo}` : `ID do projeto: ${novo}`);
+    await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, o, { ...o, numero: novo });
+  });
+  return obterOportunidade(ctx, rid);
+}
+
 // ================================================================== oportunidades
 function limpaOport(d0, parcial) {
   const d = asMap(d0);
@@ -502,6 +561,8 @@ async function ajudaVenda(db, rows) {
   for (const r of rows) {
     const id = toInt(r.id);
     r.id_projeto = projetoDaOp.has(id) ? projetoDaOp.get(id) : null;
+    // o que a tela mostra: o do projeto vendido ou o que já nasceu com a oportunidade
+    r.codigo_projeto = r.id_projeto || (idDaOportunidade(r.numero) ? str(r.numero).trim() : null);
     r.tarefas_abertas = pend.has(id) ? pend.get(id) : 0;
     const p = prox.get(id);
     r.proxima_acao = p ? p[0] : null;
@@ -683,8 +744,9 @@ async function criarOportunidade(ctx, quem, ip, d) {
     // Numeração OP sem duplicar sob concorrência (Db.comTrava do Java).
     await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
     await clienteDaOp(tx, o, quem, ip);
-    // 21/12/2026: a oportunidade não tem mais número OP; o número nasce na venda (IE/MN/MP/ISS/IMS).
-    delete o.numero;
+    // 29/12/2026 (pedido do usuário): o ID do projeto nasce aqui, na sequência do tipo; a proposta,
+    // o contrato, a pasta do cliente e a venda usam este mesmo ID.
+    o.numero = await montarId(tx, SIGLA[o.tipo], hojeIso());
     const id = await insertDinamico(tx, "crm_oportunidades", o);
     await registrarTrilha(tx, quem, ip, "criar", "crm_oportunidades", id, null, o);
     return id;
@@ -702,6 +764,8 @@ async function historico(db, ctx, oportId, tipo, texto) {
 
 async function alterarOportunidade(ctx, quem, ip, rid, d) {
   await transacao(async (tx) => {
+    // mesma ordem de trava da venda: numeração antes da linha
+    if ("tipo" in asMap(d)) await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
     const antes = await tx.one("SELECT * FROM crm_oportunidades WHERE id=$1 FOR UPDATE", [rid]);
     if (!antes) throw new ApiError("Registro não encontrado.");
     if (antes.etapa === "GANHO") {
@@ -732,6 +796,12 @@ async function alterarOportunidade(ctx, quem, ip, rid, d) {
     }
     if (truthy(o.tipo) && o.tipo !== antes.tipo) {
       await historico(tx, ctx, rid, "Tipo", `Tipo de negócio: ${TIPOS[str(antes.tipo)]} → ${TIPOS[str(o.tipo)]}`);
+      // outro tipo, outra sequência: o ID troca de sigla (LE → LMN)
+      const idAtual = idDaOportunidade(antes.numero);
+      if (idAtual && idAtual.sigla !== SIGLA[o.tipo]) {
+        o.numero = await montarId(tx, SIGLA[o.tipo], hojeIso());
+        await historico(tx, ctx, rid, "ID", `ID do projeto: ${str(antes.numero).trim()} → ${o.numero}`);
+      }
     }
     const cols = Object.keys(o);
     await tx.query(
@@ -1358,10 +1428,10 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
     venda.cliente_id = clienteId;
     venda.id = await insertDinamico(tx, "vendas", venda);
     venda.mod_pagto = formas.length === 0 ? null : formas.join(", ");
-    // proposta já numerada (LE/LMN/LSS, ou antiga IE/MN/ISS): o projeto nasce
+    // oportunidade já numerada (ou proposta antiga IE/MN/ISS): o projeto nasce
     // com o mesmo número, na sigla nova
     const reProp = new RegExp("^\\s*(?:" + SIGLA[tipo] + "|" + (SIGLA_ANTIGA[SIGLA[tipo]] || SIGLA[tipo]) + ")\\s+(\\d+)-(\\d{1,2})-(\\d{2,4})\\s*$", "i");
-    const mLe = ["LE", "LMN", "LSS"].includes(SIGLA[tipo]) ? reProp.exec(str(o.numero)) : null;
+    const mLe = reProp.exec(str(o.numero));
     const idLe = mLe ? `${SIGLA[tipo]} ${mLe[1]}-${mLe[2]}-${mLe[3]}` : "";
     let jaUsado = null;
     if (idLe) for (const [tab, col] of FONTES_ID) {
@@ -2055,6 +2125,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
       } else if (rid !== null && n === 4) {
         await checarOpCtx(ctx, poolDb, rid);
         const acao = partes[3];
+        if (acao === "id-projeto" && method === "PUT") return ok(await definirIdProjeto(ctx, quem, ip, rid, corpo));
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));
         if (acao === "conta-energia" && method === "PUT") return ok(await salvarContaEnergia(ctx, quem, ip, rid, corpo));
