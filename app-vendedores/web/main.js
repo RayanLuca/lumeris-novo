@@ -12,6 +12,8 @@ const numero = (v) => Number(String(v ?? '').replace(/\.(?=\d{3}\b)/g, '').repla
 const foneBR = (v) => { let d = digitos(v); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); d = d.slice(0, 11); return d.length < 3 ? d : `(${d.slice(0, 2)}) ${d.length > 10 ? `${d.slice(2, 7)}-${d.slice(7)}` : d.length > 6 ? `${d.slice(2, 6)}-${d.slice(6)}` : d.slice(2)}` }
 
 const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', parcelas: null, desconto: '', conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
+// segunda garantia do https, caso o servidor web não avise por onde a pessoa chegou
+if (location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)) location.replace(`https://${location.host}/`)
 let pessoa = null, opcoes = { telhados: [], formas: {} }, d = { ...NOVO }, arquivo = null   // o arquivo da conta fica só na memória
 let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, rotina = null, ficha = null, form = {}, recado = '', calculando = false, fundo = history.state?.n || 0, instalar = null, busca = '', todosParados = false, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
 
