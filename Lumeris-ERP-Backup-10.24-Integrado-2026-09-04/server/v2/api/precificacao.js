@@ -934,6 +934,12 @@ async function salvarRascunho(body0, oid, ctx) {
     if (alvo !== null) {
       const antes = await tx.one("SELECT status FROM precificacoes WHERE id=$1", [alvo]);
       if (!antes) throw new ApiError("Orçamento não encontrado.");
+      // 29/12/2026: rascunho nunca converte proposta já salva (o PDF passava a
+      // ser recusado como "ainda é um rascunho"); proposta salva se edita pelo
+      // Salvar alterações, e o rascunho é só para a proposta em criação.
+      if (antes.status !== "RASCUNHO" && oid !== null) {
+        throw new ApiError("Esta proposta já está salva: use Salvar alterações para gravar e o PDF continua liberado. O rascunho é só para parar no meio da criação.");
+      }
       if (antes.status !== "RASCUNHO" && oid === null) alvo = null;
       else {
         await tx.query(
