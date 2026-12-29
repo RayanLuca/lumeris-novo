@@ -184,6 +184,7 @@ function montarAcompanhamento(d) {
       vigencia_inicio: data10(p.vig_inicio) || null,
       vigencia_fim: data10(p.vig_fim) || null,
       observacao: semValorTexto(p.observacao) || semValorTexto(det.obs),
+      drive_pasta_url: s(p.drive_pasta_url) || null,
     },
     cliente: cliente ? {
       id: cliente.id, codigo: s(cliente.codigo_lumeris) || null,
@@ -266,10 +267,10 @@ async function lerAcompanhamento(tab0, id0, usuario) {
   if (!id) throw new ApiError("Projeto inválido.");
   // Colunas operacionais apenas — a consulta nem lê campo financeiro.
   const cols = {
-    instalacao: "id, id_projeto, cliente, cliente_id, inicio, status_projeto, data_conclusao, equipe, empresa, vendedor, modulos, homologado, data_homologacao, observacao",
-    manutencao: "id, id_projeto, cliente, cliente_id, data, status_fin, data_conclusao, equipe, empresa, vendedor, observacao",
-    preventiva: "id, id_contrato, cliente, cliente_id, status_fin, equipe, empresa, vendedor, vig_inicio, vig_fim, observacao",
-    seguros: "id, numero, cliente, cliente_id, data, status_fin, empresa, vendedor, vig_inicio, vig_fim, observacao",
+    instalacao: "id, id_projeto, cliente, cliente_id, inicio, status_projeto, data_conclusao, equipe, empresa, vendedor, modulos, homologado, data_homologacao, observacao, drive_pasta_url",
+    manutencao: "id, id_projeto, cliente, cliente_id, data, status_fin, data_conclusao, equipe, empresa, vendedor, observacao, drive_pasta_url",
+    preventiva: "id, id_contrato, cliente, cliente_id, status_fin, equipe, empresa, vendedor, vig_inicio, vig_fim, observacao, drive_pasta_url",
+    seguros: "id, numero, cliente, cliente_id, data, status_fin, empresa, vendedor, vig_inicio, vig_fim, observacao, drive_pasta_url",
   }[tab];
   const projeto = await one(`SELECT ${cols} FROM ${tab} WHERE id=$1`, [id]);
   if (!projeto) throw new ApiError("Projeto não encontrado.", 404);
