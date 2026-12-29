@@ -74,7 +74,7 @@ test("cada chamada das telas está liberada para a funcionalidade dela", async (
     return out;
   };
   const TELA = { "v2-avisos": [], "v2-clientes-fiscais": ["Clientes"], "v2-crm": ["Crm"], "v2-rankvendas": ["RankVendas"], "v2-visaogeral": ["StatusProjetos"],
-    "v2-precificacao": ["Precificacao"], "v2-kits": ["KitsProposta"], "v2-homologacoes": ["Homologacoes"], "v2-bonificacao": ["Bonificacao"], "v2-projeto360": ["Projeto360"],
+    "v2-precificacao": ["Precificacao"], "v2-kits": ["KitsProposta"], "v2-bonificacao": ["Bonificacao"], "v2-projeto360": ["Projeto360"],
     "v2-instalacoes": ["Instalacoes"], "v2-entregas": ["Entregas"], "v2-estoque": ["Estoque", "EstoqueNovo", "EstoqueNota", "EstoqueInterno"], "v2-produtos": ["Produtos"],
     "v2-fornecedores": ["Fornecedores"], "v2-presenca": ["Presenca"], "v2-extrato": ["Extrato"], "v2-fluxo": ["FluxoCaixa"], "v2-conciliacao": ["Conciliacao"],
     "v2-folha": ["FolhaPagamento", "RhNovo"], "v2-rh": ["Rh", "RhGestao", "RhNovo", "RhTerceiros"], "rel-financeiro": ["Dre", "Kpis", "Painel", "RelatorioPeriodo"],

@@ -13,11 +13,11 @@ const hoje = fs.readFileSync(path.join(raiz, 'src/pages/Hoje.jsx'), 'utf8');
 const legacy = fs.readFileSync(path.join(raiz, 'public/legacy/app.js'), 'utf8');
 const layout = fs.readFileSync(path.join(raiz, 'src/components/layout/AppLayout.jsx'), 'utf8');
 
-// as 43 views do menu anterior à Fase A
+// as views do menu anterior à Fase A (29/12/2026: Homologações saiu, a pedido do usuário)
 const VIEWS_ANTIGAS = [
   'dashboard', 'v2-relatorios', 'v2-agenda', 'v2-avisos', 'v2-clientes-fiscais',
   'v2-crm', 'lss', 'v2-rankvendas', 'v2-statusvendas', 'v2-precificacao',
-  'protocolos', 'v2-visaogeral', 'v2-kits', 'v2-homologacoes', 'v2-bonificacao',
+  'protocolos', 'v2-visaogeral', 'v2-kits', 'v2-bonificacao',
   'v2-projeto360', 'v2-instalacoes', 'v2-entregas', 'v2-estoque', 'v2-produtos',
   'v2-fornecedores', 'v2-presenca', 'v2-instalacao', 'v2-manutencao',
   'v2-preventiva', 'v2-seguro', 'v2-monitoramento', 'v2-conciliacao', 'v2-pagar',
@@ -36,6 +36,17 @@ test('nenhuma tela do menu antigo some e nenhuma duplica', () => {
   for (const view of VIEWS_ANTIGAS) assert.ok(views.includes(view), `sumiu do menu: ${view}`);
   assert.equal(new Set(views).size, views.length, 'view duplicada no menu');
   assert.ok(views.includes('hoje'), 'menu sem a tela Hoje');
+});
+
+test('a tela de Homologações saiu por inteiro e a etapa de homologação do projeto continua', () => {
+  for (const f of ['src/components/layout/Sidebar.jsx', 'src/v2/V2App.jsx', 'src/acessos.js', 'server/v2/acessos-rotas.js', 'public/legacy/app.js'])
+    assert.ok(!fs.readFileSync(path.join(raiz, f), 'utf8').includes('v2-homologacoes'), f);
+  // quem tinha a tela marcada no cadastro continua entrando; a marca antiga é ignorada
+  const A = require('../../src/acessos');
+  const telas = A.telasDe({ role: 'operacional', views: ['v2-homologacoes', 'v2-visaogeral'] });
+  assert.deepEqual(telas, ['v2-visaogeral']);
+  assert.equal(A.podeTela(telas, 'v2-homologacoes'), false);
+  assert.match(fs.readFileSync(path.join(raiz, 'src/v2/pages/StatusProjetos.jsx'), 'utf8'), /homologacao: 'Homologação'/);
 });
 
 test('sidebar voltou como era antes da Fase A, com Hoje como item normal', () => {

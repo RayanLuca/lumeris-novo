@@ -29,7 +29,6 @@ const MENU_UNIFICADO = [
   ["Projetos", [
     ["protocolos", "Central de protocolos e concessionárias", "CP"],
     ["v2-visaogeral", "Status dos Projetos", "SP"],   // 21/12/2026: antes "Visualização Geral"
-    ["v2-homologacoes", "Homologações", "HO"],   // 21/12/2026: kits e homologações novos
     ["v2-bonificacao", "Bonificação operacional", "BO"],
   ]],
   ["Instalação", [

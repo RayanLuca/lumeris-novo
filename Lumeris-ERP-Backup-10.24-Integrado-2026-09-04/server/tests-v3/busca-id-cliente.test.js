@@ -67,7 +67,6 @@ test("buscas da aplicação somam o ID sem tirar as formas atuais", () => {
     "src/v2/pages/Projeto360.jsx": /casaCodigoCliente\(q, p\)/,
     "src/v2/pages/Instalacoes.jsx": /casaCodigoCliente\(f\.busca, r\)/,
     "src/v2/pages/StatusProjetos.jsx": /casaCodigoCliente\(f\.busca, r\)/,
-    "src/v2/pages/Homologacoes.jsx": /casaCodigoCliente\(q, h\)/,
     "src/v2/pages/Fiscal.jsx": /casaCodigoCliente\(buscaNota, n\)/,
     "src/v2/pages/Agenda.jsx": /casaCodigoCliente\(buscaAg, o\)/,
     "src/v2/pages/Presenca.jsx": /casaCodigoCliente\(q, d\)/,
