@@ -30,11 +30,12 @@ function Itens({ titulo, itens, setItens, max }) {
   )
 }
 
-export default function PropostaModelo({ oportunidade, modelo }) {
+export default function PropostaModelo({ oportunidade, modelo, aoSalvar, aoSujar }) {
   const [toast, setToast] = useToast()
   const [salvas, setSalvas] = useState([])
   const [editId, setEditId] = useState(null)
   const [sujo, setSujo] = useState(false)
+  useEffect(() => { aoSujar?.(sujo); return () => aoSujar?.(false) }, [sujo]) // eslint-disable-line
   const [rascunho, setRascunho] = useState(false), [salvoEm, setSalvoEm] = useState(''), [salvandoRascunho, setSalvandoRascunho] = useState(false)
   const [empresa, setEmpresa] = useState(oportunidade.empresa || 'LUMERIS')
   const [validade, setValidade] = useState('5')
@@ -104,7 +105,7 @@ export default function PropostaModelo({ oportunidade, modelo }) {
         body: { oportunidade_id: oportunidade.id, status: 'ABERTO',
           entrada: { cliente: oportunidade.cliente_nome, empresa, modelo, validade_dias: n(validade) || 5, dados } },
       })
-      setEditId(x.id); setSujo(false); setRascunho(false); setSalvoEm(new Date().toTimeString().slice(0, 5)); await carregar()
+      setEditId(x.id); setSujo(false); setRascunho(false); setSalvoEm(new Date().toTimeString().slice(0, 5)); await carregar(); aoSalvar?.()
       const avisoDrive = mensagemDrive(x.drive)
       setToast(`Proposta ${modelo} salva. Já dá para gerar o arquivo para impressão.` + (avisoDrive ? ' ' + avisoDrive : ''))
     } catch (e) { setToast(e.message) }

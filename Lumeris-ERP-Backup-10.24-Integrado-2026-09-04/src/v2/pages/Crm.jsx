@@ -5,7 +5,7 @@
 // 8/12/2026: a OP abre numa página própria (endereço #crm/op/<id>/<seção>), com o menu da OP à esquerda:
 // 1 Tipo de negócio, 2 Dados, 3 Precificação, 4 Fotos e docs, 5 Conversas e tarefas, 6 Pedir ao financeiro.
 // A OP nova começa pelo tipo de negócio. As tarefas vão para a agenda de quem é o responsável.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, brl, cap, dateBR, download, enderecoPorCep, mensagemDrive, isNum, preencherCnpj } from '../lib'
 import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
@@ -13,6 +13,7 @@ import Precificacao from './Precificacao'
 import PropostaModelo from './PropostaModelo'
 import ContratoModal from './Contrato'
 import DadosContrato from './DadosContrato'
+import ValorCombinado, { ValorEditavel } from '../components/ValorCombinado'
 import { ClienteModal } from './Clientes'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
@@ -171,7 +172,7 @@ function SecTipo({ o, travado, escolher }) {
 }
 
 // ------------------------------------------------------------------ 2. dados
-function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
+function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor }) {
   const u = (k) => (e) => setO((x) => ({ ...x, [k]: e.target.value }))
   const [avisoCad, setAvisoCad] = useState('')
   async function docSaiu(e) {
@@ -220,7 +221,8 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo }) {
       <Field label="Origem do contato"><select value={o.origem || ''} onChange={u('origem')}><option value="">–</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}</select></Field>
     </div>{avisoCad && <div className="note warn" style={{ marginTop: 8 }}>{avisoCad}</div>}</div>
     <div className="fgrp"><h4>Negócio</h4><div className="fields">
-      <Field label="Valor estimado"><input inputMode="decimal" value={o.valor_estimado ?? ''} onChange={u('valor_estimado')} /></Field>
+      {o.id ? <Field label="Valor"><ValorEditavel o={o} onClick={mudarValor} travado={ganho} /></Field>
+        : <Field label="Valor estimado"><input inputMode="decimal" value={o.valor_estimado ?? ''} onChange={u('valor_estimado')} /></Field>}
       {o.tipo === 'instalacao' && <><Field label="Módulos"><input inputMode="numeric" value={o.modulos ?? ''} onChange={u('modulos')} /></Field>
         <Field label="Potência (kWp)"><input inputMode="decimal" value={o.potencia_kwp ?? ''} onChange={u('potencia_kwp')} /></Field></>}
       <Field label="Vendedor">{op.gestao
@@ -444,6 +446,10 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const [faltas, setFaltas] = useState([]), [cadastro, setCadastro] = useState(null), [dadosCtr, setDadosCtr] = useState(false)
   const verFaltas = () => (id && podePrecificar && o?.tipo === 'instalacao' ? api(`crm/oportunidades/${id}/falta-contrato`).then((r) => setFaltas(r.faltas)).catch(() => setFaltas([])) : setFaltas([]))
   useEffect(() => { verFaltas() }, [id, secao, o]) // eslint-disable-line
+  // valor combinado com o cliente: a proposta aberta na etapa 3 é relida depois da troca
+  const [valor, setValor] = useState(false), [versao, setVersao] = useState(0), propostaSuja = useRef(false)
+  const mudarValor = () => (propostaSuja.current ? setToast('Salve a proposta da etapa 3 antes de mudar o valor.') : setValor(true))
+  const lerValor = () => api(`crm/oportunidades/${id}`).then((r) => setO((x) => ({ ...x, valor_estimado: r.valor_estimado, simulacoes: r.simulacoes }))).catch(() => {})
   const setSecao = (s) => { setSecaoSt(s) }   // unificado: a seção fica só na tela (o hash do endereço é da App 1)
   if (!o) return <div className="card">{erro || 'Carregando…'}</div>
   const ganho = o.etapa === 'GANHO', perdido = o.etapa === 'PERDIDO'
@@ -530,7 +536,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         <div>{[['LUMERIS', 'Lumeris'], ['ILUMINAR', 'Iluminar']].map(([k, l]) => <button key={k} type="button" className={'btn sm' + ((o.empresa || 'LUMERIS') === k ? ' pri' : '')} aria-pressed={(o.empresa || 'LUMERIS') === k}
           disabled={ganho} onClick={() => trocarEmpresa(k)} title="A proposta e o contrato saem com os dados desta empresa">{l}</button>)}</div></div>
       {o.id && <div className="op-resumo">
-        <div><small>Valor estimado</small><b>{isNum(o.valor_estimado) ? brl(o.valor_estimado) : '–'}</b></div>
+        <div><small>Valor</small><ValorEditavel o={o} onClick={mudarValor} travado={perdido || (ganho && !op.gestao)} /></div>
         <div><small>Vendedor</small><b>{o.vendedor || '–'}</b></div>
         <div><small>Próxima ação</small><b className={o.atrasada && !ganho ? 'neg' : ''}>{ganho || perdido ? '–' : o.proxima_acao ? `${dateBR(o.proxima_data).slice(0, 5)} · ${o.proxima_acao.slice(0, 34)}` : 'nenhuma'}</b></div>
         <div><small>Na etapa há</small><b>{o.dias_etapa ?? 0} dia(s)</b></div>
@@ -541,7 +547,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       <button type="button" className={'op-etapa perdeu' + (perdido ? ' on' : '')} disabled={ganho} onClick={() => etapa('PERDIDO')}>Perdido</button>
     </div>}
     {erro && <div className="err" style={{ marginBottom: 10 }}>{erro}</div>}
-    {ganho && <div className="note info" style={{ marginBottom: 10 }}>Venda registrada (nº {o.venda_id}). O projeto e as parcelas estão no Financeiro; alterações, pelo financeiro.</div>}
+    {ganho && <div className="note info" style={{ marginBottom: 10 }}>Venda registrada (nº {o.venda_id}). O projeto e as parcelas estão no Financeiro; alterações, pelo financeiro.{op.gestao ? ' O valor pode ser mudado aqui em cima, em Valor.' : ''}</div>}
     {perdido && <div className="note" style={{ marginBottom: 10 }}>Oportunidade perdida{o.motivo_perda ? `: ${o.motivo_perda}` : ''}. Para retomar, clique numa etapa acima.</div>}
     <div className="op-corpo">
       <nav className="op-menu" aria-label="Etapas da oportunidade">
@@ -561,18 +567,19 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
           {faltaEm(secao).some((f) => f.etapa === 'config' || /fornecedora/i.test(f.rotulo)) && <div>Dados da empresa e da fornecedora se preenchem uma vez só: <button type="button" className="btn sm" onClick={() => setDadosCtr(true)}>Dados do contrato</button></div>}
         </div>}
         {secao === 'tipo' && <SecTipo o={o} travado={ganho} escolher={escolherTipo} />}
-        {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} />}
+        {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} mudarValor={mudarValor} />}
         {secao === 'precificacao' && (!podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
           : MODELO_DO_TIPO[o.tipo] === 'LMN' || MODELO_DO_TIPO[o.tipo] === 'LSS'
-            ? <PropostaModelo oportunidade={o} modelo={MODELO_DO_TIPO[o.tipo]} />
+            ? <PropostaModelo key={versao} oportunidade={o} modelo={MODELO_DO_TIPO[o.tipo]} aoSalvar={lerValor} aoSujar={(s) => { propostaSuja.current = s }} />
             : o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">{op.tipos[o.tipo]} não tem modelo de proposta próprio (LE é instalação, LMN é manutenção e LSS é seguro). Informe o valor estimado em Dados.</div></div>
-            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao oportunidade={o} aoSalvar={verFaltas} /></div>)}
+            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao key={versao} oportunidade={o} aoSalvar={() => { verFaltas(); lerValor() }} aoSujar={(s) => { propostaSuja.current = s }} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
         {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
         {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
       </section>
     </div>
     {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto, pasta_proposta_url: null })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
+    {valor && <ValorCombinado o={o} onClose={() => setValor(false)} onSalvo={(r) => { setValor(false); setVersao((n) => n + 1); setO((x) => ({ ...x, valor_estimado: r.valor })); setToast(`Valor combinado salvo: ${brl(r.valor)}.`) }} />}
     {contrato && <ContratoModal oportunidade={o} onClose={() => { setContrato(false); verFaltas() }} />}
     {cadastro && <ClienteModal semExcluir c={cadastro} onClose={() => setCadastro(null)} onSalvo={(m) => { setCadastro(null); setToast(m); recarregar() }} />}
     {dadosCtr && <DadosContrato onClose={() => setDadosCtr(false)} onSalvo={() => { setDadosCtr(false); setToast('Dados do contrato salvos.'); verFaltas() }} />}
@@ -639,7 +646,8 @@ function MapaLeads({ rows, onClose }) {
 
 function Funil({ op }) {
   const [rows, setRows] = useState(null), [erro, setErro] = useState(''), [vender, setVender] = useState(null)
-  const [ver, setVer] = useState('quadro'), [mapa, setMapa] = useState(false)
+  const [ver, setVer] = useState('quadro'), [mapa, setMapa] = useState(false), [valor, setValor] = useState(null)
+  const valorDe = (r) => <ValorEditavel o={r} onClick={() => setValor(r)} travado={r.etapa === 'PERDIDO' || (r.etapa === 'GANHO' && !op.gestao)} />
   const [f, setF] = useState(() => { try { return { ...FILTRO_VAZIO, ...JSON.parse(localStorage.getItem('crmFiltros') || '{}') } } catch { return FILTRO_VAZIO } })
   useEffect(() => { try { localStorage.setItem('crmFiltros', JSON.stringify(f)) } catch { /* ok */ } }, [f])
   const u = (k) => (e) => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF((x) => ({ ...x, [k]: v })) }
@@ -705,20 +713,21 @@ function Funil({ op }) {
           cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
             <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div><TipoProjeto tipo={r.tipo} nomes={op.tipos} />{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
             <div className="kvend">{r.codigo_projeto && <><b className="kid">{converterCodigoComercial(r.codigo_projeto)}</b> · </>}{r.vendedor || 'sem vendedor'}</div>
-            <div className="kmeta"><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span>{isNum(r.valor_estimado) && <span>{brl(r.valor_estimado)}</span>}</div>
+            <div className="kmeta"><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span>{valorDe(r)}</div>
             {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
             {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
             {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
           </> }} />
-        : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID do projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor estimado</th></tr></thead><tbody>
+        : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID do projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor</th></tr></thead><tbody>
           {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td style={{ whiteSpace: 'nowrap' }}>{converterCodigoComercial(r.codigo_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><TipoProjeto tipo={r.tipo} nomes={op.tipos} /><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span></span></td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
             <td>{aberta ? (r.proxima_acao ? <span style={r.atrasada ? { color: 'var(--bad)' } : undefined}>{dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao}</span> : <span className="muted">nenhuma</span>) : '–'}</td>
             <td>{aberta ? falta(r).join(', ') || 'nada' : '–'}</td>
-            <td className="muted">{r.vendedor || '–'}</td><td className="num">{brl(r.valor_estimado)}</td></tr> })}
+            <td className="muted">{r.vendedor || '–'}</td><td className="num">{valorDe(r)}</td></tr> })}
         </tbody></table></div></div>}
       {vender && <VenderModal o={vender} op={op} onClose={() => setVender(null)}
         onFeito={(v) => { setVender(null); setToast(`Venda nº ${v.id} registrada: projeto ${converterCodigoComercial(v.id_projeto)} criado no Financeiro.`); load(); agendaMudou() }} />}
+      {valor && <ValorCombinado o={valor} onClose={() => setValor(null)} onSalvo={(r) => { setToast(`Valor de ${valor.cliente_nome}: ${brl(r.valor)}.`); setValor(null); load() }} />}
       {mapa && <MapaLeads rows={lista} onClose={() => setMapa(false)} />}
     </div>
   )

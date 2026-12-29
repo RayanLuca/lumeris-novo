@@ -115,5 +115,31 @@ function prepararLss(bruto) {
 const prepararModelo = (modelo, bruto) =>
   modelo === "LMN" ? prepararLmn(bruto) : modelo === "LSS" ? prepararLss(bruto) : null;
 
-module.exports = { MODELO_DO_TIPO, VALOR_KM_LMN, modeloDoTipo, normalizarModelo,
+/* Valor combinado com o cliente (29/12/2026): o total fecha no valor pedido. Na LMN a diferença vira
+ * desconto; valor acima da soma entra no primeiro serviço (ou material). Na LSS muda o plano escolhido. */
+function ajustarTotal(modelo, dados0, valor) {
+  const alvo = round2(valor), antes = prepararModelo(modelo, dados0), d = { ...antes.dados };
+  if (modelo === "LSS") {
+    d[["", "price1Year", "price2Years", "price3Years"][d.anos]] = alvo;
+    return { ...prepararLss(d), aviso: "" };
+  }
+  let aviso = "";
+  if (alvo <= antes.resultado.bruto) d.discount = round2(antes.resultado.bruto - alvo);
+  else {
+    const lista = d.services.length ? "services" : "materials", itens0 = d[lista];
+    const i = Math.max(0, itens0.findIndex((x) => x.quantity === 1)), it = itens0[i];
+    const novo = Math.ceil(round2(((it.quantity * it.value + alvo - antes.resultado.bruto) / it.quantity) * 100)) / 100;
+    d[lista] = itens0.map((x, j) => (j === i ? { ...x, value: novo } : x));
+    d.discount = 0;
+    d.discount = Math.max(0, round2(prepararLmn(d).resultado.bruto - alvo));
+    aviso = `O valor ficou acima da soma dos itens: a diferença entrou em "${it.description}".`;
+  }
+  // as duas parcelas do modelo guardam a mesma proporção
+  const p1 = antes.dados.payment1, soma = p1 + antes.dados.payment2;
+  d.payment1 = soma > 0 ? round2((alvo * p1) / soma) : 0;
+  d.payment2 = soma > 0 ? round2(alvo - d.payment1) : 0;
+  return { ...prepararLmn(d), aviso };
+}
+
+module.exports = { ajustarTotal, MODELO_DO_TIPO, VALOR_KM_LMN, modeloDoTipo, normalizarModelo,
   prepararLmn, prepararLss, prepararModelo };

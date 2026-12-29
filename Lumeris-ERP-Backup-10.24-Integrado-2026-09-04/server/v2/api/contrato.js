@@ -230,6 +230,22 @@ function linhasPagamento(valor, forma, descricao, pagamento, email) {
     : `a serem pagos ${x.quando}.`));
 }
 
+const FORMAS_CONTRATO = { avista: "à vista, por PIX ou boleto", financiamento: "por financiamento bancário",
+  cartao: "no cartão de crédito, com juros do parcelamento por conta do cliente" };
+/* Valor combinado no CRM (29/12/2026): o contrato já gerado recebe o novo valor e refaz as linhas de pagamento. */
+async function valorNoContrato(tx, prec, valor, { forma, pagamento }) {
+  const c = await tx.one("SELECT id, numero, dados FROM contratos WHERE precificacao_id=$1 FOR UPDATE", [prec.id]);
+  if (!c) return null;
+  const dados = jsonMapa(c.dados);
+  const op = prec.oportunidade_id ? await tx.one("SELECT email, cliente_id FROM crm_oportunidades WHERE id=$1", [prec.oportunidade_id]) : null;
+  const t = op && op.cliente_id ? await tx.one("SELECT dados FROM fiscal_tomadores WHERE id=$1", [op.cliente_id]) : null;
+  const linhas = linhasPagamento(valor, forma, FORMAS_CONTRATO[forma], pagamento, (op && op.email) || jsonMapa(t && t.dados).email);
+  dados.valor_total = round2(valor);
+  dados.pagamento = linhas.length ? linhas : [`${brl(valor)} (${valorExtenso(valor)}).`];
+  await tx.query("UPDATE contratos SET dados=$1, valor=$2, atualizado_em=$3 WHERE id=$4", [JSON.stringify(dados), dados.valor_total, new Date().toISOString(), c.id]);
+  return { numero: c.numero };
+}
+
 /* Monta os dados do contrato a partir da proposta salva (LE), da
  * oportunidade, do cadastro do cliente e da empresa; `extra` são os
  * campos editados na prévia ou respondidos no Lumerinho. Devolve
@@ -241,8 +257,6 @@ function montarDados({ prec, op, tom, emp, anterior, config, extra } = {}) {
   const opcao = asMap(asMap(resultado.opcoes)[p.opcao] || asMap(resultado.opcoes).completa);
   const valor = num(opcao.preco) || num(p.preco);
   const forma = texto(resultado.forma || entrada.forma, 40);
-  const formas = { avista: "à vista, por PIX ou boleto", financiamento: "por financiamento bancário",
-    cartao: "no cartão de crédito, com juros do parcelamento por conta do cliente" };
   // a empresa escolhida no CRM manda; sem oportunidade, a da proposta
   const empresa = String(o.empresa || p.empresa || "LUMERIS").toUpperCase();
   const deles = asMap(cfg.representante_iluminar), cfgRep = empresa === "ILUMINAR" && deles.nome ? deles : asMap(cfg.representante), rep = cfgRep.nome ? { ...cfgRep, logradouro: cfgRep.endereco } : asMap(em.representante || em.responsavel);
@@ -263,7 +277,7 @@ function montarDados({ prec, op, tom, emp, anterior, config, extra } = {}) {
     fornecedor_nome: texto(forn.nome), fornecedor_documento: fmtDoc(forn.documento), fornecedor_endereco: texto(forn.endereco),
     fornecedor_telefone: texto(forn.telefone, 40),
     valor_total: valor ? round2(valor) : "",
-    pagamento: linhasPagamento(valor, forma, formas[forma], entrada.pagamento, o.email || t.email),
+    pagamento: linhasPagamento(valor, forma, FORMAS_CONTRATO[forma], entrada.pagamento, o.email || t.email),
     // no financiamento quem paga é o banco: o contrato sai sem conta
     conta_recebimento: contaReceber && forma !== "financiamento" ? linhasConta({ ...contaReceber, documento: fmtDoc(contaReceber.documento) }) : [],
     prazo_instalacao_dias: Math.trunc(num(entrada.prazo_instalacao_dias)) || Math.trunc(num(cfg.prazo_dias)) || 20,
@@ -751,5 +765,5 @@ async function propostaLeDoCliente(termo) {
 }
 
 module.exports = { CAMPOS, montarDados, paragrafos, textoContrato, gerarPdf,
-  gerarDocx, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
+  gerarDocx, valorNoContrato, valorExtenso, previaContrato, salvarContrato, arquivoContrato,
   propostaLeDoCliente, fornecedoresContrato, completarCliente, faltasDoContrato };

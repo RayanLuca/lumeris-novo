@@ -5,6 +5,7 @@ import { api, brl, dateBR, dec, download, isNum, mensagemDrive, pct } from '../l
 import { Badge, Field, Modal, useToast } from '../components/ui'
 import EquipamentosProposta, { totalInversores } from '../components/EquipamentosProposta'
 import { baseDosKits } from '../lib/baseKits'
+import { valorDigitado } from '../components/ValorCombinado'
 import { Parcelas } from '../components/ContratoCampos'
 import DadosContrato from './DadosContrato'
 
@@ -31,12 +32,12 @@ function novo(b) {
 function entrada(f) {
   return { ...f, modulos: n(f.modulos), wp: n(f.wp), inversor_kw: n(f.inversor_kw), km: n(f.km), kit: n(f.kit), instalacao: n(f.instalacao), material: n(f.material),
     art: n(f.art), comissao_pct: p01(f.comissao_pct), lucro_pct: p01(f.lucro_pct), taxa_cartao: p01(f.taxa_cartao),
-    tarifa: n(f.tarifa), payback_max: n(f.payback_max), validade_dias: n(f.validade_dias),
+    tarifa: n(f.tarifa), payback_max: n(f.payback_max), validade_dias: n(f.validade_dias), valor_combinado: valorDigitado(f.valor_combinado) || '',
     adicionais: Object.fromEntries(Object.entries(f.adicionais).map(([k, a]) => [k, { venda: n(a.venda), custo: n(a.custo) }])) }
 }
 // volta do que foi salvo para o formulário
 function doSalvo(e) {
-  return { pagamento: null, prazo_instalacao_dias: '', kit_pronto: 'nao', kit_id: '', kit_snap: null, inversor_kw: '', cidade: '', km: '', forma: 'avista', validade_dias: 3, ...e, comissao_pct: p100(e.comissao_pct), lucro_pct: p100(e.lucro_pct), taxa_cartao: p100(e.taxa_cartao) || '',
+  return { pagamento: null, valor_combinado: '', valor_combinado_opcao: '', prazo_instalacao_dias: '', kit_pronto: 'nao', kit_id: '', kit_snap: null, inversor_kw: '', cidade: '', km: '', forma: 'avista', validade_dias: 3, ...e, comissao_pct: p100(e.comissao_pct), lucro_pct: p100(e.lucro_pct), taxa_cartao: p100(e.taxa_cartao) || '', ...(isNum(e.valor_combinado) ? { valor_combinado: String(e.valor_combinado).replace('.', ',') } : {}),
     adicionais: Object.fromEntries(Object.entries(e.adicionais || {}).map(([k, a]) => [k, { venda: a.venda ?? '', custo: a.custo ?? '' }])) }
 }
 
@@ -106,13 +107,14 @@ function ConfigPropostas({ onClose, onSalvo }) {
   )
 }
 
-export default function Precificacao({ oportunidade = null, aoSalvar }) {
+export default function Precificacao({ oportunidade = null, aoSalvar, aoSujar }) {
   const daOp = (d) => (oportunidade ? { ...novo(d), cliente: oportunidade.cliente_nome || '', empresa: oportunidade.empresa || d.empresa, cidade: oportunidade.cidade || '', modulos: oportunidade.modulos ? String(oportunidade.modulos) : '' } : novo(d))
   const [b, setB] = useState(null), [f, setF] = useState(null), [r, setR] = useState(null), [erroCalc, setErroCalc] = useState('')
   const [edit, setEdit] = useState(null)            // orçamento salvo aberto: {id, opcao, status, projeto_id, obs}
   const [opcao, setOpcao] = useState('completa'), [status, setStatus] = useState('ABERTO'), [projeto, setProjeto] = useState(''), [obs, setObs] = useState('')
   const [erro, setErro] = useState(''), [toast, setToast] = useToast()
   const [sujo, setSujo] = useState(false)   // alterado depois de salvar
+  useEffect(() => { aoSujar?.(sujo); return () => aoSujar?.(false) }, [sujo]) // eslint-disable-line
   const [salvoEm, setSalvoEm] = useState(''), [salvandoRascunho, setSalvandoRascunho] = useState(false)
   const topo = useRef(null)
   const [dadosCtr, setDadosCtr] = useState(false)     // janela dos Dados do contrato
@@ -362,6 +364,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
                   <div className="row" style={{ justifyContent: 'space-between' }}><b>{l}</b>{k === 'completa' && <Badge tone="ok">Recomendada</Badge>}</div>
                   <div className="muted" style={{ fontSize: 12 }}>{d}</div>
                   <div className="pz-preco">{brl(o.preco)}</div>
+                  {isNum(o.preco_calculado) && <div style={{ fontSize: 12.5 }}>combinado com o cliente · calculado {brl(o.preco_calculado)}</div>}
                   {o.preco_cliente !== o.preco && <div style={{ fontSize: 12.5 }}>no cartão {brl(o.preco_cliente)}</div>}
                   <div className="row" style={{ fontSize: 12.5, gap: 6 }}>Lucro líquido {pct(o.lucro_liquido)} ({brl(o.lucro_reais)}) <Trava t={o.trava} /></div>
                   <div className="muted" style={{ fontSize: 12 }}>Payback do cliente {anos(o.payback)}</div>
@@ -371,6 +374,8 @@ export default function Precificacao({ oportunidade = null, aoSalvar }) {
 
             <div className="card">
               <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                <Field label="Valor combinado (R$)"><input inputMode="decimal" value={f.valor_combinado_opcao === opcao ? f.valor_combinado || '' : ''} placeholder={brl(r.opcoes[opcao].preco_calculado ?? r.opcoes[opcao].preco)} title="Em branco, vale o preço calculado"
+                  onChange={(e) => { setF({ ...f, valor_combinado: e.target.value, valor_combinado_opcao: e.target.value.trim() ? opcao : '' }); setSujo(true) }} /></Field>
                 <Field label="Validade (dias)"><input type="number" min="1" max="90" value={f.validade_dias} onChange={u('validade_dias')} /></Field>
                 <Field label="Prazo da obra (dias)"><input type="number" min="1" max="365" value={f.prazo_instalacao_dias ?? ''} placeholder="padrão" title="Dias úteis de sol, no contrato. Em branco, vale o prazo dos Dados do contrato" onChange={u('prazo_instalacao_dias')} /></Field>
                 <Field label="Situação"><select value={status} onChange={(e) => setStatus(e.target.value)}>{Object.entries(ST).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>

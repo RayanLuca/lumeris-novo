@@ -100,7 +100,7 @@ test("Lumerinho entende gerar e imprimir LMN/LSS/LE", () => {
 test("CRM etapa 3 e PDF despacham pelo modelo", () => {
   const crm = ler("src/v2/pages/Crm.jsx");
   assert.match(crm, /MODELO_DO_TIPO = \{ instalacao: 'LE', manutencao: 'LMN', preventiva: 'LMN', seguro: 'LSS' \}/);
-  assert.match(crm, /<PropostaModelo oportunidade=\{o\} modelo=\{MODELO_DO_TIPO\[o\.tipo\]\} \/>/);
+  assert.match(crm, /<PropostaModelo key=\{versao\} oportunidade=\{o\} modelo=\{MODELO_DO_TIPO\[o\.tipo\]\} /);
   const prec = ler("server/v2/api/precificacao.js");
   assert.match(prec, /generateLmnProposalPdf/);
   assert.match(prec, /generateLssProposalPdf/);
