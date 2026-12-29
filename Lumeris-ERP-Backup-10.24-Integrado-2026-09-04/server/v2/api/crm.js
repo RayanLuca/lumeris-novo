@@ -975,7 +975,15 @@ async function anexar(ctx, quem, ip, oportId, d0) {
       { oportunidade_id: oportId, categoria: cat, nome });
     return r.id;
   });
-  return { id: aid };
+  // 29/12/2026: anexo do CRM também vai para a subpasta certa no Drive
+  // (foto -> 04, documento/conta -> 03); falha não trava o anexo.
+  let drive = null;
+  try {
+    drive = await require("./drive-pastas").sincronizarAnexoOportunidade(oportId, {
+      nome, buffer: dados, mimeType: EXTENSOES[ext], categoria: cat,
+    });
+  } catch { drive = null; }
+  return { id: aid, drive };
 }
 
 async function baixarAnexo(aid) {

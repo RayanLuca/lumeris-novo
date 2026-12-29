@@ -67,6 +67,15 @@ function nomePastaProjeto(codigo, tipo) {
 function subpastaPorArquivo(mimeType, fileName, categoria) {
   const cat = s(categoria).toLowerCase();
   if (SUB[cat]) return SUB[cat];
+  // categorias das telas (29/12/2026): foto do CRM/entrega -> 04/05 conforme
+  // quem chama passa subpasta; aqui foto genérica -> 04, documento/conta -> 03,
+  // nota -> 06. Sem isso, imagem de documento caía em fotos pelo mime.
+  if (cat === "foto" || cat === "fotos" || cat === "video") return SUB.fotos;
+  if (cat === "documento" || cat === "conta_energia" || cat === "documentacao") return SUB.documentacao;
+  if (cat === "nota" || cat === "notas" || cat === "nf" || cat === "nfe" || cat === "nfse") return SUB.notas;
+  if (cat === "entrega" || cat === "entrega_tecnica") return SUB.entrega;
+  if (cat === "contrato") return SUB.contrato;
+  if (cat === "proposta") return SUB.proposta;
   const mime = s(mimeType).toLowerCase();
   if (mime.startsWith("image/") || mime.startsWith("video/")) return SUB.fotos;
   if (/\.(jpe?g|png|webp|heic|heif|gif|mp4|mov|webm|3gpp|m4v)$/i.test(s(fileName))) return SUB.fotos;
@@ -334,6 +343,35 @@ async function contextoPorOportunidadeNumero(numero, clienteNome) {
   };
 }
 
+async function contextoPorOportunidadeId(oportunidadeId) {
+  const op = await one(
+    "SELECT id, cliente_nome, cliente_id, numero, tipo, drive_pasta_id, drive_pasta_url FROM crm_oportunidades WHERE id=$1",
+    [oportunidadeId]).catch(() => null);
+  if (!op) return null;
+  let cliente = await clientePorId(op.cliente_id);
+  if (!cliente) cliente = await clientePorNome(op.cliente_nome);
+  if (!cliente) cliente = { nome: op.cliente_nome || "", codigo: null };
+  const tipoPorOp = { instalacao: "LE", manutencao: "LMN", preventiva: "LMN", seguro: "LSS", monitoramento: "monitoramento" };
+  return {
+    cliente,
+    projeto: { codigo: s(op.numero), tipo: tipoPorOp[s(op.tipo)] || "LE",
+      drivePastaId: op.drive_pasta_id, drivePastaUrl: op.drive_pasta_url },
+    oportunidadeId: op.id,
+  };
+}
+// Anexo do CRM (foto/documento/conta/nota) vai para a subpasta certa da
+// árvore cliente/projeto (29/12/2026). Nunca lança: devolve aviso visível.
+async function sincronizarAnexoOportunidade(oportunidadeId, arquivo, gateway) {
+  return tentar(async () => {
+    const ctx = await contextoPorOportunidadeId(oportunidadeId);
+    if (!ctx) throw new Error("Oportunidade não encontrada para o Drive.");
+    const r = await enviarArquivo(ctx, arquivo, gateway);
+    await gravarPastas(ctx, r);
+    return { ...r, clienteCodigo: ctx.cliente.codigo || null,
+      mensagem: `Arquivo enviado ao Google Drive (${r.subpasta || subpastaPorArquivo(arquivo.mimeType, arquivo.nome, arquivo.categoria)}).` };
+  });
+}
+
 // Criar proposta já cria a árvore (sem arquivo ainda). Nunca lança.
 async function sincronizarProposta(precificacaoId, arquivo, gateway) {
   return tentar(async () => {
@@ -371,7 +409,8 @@ async function sincronizarProjeto(tab, ref, arquivos, gateway) {
     }
     if (!ultimo) ultimo = await garantirArvore(ctx, gateway);
     await gravarPastas(ctx, ultimo);
-    return { ...ultimo, clienteCodigo: ctx.cliente.codigo || null };
+    return { ...ultimo, clienteCodigo: ctx.cliente.codigo || null,
+      mensagem: ultimo.subpasta ? `Arquivo enviado ao Google Drive (${ultimo.subpasta}).` : "Pasta do cliente/projeto pronta no Google Drive." };
   });
 }
 
@@ -380,6 +419,6 @@ module.exports = {
   nomePastaCliente, nomePastaProjeto, subpastaPorArquivo,
   codigoClienteValido, configFaltando, avisoConfig,
   garantirArvore, enviarArquivo, tentar,
-  contextoPorProposta, contextoPorProjeto, contextoPorOportunidadeNumero, gravarPastas,
+  contextoPorProposta, contextoPorProjeto, contextoPorOportunidadeNumero, contextoPorOportunidadeId, gravarPastas, sincronizarAnexoOportunidade,
   sincronizarProposta, sincronizarArquivoProposta, sincronizarProjeto,
 };
