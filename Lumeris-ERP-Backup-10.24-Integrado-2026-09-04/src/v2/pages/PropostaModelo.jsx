@@ -3,7 +3,7 @@
 // oportunidade e gera o arquivo para impressão igual à LE. Os totais da tela
 // são prévia; o servidor recalcula pelas mesmas fórmulas ao salvar.
 import { useEffect, useState } from 'react'
-import { api, brl, download } from '../lib'
+import { api, brl, download, mensagemDrive } from '../lib'
 import { Field, useToast } from '../components/ui'
 
 const n = (s) => (s === '' || s == null ? 0 : Number(String(s).replace(',', '.')) || 0)
@@ -105,14 +105,18 @@ export default function PropostaModelo({ oportunidade, modelo }) {
           entrada: { cliente: oportunidade.cliente_nome, empresa, modelo, validade_dias: n(validade) || 5, dados } },
       })
       setEditId(x.id); setSujo(false); setRascunho(false); setSalvoEm(new Date().toTimeString().slice(0, 5)); await carregar()
-      setToast(`Proposta ${modelo} salva. Já dá para gerar o arquivo para impressão.`)
+      const avisoDrive = mensagemDrive(x.drive)
+      setToast(`Proposta ${modelo} salva. Já dá para gerar o arquivo para impressão.` + (avisoDrive ? ' ' + avisoDrive : ''))
     } catch (e) { setToast(e.message) }
   }
 
   function imprimir() {
     if (!editId || rascunho) { setToast('Isto ainda é um rascunho: complete e salve a proposta antes de gerar o arquivo para impressão.'); return }
     if (sujo) { setToast('Salve as alterações antes de imprimir: o PDF sai igual ao que está gravado.'); return }
-    download(`precificacao/orcamentos/${editId}/pdf?modelo=${modelo}`).catch((e) => setToast('Não consegui gerar o PDF: ' + e.message))
+    setToast('Gerando o PDF e enviando ao Google Drive…')
+    download(`precificacao/orcamentos/${editId}/pdf?modelo=${modelo}`)
+      .then((r) => setToast(r.drive ? mensagemDrive(r.drive) : 'PDF baixado.'))
+      .catch((e) => setToast('Não consegui gerar o PDF: ' + e.message))
   }
 
   return (

@@ -6,7 +6,7 @@
 // 1 Tipo de negócio, 2 Dados, 3 Precificação, 4 Fotos e docs, 5 Conversas e tarefas, 6 Pedir ao financeiro.
 // A OP nova começa pelo tipo de negócio. As tarefas vão para a agenda de quem é o responsável.
 import { useEffect, useMemo, useState } from 'react'
-import { api, brl, cap, dateBR, download, enderecoPorCep, isNum, preencherCnpj } from '../lib'
+import { api, brl, cap, dateBR, download, enderecoPorCep, mensagemDrive, isNum, preencherCnpj } from '../lib'
 import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
@@ -497,7 +497,9 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       const sims = await api(`crm/oportunidades/${o.id}/simulacoes`)
       const ult = sims.filter((s) => s.status !== 'RASCUNHO').sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')) || b.id - a.id)[0]
       if (!ult) { setToast('Ainda não há proposta salva: salve uma na etapa 3 (Proposta) para gerar o arquivo de impressão.'); setSecao('precificacao'); return }
-      await download(`precificacao/orcamentos/${ult.id}/pdf?modelo=${ult.modelo || MODELO_DO_TIPO[o.tipo] || 'LE'}`)
+      setToast('Gerando o PDF e enviando ao Google Drive…')
+      const r = await download(`precificacao/orcamentos/${ult.id}/pdf?modelo=${ult.modelo || MODELO_DO_TIPO[o.tipo] || 'LE'}`)
+      setToast(r.drive ? mensagemDrive(r.drive) : 'PDF baixado.')
     } catch (e) { setErro(e.message) }
   }
   async function excluir() {

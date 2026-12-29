@@ -139,7 +139,7 @@ async function enviarArquivo(ctx, arquivo, gateway = gatewayPadrao()) {
   const buffer = Buffer.isBuffer(arquivo.buffer) ? arquivo.buffer : Buffer.from(arquivo.base64 || "", "base64");
   if (!buffer.length) throw new Error("Arquivo vazio para enviar ao Drive.");
   const chave = crypto.createHash("sha256").update(buffer).digest("hex");
-  const r = await gateway.post("drive.uploadProjectFile", {
+  const corpo = {
     clienteCodigo: s(cliente.codigo).toUpperCase(),
     clienteNome: limparNome(cliente.nome),
     clienteFolderId: s(cliente.drivePastaId) || undefined,
@@ -152,7 +152,22 @@ async function enviarArquivo(ctx, arquivo, gateway = gatewayPadrao()) {
     mimeType: s(arquivo.mimeType) || "application/octet-stream",
     base64: buffer.toString("base64"),
     chaveIdempotencia: chave,
-  }, 90000);
+  };
+  // 29/12/2026 (teste real L1095): a árvore nasceu mas o PDF (2,2 MB) não
+  // subiu e nada avisou. O timeout de 90 s passava do limite de 60 s da
+  // função na Vercel: a requisição morria antes de responder. Agora o
+  // envio tem 45 s e uma nova tentativa quando a falha é rápida
+  // (rede/5xx), protegida pela chave de idempotência (não duplica).
+  let r;
+  const inicio = Date.now();
+  try {
+    r = await gateway.post("drive.uploadProjectFile", corpo, 45000);
+  } catch (e) {
+    const codigo = s(e && (e.code || e.message));
+    const transitorio = !/unauthorized|unsupported_action|not_configured|not_accessible|sem_id|empty_file|file_too_large|invalid_/.test(codigo);
+    if (!transitorio || Date.now() - inicio > 20000) throw e;
+    r = await gateway.post("drive.uploadProjectFile", corpo, 30000);
+  }
   return {
     ok: true,
     arquivoId: r.fileId || null,
@@ -184,10 +199,9 @@ async function tentar(fn) {
       unauthorized: "Google Drive: a chave do servidor não corresponde à propriedade LUMERIS_API_SHARED_SECRET do Apps Script.",
       unsupported_action: "Google Drive: o Apps Script publicado ainda é o antigo. Publique o AppsScript_Code.gs atualizado (ações drive.ensureTree/drive.uploadProjectFile).",
     };
-    return {
-      ok: false, configurado: true, codigo,
-      aviso: mensagens[codigo] || `Google Drive: ${s(e && e.message) || "falha ao enviar"}. O arquivo pode ser reenviado depois.`,
-    };
+    const aviso = mensagens[codigo] || `Google Drive: ${s(e && e.message) || "falha ao enviar"}. O arquivo pode ser reenviado depois.`;
+    console.warn(`drive-pastas: falha (${codigo || "sem código"}): ${aviso}`);
+    return { ok: false, configurado: true, codigo, aviso };
   }
 }
 
@@ -329,7 +343,10 @@ async function sincronizarProposta(precificacaoId, arquivo, gateway) {
       ? await enviarArquivo(ctx, { subpasta: SUB.proposta, mimeType: "application/pdf", ...arquivo }, gateway)
       : await garantirArvore(ctx, gateway);
     await gravarPastas(ctx, r);
-    return { ...r, clienteCodigo: ctx.cliente.codigo || null };
+    return { ...r, clienteCodigo: ctx.cliente.codigo || null,
+      mensagem: arquivo
+        ? `PDF enviado ao Google Drive (${r.subpasta || SUB.proposta}).`
+        : "Pasta do cliente/projeto pronta no Google Drive." };
   });
 }
 async function sincronizarArquivoProposta(precificacaoId, arquivo, gateway) {

@@ -227,6 +227,17 @@ function responder(res, r) {
     if (r.arquivo.abrir) res.removeHeader("Content-Security-Policy");
     res.setHeader("Content-Type", r.arquivo.contentType || "application/octet-stream");
     res.setHeader("Content-Disposition", `${r.arquivo.abrir ? "inline" : "attachment"}; filename="${String(r.arquivo.nome || "arquivo").replace(/["\r\n]/g, "_")}"`);
+    // Resultado do Drive no download (29/12/2026): antes arquivo.drive era
+    // descartado aqui e a tela nunca mostrava sucesso nem erro do envio.
+    if (r.arquivo.drive) {
+      const d = r.arquivo.drive;
+      res.setHeader("X-Lumeris-Drive", d.ok ? "ok" : "erro");
+      res.setHeader("X-Lumeris-Drive-Mensagem", encodeURIComponent(d.ok
+        ? (d.mensagem || "Arquivo enviado ao Google Drive.")
+        : (d.aviso || "Google Drive: não foi possível enviar o arquivo.")));
+      const urlDrive = d.arquivoUrl || d.projetoPastaUrl || d.clientePastaUrl;
+      if (urlDrive) res.setHeader("X-Lumeris-Drive-Url", urlDrive);
+    }
     return res.send(r.arquivo.buffer);
   }
   return res.json(r.valor === undefined ? { ok: true } : r.valor);
