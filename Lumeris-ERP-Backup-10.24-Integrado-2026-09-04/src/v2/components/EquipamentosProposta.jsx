@@ -2,6 +2,7 @@
 // cadastro de kits (lib/baseKits). O vendedor confere e pode ajustar.
 import { Field } from './ui'
 import { Baterias } from './ContratoCampos'
+import { ESTRUTURAS, ListaEditavel } from './ListaEditavel'
 import { PADROES, padraoDosInversores } from '../lib/padrao'
 
 // Padrão de entrada: vazio = automático pelos inversores; escolher outro vale no lugar
@@ -41,13 +42,12 @@ export default function EquipamentosProposta({ snap, kits, onChange, avisar }) {
     </div>)}
     <Baterias lista={s.baterias} onChange={(baterias) => muda({ baterias })} />
     <div className="fields" style={{ gridTemplateColumns: '1fr 1fr' }}>
-      <Field label="Estrutura"><input list="eq-estruturas" value={s.estrutura || ''} onChange={(e) => muda({ estrutura: e.target.value })} /></Field>
+      <Field label="Estrutura"><ListaEditavel nome="Estrutura" valor={s.estrutura} opcoes={[...new Set([...ESTRUTURAS, ...lista((k) => k.estrutura)])]} onChange={(estrutura) => muda({ estrutura })} /></Field>
       <Field label="Cabos"><input list="eq-cabos" value={s.cabos || ''} onChange={(e) => muda({ cabos: e.target.value })} /></Field>
     </div>
     <CampoPadrao label="Padrão necessário" valor={s.padrao_entrada} inversores={s.inversores} onChange={(v) => muda({ padrao_entrada: v })} />
     <datalist id="eq-modulos">{lista((k) => k.modulo_marca).map((x) => <option key={x} value={x} />)}</datalist>
     <datalist id="eq-inversores">{lista((k) => (k.inversores || []).map((i) => i.marca)).map((x) => <option key={x} value={x} />)}</datalist>
-    <datalist id="eq-estruturas">{lista((k) => k.estrutura).map((x) => <option key={x} value={x} />)}</datalist>
     <datalist id="eq-cabos">{lista((k) => k.cabos).map((x) => <option key={x} value={x} />)}</datalist>
     {avisar && falta.length > 0 && <div className="note warn" style={{ marginTop: 8 }}>Vai sair "A definir" ou "A confirmar" na proposta: {falta.join(', ')}.</div>}
   </>
