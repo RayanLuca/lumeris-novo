@@ -102,7 +102,7 @@ async function precificar(chamar, d, { ref = null, cartao = null } = {}) {
   }
   const op = res.opcoes.completa, imposto = num(res.taxas && res.taxas.total);
   // o ERP embute a taxa no preço antes de arredondar: refaz esse número pela margem, para a lista não diferir em um centavo
-  const kitCusto = num(res.custos && res.custos.kit), bruto = (num(res.custo_direto) - imposto * kitCusto) / (1 - num(res.comissao_pct) - imposto - num(op.margem)), exato = Math.abs(bruto - num(op.preco)) < 0.01 ? bruto : num(op.preco);
+  const kitCusto = num(res.custos && res.custos.kit), bruto = (num(res.custo_direto) - imposto * kitCusto) / (1 - num(res.comissao_pct) - imposto - num(res.sugerido && res.sugerido.margem)), exato = Math.abs(bruto - num(op.preco)) < 0.01 ? bruto : num(op.preco);
   const parcela = (n, total) => ({ vezes: n, total, valor: r2(total / n) });
   return { entrada, kit, material_de: material ? real.projetos : 0, publico: {
     kit: kitPublico(kit), telhado: d.telhado, telhado_do_kit: telhadoDe(kit.estrutura) || txt(kit.estrutura, 60),
