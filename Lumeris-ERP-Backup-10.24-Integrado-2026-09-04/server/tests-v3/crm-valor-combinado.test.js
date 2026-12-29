@@ -61,10 +61,16 @@ test("valor combinado no CRM", { skip: semBanco }, async (t) => {
   await proposta("PUT", pid, { entrada: { ...p1.entrada, valor_combinado: "", valor_combinado_opcao: "" }, opcao: "completa", oportunidade_id: a.id });
   assert.equal((await op(a)).valor_estimado, p0.preco);
 
-  // abaixo do mínimo pede o motivo e não grava pela metade
-  assert.equal((await valor(a, { valor: 11000, simular: true })).precisa_motivo, true);
-  await assert.rejects(valor(a, { valor: 11000 }), /motivo da exceção/);
+  // abaixo do mínimo avisa, mas deixa salvar sem motivo (pelo CRM e pela proposta)
+  assert.equal((await valor(a, { valor: 11000, simular: true })).abaixo_minimo, true);
   assert.equal((await op(a)).valor_estimado, p0.preco);
+  assert.equal((await valor(a, { valor: 11000 })).abaixo_minimo, true);
+  assert.equal((await op(a)).valor_estimado, 11000);
+  const baixa = await proposta("GET", pid);
+  assert.equal(baixa.preco, 11000);
+  assert.equal(baixa.resultado.opcoes.completa.trava, "BLOQUEADO");
+  await proposta("PUT", pid, { entrada: baixa.entrada, opcao: "completa", obs: "", oportunidade_id: a.id });
+  assert.equal((await proposta("GET", pid)).preco, 11000);
   await assert.rejects(valor(a, { valor: 0 }), /Informe o valor/);
 
   // contrato já gerado recebe valor e pagamento

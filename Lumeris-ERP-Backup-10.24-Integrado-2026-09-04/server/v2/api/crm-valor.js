@@ -12,7 +12,6 @@ const round2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 const brl = (v) => num(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\u00a0/g, " ");
 const json = (t) => { try { return asMap(JSON.parse(s(t) || "{}")); } catch { return {}; } };
 const difere = (a, b) => Math.abs(num(a) - num(b)) > 0.004;
-const MOTIVO_MINIMO = 10;
 class Simulacao extends Error {}   // desfaz a transação da prévia
 
 // ------------------------------------------------------------------ proposta
@@ -179,7 +178,7 @@ async function alterarValor(dep, ctx, quem, ip, rid, d0) {
   const d = asMap(d0), valor = round2(num(d.valor)), motivo = s(d.motivo).trim().slice(0, 300);
   if (!(valor > 0) || valor > 1e9) throw new ApiError("Informe o valor combinado com o cliente.");
   const mudou = [], avisos = [];
-  let precisa = false;
+  let abaixo = false;
   try {
     await transacao(async (tx) => {
       const o = await tx.one("SELECT * FROM crm_oportunidades WHERE id=$1 FOR UPDATE", [rid]);
@@ -195,10 +194,7 @@ async function alterarValor(dep, ctx, quem, ip, rid, d0) {
         const r = await valorNaProposta(tx, p, valor, dep.agoraTxt(), motivo);
         avisos.push(...r.avisos);
         mudou.push(`Proposta ${s(p.numero_proposta) || `nº ${p.id}`}: ${brl(p.preco)} para ${brl(valor)}`);
-        if (r.bloqueado && motivo.length < MOTIVO_MINIMO) {
-          precisa = true;
-          if (!d.simular) throw new ApiError("Com esse valor o lucro fica abaixo do mínimo: escreva o motivo da exceção (10 letras ou mais) para salvar.");
-        }
+        if (r.bloqueado) abaixo = true;   // 29/12/2026 (usuário): só avisa, a venda abaixo do mínimo é liberada
         const c = modeloDe(p) === "LE" ? await require("./contrato").valorNoContrato(tx, p, valor, r) : null;
         if (c) { mudou.push(`Contrato ${c.numero}: novo valor e pagamento`); avisos.push("O contrato já tinha sido gerado: confira o pagamento, gere o arquivo de novo e colha a assinatura."); }
         avisos.push("Gere de novo o PDF da proposta para o cliente receber com o novo valor.");
@@ -214,7 +210,7 @@ async function alterarValor(dep, ctx, quem, ip, rid, d0) {
       if (d.simular) throw new Simulacao();
     });
   } catch (e) { if (!(e instanceof Simulacao)) throw e; }
-  return { valor, mudou, avisos: [...new Set(avisos)], precisa_motivo: precisa };
+  return { valor, mudou, avisos: [...new Set(avisos)], abaixo_minimo: abaixo };
 }
 
 // Proposta salva na etapa 3: preenche o valor da oportunidade que está vazio e, se ele vinha desta proposta, continua acompanhando.

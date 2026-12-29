@@ -32,16 +32,15 @@ export default function ValorCombinado({ o, onClose, onSalvo }) {
       .then((r) => { if (vivo) setPrevia(r) }).catch((e) => { if (vivo) setErro(e.message) }), 400)
     return () => { vivo = false; clearTimeout(t) }
   }, [valor, rota])
-  const falta = !!previa?.precisa_motivo && motivo.trim().length < 10
   async function salvar() {
     setOcupado(true); setErro('')
     try { onSalvo(await api(rota, { method: 'PUT', body: { valor, motivo: motivo.trim() } })) } catch (e) { setErro(e.message); setOcupado(false) }
   }
   return <Modal title={`Valor combinado · ${o.cliente_nome}`} onClose={onClose}
-    footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" disabled={ocupado || !previa || igual || falta} onClick={salvar}>{ocupado ? 'Salvando…' : 'Salvar valor'}</button></>}>
+    footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" disabled={ocupado || !previa || igual} onClick={salvar}>{ocupado ? 'Salvando…' : 'Salvar valor'}</button></>}>
     <Field label="Valor combinado com o cliente (R$)"><input autoFocus inputMode="decimal" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="18.500,00" /></Field>
-    {previa?.precisa_motivo && <div style={{ marginTop: 10 }}><div className="note warn" style={{ marginBottom: 8 }}>Com esse valor o lucro fica abaixo do mínimo da configuração de propostas.</div>
-      <Field label="Motivo da exceção (obrigatório)"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field></div>}
+    {previa?.abaixo_minimo && <div style={{ marginTop: 10 }}><div className="note warn" style={{ marginBottom: 8 }}>Com esse valor o lucro fica abaixo do mínimo da configuração de propostas. Você pode salvar assim mesmo.</div>
+      <Field label="Motivo (opcional, fica no histórico)"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field></div>}
     {igual && <div className="muted" style={{ marginTop: 10 }}>É o valor de hoje. Escreva o novo valor para ver o que muda.</div>}
     {previa && !igual && <div className="valor-muda"><h4>O que muda</h4>
       <ul>{previa.mudou.map((x) => <li key={x}>{x}</li>)}</ul>
