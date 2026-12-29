@@ -18,8 +18,8 @@ const p100 = (v) => (isNum(v) ? String(Math.round(v * 10000) / 100) : '')
 const p01 = (s) => (s === '' || s == null ? '' : Number(String(s).replace(',', '.')) / 100)
 const n = (s) => (s === '' || s == null ? '' : Number(String(s).replace(',', '.')))
 const anos = (v) => (isNum(v) ? dec(v) + ' anos' : '–')
-// travas do lucro líquido (planilha de formação de preço): abaixo de 12% bloqueado, abaixo de 15% atenção
-const TRAVA = { OK: ['ok', 'Lucro OK'], ATENCAO: ['warn', 'Atenção'], BLOQUEADO: ['bad', 'Bloqueado'] }
+// travas do lucro líquido (planilha de formação de preço): abaixo de 12% avisa que está abaixo do mínimo, abaixo de 15% atenção; nenhuma impede salvar ou vender
+const TRAVA = { OK: ['ok', 'Lucro OK'], ATENCAO: ['warn', 'Atenção'], BLOQUEADO: ['bad', 'Abaixo do mínimo'] }
 const Trava = ({ t }) => (TRAVA[t] ? <Badge tone={TRAVA[t][0]}>{TRAVA[t][1]}</Badge> : null)
 
 function novo(b) {
@@ -335,7 +335,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar, aoSujar })
           {!r && !erroCalc && <div className="card"><div className="empty">Preencha os <b>módulos</b> e o custo do <b>kit</b> para ver o preço.</div></div>}
           {r && <>
             <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
-              <div className="card kpi"><div className="lab">Piso · lucro líquido {pct(r.travas.bloqueio)}</div><div className="val">{brl(r.piso.preco)}</div><div className="hint">R$ {dec(r.piso.rwp)}/Wp · abaixo disso: bloqueado</div></div>
+              <div className="card kpi"><div className="lab">Piso · lucro líquido {pct(r.travas.bloqueio)}</div><div className="val">{brl(r.piso.preco)}</div><div className="hint">R$ {dec(r.piso.rwp)}/Wp · abaixo disso: aviso de abaixo do mínimo</div></div>
               <div className="card kpi"><div className="lab">Alvo · lucro líquido {pct(r.lucro_pct)}</div><div className="val">{brl(r.alvo.preco)}</div><div className="hint">R$ {dec(r.alvo.rwp)}/Wp · fixo {pct(r.fixo_pct)} + lucro</div></div>
               <div className="card kpi"><div className="lab">Mercado · R$/Wp</div><div className="val">{r.mercado.n ? brl(r.mercado.preco_mediana) : brl(r.mercado.preco_greener)}</div>
                 <div className="hint">{r.mercado.n ? `nossa mediana R$ ${dec(r.mercado.mediana)}/Wp (${r.mercado.n} fechados)` : 'Greener, R$ 2,84/Wp (residencial 4 kWp, jun/2025)'}</div></div>
@@ -380,7 +380,7 @@ export default function Precificacao({ oportunidade = null, aoSalvar, aoSujar })
                 <Field label="Prazo da obra (dias)"><input type="number" min="1" max="365" value={f.prazo_instalacao_dias ?? ''} placeholder="padrão" title="Dias úteis de sol, no contrato. Em branco, vale o prazo dos Dados do contrato" onChange={u('prazo_instalacao_dias')} /></Field>
                 <Field label="Situação"><select value={status} onChange={(e) => setStatus(e.target.value)}>{Object.entries(ST).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
                 <Field label="Projeto de instalação (quando fechar)"><select value={projeto} onChange={(e) => setProjeto(e.target.value)}><option value="">—</option>{b.projetos.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}</select></Field>
-                <Field label={r.opcoes[opcao].trava === 'BLOQUEADO' ? 'Motivo da exceção (obrigatório)' : 'Observação'}><input value={obs} onChange={(e) => setObs(e.target.value)} /></Field>
+                <Field label={r.opcoes[opcao].trava === 'BLOQUEADO' ? 'Observação (lucro abaixo do mínimo)' : 'Observação'}><input value={obs} onChange={(e) => setObs(e.target.value)} /></Field>
               </div>
               <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
                 {edit && <button className="link" style={{ marginRight: 'auto' }} onClick={limpar}>+ Nova proposta</button>}

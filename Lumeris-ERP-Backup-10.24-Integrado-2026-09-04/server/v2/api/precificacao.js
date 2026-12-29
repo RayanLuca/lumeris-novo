@@ -167,7 +167,7 @@ const CAMPOS_CFG = {
   material_m: ["Material tipo B — inversor de 8 a 26 kW (R$)", 1455.0, 0.0, 1000000.0],
   material_g: ["Material tipo C — inversor acima de 26 kW (R$)", 6100.0, 0.0, 1000000.0],
   custos_extras: ["Custos extras por proposta (R$)", 0.0, 0.0, 1000000.0],
-  lucro_bloqueio: ["Lucro líquido mínimo — abaixo bloqueia (%)", 0.12, 0.0, 0.9],
+  lucro_bloqueio: ["Lucro líquido mínimo — abaixo avisa (%)", 0.12, 0.0, 0.9],
   lucro_atencao: ["Lucro líquido de atenção (%)", 0.15, 0.0, 0.9],
   lucro_padrao: ["Lucro líquido padrão da proposta (%)", 0.15, 0.0, 0.9],
 };
@@ -1023,12 +1023,7 @@ async function salvar(body0, oid, ctx) {
   const obs = s(body.obs).trim().slice(0, 1000);
   validadeDias(e);
   const op = res.opcoes[opcao];
-  if (op.trava === "BLOQUEADO" && status !== "PERDIDO" && obs.length < 10) {
-    throw new ApiError(
-      `Lucro líquido abaixo de ${fmt(cfgDe(ctx.cfg, "lucro_bloqueio", LUCRO_BLOQUEIO) * 100, 0)}% (bloqueado): ` +
-      "escreva na observação o motivo dessa exceção para salvar."
-    );
-  }
+  // lucro abaixo do mínimo não impede salvar nem vender (29/12/2026, usuário): a tela só avisa (op.trava)
   const vals = [cliente, res.empresa, JSON.stringify(e), JSON.stringify(res), opcao,
     op.preco, op.margem, status, pid, obs, agoraTxt()];
   return transacao(async (tx) => {
