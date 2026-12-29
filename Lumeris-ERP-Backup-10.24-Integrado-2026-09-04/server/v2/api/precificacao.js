@@ -1294,7 +1294,29 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
   if (sub2 === "orcamentos") {
     const temOid = oid !== null && oid !== 0;
     if (partes.length === 4 && partes[3] === "pdf" && method === "GET" && temOid) {
-      return { tratado: true, arquivo: await pdfProposta(oid, queryParams && queryParams.modelo) };
+      const arquivo = await pdfProposta(oid, queryParams && queryParams.modelo);
+      // PDF gerado vai para 01- Proposta na pasta do cliente/projeto no
+      // Drive (29/12/2026); falha do Drive nunca trava o download.
+      arquivo.drive = await require("./drive-pastas").sincronizarProposta(oid,
+        { nome: arquivo.nome, buffer: arquivo.buffer });
+      return { tratado: true, arquivo };
+    }
+    // Reenvio ao Drive / estado da pasta da proposta (29/12/2026).
+    if (partes.length === 5 && partes[3] === "drive" && partes[4] === "reenviar" && method === "POST" && temOid) {
+      const dp = require("./drive-pastas");
+      const arquivo = await pdfProposta(oid, body && body.modelo);
+      return { tratado: true, valor: await dp.sincronizarProposta(oid,
+        { nome: arquivo.nome, buffer: arquivo.buffer }) };
+    }
+    if (partes.length === 4 && partes[3] === "drive" && method === "GET" && temOid) {
+      const dp = require("./drive-pastas");
+      const ctx = await dp.contextoPorProposta(oid);
+      return { tratado: true, valor: {
+        configurado: !dp.configFaltando().length,
+        aviso: dp.avisoConfig() || null,
+        cliente_codigo: ctx && ctx.cliente.codigo || null,
+        pasta_url: ctx && ctx.projeto.drivePastaUrl || null,
+      } };
     }
     if (partes.length === 4 && partes[3] === "impressao" && method === "GET" && temOid) {
       return { tratado: true, valor: await impressao(oid) };
@@ -1313,7 +1335,16 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
         return { tratado: true, valor: await contrato.fornecedoresContrato() };
       }
       if (partes.length === 5 && method === "GET" && ["pdf", "docx"].includes(partes[4])) {
-        return { tratado: true, arquivo: await contrato.arquivoContrato(oid, partes[4], !!(queryParams && queryParams.imprimir)) };
+        const arquivo = await contrato.arquivoContrato(oid, partes[4], !!(queryParams && queryParams.imprimir));
+        // Contrato vai para 02- Contrato na pasta do cliente/projeto.
+        arquivo.drive = await require("./drive-pastas").sincronizarArquivoProposta(oid, {
+          subpasta: require("./drive-pastas").SUB.contrato,
+          nome: arquivo.nome, buffer: arquivo.buffer,
+          mimeType: partes[4] === "docx"
+            ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            : "application/pdf",
+        });
+        return { tratado: true, arquivo };
       }
       throw new ApiError("Rota do contrato não encontrada.", 404);
     }
@@ -1321,12 +1352,17 @@ async function rotaPrecificacao(method, sub, body, queryParams, quem, ip, usuari
     if (method === "POST" && !temOid) {
       await conferirComissao(usuario, body, null);
       if (body && body.rascunho) return { tratado: true, valor: await salvarRascunho(body, null, await contexto()) };
-      return { tratado: true, valor: { id: await salvar(body, null, await contexto()) } };
+      const novoId = await salvar(body, null, await contexto());
+      // Criar proposta já cria a pasta do cliente/projeto no Drive.
+      const drive = await require("./drive-pastas").sincronizarProposta(novoId);
+      return { tratado: true, valor: { id: novoId, drive } };
     }
     if (method === "PUT" && temOid) {
       await conferirComissao(usuario, body, oid);
       if (body && body.rascunho) return { tratado: true, valor: await salvarRascunho(body, oid, await contexto()) };
-      return { tratado: true, valor: { id: await salvar(body, oid, await contexto()) } };
+      const idSalvo = await salvar(body, oid, await contexto());
+      const drive = await require("./drive-pastas").sincronizarProposta(idSalvo);
+      return { tratado: true, valor: { id: idSalvo, drive } };
     }
     if (method === "DELETE" && temOid) {
       await excluir(oid);

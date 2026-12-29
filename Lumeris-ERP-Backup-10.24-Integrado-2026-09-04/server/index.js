@@ -315,6 +315,26 @@ app.post("/api/crm/drive",async(req,res,next)=>{try{
  const allowed=new Set(["crm.capabilities","crm.createLeadFolder","crm.uploadLeadFile","crm.listAttachmentFolders","technical.createInspectionFolder","technical.uploadInspectionFile"]);
  if(!allowed.has(action))return res.status(400).json({ok:false,error:"unsupported_drive_action"});
  const payload={...body}; delete payload.action; delete payload.authToken;
+ // Pastas por cliente/projeto (29/12/2026): anexo do CRM vai para
+ // 06- Sistema ERP > L#### - Cliente > LE/LMN/LSS ... > 03/04, quando dá
+ // para identificar cliente (ID L###) e projeto pelo número da
+ // oportunidade. Sem identificação, segue o caminho antigo.
+ if(action==="crm.createLeadFolder"||action==="crm.uploadLeadFile"){
+  try{
+   const dp=require("./v2/api/drive-pastas");
+   const ctx=await dp.contextoPorOportunidadeNumero(payload.opportunityNumber,payload.clientName);
+   if(ctx&&dp.codigoClienteValido(ctx.cliente.codigo)){
+    if(action==="crm.createLeadFolder"){
+     const r=await dp.garantirArvore(ctx);
+     await dp.gravarPastas(ctx,r);
+     return res.json({ok:true,folderId:r.projetoPastaId,folderUrl:r.projetoPastaUrl,folderName:r.projetoPastaNome,clienteFolderUrl:r.clientePastaUrl});
+    }
+    const r=await dp.enviarArquivo(ctx,{nome:payload.fileName,mimeType:payload.mimeType,base64:payload.base64,categoria:payload.categoria});
+    await dp.gravarPastas(ctx,r);
+    return res.json({ok:true,fileId:r.arquivoId,fileUrl:r.arquivoUrl,fileName:r.arquivoNome,folderId:r.projetoPastaId,folderUrl:r.projetoPastaUrl,subpasta:r.subpasta});
+   }
+  }catch(e){const code=String(e?.code||e?.message||"");if(driveConfigurationMessages[code])return res.status(503).json({ok:false,error:code,message:driveConfigurationMessages[code]});throw e;}
+ }
  const result=action==="crm.capabilities"?await driveScript.capabilities():await driveScript.post(action,payload);
  res.json(result);
 }catch(e){const code=String(e?.code||e?.message||"");if(driveConfigurationMessages[code])return res.status(503).json({ok:false,error:code,message:driveConfigurationMessages[code]});next(e);}});

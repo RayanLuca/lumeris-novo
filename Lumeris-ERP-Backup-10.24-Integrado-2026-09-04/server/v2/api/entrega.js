@@ -562,7 +562,19 @@ async function gerar(tab, ref, usuario, geradoEm = null) {
     "ON CONFLICT(vinc_tab, vinc_ref) DO UPDATE SET pdf_path=excluded.pdf_path, gerado_em=excluded.gerado_em, design=excluded.design, " +
     "baixa_data=NULL, baixa_responsavel=NULL, baixa_por=NULL, baixa_em=NULL",
     [tab, ref, JSON.stringify(tudo.dados), noDrive ? "drive" : "sistema", geradoEm || agora, agora, DESIGN]);
-  return { pdf, ppt, nome, nomePpt, noDrive };
+  // Entrega gerada vai para 05- Entrega técnica na pasta do cliente/projeto
+  // no Drive (29/12/2026); falha do Drive nunca trava a geração.
+  let drive = null;
+  try {
+    const dp = require("./drive-pastas");
+    drive = await dp.sincronizarProjeto(tab, ref, [
+      { subpasta: dp.SUB.entrega, nome, buffer: pdf, mimeType: "application/pdf" },
+      { subpasta: dp.SUB.entrega, nome: nomePpt, buffer: ppt,
+        mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+    ]);
+    if (drive && drive.ok) noDrive = true;
+  } catch { drive = null; }
+  return { pdf, ppt, nome, nomePpt, noDrive, drive };
 }
 async function reabrir(tab, ref, motivo0, usuario, quem, ip) {
   if (!financeiro(usuario)) throw new ApiError("Só o financeiro, o administrador ou um master desfaz uma entrega técnica.", 403);

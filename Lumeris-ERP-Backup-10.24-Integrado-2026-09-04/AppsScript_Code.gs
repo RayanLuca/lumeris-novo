@@ -7,8 +7,10 @@
 // Configuração obrigatória no Apps Script:
 // Projeto > Configurações > Propriedades do script
 //   LUMERIS_API_SHARED_SECRET = mesmo valor de APPS_SCRIPT_SHARED_SECRET no backend.
-//   LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID = ID da pasta "Oportunidades" dentro de
-//     "06- Sistema ERP" no Drive da conta lumeris.engenharia@gmail.com.
+//   LUMERIS_CRM_OPPORTUNITIES_FOLDER_ID = ID da pasta "06- Sistema ERP" no
+//     Drive da conta lumeris.engenharia@gmail.com. Dentro dela o ERP cria
+//     "L#### - Nome do cliente" > "LE/LMN/LSS ... - Tipo" > subpastas
+//     01- Proposta ... 06- Notas e outros (29/12/2026).
 //
 // A pasta precisa ser configurada por ID, e não por nome: um Web App do Apps
 // Script não possui uma "pasta atual" confiável e, sem esse vínculo, poderia
@@ -69,13 +71,15 @@ function doPost(e) {
         capabilities: {
           driveUploads: true,
           authenticatedGateway: true,
-          version: "crm-drive-gateway-v3",
+          version: "crm-drive-gateway-v4-pastas-cliente-projeto",
           rootFolderId: root.getId(),
           rootFolderName: root.getName(),
           rootFolderUrl: root.getUrl()
         }
       });
     }
+    if (body.action === "drive.ensureTree") return jsonResponse(ensureClientProjectTree(body));
+    if (body.action === "drive.uploadProjectFile") return jsonResponse(uploadProjectFile(body));
     if (body.action === "crm.createLeadFolder") return jsonResponse(createLeadFolder(body));
     if (body.action === "crm.uploadLeadFile") return jsonResponse(uploadLeadFile(body));
     if (body.action === "technical.createInspectionFolder") return jsonResponse(createTechnicalInspectionFolder(body));
@@ -95,6 +99,140 @@ function doPost(e) {
       message: String(error && error.message || "Não foi possível acessar a pasta configurada do Google Drive.")
     });
   }
+}
+
+
+// ------------------------------------------------- pastas cliente/projeto
+// Estrutura padronizada (29/12/2026): dentro da raiz configurada
+// (06- Sistema ERP) fica "L#### - Nome do cliente" (sem nome: só o ID;
+// quando o nome entra, a MESMA pasta é renomeada), dentro uma pasta por
+// projeto "LE 1429-12-26 - Instalação" e dentro as subpastas numeradas.
+// Idempotente: casa pelo ID guardado no ERP ou pelo prefixo do código,
+// nunca duplica pasta nem arquivo com a mesma chave de conteúdo.
+var DRIVE_SUBPASTAS_PADRAO = ["01- Proposta", "02- Contrato", "03- Documentação",
+  "04- Fotos e vídeos", "05- Entrega técnica", "06- Notas e outros"];
+
+function driveNomeCliente_(body) {
+  var codigo = String(body.clienteCodigo || "").trim().toUpperCase();
+  var nome = sanitizeDriveName(body.clienteNome || "");
+  return nome && nome !== "Sem nome" ? codigo + " - " + nome : codigo;
+}
+function driveNomeProjeto_(body) {
+  var codigo = sanitizeDriveName(body.projetoCodigo || "");
+  var tipo = sanitizeDriveName(body.projetoTipo || "Projeto");
+  if (codigo && codigo !== "Sem nome") return codigo + " - " + tipo;
+  return tipo;
+}
+function pastaPorId_(id, rootId) {
+  if (!id) return null;
+  try {
+    var folder = DriveApp.getFolderById(String(id));
+    return isFolderInsideRoot_(folder, rootId) ? folder : null;
+  } catch (_) { return null; }
+}
+// Acha a pasta do cliente pelo ID guardado ou pelo prefixo "L####" (com ou
+// sem nome) e renomeia a mesma pasta para o nome atual. Sem nome ainda,
+// fica só o ID; nunca cria uma segunda pasta para o mesmo cliente.
+function pastaCliente_(root, body) {
+  var codigo = String(body.clienteCodigo || "").trim().toUpperCase();
+  if (!/^L\d{3,}$/.test(codigo)) {
+    var e = new Error("Cliente sem ID L### para a pasta do Drive.");
+    e.code = "drive_cliente_sem_id";
+    throw e;
+  }
+  var desejado = driveNomeCliente_(body);
+  var folder = pastaPorId_(body.clienteFolderId, root.getId());
+  if (!folder) {
+    var folders = root.getFolders();
+    while (folders.hasNext()) {
+      var f = folders.next();
+      var nome = f.getName();
+      if (nome === codigo || nome.indexOf(codigo + " - ") === 0) { folder = f; break; }
+    }
+  }
+  if (!folder) folder = root.createFolder(desejado);
+  else if (folder.getName() !== desejado) folder.setName(desejado);
+  return folder;
+}
+function pastaProjeto_(clienteFolder, root, body) {
+  var desejado = driveNomeProjeto_(body);
+  var folder = pastaPorId_(body.projetoFolderId, root.getId());
+  if (!folder) {
+    var codigo = sanitizeDriveName(body.projetoCodigo || "");
+    var folders = clienteFolder.getFolders();
+    while (folders.hasNext()) {
+      var f = folders.next();
+      if (f.getName() === desejado || (codigo && codigo !== "Sem nome" && f.getName().indexOf(codigo + " - ") === 0)) { folder = f; break; }
+    }
+  }
+  if (!folder) folder = clienteFolder.createFolder(desejado);
+  else if (folder.getName() !== desejado) folder.setName(desejado);
+  return folder;
+}
+function ensureClientProjectTree(body) {
+  var root = getCrmAttachmentsRootFolder();
+  var cliente = pastaCliente_(root, body);
+  var projeto = pastaProjeto_(cliente, root, body);
+  var nomes = (body.subpastas && body.subpastas.length) ? body.subpastas : DRIVE_SUBPASTAS_PADRAO;
+  var subpastas = {};
+  for (var i = 0; i < nomes.length; i++) {
+    var sub = findOrCreateChildFolder_(projeto, sanitizeDriveName(nomes[i]));
+    subpastas[nomes[i]] = { folderId: sub.getId(), folderUrl: sub.getUrl() };
+  }
+  return {
+    ok: true,
+    clienteFolderId: cliente.getId(), clienteFolderUrl: cliente.getUrl(), clienteFolderName: cliente.getName(),
+    projetoFolderId: projeto.getId(), projetoFolderUrl: projeto.getUrl(), projetoFolderName: projeto.getName(),
+    folderId: projeto.getId(), folderUrl: projeto.getUrl(), folderName: projeto.getName(),
+    subpastas: subpastas
+  };
+}
+function uploadProjectFile(body) {
+  if (!body.base64) return { ok: false, error: "empty_file" };
+  var bytes;
+  try { bytes = Utilities.base64Decode(body.base64); }
+  catch (_) { return { ok: false, error: "invalid_base64" }; }
+  if (!bytes || !bytes.length) return { ok: false, error: "empty_file" };
+  if (bytes.length > MAX_UPLOAD_BYTES) return { ok: false, error: "file_too_large" };
+
+  var arvore = ensureClientProjectTree(body);
+  var subNome = sanitizeDriveName(body.subpasta || "03- Documentação");
+  var subInfo = arvore.subpastas[subNome];
+  var projeto = DriveApp.getFolderById(arvore.projetoFolderId);
+  var sub = subInfo ? DriveApp.getFolderById(subInfo.folderId) : findOrCreateChildFolder_(projeto, subNome);
+
+  var fileName = sanitizeDriveName(body.fileName || "arquivo");
+  var chave = String(body.chaveIdempotencia || "").trim();
+  // Mesmo conteúdo já enviado: devolve o existente, sem duplicar.
+  if (chave) {
+    var existentes = sub.getFiles();
+    while (existentes.hasNext()) {
+      var ex = existentes.next();
+      if (String(ex.getDescription() || "").indexOf("lumeris-chave:" + chave) >= 0) {
+        return { ok: true, jaExistia: true, fileId: ex.getId(), fileUrl: ex.getUrl(), fileName: ex.getName(),
+          clienteFolderId: arvore.clienteFolderId, clienteFolderUrl: arvore.clienteFolderUrl,
+          projetoFolderId: arvore.projetoFolderId, projetoFolderUrl: arvore.projetoFolderUrl, subpasta: subNome };
+      }
+    }
+  }
+  // Mesmo nome com conteúdo novo: versiona "nome (2).ext", sem apagar a anterior.
+  var nomeFinal = fileName;
+  var ponto = fileName.lastIndexOf(".");
+  var base = ponto > 0 ? fileName.substring(0, ponto) : fileName;
+  var ext = ponto > 0 ? fileName.substring(ponto) : "";
+  for (var v = 2; sub.getFilesByName(nomeFinal).hasNext(); v++) {
+    nomeFinal = base + " (" + v + ")" + ext;
+  }
+  var mimeType = sanitizeMimeType(body.mimeType || "application/octet-stream");
+  var file = sub.createFile(Utilities.newBlob(bytes, mimeType, nomeFinal));
+  if (chave) file.setDescription("lumeris-chave:" + chave);
+  return {
+    ok: true, jaExistia: false,
+    fileId: file.getId(), fileUrl: file.getUrl(), fileName: file.getName(),
+    clienteFolderId: arvore.clienteFolderId, clienteFolderUrl: arvore.clienteFolderUrl,
+    projetoFolderId: arvore.projetoFolderId, projetoFolderUrl: arvore.projetoFolderUrl,
+    folderId: projeto.getId(), folderUrl: projeto.getUrl(), subpasta: subNome
+  };
 }
 
 function createLeadFolder(body) {

@@ -59,6 +59,7 @@ export default function AcompanhamentoProjeto({ tab, id, onVoltar }) {
           {pode.estoque && <button className="btn sm" onClick={() => go('estoque')}>Estoque</button>}
           {pode.entregas && <button className="btn sm" onClick={() => go('entregas')}>Entrega técnica</button>}
           {pode.crm && <button className="btn sm" onClick={() => go('crm')}>CRM</button>}
+          {p.drive_pasta_url && <a className="btn sm" href={p.drive_pasta_url} target="_blank" rel="noopener noreferrer">Pasta do projeto no Drive ↗</a>}
         </div>
       </header>
 
