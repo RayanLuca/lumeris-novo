@@ -4291,6 +4291,21 @@ function scheduleRemoteInitializationRetry() {
  }, SYNC_INIT_RETRY_DELAY_MS);
 }
 
+// Login vencido (dura 8 horas): guarda quem estava e em qual tela, para a mesma
+// pessoa entrar de novo e continuar de onde parou, com a tela aberta como estava.
+let expiredSession = null;
+function expireSession() {
+ if (!els.loginScreen.classList.contains("hidden")) return; // já está na entrada: não apaga a senha sendo digitada
+ expiredSession = { userId: String(getSession()?.userId || ""), view: currentRequestedView() };
+ clearAccessToken();
+ clearSession();
+ clearSensitiveBrowserCaches();
+ setSyncStatus("Seu login venceu. Entre novamente para continuar.", "error");
+ showLogin();
+ els.loginError.textContent = "Seu login venceu. Entre de novo para continuar de onde parou.";
+}
+window.addEventListener("lumeris:sessao-vencida", expireSession);
+
 function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  const controller = new AbortController();
  let timedOut = false;
@@ -4302,13 +4317,7 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
  // compatibilidade com integrações externas autorizadas.
  return fetch(requestUrl.toString(), { ...options, headers, signal: controller.signal, credentials: "same-origin" })
   .then((response) => {
-   if (response.status === 401 && requestUrl.pathname !== "/api/auth/login") {
-    clearAccessToken();
-    clearSession();
-    clearSensitiveBrowserCaches();
-    setSyncStatus("Sessao expirada. Entre novamente para continuar.", "error");
-    window.setTimeout(showLogin, 0);
-   }
+   if (response.status === 401 && requestUrl.pathname !== "/api/auth/login") expireSession();
    return response;
   })
   .catch((error) => {
@@ -5618,7 +5627,7 @@ function restoreSessionOrShowLogin() {
  }
 }
 
-function showApp() {
+function showApp(returnView = "") {
  if (enforceMaintenanceMode()) return;
  els.loginScreen.classList.add("hidden");
  hideMaintenance();
@@ -5629,7 +5638,7 @@ function showApp() {
   .forEach((filter) => {
    if ([...filter.options].some((option) => option.value === "todos")) filter.value = "todos";
   });
- setView(defaultViewForRole());
+ setView(returnView && canAccessView(returnView) ? returnView : defaultViewForRole());
 }
 
 function showLogin() {
@@ -5697,14 +5706,18 @@ async function handleLogin(event) {
   if (existingIndex >= 0) state.users[existingIndex] = { ...state.users[existingIndex], ...user };
   else state.users.push(user);
   setSession(user);
-  window.dispatchEvent(new CustomEvent("lumeris:authenticated", { detail: { user: result.user } }));
+  const samePerson = Boolean(expiredSession?.userId) && expiredSession.userId === String(user.id || "");
+  const returnView = samePerson ? expiredSession.view : "";
+  if (expiredSession && !samePerson) window.dispatchEvent(new Event("lumeris:logged-out")); // outra pessoa: nada da tela anterior continua
+  expiredSession = null;
+  window.dispatchEvent(new CustomEvent("lumeris:authenticated", { detail: { user: result.user, mesmaPessoa: samePerson } }));
   await initRemoteSync();
   if (isMaintenanceActive()) {
    showMaintenance();
    return;
   }
   els.loginError.textContent = "";
-  showApp();
+  showApp(returnView);
  } catch (error) {
   console.error(error);
   els.loginError.textContent = "Não foi possível entrar. Recarregue a página e tente novamente.";
@@ -5719,6 +5732,7 @@ async function handleLogout() {
  clearAccessToken();
  clearSession();
  clearSensitiveBrowserCaches();
+ expiredSession = null;
  window.dispatchEvent(new Event("lumeris:logged-out"));
  showLogin();
 }

@@ -7,6 +7,46 @@ export const useApp = () => useContext(Ctx)
 
 const EM_ANDAMENTO = new Map()
 
+/* Login vencido (dura 8 horas) no meio do trabalho: em vez de "Erro 401", abre
+ * a tela de entrada e espera. Se a MESMA pessoa entrar em até 30 minutos, o
+ * pedido sai de novo e a tela segue como estava; o servidor recusou o primeiro
+ * antes de gravar qualquer coisa, então nada sai em dobro. */
+const VENCIDO = 'Seu login venceu e isto não foi gravado. Entre de novo e repita.'
+const ESPERA_LOGIN_MS = 30 * 60 * 1000
+let jaEntrou = false // sem login ainda (ao abrir a página) o 401 é normal
+let entrando = null
+if (typeof window !== 'undefined') window.addEventListener('lumeris:logged-out', () => { jaEntrou = false })
+
+function esperarLogin() {
+  if (entrando) return entrando
+  const desde = Date.now()
+  entrando = new Promise((resolve) => {
+    const fim = (ok) => {
+      window.removeEventListener('lumeris:authenticated', entrou)
+      window.removeEventListener('lumeris:logged-out', saiu)
+      entrando = null
+      resolve(ok)
+    }
+    const entrou = (e) => fim(Boolean(e.detail?.mesmaPessoa) && Date.now() - desde < ESPERA_LOGIN_MS)
+    const saiu = () => fim(false)
+    window.addEventListener('lumeris:authenticated', entrou)
+    window.addEventListener('lumeris:logged-out', saiu)
+  })
+  window.dispatchEvent(new Event('lumeris:sessao-vencida'))
+  return entrando
+}
+
+async function pedir(path, opcoes) {
+  let res = await fetch('/api/v2/' + path, opcoes)
+  if (res.status === 401 && jaEntrou) {
+    if (!(await esperarLogin())) throw new Error(VENCIDO)
+    res = await fetch('/api/v2/' + path, opcoes)
+    if (res.status === 401) throw new Error(VENCIDO)
+  }
+  if (res.ok) jaEntrou = true
+  return res
+}
+
 /* Última leitura de cada tela (29/12/2026, simulação LE+LMN): ao voltar
  * para Instalações/Projeto 360°/Estoque/listas, a tela mostra o que já
  * tinha e atualiza por trás, em vez de ficar segundos em "Carregando…".
@@ -29,7 +69,7 @@ export function api(path, opcoes = {}) {
 }
 
 async function _api(path, { method = 'GET', body } = {}) {
-  const res = await fetch('/api/v2/' + path, {
+  const res = await pedir(path, {
     method,
     headers: { 'Content-Type': 'application/json', 'X-Lumeris': '1' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -60,7 +100,7 @@ export function mensagemDrive(drive) {
 }
 
 export async function download(path) {
-  const res = await fetch('/api/v2/' + path, { headers: { 'X-Lumeris': '1' } })
+  const res = await pedir(path, { headers: { 'X-Lumeris': '1' } })
   if (!res.ok) { let m = `Erro ${res.status}`; try { m = (await res.json()).erro || m } catch { /* sem corpo */ } throw new Error(m) }
   const cd = res.headers.get('Content-Disposition') || ''
   const nome = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || (cd.match(/filename="([^"]+)"/) || [])[1] || 'arquivo')
@@ -73,7 +113,7 @@ export async function download(path) {
 
 /** POST que devolve um arquivo (ex.: gerar o PDF da entrega técnica, que grava no Drive): baixa com o nome do servidor. */
 export async function baixarPost(path, body = {}) {
-  const res = await fetch('/api/v2/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lumeris': '1' }, body: JSON.stringify(body) })
+  const res = await pedir(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lumeris': '1' }, body: JSON.stringify(body) })
   if (!res.ok) { let m = `Erro ${res.status}`; try { m = (await res.json()).erro || m } catch { /* ok */ } throw new Error(m) }
   const cd = res.headers.get('Content-Disposition') || ''
   const nome = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || 'arquivo')
