@@ -818,4 +818,14 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
   return ok(await periodo(ctx, q.de, q.ate, null, 45, q.ver));
 }
 
-module.exports = { rotaAgenda };
+// TV Mês (30/12/2026): todos os afazeres agendados do mês, de todos, para o
+// calendário que alterna com o ranking — compromissos, rotinas, travas e
+// tarefas do CRM, sem filtrar por dono nem tipo.
+async function ocorrenciasTvMes(periodoMes) {
+  const [ano, mes] = periodoMes.split("-").map(Number);
+  const de = isoDia(ano, mes, 1), ate = isoDia(ano, mes, diasNoMes(ano, mes));
+  const ctx = await contexto("tv", null, null); // sem login = chefe: vê todos
+  const p = await periodo(ctx, de, ate, hojeIso(), 0, "todos");
+  return p.ocorrencias;
+}
+module.exports = { rotaAgenda, ocorrenciasTvMes };
