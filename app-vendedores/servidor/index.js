@@ -62,7 +62,7 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     if (chamado === "POST sair") { res.setHeader("Set-Cookie", porCookie("", 0)); return json({ ok: true }); }
     const chamar = (metodo, sub, dados, opcoes) => erp(base, token, metodo, sub, dados, opcoes);
     if (chamado === "GET eu") ref.atualizar(chamar);
-    if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS, conversas: V.CONVERSAS });
+    if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS, partes: R.PARTES, conversas: V.CONVERSAS });
     if (chamado === "GET rotina") return json(await V.rotina(chamar, (await sessao(base, token)).name));
     if (chamado === "POST repetidos") return json(await R.repetidos(chamar, corpo));
     if (chamado === "POST kits") return json(R.sugerir(await chamar("GET", "kits?ativos=1"), corpo));
