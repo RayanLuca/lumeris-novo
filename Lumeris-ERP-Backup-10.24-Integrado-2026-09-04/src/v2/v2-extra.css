@@ -114,3 +114,43 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
 
 .v2-app .pz-inv { grid-template-columns: 1.6fr 1fr 1fr 0.9fr !important; }
 @media (max-width: 600px) { .v2-app .pz-inv { grid-template-columns: 1fr 1fr !important; } }
+
+/* responsividade e zoom (30/12/2026): telas v2 em largura pequena/zoom alto */
+.v2-app img,.v2-app canvas,.v2-app video,.v2-app svg{max-width:100%}
+.v2-app .card,.v2-app .kpi,.v2-app .kcard{min-width:0;overflow-wrap:break-word}
+.v2-app input,.v2-app select,.v2-app textarea{min-width:0;max-width:100%}
+.v2-app .top h1{min-width:0;overflow-wrap:break-word}
+@media (max-width:700px){
+  .v2-app .content{padding:16px 14px 32px}
+  .v2-app .top{padding:10px 14px;gap:10px}
+  .v2-app .g2,.v2-app .g3{grid-template-columns:minmax(0,1fr)}
+  .v2-app .kpi .val{white-space:normal;overflow-wrap:anywhere}
+  .v2-app .pz-soma{grid-template-columns:minmax(0,1fr) 92px}
+  .v2-app .pz-soma input{grid-column:1/-1}
+  .v2-app .sino-pop{right:8px;max-width:calc(100vw - 16px)}
+}
+@media (max-width:430px){
+  .v2-app .g4,.v2-app .g5{grid-template-columns:minmax(0,1fr)}
+  .v2-app .kanban{grid-auto-columns:88%}
+}
+
+/* zoom/cards cortados (30/12/2026): grade não pode passar da tela por causa
+   de tabela larga ou card com largura mínima maior que a tela */
+.v2-app .content>*{min-width:0;max-width:100%}
+.v2-app .card{max-width:100%}
+.v2-app .tablewrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.v2-app .inst-kpis{grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr))}
+.v2-app .inst-sem-lista{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
+.v2-app .inst-sem-item{min-width:0}
+.v2-app .inst-sem-item>span{min-width:0;overflow-wrap:anywhere}
+.v2-app .inst-sem-item .btn{flex:none}
+.v2-app .prot-filtros{grid-template-columns:repeat(auto-fill,minmax(min(175px,100%),1fr))}
+.v2-app .prot-grade{grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))}
+.v2-app .prot-kpis{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
+.v2-app .sp-blocos{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+.v2-app .panel-head{flex-wrap:wrap;min-width:0}
+.v2-app .panel-head>*{min-width:0}
+@media (max-width:700px){
+  .v2-app .prot-check li{grid-template-columns:minmax(0,1fr) auto}
+  .v2-app .prot-cadastros{grid-template-columns:minmax(0,1fr)}
+}

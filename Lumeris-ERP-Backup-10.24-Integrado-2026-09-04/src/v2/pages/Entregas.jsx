@@ -76,7 +76,7 @@ export default function Entregas() {
       <button className={vis === 'campo' ? 'on' : ''} onClick={() => mudarVis('campo')}>App de campo</button></span>}
     {gestor && vis === 'campo' ? <CampoApp projetos={lista} onBuscou={carregar} total={total} /> : <>
       <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-        <input placeholder="Buscar por código, cliente ou ID L001" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 260 }} />
+        <input placeholder="Buscar por código, cliente ou ID L001" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 'min(260px, 100%)', flex: '1 1 220px' }} />
         <span className="seg">{[['pendentes', `Obras concluídas sem entrega (${n.pendentes})`], ...(gestor ? [['campo', `Com equipe no app (${n.campo})`]] : []), ['geradas', `Entregas geradas (${n.geradas})`], ['baixas', `Já entregues (baixa manual) (${n.baixas})`], ['todas', 'Todas']].map(([k, l]) =>
           <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}</button>)}</span>
       </div>

@@ -296,3 +296,50 @@ td{font-variant-numeric:tabular-nums}
 /* CRM: o lead é o objeto do card — nome em negrito, vendedor secundário */
 .v2-app .kcard .klead{font-weight:800;font-size:15px;line-height:1.25;color:var(--ink,#14130f);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-app .kcard .kvend{font-weight:400;font-size:12px;color:var(--muted,#6a6a61);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- responsividade e zoom (30/12/2026) ----------
+   Zoom alto equivale a tela estreita: nada pode sobrepor texto, estourar
+   card/botão nem criar rolagem lateral da página (tabela rola por dentro). */
+img,canvas,video,svg{max-width:100%}
+.main,.card,.panel{min-width:0}
+.card,.panel{overflow-wrap:break-word}
+button{overflow-wrap:break-word}
+input,select,textarea{min-width:0;max-width:100%}
+@media (max-width:480px){
+  .toolbar,.filters,.filter-row,.crm-toolbar{grid-template-columns:1fr!important}
+  .topbar-actions{width:100%}
+  .topbar-actions>button{white-space:normal}
+  .modal,[role="dialog"]{max-width:calc(100vw - 16px)}
+}
+@media (max-width:380px){
+  .kpi-grid,.dashboard-kpis,.kcards,.stock-category-grid,.report-grid{grid-template-columns:1fr!important}
+  .main{padding:10px!important}
+  .card,.panel{padding:13px}
+}
+
+/* ---------- zoom: topbar, busca e cards (30/12/2026, captura Instalações) ----------
+   Com zoom, a busca quebrava para a linha de baixo e o resultado (440px,
+   ancorado à direita de um campo menor) invadia menu e título; os cards
+   esticavam além da tela porque o conteúdo largo (tabela) empurrava o grid. */
+.main>*{min-width:0;max-width:100%}
+.topbar-actions{flex-wrap:wrap!important}
+@media (max-width:1180px){
+  .topbar{flex-wrap:wrap}
+  .topbar-actions{flex:1 1 100%;justify-content:flex-start!important}
+  .topbar-client-search{flex:1 1 240px;max-width:420px}
+  .topbar-client-search-results{left:0;right:auto;width:min(440px,calc(100vw - 110px))}
+  .sync-status{display:none!important}
+}
+@media (max-width:900px){
+  .topbar-client-search-results{width:min(440px,calc(100vw - 96px))}
+  #appShell:not(.hidden)>.sidebar .brand-logo{max-width:100%;height:auto}
+  .sidebar .nav-item{overflow:hidden}
+}
+@media (max-width:760px){
+  .topbar-client-search-results{width:calc(100vw - 24px)}
+  .topbar-user-copy{display:none!important}
+}
+@media (max-width:760px){
+  .topbar{min-height:0!important}
+  .topbar-client-search{order:-1;flex:1 1 100%!important;max-width:none}
+}

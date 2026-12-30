@@ -86,3 +86,30 @@ textarea { font: inherit; width: 100%; padding: 10px 14px; border: 1px solid #8b
 .assinatura { display: grid; gap: 10px }
 .assinatura span { display: grid; gap: 2px }
 #quadro-assinatura { width: 100%; height: 180px; background: #fff; border: 1px dashed #8b897f; border-radius: 8px; touch-action: none }
+
+/* responsividade e zoom (30/12/2026): tela pequena ou zoom alto não pode
+   sobrepor texto, estourar botão/card nem criar rolagem lateral */
+img, canvas, svg { max-width: 100% }
+.campo input, .campo select, textarea { min-width: 0 }
+.op, .b, .foto span, .aviso, .erro { overflow-wrap: anywhere }
+.foto span { min-width: 0 }
+.marca img { max-width: calc(100% - 72px) }
+.precao strong { font-size: clamp(26px, 9vw, 34px); overflow-wrap: anywhere }
+.lista a { flex-wrap: wrap } .lista .valor { margin-left: auto }
+.continuar { flex-wrap: wrap }
+@media (max-width: 430px) {
+  main { padding: 16px 14px 24px }
+  .opcoes { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .opcoes.uma, .opcoes.quatro { grid-template-columns: minmax(0, 1fr) }
+  [data-tela=preco] .opcoes:not(.uma) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  [data-tela=preco] .opcoes:not(.uma) .outro { grid-column: 1 / -1 }
+  .parte { grid-template-columns: minmax(0, 1fr) }
+  .foto-entrega img { width: 56px; height: 56px }
+  #quadro-assinatura { height: 150px }
+}
+@media (max-width: 340px) {
+  .dupla { grid-template-columns: minmax(0, 1fr) }
+  .passos { font-size: 13px }
+  .foto { padding: 12px; gap: 10px }
+  .login form { padding: 20px 14px }
+}
