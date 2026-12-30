@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, brl, money, preencherCep, preencherCnpj } from '../lib'
 import { Badge, Field, Modal } from '../components/ui'
 import { filtraBusca } from '../lib/busca'
+import { linhasDoTexto, textoDasLinhas } from '../lib/componentes.mjs'
 import { ProdutoFiscal } from './FiscalProdutos'
 
 // Emissão em página inteira a partir de MODELOS de nota: os dados fiscais e códigos ficam gravados no modelo
@@ -216,6 +217,21 @@ function Secao({ n, titulo, sub, children, extra }) {
   return <section className="emi-sec"><header><span className="emi-n">{n}</span><div><h2>{titulo}</h2>{sub && <p>{sub}</p>}</div><span className="spacer" />{extra}</header><div className="emi-sec-b">{children}</div></section>
 }
 
+// Componentes do kit, um por linha. Vão só no texto da nota: não mudam valor, imposto nem estoque.
+function Componentes({ texto, produtos, onChange }) {
+  const [linhas, setLinhas] = useState(() => linhasDoTexto(texto))
+  const grava = (l) => { setLinhas(l); onChange(textoDasLinhas(l)) }
+  const set = (k, c, v) => grava(linhas.map((x, j) => (j === k ? { ...x, [c]: v } : x)))
+  return <div className="field emi-comp"><label>Componentes do kit (vão nas informações complementares, depois do texto legal)</label>
+    <datalist id="emi-comp-estoque">{produtos.map((p) => <option key={p.id} value={p.nome} />)}</datalist>
+    {linhas.map((l, k) => <div key={k} className="emi-comp-l">
+      <input aria-label={`Quantidade do componente ${k + 1}`} inputMode="decimal" value={l.qtd} onChange={(e) => set(k, 'qtd', e.target.value)} placeholder="Qtd" />
+      <input aria-label={`Descrição do componente ${k + 1}`} list="emi-comp-estoque" value={l.descricao} onChange={(e) => set(k, 'descricao', e.target.value)} placeholder="Escolha do estoque ou digite" />
+      <button className="btn sm danger" title="Tirar este componente" aria-label={`Tirar o componente ${k + 1}`} onClick={() => grava(linhas.filter((_, j) => j !== k))}>✕</button></div>)}
+    {linhas.length === 0 && <div className="muted" style={{ fontSize: 12.5 }}>Nenhum componente: a nota sai só com o texto legal.</div>}
+    <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setLinhas([...linhas, { qtd: '1', descricao: '' }])}>+ Componente</button></div>
+}
+
 export function Emissor({ opc, inicial, onClose, feito }) {
   const escolherModelo = (tipo, emp) => opc.modelos.find((m) => m.tipo === tipo && m.empresa === emp && m.padrao) || opc.modelos.find((m) => m.tipo === tipo && m.empresa === emp)
   const [n, setN] = useState(() => {
@@ -265,6 +281,7 @@ export function Emissor({ opc, inicial, onClose, feito }) {
   }
   const setS = (k, v) => muda({ ...n, servico: { ...n.servico, [k]: v } })
   const setF = (k, v) => muda({ ...n, servico: { ...n.servico, fiscal: { ...fz, [k]: v } } })
+  const itemVazio = () => ({ ...itemDoModelo(fz, mesmaUf, cfopOp), item_id: null, codigo: '', descricao: '', ncm: '', editar_fiscal: true })
   const setI = (i, k, v) => muda({ ...n, itens: n.itens.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })
   const descricaoNova = (atual, f, p) => (!atual.trim() || atual === descAuto.current ? (descAuto.current = montarDescricao(f, p)) : atual)
 
@@ -481,12 +498,12 @@ export function Emissor({ opc, inicial, onClose, feito }) {
                   <td><input disabled={travado && !i.editar_fiscal} value={i.cst} onChange={(e) => setI(k, 'cst', e.target.value)} style={{ width: 50 }} /></td>
                   <td className="num"><input disabled={travado && !i.editar_fiscal} type="number" step="0.01" value={i.aliq_icms} onChange={(e) => setI(k, 'aliq_icms', e.target.value)} style={{ width: 60 }} /></td>
                   <td className="num"><b>{money(n2(i.qtd) * n2(i.v_unit))}</b></td>
-                  <td>{n.itens.length > 1 && <button className="btn sm danger" onClick={() => muda({ ...n, itens: n.itens.filter((_, j) => j !== k) })}>✕</button>}</td></tr>)}
+                  <td><button className="btn sm danger" title={n.itens.length > 1 ? 'Tirar este produto' : 'Limpar para escolher outro produto'} onClick={() => muda({ ...n, itens: n.itens.length > 1 ? n.itens.filter((_, j) => j !== k) : [itemVazio()] })}>✕</button></td></tr>)}
               </tbody></table></div>
-              <div className="row" style={{ marginTop: 8 }}><button className="btn sm" onClick={() => muda({ ...n, itens: [...n.itens, { ...itemDoModelo(fz, mesmaUf, cfopOp), item_id: null, codigo: '', descricao: '', ncm: '', editar_fiscal: true }] })}>+ Produto</button>
+              <div className="row" style={{ marginTop: 8 }}><button className="btn sm" onClick={() => muda({ ...n, itens: [...n.itens, itemVazio()] })}>+ Produto</button>
                 <span className="muted" style={{ fontSize: 12 }}>Escolha o produto do estoque (Elétrica, Módulos, Estrutura): NCM, CST, PIS/COFINS e CFOP vêm do cadastro fiscal do produto (Configuração fiscal › Produtos). Para mudar só nesta nota use “Alterar nesta nota” no bloco 4.</span></div>
               <div className="emi-campos" style={{ marginTop: 14 }}>
-                <div className="c8"><Field label="Componentes do kit (vão nas informações complementares, depois do texto legal)"><textarea className="txt" rows={4} value={n.servico.componentes} onChange={(e) => setS('componentes', e.target.value)} placeholder={'1 INVERSOR SOLAR HIBRIDO 7,5KW;\n2 BATERIAS DE LITIO;'} /></Field></div>
+                <div className="c8"><Componentes texto={n.servico.componentes} produtos={prods} onChange={(v) => setS('componentes', v)} /></div>
                 <div className="c4"><Field label="Frete (R$)"><input type="number" step="0.01" value={n.frete} onChange={(e) => muda({ ...n, frete: e.target.value })} /></Field>
                   <Field label="Desconto (R$)"><input type="number" step="0.01" value={n.desconto} onChange={(e) => muda({ ...n, desconto: e.target.value })} /></Field></div>
               </div>
