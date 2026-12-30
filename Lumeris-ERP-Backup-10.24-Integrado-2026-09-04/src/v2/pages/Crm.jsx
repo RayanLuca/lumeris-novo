@@ -3,10 +3,10 @@
 // monitoramento), o cliente no cadastro de Clientes e a entrada e as parcelas em Contas a receber. Daqui para frente quem
 // cuida do dinheiro é o financeiro: o comercial não marca recebimento nem altera o projeto.
 // 8/12/2026: a OP abre numa página própria (endereço #crm/op/<id>/<seção>), com o menu da OP à esquerda:
-// 1 Tipo de negócio, 2 Dados, 3 Precificação, 4 Fotos e docs, 5 Conversas e tarefas, 6 Pedir ao financeiro.
+// 1 Tipo de negócio, 2 Dados, 3 Proposta, 4 Fotos e docs, 5 Conversas e tarefas.
 // A OP nova começa pelo tipo de negócio. As tarefas vão para a agenda de quem é o responsável.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { api, brl, cap, dateBR, download, enderecoPorCep, mensagemDrive, isNum, preencherCnpj } from '../lib'
+import { api, brl, cap, dateBR, download, mensagemDrive, isNum } from '../lib'
 import { Badge, Field, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
@@ -15,6 +15,9 @@ import ContratoModal from './Contrato'
 import DadosContrato from './DadosContrato'
 import ValorCombinado, { ValorEditavel } from '../components/ValorCombinado'
 import { CancelarVisita, PedirVisita, situacaoVisita, visitaAberta } from '../components/VisitaTecnica'
+import { AvisoRepetido, BuscaUnica, CampoCidade, camposDoCep } from '../components/DadosCrm'
+import WhatsappCrm from '../components/WhatsappCrm'
+import { docBR, docValido, foneBR } from '../lib/reconhecer.mjs'
 import { ClienteModal } from './Clientes'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
@@ -24,7 +27,7 @@ import { chaveNome } from '../lib/contaEnergia'
 
 const NOMES_ETAPA = { LEAD: 'Lead', PROPOSTA: 'Proposta enviada', VISITA: 'Visita técnica', NEGOCIACAO: 'Negociação', NEGOCIACAO_FUTURA: 'Negociação futura', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
-const VAZIA = { cliente_id: null, cliente_nome: '', cpf_cnpj: '', telefone: '', email: '', cidade: '', origem: '', tipo: '', empresa: 'LUMERIS', etapa: 'LEAD', valor_estimado: '', modulos: '', potencia_kwp: '', vendedor: '', obs: '' }
+const VAZIA = { cliente_id: null, cliente_nome: '', cpf_cnpj: '', telefone: '', email: '', cidade: '', cep: '', logradouro: '', endereco_numero: '', bairro: '', uf: '', origem: '', tipo: '', empresa: 'LUMERIS', etapa: 'LEAD', valor_estimado: '', modulos: '', potencia_kwp: '', vendedor: '', obs: '' }
 // o que cada tipo vira no Financeiro quando a venda é registrada
 const TIPOS_NEGOCIO = [
   ['instalacao', 'Instalação', 'Sistema fotovoltaico novo, com kit e instalação.', 'Projetos instalação · LE'],
@@ -47,7 +50,7 @@ function TipoProjeto({ tipo, nomes }) {
   if (!sigla) return <Badge tone="warn">Sem tipo</Badge>
   return <span title={nomes?.[tipo] || sigla} style={{ flex: 'none' }}><Badge tone="info">{sigla}</Badge></span>
 }
-const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Proposta'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas'], ['financeiro', 'Pedir ao financeiro']]
+const SECOES = [['tipo', 'Tipo de negócio'], ['dados', 'Dados'], ['precificacao', 'Proposta'], ['arquivos', 'Fotos e docs'], ['conversas', 'Conversas e tarefas']]
 
 export function useOpcoes() {
   const [op, setOp] = useState(null)
@@ -131,34 +134,6 @@ function VenderModal({ o, op, onClose, onFeito }) {
   )
 }
 
-// cliente da OP: sempre do Cadastro de clientes. Busca pelo nome ou CPF/CNPJ; se não existir, "Cadastrar novo" grava só o
-// nome (o resto se completa depois em Cadastro de clientes)
-function ClienteCampo({ o, setO, travado }) {
-  const [busca, setBusca] = useState(''), [lista, setLista] = useState([]), [novo, setNovo] = useState(false)
-  useEffect(() => {
-    if (travado || o.cliente_id || novo || busca.trim().length < 2) { setLista([]); return }
-    const t = setTimeout(() => api(`fiscal/tomadores?q=${encodeURIComponent(busca.trim())}`).then(setLista).catch(() => setLista([])), 250)
-    return () => clearTimeout(t)
-  }, [busca, o.cliente_id, novo, travado])
-  if (o.cliente_id || travado) return (
-    <Field label="Cliente *"><div className="row" style={{ gap: 8, minHeight: 36 }}><b>{o.cliente_nome}</b>
-      {!travado && !o.id && <button type="button" className="link" onClick={() => { setO((x) => ({ ...x, cliente_id: null, cliente_nome: '', cpf_cnpj: '' })); setBusca('') }}>trocar</button>}</div></Field>)
-  if (novo || o._conta) return (
-    <Field label="Cliente novo (só o nome já basta) *"><div className="row" style={{ gap: 8 }}>
-      <input autoFocus value={o.cliente_nome} onChange={(e) => setO((x) => ({ ...x, cliente_nome: e.target.value }))} placeholder="Nome do cliente" />
-      <button type="button" className="link" onClick={() => { setNovo(false); setBusca(o.cliente_nome); setO((x) => ({ ...x, _conta: x._conta ? { ...x._conta, buscar: true } : undefined })) }}>buscar no cadastro</button></div></Field>)
-  return (
-    <Field label="Cliente do cadastro *"><div style={{ position: 'relative' }}>
-      <input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite o nome, o ID L001 ou o CPF/CNPJ" />
-      {(lista.length > 0 || busca.trim().length >= 2) && <div className="card" style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, padding: 4, maxHeight: 220, overflow: 'auto' }}>
-        {lista.map((c) => <button type="button" key={c.id} className="link" style={{ display: 'block', width: '100%', textAlign: 'left', padding: '5px 8px' }}
-          onClick={() => setO((x) => ({ ...x, cliente_id: c.id, cliente_nome: c.nome, cpf_cnpj: c.cpf_cnpj || '', telefone: x.telefone || c.telefone || '', email: x.email || c.email || '', cidade: x.cidade || c.municipio || '' }))}>
-          {c.nome}{c.cpf_cnpj ? ` · ${c.cpf_cnpj}` : ''}</button>)}
-        <button type="button" className="btn sm" style={{ margin: 4 }} onClick={() => { setNovo(true); setO((x) => ({ ...x, cliente_nome: busca.trim() })) }}>Cadastrar novo: “{busca.trim()}”</button>
-      </div>}
-    </div></Field>)
-}
-
 // ------------------------------------------------------------------ 1. tipo de negócio
 function SecTipo({ o, travado, escolher }) {
   return <div>
@@ -173,19 +148,29 @@ function SecTipo({ o, travado, escolher }) {
 }
 
 // ------------------------------------------------------------------ 2. dados
-function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor }) {
-  const u = (k) => (e) => setO((x) => ({ ...x, [k]: e.target.value }))
-  const [avisoCad, setAvisoCad] = useState('')
-  async function docSaiu(e) {
-    const r = await preencherCnpj({}, e.target.value)
-    setAvisoCad(r.erro ? 'CNPJ: ' + r.erro : '')
-    if (r.dados) setO((x) => ({ ...x, cliente_nome: x.cliente_nome || r.dados.razao, telefone: x.telefone || r.dados.telefone, email: x.email || r.dados.email, cidade: x.cidade || r.dados.municipio }))
+// oportunidade nova: tudo fica na tela até "Abrir oportunidade". Aberta, cada campo salva sozinho ao sair dele.
+function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor, gravar, digitar, sair, estado, documento }) {
+  const u = (k) => (e) => digitar(k, e.target.value)
+  const campo = (k, extra = {}) => ({ value: o[k] ?? '', onChange: u(k), onBlur: sair, ...extra })
+  const [avisoCad, setAvisoCad] = useState(''), numeroRef = useRef(null), cepVisto = useRef(o.cep || ''), [doc, setDoc] = useState('')
+  const usarCliente = (c) => setO((x) => ({ ...x, cliente_id: c.id, cliente_nome: c.nome, cpf_cnpj: c.cpf_cnpj || '', telefone: c.telefone || x.telefone || '', email: c.email || x.email || '', cidade: x.cidade || c.cidade || '' }))
+  const abrir = (id) => irPara(`crm/op/${id}/dados`)
+  async function cepSaiu(v) {
+    if (!/^\s*\d{5}-?\d{3}\s*$/.test(v)) { sair(); return }
+    if (o.logradouro && v.replace(/\D/g, '') === cepVisto.current.replace(/\D/g, '')) { sair(); return }
+    cepVisto.current = v
+    const r = await camposDoCep(v)
+    setAvisoCad(r.erro || '')
+    await gravar(r.campos || { cep: v })
+    if (r.campos && !o.endereco_numero) numeroRef.current?.focus()
   }
-  async function cidadeSaiu(e) {
-    const r = await enderecoPorCep(e.target.value)
-    setAvisoCad(r.erro ? 'CEP: ' + r.erro : '')
-    if (r.municipio) setO((x) => ({ ...x, cidade: r.municipio }))
+  async function preencher(c) {
+    const { cpf_cnpj: d, ...resto } = c
+    if (!o.id) { setO((x) => ({ ...x, ...c })); return }
+    if (Object.keys(resto).length) await gravar(resto)
+    if (d) await documento(d)
   }
+  const semDoc = o.id && !docValido(o.cpf_cnpj)
   // oportunidade nova: a conta de energia já traz o nome e a cidade; o resto é gravado ao abrir a oportunidade
   const [lendo, setLendo] = useState(''), [leitura, setLeitura] = useState(null)
   async function lerConta(arqs) {
@@ -207,33 +192,42 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor
     setLeitura(null)
   }
   return <fieldset disabled={ganho} style={{ border: 0, padding: 0, margin: 0 }}>
-    <h2 className="op-h">Dados da oportunidade</h2>
+    <div className="dados-topo"><h2 className="op-h">Dados da oportunidade</h2>{o.id && !ganho && <span className={'dados-salvo ' + estado.tipo} role="status">{estado.texto}{estado.tipo === 'erro' && <> <button type="button" className="link" onClick={estado.repetir}>tentar de novo</button></>}</span>}</div>
     <div className="sub">Tipo: <b>{op.tipos[o.tipo] || '–'}</b>{!ganho && <> · <button type="button" className="link" onClick={trocarTipo}>trocar o tipo</button></>}</div>
+    {!ganho && <BuscaUnica o={o} preencher={preencher} usarCliente={usarCliente} abrir={abrir} />}
+    {!ganho && <AvisoRepetido o={o} usarCliente={usarCliente} abrir={abrir} />}
     {!o.id && <div style={{ marginBottom: 14 }}>
       <SoltarConta ocupado={lendo} onArquivos={lerConta} texto={o._conta ? `Conta lida: ${o._conta.arquivos.map((a) => a.name).join(', ')}` : 'Arraste aqui a conta de energia (PDF ou foto) para preencher o cliente'} />
     </div>}
     {leitura && <ConferirConta leitura={leitura} cliente={o.cliente_nome} onClose={() => setLeitura(null)} onSalvar={usarConta} />}
     <div className="fgrp"><h4>Cliente</h4><div className="fields">
-      <ClienteCampo o={o} setO={setO} travado={ganho || !!o.id} />
-      {!o.cliente_id && !o.id && <Field label="CPF ou CNPJ"><input value={o.cpf_cnpj || ''} onChange={u('cpf_cnpj')} onBlur={docSaiu} placeholder="o CNPJ preenche o resto" /></Field>}
-      <Field label="Telefone"><input value={o.telefone || ''} onChange={u('telefone')} /></Field>
-      <Field label="E-mail"><input value={o.email || ''} onChange={u('email')} /></Field>
-      <Field label="Cidade ou CEP"><input value={o.cidade || ''} onChange={u('cidade')} onBlur={cidadeSaiu} /></Field>
-      <Field label="Origem do contato"><select value={o.origem || ''} onChange={u('origem')}><option value="">–</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+      {o.cliente_id || o.id
+        ? <Field label="Cliente"><div className="row" style={{ gap: 8, minHeight: 36 }}><b>{o.cliente_nome}</b>{!o.id && <button type="button" className="link" onClick={() => setO((x) => ({ ...x, cliente_id: null, cliente_nome: '', cpf_cnpj: '' }))}>trocar</button>}</div></Field>
+        : <Field label="Cliente *"><input {...campo('cliente_nome')} placeholder="Nome do cliente" /></Field>}
+      {semDoc ? <Field label="CPF ou CNPJ"><input value={doc} inputMode="numeric" onChange={(e) => setDoc(e.target.value)} onBlur={async () => { if (doc.trim() && await documento(doc)) setDoc('') }} /></Field>
+        : <Field label="CPF ou CNPJ">{o.id || o.cliente_id ? <div className="row" style={{ minHeight: 36 }}><b>{docBR(o.cpf_cnpj) || '–'}</b></div> : <input {...campo('cpf_cnpj')} />}</Field>}
+      <Field label="Telefone"><input {...campo('telefone', { inputMode: 'tel', onBlur: (e) => (foneBR(e.target.value) ? gravar({ telefone: foneBR(e.target.value) }) : sair()) })} /></Field>
+      <Field label="E-mail"><input {...campo('email', { type: 'email' })} /></Field>
+      <Field label="CEP"><input {...campo('cep', { inputMode: 'numeric', placeholder: 'preenche a rua', onBlur: (e) => cepSaiu(e.target.value) })} /></Field>
+      <Field label="Rua"><input {...campo('logradouro')} /></Field>
+      <Field label="Número"><input ref={numeroRef} {...campo('endereco_numero')} /></Field>
+      <Field label="Bairro"><input {...campo('bairro')} /></Field>
+      <Field label="Cidade"><CampoCidade valor={o.cidade} digitar={digitar} gravar={gravar} cepAchado={cepSaiu} /></Field>
+      <Field label="Origem do contato"><select value={o.origem || ''} onChange={(e) => gravar({ origem: e.target.value })}><option value="">–</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}</select></Field>
     </div>{avisoCad && <div className="note warn" style={{ marginTop: 8 }}>{avisoCad}</div>}</div>
     <div className="fgrp"><h4>Negócio</h4><div className="fields">
       {o.id ? <Field label="Valor"><ValorEditavel o={o} onClick={mudarValor} travado={ganho} /></Field>
-        : <Field label="Valor estimado"><input inputMode="decimal" value={o.valor_estimado ?? ''} onChange={u('valor_estimado')} /></Field>}
-      {o.tipo === 'instalacao' && <><Field label="Módulos"><input inputMode="numeric" value={o.modulos ?? ''} onChange={u('modulos')} /></Field>
-        <Field label="Potência (kWp)"><input inputMode="decimal" value={o.potencia_kwp ?? ''} onChange={u('potencia_kwp')} /></Field></>}
+        : <Field label="Valor estimado"><input {...campo('valor_estimado', { inputMode: 'decimal' })} /></Field>}
+      {o.tipo === 'instalacao' && <><Field label="Módulos"><input {...campo('modulos', { inputMode: 'numeric' })} /></Field>
+        <Field label="Potência (kWp)"><input {...campo('potencia_kwp', { inputMode: 'decimal' })} /></Field></>}
       <Field label="Vendedor">{op.gestao
-        ? <select value={o.vendedor || ''} onChange={u('vendedor')}><option value="">{op.eu ? `${op.eu.nome} (eu)` : '–'}</option>{op.vendedores.filter((x) => !op.eu || x !== op.eu.nome).map((x) => <option key={x}>{x}</option>)}</select>
+        ? <select value={o.vendedor || ''} onChange={(e) => gravar({ vendedor: e.target.value })}><option value="">{op.eu ? `${op.eu.nome} (eu)` : '–'}</option>{op.vendedores.filter((x) => !op.eu || x !== op.eu.nome).map((x) => <option key={x}>{x}</option>)}</select>
         : <div style={{ minHeight: 36, display: 'flex', alignItems: 'center' }}><b>{o.vendedor || op.eu?.nome || '–'}</b></div>}</Field>
-      {o.etapa === 'PERDIDO' && <Field label="Motivo da perda *"><input value={o.motivo_perda || ''} onChange={u('motivo_perda')} /></Field>}
+      {o.etapa === 'PERDIDO' && <Field label="Motivo da perda *"><input {...campo('motivo_perda')} /></Field>}
     </div></div>
-    <Field label="Observação"><textarea rows={3} value={o.obs || ''} onChange={u('obs')} /></Field>
-    {!ganho && <div className="toolbar" style={{ marginTop: 12 }}><button className="btn pri" disabled={salvando} onClick={salvar}>{o.id ? 'Salvar alterações' : 'Abrir oportunidade'}</button>
-      {!o.id && <span className="muted">Ao abrir a oportunidade, as outras etapas do menu ficam liberadas. O número do projeto nasce na venda.</span>}</div>}
+    <Field label="Observação"><textarea className="cresce" rows={3} {...campo('obs')} /></Field>
+    {!o.id && <div className="toolbar" style={{ marginTop: 12 }}><button className="btn pri" disabled={salvando} onClick={salvar}>Abrir oportunidade</button>
+      <span className="muted">Ao abrir, as outras etapas do menu ficam liberadas e o projeto recebe o ID.</span></div>}
   </fieldset>
 }
 
@@ -395,29 +389,6 @@ function SecConversas({ o, op, ganho, depois }) {
   </div>
 }
 
-// ------------------------------------------------------------------ 6. pedir ao financeiro
-function SecFinanceiro({ o, ganho, depois, toast, imprimir, temProposta, podePrecificar }) {
-  const [pedido, setPedido] = useState(''), [erro, setErro] = useState('')
-  async function pedir() {
-    try { await api(`crm/oportunidades/${o.id}/pedir-financeiro`, { method: 'POST', body: { texto: pedido } }); setPedido(''); toast('Pedido enviado ao financeiro (aparece em Comunicação e na linha do tempo da oportunidade).'); depois() } catch (e) { setErro(e.message) }
-  }
-  return <div>
-    <h2 className="op-h">Pedir ao financeiro</h2>
-    <div className="sub">Condição de pagamento, desconto, parcelamento ou financiamento: o pedido vai para o financeiro em Comunicação. A resposta aparece na linha do tempo.</div>
-    {erro && <div className="err">{erro}</div>}
-    <textarea rows={5} style={{ width: '100%' }} value={pedido} disabled={ganho} onChange={(e) => setPedido(e.target.value)} placeholder="Ex.: cliente pede entrada de 20% e o resto em 10 vezes no boleto. Dá?" />
-    <div className="toolbar" style={{ marginTop: 8 }}><button className="btn pri" disabled={!pedido.trim() || ganho} onClick={pedir}>Enviar ao financeiro</button></div>
-    <div className="op-bloco" style={{ marginTop: 16 }}>
-      <h4>Arquivo da proposta para impressão</h4>
-      <div className="muted" style={{ marginBottom: 8 }}>{!podePrecificar
-        ? 'A Proposta não foi liberada para o seu usuário. Peça ao responsável para liberar ou gerar o arquivo.'
-        : temProposta
-          ? 'Gera o PDF oficial da proposta salva mais recente desta oportunidade, para imprimir ou enviar ao cliente.'
-          : 'Ainda não há proposta salva nesta oportunidade. Salve uma na etapa 3 (Proposta) e o arquivo passa a ser gerado daqui.'}</div>
-      <button type="button" className="btn" onClick={imprimir}>🖨️ Gerar arquivo para impressão (PDF)</button>
-    </div>
-  </div>
-}
 
 // ------------------------------------------------------------------ a página da OP
 // ID do projeto = ID da pasta do cliente. Vazio: o próximo da sequência; preenchido: o da pasta que já existe.
@@ -442,17 +413,57 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const [secao, setSecaoSt] = useState(sec0 || (nova ? 'tipo' : 'dados'))
   const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false), [vender, setVender] = useState(false), [contrato, setContrato] = useState(false), [mudarId, setMudarId] = useState(false)
   const [toast, setToast] = useToast()
-  const recarregar = () => api(`crm/oportunidades/${id}`).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
+  const recarregar = () => guardar().then(() => api(`crm/oportunidades/${id}`)).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
+  // salvar sozinho: o que foi digitado e ainda não gravou fica em `sujo`; as gravações vão uma de cada vez, na ordem
+  const sujo = useRef({}), fila = useRef(Promise.resolve()), relogio = useRef(0), [estado, setEstado] = useState({ tipo: '', texto: '' }), [zap, setZap] = useState(false)
+  function guardar() {
+    clearTimeout(relogio.current)
+    const c = sujo.current
+    if (nova || !Object.keys(c).length) return fila.current
+    sujo.current = {}
+    setEstado({ tipo: '', texto: 'Salvando…' })
+    fila.current = fila.current.then(() => api(`crm/oportunidades/${id}`, { method: 'PUT', body: c })).then((r) => {
+      // quem voltou a digitar no mesmo campo não perde o que escreveu
+      setO((x) => ({ ...x, ...Object.fromEntries(Object.keys(c).filter((k) => !(k in sujo.current)).map((k) => [k, r[k] ?? ''])), atualizado_em: r.atualizado_em, mensagem_whatsapp: r.mensagem_whatsapp }))
+      setEstado({ tipo: 'ok', texto: r.completou?.length ? `Salvo. Também completei no cadastro: ${r.completou.join(', ')}.` : 'Salvo' })
+    }).catch((e) => {
+      sujo.current = { ...c, ...sujo.current }
+      setEstado({ tipo: 'erro', texto: `Não salvou: ${e.message}`, repetir: guardar })
+    })
+    return fila.current
+  }
+  function digitar(k, v) {
+    setO((x) => ({ ...x, [k]: v }))
+    if (nova) return
+    sujo.current[k] = v
+    if (k === 'obs') { clearTimeout(relogio.current); relogio.current = setTimeout(guardar, 1500) }
+  }
+  function gravar(c) {
+    setO((x) => ({ ...x, ...c }))
+    if (nova) return Promise.resolve()
+    for (const [k, v] of Object.entries(c)) if (k in sujo.current || String(v ?? '') !== String(o[k] ?? '')) sujo.current[k] = v
+    return guardar()
+  }
+  async function documento(v) {
+    await guardar(); setEstado({ tipo: '', texto: 'Salvando…' })
+    try { const r = await api(`crm/oportunidades/${id}/documento`, { method: 'PUT', body: { cpf_cnpj: v } }); setO((x) => ({ ...x, cpf_cnpj: r.cpf_cnpj, atualizado_em: r.atualizado_em })); setEstado({ tipo: 'ok', texto: 'Salvo' }); return true } catch (e) { setEstado({ tipo: 'erro', texto: e.message, repetir: () => documento(v) }); return false }
+  }
+  useEffect(() => {
+    const sai = (e) => { if (Object.keys(sujo.current).length) { guardar(); e.preventDefault() } }
+    window.addEventListener('beforeunload', sai)
+    return () => { window.removeEventListener('beforeunload', sai); guardar() }
+  }, [id]) // eslint-disable-line
   useEffect(() => { if (!nova) recarregar() }, [id]) // eslint-disable-line
   const [pedirV, setPedirV] = useState(false), [cancelarV, setCancelarV] = useState('')
   const [faltas, setFaltas] = useState([]), [cadastro, setCadastro] = useState(null), [dadosCtr, setDadosCtr] = useState(false)
   const verFaltas = () => (id && podePrecificar && o?.tipo === 'instalacao' ? api(`crm/oportunidades/${id}/falta-contrato`).then((r) => setFaltas(r.faltas)).catch(() => setFaltas([])) : setFaltas([]))
-  useEffect(() => { verFaltas() }, [id, secao, o]) // eslint-disable-line
+  useEffect(() => { verFaltas() }, [id, secao, o?.atualizado_em, o?.tipo, o?.cliente_id, o?.valor_estimado, o?.simulacoes, o?.empresa, o?.cpf_cnpj]) // eslint-disable-line
   // valor combinado com o cliente: a proposta aberta na etapa 3 é relida depois da troca
   const [valor, setValor] = useState(false), [versao, setVersao] = useState(0), propostaSuja = useRef(false)
   const mudarValor = () => (propostaSuja.current ? setToast('Salve a proposta da etapa 3 antes de mudar o valor.') : setValor(true))
   const lerValor = () => api(`crm/oportunidades/${id}`).then((r) => setO((x) => ({ ...x, valor_estimado: r.valor_estimado, simulacoes: r.simulacoes }))).catch(() => {})
-  const setSecao = (s) => { setSecaoSt(s) }   // unificado: a seção fica só na tela (o hash do endereço é da App 1)
+  const [versaoConv, setVersaoConv] = useState(0)
+  const setSecao = (s) => { guardar(); setSecaoSt(s) }   // unificado: a seção fica só na tela (o hash do endereço é da App 1)
   if (!o) return <div className="card">{erro || 'Carregando…'}</div>
   const ganho = o.etapa === 'GANHO', perdido = o.etapa === 'PERDIDO'
   const voltar = () => irPara('crm')
@@ -461,8 +472,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   async function salvar() {
     setSalvando(true)
     try {
-      if (o.id) { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: o }); setO({ ...VAZIA, ...r }); setToast('Oportunidade salva.') }
-      else {
+      {
         const { _conta: lida, ...dados } = o
         const r = await api('crm/oportunidades', { method: 'POST', body: { ...dados, vendedor: o.vendedor || undefined } })
         if (lida) {
@@ -478,6 +488,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (!o.id) { setO((x) => ({ ...x, tipo: t })); setSecaoSt('dados'); return }
     if (t === o.tipo) { setSecao('dados'); return }
     if (!window.confirm(`Trocar o tipo de negócio para ${op.tipos[t]}?`)) return
+    await guardar()
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { tipo: t } }); setO({ ...VAZIA, ...r }); setToast(`Tipo de negócio: ${op.tipos[t]}.`) } catch (e) { setErro(e.message) }
   }
   async function trocarEmpresa(e) {
@@ -493,9 +504,11 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (e === 'GANHO') { setVender(true); return }
     let motivo
     if (e === 'PERDIDO') { motivo = window.prompt('Motivo da perda:', o.motivo_perda || ''); if (!motivo || !motivo.trim()) return }
+    await guardar()
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { etapa: e, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); setO({ ...VAZIA, ...r }); setToast(`Etapa: ${NOMES_ETAPA[e]}.`) } catch (er) { setErro(er.message) }
   }
   async function mudarVisita(body) {
+    await guardar()
     const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body })
     setO({ ...VAZIA, ...r }); setPedirV(false); setCancelarV(''); setToast(body.visita ? 'Pedido enviado para a instalação.' : 'Visita cancelada.'); window.dispatchEvent(new Event('visitas-mudou'))
   }
@@ -524,7 +537,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     if (!window.confirm(`Excluir a oportunidade de ${o.cliente_nome}? Conversas, tarefas e arquivos dela também saem.`)) return
     try { await api(`crm/oportunidades/${o.id}`, { method: 'DELETE' }); agendaMudou(); voltar() } catch (e) { setErro(e.message) }
   }
-  const feitoSec = { tipo: !!o.tipo, dados: !!o.id, precificacao: (o.simulacoes || 0) > 0, arquivos: !!o.checklist?.conta_energia, conversas: !!o.proxima_acao, financeiro: false }
+  const feitoSec = { tipo: !!o.tipo, dados: !!o.id, precificacao: (o.simulacoes || 0) > 0, arquivos: !!o.checklist?.conta_energia, conversas: !!o.proxima_acao }
   // só as etapas da instalação: o contrato existe para a proposta LE
   const faltaEm = (s) => faltas.filter((f) => f.etapa === s || (s === 'precificacao' && f.etapa === 'config'))
   const contaFaltas = (s) => faltaEm(s).filter((f) => f.etapa === s).length + (faltaEm(s).some((f) => f.etapa === 'config') ? 1 : 0)   // os dados da empresa contam como um
@@ -539,7 +552,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         <small>{o.id ? (o.codigo_projeto ? <b className="op-id" style={{ color: 'var(--ink)', fontSize: 15 }}>{converterCodigoComercial(o.codigo_projeto)}</b> : 'Sem ID') : 'Nova oportunidade'}{o.tipo ? ` · ${op.tipos[o.tipo]}` : ''}
           {o.id && o.tipo && (!ganho || op.gestao) && <> <button type="button" className={o.codigo_projeto ? 'link' : 'btn sm'} onClick={() => setMudarId(true)}>{o.codigo_projeto ? 'trocar ID' : 'Gerar ID'}</button></>}
           {o.id && o.codigo_projeto && (o.pasta_proposta_url || !ganho) && <> <button type="button" className="link" onClick={abrirPasta}>abrir pasta</button></>}</small>
-        <h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>
+        <div className="op-nome"><h2>{o.cliente_nome || (nova ? 'Comece pelo tipo de negócio' : '–')}</h2>{o.id && <button type="button" className="btn sm op-zap" onClick={async () => { await guardar(); setZap(true) }}>WhatsApp</button>}</div>
       </div>
       <div className="op-empresa" role="group" aria-label="Empresa do projeto"><small>Empresa</small>
         <div>{[['LUMERIS', 'Lumeris'], ['ILUMINAR', 'Iluminar']].map(([k, l]) => <button key={k} type="button" className={'btn sm' + ((o.empresa || 'LUMERIS') === k ? ' pri' : '')} aria-pressed={(o.empresa || 'LUMERIS') === k}
@@ -580,17 +593,17 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
           {faltaEm(secao).some((f) => f.etapa === 'config' || /fornecedora/i.test(f.rotulo)) && <div>Dados da empresa e da fornecedora se preenchem uma vez só: <button type="button" className="btn sm" onClick={() => setDadosCtr(true)}>Dados do contrato</button></div>}
         </div>}
         {secao === 'tipo' && <SecTipo o={o} travado={ganho} escolher={escolherTipo} />}
-        {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} mudarValor={mudarValor} />}
+        {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} mudarValor={mudarValor} gravar={gravar} digitar={digitar} sair={guardar} estado={estado} documento={documento} />}
         {secao === 'precificacao' && (!podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
           : MODELO_DO_TIPO[o.tipo] === 'LMN' || MODELO_DO_TIPO[o.tipo] === 'LSS'
             ? <PropostaModelo key={versao} oportunidade={o} modelo={MODELO_DO_TIPO[o.tipo]} aoSalvar={lerValor} aoSujar={(s) => { propostaSuja.current = s }} />
             : o.tipo !== 'instalacao' ? <div><h2 className="op-h">Proposta</h2><div className="muted">{op.tipos[o.tipo]} não tem modelo de proposta próprio (LE é instalação, LMN é manutenção e LSS é seguro). Informe o valor estimado em Dados.</div></div>
-            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), abaixo da etapa 6, para imprimir ou enviar ao cliente.</div><Precificacao key={versao} oportunidade={o} aoSalvar={() => { verFaltas(); lerValor() }} aoSujar={(s) => { propostaSuja.current = s }} /></div>)}
+            : <div><h2 className="op-h">Proposta</h2><div className="sub">Cada proposta salva aqui fica ligada a esta oportunidade e aparece também em Vendas › Proposta. Depois de salvar, use Gerar arquivo para impressão (PDF), no menu ao lado, para imprimir ou enviar ao cliente.</div><Precificacao key={versao} oportunidade={o} aoSalvar={() => { verFaltas(); lerValor() }} aoSujar={(s) => { propostaSuja.current = s }} /></div>)}
         {secao === 'arquivos' && o.id && <SecArquivos o={o} depois={recarregar} />}
-        {secao === 'conversas' && o.id && <SecConversas o={o} op={op} ganho={ganho} depois={recarregar} />}
-        {secao === 'financeiro' && o.id && <SecFinanceiro o={o} ganho={ganho} depois={recarregar} toast={setToast} imprimir={baixarProposta} temProposta={(o.simulacoes || 0) > 0} podePrecificar={podePrecificar} />}
+        {secao === 'conversas' && o.id && <SecConversas key={versaoConv} o={o} op={op} ganho={ganho} depois={recarregar} />}
       </section>
     </div>
+    {zap && <WhatsappCrm o={o} onClose={() => { setZap(false); recarregar() }} gravarFone={(t) => gravar({ telefone: t })} onFeito={(m) => { setZap(false); setToast(m); setVersaoConv((n) => n + 1); agendaMudou(); recarregar() }} />}
     {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto, pasta_proposta_url: null })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
     {valor && <ValorCombinado o={o} onClose={() => setValor(false)} onSalvo={(r) => { setValor(false); setVersao((n) => n + 1); setO((x) => ({ ...x, valor_estimado: r.valor })); setToast(`Valor combinado salvo: ${brl(r.valor)}.`) }} />}
     {pedirV && <PedirVisita o={o} onClose={() => setPedirV(false)} onEnviar={mudarVisita} />}

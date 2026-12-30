@@ -161,7 +161,7 @@ const SETORES = {
 const SETORES_AVISO = ["GERAL", "COMERCIAL", "FINANCEIRO", "OPERAÇÃO", "ESTOQUE"];
 const CAMPOS_OPORT = ["titulo", "cliente_nome", "cliente_id", "cpf_cnpj", "telefone", "email", "cidade",
   "origem", "tipo", "empresa", "etapa", "valor_estimado", "modulos", "potencia_kwp", "vendedor",
-  "precificacao_id", "motivo_perda", "obs"];
+  "precificacao_id", "motivo_perda", "obs", "cep", "logradouro", "endereco_numero", "bairro", "uf"];
 const ETAPAS_COM_PROPOSTA = ["PROPOSTA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO"];
 const GESTAO = ["admin", "master", "financeiro"];
 const TIPOS_CONVERSA = ["Ligação", "WhatsApp", "E-mail", "Reunião", "Visita", "Nota"];
@@ -707,9 +707,15 @@ async function listarOportunidades(ctx, q) {
   return rows;
 }
 
+// quem a pessoa logada pode ver, para a busca e o aviso de repetido
+async function visao(ctx) {
+  const nomes = await nomesEquipe(ctx), minhas = nomes === null ? null : await minhasTarefasOp(poolDb, await equipeIds(ctx));
+  return (o) => podeVerOp(ctx, poolDb, o, minhas, nomes);
+}
 async function obterOportunidade(ctx, rid) {
   const r = await checarOpCtx(ctx, poolDb, rid);
   await ajudaVenda(poolDb, [r]);
+  r.mensagem_whatsapp = require("./crm-dados").mensagemWhatsapp(r, ctx.autor || ctx.lancador);
   return r;
 }
 
@@ -793,6 +799,7 @@ async function clienteDaOp(db, o, quem, ip) {
   }
   const dados = {};
   for (const k of ["telefone", "email", "cidade"]) if (truthy(o[k])) dados[k] = o[k];
+  Object.assign(dados, require("./crm-dados").enderecoDe(o));
   const r = await db.one(
     "INSERT INTO fiscal_tomadores (nome, cpf_cnpj, dados, atualizado_em) VALUES ($1,$2,$3,$4) RETURNING id",
     [nome, doc === "" ? null : doc, JSON.stringify(dados), agoraIso()]);
@@ -828,6 +835,7 @@ async function criarOportunidade(ctx, quem, ip, d) {
     // o contrato, a pasta do cliente e a venda usam este mesmo ID.
     o.numero = await montarId(tx, SIGLA[o.tipo], hojeIso());
     const id = await insertDinamico(tx, "crm_oportunidades", o);
+    await require("./crm-dados").completarCadastro(tx, { quem, ip, registrarTrilha, agoraIso }, o);
     await registrarTrilha(tx, quem, ip, "criar", "crm_oportunidades", id, null, o);
     return id;
   });
@@ -844,7 +852,7 @@ async function historico(db, ctx, oportId, tipo, texto) {
 }
 
 async function alterarOportunidade(ctx, quem, ip, rid, d) {
-  let idNovo = false;
+  let idNovo = false, completou = [];
   await transacao(async (tx) => {
     // mesma ordem de trava da venda: numeração antes da linha
     if ("tipo" in asMap(d)) await tx.query("SELECT pg_advisory_xact_lock($1)", [727274]);
@@ -893,9 +901,12 @@ async function alterarOportunidade(ctx, quem, ip, rid, d) {
       [...cols.map((c) => o[c] === undefined ? null : o[c]), rid]);
     await registrarTrilha(tx, quem, ip, "alterar", "crm_oportunidades", rid, antes,
       await linha(tx, "crm_oportunidades", rid));
+    if (["telefone", "email", "cep", "logradouro", "endereco_numero", "bairro"].some((k) => k in o)) {
+      completou = await require("./crm-dados").completarCadastro(tx, { quem, ip, registrarTrilha, agoraIso }, { ...antes, ...o });
+    }
   });
   if (idNovo) require("./pasta-proposta").garantirEmSegundoPlano(rid);
-  return obterOportunidade(ctx, rid);
+  return { ...await obterOportunidade(ctx, rid), completou };
 }
 
 async function excluirOportunidade(ctx, quem, ip, rid) {
@@ -2217,6 +2228,10 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
       if (n === 2) {
         if (method === "GET") return ok(await listarOportunidades(ctx, q));
         if (method === "POST") return ok(await criarOportunidade(ctx, quem, ip, corpo));
+      } else if (n === 3 && method === "GET" && p2 === "procurar") {
+        return ok(await require("./crm-dados").procurar(q.q, await visao(ctx), NOMES_ETAPA));
+      } else if (n === 3 && method === "GET" && p2 === "repetidos") {
+        return ok(await require("./crm-dados").repetidos(q, await visao(ctx), NOMES_ETAPA));
       } else if (rid !== null && n === 3) {
         await checarOpCtx(ctx, poolDb, rid);
         if (method === "PUT") return ok(await alterarOportunidade(ctx, quem, ip, rid, corpo));
@@ -2227,6 +2242,10 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         const acao = partes[3];
         if (acao === "pasta" && method === "POST") return ok(await require("./pasta-proposta").garantirPasta(rid));
         if (acao === "valor" && method === "PUT") return ok(await require("./crm-valor").alterarValor({ historico, registrarTrilha, agoraIso, agoraTxt, GESTAO }, ctx, quem, ip, rid, corpo));
+        if (acao === "documento" && method === "PUT") {
+          await transacao((tx) => require("./crm-dados").salvarDocumento(tx, { quem, ip, registrarTrilha, agoraIso }, rid, corpo.cpf_cnpj));
+          return ok(await obterOportunidade(ctx, rid));
+        }
         if (acao === "id-projeto" && method === "PUT") return ok(await definirIdProjeto(ctx, quem, ip, rid, corpo));
         if (acao === "anexos" && method === "GET") return ok(await listarAnexos(rid));
         if (acao === "anexos" && method === "POST") return ok(await anexar(ctx, quem, ip, rid, corpo));

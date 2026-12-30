@@ -48,7 +48,7 @@ async function ficha(chamar, id) {
   const [o, ats] = await Promise.all([chamar("GET", `crm/oportunidades/${id}`), chamar("GET", `crm/oportunidades/${id}/atividades`)]);
   const fechou = ats.find((a) => String(a.descricao || "").startsWith(FECHOU));
   return {
-    ...itemPublico(o), telefone: R.fone(o.telefone), tipo: o.tipo, encerrada: R.FECHADAS.includes(o.etapa), visita: visitaPublica(o),
+    ...itemPublico(o), telefone: R.fone(o.telefone), mensagem: R.txt(o.mensagem_whatsapp, 1000), tipo: o.tipo, encerrada: R.FECHADAS.includes(o.etapa), visita: visitaPublica(o),
     fechou_em: fechou ? String(fechou.criado_em || fechou.data || "").slice(0, 10) : "",
     tarefas: ats.filter((a) => !a.feito_em).sort((a, b) => String(a.data || "9").localeCompare(String(b.data || "9")))
       .map((a) => ({ id: a.id, texto: R.txt(a.descricao, 300), data: String(a.data || "").slice(0, 10), hora: R.txt(a.hora, 5) })),
@@ -71,6 +71,18 @@ async function anotar(chamar, id, d) {
   if (!descricao) throw new ErroApp("Escreva a anotação.");
   const o = await aberta(chamar, id);
   await chamar("POST", `crm/oportunidades/${o.id}/atividades`, { tipo: CONVERSAS.includes(d.tipo) ? d.tipo : "Nota", descricao });
+}
+/** Depois do WhatsApp: guarda o que ficou combinado e, se houver, a próxima ação. */
+async function combinado(chamar, id, d) {
+  const descricao = R.txt(d.texto, 1500), acao = R.txt(d.proxima, 300), data = acao ? dataFutura(d.data) : "";
+  if (!descricao && !acao) throw new ErroApp("Escreva o que ficou combinado ou a próxima ação.");
+  const o = await aberta(chamar, id), avisos = [];
+  if (descricao) await chamar("POST", `crm/oportunidades/${o.id}/atividades`, { tipo: "WhatsApp", descricao });
+  const marcar = () => chamar("POST", `crm/oportunidades/${o.id}/atividades`, { tipo: "Tarefa", tarefa: true, data, descricao: acao });
+  // com a conversa já guardada, uma falha aqui vira aviso: tentar tudo de novo repetiria a conversa
+  if (acao && descricao) await R.tentar(avisos, "A conversa foi guardada, mas a próxima ação não foi marcada.", marcar);
+  else if (acao) await marcar();
+  return avisos;
 }
 async function perder(chamar, id, d) {
   const motivo = R.txt(d.motivo, 200);
@@ -112,7 +124,7 @@ async function fechar(chamar, id, d, quem) {
   await R.tentar(avisos, "A tarefa de acompanhamento não foi criada.", () => R.marcarTarefa(chamar, o, avisos, ACOMPANHAR));
   return avisos;
 }
-const ACOES = { tarefa, agendar, anotar, perder, fechar, visita, desmarcar };
+const ACOES = { tarefa, agendar, anotar, perder, fechar, visita, desmarcar, combinado };
 /** Faz a ação e devolve a ficha atualizada. */
 async function agir(chamar, id, acao, d, quem) {
   const avisos = await ACOES[acao](chamar, id, d, quem);

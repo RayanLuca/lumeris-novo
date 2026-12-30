@@ -9,6 +9,7 @@ export const quandoVisita = (v) => `${dateBR(v.data_visita).slice(0, 5)}${v.hora
 export const situacaoVisita = (v) => (v.situacao === 'MARCADA' ? `Visita marcada para ${quandoVisita(v)}` : `Com a instalação desde ${dateBR(String(v.pedido_em).slice(0, 10)).slice(0, 5)}`)
 
 function enderecoDaConta(o) {
+  if (o.logradouro) return [[o.logradouro, o.endereco_numero].filter(Boolean).join(', '), o.bairro, o.cidade].filter(Boolean).join(', ')
   try {
     const c = JSON.parse(o.conta_energia || 'null')
     if (c?.logradouro) return [[c.logradouro, c.numero].filter(Boolean).join(', '), c.bairro, c.municipio || o.cidade].filter(Boolean).join(', ')
