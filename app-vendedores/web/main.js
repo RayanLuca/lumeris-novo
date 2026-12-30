@@ -161,12 +161,13 @@ const TELAS = {
     <h1 class="ola">Olá, ${esc((pessoa.nome || '').split(' ')[0])}</h1>${falha()}
     ${acessos.entrega ? '<button class="b sec" data-ir="inicio">Trocar de área</button>' : ''}
     ${temAlgo() && !d.orcamento_id ? `<section class="continuar"><div><b>${esc(d.nome || 'Orçamento começado')}</b><span class="fraco">Rascunho guardado neste celular</span></div><button class="b sec" data-ir="cliente">Continuar</button></section>` : ''}
-    <button class="b pri grande" data-acao="novo">Novo orçamento</button>${instalar ? '<button class="b sec" data-acao="instalarApp">Instalar no celular</button>' : ''}
-    ${rotina === null ? '<p class="fraco">Buscando no ERP…</p>' : agenda()}</main>`,
+    ${CAMPO_BUSCA()}
+    <button class="b pri grande sem-busca" data-acao="novo">Novo orçamento</button>${instalar ? '<button class="b sec sem-busca" data-acao="instalarApp">Instalar no celular</button>' : ''}
+    <div id="achados" class="blocos" aria-live="polite">${resultado()}</div></main>`,
 
   entrega: () => telaEntrega(),
 
-  clientes: () => `${topo('Seus clientes', 'inicio')}<main>${falha()}<label class="campo"><span>Procurar</span><input type="search" data-busca value="${esc(busca)}" autocomplete="off" placeholder="Nome, cidade ou número"></label><div id="achados">${rotina ? listaClientes(procurados()) : '<p class="fraco">Buscando no ERP…</p>'}</div></main>`,
+  clientes: () => `${topo('Seus clientes', 'vendas')}<main>${falha()}${CAMPO_BUSCA()}<div id="achados" class="blocos" aria-live="polite">${resultado()}</div></main>`,
 
   ficha: () => (ficha && ficha.id === idFicha() ? telaFicha() : `${topo('Cliente', 'inicio')}<main>${falha() || '<p class="fraco">Buscando no ERP…</p>'}</main>`),
 
@@ -231,7 +232,19 @@ const lista = (itens) => `<ul class="lista">${itens.join('')}</ul>`
 const parada = (o) => [o.etapa_nome, o.dias_etapa ? `há ${o.dias_etapa} ${o.dias_etapa === 1 ? 'dia' : 'dias'}` : '', o.cidade].filter(Boolean).join(', ')
 const listaClientes = (l) => (l.length ? lista(l.slice(0, 200).map((o) => linha(o, [o.numero, o.etapa_nome, o.cidade].filter(Boolean).join(' · '), o.valor ? brl(o.valor) : ''))) : '<p class="fraco">Nenhum cliente encontrado.</p>')
 const semAcento = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const procurados = () => { const p = semAcento(busca).split(/\s+/).filter(Boolean); return rotina.clientes.filter((o) => { const t = semAcento(`${o.cliente} ${o.cidade} ${o.numero}`); return p.every((x) => t.includes(x)) }) }
+const CAMPO_BUSCA = () => `<label class="campo"><span>Buscar cliente ou lead</span><input type="search" data-busca value="${esc(busca)}" autocomplete="off" enterkeyhint="search" placeholder="Nome, telefone, cidade ou número"></label>`
+function procurados(l) {
+  const p = semAcento(busca).split(/\s+/).filter(Boolean), n = /^[\d\s()+.-]+$/.test(busca.trim()) ? digitos(busca).replace(/^55(?=\d{10,11}$)/, '') : ''
+  return l.filter((o) => { const t = semAcento(`${o.cliente} ${o.cidade} ${o.numero}`); return p.every((x) => t.includes(x)) || (n.length > 3 && o.telefone.includes(n)) })
+}
+// o que aparece embaixo da busca: a agenda (ou a lista inteira) enquanto não há nada digitado
+function resultado() {
+  if (!rotina) return '<p class="fraco">Buscando no ERP…</p>'
+  if (!busca.trim()) return tela() === 'clientes' ? listaClientes(rotina.clientes) : agenda()
+  const a = procurados(rotina.clientes), e = procurados(rotina.encerrados || [])
+  return `${a.length ? `<section><h2>Em atendimento (${a.length})</h2>${listaClientes(a)}</section>` : ''}${e.length ? `<section><h2>Encerrados (${e.length})</h2>${listaClientes(e)}</section>` : ''}
+    ${a.length || e.length ? '' : `<p>Nenhum cliente seu com “${esc(busca.trim())}”.</p><button class="b sec" data-acao="novoDaBusca">Começar orçamento para este cliente</button>`}`
+}
 function agenda() {
   const fazerHoje = rotina.clientes.filter((o) => o.data && o.data <= rotina.hoje).sort((a, b) => a.data.localeCompare(b.data))
   const parados = rotina.clientes.filter((o) => o.parado).sort((a, b) => b.dias_etapa - a.dias_etapa), mostra = todosParados ? parados : parados.slice(0, 5)
@@ -254,13 +267,13 @@ const PAINEIS = {
 }
 function telaFicha() {
   const f = ficha, zap = f.telefone.length >= 10
-  const cabeca = topo(esc(f.cliente), 'inicio')
+  const cabeca = topo(esc(f.cliente), 'vendas')
   if (aberto()) return `${cabeca}<main>${PAINEIS[aberto()]()}</main>`
   return `${cabeca}<main>${falha()}
     <section class="precao">${f.valor ? `<strong class="menor">${brl(f.valor)}</strong>` : ''}<span>${esc([f.etapa_nome, f.dias_etapa ? `há ${f.dias_etapa} ${f.dias_etapa === 1 ? 'dia' : 'dias'}` : ''].filter(Boolean).join(' '))}</span><small>${esc([f.numero, f.cidade].filter(Boolean).join(' · '))}</small></section>
     ${f.encerrada ? '<p class="aviso">Esta oportunidade está encerrada no CRM.</p>' : ''}${f.fechou_em ? `<p class="aviso">O gestor foi avisado em ${dataBR(f.fechou_em)} de que este cliente fechou.</p>` : ''}${(f.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
     ${zap ? `<div class="dupla"><a class="b sec" href="tel:+55${f.telefone}">Ligar</a><a class="b sec" href="https://wa.me/55${f.telefone}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>` : '<p class="fraco">Sem telefone no CRM.</p>'}
-    ${f.orcamentos ? '<button class="b sec" data-acao="abrirPdf">Ver e enviar o orçamento</button>' : f.tipo === 'instalacao' && !f.encerrada ? '<button class="b sec" data-acao="orcar">Fazer orçamento</button>' : ''}
+    ${f.orcamentos ? '<button class="b sec" data-acao="abrirPdf">Ver e enviar o orçamento</button>' : ''}${f.tipo === 'instalacao' ? `<button class="b sec" data-acao="orcar">${f.orcamentos || f.encerrada ? 'Fazer novo orçamento' : 'Fazer orçamento'}</button>` : ''}
     ${f.encerrada ? '' : `<section><h2>Tarefas</h2>${f.tarefas.length ? `<ul class="tarefas">${f.tarefas.map((t) => `<li><span><b>${esc(t.texto)}</b><small${t.data && t.data < rotina.hoje ? ' class="alerta"' : ''}>${esc([quando(t.data), t.hora].filter(Boolean).join(', '))}</small></span><div class="dupla"><button class="b pri" data-feita="${t.id}" ${ocupado ? 'disabled' : ''}>Feita</button><button class="b sec" data-abrir="adiar" data-tarefa="${t.id}">Mudar data</button></div></li>`).join('')}</ul>` : '<p class="fraco">Nenhuma tarefa marcada.</p>'}<button class="b sec" data-abrir="agendar">Marcar próxima ação</button></section>`}
     <section><h2>Conversas</h2>${f.encerrada ? '' : '<button class="b sec" data-abrir="anotar">Anotar conversa</button>'}${f.historico.length ? `<ul class="historico">${f.historico.map((h) => `<li><small>${dataBR(h.quando)}, ${esc(h.tipo)}${h.por ? `, ${esc(h.por)}` : ''}</small><span>${esc(h.texto)}</span></li>`).join('')}</ul>` : '<p class="fraco">Nada anotado ainda.</p>'}</section>
     ${f.encerrada ? '' : '<button class="link" data-abrir="perder">Marcar como perdido</button>'}</main><footer>${f.encerrada || f.fechou_em ? '' : '<button class="b pri" data-abrir="fechar">Cliente fechou</button>'}</footer>`
@@ -285,11 +298,11 @@ function desenhar() {
   if (pessoa && TELAS_VENDAS.includes(t) && !acessos.vendas) t = 'inicio'
   if (pessoa && t === 'entrega' && !acessos.entrega) t = 'inicio'
   const caminho = pessoa ? location.hash : 'entrar'
-  const foco = document.activeElement?.dataset?.campo, pos = foco ? document.activeElement.selectionStart : null, rolar = caminho === telaAntes ? scrollY : 0
+  const ativo = document.activeElement?.dataset, foco = ativo?.busca !== undefined ? '[data-busca]' : ativo?.campo ? `[data-campo="${ativo.campo}"]` : '', pos = foco ? document.activeElement.selectionStart : null, rolar = caminho === telaAntes ? scrollY : 0
   const marca = (b) => JSON.stringify(b.dataset) + b.name, botaoFoco = document.activeElement?.closest?.('button') ? marca(document.activeElement) : ''
   raiz.innerHTML = (navigator.onLine ? '' : '<p class="faixa" role="status">Sem internet. O orçamento que você preencher fica guardado neste celular.</p>') + TELAS[t]() + (recado ? `<p id="recado" role="status">${esc(recado)}</p>` : '')
-  raiz.dataset.tela = t
-  if (foco && caminho === telaAntes) { const c = raiz.querySelector(`[data-campo="${foco}"]`); c?.focus({ preventScroll: true }); try { c?.setSelectionRange(pos, pos) } catch { /* campo sem seleção */ } }
+  raiz.dataset.tela = t; raiz.toggleAttribute('data-buscando', !!busca.trim())
+  if (foco && caminho === telaAntes) { const c = raiz.querySelector(foco); c?.focus({ preventScroll: true }); try { c?.setSelectionRange(pos, pos) } catch { /* campo sem seleção */ } }
   if (botaoFoco && botaoFoco !== '{}') [...raiz.querySelectorAll('button')].find((b) => marca(b) === botaoFoco)?.focus({ preventScroll: true })
   scrollTo(0, rolar); telaAntes = caminho
 }
@@ -342,8 +355,9 @@ const guardarOp = (e) => { if (e.dados?.oportunidade_id) d.oportunidade_id = e.d
 
 const ACOES = {
   novo() { limpar(); ir('cliente') },
+  novoDaBusca() { const b = busca.trim(), n = digitos(b); limpar(); if (/[a-z]/i.test(b)) d.nome = b; else if (n.length > 9) d.whatsapp = foneBR(n); busca = ''; guardar(); ir('cliente') },
   fim() { limpar(); ir('inicio') },
-  async sair() { if (!confirm('Sair do app neste celular? Os rascunhos deste celular serão apagados.')) return; limpar(); try { localStorage.removeItem(chaveEntrega()) } catch { /* segue */ } for (const [slot] of FOTOS_ENTREGA) guardarFotoEntrega(slot, null); entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; await api('sair', {}).catch(() => {}); pessoa = rotina = ficha = null; ir('inicio') },
+  async sair() { if (!confirm('Sair do app neste celular? Os rascunhos deste celular serão apagados.')) return; limpar(); try { localStorage.removeItem(chaveEntrega()) } catch { /* segue */ } for (const [slot] of FOTOS_ENTREGA) guardarFotoEntrega(slot, null); entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; await api('sair', {}).catch(() => {}); busca = ''; pessoa = rotina = ficha = null; ir('inicio') },
   conferirCliente: () => fazer('conferirCliente', async () => {
     if (!d.cidade.trim()) throw new Error('Informe a cidade da instalação.')
     if (digitos(d.whatsapp).length < 10) throw new Error('Informe o WhatsApp com DDD.')
@@ -372,7 +386,7 @@ const ACOES = {
   menosParte() { d.partes.pop(); guardar(); return calcular() },
   verParados() { todosParados = true; desenhar() },
   abrirPdf() { const o = ficha; pronto = { oportunidade_id: o.id, cliente: o.cliente, numero: o.numero, valor: o.valor }; soltarPdf(); ir('pronto'); buscarPdf(o.id) },
-  orcar() { const o = ficha; limpar(); Object.assign(d, { nome: o.cliente, whatsapp: o.telefone, cidade: o.cidade, oportunidade_id: o.id }); guardar(); ir('cliente') },
+  orcar() { const o = ficha; limpar(); Object.assign(d, { nome: o.cliente, whatsapp: o.telefone, cidade: o.cidade, oportunidade_id: o.encerrada ? null : o.id }); guardar(); ir('cliente') },
   adiar: () => agir('adiar', 'tarefa', () => ({ tarefa_id: form.tarefa, data: form.data || 'falta' }), 'Data alterada.'),
   agendar: () => agir('agendar', 'agendar', () => ({ texto: form.texto, data: form.data }), 'Próxima ação marcada.'),
   anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto }), 'Conversa anotada no CRM.'),
@@ -428,7 +442,7 @@ raiz.addEventListener('click', (e) => {
 })
 let espera = 0
 raiz.addEventListener('input', (e) => {
-  if (e.target.dataset.busca !== undefined) { busca = e.target.value; document.getElementById('achados').innerHTML = rotina ? listaClientes(procurados()) : ''; return }
+  if (e.target.dataset.busca !== undefined) { busca = e.target.value; raiz.toggleAttribute('data-buscando', !!busca.trim()); document.getElementById('achados').innerHTML = resultado(); return }
   if (e.target.dataset.formCampo) { form[e.target.dataset.formCampo] = e.target.value; return }
   if (e.target.dataset.entregaCampo) { entrega[e.target.dataset.entregaCampo] = e.target.value; guardarEntrega(); return }
   const k = e.target.dataset.campo; if (!k) return
@@ -484,6 +498,7 @@ function aoTrocar() {
   if (t === 'consumo' && d.kit_id && !kits) ACOES.verKits()
   if (t === 'preco') { if (!d.kit_id) return ir('consumo'); return calcular() }
   if (t !== 'ficha') form = {}
+  if (telaAntes === '#/clientes' && t !== 'ficha') busca = ''   // quem sai da lista volta para a agenda
   if ((t === 'vendas' || t === 'clientes' || (t === 'inicio' && acessos.vendas && !acessos.entrega)) && acessos.vendas) carregarRotina()
   if (t === 'ficha') {
     if (ficha?.id !== idFicha() || !rotina) carregarFicha()

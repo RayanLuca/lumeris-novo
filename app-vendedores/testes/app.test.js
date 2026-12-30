@@ -223,3 +223,14 @@ test("perfil: só vendas, só entrega, os dois e nenhum; documento PDF e PowerPo
   const t = await montar(null, false, false, [], { vendas: false, entrega: false });
   try { assert.equal((await t.p("entrar", { usuario: "pessoa", senha: "certa" })).s, 403); } finally { t.fim(); }
 });
+test("busca de leads: telefone e encerrados do próprio vendedor, e nome parecido avisa antes de duplicar", async () => {
+  const t = await montar(); await t.p("entrar", { usuario: "pessoa", senha: "certa" });
+  const op = (id, x) => ({ id, numero: "LE " + id, tipo: "instalacao", etapa: "LEAD", vendedor: "Pessoa Teste", cliente_nome: "Fulano Exemplo", telefone: "15 90000-3333", cidade: "Itu", ...x });
+  t.ops.push(op(11, { cliente_nome: "Maria Aparecida Modelo" }), op(12, { etapa: "PERDIDO" }), op(13, { vendedor: "Outra Pessoa" }));
+  try {
+    const r = (await t.p("rotina")).v;
+    assert.deepEqual([r.clientes.map((x) => x.id), r.encerrados.map((x) => x.id)], [[11], [12]]); assert.equal(r.clientes[0].telefone, "15900003333");
+    const rep = async (nome) => (await t.p("repetidos", { nome, whatsapp: "15900009999" })).v.oportunidades.map((x) => x.id);
+    assert.deepEqual(await rep("Maria Modelo"), [11]); assert.deepEqual(await rep("Maria"), []); assert.deepEqual(await rep("Maria Outra"), []);
+  } finally { t.fim(); }
+});
