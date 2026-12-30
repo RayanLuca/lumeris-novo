@@ -1,7 +1,7 @@
 // Painel da TV do escritório (8/12/2026), no padrão do ERP oficial: tela cheia, sem menu, foto de usina ao fundo,
 // relógio, meta, indicadores, pódio e (TV mês) as três dezenas com os vendedores; (TV ano) o mês a mês.
 // Abre por Rank Vendas › TV mês / TV ano (#tv/mes/2026-12 ou #tv/ano/2026) e se atualiza sozinho a cada minuto.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, brl, MESES, MESES_LONGOS } from '../lib'
 import fundoTv from '../tema/tv-fundo.jpg'
 import logoTv from '../tema/logo-tv.jpeg'
@@ -52,12 +52,134 @@ function Dezena({ z }) {
   </section>
 }
 
+// Calendário de serviços da TV Mês (30/12/2026), igual ao da aplicação antiga:
+// grade seg–dom, serviços e afazeres da Agenda por dia, verde confirmada,
+// amarelo incerta, vermelho sem data, contadores, lista lateral com rolagem
+// automática e clique no dia abrindo os detalhes.
+const TVCAL_STATUS = { confirmada: 'scheduled', incerta: 'uncertain', sem_data: 'pending' }
+const TVCAL_ROTULO = { scheduled: 'Data confirmada', uncertain: 'Data incerta', pending: 'Sem data' }
+const dataBR = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : 'Data ainda não definida'
+
+function CalendarioTv({ periodo, itens, rotulo }) {
+  const [diaAberto, setDiaAberto] = useState(null)
+  const listaRef = useRef(null), posRef = useRef(0)
+  useEffect(() => { // rolagem automática lenta da lista lateral, como na antiga
+    let frame, ultimo = 0, pausaAte = 0
+    const passo = (t) => {
+      const el = listaRef.current
+      if (el && !document.hidden) {
+        const max = Math.max(0, el.scrollHeight - el.clientHeight)
+        if (max > 0) {
+          if (!ultimo) ultimo = t
+          const dt = Math.min(0.12, Math.max(0, (t - ultimo) / 1000)); ultimo = t
+          if (posRef.current >= max) {
+            el.scrollTop = max
+            if (!pausaAte) pausaAte = t + 1200
+            if (t >= pausaAte) { posRef.current = 0; pausaAte = 0; el.scrollTop = 0 }
+          } else { posRef.current = Math.min(max, posRef.current + dt * 9); el.scrollTop = posRef.current }
+        }
+      } else ultimo = t
+      frame = requestAnimationFrame(passo)
+    }
+    frame = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(frame)
+  }, [itens])
+  const [ano, mes] = periodo.split('-').map(Number)
+  const primeiro = (new Date(ano, mes - 1, 1).getDay() + 6) % 7
+  const diasMes = new Date(ano, mes, 0).getDate()
+  const celulas = Math.ceil((primeiro + diasMes) / 7) * 7
+  const hojeIso = new Date().toLocaleDateString('en-CA')
+  const porDia = new Map()
+  for (const it of itens) if (it.data && it.data.startsWith(periodo)) {
+    if (!porDia.has(it.data)) porDia.set(it.data, [])
+    porDia.get(it.data).push(it)
+  }
+  const conta = (c) => itens.filter((i) => i.certeza === c && i.aberto !== false).length
+  const nome = (it) => it.titulo || it.projeto || it.cliente || 'Serviço'
+  const detalhes = diaAberto ? (porDia.get(diaAberto) || []) : []
+  return <div className="tvcal-shell">
+    <header className="tvcal-header">
+      <div className="tvcal-brand"><img src={logoTv} alt="Lumeris Engenharia" /></div>
+      <div className="tvcal-title"><span>PLANEJAMENTO OPERACIONAL</span><h1>CALENDÁRIO DE <b>SERVIÇOS</b></h1><strong>{rotulo}</strong></div>
+      <div className="tvcal-clock"><Relogio /><i>ALTERNÂNCIA TV · 30 SEG</i></div>
+    </header>
+    <main className="tvcal-main">
+      <section className="tvcal-calendar-panel">
+        <div className="tvcal-calendar-heading"><div><h2>Agenda do mês</h2><p>Serviços e afazeres previstos por dia de execução</p></div>
+          <div className="tvcal-summary"><span className="tvcal-summary-green"><b>{conta('confirmada')}</b> confirmados</span>
+            <span className="tvcal-summary-yellow"><b>{conta('incerta')}</b> incertos</span>
+            <span className="tvcal-summary-red"><b>{conta('sem_data')}</b> sem data</span></div></div>
+        <div className="tvcal-grid">
+          <div className="tvcal-weekdays">{['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'].map((d) => <div key={d} className="tvcal-weekday">{d}</div>)}</div>
+          <div className="tvcal-days" style={{ '--tvcal-weeks': celulas / 7 }}>
+            {Array.from({ length: celulas }, (_, i) => {
+              const dia = i - primeiro + 1
+              if (dia < 1 || dia > diasMes) return <div key={i} className="tvcal-day tvcal-day-empty" aria-hidden="true" />
+              const iso = `${periodo}-${String(dia).padStart(2, '0')}`
+              const evs = porDia.get(iso) || []
+              return <button key={iso} type="button" className={'tvcal-day tvcal-day-button' + (iso === hojeIso ? ' tvcal-today' : '')}
+                onClick={() => setDiaAberto(iso)} aria-label={`Abrir detalhes de ${dataBR(iso)}`}>
+                <span className="tvcal-day-number">{dia}{iso === hojeIso && <span>HOJE</span>}</span>
+                <span className="tvcal-events">{evs.slice(0, 3).map((it) => <span key={it.id} className={`tvcal-event tvcal-${TVCAL_STATUS[it.certeza]}`}
+                  title={`${nome(it)} · ${it.tipo}`}>
+                  <b>{it.hora ? `${it.hora} ` : ''}{nome(it)}</b>
+                  <small>{it.tipo}{it.certeza === 'incerta' ? ' · INCERTA' : ''}</small>
+                  {it.cliente && <small className="tvcal-event-customer">Cliente: {it.cliente}</small>}</span>)}
+                  {evs.length > 3 && <small className="tvcal-more">+{evs.length - 3} serviço(s)</small>}</span>
+                <span className="tvcal-day-open-hint">Ver detalhes</span></button>
+            })}
+          </div>
+        </div>
+        <div className="tvcal-legend"><span><i className="green" /> Data confirmada</span><span><i className="yellow" /> Data incerta</span><span><i className="red" /> Sem data definida</span></div>
+      </section>
+      <aside className="tvcal-sidebar">
+        <div className="tvcal-sidebar-header"><div><span>VISÃO GERAL</span><h2>Projetos e serviços</h2></div><strong>{itens.length}</strong></div>
+        <div className="tvcal-sidebar-list" ref={listaRef}
+          onScroll={(e) => { posRef.current = e.currentTarget.scrollTop }}>
+          {itens.length ? itens.map((it) => { const st = TVCAL_STATUS[it.certeza]; return <article key={it.id} className={`tvcal-project tvcal-project-${st}`}>
+            <span className="tvcal-status-dot" aria-hidden="true" />
+            <div className="tvcal-project-copy"><strong>{nome(it)}</strong>
+              <small>{it.tipo}{it.cliente && it.titulo ? ` · ${it.responsavel || it.cliente}` : it.cliente ? ` · ${it.cliente}` : ''}</small>
+              <small className="tvcal-project-date">{it.hora ? `${it.hora} · ` : ''}{dataBR(it.data)} · {it.status}</small></div>
+            <span className="tvcal-status-label">{TVCAL_ROTULO[st]}</span></article> })
+            : <div className="tvcal-empty">Nenhum projeto ou serviço cadastrado.</div>}
+        </div>
+      </aside>
+    </main>
+    <footer className="tvcal-footer"><span>LUMERIS ENGENHARIA</span><strong>FOCO <i>/</i> PLANEJAMENTO <i>/</i> RESULTADOS</strong></footer>
+    {diaAberto && <div className="tvcal-details-overlay" onClick={() => setDiaAberto(null)}>
+      <section className="tvcal-details-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <header className="tvcal-details-header"><div><span>DETALHES DA AGENDA</span>
+          <h2>{new Date(`${diaAberto}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</h2>
+          <p>{detalhes.length} {detalhes.length === 1 ? 'serviço previsto' : 'serviços previstos'}</p></div>
+          <button type="button" className="tvcal-details-close" aria-label="Fechar detalhes" onClick={() => setDiaAberto(null)}>×</button></header>
+        <div className="tvcal-details-list">{detalhes.length ? detalhes.map((it) => <article key={it.id}
+          className={'tvcal-detail-card' + (it.certeza === 'incerta' ? ' tvcal-detail-incerta' : '')}>
+          <div className="tvcal-detail-card-head"><span className="tvcal-detail-status-dot" />
+            <div><h3>{nome(it)}</h3><p>{it.tipo}</p></div>
+            <span className="tvcal-detail-status-label">{it.certeza === 'incerta' ? 'DATA INCERTA' : 'DATA CONFIRMADA'}</span></div>
+          <div className="tvcal-detail-fields">
+            <div><small>Cliente</small><strong>{it.cliente || '—'}</strong></div>
+            <div><small>Projeto</small><strong>{it.projeto || nome(it)}</strong></div>
+            <div><small>Equipe / responsável</small><strong>{it.responsavel || 'Não definido'}</strong></div>
+            <div><small>Status do serviço</small><strong>{it.status}</strong></div>
+            <div className="tvcal-detail-notes"><small>Observações</small><p>{it.obs || 'Nenhuma observação cadastrada.'}</p></div>
+          </div></article>)
+          : <div className="tvcal-detail-empty"><strong>Nenhum serviço agendado para este dia.</strong><span>Escolha outro dia do calendário para consultar os serviços previstos.</span></div>}</div>
+        <footer className="tvcal-details-footer"><span><i /> Confirmada</span><span><i className="yellow" /> Incerta</span>
+          <button type="button" className="tvcal-details-close-btn" onClick={() => setDiaAberto(null)}>Fechar</button></footer>
+      </section></div>}
+  </div>
+}
+
+
 export default function TvRanking({ rota }) {
   const [, modo0, per0] = rota.split('/')
   const modo = modo0 === 'ano' ? 'ano' : 'mes'
   const hoje = new Date()
   const periodo = per0 || (modo === 'ano' ? String(hoje.getFullYear()) : `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`)
-  const [d, setD] = useState(null), [erro, setErro] = useState('')
+  const [d, setD] = useState(null), [erro, setErro] = useState(''), [calendario, setCalendario] = useState(false)
+  useEffect(() => { if (modo !== 'mes') return; const t = setInterval(() => { if (!document.hidden) setCalendario((v) => !v) }, 30000); return () => clearInterval(t) }, [modo])
   useEffect(() => {
     let vivo = true
     const carregar = () => { if (document.hidden) return; api(`crm/rank/tv?modo=${modo}&periodo=${periodo}`).then((x) => { if (vivo) { setD(x); setErro('') } }).catch((e) => vivo && setErro(e.message)) }
@@ -79,6 +201,7 @@ export default function TvRanking({ rota }) {
     {conteudo}
   </main>
   if (!d) return tela(<div className="tv-carregando">{erro || 'Carregando o ranking…'}</div>)
+  if (modo === 'mes' && calendario) return tela(<CalendarioTv periodo={periodo} itens={d.calendario || []} rotulo={rotulo} />)
   const rk = d.ranking.filter((r) => r.valor > 0.009 || r.vendas > 0)
   const m = d.meta || {}
   return tela(<>

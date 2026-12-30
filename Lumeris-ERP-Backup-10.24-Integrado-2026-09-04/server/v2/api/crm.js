@@ -2032,6 +2032,62 @@ function kpisRank(rows) {
   };
 }
 
+// TV Mês — calendário de serviços (30/12/2026, igual à aplicação antiga): serviços
+// abertos + projetos de instalação sem serviço; verde=data confirmada (data_certa),
+// amarelo=data a confirmar, vermelho=sem data. Vai junto do ranking para o usuário
+// da TV (só Rank) não precisar de acesso a Instalações.
+const TV_TIPOS = { instalacao_projeto: "Instalação de projeto", ampliacao: "Ampliação",
+  manutencao_preventiva: "Manutenção preventiva", manutencao_corretiva: "Manutenção corretiva",
+  retrabalho: "Retrabalho", pos_venda: "Pós venda", modificacao_sistema: "Modificação de sistema", projeto: "Projeto" };
+const TV_STATUS = { sem_programacao: "Sem programação", aguardando_projeto: "Aguardando projeto",
+  aguardando_material: "Aguardando material", aguardando_cliente: "Aguardando cliente",
+  aguardando_concessionaria: "Aguardando concessionária", aguardando_fabricante: "Aguardando fabricante",
+  aguardando_instalacao: "Aguardando instalação", aguardando_entrega_tecnica: "Aguardando entrega técnica",
+  programada: "Programada", em_andamento: "Em andamento", concluida: "Concluída", pendente: "Pendente" };
+async function calendarioTvMes(periodo) {
+  const rows = await all("SELECT * FROM servicos WHERE status<>'cancelada' ORDER BY COALESCE(data_prevista,'9999-12-31'), id");
+  const vinc = new Map();
+  for (const tab of ["instalacao", "manutencao"]) {
+    const refs = [...new Set(rows.filter((r) => r.vinc_tab === tab && truthy(r.vinc_ref)).map((r) => toInt(r.vinc_ref)))];
+    if (!refs.length) continue;
+    const marcas = refs.map((_, i) => `$${i + 1}`).join(",");
+    for (const r of await all(`SELECT id, id_projeto, cliente FROM ${tab} WHERE id IN (${marcas})`, refs))
+      vinc.set(`${tab}:${toInt(r.id)}`, r);
+  }
+  const itens = [];
+  for (const x of rows) {
+    const proj = vinc.get(`${x.vinc_tab}:${toInt(x.vinc_ref)}`) || null;
+    const data = truthy(x.data_prevista) ? str(x.data_prevista).slice(0, 10) : "";
+    const aberto = x.status !== "concluida";
+    if (!aberto && !data.startsWith(periodo)) continue; // concluído só aparece no mês dele
+    itens.push({
+      id: x.id, projeto: proj ? proj.id_projeto : null,
+      cliente: truthy(x.cliente) ? x.cliente : (proj ? proj.cliente : null),
+      tipo: TV_TIPOS[x.tipo] || x.tipo || "Serviço", status: TV_STATUS[x.status] || x.status || "Sem status",
+      data, certeza: !data ? "sem_data" : (x.data_certa ? "confirmada" : "incerta"),
+      responsavel: x.responsavel || null, obs: x.obs || x.conclusao || null, aberto,
+    });
+  }
+  const comServico = new Set(rows.filter((r) => r.vinc_tab === "instalacao" && truthy(r.vinc_ref)).map((r) => toInt(r.vinc_ref)));
+  for (const r of await all("SELECT id, id_projeto, cliente, status_projeto FROM instalacao ORDER BY id DESC")) {
+    const sp = str(r.status_projeto).toUpperCase();
+    if (comServico.has(toInt(r.id)) || sp === "EXECUTADO" || sp === "FINALIZADO") continue;
+    itens.push({ id: `sem-${r.id}`, projeto: r.id_projeto, cliente: r.cliente, tipo: "Sem serviço cadastrado",
+      status: "Sem serviço cadastrado", data: "", certeza: "sem_data", responsavel: null, obs: null, aberto: true });
+  }
+  // Agenda inteira do mês: compromissos, rotinas, travas e tarefas do CRM.
+  for (const o of await require("./agenda").ocorrenciasTvMes(periodo)) {
+    itens.push({ id: `agenda-${o.tipo}-${o.ref}-${o.data}`, projeto: null,
+      cliente: o.responsavel || null, titulo: o.titulo,
+      tipo: o.bloqueio ? "Agenda travada" : (o.categoria || (o.tipo === "rot" ? "Rotina" : o.tipo === "crm" ? "CRM" : "Compromisso")),
+      status: o.feito ? "Feito" : "Agendado", data: str(o.data).slice(0, 10), certeza: "confirmada",
+      responsavel: o.responsavel || null, hora: o.hora_ini || null, obs: o.descricao || o.obs || null, aberto: !o.feito });
+  }
+  itens.sort((a, b) => (a.data || "9999-99-99").localeCompare(b.data || "9999-99-99") ||
+    str(a.projeto || a.cliente).localeCompare(str(b.projeto || b.cliente), "pt-BR"));
+  return itens;
+}
+
 async function tvRank(modo0, periodo0) {
   const modo = modo0 === "ano" || modo0 === "year" ? "ano" : "mes";
   const periodo = modo === "ano" ? periodoAno(periodo0) : periodoMes(periodo0);
@@ -2060,6 +2116,7 @@ async function tvRank(modo0, periodo0) {
         mv, 1 / 3);
     }
     out.dezenas = dz;
+    out.calendario = await calendarioTvMes(periodo);
   } else {
     const metas = new Array(12).fill(0);
     const mv = new Map();
