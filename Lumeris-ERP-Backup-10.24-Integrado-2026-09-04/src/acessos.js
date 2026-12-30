@@ -21,7 +21,7 @@
       ["v2-statusvendas", "Status Vendas (só consulta)"], ["v2-precificacao", "Proposta"]]],
     ["Projetos", [["protocolos", "Central de protocolos e concessionárias"], ["v2-visaogeral", "Status dos Projetos"],
       ["v2-bonificacao", "Bonificação operacional"]]],
-    ["Instalação", [["v2-projeto360", "Projeto 360°"], ["v2-instalacoes", "Instalações"], ["v2-entregas", "Entrega técnica"],
+    ["Instalação", [["v2-projeto360", "Projeto 360°"], ["v2-instalacoes", "Instalações"], ["v2-visitas", "Visitas técnicas"], ["v2-entregas", "Entrega técnica"],
       ["v2-estoque", "Estoque"], ["v2-produtos", "Produtos"], ["v2-fornecedores", "Fornecedores"], ["v2-presenca", "Controle de presença"]]],
     ["Financeiro", [["v2-instalacao", "Projetos instalação"], ["v2-manutencao", "Projetos manutenção"],
       ["v2-preventiva", "Manutenção preventiva"], ["v2-seguro", "Seguros"], ["v2-monitoramento", "Monitoramento"]]],

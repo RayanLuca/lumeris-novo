@@ -43,13 +43,13 @@ const SETOR_ABAS = {
   vendas: ["crm", "vendas", "precificacao", "clientes", "avisos", "obras"],
   // Perfil-semente "Projetos e obras" + estoque (escopo projetos da
   // App 1 já alcança estoque) e presenças da equipe de obra.
-  projetos: ["obras", "protocolos", "instalacoes", "entregas", "campo",
+  projetos: ["obras", "protocolos", "instalacoes", "visitas", "entregas", "campo",
     "projeto360", "estoque", "presenca", "avisos"],
-  instaladores: ["instalacoes", "entregas", "campo", "presenca", "obras", "avisos"],
+  instaladores: ["instalacoes", "visitas", "entregas", "campo", "presenca", "obras", "avisos"],
   // Só presença: sem rh/folha (salários continuam fora, como no
   // canScope "presencas" da App 1, que exige o setor exato).
   presencas: ["presenca", "avisos"],
-  engenharia: ["obras", "protocolos", "instalacoes", "entregas", "campo",
+  engenharia: ["obras", "protocolos", "instalacoes", "visitas", "entregas", "campo",
     "projeto360", "estoque", "precificacao", "avisos"],
   // Perfil-semente "Almoxarifado" da App 2 (estoque cobre Produtos e
   // Fornecedores, que são a mesma aba na App 2).

@@ -31,6 +31,7 @@ const ABAS = [
   ["fiscal", "Painel fiscal", "Fiscal"], ["fiscal_emitidas", "Notas emitidas", "Fiscal"],
   ["fiscal_recebidas", "Notas recebidas", "Fiscal"],
   ["estoque", "Estoque, Produtos e Fornecedores", "Instalação"],
+  ["visitas", "Visitas técnicas", "Instalação"],
   ["entregas", "Entrega técnica", "Instalação"],
   ["campo", "App de campo (equipe e projetos)", "Instalação"],
   ["presenca", "Controle de presença", "Instalação"], ["rh", "RH e Pessoas", "Pessoas"],
@@ -227,6 +228,7 @@ const PREFIXOS_ABA = {
   pagar: ["banco", "contas", "custos"], receber: ["banco", "contas", "custos"],
   conciliacao: ["conciliacao", "banco"], extrato: ["banco"], fluxo: ["banco", "fluxo"],
   fiscal: ["fiscal"], fiscal_emitidas: ["fiscal"], fiscal_recebidas: ["fiscal"],
+  visitas: ["visitas"],
   estoque: ["estoque", "acompanhamento"], entregas: ["entrega", "acompanhamento"],
 };
 // REGRAS finas das rotas portadas (seguranca/AcessoUsuarios.java):
@@ -347,6 +349,8 @@ async function podeOperacional(u, method, sub, body, query) {
   if (method !== "GET") for (const a of u.abas_ver || []) abas.delete(a);
   if (["ping", "sessao", "logout", "meta", "acesso/minha-senha"].includes(p)) return true;
   if (p === "agenda" || p.startsWith("agenda/")) return true;
+  // pop-ups da visita técnica: cada login só recebe os seus (visitas.js)
+  if ((method === "GET" && p === "visitas/avisos") || (method === "PUT" && /^visitas\/\d+\/visto$/.test(p))) return true;
   // Lumerinho Agente: qualquer logado conversa; cada intenção exige
   // dentro do módulo a mesma aba/rota que a tela exige.
   if (p === "lumerinho" || p.startsWith("lumerinho/")) return true;

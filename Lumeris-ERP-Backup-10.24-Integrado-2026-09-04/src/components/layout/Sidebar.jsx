@@ -34,6 +34,7 @@ const MENU_UNIFICADO = [
   ["Instalação", [
     ["v2-projeto360", "Projeto 360°", "P360"],
     ["v2-instalacoes", "Instalações", "IN"],
+    ["v2-visitas", "Visitas técnicas", "VT"],   // 30/12/2026: pedidos que vêm do CRM
     ["v2-entregas", "Entrega técnica", "ET"],
     ["v2-estoque", "Estoque", "ES"],
     ["v2-produtos", "Produtos", "PD"],

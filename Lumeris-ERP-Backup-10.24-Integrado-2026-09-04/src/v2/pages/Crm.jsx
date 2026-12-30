@@ -5,15 +5,16 @@
 // 8/12/2026: a OP abre numa página própria (endereço #crm/op/<id>/<seção>), com o menu da OP à esquerda:
 // 1 Tipo de negócio, 2 Dados, 3 Precificação, 4 Fotos e docs, 5 Conversas e tarefas, 6 Pedir ao financeiro.
 // A OP nova começa pelo tipo de negócio. As tarefas vão para a agenda de quem é o responsável.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, brl, cap, dateBR, download, enderecoPorCep, mensagemDrive, isNum, preencherCnpj } from '../lib'
-import { Badge, Field, Kpi, Modal, Tabs, useToast } from '../components/ui'
+import { Badge, Field, Modal, Tabs, useToast } from '../components/ui'
 import Quadro from '../components/Quadro'
 import Precificacao from './Precificacao'
 import PropostaModelo from './PropostaModelo'
 import ContratoModal from './Contrato'
 import DadosContrato from './DadosContrato'
 import ValorCombinado, { ValorEditavel } from '../components/ValorCombinado'
+import { CancelarVisita, PedirVisita, situacaoVisita, visitaAberta } from '../components/VisitaTecnica'
 import { ClienteModal } from './Clientes'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
@@ -21,7 +22,7 @@ import { converterCodigoComercial } from '../lib/codigoProjeto'
 import { ConferirConta, SoltarConta, ehConta, lerArquivosConta, mediaConsumo } from '../components/LeitorConta'
 import { chaveNome } from '../lib/contaEnergia'
 
-const NOMES_ETAPA = { LEAD: 'Lead', CONTATO: 'Contato feito', VISITA: 'Visita técnica', PROPOSTA: 'Proposta enviada', NEGOCIACAO: 'Negociação', NEGOCIACAO_FUTURA: 'Negociação futura', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
+const NOMES_ETAPA = { LEAD: 'Lead', PROPOSTA: 'Proposta enviada', VISITA: 'Visita técnica', NEGOCIACAO: 'Negociação', NEGOCIACAO_FUTURA: 'Negociação futura', GANHO: 'Ganho (venda)', PERDIDO: 'Perdido' }
 const ORIGENS = ['Indicação', 'Instagram', 'Site', 'Google', 'WhatsApp', 'Feira / evento', 'Cliente antigo', 'Outro']
 const VAZIA = { cliente_id: null, cliente_nome: '', cpf_cnpj: '', telefone: '', email: '', cidade: '', origem: '', tipo: '', empresa: 'LUMERIS', etapa: 'LEAD', valor_estimado: '', modulos: '', potencia_kwp: '', vendedor: '', obs: '' }
 // o que cada tipo vira no Financeiro quando a venda é registrada
@@ -443,6 +444,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const [toast, setToast] = useToast()
   const recarregar = () => api(`crm/oportunidades/${id}`).then((r) => setO({ ...VAZIA, ...r })).catch((e) => setErro(e.message))
   useEffect(() => { if (!nova) recarregar() }, [id]) // eslint-disable-line
+  const [pedirV, setPedirV] = useState(false), [cancelarV, setCancelarV] = useState('')
   const [faltas, setFaltas] = useState([]), [cadastro, setCadastro] = useState(null), [dadosCtr, setDadosCtr] = useState(false)
   const verFaltas = () => (id && podePrecificar && o?.tipo === 'instalacao' ? api(`crm/oportunidades/${id}/falta-contrato`).then((r) => setFaltas(r.faltas)).catch(() => setFaltas([])) : setFaltas([]))
   useEffect(() => { verFaltas() }, [id, secao, o]) // eslint-disable-line
@@ -454,6 +456,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   if (!o) return <div className="card">{erro || 'Carregando…'}</div>
   const ganho = o.etapa === 'GANHO', perdido = o.etapa === 'PERDIDO'
   const voltar = () => irPara('crm')
+  const visita = visitaAberta(o)
 
   async function salvar() {
     setSalvando(true)
@@ -485,10 +488,16 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   }
   async function etapa(e) {
     if (!o.id || ganho || e === o.etapa) return
+    if (e === 'VISITA') { setPedirV(true); return }
+    if (visita && e !== 'PERDIDO') { setCancelarV(e === 'GANHO' ? visita.etapa_origem || 'LEAD' : e); return }
     if (e === 'GANHO') { setVender(true); return }
     let motivo
     if (e === 'PERDIDO') { motivo = window.prompt('Motivo da perda:', o.motivo_perda || ''); if (!motivo || !motivo.trim()) return }
     try { const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body: { etapa: e, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); setO({ ...VAZIA, ...r }); setToast(`Etapa: ${NOMES_ETAPA[e]}.`) } catch (er) { setErro(er.message) }
+  }
+  async function mudarVisita(body) {
+    const r = await api(`crm/oportunidades/${o.id}`, { method: 'PUT', body })
+    setO({ ...VAZIA, ...r }); setPedirV(false); setCancelarV(''); setToast(body.visita ? 'Pedido enviado para a instalação.' : 'Visita cancelada.'); window.dispatchEvent(new Event('visitas-mudou'))
   }
   // a pasta nasce junto com o ID; se o Drive falhou na hora, este clique cria
   async function abrirPasta() {
@@ -548,6 +557,10 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     </div>}
     {erro && <div className="err" style={{ marginBottom: 10 }}>{erro}</div>}
     {ganho && <div className="note info" style={{ marginBottom: 10 }}>Venda registrada (nº {o.venda_id}). O projeto e as parcelas estão no Financeiro; alterações, pelo financeiro.{op.gestao ? ' O valor pode ser mudado aqui em cima, em Valor.' : ''}</div>}
+    {o.visita && ['NOVA', 'MARCADA', 'CONCLUIDA'].includes(o.visita.situacao) && !ganho && !perdido && <div className={'note vis-nota' + (visita ? ' info' : '')}>
+      <div><b>{visita ? situacaoVisita(visita) : `Visita técnica concluída em ${dateBR(String(o.visita.concluida_em).slice(0, 10))}`}</b>{visita?.equipe ? ` (${visita.equipe})` : ''}
+        <p>{visita ? `Pedido: ${visita.pedido}` : `Resultado: ${o.visita.resultado}`}</p></div>
+      {visita && <button type="button" className="btn sm" onClick={() => setCancelarV(visita.etapa_origem || 'LEAD')}>Cancelar a visita</button>}</div>}
     {perdido && <div className="note" style={{ marginBottom: 10 }}>Oportunidade perdida{o.motivo_perda ? `: ${o.motivo_perda}` : ''}. Para retomar, clique numa etapa acima.</div>}
     <div className="op-corpo">
       <nav className="op-menu" aria-label="Etapas da oportunidade">
@@ -556,7 +569,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
         <div className="spacer" />
         {o.id && <button type="button" className="btn op-vender" onClick={baixarProposta} title={(o.simulacoes || 0) > 0 ? 'A proposta salva mais recente desta oportunidade, em PDF' : 'Salve uma proposta na etapa 3 para gerar o arquivo'}>🖨️ Gerar arquivo para impressão (PDF{MODELO_DO_TIPO[o.tipo] ? ' ' + MODELO_DO_TIPO[o.tipo] : ''})</button>}
         {o.id && o.tipo === 'instalacao' && <button type="button" className="btn op-vender" onClick={() => setContrato(true)} title="Preenche, gera e imprime o contrato de instalação">📄 Gerar contrato</button>}
-        {o.id && !ganho && !perdido && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
+        {o.id && !ganho && !perdido && !visita && <button type="button" className="btn pri op-vender" onClick={() => setVender(true)}>Registrar venda</button>}
         {o.id && !ganho && <button type="button" className="link op-excluir" onClick={excluir}>Excluir oportunidade</button>}
       </nav>
       <section className="op-sec">
@@ -580,6 +593,8 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
     </div>
     {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto, pasta_proposta_url: null })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
     {valor && <ValorCombinado o={o} onClose={() => setValor(false)} onSalvo={(r) => { setValor(false); setVersao((n) => n + 1); setO((x) => ({ ...x, valor_estimado: r.valor })); setToast(`Valor combinado salvo: ${brl(r.valor)}.`) }} />}
+    {pedirV && <PedirVisita o={o} onClose={() => setPedirV(false)} onEnviar={mudarVisita} />}
+    {cancelarV && <CancelarVisita o={o} etapa={cancelarV} nomeEtapa={NOMES_ETAPA[cancelarV]} onClose={() => setCancelarV('')} onEnviar={mudarVisita} />}
     {contrato && <ContratoModal oportunidade={o} onClose={() => { setContrato(false); verFaltas() }} />}
     {cadastro && <ClienteModal semExcluir c={cadastro} onClose={() => setCadastro(null)} onSalvo={(m) => { setCadastro(null); setToast(m); recarregar() }} />}
     {dadosCtr && <DadosContrato onClose={() => setDadosCtr(false)} onSalvo={() => { setDadosCtr(false); setToast('Dados do contrato salvos.'); verFaltas() }} />}
@@ -602,7 +617,7 @@ export default function Crm({ podePrecificar = true, rota = 'crm' }) {
 }
 
 // filtros do CRM no padrão do ERP oficial (8/12/2026): ficam lembrados neste computador
-const FILTRO_VAZIO = { empresa: '', tipo: '', vendedor: '', etapa: '', projeto: '', busca: '', vmin: '', vmax: '', modo: 'fechamento', de: '', ate: '', pendente: false, parado: false }
+const FILTRO_VAZIO = { empresa: '', tipo: '', vendedor: '', etapa: '', projeto: '', busca: '', vmin: '', vmax: '', modo: 'fechamento', de: '', ate: '', pendente: false, parado: false, semAcao: false }
 const DIAS_SEM_MOV = 15
 const diasDesde = (d) => (d ? Math.floor((Date.now() - new Date(String(d).slice(0, 10) + 'T12:00:00').getTime()) / 86400000) : null)
 const fechada = (r) => ['GANHO', 'PERDIDO'].includes(r.etapa)
@@ -626,8 +641,21 @@ function filtrar(rows, f) {
     if (f.de || f.ate) { const d = dataFiltro(r, f.modo); if (!d || (f.de && d < f.de) || (f.ate && d > f.ate)) return false }
     if (f.pendente && !(r.proxima_acao && !fechada(r))) return false
     if (f.parado && !parada(r)) return false
+    if (f.semAcao && (r.proxima_acao || fechada(r))) return false
     return true
   })
+}
+
+// a linha de baixo do card: um aviso só, o mais importante
+function situacaoDoCard(r) {
+  if (r.etapa === 'GANHO') return ['', r.venda_id ? 'Venda registrada' : 'Ganho']
+  if (r.etapa === 'PERDIDO') return ['', r.motivo_perda || 'Sem motivo informado']
+  const v = visitaAberta(r), dia = String(r.proxima_data || '').slice(0, 10)
+  if (r.atrasada) return ['ruim', `Atrasada (${dateBR(dia).slice(0, 5)}): ${r.proxima_acao}`]
+  if (v) return ['', situacaoVisita(v)]
+  if (r.proxima_acao) return ['', `${dia === hoje() ? 'Hoje' : dateBR(dia).slice(0, 5) || 'Sem data'}: ${r.proxima_acao}`]
+  if (parada(r)) return ['alerta', `Parado há ${diasDesde(r.atualizado_em || r.etapa_desde || r.criado_em)} dias, sem próxima ação`]
+  return ['alerta', 'Sem próxima ação']
 }
 
 function MapaLeads({ rows, onClose }) {
@@ -646,38 +674,60 @@ function MapaLeads({ rows, onClose }) {
 
 function Funil({ op }) {
   const [rows, setRows] = useState(null), [erro, setErro] = useState(''), [vender, setVender] = useState(null)
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false), [pedirV, setPedirV] = useState(null), [cancelarV, setCancelarV] = useState(null), area = useRef(null)
   const [ver, setVer] = useState('quadro'), [mapa, setMapa] = useState(false), [valor, setValor] = useState(null)
-  const valorDe = (r) => <ValorEditavel o={r} onClick={() => setValor(r)} travado={r.etapa === 'PERDIDO' || (r.etapa === 'GANHO' && !op.gestao)} />
+  const valorDe = (r, curto) => <ValorEditavel o={r} curto={curto} onClick={() => setValor(r)} travado={r.etapa === 'PERDIDO' || (r.etapa === 'GANHO' && !op.gestao)} />
   const [f, setF] = useState(() => { try { return { ...FILTRO_VAZIO, ...JSON.parse(localStorage.getItem('crmFiltros') || '{}') } } catch { return FILTRO_VAZIO } })
+  useEffect(() => { if (f.etapa && !op.etapas.includes(f.etapa)) setF((x) => ({ ...x, etapa: '' })) }, [f.etapa, op.etapas])
   useEffect(() => { try { localStorage.setItem('crmFiltros', JSON.stringify(f)) } catch { /* ok */ } }, [f])
   const u = (k) => (e) => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF((x) => ({ ...x, [k]: v })) }
   const [toast, setToast] = useToast()
   const load = () => api('crm/oportunidades').then(setRows).catch((e) => setErro(e.message))
   useEffect(() => { load() }, [])
   const lista = useMemo(() => filtrar(rows || [], f), [rows, f])
+  // os números do topo não mudam quando um deles é clicado
+  const base = useMemo(() => filtrar(rows || [], { ...f, pendente: false, parado: false, semAcao: false }), [rows, f])
+  // o quadro ocupa o resto da tela: a barra de rolagem lateral fica sempre à vista
+  useLayoutEffect(() => {
+    const medir = () => { if (area.current) area.current.style.setProperty('--topo', `${Math.round(area.current.getBoundingClientRect().top + window.scrollY)}px`) }
+    medir(); window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  })
   const vendedores = useMemo(() => [...new Set((rows || []).map((r) => r.vendedor).filter(Boolean))].sort(), [rows])
   if (!rows) return <div className="card">{erro || 'Carregando…'}</div>
   const abrir = (r) => irPara(`crm/op/${r.id}`)
   async function mover(r, etapa) {
+    if (etapa === 'VISITA') { setPedirV(r); return }
+    if (visitaAberta(r) && etapa === 'GANHO') { setToast('A visita técnica está em aberto: espere a conclusão ou cancele a visita antes de registrar a venda.'); return }
+    if (visitaAberta(r) && etapa !== 'PERDIDO') { setCancelarV({ r, etapa }); return }
     if (etapa === 'GANHO') { setVender(r); return }
     let motivo
     if (etapa === 'PERDIDO') { motivo = window.prompt(`Motivo da perda de ${r.cliente_nome}:`, ''); if (!motivo || !motivo.trim()) return }
     try { await api(`crm/oportunidades/${r.id}`, { method: 'PUT', body: { etapa, ...(motivo ? { motivo_perda: motivo.trim() } : {}) } }); load() } catch (e) { setToast(e.message) }
   }
-  const abertas = lista.filter((r) => !fechada(r))
+  async function mudarVisita(r, body) {
+    await api(`crm/oportunidades/${r.id}`, { method: 'PUT', body })
+    setPedirV(null); setCancelarV(null); setToast(body.visita ? `Pedido de visita de ${r.cliente_nome} enviado para a instalação.` : `Visita de ${r.cliente_nome} cancelada.`)
+    load(); window.dispatchEvent(new Event('visitas-mudou'))
+  }
+  const abertas = base.filter((r) => !fechada(r))
   const funil = abertas.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0)
   const atrasadas = abertas.filter((r) => r.atrasada).length, pendentes = abertas.filter((r) => r.proxima_acao).length
   const paradas = abertas.filter(parada).length
-  const filtrando = JSON.stringify({ ...f, modo: 'fechamento' }) !== JSON.stringify(FILTRO_VAZIO)
+  const ativos = Object.keys(FILTRO_VAZIO).filter((k) => !['busca', 'modo', 'semAcao'].includes(k) && f[k] !== FILTRO_VAZIO[k]).length + (f.semAcao ? 1 : 0)
+  const rapido = (k) => setF((x) => ({ ...x, pendente: false, parado: false, semAcao: false, ...(k && !x[k] ? { [k]: true } : {}) }))
+  const algum = f.pendente || f.parado || f.semAcao
   return (
     <div>
       {toast}
-      <div className="card crm-filtros">
-        <div className="crm-procura">
-          <input type="search" value={f.busca} onChange={u('busca')} aria-label="Procurar cliente no CRM" autoComplete="off"
-            placeholder="Procurar cliente: escreva o nome, telefone, CPF/CNPJ, cidade ou nº da proposta" />
-          {f.busca.trim() && <span className="muted">{lista.length === 1 ? '1 encontrado' : `${lista.length} encontrados`}</span>}
-        </div>
+      <div className="crm-topo">
+        <input type="search" value={f.busca} onChange={u('busca')} aria-label="Procurar cliente no CRM" autoComplete="off" placeholder="Procurar por nome, telefone, CPF/CNPJ, cidade ou número da proposta" />
+        <button type="button" className={'btn' + (ativos ? ' crm-ativo' : '')} aria-expanded={filtrosAbertos} aria-controls="crmFiltros" onClick={() => setFiltrosAbertos((x) => !x)}>{ativos ? `Filtros (${ativos})` : 'Filtros'}</button>
+        {ativos > 0 && !filtrosAbertos && <button type="button" className="link" onClick={() => setF((x) => ({ ...FILTRO_VAZIO, busca: x.busca }))}>Limpar</button>}
+        <Tabs tabs={[['quadro', 'Quadro'], ['lista', 'Lista']]} value={ver} onChange={setVer} />
+        <button className="btn pri" onClick={() => irPara('crm/nova')}>Nova oportunidade</button>
+      </div>
+      {filtrosAbertos && <div className="card crm-filtros" id="crmFiltros">
         <div className="crm-filtros-grade">
           <Field label="Unidade"><select value={f.empresa} onChange={u('empresa')}><option value="">Todas</option>{op.empresas.map((e) => <option key={e} value={e}>{cap(e)}</option>)}</select></Field>
           <Field label="Pipeline"><select value={f.tipo} onChange={u('tipo')}><option value="">Todos</option>{Object.entries(op.tipos).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
@@ -693,31 +743,27 @@ function Funil({ op }) {
         <div className="toolbar crm-filtros-acoes">
           <label className="check"><input type="checkbox" checked={f.pendente} onChange={u('pendente')} /> Atividade pendente</label>
           <label className="check"><input type="checkbox" checked={f.parado} onChange={u('parado')} /> Sem movimento</label>
-          <Tabs tabs={[['quadro', 'Quadro'], ['lista', 'Lista']]} value={ver} onChange={setVer} />
           <span style={{ marginLeft: 'auto' }} />
-          <button className="btn" disabled={!filtrando} onClick={() => setF(FILTRO_VAZIO)}>Limpar filtros</button>
           <button className="btn" onClick={() => setMapa(true)}>Mapa de leads</button>
-          <button className="btn pri" onClick={() => irPara('crm/nova')}>Nova oportunidade</button>
+          <button className="btn" disabled={!ativos} onClick={() => setF((x) => ({ ...FILTRO_VAZIO, busca: x.busca }))}>Limpar filtros</button>
+          <button className="btn" onClick={() => setFiltrosAbertos(false)}>Fechar</button>
         </div>
-        {erro && <div className="err">{erro}</div>}
-      </div>
-      <div className="grid crm-resumo" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 14 }}>
-        <Kpi label="Oportunidades visíveis" value={String(lista.length)} hint={`${brl(funil)} no pipeline`} />
-        <Kpi label="Atividades pendentes" value={String(pendentes)} hint={atrasadas ? `${atrasadas} com ação atrasada` : 'Cards com atenção'} neg={atrasadas > 0} />
-        <Kpi label="Sem movimentação" value={String(paradas)} hint={`Mais de ${DIAS_SEM_MOV} dias`} />
-        <Kpi label="Sem próxima ação" value={String(abertas.length - pendentes)} hint="Em aberto sem tarefa marcada" />
+      </div>}
+      {erro && <div className="err">{erro}</div>}
+      <div className="crm-numeros" role="group" aria-label="Mostrar só">
+        {[['', base.length, `${base.length === 1 ? 'oportunidade' : 'oportunidades'}, ${brl(funil)}`, !algum],
+          ['pendente', pendentes, `com tarefa${atrasadas ? `, ${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : ''}`, f.pendente],
+          ['parado', paradas, `paradas há mais de ${DIAS_SEM_MOV} dias`, f.parado],
+          ['semAcao', abertas.length - pendentes, 'sem próxima ação', f.semAcao]].map(([k, n, t, on]) => <button key={k || 'todas'} type="button" aria-pressed={on} className={k === 'pendente' && atrasadas ? 'ruim' : ''} onClick={() => rapido(k)}><b>{n}</b><span>{t}</span></button>)}
       </div>
       {ver === 'quadro'
-        ? <Quadro colunas={op.etapas.map((e) => [e, NOMES_ETAPA[e]])} rows={lista} onOpen={abrir} onMove={mover}
+        ? <div className="crm-quadro" ref={area}><Quadro colunas={op.etapas.map((e) => [e, NOMES_ETAPA[e]])} rows={lista} onOpen={abrir} onMove={mover} vazio={lista.length ? 'Nenhum cliente nesta etapa' : 'Nenhum cliente encontrado'}
           total={(l) => brl(l.reduce((a, r) => a + (isNum(r.valor_estimado) ? r.valor_estimado : 0), 0))}
-          cartao={(r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa), f = falta(r); return <>
-            <div className="ktop"><div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div><TipoProjeto tipo={r.tipo} nomes={op.tipos} />{r.atrasada && aberta && <Badge tone="bad">atrasada</Badge>}</div>
-            <div className="kvend">{r.codigo_projeto && <><b className="kid">{converterCodigoComercial(r.codigo_projeto)}</b> · </>}{r.vendedor || 'sem vendedor'}</div>
-            <div className="kmeta"><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span>{valorDe(r)}</div>
-            {aberta && <div className="kmeta">{r.proxima_acao ? <span title={r.proxima_acao}>Próxima: {dateBR(r.proxima_data) || 'sem data'} · {r.proxima_acao.slice(0, 28)}</span> : <span className="err" style={{ margin: 0 }}>sem próxima ação</span>}</div>}
-            {aberta && <div className="kmeta"><span>{r.dias_etapa ?? 0} dia(s) nesta etapa</span>{f.length > 0 && <span title={'Falta: ' + f.join(', ')}>falta {f.length}</span>}</div>}
-            {r.venda_id && <div className="kmeta"><Badge tone="ok">Venda nº {r.venda_id} no financeiro</Badge></div>}
-          </> }} />
+          cartao={(r) => { const [tom, aviso] = situacaoDoCard(r); return <>
+            <div className="klead" title={r.cliente_nome}>{r.cliente_nome}</div>
+            <div className="klinha"><span title={`${op.tipos[r.tipo] || 'Sem tipo'} · ${r.vendedor || 'sem vendedor'}`}>{r.codigo_projeto ? <b title={op.tipos[r.tipo]}>{converterCodigoComercial(r.codigo_projeto)}</b> : <TipoProjeto tipo={r.tipo} nomes={op.tipos} />} · {String(r.vendedor || '').trim().split(/\s+/)[0] || 'sem vendedor'}</span>{valorDe(r, true)}</div>
+            <div className={'kaviso ' + tom} title={aviso}>{aviso}</div>
+          </> }} /></div>
         : <div className="card"><div className="tablewrap"><table className="t"><thead><tr><th>ID do projeto</th><th>Cliente</th><th>Tipo</th><th>Etapa</th><th className="num">Dias na etapa</th><th>Próxima ação</th><th>Falta</th><th>Vendedor</th><th className="num">Valor</th></tr></thead><tbody>
           {lista.map((r) => { const aberta = !['GANHO', 'PERDIDO'].includes(r.etapa); return <tr key={r.id} className="click" onClick={() => abrir(r)}><td style={{ whiteSpace: 'nowrap' }}>{converterCodigoComercial(r.codigo_projeto) || '–'}</td><td><b>{r.cliente_nome}</b></td><td><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><TipoProjeto tipo={r.tipo} nomes={op.tipos} /><span>{op.tipos[r.tipo] || 'Sem tipo definido'}</span></span></td><td>{NOMES_ETAPA[r.etapa]}</td>
             <td className="num">{aberta ? r.dias_etapa ?? 0 : '–'}</td>
@@ -728,6 +774,8 @@ function Funil({ op }) {
       {vender && <VenderModal o={vender} op={op} onClose={() => setVender(null)}
         onFeito={(v) => { setVender(null); setToast(`Venda nº ${v.id} registrada: projeto ${converterCodigoComercial(v.id_projeto)} criado no Financeiro.`); load(); agendaMudou() }} />}
       {valor && <ValorCombinado o={valor} onClose={() => setValor(null)} onSalvo={(r) => { setToast(`Valor de ${valor.cliente_nome}: ${brl(r.valor)}.`); setValor(null); load() }} />}
+      {pedirV && <PedirVisita o={pedirV} onClose={() => setPedirV(null)} onEnviar={(b) => mudarVisita(pedirV, b)} />}
+      {cancelarV && <CancelarVisita o={cancelarV.r} etapa={cancelarV.etapa} nomeEtapa={NOMES_ETAPA[cancelarV.etapa]} onClose={() => setCancelarV(null)} onEnviar={(b) => mudarVisita(cancelarV.r, b)} />}
       {mapa && <MapaLeads rows={lista} onClose={() => setMapa(false)} />}
     </div>
   )

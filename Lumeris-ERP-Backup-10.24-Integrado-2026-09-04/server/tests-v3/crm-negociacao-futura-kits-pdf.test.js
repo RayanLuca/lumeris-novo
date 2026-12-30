@@ -56,7 +56,7 @@ async function parser() {
 
 test("CRM: Negociação futura entre Negociação e Ganho, em todas as listas", () => {
   const crm = require("../v2/api/crm");
-  assert.deepEqual(crm.ETAPAS, ["LEAD", "CONTATO", "VISITA", "PROPOSTA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO", "PERDIDO"]);
+  assert.deepEqual(crm.ETAPAS, ["LEAD", "PROPOSTA", "VISITA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO", "PERDIDO"]);
   assert.equal(crm.NOMES_ETAPA.NEGOCIACAO_FUTURA, "Negociação futura");
   assert.match(ler("src/v2/pages/Crm.jsx"), /NEGOCIACAO_FUTURA: 'Negociação futura'/);
   // kanban, filtro e seletor de etapa nascem de op.etapas (servidor): coluna, contador e busca acompanham

@@ -29,6 +29,8 @@ import Instalacoes from './pages/Instalacoes'
 import Estoque, { EstoqueRelatorio } from './pages/Estoque'
 import Produtos from './pages/Produtos'
 import Fornecedores from './pages/Fornecedores'
+import VisitasTecnicas from './pages/VisitasTecnicas'
+import { AvisosVisita } from './components/VisitaTecnica'
 import Entregas from './pages/Entregas'
 import Presenca from './pages/Presenca'
 import Projeto360 from './pages/Projeto360'
@@ -83,6 +85,7 @@ export const V2_VIEWS = {
   estoque: 'v2-estoque',
   produtos: 'v2-produtos',
   fornecedores: 'v2-fornecedores',
+  visitas: 'v2-visitas',           // 30/12/2026: pedidos que vêm da coluna Visita técnica do CRM
   entregas: 'v2-entregas',
   presenca: 'v2-presenca',
   projeto360: 'v2-projeto360',
@@ -285,6 +288,7 @@ export default function V2App() {
     estoque: <Estoque />,
     produtos: <Produtos />,
     fornecedores: <Fornecedores />,
+    visitas: <VisitasTecnicas />,
     entregas: <Entregas />,
     presenca: <Presenca />,
     projeto360: <Projeto360 />,
@@ -340,6 +344,7 @@ export default function V2App() {
 
   return (
     <Ctx.Provider value={ctx}>
+      {ctx && <AvisosVisita usuario={usuario} go={go} />}
       {Object.entries(V2_VIEWS).map(([pg, view]) => (
         <section key={view} className="view v2-app" id={view}>
           <div className="content">

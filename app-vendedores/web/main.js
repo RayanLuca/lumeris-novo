@@ -302,6 +302,8 @@ const PAINEIS = {
   adiar: () => painel('Mudar a data', escolheData(), 'adiar', 'Salvar a nova data'),
   agendar: () => painel('Próxima ação', `<label class="campo"><span>O que fazer</span><input data-form-campo="texto" maxlength="300" value="${esc(form.texto || '')}"></label>${escolheData()}`, 'agendar', 'Marcar'),
   anotar: () => painel('Anotar conversa', `<div class="opcoes quatro">${opcoes.conversas.map((t) => `<button type="button" class="op" data-tipo="${t}" aria-pressed="${form.tipo === t}">${t}</button>`).join('')}</div>${texto('texto', 'O que foi conversado')}`, 'anotar', 'Salvar anotação'),
+  visita: () => painel('Pedir visita técnica', `<p>O pedido vai para a instalação. Você é avisado quando a visita for concluída.</p>${texto('pedido', 'O que precisa ser visto')}<label class="campo"><span>Endereço da visita</span><input data-form-campo="endereco" maxlength="300" autocomplete="off" value="${esc(form.endereco || '')}"></label><label class="campo"><span>Data desejada (opcional)</span><input type="date" data-form-campo="data" min="${rotina.hoje}" value="${esc(form.data || '')}"></label>`, 'visita', 'Enviar para a instalação'),
+  desmarcar: () => painel('Cancelar a visita', texto('motivo', 'Motivo', 2), 'desmarcar', 'Cancelar a visita'),
   perder: () => painel('Marcar como perdido', `<div class="opcoes uma">${['Achou caro', 'Fechou com outra empresa', 'Desistiu do projeto', 'Não responde'].map((t) => `<button type="button" class="op" data-motivo="${t}" aria-pressed="${form.motivo === t}">${t}</button>`).join('')}</div>${texto('motivo', 'Motivo', 2)}`, 'perder', 'Confirmar que perdeu'),
   fechar: () => painel('Cliente fechou', `<p>O gestor recebe um aviso no ERP, confere e registra a venda.</p><label class="campo"><span>Valor combinado (R$)</span><input data-form-campo="valor" inputmode="decimal" value="${esc(form.valor || '')}"></label>
     <fieldset><legend>Forma de pagamento (pode marcar mais de uma)</legend><div class="opcoes uma">${Object.entries(opcoes.partes).map(([k, n]) => `<button type="button" class="op" data-pagto="${k}" aria-pressed="${form.formas.includes(k)}">${n}</button>`).join('')}</div></fieldset>${texto('obs', 'Observação (opcional)', 2)}`, 'fechar', 'Avisar o gestor'),
@@ -315,6 +317,7 @@ function telaFicha() {
     ${f.encerrada ? '<p class="aviso">Esta oportunidade está encerrada no CRM.</p>' : ''}${f.fechou_em ? `<p class="aviso">O gestor foi avisado em ${dataBR(f.fechou_em)} de que este cliente fechou.</p>` : ''}${(f.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
     ${zap ? `<div class="dupla"><a class="b sec" href="tel:+55${f.telefone}">Ligar</a><a class="b sec" href="https://wa.me/55${f.telefone}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>` : '<p class="fraco">Sem telefone no CRM.</p>'}
     ${f.orcamentos ? '<button class="b sec" data-acao="abrirPdf">Ver e enviar o orçamento</button>' : ''}${f.tipo === 'instalacao' ? `<button class="b sec" data-acao="orcar">${f.orcamentos || f.encerrada ? 'Fazer novo orçamento' : 'Fazer orçamento'}</button>` : ''}
+    ${f.encerrada ? '' : f.visita ? `<section class="visita"><h2>Visita técnica</h2><p><b>${esc(f.visita.situacao)}</b></p><p>${esc(f.visita.texto)}</p>${f.visita.aberta ? '<button class="link" data-abrir="desmarcar">Cancelar a visita</button>' : '<button class="b sec" data-abrir="visita">Pedir outra visita</button>'}</section>` : '<button class="b sec" data-abrir="visita">Pedir visita técnica</button>'}
     ${f.encerrada ? '' : `<section><h2>Tarefas</h2>${f.tarefas.length ? `<ul class="tarefas">${f.tarefas.map((t) => `<li><span><b>${esc(t.texto)}</b><small${t.data && t.data < rotina.hoje ? ' class="alerta"' : ''}>${esc([quando(t.data), t.hora].filter(Boolean).join(', '))}</small></span><div class="dupla"><button class="b pri" data-feita="${t.id}" ${ocupado ? 'disabled' : ''}>Feita</button><button class="b sec" data-abrir="adiar" data-tarefa="${t.id}">Mudar data</button></div></li>`).join('')}</ul>` : '<p class="fraco">Nenhuma tarefa marcada.</p>'}<button class="b sec" data-abrir="agendar">Marcar próxima ação</button></section>`}
     <section><h2>Conversas</h2>${f.encerrada ? '' : '<button class="b sec" data-abrir="anotar">Anotar conversa</button>'}${f.historico.length ? `<ul class="historico">${f.historico.map((h) => `<li><small>${dataBR(h.quando)}, ${esc(h.tipo)}${h.por ? `, ${esc(h.por)}` : ''}</small><span>${esc(h.texto)}</span></li>`).join('')}</ul>` : '<p class="fraco">Nada anotado ainda.</p>'}</section>
     ${f.encerrada ? '' : '<button class="link" data-abrir="perder">Marcar como perdido</button>'}</main><footer>${f.encerrada || f.fechou_em ? '' : '<button class="b pri" data-abrir="fechar">Cliente fechou</button>'}</footer>`
@@ -356,7 +359,7 @@ async function fazer(nome, fn) {
 
 // ------------------------------------------------------------------ ações
 async function abrirSessao() { const x = await api('eu'); pessoa = x.pessoa; opcoes = x; acessos = x.acessos || { vendas: true, entrega: false }; abrirRascunho(); if (acessos.entrega) { abrirEntrega(); carregarProjetosEntrega() } }
-async function carregarRotina() { try { rotina = await api('rotina') } catch (e) { if (e.status !== 401) { erro = e.message; rotina = rotina || { hoje: new Date().toISOString().slice(0, 10), clientes: [] } } } if (['inicio', 'clientes'].includes(tela())) desenhar() }
+async function carregarRotina() { try { rotina = await api('rotina') } catch (e) { if (e.status !== 401) { erro = e.message; rotina = rotina || { hoje: new Date().toISOString().slice(0, 10), clientes: [] } } } if (['inicio', 'vendas', 'clientes'].includes(tela())) desenhar() }
 async function carregarFicha() {
   const id = idFicha(); if (ficha?.id !== id) ficha = null
   try { const [f, r] = await Promise.all([api(`oportunidades/${id}`), rotina || api('rotina')]); if (id !== idFicha()) return; ficha = f; rotina = r } catch (e) { if (e.status !== 401) erro = e.message }
@@ -431,6 +434,8 @@ const ACOES = {
   adiar: () => agir('adiar', 'tarefa', () => ({ tarefa_id: form.tarefa, data: form.data || 'falta' }), 'Data alterada.'),
   agendar: () => agir('agendar', 'agendar', () => ({ texto: form.texto, data: form.data }), 'Próxima ação marcada.'),
   anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto }), 'Conversa anotada no CRM.'),
+  visita: () => agir('visita', 'visita', () => ({ pedido: form.pedido, endereco: form.endereco, data: form.data }), 'Pedido enviado para a instalação.'),
+  desmarcar: () => agir('desmarcar', 'desmarcar', () => ({ motivo: form.motivo }), 'Visita cancelada.'),
   perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), 'Marcado como perdido.', () => ir('inicio')),
   fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), formas: form.formas, obs: form.obs }), 'Gestor avisado.'),
 

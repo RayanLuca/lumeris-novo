@@ -156,6 +156,8 @@ async function espelharLinha(ctx, lig, tipo, idApp1, tabela, campos, contagem) {
   const hash = hashDe(conteudo);
   const atual = lig.get(`${tipo}:${idApp1}`);
   if (atual && atual.hash === hash) { contagem.inalterados++; return atual.id_v2; }
+  // 30/12/2026: a conversão da etapa fica fora do hash; dentro dele, todo cliente antigo seria regravado por cima do CRM
+  if (tabela === "crm_oportunidades" && ["CONTATO", "VISITA"].includes(campos.etapa)) campos = { ...campos, etapa: "LEAD" };
   const cols = Object.keys(campos);
   let idV2 = atual ? atual.id_v2 : null;
   if (idV2 !== null) {
