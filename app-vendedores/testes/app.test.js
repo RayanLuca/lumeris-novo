@@ -162,3 +162,16 @@ test("conta do simulador da operadora, com centavo redondo", () => {
   assert.equal(cobrar(30000, 0.0412), 31289.11); assert.equal(parcela(2, 31289.11).valor, 15644.56);
   assert.equal(cobrar(1000, 0.2), 1250); assert.equal(parcela(3, 1000).valor, 333.33);
 });
+test("valor digitado: vale no lugar do calculado, só avisa abaixo do mínimo e entra na conta do cartão", async () => {
+  const t = await montar({ 1: 0.03, 10: 0.2 }); await t.p("entrar", { usuario: "pessoa", senha: "certa" });
+  try {
+    const v = (await t.p("preco", { ...D, valor: 9500.5 })).v;
+    assert.equal(v.preco, 9500.5); assert.equal(v.preco_tabela, 10000); assert.equal(v.valor_editado, true); assert.equal(v.desconto, 5);
+    const c = (await t.p("preco", { ...D, valor: 8000, forma: "cartao", parcelas: 10 })).v; assert.equal(c.parcela.total, 10000);
+    const m = (await t.p("preco", { ...D, valor: 12000 })).v; assert.equal(m.preco, 12000); assert.equal(m.desconto, 0);
+    assert.equal((await t.p("preco", { ...D, valor: "" })).v.valor_editado, false);
+    for (const x of [-1, "abc", 1e9]) assert.equal((await t.p("preco", { ...D, valor: x })).s, 400);
+    const g = await t.p("orcamentos", { ...D, valor: 9000, preco_visto: 9000 }); assert.equal(g.s, 200); assert.equal(t.feitos[0].entrada.valor_combinado, 9000);
+    assert.match(t.feitos[0].obs, /Valor digitado pelo vendedor/);
+  } finally { t.fim(); }
+});
