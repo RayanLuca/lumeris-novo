@@ -204,3 +204,6 @@ export async function nomePorCnpj(v) {
     return `${r.fantasia || r.razao} · CNPJ ${fmt}`
   } catch { return null }
 }
+
+// cartões de relatório: quantos por linha em tela larga, para não espremer nem deixar um sozinho embaixo
+export const colunasCartoes = (n) => (n === 4 || n === 7 || n === 8 || n > 9 ? 4 : 3)
