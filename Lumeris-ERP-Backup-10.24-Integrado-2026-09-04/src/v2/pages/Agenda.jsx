@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, dateBR, MESES_LONGOS, useApp } from '../lib'
 import { Badge, Field, Modal, Tabs, useToast } from '../components/ui'
+import { TratarAgenda } from '../components/TratarAgenda'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
 
@@ -124,7 +125,7 @@ function RotinaModal({ r, d, semana, onClose, salvo }) {
 }
 
 // uma tarefa na lista (Hoje): caixa de feito, horário, título, como fazer e atalho para a tela
-function Tarefa({ o, marcar, go, d, editar }) {
+function Tarefa({ o, marcar, go, d, editar, tratar }) {
   const [aberto, setAberto] = useState(false)
   const crm = o.tipo === 'crm'
   return (
@@ -132,14 +133,14 @@ function Tarefa({ o, marcar, go, d, editar }) {
       <input type="checkbox" checked={o.feito} onChange={(e) => marcar(o, e.target.checked)} aria-label={`Feito: ${o.titulo}`} />
       <div className="ag-hora">{o.hora_ini ? <>{o.hora_ini}<small>{o.hora_fim}</small></> : <small>{dateBR(o.data).slice(0, 5)}</small>}</div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="row" style={{ gap: 6 }}><b className="ag-tit">{o.titulo}</b><span className="ag-cat" style={{ background: cor(o.categoria) }}>{o.categoria}</span>
+        <div className="row" style={{ gap: 6 }}><button type="button" className="ag-tit" onClick={() => tratar(o)}>{o.titulo}</button><span className="ag-cat" style={{ background: cor(o.categoria) }}>{o.categoria}</span>
           {o.atrasada && <Badge tone="bad">atrasado desde {dateBR(o.data).slice(0, 5)}</Badge>}{o.travada && <Badge tone="warn">no horário da agenda travada</Badge>}
           {o.responsavel && d.ver === 'todos' && <span className="muted">· {o.responsavel}</span>}</div>
         {o.feito ? <div className="muted">Feito{o.por ? ` por ${o.por}` : ''}{o.feito_em ? ` em ${dateBR(o.feito_em.slice(0, 10))} às ${o.feito_em.slice(11, 16)}` : ''}</div>
           : o.descricao && <div className={'muted ag-desc' + (aberto ? ' aberto' : '')} onClick={() => setAberto(!aberto)} title="Clique para ver tudo">{o.descricao}</div>}
       </div>
-      {crm ? <button className="btn sm" onClick={() => go('crm')}>Abrir no CRM</button>
-        : <>{o.tela && d.telas[o.tela] && <button className="btn sm" onClick={() => go(o.tela)} title={`Abrir ${d.telas[o.tela]}`}>Abrir tela</button>}
+      <button className="btn sm" onClick={() => tratar(o)}>Tratar</button>
+      {!crm && <>{o.tela && d.telas[o.tela] && <button className="btn sm" onClick={() => go(o.tela)} title={`Abrir ${d.telas[o.tela]}`}>Abrir tela</button>}
           <button className="btn sm" onClick={() => editar(o)} aria-label="Editar">✎</button></>}
     </div>
   )
@@ -161,7 +162,7 @@ export default function Agenda() {
   const hoje = iso(new Date())
   const [ref, setRef] = useState(hoje)                 // dia de referência do calendário (mês) e do cronograma (semana)
   const [d, setD] = useState(null), [erro, setErro] = useState('')
-  const [edItem, setEdItem] = useState(null), [edRot, setEdRot] = useState(null), [mover, setMover] = useState(null)
+  const [edItem, setEdItem] = useState(null), [edRot, setEdRot] = useState(null), [mover, setMover] = useState(null), [aTratar, setATratar] = useState(null)
   const [toast, setToast] = useToast()
   const [buscaAg, setBuscaAg] = useState('')
   const arrasto = useRef(null)
@@ -185,10 +186,11 @@ export default function Agenda() {
     try { await api('agenda/feito', { method: 'POST', body: { tipo: o.tipo, ref: o.ref, data: o.data, feito } }); load(); window.dispatchEvent(new Event('agenda-mudou')) } catch (e) { setErro(e.message); load() }
   }
   const editar = (o) => {
-    if (o.tipo === 'crm') { go('crm'); return }
     if (o.tipo === 'cal') { const it = d.itens.find((i) => i.id === o.ref); if (it && (!it.bloqueio || d.pode_travar)) setEdItem(it); return }
     setEdRot(d.rotinas.find((r) => r.id === o.ref))
   }
+  // quem não pode mexer no cadastro não vê o botão Editar
+  const temCadastro = (o) => (o.tipo === 'cal' ? d.itens.some((i) => i.id === o.ref && (!i.bloqueio || d.pode_travar)) : o.tipo === 'rot' && d.rotinas.some((r) => r.id === o.ref))
   async function modelo(qual) {
     try { const r = await api('agenda/modelo', { method: 'POST', body: { qual } }); setToast(`Modelo carregado: ${r.agenda} compromissos e ${r.rotinas} horários de rotina. Ajuste os dias e horários à sua realidade.`); load() } catch (e) { setErro(e.message) }
   }
@@ -219,14 +221,14 @@ export default function Agenda() {
       </div>
       {travasHoje.map((t) => <FaixaTrava key={t.ref} t={t} d={d} editar={editar} />)}
       {acharAg(d.atrasadas.filter((o) => o.data !== hoje)).length > 0 && <div className="card"><h2>Atrasados</h2><div className="sub">Compromissos e tarefas do CRM que passaram da data e não foram concluídos.</div>
-        {acharAg(d.atrasadas.filter((o) => o.data !== hoje)).map((o) => <Tarefa key={o.tipo + o.ref + o.data} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
-      {crmHoje.length > 0 && <div className="card"><h2>Tarefas do CRM</h2><div className="sub">Próximas ações das oportunidades. Concluir aqui conclui no CRM.</div>{crmHoje.map((o) => <Tarefa key={'crm' + o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
-      {cal.length > 0 && <div className="card"><h2>Compromissos de hoje</h2><div className="sub">Vêm da agenda (calendário).</div>{cal.map((o) => <Tarefa key={o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} />)}</div>}
+        {acharAg(d.atrasadas.filter((o) => o.data !== hoje)).map((o) => <Tarefa key={o.tipo + o.ref + o.data} o={o} marcar={marcar} go={go} d={d} editar={editar} tratar={setATratar} />)}</div>}
+      {crmHoje.length > 0 && <div className="card"><h2>Tarefas do CRM</h2><div className="sub">Próximas ações das oportunidades. Concluir aqui conclui no CRM.</div>{crmHoje.map((o) => <Tarefa key={'crm' + o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} tratar={setATratar} />)}</div>}
+      {cal.length > 0 && <div className="card"><h2>Compromissos de hoje</h2><div className="sub">Vêm da agenda (calendário).</div>{cal.map((o) => <Tarefa key={o.ref} o={o} marcar={marcar} go={go} d={d} editar={editar} tratar={setATratar} />)}</div>}
       <div className="card"><h2>Rotina de hoje</h2><div className="sub">Vem do cronograma semanal, na ordem dos horários.</div>
-        {rot.map((o) => <div key={o.ref} className={!o.feito && min(o.hora_ini) <= agoraMin && agoraMin < min(o.hora_fim) ? 'ag-agora' : ''}><Tarefa o={o} marcar={marcar} go={go} d={d} editar={editar} /></div>)}
+        {rot.map((o) => <div key={o.ref} className={!o.feito && min(o.hora_ini) <= agoraMin && agoraMin < min(o.hora_fim) ? 'ag-agora' : ''}><Tarefa o={o} marcar={marcar} go={go} d={d} editar={editar} tratar={setATratar} /></div>)}
         {rot.length === 0 && <div className="muted">{d.feriados[hoje] ? 'Feriado: sem rotina hoje.' : 'Nenhuma rotina cadastrada para este dia da semana.'}</div>}</div>
       {proximos.length > 0 && <div className="card"><h2>Próximos 7 dias</h2><div className="sub">Compromissos da agenda que estão chegando.</div>
-        <table className="t"><tbody>{proximos.map((o) => <tr key={o.ref + o.data} className="click" onClick={() => editar(o)}><td style={{ width: 120 }}>{SEM3[diaSem(o.data)]} {dateBR(o.data).slice(0, 5)}</td><td>{o.titulo}</td>
+        <table className="t"><tbody>{proximos.map((o) => <tr key={o.ref + o.data} className="click" onClick={() => setATratar(o)}><td style={{ width: 120 }}>{SEM3[diaSem(o.data)]} {dateBR(o.data).slice(0, 5)}</td><td>{o.titulo}</td>
           <td><span className="ag-cat" style={{ background: cor(o.categoria) }}>{o.categoria}</span></td><td>{o.feito ? <Badge tone="ok">feito</Badge> : ''}</td></tr>)}</tbody></table></div>}
     </div>)
 
@@ -245,9 +247,9 @@ export default function Agenda() {
         return <div key={x} className={'ag-dia' + (fora ? ' fora' : '') + (fds || d.feriados[x] ? ' off' : '') + (x === hoje ? ' hoje' : '')} onDoubleClick={() => setEdItem({ rec: 'unica', data: x })}>
           <div className="ag-dia-n"><b>{dia(x).getDate()}</b>{d.feriados[x] && <small>{d.feriados[x]}</small>}<button className="link noprint" title="Novo compromisso nesta data" onClick={() => setEdItem({ rec: 'unica', data: x })}>+</button></div>
           {lista.map((o) => o.bloqueio
-            ? <div key={'t' + o.ref} className="ag-chip trava" title={o.titulo + (o.descricao ? '\n\n' + o.descricao : '')}><span onClick={() => editar(o)}><b>Travada</b> {o.hora_ini ? `${o.hora_ini}–${o.hora_fim}` : 'dia todo'} · {o.titulo}</span></div>
+            ? <div key={'t' + o.ref} className="ag-chip trava" title={o.titulo + (o.descricao ? '\n\n' + o.descricao : '')}><span onClick={() => setATratar(o)}><b>Travada</b> {o.hora_ini ? `${o.hora_ini}–${o.hora_fim}` : 'dia todo'} · {o.titulo}</span></div>
             : <div key={o.tipo + o.ref} className={'ag-chip' + (o.feito ? ' feito' : '') + (o.atrasada ? ' atrasada' : '')} style={{ borderLeftColor: cor(o.categoria) }} title={o.titulo + (o.descricao ? '\n\n' + o.descricao : '')}>
-              <input type="checkbox" checked={o.feito} onChange={(e) => marcar(o, e.target.checked)} aria-label={`Feito: ${o.titulo}`} /><span onClick={() => editar(o)}>{o.hora_ini ? `${o.hora_ini} ` : ''}{o.titulo}</span></div>)}
+              <input type="checkbox" checked={o.feito} onChange={(e) => marcar(o, e.target.checked)} aria-label={`Feito: ${o.titulo}`} /><span role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setATratar(o)} onClick={() => setATratar(o)}>{o.hora_ini ? `${o.hora_ini} ` : ''}{o.titulo}</span></div>)}
         </div> })}
     </div>
     <div className="card noprint" style={{ marginTop: 14 }}><h2>Compromissos cadastrados</h2><div className="sub">Clique para editar. Dê dois cliques num dia do calendário para criar um compromisso naquela data.</div>
@@ -287,7 +289,7 @@ export default function Agenda() {
     <div className="row noprint" style={{ marginBottom: 10 }}>
       <button className="btn sm" onClick={() => setRef(mais(sem0, -7))} aria-label="Semana anterior">‹</button><b className="pres-mes">Semana de {dateBR(sem0).slice(0, 5)} a {dateBR(mais(sem0, nDias - 1)).slice(0, 5)}</b><button className="btn sm" onClick={() => setRef(mais(sem0, 7))} aria-label="Próxima semana">›</button>
       {sem0 !== segunda(hoje) && <button className="btn sm" onClick={() => setRef(hoje)}>Esta semana</button>}
-      <span className="muted">Arraste uma atividade para mudar o dia ou o horário · clique para editar</span>
+      <span className="muted">Arraste uma atividade para mudar o dia ou o horário. Clique para tratar</span>
       <span className="spacer" /><button className="btn" onClick={() => window.print()}>Imprimir</button><button className="btn gold" onClick={() => setEdRot({})}>+ Nova rotina</button></div>
     <div className="ag-sem" style={{ gridTemplateColumns: `52px repeat(${nDias}, minmax(0, 1fr))` }}>
       <div />
@@ -300,14 +302,14 @@ export default function Agenda() {
           {(porDia[x] || []).filter((t) => t.bloqueio).map((t) => { const a = t.hora_ini ? min(t.hora_ini) : h0 * 60, b = t.hora_fim ? min(t.hora_fim) : h1 * 60
             return <div key={'t' + t.ref} className="ag-trava-bloco" style={{ top: ((a - h0 * 60) / 60) * PX, height: Math.max(20, ((b - a) / 60) * PX) }} title={`Agenda travada: ${t.titulo}`}><b>Agenda travada</b><small>{t.titulo}</small></div> })}
           {(porDia[x] || []).filter((o) => (o.tipo === 'cal' || o.tipo === 'crm') && !o.bloqueio).map((o) => { const a = o.hora_ini ? min(o.hora_ini) : 8 * 60, b = o.hora_fim ? min(o.hora_fim) : a + 60
-            return <div key={'u' + o.tipo + o.ref} className={'ag-bloco' + (o.feito ? ' feito' : '')} onClick={() => editar(o)}
+            return <div key={'u' + o.tipo + o.ref} className={'ag-bloco' + (o.feito ? ' feito' : '')} onClick={() => setATratar(o)}
               style={{ top: ((a - h0 * 60) / 60) * PX, height: Math.max(22, ((b - a) / 60) * PX - 3), left: 2, right: 2, background: cor(o.categoria), outline: '2px dashed rgba(255,255,255,.75)', outlineOffset: -4, cursor: 'pointer', zIndex: 1 }}
               title={`${o.titulo} · compromisso único${o.hora_ini ? ` · ${o.hora_ini}${o.hora_fim ? ' às ' + o.hora_fim : ''}` : ''}${o.responsavel ? ' · ' + o.responsavel : ''}`}>
               <input type="checkbox" checked={o.feito} onClick={(e) => e.stopPropagation()} onChange={(e) => marcar(o, e.target.checked)} aria-label={`Feito: ${o.titulo}`} />
               <span><b>{o.titulo}</b><small>{o.hora_ini || 'sem horário'}{o.responsavel ? ` · ${o.responsavel}` : ''}</small></span></div> })}
           {!fer && blocos(k).map((r) => { const o = (porDia[x] || []).find((y) => y.tipo === 'rot' && y.ref === r.id), top = ((min(r.hora_ini) - h0 * 60) / 60) * PX, alt = Math.max(22, ((min(r.hora_fim) - min(r.hora_ini)) / 60) * PX - 3)
             return <div key={r.id} className={'ag-bloco' + (o?.feito ? ' feito' : '') + (o?.travada ? ' travada' : '')} draggable onDragStart={(e) => { arrasto.current = { r, dy: e.clientY - e.currentTarget.getBoundingClientRect().top }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(r.id)) }}
-              style={{ top, height: alt, left: `calc(${(r._c / r._n) * 100}% + 2px)`, width: `calc(${100 / r._n}% - 4px)`, background: cor(r.categoria) }} onClick={() => setEdRot(r)} title={`${r.titulo} · ${r.hora_ini} às ${r.hora_fim}${r.descricao ? '\n\n' + r.descricao : ''}`}>
+              style={{ top, height: alt, left: `calc(${(r._c / r._n) * 100}% + 2px)`, width: `calc(${100 / r._n}% - 4px)`, background: cor(r.categoria) }} onClick={() => (o ? setATratar(o) : setEdRot(r))} title={`${r.titulo} · ${r.hora_ini} às ${r.hora_fim}${r.descricao ? '\n\n' + r.descricao : ''}`}>
               {o && <input type="checkbox" checked={o.feito} onClick={(e) => e.stopPropagation()} onChange={(e) => marcar(o, e.target.checked)} aria-label={`Feito: ${r.titulo}`} />}
               <span><b>{r.titulo}</b>{alt > 34 && <small>{r.hora_ini} – {r.hora_fim}</small>}</span></div> })}
         </div> })}
@@ -338,6 +340,7 @@ export default function Agenda() {
       </div>
       <Tabs value={aba} onChange={ir} tabs={[['hoje', `Hoje${total - feitas > 0 ? ` (${total - feitas})` : ''}`], ['cal', 'Agenda (calendário)'], ['semana', 'Cronograma semanal']]} />
       {aba === 'hoje' && telaHoje}{aba === 'cal' && telaCal}{aba === 'semana' && telaSem}
+      {aTratar && <TratarAgenda o={aTratar} go={go} nomeTela={d.telas[aTratar.tela]} onClose={() => setATratar(null)} onSalvo={(m) => { setATratar(null); setToast(m); load() }} editar={temCadastro(aTratar) ? editar : null} />}
       {edItem && <ItemModal it={edItem} d={d} onClose={() => setEdItem(null)} salvo={salvo} />}
       {edRot && <RotinaModal r={edRot} d={d} semana={sem0} onClose={() => setEdRot(null)} salvo={salvo} />}
       {mover && <Modal title="Mover a atividade" onClose={() => setMover(null)}
