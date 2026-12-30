@@ -1,15 +1,16 @@
-# App de vendedores
+# App de vendedores e entrega técnica
 
-Orçamento de instalação solar no celular em três passos (cliente, consumo, preço), ligado ao ERP pelas rotas que ele já tem. O app não tem banco: cliente, oportunidade, proposta, tarefa e aviso ficam no ERP, gravados com o login do próprio vendedor.
+Orçamento de instalação solar no celular em três passos (cliente, consumo, preço) e entrega técnica guiada de 11 slides, ligados ao ERP pelas rotas que ele já tem. O app não tem banco: cliente, oportunidade, proposta, tarefa e aviso ficam no ERP, gravados com o login da própria pessoa. A entrega técnica é preenchida por projeto no celular (dados e fotos, com rascunho no aparelho) e gera PDF e PowerPoint no modelo da Lumeris.
 
 - `servidor/`: ponte com o ERP. O preço é calculado pelo ERP; custo, margem, lucro e comissão não vão para o celular.
 - `servidor/cartao.js`: parcelas no cartão, com a conta do simulador da operadora: preço à vista ÷ (1 − taxa). Taxas reais em `dados/cartao.json` ({"taxas": {"1": 0.03}}); as de exemplo só com APP_TREINO=1.
 - `servidor/referencia.js`: material real dos projetos concluídos; só atualiza quando entra no app alguém que já vê as instalações no ERP.
 - `servidor/rotina.js`: tarefas, clientes parados, ficha e "cliente fechou" (avisa o gestor; não registra venda).
+- `servidor/entrega.js`: documento da entrega técnica (PDF e PowerPoint de 11 slides, preto/branco/amarelo-solar), sem biblioteca.
 - `web/`: telas, ícone e arquivo de instalação no celular.
 - `testes/`: `node --test testes/app.test.js`
 
-O vendedor precisa ter CRM, Precificação e Avisos liberados no ERP.
+Acesso por perfil, conferido no ERP a cada login: só vendas (CRM e Precificação) vê lead/orçamento; só projetos/instalação (Entregas) vê só a entrega técnica; quem tem os dois escolhe a área na abertura. O servidor também barra a rota da outra área.
 
 ## Rodar
 
