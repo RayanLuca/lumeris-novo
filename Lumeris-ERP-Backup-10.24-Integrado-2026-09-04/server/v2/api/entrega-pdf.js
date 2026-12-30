@@ -310,7 +310,7 @@ function conclusao(ctx, d, lerFoto) {
 // Aceite feito no app de campo: declaração, assinatura do cliente (ou o motivo da ausência) e a de quem fez a entrega.
 function aceite(ctx, d, lerFoto) {
   const a = asMap(d.aceite);
-  if (!a.assinatura_tecnico) return [];
+  if (!a.assinatura_tecnico && !a.assinatura_cliente && !a.ausente) return [];
   const p = pagina("Aceite do cliente", ctx), em = s(a.em);
   p.caixa(X0, Y0, 4, 70, AM);
   p.caixa(X0 + 4, Y0, X1 - X0 - 4, 70, CLARO);
@@ -334,7 +334,7 @@ function aceite(ctx, d, lerFoto) {
     p.escrever(xe + 18, 280, "Cliente ausente no momento da entrega", 12, true, PRETO, "e", 300);
     p.paragrafo(xe + 18, 296, `Motivo: ${a.motivo || "-"}`, 10.5, 300, TEXTO);
   } else assinatura(xe, a.assinatura_cliente, a.cliente_nome || ctx.cliente, "Cliente");
-  assinatura(X1 - 350, a.assinatura_tecnico, a.tecnico_nome || "", `Responsável pela entrega · ${ctx.empresaNome}`);
+  assinatura(X1 - 350, a.assinatura_tecnico, a.tecnico_nome || "Responsável pela entrega", `Responsável pela entrega · ${ctx.empresaNome}`);
   return [p];
 }
 function fone(v) {

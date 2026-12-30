@@ -67,7 +67,7 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     if (req.method !== "GET" && req.headers["x-app"] !== "1") throw new ErroApp("Pedido não autorizado.", 403);
     // sem ter entrado, só passa o login, e com corpo pequeno: arquivo grande só de quem tem sessão
     if (!token && chamado !== "POST entrar" && chamado !== "POST sair") throw new ErroApp("Entre com o seu usuário do ERP.", 401);
-    const corpo = req.method === "GET" ? {} : await lerCorpo(req, /^(orcamentos|pedidos|entrega\/documento)$/.test(rota) ? LIMITE : 64 * 1024);
+    const corpo = req.method === "GET" ? {} : await lerCorpo(req, /^(orcamentos|pedidos|entrega\/(documento|concluir))$/.test(rota) ? LIMITE : 64 * 1024);
     if (chamado === "POST entrar") {
       const nome = R.txt(corpo.usuario, 80), senha = String(corpo.senha || ""), conta = `${ip}|${nome.toLowerCase()}`;
       if (!nome || !senha || senha.length > 200) throw new ErroApp("Informe usuário e senha.");
@@ -89,6 +89,20 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       if (!perfil.vendas && !perfil.entrega) throw new ErroApp("Seu usuário ainda não tem vendas nem projetos e instalação liberados no ERP. Fale com o gestor.", 403);
       if (perfil.vendas) ref.atualizar(chamar);
       return json({ pessoa: pessoa(await sessao(base, token)), acessos: perfil, telhados: R.TELHADOS, formas: R.FORMAS, partes: R.PARTES, conversas: V.CONVERSAS });
+    }
+    if (chamado === "GET entrega/projetos") {
+      await exigir(token, "entrega");
+      const lista = await chamar("GET", "entrega/projetos");
+      // só o necessário para escolher o projeto certo no celular
+      return json((Array.isArray(lista) ? lista : []).map((p) => ({
+        tab: p.tab, id: p.id, tipo: p.tipo, codigo: p.codigo, cliente: p.cliente,
+        entrega: p.entrega || "", conclusao: p.conclusao || null, obra: p.obra || "",
+      })));
+    }
+    if (chamado === "POST entrega/concluir") {
+      await exigir(token, "entrega");
+      const quem = pessoa(await sessao(base, token)).nome;
+      return json(await Entrega.concluir(chamar, corpo, quem));
     }
     if (chamado === "POST entrega/documento") {
       await exigir(token, "entrega");

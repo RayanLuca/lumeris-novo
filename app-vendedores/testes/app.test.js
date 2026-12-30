@@ -12,8 +12,13 @@ const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini t
   .map(([id, q, kwp, g, estrutura]) => ({ id, nome: "NOME-INTERNO", modulo_marca: "Marca", modulo_wp: 620, modulo_qtd: q, inversores: [], estrutura, custo: 7777, custo_final: 8888, kwp, inversor_kw: 5, geracao_mes: g, ativo: true }));
 async function montar(cartao, treino = false, https = false, semApp = [], perfil = { vendas: true, entrega: true }) {
   const ops = [], avisos = [], feitos = [], ats = []; let cortar = false;
+  const entregaErp = { estado: "", fotos: [], dados: null, pdfGerado: 0 };
   const rotas = {
-    "GET crm/opcoes": () => perfil.vendas ? {} : { __negado: true }, "GET entrega/projetos": () => perfil.entrega ? [] : { __negado: true }, "GET kits": () => KITS, "GET precificacao/config": () => perfil.vendas ? { valores: { lucro_padrao: 0.15 } } : { __negado: true },
+    "GET crm/opcoes": () => perfil.vendas ? {} : { __negado: true },
+    "GET entrega/projetos": () => perfil.entrega ? [
+      { tab: "instalacao", id: 1, tipo: "Instalação", codigo: "LE 0001-01-27", cliente: "Cliente Fictício", entrega: entregaErp.estado, conclusao: null, obra: "EM ANDAMENTO" },
+      { tab: "instalacao", id: 2, tipo: "Instalação", codigo: "LE 0002-01-27", cliente: "Outro Fictício", entrega: "gerada", conclusao: null, obra: "CONCLUÍDA" },
+    ] : { __negado: true }, "GET kits": () => KITS, "GET precificacao/config": () => perfil.vendas ? { valores: { lucro_padrao: 0.15 } } : { __negado: true },
     "GET precificacao": () => ({ padrao: { lucro_pct: 0.01, tarifa: 0.95, validade_dias: 3, payback_max: 5, taxa_cartao: 0 } }),
     "POST precificacao/calcular": (b) => { const p = b.valor_combinado || 10000 + (Number(b.material) || 0); const tx = b.forma === "cartao" ? Number(b.taxa_cartao) || 0 : 0, pc = tx ? Math.round((p * 0.9) / (0.9 - tx) * 100) / 100 : p; return { taxas: { total: 0.1 }, custos: { kit: 8888, material: 550 }, valor: { economia_ano: 1200 }, opcoes: { completa: { preco: p, preco_cliente: pc, margem: 0.5, lucro_reais: 1, trava: p < 9700 ? "BLOQUEADO" : "OK" } } }; },
     "GET crm/oportunidades": () => ops, "GET fiscal/tomadores": () => [],
@@ -28,10 +33,18 @@ async function montar(cartao, treino = false, https = false, semApp = [], perfil
       if (u.pathname === "/api/auth/login") return b.password === "certa" ? sai({ user: { name: "Pessoa Teste", username: "pessoa" } }, 200, { "set-cookie": "lumeris_session=abc; Path=/" }) : sai({}, 401);
       if (req.headers.authorization !== "Bearer abc") return sai({}, 401);
       if (u.pathname === "/api/auth/session") return sai({ user: { name: "Pessoa Teste", username: "pessoa" } });
-      let m = /^crm\/oportunidades\/(\d+)(?:\/(.+))?$/.exec(sub), v;
-      if (m) v = m[2] === "simulacoes" ? feitos.map((f, i) => ({ id: i + 1, modelo: "LE", status: "ABERTO", op: f.oportunidade_id })).filter((x) => x.op === Number(m[1])) : m[2] ? (req.method === "GET" ? ats.filter((x) => x.op === Number(m[1])) : m[2] === "atividades" ? (ats.push({ id: ats.length + 1, op: Number(m[1]), criado_em: "2027-01-01", feito_em: b.tarefa ? null : "2027-01-01", ...b }), { ok: true }) : { ok: true }) : Object.assign(ops[m[1] - 1], b);
+      let m, v;
+      if ((m = /^entrega\/instalacao\/(\d+)(?:\/(foto|pdf))?$/.exec(sub))) {
+        if (m[2] === "foto") { const arquivo = String(entregaErp.fotos.length + 1).padStart(12, "0") + ".jpg"; entregaErp.fotos.push({ arquivo, base64: b.base64 }); v = { arquivo }; }
+        else if (m[2] === "pdf") { entregaErp.pdfGerado++; entregaErp.estado = "gerada"; v = { __pdf: true }; }
+        else if (req.method === "PUT") { entregaErp.dados = b.dados; v = { ok: true }; }
+        else v = { projeto: { tab: "instalacao", ref: 1, codigo: "LE 0001-01-27", cliente: "Cliente Fictício" },
+          dados: { resumo: {}, secoes: [{ chave: "quadro", titulo: "Quadro elétrico e proteções", texto: "texto padrão", fotos: [], extra: {} }], garantias: [], recomendacoes: [] } };
+      }
+      else if ((m = /^crm\/oportunidades\/(\d+)(?:\/(.+))?$/.exec(sub))) v = m[2] === "simulacoes" ? feitos.map((f, i) => ({ id: i + 1, modelo: "LE", status: "ABERTO", op: f.oportunidade_id })).filter((x) => x.op === Number(m[1])) : m[2] ? (req.method === "GET" ? ats.filter((x) => x.op === Number(m[1])) : m[2] === "atividades" ? (ats.push({ id: ats.length + 1, op: Number(m[1]), criado_em: "2027-01-01", feito_em: b.tarefa ? null : "2027-01-01", ...b }), { ok: true }) : { ok: true }) : Object.assign(ops[m[1] - 1], b);
       else if ((m = /^precificacao\/orcamentos\/(\d+)$/.exec(sub))) { feitos[m[1] - 1] = b; v = { id: Number(m[1]) }; }
       else { const f = rotas[`${req.method} ${sub}`]; v = f ? f(b) : undefined; }
+      if (v && v.__pdf) { res.writeHead(200, { "content-type": "application/pdf" }); return res.end("%PDF-falso"); }
       return v === undefined ? sai({ erro: "rota não prevista: " + sub }, 404) : v === null ? sai({}, 500) : v && v.__negado ? sai({ erro: "sem acesso" }, 403) : sai(v);
     });
   });
@@ -47,7 +60,7 @@ async function montar(cartao, treino = false, https = false, semApp = [], perfil
     const texto = await r.text(); let v = {}; try { v = JSON.parse(texto); } catch { /* arquivo */ } return { s: r.status, texto, v, tipo: r.headers.get("content-type"), nome: r.headers.get("content-disposition") };
   };
   const cru = (rota, corpo, cab, redirect = "follow") => fetch(`http://127.0.0.1:${app.address().port}/api/${rota}`, { method: "POST", redirect, headers: { "x-app": "1", ...cab }, body: JSON.stringify(corpo) });
-  return { p, cru, ops, avisos, feitos, ats, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
+  return { p, cru, ops, avisos, feitos, ats, entregaErp, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
 }
 const D = { nome: "Cliente Fictício", whatsapp: "15900001111", cidade: "Sorocaba", consumo: 500, telhado: "Colonial", kit_id: 1, forma: "avista", desconto: 0 };
 
@@ -233,4 +246,41 @@ test("busca de leads: telefone e encerrados do próprio vendedor, e nome parecid
     const rep = async (nome) => (await t.p("repetidos", { nome, whatsapp: "15900009999" })).v.oportunidades.map((x) => x.id);
     assert.deepEqual(await rep("Maria Modelo"), [11]); assert.deepEqual(await rep("Maria"), []); assert.deepEqual(await rep("Maria Outra"), []);
   } finally { t.fim(); }
+});
+
+test("entrega do app conclui no ERP: projeto certo, fotos, assinatura do cliente e feita uma vez só", async () => {
+  const jpeg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xc0,0,17,8,0,3,0,4,3,1,0x22,0,2,0x11,1,3,0x11,1,0xff,0xd9]), Buffer.alloc(120)]).toString("base64");
+  const base = { cliente: "Cliente Fictício", proposta: "LE 0001-01-27", cidade: "Sorocaba", data: "2027-01-10",
+    placas: 4, potencia_placa: 620, inversor_tipo: "Microinversores", responsavel: "Pessoa Teste",
+    projeto_tab: "instalacao", projeto_id: 1, projeto_codigo: "LE 0001-01-27",
+    fotos: { capa: jpeg, quadro1: jpeg, paineis1: jpeg, assinatura: jpeg } };
+  const t = await montar(null, false, false, [], { vendas: false, entrega: true });
+  try {
+    await t.p("entrar", { usuario: "pessoa", senha: "certa" });
+    const lista = await t.p("entrega/projetos");
+    assert.equal(lista.s, 200); assert.equal(lista.v.length, 2); assert.equal(lista.v[0].entrega, "");
+    assert.equal((await t.p("entrega/concluir", { ...base, projeto_id: "" })).s, 400);
+    assert.equal((await t.p("entrega/concluir", { ...base, fotos: { capa: jpeg } })).s, 400); // sem assinatura
+    assert.equal((await t.p("entrega/concluir", { ...base, proposta: "LE 9999-01-27" })).s, 400); // projeto errado
+    assert.equal(t.entregaErp.fotos.length, 0);
+    const r = await t.p("entrega/concluir", base);
+    assert.equal(r.s, 200); assert.equal(r.v.estado, "gerada"); assert.equal(r.v.ja_feita, false);
+    assert.equal(t.entregaErp.fotos.length, 4); assert.equal(t.entregaErp.pdfGerado, 1);
+    assert.equal(t.entregaErp.dados.aceite.cliente_nome, "Cliente Fictício");
+    assert.match(t.entregaErp.dados.aceite.assinatura_cliente, /^[0-9a-f]{12}\.jpg$/);
+    assert.equal(t.entregaErp.dados.resumo.placas, 4);
+    const quadro = t.entregaErp.dados.secoes.find((x) => x.chave === "quadro");
+    assert.equal(quadro.fotos.length, 1); assert.equal(quadro.texto, "texto padrão");
+    assert.equal((await t.p("entrega/projetos")).v[0].entrega, "gerada");
+    const deNovo = await t.p("entrega/concluir", base); // não duplica nem refaz
+    assert.equal(deNovo.v.ja_feita, true); assert.equal(t.entregaErp.fotos.length, 4); assert.equal(t.entregaErp.pdfGerado, 1);
+    const jaGerada = await t.p("entrega/concluir", { ...base, projeto_id: 2, proposta: "LE 0002-01-27", cliente: "Outro Fictício" });
+    assert.equal(jaGerada.v.ja_feita, true);
+  } finally { t.fim(); }
+  const sem = await montar(null, false, false, [], { vendas: true, entrega: false });
+  try {
+    await sem.p("entrar", { usuario: "pessoa", senha: "certa" });
+    assert.equal((await sem.p("entrega/projetos")).s, 403);
+    assert.equal((await sem.p("entrega/concluir", base)).s, 403);
+  } finally { sem.fim(); }
 });

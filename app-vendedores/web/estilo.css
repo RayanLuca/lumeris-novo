@@ -78,8 +78,11 @@ textarea { font: inherit; width: 100%; padding: 10px 14px; border: 1px solid #8b
 /* entrega técnica: fotos do projeto com prévia, no mesmo padrão do app */
 .foto-entrega img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; flex: none }
 [data-tela=entrega] main > section, [data-tela=inicio] main > section { display: grid; gap: 12px }
-[data-tela=entrega] footer .dupla { gap: 10px }
+[data-tela=entrega] footer { display: grid; gap: 10px } [data-tela=entrega] footer .dupla { gap: 10px }
 .blocos { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) } .blocos > section { display: grid; gap: 10px } .blocos h2 { margin-top: 6px }
 /* buscando: o resultado sobe para perto do campo, acima do teclado do celular */
 [data-buscando] .sem-busca { display: none }
 .lista a > span:first-child { min-width: 0; overflow-wrap: anywhere } .lista .valor { flex: none }
+.assinatura { display: grid; gap: 10px }
+.assinatura span { display: grid; gap: 2px }
+#quadro-assinatura { width: 100%; height: 180px; background: #fff; border: 1px dashed #8b897f; border-radius: 8px; touch-action: none }

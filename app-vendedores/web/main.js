@@ -42,8 +42,8 @@ function limpar() { d = { ...NOVO }; arquivo = kits = preco = pronto = pedido = 
 function soltarPdf() { if (pdf?.url) URL.revokeObjectURL(pdf.url); pdf = null }
 
 // ------------------------------------------------------------------ entrega técnica
-const ENTREGA_NOVA = { cliente: '', proposta: '', cidade: 'Sorocaba', data: new Date().toISOString().slice(0, 10), placas: '', potencia_placa: '', inversor_tipo: '', app: '', usuario: '', acesso: '', senha: '', coberturas: '', plano1: '', plano2: '', plano3: '', conclusao: '', recomendacoes: '', responsavel: '' }
-let entrega = { ...ENTREGA_NOVA }, fotosEntrega = {}, docEntrega = null
+const ENTREGA_NOVA = { projeto_tab: '', projeto_id: '', projeto_codigo: '', concluida: '', cliente: '', proposta: '', cidade: 'Sorocaba', data: new Date().toISOString().slice(0, 10), placas: '', potencia_placa: '', inversor_tipo: '', app: '', usuario: '', acesso: '', senha: '', coberturas: '', plano1: '', plano2: '', plano3: '', conclusao: '', recomendacoes: '', responsavel: '' }
+let entrega = { ...ENTREGA_NOVA }, fotosEntrega = {}, docEntrega = null, projetosEntrega = null, buscaProjeto = ''
 const chaveEntrega = () => `entrega:${pessoa?.usuario || ''}`
 function guardarEntrega() { if (!pessoa) return; try { localStorage.setItem(chaveEntrega(), JSON.stringify(entrega)) } catch { /* sem espaço */ } }
 function bancoFotos() {
@@ -64,7 +64,7 @@ async function abrirEntrega() {
   fotosEntrega = {}
   try {
     const db = await bancoFotos(), loja = db.transaction('fotos').objectStore('fotos')
-    await Promise.all(FOTOS_ENTREGA.map(([slot]) => new Promise((ok) => {
+    await Promise.all(SLOTS_ENTREGA.map((slot) => new Promise((ok) => {
       const q = loja.get(`${pessoa.usuario}:${slot}`); q.onsuccess = () => { if (q.result) fotosEntrega[slot] = q.result; ok() }; q.onerror = ok
     })))
   } catch { /* sem rascunho de fotos */ }
@@ -80,54 +80,95 @@ async function fotoParaJpeg(arquivoFoto) {
     return c.toDataURL('image/jpeg', 0.82)
   } finally { URL.revokeObjectURL(url) }
 }
-const FOTOS_ENTREGA = [['capa', 'Foto da capa (painéis)'], ['quadro1', 'Quadro elétrico 1'], ['quadro2', 'Quadro elétrico 2'], ['inversor', 'Inversor'], ['paineis1', 'Painéis 1'], ['paineis2', 'Painéis 2'], ['monitoramento', 'Print do aplicativo'], ['identificacao1', 'Identificação da geração 1'], ['identificacao2', 'Identificação da geração 2'], ['fatura', 'Imagem da fatura'], ['diagrama', 'Diagrama da fatura'], ['seguro', 'Foto do seguro (módulo danificado)'], ['assinatura', 'Assinatura (opcional)'], ['encerramento', 'Foto de encerramento']]
+const FOTOS_ENTREGA = [['capa', 'Foto da capa (painéis)'], ['quadro1', 'Quadro elétrico 1'], ['quadro2', 'Quadro elétrico 2'], ['inversor', 'Inversor'], ['paineis1', 'Painéis 1'], ['paineis2', 'Painéis 2'], ['monitoramento', 'Print do aplicativo'], ['identificacao1', 'Identificação da geração 1'], ['identificacao2', 'Identificação da geração 2'], ['fatura', 'Imagem da fatura'], ['diagrama', 'Diagrama da fatura'], ['seguro', 'Foto do seguro (módulo danificado)'], ['encerramento', 'Foto de encerramento']]
+const SLOTS_ENTREGA = [...FOTOS_ENTREGA.map(([slot]) => slot), 'assinatura']
 const campoEntrega = (k, rotulo, atr = '') => `<label class="campo"><span>${rotulo}</span><input data-entrega-campo="${k}" value="${esc(entrega[k])}" autocomplete="off" ${atr}></label>`
 const areaEntrega = (k, rotulo, linhas = 3) => `<label class="campo"><span>${rotulo}</span><textarea data-entrega-campo="${k}" rows="${linhas}" maxlength="1500">${esc(entrega[k])}</textarea></label>`
 const fotoEntrega = ([slot, rotulo]) => `<label class="foto foto-entrega">${fotosEntrega[slot] ? `<img src="${fotosEntrega[slot]}" alt="">` : ''}<input type="file" accept="image/*" data-foto-entrega="${slot}" ${ocupado ? 'disabled' : ''}><span><b>${rotulo}</b><small>${fotosEntrega[slot] ? 'Foto guardada neste celular. Toque para trocar.' : 'Toque para tirar ou escolher a foto.'}</small></span></label>`
+
+async function carregarProjetosEntrega() {
+  if (!acessos.entrega) return
+  try { projetosEntrega = await api('entrega/projetos') } catch (e) { if (e.status !== 401) erro = e.message }
+  if (tela() === 'entrega' || (tela() === 'inicio' && !acessos.vendas)) desenhar()
+}
+const estadoProjeto = (p) => (p.entrega === 'gerada' ? 'Entrega já feita no ERP' : p.entrega === 'baixa' ? 'Já entregue (baixa manual)' : p.entrega ? 'Em preenchimento no ERP' : 'Entrega pendente')
+function listaProjetosEntrega() {
+  if (!projetosEntrega) return '<p class="fraco">Buscando os projetos no ERP…</p>'
+  const q = semAcento(buscaProjeto).split(/\s+/).filter(Boolean)
+  const achados = projetosEntrega.filter((p) => q.every((x) => semAcento(`${p.codigo} ${p.cliente} ${p.tipo}`).includes(x)))
+    .sort((a, b) => (!!a.entrega - !!b.entrega) || String(b.codigo).localeCompare(String(a.codigo)))
+  if (!achados.length) return '<p class="fraco">Nenhum projeto encontrado com essa busca.</p>'
+  return `<div class="opcoes uma">${achados.slice(0, 30).map((p) => `<button type="button" class="op larga" data-projeto="${p.tab}:${p.id}" aria-pressed="${entrega.projeto_tab === p.tab && Number(entrega.projeto_id) === Number(p.id)}"><b>${esc(p.codigo || 'Sem código')} · ${esc(p.cliente)}</b><small>${esc(p.tipo)} · ${estadoProjeto(p)}</small></button>`).join('')}</div>${achados.length > 30 ? '<p class="fraco">Mostrando 30. Busque pelo código ou pelo nome do cliente.</p>' : ''}`
+}
+const assinaturaEntrega = () => `<div class="assinatura"><span><b>Assinatura do cliente</b><small>${fotosEntrega.assinatura ? 'Assinatura guardada. Assine de novo para trocar, ou limpe.' : 'O cliente assina com o dedo no quadro abaixo.'}</small></span>
+  <canvas id="quadro-assinatura" width="900" height="300" aria-label="Quadro para o cliente assinar com o dedo"></canvas>
+  <button type="button" class="b sec" data-acao="limparAssinatura" ${fotosEntrega.assinatura ? '' : 'disabled'}>Limpar assinatura</button></div>`
+function prepararAssinatura() {
+  const c = document.getElementById('quadro-assinatura'); if (!c) return
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height)
+  ctx.strokeStyle = '#c9c6bb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(40, 240); ctx.lineTo(860, 240); ctx.stroke()
+  if (fotosEntrega.assinatura) { const i = new Image(); i.onload = () => ctx.drawImage(i, 0, 0, c.width, c.height); i.src = fotosEntrega.assinatura }
+  let desenhando = false, ultimo = null, mexeu = false
+  const ponto = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height] }
+  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); desenhando = true; mexeu = false; ultimo = ponto(e) })
+  c.addEventListener('pointermove', (e) => {
+    if (!desenhando) return; e.preventDefault(); const [x, y] = ponto(e)
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    ctx.beginPath(); ctx.moveTo(ultimo[0], ultimo[1]); ctx.lineTo(x, y); ctx.stroke(); ultimo = [x, y]; mexeu = true
+  })
+  const fim = () => { if (!desenhando) return; desenhando = false; if (mexeu) { fotosEntrega.assinatura = c.toDataURL('image/jpeg', 0.92); guardarFotoEntrega('assinatura', fotosEntrega.assinatura); desenhar() } }
+  c.addEventListener('pointerup', fim); c.addEventListener('pointercancel', fim)
+}
 function telaEntrega() {
   const voltarPara = acessos.vendas ? 'inicio' : ''
   return `${topo('Entrega técnica', voltarPara)}<main>${falha()}
-    <p class="fraco">Preencha as informações e as fotos deste projeto. O rascunho fica guardado neste celular.</p>
-    <section><h2>1. Cliente e proposta</h2>
+    <p class="fraco">Escolha o projeto do ERP, preencha as informações e as fotos, peça a assinatura do cliente e conclua: a entrega aparece como feita na tela de entrega técnica do ERP. O rascunho fica guardado neste celular.</p>
+    ${entrega.concluida ? `<p class="aviso">${esc(entrega.concluida)}</p>` : ''}
+    <section><h2>1. Projeto do ERP</h2>
+      ${entrega.projeto_id ? `<p class="aviso">Projeto escolhido: <b>${esc(entrega.projeto_codigo)}</b> · ${esc(entrega.cliente)}</p>` : '<p class="fraco">Sem escolher o projeto, a entrega não aparece como feita no ERP.</p>'}
+      <label class="campo"><span>Buscar projeto (código ou cliente)</span><input type="search" data-busca-projeto value="${esc(buscaProjeto)}" autocomplete="off" placeholder="Ex.: LE 1302 ou nome do cliente"></label>
+      <div id="projetos-entrega">${listaProjetosEntrega()}</div></section>
+    <section><h2>2. Cliente e proposta</h2>
       ${campoEntrega('cliente', 'Nome do cliente', 'autocapitalize="words" maxlength="120"')}
       ${campoEntrega('proposta', 'Proposta (ex.: LE 1302-08-26)', 'maxlength="40"')}
       ${campoEntrega('cidade', 'Cidade', 'maxlength="80"')}
       ${campoEntrega('data', 'Data da entrega', 'type="date"')}
       ${fotoEntrega(FOTOS_ENTREGA[0])}</section>
-    <section><h2>2. Quadro elétrico e inversor</h2>
+    <section><h2>3. Quadro elétrico e inversor</h2>
       ${fotoEntrega(FOTOS_ENTREGA[1])}${fotoEntrega(FOTOS_ENTREGA[2])}
       ${campoEntrega('inversor_tipo', 'Inversor ou microinversores (modelo)', 'maxlength="80"')}
       ${fotoEntrega(FOTOS_ENTREGA[3])}</section>
-    <section><h2>3. Painéis fotovoltaicos</h2>
+    <section><h2>4. Painéis fotovoltaicos</h2>
       ${campoEntrega('placas', 'Quantidade de placas', 'inputmode="numeric"')}
       ${campoEntrega('potencia_placa', 'Potência de cada placa (W)', 'inputmode="numeric"')}
       ${entrega.placas && entrega.potencia_placa ? `<p class="aviso">Potência total: ${(numero(entrega.placas) * numero(entrega.potencia_placa) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWp</p>` : ''}
       ${fotoEntrega(FOTOS_ENTREGA[4])}${fotoEntrega(FOTOS_ENTREGA[5])}</section>
-    <section><h2>4. Monitoramento</h2>
+    <section><h2>5. Monitoramento</h2>
       ${fotoEntrega(FOTOS_ENTREGA[6])}
       ${campoEntrega('app', 'Nome do aplicativo', 'maxlength="60"')}
       ${campoEntrega('usuario', 'Usuário', 'maxlength="120"')}
       ${campoEntrega('acesso', 'Acesso (e-mail ou login)', 'maxlength="120"')}
       ${campoEntrega('senha', 'Senha do aplicativo', 'maxlength="80"')}</section>
-    <section><h2>5. Identificação e fatura</h2>
+    <section><h2>6. Identificação e fatura</h2>
       ${fotoEntrega(FOTOS_ENTREGA[7])}${fotoEntrega(FOTOS_ENTREGA[8])}
       ${fotoEntrega(FOTOS_ENTREGA[9])}${fotoEntrega(FOTOS_ENTREGA[10])}</section>
-    <section><h2>6. Seguro do equipamento</h2>
+    <section><h2>7. Seguro do equipamento</h2>
       ${fotoEntrega(FOTOS_ENTREGA[11])}
       ${areaEntrega('coberturas', 'Coberturas (deixe vazio para o texto padrão)')}
       ${campoEntrega('plano1', 'Plano de 1 ano (R$)', 'inputmode="decimal"')}
       ${campoEntrega('plano2', 'Plano de 2 anos (R$)', 'inputmode="decimal"')}
       ${campoEntrega('plano3', 'Plano de 3 anos (R$)', 'inputmode="decimal"')}</section>
-    <section><h2>7. Conclusão</h2>
+    <section><h2>8. Conclusão e assinatura</h2>
       ${areaEntrega('conclusao', 'Conclusão (deixe vazio para o texto padrão)')}
       ${areaEntrega('recomendacoes', 'Recomendações, uma por linha (vazio = padrão)', 4)}
       ${campoEntrega('responsavel', 'Responsável pela entrega', 'maxlength="120"')}
-      ${fotoEntrega(FOTOS_ENTREGA[12])}${fotoEntrega(FOTOS_ENTREGA[13])}</section>
+      ${assinaturaEntrega()}${fotoEntrega(FOTOS_ENTREGA[12])}</section>
     ${docEntrega ? `<section class="acoes"><p class="aviso">Documento pronto: ${esc(docEntrega.nome)}</p>
       <button class="b pri" data-acao="compartilharEntrega">Enviar o documento</button>
       <a class="b sec" href="${docEntrega.url}" download="${esc(docEntrega.nome)}">Baixar o documento</a></section>` : ''}
     <button class="link" data-acao="limparEntrega">Começar outra entrega (apaga este rascunho)</button>
-    </main><footer><div class="dupla">${botao('gerarEntregaPdf', 'Gerar PDF')}${botao('gerarEntregaPptx', 'Gerar PowerPoint', 'sec')}</div></footer>`
+    </main><footer>${botao('concluirEntrega', 'Concluir entrega no ERP')}<div class="dupla">${botao('gerarEntregaPdf', 'Gerar PDF', 'sec')}${botao('gerarEntregaPptx', 'Gerar PowerPoint', 'sec')}</div></footer>`
 }
 
 // ------------------------------------------------------------------ telas
@@ -304,7 +345,7 @@ function desenhar() {
   raiz.dataset.tela = t; raiz.toggleAttribute('data-buscando', !!busca.trim())
   if (foco && caminho === telaAntes) { const c = raiz.querySelector(foco); c?.focus({ preventScroll: true }); try { c?.setSelectionRange(pos, pos) } catch { /* campo sem seleção */ } }
   if (botaoFoco && botaoFoco !== '{}') [...raiz.querySelectorAll('button')].find((b) => marca(b) === botaoFoco)?.focus({ preventScroll: true })
-  scrollTo(0, rolar); telaAntes = caminho
+  scrollTo(0, rolar); telaAntes = caminho; prepararAssinatura()
 }
 async function fazer(nome, fn) {
   if (ocupado) return
@@ -314,7 +355,7 @@ async function fazer(nome, fn) {
 }
 
 // ------------------------------------------------------------------ ações
-async function abrirSessao() { const x = await api('eu'); pessoa = x.pessoa; opcoes = x; acessos = x.acessos || { vendas: true, entrega: false }; abrirRascunho(); if (acessos.entrega) abrirEntrega() }
+async function abrirSessao() { const x = await api('eu'); pessoa = x.pessoa; opcoes = x; acessos = x.acessos || { vendas: true, entrega: false }; abrirRascunho(); if (acessos.entrega) { abrirEntrega(); carregarProjetosEntrega() } }
 async function carregarRotina() { try { rotina = await api('rotina') } catch (e) { if (e.status !== 401) { erro = e.message; rotina = rotina || { hoje: new Date().toISOString().slice(0, 10), clientes: [] } } } if (['inicio', 'clientes'].includes(tela())) desenhar() }
 async function carregarFicha() {
   const id = idFicha(); if (ficha?.id !== id) ficha = null
@@ -357,7 +398,7 @@ const ACOES = {
   novo() { limpar(); ir('cliente') },
   novoDaBusca() { const b = busca.trim(), n = digitos(b); limpar(); if (/[a-z]/i.test(b)) d.nome = b; else if (n.length > 9) d.whatsapp = foneBR(n); busca = ''; guardar(); ir('cliente') },
   fim() { limpar(); ir('inicio') },
-  async sair() { if (!confirm('Sair do app neste celular? Os rascunhos deste celular serão apagados.')) return; limpar(); try { localStorage.removeItem(chaveEntrega()) } catch { /* segue */ } for (const [slot] of FOTOS_ENTREGA) guardarFotoEntrega(slot, null); entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; await api('sair', {}).catch(() => {}); busca = ''; pessoa = rotina = ficha = null; ir('inicio') },
+  async sair() { if (!confirm('Sair do app neste celular? Os rascunhos deste celular serão apagados.')) return; limpar(); try { localStorage.removeItem(chaveEntrega()) } catch { /* segue */ } for (const slot of SLOTS_ENTREGA) guardarFotoEntrega(slot, null); entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; await api('sair', {}).catch(() => {}); busca = ''; pessoa = rotina = ficha = null; ir('inicio') },
   conferirCliente: () => fazer('conferirCliente', async () => {
     if (!d.cidade.trim()) throw new Error('Informe a cidade da instalação.')
     if (digitos(d.whatsapp).length < 10) throw new Error('Informe o WhatsApp com DDD.')
@@ -392,6 +433,18 @@ const ACOES = {
   anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto }), 'Conversa anotada no CRM.'),
   perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), 'Marcado como perdido.', () => ir('inicio')),
   fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), formas: form.formas, obs: form.obs }), 'Gestor avisado.'),
+
+  limparAssinatura() { delete fotosEntrega.assinatura; guardarFotoEntrega('assinatura', null); desenhar() },
+  concluirEntrega: () => fazer('concluirEntrega', async () => {
+    if (!entrega.projeto_id) throw new Error('Escolha o projeto do ERP no começo da entrega.')
+    if (!entrega.cliente.trim()) throw new Error('Informe o nome do cliente.')
+    if (!entrega.proposta.trim()) throw new Error('Informe o código da proposta.')
+    if (!fotosEntrega.assinatura) throw new Error('Peça para o cliente assinar na tela antes de concluir.')
+    if (!confirm(`Concluir a entrega do projeto ${entrega.projeto_codigo} (${entrega.cliente}) no ERP? Ela vai aparecer como feita na tela de entrega técnica.`)) return
+    const r = await api('entrega/concluir', { ...entrega, fotos: fotosEntrega })
+    entrega.concluida = r.mensagem; guardarEntrega(); avisar(r.mensagem)
+    projetosEntrega = null; carregarProjetosEntrega()
+  }),
   gerarEntregaPdf: () => ACOES.gerarEntrega('pdf'),
   gerarEntregaPptx: () => ACOES.gerarEntrega('pptx'),
   gerarEntrega: (formato) => fazer(formato === 'pptx' ? 'gerarEntregaPptx' : 'gerarEntregaPdf', async () => {
@@ -411,7 +464,7 @@ const ACOES = {
   limparEntrega() {
     if (!confirm('Apagar este rascunho de entrega e começar outra?')) return
     entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; docEntrega = null; guardarEntrega()
-    for (const [slot] of FOTOS_ENTREGA) guardarFotoEntrega(slot, null)
+    for (const slot of SLOTS_ENTREGA) guardarFotoEntrega(slot, null)
     desenhar(); scrollTo(0, 0)
   },
   async compartilhar() {
@@ -431,6 +484,11 @@ raiz.addEventListener('click', (e) => {
   if (x.feita) return agir('feita', 'tarefa', () => ({ tarefa_id: x.feita }), 'Tarefa concluída.', () => { if (!ficha.tarefas.length) { avisar('Tarefa concluída. Marque a próxima ação.'); ir(`ficha/${ficha.id}/agendar`) } })
   for (const [k, c] of [['dia', 'data'], ['tipo', 'tipo'], ['motivo', 'motivo']]) if (x[k]) { form[c] = x[k]; return desenhar() }
   if (x.pagto) { form.formas = form.formas.includes(x.pagto) ? form.formas.filter((y) => y !== x.pagto) : [...form.formas, x.pagto]; return desenhar() }
+  if (x.projeto) {
+    const [tab, id] = x.projeto.split(':'), p = (projetosEntrega || []).find((y) => y.tab === tab && Number(y.id) === Number(id))
+    if (p) { entrega.projeto_tab = p.tab; entrega.projeto_id = p.id; entrega.projeto_codigo = p.codigo; entrega.cliente = p.cliente; entrega.proposta = p.codigo; entrega.concluida = ''; guardarEntrega() }
+    return desenhar()
+  }
   if (x.acao) return ACOES[x.acao](b)
   if (x.telhado) { if (d.telhado !== x.telhado) { d.telhado = x.telhado; kits = null; d.kit_id = null } guardar(); return numero(d.consumo) >= 30 && !kits ? ACOES.verKits() : desenhar() }
   if (x.kit) { d.kit_id = Number(x.kit); guardar(); return desenhar() }
@@ -442,6 +500,7 @@ raiz.addEventListener('click', (e) => {
 })
 let espera = 0
 raiz.addEventListener('input', (e) => {
+  if (e.target.dataset.buscaProjeto !== undefined) { buscaProjeto = e.target.value; const alvo = document.getElementById('projetos-entrega'); if (alvo) alvo.innerHTML = listaProjetosEntrega(); return }
   if (e.target.dataset.busca !== undefined) { busca = e.target.value; raiz.toggleAttribute('data-buscando', !!busca.trim()); document.getElementById('achados').innerHTML = resultado(); return }
   if (e.target.dataset.formCampo) { form[e.target.dataset.formCampo] = e.target.value; return }
   if (e.target.dataset.entregaCampo) { entrega[e.target.dataset.entregaCampo] = e.target.value; guardarEntrega(); return }

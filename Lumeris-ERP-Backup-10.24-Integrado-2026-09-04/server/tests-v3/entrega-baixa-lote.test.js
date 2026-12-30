@@ -73,3 +73,15 @@ test("baixa em lote, pulados, desfazer e permissão", { skip: semBanco }, async 
   assert.equal(lista2.find((p) => p.id === ids[0]).entrega, "");
   assert.equal(lista2.find((p) => p.id === ids[1]).entrega, "baixa");
 });
+
+test("aceite assinado na tela do app entra no registro, arquivo inválido não", (t) => {
+  let limpar;
+  try { limpar = require("../v2/api/entrega")._internos.limpar; }
+  catch (e) { if (e.code === "MODULE_NOT_FOUND") return t.skip("sem node_modules nesta cópia"); throw e; }
+  const d = limpar({ aceite: { assinatura_cliente: "0123456789ab.jpg", cliente_nome: "Cliente Fictício",
+    tecnico_nome: "Equipe", declaracao: "Declaro que recebi.", em: "2027-01-10T10:00:00" } });
+  assert.equal(d.aceite.assinatura_cliente, "0123456789ab.jpg");
+  assert.equal(d.aceite.cliente_nome, "Cliente Fictício");
+  assert.equal(limpar({ aceite: { assinatura_cliente: "../segredo.jpg", cliente_nome: "X" } }).aceite, null);
+  assert.equal(limpar({}).aceite, null);
+});

@@ -176,8 +176,9 @@ function slides(d) {
     { t: "texto", x: 64, y: 500, texto: `${d.cidade}, ${dataExt(d.data)}`, tam: 12, cor: PRETO, largura: 340 },
     ...(f.assinatura ? [{ t: "foto", img: f.assinatura, x: 540, y: 440, w: 220, h: 52 }] : []),
     { t: "linha", x: 493, y: 500, x2: 793, y2: 500, cor: PRETO },
-    { t: "texto", x: 643, y: 516, texto: "Lumeris Engenharia", tam: 10.5, negrito: true, cor: PRETO, alinhar: "c" },
-    ...(d.responsavel ? [{ t: "texto", x: 643, y: 532, texto: d.responsavel, tam: 9.5, cor: CINZA, alinhar: "c", largura: 300 }] : []),
+    { t: "texto", x: 643, y: 516, texto: d.cliente, tam: 10.5, negrito: true, cor: PRETO, alinhar: "c", largura: 300 },
+    { t: "texto", x: 643, y: 532, texto: "Cliente · assinatura feita na tela do app", tam: 9.5, cor: CINZA, alinhar: "c", largura: 300 },
+    ...(d.responsavel ? [{ t: "texto", x: 64, y: 516, texto: `Responsável pela entrega: ${d.responsavel}`, tam: 9.5, cor: CINZA, largura: 400 }] : []),
     ...rodape(10)]);
   // 11 encerramento
   lista.push([
@@ -359,4 +360,95 @@ function gerar(corpo, formato) {
   const d = limpar(corpo);
   return formato === "pptx" ? gerarPptx(d) : gerarPdf(d);
 }
-module.exports = { gerar, limpar, slides };
+
+// ------------------------------------------------------------------ concluir no ERP
+// A entrega feita no app aparece como feita na tela de entrega técnica do
+// ERP: fotos e assinatura sobem para o projeto escolhido, os dados são
+// salvos na entrega desse projeto e o PDF do ERP é gerado (gerado_em), que
+// é o que a tela mostra como "gerada". Projeto já gerado/baixado não é
+// refeito nem duplicado: devolve ja_feita.
+const SECOES_APP = [
+  ["padrao", "Padrão de entrada", ["capa"]],
+  ["quadro", "Quadro elétrico e proteções", ["quadro1", "quadro2"]],
+  ["inversor", "Inversor", ["inversor"]],
+  ["paineis", "Painéis fotovoltaicos", ["paineis1", "paineis2"]],
+  ["monitoramento", "Aplicativo de monitoramento", ["monitoramento"]],
+  ["identificacao", "Identificação da geração", ["identificacao1", "identificacao2"]],
+  ["fatura", "Como ler a sua fatura", ["fatura", "diagrama"]],
+  ["seguro", "Recomendação: seguro do equipamento", ["seguro"]],
+  ["encerramento", "Encerramento", ["encerramento"]],
+];
+const LEGENDAS = { capa: "Sistema instalado", quadro1: "Quadro de comando CA", quadro2: "Proteções", inversor: "Inversor instalado",
+  paineis1: "Módulos instalados", paineis2: "Estrutura de fixação", monitoramento: "Aplicativo de monitoramento",
+  identificacao1: "Padrão de entrada", identificacao2: "Placa de autogeração", fatura: "Fatura da concessionária",
+  diagrama: "Como a energia circula", seguro: "Módulo danificado", encerramento: "Entrega concluída" };
+const soCodigo = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+async function concluir(chamar, corpo, quem) {
+  const d = limpar(corpo); // valida cliente, proposta e todas as fotos (JPEG)
+  const tab = corpo && corpo.projeto_tab, id = Math.trunc(Number(corpo && corpo.projeto_id));
+  if (!["instalacao", "manutencao"].includes(tab) || !id || id < 1) {
+    throw new ErroApp("Escolha o projeto do ERP no começo da entrega, para ela aparecer como feita no projeto certo.");
+  }
+  if (!d.fotos.assinatura) throw new ErroApp("Peça para o cliente assinar na tela do app antes de concluir a entrega.");
+  const projetos = await chamar("GET", "entrega/projetos");
+  const proj = (Array.isArray(projetos) ? projetos : []).find((p) => p.tab === tab && Number(p.id) === id);
+  if (!proj) throw new ErroApp("Este projeto não foi encontrado no ERP. Atualize a lista e escolha de novo.", 404);
+  if (proj.codigo && soCodigo(proj.codigo) !== soCodigo(d.proposta)) {
+    throw new ErroApp(`A proposta preenchida (${d.proposta}) não é a do projeto escolhido (${proj.codigo}). Confira para não marcar o projeto errado.`);
+  }
+  if (proj.entrega === "gerada" || proj.entrega === "baixa") {
+    return { ok: true, ja_feita: true, estado: proj.entrega, codigo: proj.codigo, cliente: proj.cliente,
+      mensagem: proj.entrega === "gerada" ? "Esta entrega já estava como feita (gerada) no ERP." : "Esta entrega já tinha baixa manual no ERP." };
+  }
+  const atual = await chamar("GET", `entrega/${tab}/${id}`);
+  const dadosAtuais = (atual && atual.dados) || {};
+  // sobe fotos e a assinatura desenhada; cada uma vira arquivo da entrega no ERP
+  const arquivos = {};
+  for (const k of FOTOS) {
+    if (!d.fotos[k]) continue;
+    const r = await chamar("POST", `entrega/${tab}/${id}/foto`, { base64: corpo.fotos[k] });
+    if (!r || !r.arquivo) throw new ErroApp("O ERP não guardou uma das fotos. Tente concluir de novo.", 502);
+    arquivos[k] = r.arquivo;
+  }
+  const secoesAtuais = Array.isArray(dadosAtuais.secoes) ? dadosAtuais.secoes : [];
+  const secoes = SECOES_APP.map(([chave, titulo, slots]) => {
+    const antiga = secoesAtuais.find((x) => x && x.chave === chave) || {};
+    const novas = slots.filter((k) => arquivos[k]).map((k) => ({ arquivo: arquivos[k], legenda: LEGENDAS[k] || "" }));
+    const secao = { chave, titulo: antiga.titulo || titulo, texto: antiga.texto || "", fotos: novas.length ? novas : (antiga.fotos || []), extra: antiga.extra || {} };
+    if (chave === "monitoramento") secao.extra = { app: d.app, acesso: d.acesso || d.usuario };
+    if (chave === "seguro") {
+      const planos = [["1 ano", d.plano1], ["2 anos", d.plano2], ["3 anos", d.plano3]].filter(([, v]) => v).map(([r, v]) => `${r}: ${brl(v)}`).join(" · ");
+      secao.texto = [d.coberturas, planos && `Planos de seguro: ${planos}.`].filter(Boolean).join("\n") || antiga.texto || "";
+    }
+    return secao;
+  });
+  for (const antiga of secoesAtuais) if (antiga && !secoes.some((x) => x.chave === antiga.chave)) secoes.push(antiga);
+  const agora = new Date();
+  const dados = { ...dadosAtuais,
+    resumo: { ...(dadosAtuais.resumo || {}), placas: d.placas || "", potencia_modulo: d.potencia || "", inversor: d.inversor_tipo },
+    secoes,
+    conclusao: d.conclusao || dadosAtuais.conclusao || "",
+    recomendacoes: d.recomendacoes ? d.recomendacoes.split(/\n+/).map((x) => x.trim()).filter(Boolean) : (dadosAtuais.recomendacoes || []),
+    data: d.data || dadosAtuais.data || agora.toISOString().slice(0, 10),
+    engenheiro: dadosAtuais.engenheiro || "",
+    aceite: {
+      assinatura_cliente: arquivos.assinatura, cliente_nome: d.cliente,
+      tecnico_nome: d.responsavel || quem || "", ausente: false,
+      declaracao: "Declaro que recebi a entrega técnica do sistema fotovoltaico, com as orientações de uso, monitoramento e manutenção.",
+      em: agora.toISOString().slice(0, 19),
+    },
+  };
+  await chamar("PUT", `entrega/${tab}/${id}`, { dados });
+  // gerar o PDF no ERP é o que marca a entrega como feita (gerada) na tela
+  await chamar("POST", `entrega/${tab}/${id}/pdf`, {}, { cru: true });
+  const depois = await chamar("GET", "entrega/projetos");
+  const conferido = (Array.isArray(depois) ? depois : []).find((p) => p.tab === tab && Number(p.id) === id);
+  if (!conferido || conferido.entrega !== "gerada") {
+    throw new ErroApp("A entrega foi salva no ERP, mas não apareceu como feita. Confira na tela de entrega técnica antes de tentar de novo.", 502);
+  }
+  return { ok: true, ja_feita: false, estado: "gerada", codigo: proj.codigo, cliente: proj.cliente,
+    mensagem: `Entrega do projeto ${proj.codigo} marcada como feita no ERP, com a assinatura do cliente.` };
+}
+
+module.exports = { gerar, limpar, slides, concluir };
