@@ -225,3 +225,39 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
 :root[data-theme="dark"] .v2-app .crm-numeros button[aria-pressed="true"] { border-color: #f5c400 !important; box-shadow: inset 0 0 0 1px #f5c400 !important; }
 .v2-app .vis-texto { max-width: 420px; white-space: normal; }
 .v2-app .vis-nova { color: var(--bad); font-weight: 600; }
+
+/* CRM › Dados (30/12/2026): campo único com sugestões, salvar sozinho e botões de link sem moldura */
+.v2-app .op-pg button.link { border: 0; background: none; box-shadow: none; padding: 2px 0; min-height: 0; height: auto; width: auto; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.v2-app .op-pg .op-tit button.link { margin-left: 8px; font-size: 12px; }
+.v2-app .op-nome { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.v2-app .dados-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.v2-app .dados-salvo { font-size: 12.5px; color: var(--ink-2); min-height: 18px; }
+.v2-app .dados-salvo.ok { color: #1f6b41; }
+.v2-app .dados-salvo.erro, .v2-app .busca-erro { color: var(--bad); font-weight: 600; }
+.v2-app .busca-unica { margin: 6px 0 14px; display: grid; gap: 4px; }
+.v2-app .busca-unica label { font-size: 12px; font-weight: 600; }
+.v2-app .busca-unica input { width: 100%; height: 44px; font-size: 15px; }
+.v2-app .sug-caixa { position: relative; width: 100%; }
+.v2-app .sug { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; min-width: 220px; max-height: 320px; overflow: auto; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 28px rgba(20, 19, 15, .16); padding: 4px; }
+.v2-app .sug button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 7px; padding: 9px 11px; font: inherit; font-size: 13.5px; color: var(--ink); cursor: pointer; box-shadow: none; }
+.v2-app .sug button:hover, .v2-app .sug button.on { background: var(--gold-soft); }
+.v2-app .sug button b { display: block; font-weight: 600; }
+.v2-app .sug button span { display: block; font-size: 12.5px; color: var(--ink-2); }
+.v2-app .sug button em { display: block; font-style: normal; font-size: 12.5px; font-weight: 600; color: #7a5200; }
+.v2-app .rep-aviso { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 12px; }
+.v2-app .rep-aviso > button { flex: none; }
+.v2-app textarea.cresce { field-sizing: content; min-height: 84px; max-height: 60vh; }
+.v2-app .wpp-dias { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.v2-app .wpp-dias [aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
+.v2-app a.btn { text-decoration: none; }
+:root[data-theme="dark"] .v2-app .sug { background: #282828 !important; border-color: #414141 !important; }
+:root[data-theme="dark"] .v2-app .sug button:hover, :root[data-theme="dark"] .v2-app .sug button.on { background: #3a3320 !important; }
+:root[data-theme="dark"] .v2-app .sug button em { color: #f0c35a; }
+:root[data-theme="dark"] .v2-app .dados-salvo.ok { color: #7fce9f; }
+:root[data-theme="dark"] .v2-app .wpp-dias [aria-pressed="true"] { background: #3a3320 !important; border-color: #f5c400 !important; }
+.v2-app .dados-salvo.ok, .v2-app .dados-salvo.erro { position: fixed; z-index: 30; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 9px 16px; border-radius: 999px; background: #14130f; color: #fff; font-weight: 600; box-shadow: 0 8px 22px rgba(20, 19, 15, .22); }
+.v2-app .dados-salvo.ok { animation: dados-salvo 4s ease forwards; pointer-events: none; }
+.v2-app .dados-salvo.erro { border-radius: 12px; background: #8f1d1d; }
+.v2-app .dados-salvo.erro button.link { color: #fff !important; margin-left: 6px; }
+:root[data-theme="dark"] .v2-app .dados-salvo.ok { color: #fff; border: 1px solid #414141; }
+@keyframes dados-salvo { 0%, 75% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }

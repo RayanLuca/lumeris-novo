@@ -298,7 +298,10 @@ const escolheData = () => `<div class="opcoes">${DIAS.map(([n, r]) => `<button t
   <label class="campo"><span>Data</span><input type="date" data-form-campo="data" min="${rotina.hoje}" value="${esc(form.data || '')}"></label>`
 const texto = (k, rotulo, linhas = 3) => `<label class="campo"><span>${rotulo}</span><textarea data-form-campo="${k}" rows="${linhas}" maxlength="1500">${esc(form[k] || '')}</textarea></label>`
 const painel = (titulo, corpo, acao, rotulo) => `<section class="painel"><h2>${titulo}</h2>${falha()}${corpo}${botao(acao, rotulo)}<button class="b sec" data-volta="${`ficha/${ficha.id}`}">Cancelar</button></section>`
+const linkZap = () => `https://wa.me/55${ficha.telefone}${(form.mensagem || '').trim() ? `?text=${encodeURIComponent(form.mensagem.trim())}` : ''}`
 const PAINEIS = {
+  zap: () => `<section class="painel"><h2>Mensagem para o WhatsApp</h2>${falha()}${texto('mensagem', 'Mude o que quiser antes de enviar', 6)}<a class="b pri" id="abrir-zap" href="${esc(linkZap())}" target="_blank" rel="noopener noreferrer" data-zap>Abrir no WhatsApp</a><button class="b sec" data-volta="ficha/${ficha.id}">Cancelar</button></section>`,
+  combinado: () => painel('O que ficou combinado?', `${texto('texto', 'Conversa')}<label class="campo"><span>Próxima ação (opcional)</span><input data-form-campo="proxima" maxlength="300" value="${esc(form.proxima || '')}"></label>${escolheData()}`, 'combinado', 'Guardar no histórico'),
   adiar: () => painel('Mudar a data', escolheData(), 'adiar', 'Salvar a nova data'),
   agendar: () => painel('Próxima ação', `<label class="campo"><span>O que fazer</span><input data-form-campo="texto" maxlength="300" value="${esc(form.texto || '')}"></label>${escolheData()}`, 'agendar', 'Marcar'),
   anotar: () => painel('Anotar conversa', `<div class="opcoes quatro">${opcoes.conversas.map((t) => `<button type="button" class="op" data-tipo="${t}" aria-pressed="${form.tipo === t}">${t}</button>`).join('')}</div>${texto('texto', 'O que foi conversado')}`, 'anotar', 'Salvar anotação'),
@@ -315,7 +318,7 @@ function telaFicha() {
   return `${cabeca}<main>${falha()}
     <section class="precao">${f.valor ? `<strong class="menor">${brl(f.valor)}</strong>` : ''}<span>${esc([f.etapa_nome, f.dias_etapa ? `há ${f.dias_etapa} ${f.dias_etapa === 1 ? 'dia' : 'dias'}` : ''].filter(Boolean).join(' '))}</span><small>${esc([f.numero, f.cidade].filter(Boolean).join(' · '))}</small></section>
     ${f.encerrada ? '<p class="aviso">Esta oportunidade está encerrada no CRM.</p>' : ''}${f.fechou_em ? `<p class="aviso">O gestor foi avisado em ${dataBR(f.fechou_em)} de que este cliente fechou.</p>` : ''}${(f.avisos || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
-    ${zap ? `<div class="dupla"><a class="b sec" href="tel:+55${f.telefone}">Ligar</a><a class="b sec" href="https://wa.me/55${f.telefone}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>` : '<p class="fraco">Sem telefone no CRM.</p>'}
+    ${zap ? `<div class="dupla"><a class="b sec" href="tel:+55${f.telefone}">Ligar</a>${f.encerrada ? `<a class="b sec" href="https://wa.me/55${f.telefone}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : '<button class="b sec" data-abrir="zap">WhatsApp</button>'}</div>` : '<p class="fraco">Sem telefone no CRM.</p>'}
     ${f.orcamentos ? '<button class="b sec" data-acao="abrirPdf">Ver e enviar o orçamento</button>' : ''}${f.tipo === 'instalacao' ? `<button class="b sec" data-acao="orcar">${f.orcamentos || f.encerrada ? 'Fazer novo orçamento' : 'Fazer orçamento'}</button>` : ''}
     ${f.encerrada ? '' : f.visita ? `<section class="visita"><h2>Visita técnica</h2><p><b>${esc(f.visita.situacao)}</b></p><p>${esc(f.visita.texto)}</p>${f.visita.aberta ? '<button class="link" data-abrir="desmarcar">Cancelar a visita</button>' : '<button class="b sec" data-abrir="visita">Pedir outra visita</button>'}</section>` : '<button class="b sec" data-abrir="visita">Pedir visita técnica</button>'}
     ${f.encerrada ? '' : `<section><h2>Tarefas</h2>${f.tarefas.length ? `<ul class="tarefas">${f.tarefas.map((t) => `<li><span><b>${esc(t.texto)}</b><small${t.data && t.data < rotina.hoje ? ' class="alerta"' : ''}>${esc([quando(t.data), t.hora].filter(Boolean).join(', '))}</small></span><div class="dupla"><button class="b pri" data-feita="${t.id}" ${ocupado ? 'disabled' : ''}>Feita</button><button class="b sec" data-abrir="adiar" data-tarefa="${t.id}">Mudar data</button></div></li>`).join('')}</ul>` : '<p class="fraco">Nenhuma tarefa marcada.</p>'}<button class="b sec" data-abrir="agendar">Marcar próxima ação</button></section>`}
@@ -375,7 +378,7 @@ let some = 0
 function avisar(texto) { recado = texto; clearTimeout(some); some = setTimeout(() => { recado = ''; document.getElementById('recado')?.remove() }, 3500) }
 function voltar(destino) { if (fundo > 0) history.back(); else location.replace(`#/${destino}`) }
 function preparar(painel) {
-  form = { tarefa: partes()[3], tipo: 'WhatsApp', data: painel === 'agendar' ? somaDias(1) : '', texto: painel === 'agendar' ? 'Retornar ao cliente' : '', valor: ficha.valor ? ficha.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', formas: [] }
+  form = { tarefa: partes()[3], tipo: 'WhatsApp', mensagem: ficha.mensagem || '', data: painel === 'agendar' || painel === 'combinado' ? somaDias(1) : '', texto: painel === 'agendar' ? 'Retornar ao cliente' : '', valor: ficha.valor ? ficha.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', formas: [] }
 }
 const lerValor = (v) => { const t = String(v || '').replace(/[^\d,.]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/\.(?=\d{3}(\D|$))/g, '')) || 0 }
 const partesEnvio = () => (d.forma === 'dividido' ? d.partes.map((p) => ({ forma: p.forma, valor: lerValor(p.valor), parcelas: p.parcelas })) : undefined)
@@ -434,6 +437,7 @@ const ACOES = {
   adiar: () => agir('adiar', 'tarefa', () => ({ tarefa_id: form.tarefa, data: form.data || 'falta' }), 'Data alterada.'),
   agendar: () => agir('agendar', 'agendar', () => ({ texto: form.texto, data: form.data }), 'Próxima ação marcada.'),
   anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto }), 'Conversa anotada no CRM.'),
+  combinado: () => agir('combinado', 'combinado', () => ({ texto: form.texto, proxima: form.proxima, data: form.data }), 'Conversa guardada.'),
   visita: () => agir('visita', 'visita', () => ({ pedido: form.pedido, endereco: form.endereco, data: form.data }), 'Pedido enviado para a instalação.'),
   desmarcar: () => agir('desmarcar', 'desmarcar', () => ({ motivo: form.motivo }), 'Visita cancelada.'),
   perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), 'Marcado como perdido.', () => ir('inicio')),
@@ -479,6 +483,8 @@ const ACOES = {
   },
 }
 raiz.addEventListener('click', (e) => {
+  // abriu o WhatsApp: na volta, a tela já pergunta o que ficou combinado
+  if (e.target.closest('[data-zap]')) { const id = ficha.id; setTimeout(() => { history.replaceState({ n: fundo }, '', `#/ficha/${id}/combinado`); aoTrocar() }, 300); return }
   const b = e.target.closest('button'); if (!b) return
   const x = b.dataset
   if (x.area) { area = x.area; sessionStorage.setItem('area', area); return ir(area === 'entrega' ? 'entrega' : 'vendas') }
@@ -507,7 +513,7 @@ let espera = 0
 raiz.addEventListener('input', (e) => {
   if (e.target.dataset.buscaProjeto !== undefined) { buscaProjeto = e.target.value; const alvo = document.getElementById('projetos-entrega'); if (alvo) alvo.innerHTML = listaProjetosEntrega(); return }
   if (e.target.dataset.busca !== undefined) { busca = e.target.value; raiz.toggleAttribute('data-buscando', !!busca.trim()); document.getElementById('achados').innerHTML = resultado(); return }
-  if (e.target.dataset.formCampo) { form[e.target.dataset.formCampo] = e.target.value; return }
+  if (e.target.dataset.formCampo) { form[e.target.dataset.formCampo] = e.target.value; const a = document.getElementById('abrir-zap'); if (a) a.href = linkZap(); return }
   if (e.target.dataset.entregaCampo) { entrega[e.target.dataset.entregaCampo] = e.target.value; guardarEntrega(); return }
   const k = e.target.dataset.campo; if (!k) return
   const [, i, q] = k.match(/^parte-(\d)-(\w+)$/) || []

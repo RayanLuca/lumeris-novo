@@ -121,7 +121,7 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       const quem = pessoa(await sessao(base, token)).nome;
       return json(await (rota === "pedidos" ? R.pedirAoGestor : R.gerar)(chamar, corpo, quem, apoio()));
     }
-    const o = /^oportunidades\/(\d+)(?:\/(tarefa|agendar|anotar|perder|fechar|visita|desmarcar))?$/.exec(rota);
+    const o = /^oportunidades\/(\d+)(?:\/(tarefa|agendar|anotar|perder|fechar|visita|desmarcar|combinado))?$/.exec(rota);
     if (o && !o[2] && req.method === "GET") return json(await V.ficha(chamar, o[1]));
     if (o && o[2] && req.method === "POST") return json(await V.agir(chamar, o[1], o[2], corpo, pessoa(await sessao(base, token)).nome));
     const m = /^oportunidades\/(\d+)\/pdf$/.exec(rota);
