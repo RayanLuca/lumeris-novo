@@ -2,7 +2,7 @@
 // Cada indicador é clicável: filtra a lista e mostra o que o número conta. #instalacoes/novo e #instalacoes/12 abrem o
 // serviço em página inteira. Servidor: instalacoes.py ("Instalação de projeto" avança o Status dos projetos).
 import { useEffect, useMemo, useState } from 'react'
-import { api, brl, cacheTela, dateBR, useApp } from '../lib'
+import { api, brl, cacheTela, dateBR, MESES_LONGOS, useApp } from '../lib'
 import { Badge, Field, useToast } from '../components/ui'
 import { casaCodigoCliente } from '../lib/codigoCliente'
 import { filtraBusca } from '../lib/busca'
@@ -11,7 +11,7 @@ const ir = (h) => { window.dispatchEvent(new CustomEvent('lumeris:v2-rota', { de
 const hojeIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` }
 const TOM_ST = { concluida: 'ok', cancelada: 'bad', em_andamento: 'warn', programada: 'warn', pendente: 'bad' }
 const FILTRO_VAZIO = { de: '', ate: '', tipo: '', status: '', busca: '', kpi: '' }
-const VAZIO = { vinc: '', cliente: '', tipo: 'instalacao_projeto', equipe_tipo: '', responsavel: '', status: 'sem_programacao', data_entrada: '', prazo_limite: '', data_prevista: '', data_certa: 0, data_conclusao: '', placas: '', custo_terceiro: '', posvenda_prazo: '', posvenda_feito: '', obs: '', conclusao: '' }
+const VAZIO = { vinc: '', cliente: '', tipo: 'instalacao_projeto', equipe_tipo: '', responsavel: '', status: 'sem_programacao', data_entrada: '', prazo_limite: '', data_prevista: '', data_certa: 0, data_conclusao: '', placas: '', custo_terceiro: '', posvenda_prazo: '', posvenda_feito: '', obs: '', conclusao: '', datas_agendamento: [], obs_agendamento: '' }
 const dentro = (d, de, ate) => !!d && (!de || d >= de) && (!ate || d <= ate)
 
 // os indicadores: o número, a explicação e o filtro que aplicam na lista
@@ -42,7 +42,11 @@ function Formulario({ id, op, rows, depois, projetoInicial }) {
   async function salvar(e) {
     e.preventDefault(); setSalvando(true); setErro('')
     const [vt, vr] = ed.vinc ? ed.vinc.split(':') : [null, null]
-    const body = { ...ed, vinc_tab: vt, vinc_ref: vr }
+    // data prevista do formulário e lista de dias do agendamento andam juntas
+    const diasAtuais = atual ? diasDoServico(atual) : []
+    const datas_agendamento = ed.data_prevista && diasAtuais.includes(ed.data_prevista)
+      ? diasAtuais : (ed.data_prevista ? [ed.data_prevista] : [])
+    const body = { ...ed, vinc_tab: vt, vinc_ref: vr, datas_agendamento }
     delete body.vinc
     try {
       if (id) await api(`obras/servicos/${id}`, { method: 'PUT', body }); else await api('obras/servicos', { method: 'POST', body })
@@ -90,6 +94,223 @@ function Formulario({ id, op, rows, depois, projetoInicial }) {
   </form>
 }
 
+// Agendamento de serviços (30/12/2026, pedido do Rayan, igual à aplicação
+// antiga): calendário do mês + lista de projetos/serviços + dias (vários),
+// observações e data confirmada (verde) ou incerta (amarelo). Grava no
+// próprio serviço (datas_agendamento/data_certa), que é o que a TV Mês lê.
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const diasDoServico = (r) => (Array.isArray(r?.datas_agendamento) && r.datas_agendamento.length
+  ? r.datas_agendamento : (r?.data_prevista ? [r.data_prevista] : []))
+
+function Agendador({ rows, op, projetosSem, depois }) {
+  const hoje = new Date()
+  const [busca, setBusca] = useState(''), [sel, setSel] = useState(null)
+  const [datas, setDatas] = useState([]), [dataNova, setDataNova] = useState('')
+  const [certeza, setCerteza] = useState('confirmada'), [obs, setObs] = useState('')
+  const [erro, setErro] = useState(''), [msg, setMsg] = useState(''), [salvando, setSalvando] = useState(false)
+  const [mes, setMes] = useState({ ano: hoje.getFullYear(), mes: hoje.getMonth() })
+
+  const itens = useMemo(() => {
+    const servicos = rows.filter((r) => r.status !== 'cancelada').map((r) => ({
+      kind: 'servico', id: r.id, row: r,
+      nome: r.projeto ? `${r.projeto} · ${r.cliente || 'Cliente não informado'}` : (r.cliente || 'Serviço sem título'),
+      detalhe: `${op.tipos[r.tipo] || r.tipo} · ${r.cliente || 'Cliente não informado'}`,
+      cliente: r.cliente || 'Cliente não informado', tipo: op.tipos[r.tipo] || r.tipo,
+      datas: diasDoServico(r), certeza: r.data_certa ? 'confirmada' : 'incerta',
+      status: op.status[r.status] || r.status,
+    })).sort((a, b) => (a.datas[0] || '9999-99-99').localeCompare(b.datas[0] || '9999-99-99')
+      || a.nome.localeCompare(b.nome, 'pt-BR'))
+    const comServico = new Set(rows.filter((r) => r.vinc_tab).map((r) => `${r.vinc_tab}:${r.vinc_ref}`))
+    const projetos = [
+      ...projetosSem.map((p) => ({ vinc_tab: p.vinc_tab, vinc_ref: p.vinc_ref, codigo: p.id_projeto, cliente: p.cliente })),
+      ...op.projetos.filter((p) => p.vinc_tab === 'manutencao' && !comServico.has(`manutencao:${p.vinc_ref}`)),
+    ].map((p) => ({
+      kind: 'projeto', id: `${p.vinc_tab}:${p.vinc_ref}`, vinc_tab: p.vinc_tab, vinc_ref: p.vinc_ref,
+      nome: p.codigo ? `${p.codigo} · ${p.cliente || 'Cliente não informado'}` : (p.cliente || 'Projeto sem nome'),
+      detalhe: `${p.cliente || 'Cliente não informado'} · Ainda sem serviço cadastrado`,
+      cliente: p.cliente || '', tipo: 'Projeto sem serviço cadastrado',
+      datas: [], certeza: 'confirmada', status: 'Sem serviço cadastrado',
+    }))
+    return [...servicos, ...projetos]
+  }, [rows, op, projetosSem])
+  const visiveis = itens.filter((i) => !busca || semAcento(`${i.nome} ${i.detalhe} ${i.status}`).includes(semAcento(busca)))
+  const atual = sel && itens.find((i) => i.kind === sel.kind && String(i.id) === String(sel.id))
+
+  function selecionar(item) {
+    setSel({ kind: item.kind, id: item.id }); setDatas([...item.datas])
+    setDataNova(item.datas[0] || ''); setObs(item.row?.obs_agendamento || '')
+    setCerteza(item.datas.length && item.certeza === 'incerta' ? 'incerta' : 'confirmada')
+    setErro(''); setMsg('')
+  }
+  function adicionarData() {
+    if (!dataNova) { setErro('Escolha uma data antes de adicionar.'); return }
+    setDatas((d) => [...new Set([...d, dataNova])].sort()); setDataNova(''); setErro('')
+  }
+  async function salvar(e) {
+    e.preventDefault(); setErro(''); setMsg('')
+    if (!atual) { setErro('Selecione um projeto ou serviço na lista antes de salvar.'); return }
+    const dias = [...new Set([...datas, ...(dataNova ? [dataNova] : [])])].sort()
+    if (!dias.length) {
+      if (atual.kind === 'servico' && atual.datas.length) return excluir()
+      setErro('Adicione pelo menos uma data para o serviço.'); return
+    }
+    const body = {
+      datas_agendamento: dias, data_prevista: dias[0],
+      data_certa: certeza === 'confirmada' ? 1 : 0, obs_agendamento: obs.trim(),
+    }
+    setSalvando(true)
+    try {
+      if (atual.kind === 'servico') await api(`obras/servicos/${atual.id}`, { method: 'PUT', body })
+      else await api('obras/servicos', { method: 'POST', body: {
+        ...body, tipo: atual.vinc_tab === 'manutencao' ? 'manutencao_preventiva' : 'instalacao_projeto',
+        vinc_tab: atual.vinc_tab, vinc_ref: atual.vinc_ref, cliente: atual.cliente, status: 'programada',
+      } })
+      depois('Agendamento salvo e integrado ao serviço/projeto.'); ir('instalacoes')
+    } catch (e2) { setErro(e2.message) } finally { setSalvando(false) }
+  }
+  async function excluir() {
+    if (!atual || atual.kind !== 'servico' || !atual.datas.length) {
+      setErro('Selecione um serviço com agendamento para excluir.'); return
+    }
+    const rotulo = atual.datas.map(dateBR).join(', ')
+    if (!window.confirm(`Deseja excluir o agendamento de "${atual.nome}"?\n\nData(s): ${rotulo}\n\nO cadastro do serviço e do projeto será mantido; somente as datas serão removidas do calendário.`)) return
+    setSalvando(true); setErro('')
+    try {
+      await api(`obras/servicos/${atual.id}`, { method: 'PUT', body: {
+        datas_agendamento: [], data_prevista: '', data_certa: 1, obs_agendamento: '',
+      } })
+      setDatas([]); setDataNova(''); setObs(''); setCerteza('confirmada')
+      depois('Agendamento excluído. O serviço permanece cadastrado e saiu do calendário.')
+    } catch (e2) { setErro(e2.message) } finally { setSalvando(false) }
+  }
+
+  const primeiro = (new Date(mes.ano, mes.mes, 1).getDay() + 6) % 7
+  const diasMes = new Date(mes.ano, mes.mes + 1, 0).getDate()
+  const porDia = new Map()
+  for (const i of itens) if (i.kind === 'servico') for (const d of i.datas) {
+    if (!porDia.has(d)) porDia.set(d, [])
+    porDia.get(d).push(i)
+  }
+  const moverMes = (n) => setMes((m) => { const d = new Date(m.ano, m.mes + n, 1); return { ano: d.getFullYear(), mes: d.getMonth() } })
+  const tom = (i) => (i.datas.length ? (i.certeza === 'incerta' ? 'uncertain' : 'scheduled') : 'pending')
+
+  return <div className="card inst-agendador">
+    <div className="ag-header">
+      <div><span className="ag-eyebrow">PLANEJAMENTO OPERACIONAL</span><h2>Novo agendamento</h2>
+        <small className="muted">Escolha um serviço ou projeto, defina o dia e confirme se a data já está fechada.</small></div>
+      <button type="button" className="btn" onClick={() => ir('instalacoes')}>← Voltar para instalações</button>
+    </div>
+    {erro && <div className="err">{erro}</div>}
+    {msg && <div className="inst-explica">{msg}</div>}
+    <section className="ag-calendario" aria-label="Calendário de serviços">
+      <div className="ag-secao-titulo">
+        <div><h3>Calendário de serviços</h3><small>Consulte os mesmos agendamentos da TV Mês e clique em um serviço para editar a data imediatamente.</small></div>
+        <div className="ag-mes-acoes">
+          <button type="button" className="btn sm" aria-label="Mês anterior" onClick={() => moverMes(-1)}>‹</button>
+          <strong>{MESES_LONGOS[mes.mes]} de {mes.ano}</strong>
+          <button type="button" className="btn sm" aria-label="Próximo mês" onClick={() => moverMes(1)}>›</button>
+          <button type="button" className="btn sm" onClick={() => setMes({ ano: hoje.getFullYear(), mes: hoje.getMonth() })}>Hoje</button>
+        </div>
+      </div>
+      <div className="ag-legenda"><span className="scheduled">Data confirmada</span><span className="uncertain">Data incerta</span><span className="pending">Sem data</span></div>
+      <div className="ag-grade">
+        {['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'].map((d) => <div key={d} className="ag-semana">{d}</div>)}
+        {Array.from({ length: primeiro }, (_, i) => <div key={`v${i}`} className="ag-dia empty" />)}
+        {Array.from({ length: diasMes }, (_, i) => {
+          const dia = i + 1
+          const iso = `${mes.ano}-${String(mes.mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+          const evs = porDia.get(iso) || []
+          return <div key={iso} className={'ag-dia' + (iso === hojeIso() ? ' today' : '')}>
+            <strong className="ag-dia-numero">{dia}{iso === hojeIso() ? ' · HOJE' : ''}</strong>
+            <div className="ag-eventos">{evs.slice(0, 3).map((item) => (
+              <button key={item.id} type="button" className={`ag-evento ${tom(item)}`}
+                title={item.row?.obs_agendamento || 'Clique para editar este agendamento'}
+                onClick={() => selecionar(item)}>
+                <b>{item.nome}</b><small>{item.row?.obs_agendamento || item.tipo}</small>
+                <small className="ag-evento-cliente">Cliente: {item.cliente}</small>
+              </button>))}
+              {evs.length > 3 && <small>+{evs.length - 3} serviço(s)</small>}</div>
+            <button type="button" className="ag-adicionar-dia" onClick={() => {
+              setDataNova(iso); setBusca(''); setErro('')
+              setMsg('Data selecionada. Escolha um projeto/serviço e clique em + Adicionar data antes de salvar.')
+            }}>+ Agendar neste dia</button>
+          </div>
+        })}
+      </div>
+    </section>
+    <div className="ag-layout">
+      <section className="ag-picker">
+        <div className="ag-secao-titulo">
+          <div><h3>1. Escolha o projeto ou serviço</h3><small>Selecione um item da lista para editar ou criar um agendamento.</small></div>
+          <span className="ag-contador">{visiveis.length} {visiveis.length === 1 ? 'item' : 'itens'}</span>
+        </div>
+        <label className="ag-busca">Buscar por projeto, cliente ou serviço
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite um nome para localizar..." /></label>
+        <div className="ag-itens">
+          {visiveis.length ? visiveis.map((item) => {
+            const escolhido = atual && atual.kind === item.kind && String(atual.id) === String(item.id)
+            return <button key={`${item.kind}:${item.id}`} type="button" aria-pressed={!!escolhido}
+              className={`ag-item ag-item-${tom(item)}${escolhido ? ' is-selected' : ''}`} onClick={() => selecionar(item)}>
+              <span className="ag-item-dot" aria-hidden="true" />
+              <span className="ag-item-copy"><strong>{item.nome}</strong><small>{item.detalhe}</small>
+                <span className="ag-item-meta">
+                  <span className="ag-item-data">{item.datas.length ? item.datas.map(dateBR).join(' · ') : 'Sem data definida'}</span>
+                  <span className="ag-item-status">{item.datas.length ? (item.certeza === 'incerta' ? 'Data incerta' : 'Data confirmada') : item.status}</span>
+                </span></span>
+              <span className="ag-item-seta" aria-hidden="true">{escolhido ? '✓' : '›'}</span>
+            </button>
+          }) : <div className="ag-vazio">Nenhum projeto ou serviço encontrado com essa busca.</div>}
+        </div>
+      </section>
+      <form className="ag-editor" onSubmit={salvar}>
+        <div className="ag-secao-titulo">
+          <div><h3>2. Defina a data</h3><small>As alterações serão salvas no registro do ERP.</small></div>
+          <span className="ag-contador">02</span>
+        </div>
+        <div className="ag-selecionado"><span className="ag-selecionado-icone">✓</span>
+          {atual ? <div><strong>{atual.nome}</strong><small>{atual.cliente} · {atual.tipo}</small>
+            <small>{atual.datas.length ? `Agendado para ${atual.datas.map(dateBR).join(', ')}` : 'Este item ainda não possui data definida.'}</small></div>
+            : <div><strong>Nenhum item selecionado</strong><small>Escolha um serviço ou projeto na lista à esquerda.</small></div>}
+        </div>
+        <label className="ag-data">Dia programado para execução
+          <input type="date" value={dataNova} onChange={(e) => setDataNova(e.target.value)} />
+          <button type="button" className="btn" onClick={adicionarData}>+ Adicionar data</button>
+          <small>Adicione todos os dias em que a equipe trabalhará neste projeto. O mesmo serviço aparecerá em cada data selecionada.</small>
+          <span className="ag-datas">
+            {datas.length ? datas.map((d) => <span key={d} className="ag-data-chip">{dateBR(d)}
+              <button type="button" aria-label={`Remover ${dateBR(d)}`} onClick={() => setDatas((x) => x.filter((y) => y !== d))}>×</button></span>)
+              : <small className="muted">Nenhuma data adicionada ainda. Escolha uma data acima e clique em “Adicionar data”.</small>}
+          </span>
+        </label>
+        <label className="ag-obs">Observações do agendamento
+          <textarea rows={4} maxLength={2000} value={obs} onChange={(e) => setObs(e.target.value)}
+            placeholder="Ex.: cliente pediu para chegar após as 9h, confirmar acesso ao telhado, levar equipamento específico..." />
+          <small>Registre detalhes importantes para a equipe. As observações serão salvas junto com o agendamento.</small>
+        </label>
+        <fieldset className="ag-certeza"><legend>3. Como está a definição dessa data?</legend>
+          <label className="ag-certeza-opcao is-confirmed">
+            <input type="radio" name="certezaAgendamento" value="confirmada" checked={certeza === 'confirmada'} onChange={() => setCerteza('confirmada')} />
+            <span className="ag-certeza-marca">✓</span>
+            <span><strong>Data confirmada</strong><small>O dia já foi combinado e está definido.</small></span>
+          </label>
+          <label className="ag-certeza-opcao is-uncertain">
+            <input type="radio" name="certezaAgendamento" value="incerta" checked={certeza === 'incerta'} onChange={() => setCerteza('incerta')} />
+            <span className="ag-certeza-marca">?</span>
+            <span><strong>Data incerta</strong><small>O dia é uma previsão e ainda pode mudar.</small></span>
+          </label>
+        </fieldset>
+        <div className="ag-dica"><strong>Dica</strong><span>Datas confirmadas aparecem em verde no calendário da TV; datas incertas aparecem em amarelo; itens sem data ficam em vermelho.</span></div>
+        <div className="ag-acoes">
+          {atual?.kind === 'servico' && atual.datas.length > 0 &&
+            <button type="button" className="ag-excluir" disabled={salvando} onClick={excluir}>Excluir agendamento</button>}
+          <span style={{ marginLeft: 'auto' }} />
+          <button className="btn pri" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar agendamento'}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
 export default function Instalacoes({ rota = 'instalacoes' }) {
   const { refreshKey } = useApp()
   const [sub0, qs] = (rota.split('/')[1] || '').split('?')
@@ -111,6 +332,7 @@ export default function Instalacoes({ rota = 'instalacoes' }) {
   if (!d || !op) return <div className="card">{erro || 'Carregando…'}</div>
   const depois = (msg) => { setToast(msg); load() }
   if (sub === 'novo') return <>{toast}<Formulario key="novo" op={op} rows={rows} depois={depois} projetoInicial={new URLSearchParams(qs || '').get('projeto')} /></>
+  if (sub === 'agendar') return <>{toast}<Agendador op={op} rows={rows} projetosSem={d.projetos_sem_servico} depois={depois} /></>
   if (/^\d+$/.test(sub)) return <>{toast}<Formulario key={sub} id={Number(sub)} op={op} rows={rows} depois={depois} /></>
   const kpiAtual = KPIS.find(([c]) => c === f.kpi)
   const efic = doPeriodo.filter((r) => r.status === 'concluida' && (r.custo_terceiro || r.custo_proprio))
@@ -122,7 +344,7 @@ export default function Instalacoes({ rota = 'instalacoes' }) {
     {toast}
     <div className="card">
       <div className="panel-head"><div><h2>Agenda e desempenho</h2><small className="muted">Serviços de campo: instalações, manutenções, retrabalho e pós-venda. Clique num indicador para ver na lista o que ele conta.</small></div>
-        <div className="toolbar" style={{ marginLeft: 'auto' }}><button className="btn pri" onClick={() => ir('instalacoes/novo')}>Novo serviço / instalação</button></div></div>
+        <div className="toolbar" style={{ marginLeft: 'auto' }}><button className="btn inst-agendar-btn" onClick={() => ir('instalacoes/agendar')}>Novo agendamento</button><button className="btn pri" onClick={() => ir('instalacoes/novo')}>Novo serviço / instalação</button></div></div>
       {erro && <div className="err">{erro}</div>}
       <div className="inst-kpis">
         {KPIS.map(([c, l, fn, expl, tom]) => { const n = doPeriodo.filter((r) => fn(r, f)).length
@@ -155,7 +377,7 @@ export default function Instalacoes({ rota = 'instalacoes' }) {
         <td><Badge tone={TOM_ST[r.status] || (r.status.startsWith('aguardando') ? 'warn' : '')}>{op.status[r.status]}</Badge>{r.atrasado && <> <Badge tone="bad">em atraso</Badge></>}</td>
         <td>{op.tipos[r.tipo]}</td><td>{r.projeto || '–'}</td><td>{r.cliente || '–'}</td><td>{r.responsavel || <span className="muted">sem responsável</span>}</td>
         <td>{dateBR(r.data_entrada)}</td><td>{dateBR(r.prazo_limite)}</td>
-        <td>{r.data_prevista ? <>{dateBR(r.data_prevista)} <small className="muted">{r.data_certa ? 'confirmada' : 'a confirmar'}</small></> : <span className="muted">sem data</span>}</td>
+        <td>{r.data_prevista ? <span title={diasDoServico(r).map(dateBR).join(', ')}>{dateBR(r.data_prevista)}{diasDoServico(r).length > 1 ? ` +${diasDoServico(r).length - 1} dia(s)` : ''} <small className="muted">{r.data_certa ? 'confirmada' : 'a confirmar'}</small></span> : <span className="muted">sem data</span>}</td>
         <td>{dateBR(r.data_conclusao)}</td>
         <td>{r.posvenda_feito ? `feito ${dateBR(r.posvenda_feito)}` : r.posvenda_pendente ? <span className={r.posvenda_atrasado ? 'neg' : ''}>até {dateBR(r.posvenda_prazo)}</span> : '–'}</td>
         <td className="num">{r.placas ?? '–'}</td></tr>)}

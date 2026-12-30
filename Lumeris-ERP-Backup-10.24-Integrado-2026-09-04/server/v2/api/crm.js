@@ -2055,17 +2055,22 @@ async function calendarioTvMes(periodo) {
       vinc.set(`${tab}:${toInt(r.id)}`, r);
   }
   const itens = [];
+  const { datasDoServico } = require("./obras");
   for (const x of rows) {
     const proj = vinc.get(`${x.vinc_tab}:${toInt(x.vinc_ref)}`) || null;
-    const data = truthy(x.data_prevista) ? str(x.data_prevista).slice(0, 10) : "";
+    // Agendamento de vários dias (30/12/2026): o mesmo serviço aparece em
+    // cada dia da lista; data é o primeiro dia (lista lateral/contadores
+    // contam o serviço uma vez, como na aplicação antiga).
+    const datas = datasDoServico(x);
+    const data = datas[0] || "";
     const aberto = x.status !== "concluida";
-    if (!aberto && !data.startsWith(periodo)) continue; // concluído só aparece no mês dele
+    if (!aberto && !datas.some((d) => d.startsWith(periodo))) continue; // concluído só aparece no mês dele
     itens.push({
       id: x.id, projeto: proj ? proj.id_projeto : null,
       cliente: truthy(x.cliente) ? x.cliente : (proj ? proj.cliente : null),
       tipo: TV_TIPOS[x.tipo] || x.tipo || "Serviço", status: TV_STATUS[x.status] || x.status || "Sem status",
-      data, certeza: !data ? "sem_data" : (x.data_certa ? "confirmada" : "incerta"),
-      responsavel: x.responsavel || null, obs: x.obs || x.conclusao || null, aberto,
+      data, datas, certeza: !data ? "sem_data" : (x.data_certa ? "confirmada" : "incerta"),
+      responsavel: x.responsavel || null, obs: x.obs_agendamento || x.obs || x.conclusao || null, aberto,
     });
   }
   const comServico = new Set(rows.filter((r) => r.vinc_tab === "instalacao" && truthy(r.vinc_ref)).map((r) => toInt(r.vinc_ref)));
