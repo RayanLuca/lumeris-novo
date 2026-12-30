@@ -2080,14 +2080,8 @@ async function calendarioTvMes(periodo) {
     itens.push({ id: `sem-${r.id}`, projeto: r.id_projeto, cliente: r.cliente, tipo: "Sem serviço cadastrado",
       status: "Sem serviço cadastrado", data: "", certeza: "sem_data", responsavel: null, obs: null, aberto: true });
   }
-  // Agenda inteira do mês: compromissos, rotinas, travas e tarefas do CRM.
-  for (const o of await require("./agenda").ocorrenciasTvMes(periodo)) {
-    itens.push({ id: `agenda-${o.tipo}-${o.ref}-${o.data}`, projeto: null,
-      cliente: o.responsavel || null, titulo: o.titulo,
-      tipo: o.bloqueio ? "Agenda travada" : (o.categoria || (o.tipo === "rot" ? "Rotina" : o.tipo === "crm" ? "CRM" : "Compromisso")),
-      status: o.feito ? "Feito" : "Agendado", data: str(o.data).slice(0, 10), certeza: "confirmada",
-      responsavel: o.responsavel || null, hora: o.hora_ini || null, obs: o.descricao || o.obs || null, aberto: !o.feito });
-  }
+  // Só agendamentos de Instalações (serviços/projetos) entram na TV Mês;
+  // a Agenda pessoal (compromissos/rotinas/travas/tarefas) fica fora (30/12/2026).
   itens.sort((a, b) => (a.data || "9999-99-99").localeCompare(b.data || "9999-99-99") ||
     str(a.projeto || a.cliente).localeCompare(str(b.projeto || b.cliente), "pt-BR"));
   return itens;

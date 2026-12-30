@@ -1,4 +1,4 @@
-// TV Mês: calendário de serviços + todos os afazeres da Agenda (30/12/2026).
+// TV Mês: calendário só dos agendamentos de Instalações, sem Agenda pessoal (30/12/2026).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,7 +6,6 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const tv = fs.readFileSync(path.join(root, 'src/v2/pages/TvRanking.jsx'), 'utf8');
 const crm = fs.readFileSync(path.join(root, 'server/v2/api/crm.js'), 'utf8');
-const agenda = fs.readFileSync(path.join(root, 'server/v2/api/agenda.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src/v2/modulos-oficial.css'), 'utf8');
 
 test('TV Mês alterna ranking/calendário a cada 30s; TV Ano não alterna', () => {
@@ -14,13 +13,13 @@ test('TV Mês alterna ranking/calendário a cada 30s; TV Ano não alterna', () =
   assert.match(tv, /modo === 'mes' && calendario/);
 });
 
-test('calendário vem junto do ranking e lê serviços + Agenda inteira', () => {
+test('calendário vem junto do ranking e lê só serviços/projetos de Instalações', () => {
   assert.match(crm, /out\.calendario = await calendarioTvMes\(periodo\)/);
   assert.match(crm, /FROM servicos WHERE status<>'cancelada'/);
-  assert.match(crm, /ocorrenciasTvMes\(periodo\)/);
-  // Agenda sem filtro de dono/tipo: chefe, todos, ocorrências expandidas
-  assert.match(agenda, /periodo\(ctx, de, ate, hojeIso\(\), 0, "todos"\)/);
-  assert.match(agenda, /return p\.ocorrencias/);
+  assert.match(crm, /FROM instalacao ORDER BY id DESC/);
+  // Agenda pessoal fora da TV: sem compromissos, rotinas, travas ou tarefas
+  assert.doesNotMatch(crm, /ocorrenciasTvMes/);
+  assert.doesNotMatch(crm, /agenda-\$\{o\.tipo\}/);
 });
 
 test('cores: confirmada verde, incerta amarela, sem data vermelha', () => {
@@ -31,16 +30,12 @@ test('cores: confirmada verde, incerta amarela, sem data vermelha', () => {
   assert.match(css, /\.tvcal-sidebar-list::-webkit-scrollbar/);
 });
 
-test('tipos diferentes da Agenda entram no calendário (simulação da mescla)', () => {
-  const ocorrencias = [
-    { tipo: 'cal', ref: 1, data: '2026-12-10', titulo: 'Reunião', categoria: 'Gestão', hora_ini: '09:00' },
-    { tipo: 'rot', ref: 2, data: '2026-12-07', titulo: 'Conciliação', categoria: 'Bancos', hora_ini: '08:00' },
-    { tipo: 'crm', ref: 3, data: '2026-12-11', titulo: 'Ligar: cliente', categoria: 'CRM' },
-    { tipo: 'cal', ref: 4, data: '2026-12-25', titulo: 'Recesso', bloqueio: true },
+test('certo, incerto e sem data seguem separados nos serviços', () => {
+  const itens = [
+    { id: 1, certeza: 'confirmada' }, { id: 2, certeza: 'incerta' }, { id: 3, certeza: 'sem_data' },
   ];
-  const tipos = ocorrencias.map((o) => o.bloqueio ? 'Agenda travada' : (o.categoria || o.tipo));
-  assert.deepEqual(tipos, ['Gestão', 'Bancos', 'CRM', 'Agenda travada']);
-  assert.match(crm, /o\.bloqueio \? "Agenda travada"/);
+  assert.deepEqual(itens.map((i) => i.certeza), ['confirmada', 'incerta', 'sem_data']);
+  assert.match(crm, /certeza: !data \? "sem_data" : \(x\.data_certa \? "confirmada" : "incerta"\)/);
 });
 
 test('CSS do calendário não quebra o visual global (chaves balanceadas)', () => {
