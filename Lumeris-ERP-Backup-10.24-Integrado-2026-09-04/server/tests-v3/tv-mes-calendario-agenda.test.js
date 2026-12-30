@@ -42,3 +42,12 @@ test('tipos diferentes da Agenda entram no calendário (simulação da mescla)',
   assert.deepEqual(tipos, ['Gestão', 'Bancos', 'CRM', 'Agenda travada']);
   assert.match(crm, /o\.bloqueio \? "Agenda travada"/);
 });
+
+test('CSS do calendário não quebra o visual global (chaves balanceadas)', () => {
+  // Regressão 30/12/2026: uma chave aberta sem fechar aninhava todo o CSS
+  // seguinte no bundle e a aplicação inteira perdia os estilos.
+  const abre = (css.match(/\{/g) || []).length;
+  const fecha = (css.match(/\}/g) || []).length;
+  assert.equal(abre, fecha);
+  assert.doesNotMatch(css, /\.tv-tela\.tv-calendario \{\s*\.v2-app/);
+});
