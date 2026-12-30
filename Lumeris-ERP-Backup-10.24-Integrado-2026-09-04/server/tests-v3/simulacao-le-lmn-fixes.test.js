@@ -71,8 +71,9 @@ test("agenda: cronograma desenha compromisso único e filtro fica claro", () => 
   const src = ler("src/v2/pages/Agenda.jsx");
   assert.match(src, /unicosSem/);
   assert.match(src, /compromisso único/);
-  assert.match(src, /só a sua agenda/);
-  assert.match(src, /prefVerSalva/);
+  // 30/12/2026: por pedido do usuário, abre sempre na própria agenda, com a escolha de quem ver no alto
+  assert.match(src, /Ver a agenda de/);
+  assert.doesNotMatch(src, /prefVerSalva/);
 });
 
 test("listas: cache da última leitura e guarda de resposta fora de ordem", () => {

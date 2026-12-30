@@ -8,7 +8,7 @@
 // AcessoUsuarios.equipeDe (áreas do funcionário + equipe_mais - equipe_menos).
 // IllegalArgumentException do Java vira ApiError 400; SecurityException, 403.
 const { one, all, transacao } = require("../core/database");
-const { ApiError, trilha } = require("../core/auth-util");
+const { ApiError, trilha, trilhaLinha } = require("../core/auth-util");
 const {
   truthy, ou, s, str, toInt, parseDate, diasNoMes, isoDia, wd, somarDias,
   diffDias, hojeIso, br, asList, asMap,
@@ -108,6 +108,19 @@ async function contexto(quem, ip, usuario) {
 }
 
 // ------------------------------------------------------------------ agenda de cada login
+// 30/12/2026: o que veio do sistema antigo tem só o nome digitado em "responsável", sem login. Quando esse nome é de
+// um único login, o compromisso é dele; quando não dá para saber, fica como "sem dono" e não entra na agenda de ninguém.
+async function donosPorNome() {
+  const rows = await all("SELECT id, usuario, nome FROM acesso_usuarios WHERE bloqueado=0");
+  const n = (v) => semAcento(v).trim().toLowerCase().replace(/\s+/g, " ");
+  return (x) => {
+    if (truthy(x.bloqueio) || truthy(x.dono_id) || !truthy(x.responsavel)) return x;
+    const r = n(x.responsavel);
+    const exatos = rows.filter((u) => n(u.usuario) === r || n(u.nome) === r);
+    const achou = exatos.length ? exatos : rows.filter((u) => n(u.nome).split(" ").includes(r));
+    return achou.length === 1 ? { ...x, dono_id: achou[0].id } : x;
+  };
+}
 async function pessoas(ctx, soEquipe) {
   let rows;
   try {
@@ -134,8 +147,9 @@ async function dono(ctx, d, atual) {
   return id;
 }
 
-function podeMexer(ctx, row, acao) {
+async function podeMexer(ctx, row0, acao) {
   if (ctx.chefe) return;
+  const row = (await donosPorNome())(row0);
   if (truthy(row.bloqueio)) {
     if (ctx.funcao("travar_agenda")) return;
     throw proibido('Só quem tem acesso total ou a função "Travar a agenda de todos" mexe na trava da agenda.');
@@ -192,7 +206,7 @@ async function salvarItem(ctx, d, iid0) {
   if (iid0 !== null) {
     antes = await one("SELECT * FROM agenda_itens WHERE id=$1", [iid0]);
     if (!antes) throw erro("Compromisso não encontrado.");
-    podeMexer(ctx, antes, "alterar");
+    await podeMexer(ctx, antes, "alterar");
   }
   const bloqueio = sim(d.bloqueio) ? 1 : 0;
   if (bloqueio === 1 && !ctx.funcao("travar_agenda")) {
@@ -275,7 +289,7 @@ async function salvarItem(ctx, d, iid0) {
 async function excluirItem(ctx, iid) {
   const r = await one("SELECT * FROM agenda_itens WHERE id=$1", [iid]);
   if (!r) return;
-  podeMexer(ctx, r, "excluir");
+  await podeMexer(ctx, r, "excluir");
   await transacao(async (tx) => {
     await tx.query("DELETE FROM agenda_feitos WHERE tipo='cal' AND ref=$1", [iid]);
     await tx.query("DELETE FROM agenda_itens WHERE id=$1", [iid]);
@@ -412,7 +426,7 @@ async function criarRotinas(ctx, d) {
 async function salvarRotina(ctx, rid, d) {
   const r = await one("SELECT * FROM agenda_rotinas WHERE id=$1", [rid]);
   if (!r) throw erro("Rotina não encontrada.");
-  podeMexer(ctx, r, "alterar");
+  await podeMexer(ctx, r, "alterar");
   const dia = "dia_semana" in d ? diaSemana(d.dia_semana) : toInt(r.dia_semana);
   const corte = parseDate(d.a_partir);
   const ini = parseDate(r.de);
@@ -441,7 +455,7 @@ async function salvarRotina(ctx, rid, d) {
 async function excluirRotina(ctx, rid, aPartir) {
   const corte = parseDate(aPartir);
   const r = await one("SELECT * FROM agenda_rotinas WHERE id=$1", [rid]);
-  if (r) podeMexer(ctx, r, "remover");
+  if (r) await podeMexer(ctx, r, "remover");
   await transacao(async (tx) => {
     if (corte !== null) await tx.query("UPDATE agenda_rotinas SET ate=$1 WHERE id=$2", [somarDias(corte, -1), rid]);
     else {
@@ -476,7 +490,7 @@ async function marcar(ctx, d) {
   const row = await one(`SELECT * FROM ${tab} WHERE id=$1`, [ref]);
   if (!row) throw erro("Tarefa não encontrada.");
   if (truthy(row.bloqueio)) throw erro("A trava da agenda não é tarefa: não se marca como feita.");
-  podeMexer(ctx, row, "marcar como feito");
+  await podeMexer(ctx, row, "marcar como feito");
   await transacao(async (tx) => {
     if (desfazer) {
       await tx.query("DELETE FROM agenda_feitos WHERE tipo=$1 AND ref=$2 AND data=$3", [tipo, ref, data]);
@@ -514,20 +528,46 @@ async function reagendar(ctx, d) {
   await salvarItem(ctx, { ...it, data, hora_ini: hi, hora_fim: hf }, ref);
 }
 
+// 30/12/2026: passa de uma vez os compromissos sem dono (vindos do sistema antigo) para a agenda de uma pessoa.
+// Só preenche quem está sem dono: nunca tira de alguém.
+// O que nasceu em projetos, instalação, CRM ou comercial vem separado e desmarcado (pedido do usuário).
+const TELAS_OUTROS = new Set(["comercial", "crm", "instalacoes", "obras", "entregas", "campo", "projeto360", "statusprojetos"]);
+const deOutroModulo = (x) => TELAS_OUTROS.has(s(x.tela)) || /projeto|instala|visita|vistoria|entrega|manuten|crm|comercial/.test(semAcento(x.categoria).toLowerCase());
+async function passar(ctx, d) {
+  if (!ctx.chefe) throw proibido("Só o administrador define o dono dos compromissos sem dono.");
+  const id = parseLong(d.dono_id, "Escolha a pessoa."), p = await one("SELECT nome FROM acesso_usuarios WHERE id=$1 AND bloqueado=0", [id]);
+  if (!p) throw erro("Login não encontrado para esta agenda.");
+  const ids = (l) => [...new Set(asList(l).map(toInt).filter((x) => x > 0))];
+  const pedidos = [["agenda_itens", ids(d.itens)], ["agenda_rotinas", ids(d.rotinas)]];
+  if (!pedidos.some(([, l]) => l.length)) throw erro("Marque pelo menos um compromisso.");
+  return transacao(async (tx) => {
+    let total = 0;
+    for (const [tab, l] of pedidos) for (const x of l) {
+      const antes = await tx.one(`SELECT id, dono_id, responsavel FROM ${tab} WHERE id=$1 AND dono_id IS NULL${tab === "agenda_itens" ? " AND COALESCE(bloqueio,0)=0" : ""} FOR UPDATE`, [x]);
+      if (!antes) continue;
+      await tx.query(`UPDATE ${tab} SET dono_id=$1, responsavel=$2 WHERE id=$3`, [id, p.nome, x]);
+      await tx.query(...trilhaLinha(ctx.quem, ctx.ip, "definir dono da agenda", tab, x, antes, { ...antes, dono_id: id, responsavel: p.nome }));
+      total++;
+    }
+    return { total, nome: p.nome };
+  });
+}
+
 // ------------------------------------------------------------------ de quem é a agenda na tela
 // alvo: null = todos; número = uma pessoa; Set = equipe.
 function alvo(ctx, ver) {
   const todos = ctx.chefe || ctx.funcao("ver_agenda_todos");
   if (!todos && !ctx.gestor) return { alvo: ctx.eu, semDono: false };
+  if (ver === "sem" && todos) return { alvo: "sem", semDono: true };
   if (ver === "todos" || (ctx.eu === null && !truthy(ver))) {
     return todos ? { alvo: null, semDono: true } : { alvo: ctx.equipe, semDono: false };
   }
   const vs = s(ver);
   if (vs !== "" && /^\d+$/.test(vs)) {
     const v = Number(vs);
-    if (todos || ctx.naEquipe(v)) return { alvo: v, semDono: v === ctx.eu && ctx.chefe };
+    if (todos || ctx.naEquipe(v)) return { alvo: v, semDono: false };
   }
-  return { alvo: ctx.eu, semDono: ctx.chefe };
+  return { alvo: ctx.eu, semDono: false };
 }
 
 function filtro(al) {
@@ -535,6 +575,7 @@ function filtro(al) {
     if (truthy(x.bloqueio)) return true;
     if (al.alvo === null) return true;
     const dn = x.dono_id;
+    if (al.alvo === "sem") return !truthy(dn);
     if (al.alvo instanceof Set) return dn !== null && dn !== undefined && al.alvo.has(toInt(dn));
     return (dn !== null && dn !== undefined && toInt(dn) === al.alvo) || (al.semDono && (dn === null || dn === undefined));
   };
@@ -550,6 +591,8 @@ async function tarefasCrm(de, ate, alvoAlvo, hoje) {
     if (!ord.length) return [];
     sql += ` AND a.responsavel_id IN (${ord.map((_, i) => `$${args.length + i + 1}`).join(",")})`;
     args.push(...ord);
+  } else if (alvoAlvo === "sem") {
+    sql += " AND a.responsavel_id IS NULL";
   } else if (alvoAlvo !== null) {
     sql += ` AND a.responsavel_id=$${args.length + 1}`;
     args.push(alvoAlvo);
@@ -578,8 +621,13 @@ async function periodo(ctx, de0, ate0, hoje, diasAtraso, ver) {
   const al = alvo(ctx, ver);
   const ok = filtro(al);
   const fer = await feriados();
-  const cal = (await itens()).filter(ok);
-  const rot = (await rotinas()).filter(ok);
+  const comDonoCerto = await donosPorNome();
+  const todosItens = (await itens()).map(comDonoCerto), todasRotinas = (await rotinas()).map(comDonoCerto);
+  const semDono = (l, tipo) => l.filter((x) => truthy(x.ativo) && !truthy(x.bloqueio) && !truthy(x.dono_id))
+    .map((x) => ({ tipo, id: x.id, outro: deOutroModulo(x), categoria: x.categoria, titulo: x.titulo, responsavel: x.responsavel, rec: x.rec, data: x.data, dia: x.dia, modo: x.modo, ajuste: x.ajuste, dia_semana: x.dia_semana, hora_ini: x.hora_ini }));
+  const orfaos = ctx.chefe || ctx.funcao("ver_agenda_todos") ? [...semDono(todosItens, "cal"), ...semDono(todasRotinas, "rot")] : [];
+  const cal = todosItens.filter(ok);
+  const rot = todasRotinas.filter(ok);
   const lim = somarDias(hoje, -diasAtraso);
   const lo = de < lim ? de : lim;
   const feitos = new Map();
@@ -664,6 +712,7 @@ async function periodo(ctx, de0, ate0, hoje, diasAtraso, ver) {
     categorias: CATEGORIAS, telas: TELAS, chefe: ctx.chefe,
     eu: ctx.usuario ? ctx.usuario.id : null,
     ver: al.alvo === null || al.alvo instanceof Set ? "todos" : al.alvo,
+    sem_dono: orfaos.length, sem_dono_lista: al.alvo === "sem" && ctx.chefe ? orfaos : [],
     pessoas: await visiveis(ctx), pode_travar: ctx.funcao("travar_agenda"), gestor: ctx.gestor,
     dono_opcoes: ctx.chefe || ctx.gestor ? await pessoas(ctx, true) : [],
   };
@@ -742,6 +791,7 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
     p1 === "itens" || p1 === "rotinas" ||
     (p1 === "feito" && method === "POST") ||
     (p1 === "reagendar" && method === "PUT") ||
+    (p1 === "passar" && method === "PUT") ||
     (p1 === "modelo" && method === "POST") ||
     (p1 === "avisos" && method === "GET") ||
     (p1 === "" && method === "GET");
@@ -761,6 +811,7 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
     return ok({ ok: true });
   }
   if (p1 === "feito") { await marcar(ctx, d); return ok({ ok: true }); }
+  if (p1 === "passar") return ok(await passar(ctx, d));
   if (p1 === "reagendar") { await reagendar(ctx, d); return ok({ ok: true }); }
   if (p1 === "modelo") return ok(await carregarModelo(ctx, truthy(d.qual) ? str(d.qual) : "tudo"));
   if (p1 === "avisos") return ok(await avisos(ctx));
