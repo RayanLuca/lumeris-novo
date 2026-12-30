@@ -2298,6 +2298,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         const acao = partes[3];
         if (acao === "pasta" && method === "POST") return ok(await require("./pasta-proposta").garantirPasta(rid));
         if (acao === "valor" && method === "PUT") return ok(await require("./crm-valor").alterarValor({ historico, registrarTrilha, agoraIso, agoraTxt, GESTAO }, ctx, quem, ip, rid, corpo));
+        if (acao === "vendedor" && method === "PUT") return ok(await require("./crm-vendedor").alterarVendedor({ historico, registrarTrilha, agoraIso, GESTAO, vendedorValido }, ctx, quem, ip, rid, corpo));
         if (acao === "documento" && method === "PUT") {
           await transacao((tx) => require("./crm-dados").salvarDocumento(tx, { quem, ip, registrarTrilha, agoraIso }, rid, corpo.cpf_cnpj));
           return ok(await obterOportunidade(ctx, rid));

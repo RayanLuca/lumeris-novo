@@ -14,6 +14,7 @@ import PropostaModelo from './PropostaModelo'
 import ContratoModal from './Contrato'
 import DadosContrato from './DadosContrato'
 import ValorCombinado, { ValorEditavel } from '../components/ValorCombinado'
+import VendedorVenda from '../components/VendedorVenda'
 import { CancelarVisita, PedirVisita, situacaoVisita, visitaAberta } from '../components/VisitaTecnica'
 import { AvisoRepetido, BuscaUnica, CampoCidade, camposDoCep } from '../components/DadosCrm'
 import WhatsappCrm from '../components/WhatsappCrm'
@@ -149,7 +150,7 @@ function SecTipo({ o, travado, escolher }) {
 
 // ------------------------------------------------------------------ 2. dados
 // oportunidade nova: tudo fica na tela até "Abrir oportunidade". Aberta, cada campo salva sozinho ao sair dele.
-function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor, gravar, digitar, sair, estado, documento }) {
+function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor, mudarVendedor, gravar, digitar, sair, estado, documento }) {
   const u = (k) => (e) => digitar(k, e.target.value)
   const campo = (k, extra = {}) => ({ value: o[k] ?? '', onChange: u(k), onBlur: sair, ...extra })
   const [avisoCad, setAvisoCad] = useState(''), numeroRef = useRef(null), cepVisto = useRef(o.cep || ''), [doc, setDoc] = useState('')
@@ -191,7 +192,9 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor
         : x.cliente_id ? {} : { cliente_nome: x.cliente_nome || conta.titular }) }))
     setLeitura(null)
   }
-  return <fieldset disabled={ganho} style={{ border: 0, padding: 0, margin: 0 }}>
+  // vendida: os campos travam, menos o vendedor, que o administrador e o financeiro ainda trocam
+  const trava = { disabled: ganho, style: { display: 'contents' } }
+  return <div><fieldset {...trava}>
     <div className="dados-topo"><h2 className="op-h">Dados da oportunidade</h2>{o.id && !ganho && <span className={'dados-salvo ' + estado.tipo} role="status">{estado.texto}{estado.tipo === 'erro' && <> <button type="button" className="link" onClick={estado.repetir}>tentar de novo</button></>}</span>}</div>
     <div className="sub">Tipo: <b>{op.tipos[o.tipo] || '–'}</b>{!ganho && <> · <button type="button" className="link" onClick={trocarTipo}>trocar o tipo</button></>}</div>
     {!ganho && <BuscaUnica o={o} preencher={preencher} usarCliente={usarCliente} abrir={abrir} />}
@@ -215,21 +218,23 @@ function SecDados({ o, setO, op, ganho, salvar, salvando, trocarTipo, mudarValor
       <Field label="Cidade"><CampoCidade valor={o.cidade} digitar={digitar} gravar={gravar} cepAchado={cepSaiu} /></Field>
       <Field label="Origem do contato"><select value={o.origem || ''} onChange={(e) => gravar({ origem: e.target.value })}><option value="">–</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}</select></Field>
     </div>{avisoCad && <div className="note warn" style={{ marginTop: 8 }}>{avisoCad}</div>}</div>
+    </fieldset>
     <div className="fgrp"><h4>Negócio</h4><div className="fields">
-      {o.id ? <Field label="Valor"><ValorEditavel o={o} onClick={mudarValor} travado={ganho} /></Field>
+      <fieldset {...trava}>{o.id ? <Field label="Valor"><ValorEditavel o={o} onClick={mudarValor} travado={ganho} /></Field>
         : <Field label="Valor estimado"><input {...campo('valor_estimado', { inputMode: 'decimal' })} /></Field>}
       {o.tipo === 'instalacao' && <><Field label="Módulos"><input {...campo('modulos', { inputMode: 'numeric' })} /></Field>
-        <Field label="Potência (kWp)"><input {...campo('potencia_kwp', { inputMode: 'decimal' })} /></Field></>}
-      <Field label="Vendedor">{op.gestao
+        <Field label="Potência (kWp)"><input {...campo('potencia_kwp', { inputMode: 'decimal' })} /></Field></>}</fieldset>
+      <Field label="Vendedor">{ganho && op.gestao ? <div style={{ minHeight: 36, display: 'flex', alignItems: 'center' }}><VendedorEditavel o={o} onClick={mudarVendedor} /></div> : op.gestao
         ? <select value={o.vendedor || ''} onChange={(e) => gravar({ vendedor: e.target.value })}><option value="">{op.eu ? `${op.eu.nome} (eu)` : '–'}</option>{op.vendedores.filter((x) => !op.eu || x !== op.eu.nome).map((x) => <option key={x}>{x}</option>)}</select>
         : <div style={{ minHeight: 36, display: 'flex', alignItems: 'center' }}><b>{o.vendedor || op.eu?.nome || '–'}</b></div>}</Field>
       {o.etapa === 'PERDIDO' && <Field label="Motivo da perda *"><input {...campo('motivo_perda')} /></Field>}
     </div></div>
-    <Field label="Observação"><textarea className="cresce" rows={3} {...campo('obs')} /></Field>
+    <fieldset {...trava}><Field label="Observação"><textarea className="cresce" rows={3} {...campo('obs')} /></Field></fieldset>
     {!o.id && <div className="toolbar" style={{ marginTop: 12 }}><button className="btn pri" disabled={salvando} onClick={salvar}>Abrir oportunidade</button>
       <span className="muted">Ao abrir, as outras etapas do menu ficam liberadas e o projeto recebe o ID.</span></div>}
-  </fieldset>
+  </div>
 }
+const VendedorEditavel = ({ o, onClick }) => <button type="button" className="valor-edit" title="Trocar quem fez a venda" aria-label={`${o.vendedor || 'Sem vendedor'}: trocar o vendedor`} onClick={onClick}><b>{o.vendedor || '–'}</b><span>alterar</span></button>
 
 // ------------------------------------------------------------------ 4. fotos e documentos
 const CATS = [['conta_energia', 'Conta de energia'], ['foto', 'Foto do local'], ['documento', 'Documento']]
@@ -462,7 +467,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
   const [valor, setValor] = useState(false), [versao, setVersao] = useState(0), propostaSuja = useRef(false)
   const mudarValor = () => (propostaSuja.current ? setToast('Salve a proposta da etapa 3 antes de mudar o valor.') : setValor(true))
   const lerValor = () => api(`crm/oportunidades/${id}`).then((r) => setO((x) => ({ ...x, valor_estimado: r.valor_estimado, simulacoes: r.simulacoes }))).catch(() => {})
-  const [versaoConv, setVersaoConv] = useState(0)
+  const [versaoConv, setVersaoConv] = useState(0), [trocarVend, setTrocarVend] = useState(false)
   const setSecao = (s) => { guardar(); setSecaoSt(s) }   // unificado: a seção fica só na tela (o hash do endereço é da App 1)
   if (!o) return <div className="card">{erro || 'Carregando…'}</div>
   const ganho = o.etapa === 'GANHO', perdido = o.etapa === 'PERDIDO'
@@ -559,7 +564,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
           disabled={ganho} onClick={() => trocarEmpresa(k)} title="A proposta e o contrato saem com os dados desta empresa">{l}</button>)}</div></div>
       {o.id && <div className="op-resumo">
         <div><small>Valor</small><ValorEditavel o={o} onClick={mudarValor} travado={perdido || (ganho && !op.gestao)} /></div>
-        <div><small>Vendedor</small><b>{o.vendedor || '–'}</b></div>
+        <div><small>Vendedor</small>{ganho && op.gestao ? <VendedorEditavel o={o} onClick={() => setTrocarVend(true)} /> : <b>{o.vendedor || '–'}</b>}</div>
         <div><small>Próxima ação</small><b className={o.atrasada && !ganho ? 'neg' : ''}>{ganho || perdido ? '–' : o.proxima_acao ? `${dateBR(o.proxima_data).slice(0, 5)} · ${o.proxima_acao.slice(0, 34)}` : 'nenhuma'}</b></div>
         <div><small>Na etapa há</small><b>{o.dias_etapa ?? 0} dia(s)</b></div>
       </div>}
@@ -569,7 +574,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       <button type="button" className={'op-etapa perdeu' + (perdido ? ' on' : '')} disabled={ganho} onClick={() => etapa('PERDIDO')}>Perdido</button>
     </div>}
     {erro && <div className="err" style={{ marginBottom: 10 }}>{erro}</div>}
-    {ganho && <div className="note info" style={{ marginBottom: 10 }}>Venda registrada (nº {o.venda_id}). O projeto e as parcelas estão no Financeiro; alterações, pelo financeiro.{op.gestao ? ' O valor pode ser mudado aqui em cima, em Valor.' : ''}</div>}
+    {ganho && <div className="note info" style={{ marginBottom: 10 }}>Venda registrada (nº {o.venda_id}). O projeto e as parcelas estão no Financeiro; alterações, pelo financeiro.{op.gestao ? ' O valor e o vendedor podem ser mudados aqui em cima.' : ''}</div>}
     {o.visita && ['NOVA', 'MARCADA', 'CONCLUIDA'].includes(o.visita.situacao) && !ganho && !perdido && <div className={'note vis-nota' + (visita ? ' info' : '')}>
       <div><b>{visita ? situacaoVisita(visita) : `Visita técnica concluída em ${dateBR(String(o.visita.concluida_em).slice(0, 10))}`}</b>{visita?.equipe ? ` (${visita.equipe})` : ''}
         <p>{visita ? `Pedido: ${visita.pedido}` : `Resultado: ${o.visita.resultado}`}</p></div>
@@ -593,7 +598,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
           {faltaEm(secao).some((f) => f.etapa === 'config' || /fornecedora/i.test(f.rotulo)) && <div>Dados da empresa e da fornecedora se preenchem uma vez só: <button type="button" className="btn sm" onClick={() => setDadosCtr(true)}>Dados do contrato</button></div>}
         </div>}
         {secao === 'tipo' && <SecTipo o={o} travado={ganho} escolher={escolherTipo} />}
-        {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} mudarValor={mudarValor} gravar={gravar} digitar={digitar} sair={guardar} estado={estado} documento={documento} />}
+        {secao === 'dados' && <SecDados o={o} setO={setO} op={op} ganho={ganho} salvar={salvar} salvando={salvando} trocarTipo={() => setSecao('tipo')} mudarValor={mudarValor} mudarVendedor={() => setTrocarVend(true)} gravar={gravar} digitar={digitar} sair={guardar} estado={estado} documento={documento} />}
         {secao === 'precificacao' && (!podePrecificar ? <div><h2 className="op-h">Proposta</h2><div className="muted">A Proposta não foi liberada para o seu usuário. Peça ao responsável.</div></div>
           : MODELO_DO_TIPO[o.tipo] === 'LMN' || MODELO_DO_TIPO[o.tipo] === 'LSS'
             ? <PropostaModelo key={versao} oportunidade={o} modelo={MODELO_DO_TIPO[o.tipo]} aoSalvar={lerValor} aoSujar={(s) => { propostaSuja.current = s }} />
@@ -604,6 +609,7 @@ function OpPagina({ id, secao: sec0, op, podePrecificar }) {
       </section>
     </div>
     {zap && <WhatsappCrm o={o} onClose={() => { setZap(false); recarregar() }} gravarFone={(t) => gravar({ telefone: t })} onFeito={(m) => { setZap(false); setToast(m); setVersaoConv((n) => n + 1); agendaMudou(); recarregar() }} />}
+    {trocarVend && <VendedorVenda o={o} vendedores={op.vendedores} onClose={() => setTrocarVend(false)} onSalvo={(r) => { setTrocarVend(false); setO((x) => ({ ...x, vendedor: r.vendedor })); setVersaoConv((n) => n + 1); setToast(`Vendedor da venda: ${r.vendedor}.`) }} />}
     {mudarId && <IdProjetoModal o={o} onClose={() => setMudarId(false)} onFeito={(r) => { setMudarId(false); setO((x) => ({ ...x, numero: r.numero, codigo_projeto: r.codigo_projeto, pasta_proposta_url: null })); setToast(`ID do projeto: ${converterCodigoComercial(r.codigo_projeto)}.`) }} />}
     {valor && <ValorCombinado o={o} onClose={() => setValor(false)} onSalvo={(r) => { setValor(false); setVersao((n) => n + 1); setO((x) => ({ ...x, valor_estimado: r.valor })); setToast(`Valor combinado salvo: ${brl(r.valor)}.`) }} />}
     {pedirV && <PedirVisita o={o} onClose={() => setPedirV(false)} onEnviar={mudarVisita} />}
