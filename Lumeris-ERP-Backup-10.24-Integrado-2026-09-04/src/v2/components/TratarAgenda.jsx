@@ -93,6 +93,9 @@ export function AvisosAgenda({ usuario, go }) {
     window.addEventListener('agenda-mudou', ler); document.addEventListener('visibilitychange', volta); document.addEventListener('keydown', digitou, true)
     return () => { clearTimeout(inicio); clearInterval(t1); clearInterval(t2); window.removeEventListener('agenda-mudou', ler); document.removeEventListener('visibilitychange', volta); document.removeEventListener('keydown', digitou, true) }
   }, [ler, mostrar])
+  // fechou a agenda: se um aviso de visita técnica estava esperando a vez, ele abre agora
+  const abriu = useRef(false), naTela = !!tratar || (!!lista && (dados.current?.total || 0) > 0)
+  useEffect(() => { if (naTela) abriu.current = true; else if (abriu.current) { abriu.current = false; window.dispatchEvent(new Event('visitas-mudou')) } }, [naTela])
   useEffect(() => { if (!recado) return undefined; const t = setTimeout(() => setRecado(''), 5000); return () => clearTimeout(t) }, [recado])
   const d = dados.current, todos = d ? [...d.atrasadas, ...d.tarefas] : []
   const itens = lista ? (lista.chaves ? todos.filter((o) => lista.chaves.includes(chaveDe(o))) : todos) : []
