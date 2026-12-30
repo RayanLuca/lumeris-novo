@@ -71,14 +71,15 @@ function conferir(d) {
   if (!TELHADOS.includes(d.telhado)) throw new ErroApp("Escolha o tipo de telhado.");
   if (!Object.prototype.hasOwnProperty.call(FORMAS, d.forma)) throw new ErroApp("Escolha a forma de pagamento.");
   if (!txt(d.cidade)) throw new ErroApp("Informe a cidade: ela entra no preço.");
-  const pct = num(d.desconto);
+  const pct = num(d.desconto), valor = d.valor === undefined || d.valor === null || d.valor === "" ? 0 : Number(d.valor);
+  if (!(valor >= 0 && valor < 1e8)) throw new ErroApp("Confira o valor digitado.");
   if (!(pct >= 0 && pct <= DESCONTO_MAX)) throw new ErroApp(`O desconto vai de 0 a ${DESCONTO_MAX}%.`);
-  return pct;
+  return { pct, valor: r2(valor) };
 }
 /** Calcula no ERP. `publico` é o que vai ao celular; `entrada` fica no servidor. */
 /** `apoio`: { ref: material real dos projetos, cartao: taxas por parcela }. */
 async function precificar(chamar, d, { ref = null, cartao = null } = {}) {
-  const pct = conferir(d);
+  const { pct, valor } = conferir(d);
   const [kits, base, cfg] = await Promise.all([chamar("GET", "kits?ativos=1"), chamar("GET", "precificacao"), chamar("GET", "precificacao/config")]);
   const kit = kits.find((k) => Number(k.id) === Number(d.kit_id) && k.ativo !== false);
   if (!kit) throw new ErroApp("Este kit saiu do cadastro. Volte e escolha outro.");
@@ -94,8 +95,10 @@ async function precificar(chamar, d, { ref = null, cartao = null } = {}) {
   if (material) { entrada.material = material; res = await calcular(entrada); }
   const tabela = num(res.opcoes && res.opcoes.completa && res.opcoes.completa.preco);
   if (!(tabela > 0)) throw new ErroApp("O ERP não devolveu o preço deste kit. Avise o gestor.", 502);
-  if (pct > 0) {
-    entrada = entradaDaProposta(d, kit, base.padrao || {}, config, r2(tabela * (1 - pct / 100)));
+  // valor digitado pelo vendedor vale no lugar do calculado; abaixo do mínimo o ERP só avisa
+  const combinado = valor || (pct > 0 ? r2(tabela * (1 - pct / 100)) : 0), mudou = combinado > 0 && Math.abs(combinado - tabela) > 0.005;
+  if (mudou) {
+    entrada = entradaDaProposta(d, kit, base.padrao || {}, config, combinado);
     entrada.material = material;
     if (vezes) entrada.taxa_cartao = "";
     res = await calcular(entrada);
@@ -111,7 +114,7 @@ async function precificar(chamar, d, { ref = null, cartao = null } = {}) {
   }
   return { entrada, kit, taxa_cartao: vezes ? vezes[1] : 0, material_de: material ? real.projetos : 0, publico: {
     kit: kitPublico(kit), telhado: d.telhado, telhado_do_kit: telhadoDe(kit.estrutura) || txt(kit.estrutura, 60),
-    preco_tabela: tabela, desconto: pct, preco: num(op.preco),
+    preco_tabela: tabela, desconto: valor ? (combinado < tabela ? r2((1 - combinado / tabela) * 100) : 0) : pct, valor_editado: valor > 0 && mudou, preco: num(op.preco),
     preco_cartao: d.forma === "cartao" && !vezes && num(op.preco_cliente) > num(op.preco) + 0.005 ? num(op.preco_cliente) : null,
     parcelas: vezes ? cartao.taxas.map(([n, taxa]) => parcela(n, cobrar(avista, taxa))) : null,
     parcela: noCartao, taxa_exemplo: !!(vezes && cartao.exemplo),
@@ -203,7 +206,7 @@ async function gerar(chamar, d, quem, apoio) {
     const outroTelhado = p.publico.telhado_do_kit !== d.telhado;
     const obs = [`Feito no app de vendedores por ${quem}.`, `Consumo informado: ${Math.round(num(d.consumo))} kWh/mês. Telhado: ${d.telhado}.`,
       p.material_de ? `Material pelo custo real de ${p.material_de} projetos parecidos.` : "", x ? `Cartão em ${x.vezes}x de ${brl(x.valor)}, total ${brl(x.total)}, taxa da operadora ${pctBR(p.taxa_cartao)}.${p.publico.taxa_exemplo ? " Taxa de EXEMPLO, não usar com cliente." : ""}` : "", p.publico.sem_taxa_cartao ? "Cartão sem taxa incluída: a taxa está zerada no ERP." : "",
-      outroTelhado ? `Preço pelo kit de estrutura ${p.publico.telhado_do_kit}: conferir a estrutura para ${d.telhado}.` : "", p.publico.desconto ? `Desconto de ${p.publico.desconto}% sobre ${brl(p.publico.preco_tabela)}.` : ""].filter(Boolean).join(" ");
+      outroTelhado ? `Preço pelo kit de estrutura ${p.publico.telhado_do_kit}: conferir a estrutura para ${d.telhado}.` : "", p.publico.valor_editado ? `Valor digitado pelo vendedor: ${brl(p.publico.preco)}. Calculado: ${brl(p.publico.preco_tabela)}.` : p.publico.desconto ? `Desconto de ${p.publico.desconto}% sobre ${brl(p.publico.preco_tabela)}.` : ""].filter(Boolean).join(" ");
     const entrada = { ...p.entrada, cliente: op.cliente_nome, empresa: op.empresa || "LUMERIS" };
     const corpo = { entrada, opcao: "completa", status: "ABERTO", obs, oportunidade_id: op.id };
     // o orçamento a atualizar tem de ser desta oportunidade (o ERP já conferiu que ela é do vendedor)

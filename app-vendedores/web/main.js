@@ -11,7 +11,7 @@ const digitos = (v) => String(v ?? '').replace(/\D/g, '')
 const numero = (v) => Number(String(v ?? '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')) || 0
 const foneBR = (v) => { let d = digitos(v); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); d = d.slice(0, 11); return d.length < 3 ? d : `(${d.slice(0, 2)}) ${d.length > 10 ? `${d.slice(2, 7)}-${d.slice(7)}` : d.length > 6 ? `${d.slice(2, 6)}-${d.slice(6)}` : d.slice(2)}` }
 
-const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', parcelas: null, desconto: '', conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
+const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit_id: null, forma: 'avista', parcelas: null, desconto: '', valor: '', valor_kit: null, conta: null, conta_nova: false, cliente_id: null, oportunidade_id: null, orcamento_id: null }
 // segunda garantia do https, caso o servidor web não avise por onde a pessoa chegou
 if (location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)) location.replace(`https://${location.host}/`)
 let pessoa = null, opcoes = { telhados: [], formas: {} }, d = { ...NOVO }, arquivo = null   // o arquivo da conta fica só na memória
@@ -81,11 +81,12 @@ const TELAS = {
     ${kits ? sistema() : ''}</main><footer>${!kits ? botao('verKits', 'Ver o sistema indicado') : kits.acima_do_maior && !d.kit_id ? botao('pedir', 'Enviar ao gestor') : botao('verPreco', 'Ver o preço')}</footer>`,
 
   preco: () => `${topo(esc(d.nome || 'Novo orçamento'), 'consumo')}${passos(2)}<main>${falha()}
-    <section class="precao ${calculando ? 'refazendo' : ''}" aria-live="polite">${preco ? `${valorPreco(preco)}${preco.desconto ? `<small>Tabela ${brl(preco.preco_tabela)}, desconto de ${nBR(preco.desconto, 2)}%</small>` : ''}${preco.preco_cartao ? `<small>No cartão, com a taxa: ${brl(preco.preco_cartao)}</small>` : ''}` : `<span>Preço do sistema instalado</span><strong>${erro ? '–' : 'Calculando…'}</strong>`}</section>
+    <section class="precao ${calculando ? 'refazendo' : ''}" aria-live="polite">${preco ? `${valorPreco(preco)}${preco.desconto ? `<small>Tabela ${brl(preco.preco_tabela)}, desconto de ${nBR(preco.desconto, 2)}%</small>` : preco.valor_editado ? `<small>Tabela ${brl(preco.preco_tabela)}</small>` : ''}${preco.preco_cartao ? `<small>No cartão, com a taxa: ${brl(preco.preco_cartao)}</small>` : ''}` : `<span>Preço do sistema instalado</span><strong>${erro ? '–' : 'Calculando…'}</strong>`}</section>
     ${preco?.taxa_exemplo ? AVISO_EXEMPLO : ''}${preco?.sem_taxa_cartao ? '<p class="aviso">A taxa do cartão não está incluída neste preço. Combine com o gestor antes de fechar.</p>' : ''}
     ${preco?.abaixo_do_minimo ? '<p class="aviso">Abaixo do valor mínimo. Você pode continuar; o gestor recebe um aviso no ERP.</p>' : ''}
     ${preco && preco.telhado_do_kit !== preco.telhado ? `<p class="aviso">Não há kit deste tamanho para telhado ${esc(preco.telhado)}. O preço é o do kit para ${esc(preco.telhado_do_kit)}, e o gestor recebe um aviso para conferir.</p>` : ''}
-    <fieldset><legend>Desconto</legend><div class="opcoes">${[0, 1, 2, 3].map((p) => `<button type="button" class="op" data-desconto="${p}" aria-pressed="${numero(d.desconto) === p}">${p ? `${p}%` : 'Sem'}</button>`).join('')}
+    ${preco ? `<label class="campo dinheiro"><span>Valor à vista</span><input data-campo="valor" inputmode="decimal" autocomplete="off" value="${esc(d.valor || reais(preco.preco))}"><small>Toque para mudar o valor.${d.valor ? ' O desconto abaixo volta ao preço de tabela.' : ''}</small></label>` : ''}
+    <fieldset><legend>Desconto</legend><div class="opcoes">${[0, 1, 2, 3].map((p) => `<button type="button" class="op" data-desconto="${p}" aria-pressed="${!d.valor && numero(d.desconto) === p}">${p ? `${p}%` : 'Sem'}</button>`).join('')}
       <label class="outro"><input data-campo="desconto" inputmode="decimal" value="${esc(d.desconto)}" aria-label="Outro desconto, em porcentagem"><span>%</span></label></div></fieldset>
     <fieldset><legend>Forma de pagamento</legend><div class="opcoes uma">${Object.entries(opcoes.formas).map(([k, n]) => `<button type="button" class="op" data-forma="${k}" aria-pressed="${d.forma === k}">${n}</button>`).join('')}</div></fieldset>
     ${preco?.parcelas ? `<fieldset><legend>Parcelas no cartão</legend><div class="opcoes uma">${preco.parcelas.map((p) => `<button type="button" class="op parcela" data-parcelas="${p.vezes}" aria-pressed="${preco.parcela.vezes === p.vezes}"><b>${emVezes(p)}</b><small>Total ${brl(p.total)}</small></button>`).join('')}</div></fieldset>` : ''}
@@ -103,6 +104,7 @@ const TELAS = {
   pedido: () => (pedido ? `${topo('Pedido enviado', 'inicio', true)}<main><section class="precao"><span>${esc(pedido.cliente)}</span><small>${esc(pedido.numero)}</small></section>
     <p>O gestor recebeu o pedido no ERP e vai montar este orçamento. A oportunidade já está no seu nome no CRM.</p>${pedido.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}</main><footer>${botao('fim', 'Voltar ao início')}</footer>` : TELAS.inicio()),
 }
+const reais = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const emVezes = (p) => (p.vezes === 1 ? `1x de ${brl(p.total)}` : `${p.vezes}x de ${brl(p.valor)}`)
 const AVISO_EXEMPLO = '<p class="aviso">Treino: a taxa do cartão é de exemplo. Não use este valor com cliente.</p>'
 const valorPreco = (p) => (p.parcela ? `<span>No cartão em ${p.parcela.vezes}x de</span><strong>${brl(p.parcela.valor)}</strong><small>Total no cartão ${brl(p.parcela.total)}. À vista ${brl(p.preco)}.</small>` : `<span>Preço do sistema instalado</span><strong>${brl(p.preco)}</strong>`)
@@ -202,9 +204,10 @@ function preparar(painel) {
 }
 const lerValor = (v) => { const t = String(v || '').replace(/[^\d,.]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/\.(?=\d{3}(\D|$))/g, '')) || 0 }
 async function calcular() {
+  if (d.valor && d.valor_kit !== d.kit_id) { d.valor = ''; guardar() }   // o valor digitado era de outro sistema
   const n = ++pedidoPreco
   calculando = true; desenhar()
-  try { const p = await api('preco', { ...d, consumo: numero(d.consumo), desconto: numero(d.desconto), conta: null }); if (n === pedidoPreco) { preco = p; erro = '' } }
+  try { const p = await api('preco', { ...d, consumo: numero(d.consumo), desconto: numero(d.desconto), valor: lerValor(d.valor), conta: null }); if (n === pedidoPreco) { preco = p; erro = '' } }
   catch (e) { if (n === pedidoPreco) { preco = null; if (e.status !== 401) erro = e.message } }
   if (n === pedidoPreco) calculando = false
   if (n === pedidoPreco && tela() === 'preco') desenhar()
@@ -214,7 +217,7 @@ async function buscarPdf(id) {
   try { const x = await api(`oportunidades/${id}/pdf`); pdf = { ...x, url: URL.createObjectURL(x.blob) }; erro = '' } catch (e) { if (e.status !== 401) erro = e.message }
   if (tela() === 'pronto') desenhar()
 }
-const envio = () => ({ ...d, whatsapp: digitos(d.whatsapp), consumo: numero(d.consumo), desconto: numero(d.desconto), arquivo })
+const envio = () => ({ ...d, whatsapp: digitos(d.whatsapp), consumo: numero(d.consumo), desconto: numero(d.desconto), valor: lerValor(d.valor), arquivo })
 const guardarOp = (e) => { if (e.dados?.oportunidade_id) d.oportunidade_id = e.dados.oportunidade_id; throw e }
 
 const ACOES = {
@@ -273,7 +276,7 @@ raiz.addEventListener('click', (e) => {
   if (x.kit) { d.kit_id = Number(x.kit); guardar(); return desenhar() }
   if (x.parcelas) { d.parcelas = Number(x.parcelas); guardar(); return calcular() }
   if (x.forma) { d.forma = x.forma; guardar(); return calcular() }
-  if (x.desconto !== undefined) { d.desconto = x.desconto === '0' ? '' : x.desconto; guardar(); return calcular() }
+  if (x.desconto !== undefined) { d.valor = ''; d.desconto = x.desconto === '0' ? '' : x.desconto; guardar(); return calcular() }
   if (x.usarOp) { d.oportunidade_id = Number(x.usarOp); d.nome = x.nome; repetidos = null; guardar(); return ir('consumo') }
   if (x.usarCliente) { d.cliente_id = Number(x.usarCliente); d.nome = x.nome; repetidos = null; guardar(); return ir('consumo') }
 })
@@ -286,10 +289,16 @@ raiz.addEventListener('input', (e) => {
   d[k] = e.target.value
   if (k === 'nome' || k === 'whatsapp') { d.oportunidade_id = d.cliente_id = d.orcamento_id = null; if (repetidos) { repetidos = null; desenhar() } }
   if (k === 'consumo' && kits) { kits = null; d.kit_id = null; desenhar() }
-  if (k === 'desconto') { clearTimeout(espera); pedidoPreco++; calculando = true; const g = raiz.querySelector('[data-acao=gerar]'); if (g) g.disabled = true; espera = setTimeout(calcular, 500) }
+  if (k === 'desconto' || k === 'valor') {
+    if (k === 'valor') { d.desconto = ''; d.valor_kit = d.kit_id } else d.valor = ''
+    clearTimeout(espera); pedidoPreco++; calculando = true; const g = raiz.querySelector('[data-acao=gerar]'); if (g) g.disabled = true
+    // campo do valor vazio: a pessoa apagou para digitar outro, então espera ela sair do campo
+    if (k !== 'valor' || lerValor(d.valor)) espera = setTimeout(calcular, k === 'valor' ? 800 : 500)
+  }
   guardar()
 })
 raiz.addEventListener('change', (e) => {
+  if (e.target.dataset.campo === 'valor' && !lerValor(d.valor)) { d.valor = ''; guardar(); return calcular() }
   if (e.target.dataset.arquivo === undefined || !e.target.files[0]) return
   const f = e.target.files[0]
   fazer('conta', async () => {
