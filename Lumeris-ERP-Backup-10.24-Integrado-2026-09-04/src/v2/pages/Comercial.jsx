@@ -1,7 +1,7 @@
 // Relatório Comercial (26/11/2026): vendas fechadas (pela data de início) no mês e por quem, com filtros. Os cartões filtram a
 // lista de projetos fechados. Leads e propostas (antes em Projetos › Operacional) são editados aqui embaixo.
 import { useEffect, useMemo, useState } from 'react'
-import { api, brl, dateBR, MESES, MESES_LONGOS, pct, useApp } from '../lib'
+import { api, brl, dateBR, MESES, MESES_LONGOS, pct, useApp, colunasCartoes } from '../lib'
 import CrudPage from '../components/CrudPage'
 import { Tabs } from '../components/ui'
 import ComercialOrcado from './ComercialOrcado'
@@ -88,9 +88,9 @@ function VendasMes() {
           {' '}A venda conta na data de início do projeto; a receita só entra na DRE Financeiro na entrega técnica.
         </p>
         <div className="rotulo-sec">Por vendedor · clique para ver os projetos</div>
-        <div className="cartoes-venda">{porVend.map((x) => cartaoEl('vendedor', x))}</div>
+        <div className="cartoes-venda folga" style={{ '--cols': colunasCartoes(porVend.length) }}>{porVend.map((x) => cartaoEl('vendedor', x))}</div>
         <div className="rotulo-sec">Por tipo e por empresa</div>
-        <div className="cartoes-venda">{porTipo.map((x) => cartaoEl('tipo_nome', x))}{visao === 'TOTAL' && porEmp.map((x) => cartaoEl('empresa', x))}</div>
+        <div className="cartoes-venda folga" style={{ '--cols': colunasCartoes(porTipo.length + (visao === 'TOTAL' ? porEmp.length : 0)) }}>{porTipo.map((x) => cartaoEl('tipo_nome', x))}{visao === 'TOTAL' && porEmp.map((x) => cartaoEl('empresa', x))}</div>
       </div>
 
       <div className="card rel-sub">

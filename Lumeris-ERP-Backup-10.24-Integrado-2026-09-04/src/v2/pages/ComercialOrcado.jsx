@@ -2,7 +2,7 @@
 // semestre e ano, o bônus de cada período e o CAC. 2/12/2026: as regras (com vigência) e o ajuste de metas ficam na aba
 // Configurações (ComercialConfig.jsx). Cálculo em comercial_metas.py.
 import { useEffect, useState } from 'react'
-import { api, brl, dateBR, MESES, MESES_LONGOS, pct, useApp } from '../lib'
+import { api, brl, dateBR, MESES, MESES_LONGOS, pct, useApp, colunasCartoes } from '../lib'
 import { BotaoImprimir, TituloImpressao } from './RelatoriosAbas'
 import '../relatorios.css'
 
@@ -46,8 +46,8 @@ export default function ComercialOrcado() {
   const titulo = `${MESES_LONGOS[mes - 1].toLowerCase()}/${ano}`
   const notaBonus = (p, x) => {
     const t = x.tipo
-    if (t === 'equipe') return <>Bônus pela equipe: <b className="inline">{brl(p.bonus_por_mes[mes - 1])}</b></>
-    if (t === 'individual') return <>Bônus do mês: <b className="inline">{brl(p.bonus_por_mes[mes - 1])}</b></>
+    if (t === 'equipe') return <>Bônus pela equipe <b className="inline">{brl(p.bonus_por_mes[mes - 1])}</b></>
+    if (t === 'individual') return <>Bônus do mês <b className="inline">{brl(p.bonus_por_mes[mes - 1])}</b></>
     return 'Sem bônus'
   }
 
@@ -69,14 +69,14 @@ export default function ComercialOrcado() {
           {' '}Bônus calculado no mês: <b>{brl(bonusMes)}</b>{!eqMes.fechado && ' (o mês ainda não fechou: o valor muda até o último dia)'}.
           {' '}A venda conta na data de início do projeto, como na aba Vendas mês. O bônus é só um cálculo: não gera conta a pagar.
         </p>
-        <div className="cartoes-venda">
+        <div className="cartoes-venda folga" style={{ '--cols': colunasCartoes(doMes.length) }}>
           {doMes.map((p) => { const x = p.meses[mes - 1]; return (
             <button key={p.nome} className={'cartao-venda orc ' + corAting(x.ating) + (vend === p.nome ? ' on' : '')}
               onClick={() => setVend(vend === p.nome ? '' : p.nome)} title={vend === p.nome ? 'Voltar para todos' : 'Ver quanto recebe e a análise'}>
               <small>{p.nome}</small><b>{brl(x.real)}</b>
-              <span className="cv-rodape"><span className="cv-qtd">{x.meta ? 'meta ' + brl(x.meta) : 'sem meta'}</span><span className="cv-pct">{x.ating != null ? pct(x.ating) : ''}</span></span>
               <span className="cv-barra" aria-hidden="true"><i style={{ width: `${Math.min(100, (x.ating || 0) * 100)}%` }} /></span>
-              <span className="cv-nota">{notaBonus(p, x)} · a receber <b className="inline">{brl(p.bonus_por_mes[mes - 1] + (p.comissao_por_mes?.[mes - 1] || 0))}</b></span>
+              <span className="cv-rodape"><span className="cv-meta">{x.meta ? 'Meta ' + brl(x.meta) : 'Sem meta'}</span><span className="cv-pct">{x.ating != null ? pct(x.ating) : ''}</span></span>
+              <span className="cv-nota cv-linhas"><span>{notaBonus(p, x)}</span><span>A receber <b className="inline">{brl(p.bonus_por_mes[mes - 1] + (p.comissao_por_mes?.[mes - 1] || 0))}</b></span></span>
             </button>) })}
         </div>
         {!vend && doMes.length > 0 && <p className="rel-explica orc-dica">Clique no cartão de um vendedor para ver quanto ele recebe no mês e a análise dele. O resto da página passa a mostrar só ele.</p>}

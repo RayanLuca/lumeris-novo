@@ -284,3 +284,27 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
 .v2-app .ag-passar b { font-size: 14px; }
 .v2-app .ag-passar small { display: block; font-size: 12.5px; }
 .v2-app .ag-passar h3 { margin: 18px 0 6px; font-size: 14px; }
+/* cartões dos relatórios com folga (30/12/2026): usam a largura toda da tela; no papel seguem compactos */
+@media screen {
+  .v2-app .cartoes-venda.folga { gap: 16px; margin-bottom: 18px; grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 250px), calc((100% - (var(--cols) - 1) * 16px) / var(--cols))), 1fr)); }
+  .v2-app .folga .cartao-venda { padding: 18px 20px; gap: 12px; }
+  .v2-app .folga .cartao-venda small { font-size: 13px; line-height: 1.35; }
+  .v2-app .folga .cartao-venda > b { font-size: 25px; }
+  .v2-app .folga .cartao-venda .cv-nota { font-size: 13.5px; line-height: 1.45; }
+  .v2-app .folga .cartao-venda .cv-nota b { font-size: 13.5px; }
+  .v2-app .folga .cartao-venda .cv-pct { font-size: 17px; }
+  .v2-app .folga .cartao-venda .cv-meta { font-size: 13.5px; }
+}
+.v2-app .cartao-venda .cv-rodape { flex-wrap: wrap; }
+.v2-app .cartao-venda .cv-meta { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.v2-app .cartao-venda.orc .cv-barra { margin-top: auto; }
+.v2-app .cartao-venda.orc .cv-rodape { margin-top: 0; }
+.v2-app .cv-linhas { display: flex; flex-direction: column; gap: 4px; }
+.v2-app .cv-linhas > span { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+@media screen { .v2-app .cartoes-plan.folga .cv-nota { margin-top: 0; } }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .cartao-venda .cv-barra { background: #4a4a4a !important; }
+:root[data-theme="dark"] #appShell:not(.hidden) .v2-app .cartao-venda .cv-barra i { background: #f5c400 !important; }
+@media screen { .v2-app .folga .cv-linhas { border-top: 1px solid var(--line); padding-top: 12px; } }
+.v2-app .filtros-rel .seg { box-sizing: border-box; align-items: stretch; width: fit-content; max-width: 100%; }
+.v2-app .filtros-rel .seg button { display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: auto; margin: 0; padding: 0 12px; white-space: nowrap; }
+@media screen and (max-width: 560px) { .v2-app .filtros-rel .largo { grid-column: 1 / -1; } .v2-app .filtros-rel .seg { height: auto; min-height: 36px; flex-wrap: wrap; } .v2-app .filtros-rel .seg button { min-height: 30px; } }

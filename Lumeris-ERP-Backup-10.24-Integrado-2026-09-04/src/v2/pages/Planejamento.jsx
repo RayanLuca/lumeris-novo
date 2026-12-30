@@ -1,7 +1,7 @@
 // Fluxo de caixa de planejamento (26/11/2026): quanto precisa ter em caixa e quanto precisa vender no próximo mês
 // (ou nos 3 próximos). A conta fica escrita na tela, linha a linha. Cálculo em backend/lumeris/planejamento.py.
 import { Fragment, useEffect, useState } from 'react'
-import { api, brl, dateBR, MESES_LONGOS, pct, useApp } from '../lib'
+import { api, brl, dateBR, MESES_LONGOS, pct, useApp, colunasCartoes } from '../lib'
 import PlanejamentoOrigem from '../components/PlanejamentoOrigem'
 import { BotaoImprimir, TituloImpressao } from './RelatoriosAbas'
 import '../relatorios.css'
@@ -75,7 +75,7 @@ export default function Planejamento() {
         <div className="rel-acao"><BotaoImprimir /></div>
       </div>
       <TituloImpressao>Fluxo de Planejamento · {per} · posição de {dateBR(d.data_referencia)} · reserva de {res} {res === 1 ? 'mês' : 'meses'} · {visao === 'TOTAL' ? 'Iluminar e Lumeris' : visao === 'ILUMINAR' ? 'Iluminar' : 'Lumeris'}</TituloImpressao>
-      <div className="cartoes-venda cartoes-plan">
+      <div className="cartoes-venda cartoes-plan folga" style={{ '--cols': colunasCartoes(cartoes.length) }}>
         {cartoes.map(([rot, valor, nota, alvo, cls]) => <button key={rot} className={'cartao-venda ' + (cls || '')} onClick={() => irPara(alvo)} title="Ir para a explicação">
           <small>{rot}</small><b>{valor}</b><span className="cv-nota">{nota}</span></button>)}
       </div>
