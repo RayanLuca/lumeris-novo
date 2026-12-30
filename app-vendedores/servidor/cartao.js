@@ -18,8 +18,12 @@ function abrir(pasta, treino) {
     return treino ? { exemplo: true, taxas: validas(EXEMPLO) } : null;
   };
 }
-const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
-/** Mesma conta do ERP (precificacao.js, noCartao): quem paga a taxa é o cliente e a empresa recebe o preço à vista. */
-const noCartao = (preco, taxa, imposto) => (taxa === 0 ? r2(preco) : r2((preco * (1 - imposto)) / (1 - taxa - imposto)));
+// centavo redondo sem o erro do ponto flutuante (15644,555 vira 15644,56)
+const centavos = (v) => Math.round(Number((v * 100).toFixed(6))) / 100;
+/** Conta do simulador da Rede, coluna "receber valor inteiro": o cliente paga a taxa e a empresa recebe o preço à vista. */
+const cobrar = (preco, taxa) => centavos(preco / (1 - taxa));
+const parcela = (vezes, total) => ({ vezes, total, valor: centavos(total / vezes) });
+/** O ERP soma o imposto da taxa na conta dele: a taxa que faz o preço no cartão gravado lá sair igual ao da Rede. */
+const taxaParaErp = (exato, total, imposto) => 1 - imposto - (exato * (1 - imposto)) / total;
 const escolher = (tabela, n) => tabela.taxas.find(([x]) => x === Number(n)) || tabela.taxas.find(([x]) => x === 12) || tabela.taxas[tabela.taxas.length - 1];
-module.exports = { abrir, noCartao, escolher };
+module.exports = { abrir, cobrar, parcela, taxaParaErp, escolher };
