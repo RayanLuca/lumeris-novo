@@ -278,3 +278,9 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
 .v2-app .ag-quem label { width: auto; margin: 0; font-size: 13px; }
 .v2-app .ag-quem select { width: auto; min-width: 220px; flex: 0 1 300px; }
 .v2-app .agenda button.link { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; height: auto; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.v2-app .modal button.link { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; height: auto; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.v2-app .ag-passar label { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; font-weight: 400; }
+.v2-app .ag-passar input[type=checkbox] { flex: none; width: 17px; height: 17px; min-height: 0; margin: 2px 0 0; }
+.v2-app .ag-passar b { font-size: 14px; }
+.v2-app .ag-passar small { display: block; font-size: 12.5px; }
+.v2-app .ag-passar h3 { margin: 18px 0 6px; font-size: 14px; }

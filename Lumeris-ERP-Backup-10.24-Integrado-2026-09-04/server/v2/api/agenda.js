@@ -8,7 +8,7 @@
 // AcessoUsuarios.equipeDe (áreas do funcionário + equipe_mais - equipe_menos).
 // IllegalArgumentException do Java vira ApiError 400; SecurityException, 403.
 const { one, all, transacao } = require("../core/database");
-const { ApiError, trilha } = require("../core/auth-util");
+const { ApiError, trilha, trilhaLinha } = require("../core/auth-util");
 const {
   truthy, ou, s, str, toInt, parseDate, diasNoMes, isoDia, wd, somarDias,
   diffDias, hojeIso, br, asList, asMap,
@@ -528,6 +528,31 @@ async function reagendar(ctx, d) {
   await salvarItem(ctx, { ...it, data, hora_ini: hi, hora_fim: hf }, ref);
 }
 
+// 30/12/2026: passa de uma vez os compromissos sem dono (vindos do sistema antigo) para a agenda de uma pessoa.
+// Só preenche quem está sem dono: nunca tira de alguém.
+// O que nasceu em projetos, instalação, CRM ou comercial vem separado e desmarcado (pedido do usuário).
+const TELAS_OUTROS = new Set(["comercial", "crm", "instalacoes", "obras", "entregas", "campo", "projeto360", "statusprojetos"]);
+const deOutroModulo = (x) => TELAS_OUTROS.has(s(x.tela)) || /projeto|instala|visita|vistoria|entrega|manuten|crm|comercial/.test(semAcento(x.categoria).toLowerCase());
+async function passar(ctx, d) {
+  if (!ctx.chefe) throw proibido("Só o administrador define o dono dos compromissos sem dono.");
+  const id = parseLong(d.dono_id, "Escolha a pessoa."), p = await one("SELECT nome FROM acesso_usuarios WHERE id=$1 AND bloqueado=0", [id]);
+  if (!p) throw erro("Login não encontrado para esta agenda.");
+  const ids = (l) => [...new Set(asList(l).map(toInt).filter((x) => x > 0))];
+  const pedidos = [["agenda_itens", ids(d.itens)], ["agenda_rotinas", ids(d.rotinas)]];
+  if (!pedidos.some(([, l]) => l.length)) throw erro("Marque pelo menos um compromisso.");
+  return transacao(async (tx) => {
+    let total = 0;
+    for (const [tab, l] of pedidos) for (const x of l) {
+      const antes = await tx.one(`SELECT id, dono_id, responsavel FROM ${tab} WHERE id=$1 AND dono_id IS NULL${tab === "agenda_itens" ? " AND COALESCE(bloqueio,0)=0" : ""} FOR UPDATE`, [x]);
+      if (!antes) continue;
+      await tx.query(`UPDATE ${tab} SET dono_id=$1, responsavel=$2 WHERE id=$3`, [id, p.nome, x]);
+      await tx.query(...trilhaLinha(ctx.quem, ctx.ip, "definir dono da agenda", tab, x, antes, { ...antes, dono_id: id, responsavel: p.nome }));
+      total++;
+    }
+    return { total, nome: p.nome };
+  });
+}
+
 // ------------------------------------------------------------------ de quem é a agenda na tela
 // alvo: null = todos; número = uma pessoa; Set = equipe.
 function alvo(ctx, ver) {
@@ -598,6 +623,9 @@ async function periodo(ctx, de0, ate0, hoje, diasAtraso, ver) {
   const fer = await feriados();
   const comDonoCerto = await donosPorNome();
   const todosItens = (await itens()).map(comDonoCerto), todasRotinas = (await rotinas()).map(comDonoCerto);
+  const semDono = (l, tipo) => l.filter((x) => truthy(x.ativo) && !truthy(x.bloqueio) && !truthy(x.dono_id))
+    .map((x) => ({ tipo, id: x.id, outro: deOutroModulo(x), categoria: x.categoria, titulo: x.titulo, responsavel: x.responsavel, rec: x.rec, data: x.data, dia: x.dia, modo: x.modo, ajuste: x.ajuste, dia_semana: x.dia_semana, hora_ini: x.hora_ini }));
+  const orfaos = ctx.chefe || ctx.funcao("ver_agenda_todos") ? [...semDono(todosItens, "cal"), ...semDono(todasRotinas, "rot")] : [];
   const cal = todosItens.filter(ok);
   const rot = todasRotinas.filter(ok);
   const lim = somarDias(hoje, -diasAtraso);
@@ -684,7 +712,7 @@ async function periodo(ctx, de0, ate0, hoje, diasAtraso, ver) {
     categorias: CATEGORIAS, telas: TELAS, chefe: ctx.chefe,
     eu: ctx.usuario ? ctx.usuario.id : null,
     ver: al.alvo === null || al.alvo instanceof Set ? "todos" : al.alvo,
-    sem_dono: ctx.chefe || ctx.funcao("ver_agenda_todos") ? [...todosItens, ...todasRotinas].filter((x) => truthy(x.ativo) && !truthy(x.bloqueio) && !truthy(x.dono_id)).length : 0,
+    sem_dono: orfaos.length, sem_dono_lista: al.alvo === "sem" && ctx.chefe ? orfaos : [],
     pessoas: await visiveis(ctx), pode_travar: ctx.funcao("travar_agenda"), gestor: ctx.gestor,
     dono_opcoes: ctx.chefe || ctx.gestor ? await pessoas(ctx, true) : [],
   };
@@ -763,6 +791,7 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
     p1 === "itens" || p1 === "rotinas" ||
     (p1 === "feito" && method === "POST") ||
     (p1 === "reagendar" && method === "PUT") ||
+    (p1 === "passar" && method === "PUT") ||
     (p1 === "modelo" && method === "POST") ||
     (p1 === "avisos" && method === "GET") ||
     (p1 === "" && method === "GET");
@@ -782,6 +811,7 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
     return ok({ ok: true });
   }
   if (p1 === "feito") { await marcar(ctx, d); return ok({ ok: true }); }
+  if (p1 === "passar") return ok(await passar(ctx, d));
   if (p1 === "reagendar") { await reagendar(ctx, d); return ok({ ok: true }); }
   if (p1 === "modelo") return ok(await carregarModelo(ctx, truthy(d.qual) ? str(d.qual) : "tudo"));
   if (p1 === "avisos") return ok(await avisos(ctx));

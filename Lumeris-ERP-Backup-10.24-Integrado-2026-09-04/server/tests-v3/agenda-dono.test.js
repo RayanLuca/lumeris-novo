@@ -40,4 +40,18 @@ test("dono pelo nome, minha agenda e escolha", { skip: process.env.LUMERIS_TESTE
   await assert.rejects(ag("POST", "agenda/feito", { tipo: "cal", ref: antigo, data: hoje, feito: true }, bia), /dono/);
   await assert.rejects(ag("DELETE", `agenda/itens/${antigo}`, null, gc), /dono/, "gerente comercial vê, sem mexer");
   assert.equal((await v2.one("SELECT dono_id FROM agenda_itens WHERE id=$1", [antigo])).dono_id, null, "nada muda no banco");
+  // passar os sem dono de uma vez: só o administrador, e nunca tira de quem já tem dono
+  const lista = (await ag("GET", "agenda", null, adm, { de: hoje, ate: hoje, ver: "sem" })).sem_dono_lista, ids = lista.map((x) => x.id);
+  assert.equal(ids.length, 2);
+  await assert.rejects(ag("PUT", "agenda/passar", { dono_id: 4, itens: ids }, gc), /administrador/);
+  await assert.rejects(ag("PUT", "agenda/passar", { dono_id: 1, itens: [] }, adm), /Marque/);
+  const daBia = (await v2.one("SELECT id FROM agenda_itens WHERE dono_id=3")).id;
+  assert.equal((await ag("PUT", "agenda/passar", { dono_id: 1, itens: [ids[0], daBia] }, adm)).total, 1);
+  assert.equal(Number((await v2.one("SELECT dono_id FROM agenda_itens WHERE id=$1", [daBia])).dono_id), 3);
+  assert.equal((await ve(adm, "")).length, 2); assert.equal((await ve(adm, "sem")).length, 1);
+  assert.equal(Number((await v2.one("SELECT COUNT(*) AS n FROM trilha WHERE acao='definir dono da agenda'")).n), 1, "fica no histórico");
+  for (const [cat, tela] of [["Projetos", null], ["Instalação", null], ["Gestão", "comercial"], ["Folha e RH", "pagar"]])
+    await v2.query("INSERT INTO agenda_itens (titulo, categoria, tela, rec, modo, ajuste, data, ativo, bloqueio, criado_em) VALUES ($1,$2,$3,'unica','dia','manter',$4,1,0,'2026-12-01')", ["origem " + cat, cat, tela, hoje]);
+  const origem = (await ag("GET", "agenda", null, adm, { de: hoje, ate: hoje, ver: "sem" })).sem_dono_lista.filter((x) => x.titulo.startsWith("origem"));
+  assert.deepEqual(Object.fromEntries(origem.map((x) => [x.categoria, x.outro])), { Projetos: true, "Instalação": true, "Gestão": true, "Folha e RH": false });
 });

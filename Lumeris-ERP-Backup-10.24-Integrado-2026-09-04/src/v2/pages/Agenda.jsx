@@ -146,6 +146,26 @@ function Tarefa({ o, marcar, go, d, editar, tratar }) {
   )
 }
 
+// compromissos sem dono, vindos do sistema antigo: marcar e passar para a agenda de alguém de uma vez
+function PassarModal({ d, onClose, salvo }) {
+  const l = d.sem_dono_lista, k = (o) => o.tipo + o.id
+  const [marcados, setMarcados] = useState(() => new Set(l.filter((o) => !o.outro).map(k))), [para, setPara] = useState(String(d.eu || '')), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
+  const troca = (o) => setMarcados((m) => { const n = new Set(m); if (!n.delete(k(o))) n.add(k(o)); return n })
+  async function passar() {
+    setErro(''); setOcupado(true)
+    const ids = (tipo) => l.filter((o) => o.tipo === tipo && marcados.has(k(o))).map((o) => o.id)
+    try { const r = await api('agenda/passar', { method: 'PUT', body: { dono_id: Number(para), itens: ids('cal'), rotinas: ids('rot') } }); salvo(`${r.total} ${r.total === 1 ? 'compromisso passou' : 'compromissos passaram'} para a agenda de ${r.nome}.`) } catch (e) { setErro(e.message); setOcupado(false) }
+  }
+  return <Modal wide title="Passar para a agenda de alguém" onClose={onClose}
+    footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn pri" disabled={ocupado || !marcados.size || !para} onClick={passar}>Passar {marcados.size}</button></>}>
+    {erro && <div className="err" role="alert">{erro}</div>}
+    <Field label="Passar os marcados para"><select value={para} onChange={(e) => setPara(e.target.value)}>{d.pessoas.map((p) => <option key={p.id} value={String(p.id)}>{p.nome}{p.id === d.eu ? ' (eu)' : ''}</option>)}</select></Field>
+    <p className="muted">Desmarque o que não for dessa pessoa. <button type="button" className="link" onClick={() => setMarcados(new Set(marcados.size === l.length ? [] : l.map(k)))}>{marcados.size === l.length ? 'Desmarcar todos' : 'Marcar todos'}</button></p>
+    {[[false, 'Da agenda do Financeiro'], [true, 'De projetos, instalação, CRM e comercial']].map(([outro, nome]) => l.some((o) => o.outro === outro) && <div className="ag-passar" key={nome}><h3>{nome}</h3>{outro && <p className="muted">Vêm desmarcados e continuam sem dono, a não ser que você marque.</p>}{l.filter((o) => o.outro === outro).map((o) => <label key={k(o)}><input type="checkbox" checked={marcados.has(k(o))} onChange={() => troca(o)} /><span><b>{o.titulo}</b>
+      <small className="muted">{o.tipo === 'rot' ? `Toda ${(SEM[o.dia_semana] || '').toLowerCase()}, ${o.hora_ini}` : textoRec(o)}{o.responsavel ? ` · estava com o nome "${o.responsavel}"` : ''}</small></span></label>)}</div>)}
+  </Modal>
+}
+
 // trava da agenda (reunião geral): faixa no topo do dia
 function FaixaTrava({ t, d, editar }) {
   return <div className="ag-trava-faixa"><b>Agenda travada</b><span>{t.hora_ini ? `${t.hora_ini} às ${t.hora_fim}` : 'o dia todo'} · {t.titulo}</span>
@@ -161,7 +181,7 @@ export default function Agenda() {
   const hoje = iso(new Date())
   const [ref, setRef] = useState(hoje)                 // dia de referência do calendário (mês) e do cronograma (semana)
   const [d, setD] = useState(null), [erro, setErro] = useState('')
-  const [edItem, setEdItem] = useState(null), [edRot, setEdRot] = useState(null), [mover, setMover] = useState(null), [aTratar, setATratar] = useState(null)
+  const [edItem, setEdItem] = useState(null), [edRot, setEdRot] = useState(null), [mover, setMover] = useState(null), [aTratar, setATratar] = useState(null), [passando, setPassando] = useState(false)
   const [toast, setToast] = useToast()
   const [buscaAg, setBuscaAg] = useState('')
   const arrasto = useRef(null)
@@ -172,7 +192,7 @@ export default function Agenda() {
   const load = useCallback(() => api(`agenda?de=${de}&ate=${ate}${ver ? `&ver=${encodeURIComponent(ver)}` : ''}`).then((r) => { setD(r); setErro('') }).catch((e) => setErro(e.message)), [de, ate, ver])
   useEffect(() => { load() }, [load, refreshKey])
   useEffect(() => { window.addEventListener('agenda-concluida', load); return () => window.removeEventListener('agenda-concluida', load) }, [load])
-  const salvo = (m) => { setEdItem(null); setEdRot(null); setMover(null); setToast(m); load(); window.dispatchEvent(new Event('agenda-mudou')) }
+  const salvo = (m) => { setEdItem(null); setEdRot(null); setMover(null); setPassando(false); setToast(m); load(); window.dispatchEvent(new Event('agenda-mudou')) }
 
   async function marcar(o, feito) {
     setD((x) => ({ ...x, ocorrencias: x.ocorrencias.map((y) => (y.tipo === o.tipo && y.ref === o.ref && y.data === o.data ? { ...y, feito, atrasada: false } : y)),
@@ -322,7 +342,7 @@ export default function Agenda() {
           <option value="todos">{d.gestor ? 'Toda a minha equipe' : 'Todos juntos'}</option>{(d.sem_dono > 0 || ver === 'sem') && <option value="sem">Sem dono ({d.sem_dono})</option>}</select>
         {ver && <button type="button" className="btn sm" onClick={() => setVer('')}>Voltar para a minha</button>}
         {!ver && d.chefe && d.sem_dono > 0 && <span className="muted">{d.sem_dono} {d.sem_dono === 1 ? 'compromisso está' : 'compromissos estão'} sem dono e não {d.sem_dono === 1 ? 'aparece' : 'aparecem'} na agenda de ninguém. <button type="button" className="link" onClick={() => setVer('sem')}>ver</button></span>}
-        {ver === 'sem' && <span className="muted">Para dar um dono, clique no compromisso, em “Editar cadastro” e escolha “Na agenda de”.</span>}</div>}
+        {ver === 'sem' && d.sem_dono_lista.length > 0 && <button type="button" className="btn sm pri" onClick={() => setPassando(true)}>Passar para a minha agenda</button>}</div>}
       {vazio && minha && d.chefe && <div className="note info row noprint" style={{ marginBottom: 12 }}><span>A agenda e o cronograma estão vazios. Você pode começar do zero ou carregar um <b>modelo sugerido</b> com as rotinas do financeiro (conciliação, contas a pagar e a receber, estoque, NFs, fechamento semanal…) e ajustar os dias e horários depois.</span><span className="spacer" /><button className="btn gold" onClick={() => modelo('tudo')}>Carregar modelo sugerido</button></div>}
       {vazio && !d.chefe && <div className="note info noprint" style={{ marginBottom: 12 }}>Esta é a sua agenda. Crie seus compromissos em Agenda (calendário) e suas rotinas no Cronograma semanal; as tarefas do CRM entram aqui sozinhas.</div>}
       {erro && <div className="err" style={{ marginBottom: 10 }}>{erro}</div>}
@@ -334,6 +354,7 @@ export default function Agenda() {
       <Tabs value={aba} onChange={ir} tabs={[['hoje', `Hoje${total - feitas > 0 ? ` (${total - feitas})` : ''}`], ['cal', 'Agenda (calendário)'], ['semana', 'Cronograma semanal']]} />
       {aba === 'hoje' && telaHoje}{aba === 'cal' && telaCal}{aba === 'semana' && telaSem}
       {aTratar && <TratarAgenda o={aTratar} go={go} nomeTela={d.telas[aTratar.tela]} onClose={() => setATratar(null)} onSalvo={(m) => { setATratar(null); setToast(m); load() }} editar={temCadastro(aTratar) ? editar : null} />}
+      {passando && <PassarModal d={d} onClose={() => setPassando(false)} salvo={(m) => { salvo(m); setVer('') }} />}
       {edItem && <ItemModal it={edItem} d={d} onClose={() => setEdItem(null)} salvo={salvo} />}
       {edRot && <RotinaModal r={edRot} d={d} semana={sem0} onClose={() => setEdRot(null)} salvo={salvo} />}
       {mover && <Modal title="Mover a atividade" onClose={() => setMover(null)}
