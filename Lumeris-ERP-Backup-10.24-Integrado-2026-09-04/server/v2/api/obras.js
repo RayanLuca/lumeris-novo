@@ -785,9 +785,36 @@ const PRAZO_DIAS_UTEIS = 15, POSVENDA_DIAS_UTEIS = 2;
 const SERV_TABS = ["instalacao", "manutencao"];
 const CAMPOS_SERV = ["vinc_tab", "vinc_ref", "cliente", "tipo", "equipe_tipo", "responsavel",
   "status", "data_entrada", "prazo_limite", "data_prevista", "data_certa", "data_conclusao",
-  "placas", "custo_terceiro", "posvenda_prazo", "posvenda_feito", "obs", "conclusao"];
+  "placas", "custo_terceiro", "posvenda_prazo", "posvenda_feito", "obs", "conclusao",
+  "datas_agendamento", "obs_agendamento"];
 const DATAS_SERV = new Set(["data_entrada", "prazo_limite", "data_prevista",
   "data_conclusao", "posvenda_prazo", "posvenda_feito"]);
+
+// Agendamento (30/12/2026, igual à antiga): o serviço pode ocupar vários
+// dias. A lista vive em datas_agendamento (JSON ordenado) e data_prevista
+// é sempre o primeiro dia; data_certa 1 = confirmada, 0 = incerta.
+function datasAgendamento(v) {
+  let lista = v;
+  if (typeof v === "string") {
+    const txt = v.trim();
+    if (!txt) return [];
+    try { lista = JSON.parse(txt); } catch { lista = txt.split(","); }
+  }
+  if (!Array.isArray(lista)) return null;
+  const dias = [];
+  for (const item of lista) {
+    const d = dataEstrita(item);
+    if (!d) return null;
+    if (!dias.includes(d)) dias.push(d);
+  }
+  return dias.sort();
+}
+const datasDoServico = (x) => {
+  const dias = datasAgendamento(x && x.datas_agendamento);
+  if (dias && dias.length) return dias;
+  const d = x && dataEstrita(x.data_prevista);
+  return d ? [d] : [];
+};
 
 function maisDiasUteis(data, n) {
   let d = dataEstrita(data);
@@ -821,7 +848,13 @@ function limpaServico(d, parcial) {
       out[k] = v !== null && v !== undefined && str(v).trim() !== "" ? round2(num(v)) : null;
     } else if (k === "data_certa") {
       out[k] = v === 1 || v === true || v === "1" || v === "true" ? 1 : 0;
-    } else if (k === "obs" || k === "conclusao") {
+    } else if (k === "datas_agendamento") {
+      const dias = datasAgendamento(v);
+      if (dias === null || dias.length > 62) {
+        throw new ApiError("Datas do agendamento inválidas (use dias AAAA-MM-DD, até 62).");
+      }
+      out[k] = dias.length ? JSON.stringify(dias) : null;
+    } else if (k === "obs" || k === "conclusao" || k === "obs_agendamento") {
       const t = s(v).trim();
       out[k] = t === "" ? null : t.slice(0, 3000);
     } else {
@@ -839,6 +872,10 @@ function limpaServico(d, parcial) {
     throw new ApiError("Tipo de equipe inválido.");
   }
   if (!parcial && !truthy(out.tipo)) throw new ApiError("Informe o tipo de serviço.");
+  if ("datas_agendamento" in out) {
+    const dias = datasAgendamento(out.datas_agendamento) || [];
+    out.data_prevista = dias[0] || null; // primeiro dia manda no resto do sistema
+  }
   return out;
 }
 
@@ -871,7 +908,8 @@ async function listarServicos(db) {
     const pv = x.status === "concluida" && !truthy(x.posvenda_feito);
     x.posvenda_pendente = pv;
     x.posvenda_atrasado = pv && antesDeHoje(x.posvenda_prazo);
-    x.sem_programacao = aberto && !truthy(x.data_prevista) && !truthy(x.responsavel);
+    x.datas_agendamento = datasDoServico(x);
+    x.sem_programacao = aberto && !x.datas_agendamento.length && !truthy(x.responsavel);
     x.custo_proprio = truthy(x.vinc_tab)
       ? round2((maoObra[`${x.vinc_tab}:${toInt(x.vinc_ref)}`] || {}).total || 0) : 0;
   }
@@ -915,6 +953,28 @@ async function salvarServico(d, sid0, c) {
     if (!antes) naoAchou("Serviço não encontrado.");
   }
   const a = antes || {};
+  // Formulário normal mexe só em data_prevista: mantém a lista de dias em
+  // sincronia (se a data nova já é um dos dias, a lista fica; senão vira
+  // agendamento de um dia só, ou nenhum).
+  if ("data_prevista" in sv && !("datas_agendamento" in sv) && sid0 !== null) {
+    const diasAntes = datasDoServico(a);
+    if (!sv.data_prevista) sv.datas_agendamento = null;
+    else if (!diasAntes.includes(sv.data_prevista)) {
+      sv.datas_agendamento = JSON.stringify([sv.data_prevista]);
+    }
+  }
+  // Agendar/excluir agendamento (igual à antiga): com dias, serviço parado
+  // vira "programada"; sem dias, "programada" volta a "sem programação".
+  // Status mandado explicitamente na mesma gravação manda mais.
+  if ("datas_agendamento" in sv && !("status" in sv)) {
+    const dias = datasAgendamento(sv.datas_agendamento) || [];
+    const stAtual = s(a.status) || "sem_programacao";
+    if (dias.length && ["sem_programacao", "pendente", "aguardando_instalacao"].includes(stAtual)) {
+      sv.status = "programada";
+    } else if (!dias.length && stAtual === "programada") {
+      sv.status = "sem_programacao";
+    }
+  }
   const novo = { ...a, ...sv };
   if (truthy(novo.vinc_tab) && !(await projetoServico(poolDb, novo.vinc_tab, novo.vinc_ref))) {
     throw new ApiError("Projeto não encontrado.");
@@ -1047,4 +1107,4 @@ async function rotaObras(method0, sub0, body0, query0, quem, ip, usuario) {
   throw new ApiError("Rota não encontrada.", 404);
 }
 
-module.exports = { rotaObras, mudarEtapa, homologadoPeloProtocolo, peloServico };
+module.exports = { rotaObras, mudarEtapa, homologadoPeloProtocolo, peloServico, datasAgendamento, datasDoServico, limpaServico };

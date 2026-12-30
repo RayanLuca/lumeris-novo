@@ -106,3 +106,92 @@
 @media (max-width: 900px) { .v2-app .tvcal-detail-fields { grid-template-columns:1fr; }.v2-app .tvcal-detail-fields .tvcal-detail-notes { grid-column:auto; } }
 @media (max-height: 790px) and (min-width: 900px) { .v2-app .tvcal-shell { min-height:0; gap:8px; }.v2-app .tvcal-header { padding-bottom:8px; }.v2-app .tvcal-main { min-height:0; }.v2-app .tvcal-calendar-panel { padding:8px; }.v2-app .tvcal-calendar-heading { padding-bottom:6px; }.v2-app .tvcal-weekday { padding:4px 2px; }.v2-app .tvcal-day { padding:3px; }.v2-app .tvcal-sidebar-header { padding:9px; }.v2-app .tvcal-sidebar-list { gap:5px; padding:6px; }.v2-app .tvcal-project { padding:6px; } }
 @media (max-width: 1000px) { .v2-app .tv-tela.tv-calendario { overflow:auto; }.v2-app .tvcal-shell { height:auto; min-height:100vh; }.v2-app .tvcal-header { grid-template-columns:1fr auto; }.v2-app .tvcal-brand { display:none; }.v2-app .tvcal-title { text-align:left; }.v2-app .tvcal-main { grid-template-columns:1fr; }.v2-app .tvcal-calendar-panel { min-height:620px; }.v2-app .tvcal-sidebar { max-height:440px; }.v2-app .tvcal-days { grid-template-rows:auto; }.v2-app .tvcal-day { min-height:85px; }.v2-app .tvcal-event b { font-size:9px; } }
+
+/* Novo agendamento em Instalações (30/12/2026, igual à aplicação antiga) */
+.v2-app .inst-agendar-btn { border-color: rgba(245,196,0,.55); background: rgba(245,196,0,.10); font-weight: 800; }
+.v2-app .inst-agendador .ag-header { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.v2-app .inst-agendador .ag-eyebrow { display: block; margin-bottom: 6px; color: #b18c00; font-size: 10px; font-weight: 900; letter-spacing: .18em; }
+.v2-app .inst-agendador .ag-header h2 { margin: 0 0 6px; font-size: clamp(20px, 1.8vw, 28px); }
+.v2-app .inst-agendador .ag-calendario { margin: 18px 0 22px; padding: 18px; min-width: 0; border: 1px solid var(--line); border-radius: 14px; }
+.v2-app .inst-agendador .ag-secao-titulo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 15px; }
+.v2-app .inst-agendador .ag-secao-titulo h3 { margin: 0 0 5px; font-size: clamp(15px, 1.15vw, 19px); }
+.v2-app .inst-agendador .ag-secao-titulo small { display: block; color: var(--muted); line-height: 1.45; font-size: 12px; }
+.v2-app .inst-agendador .ag-mes-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.v2-app .inst-agendador .ag-mes-acoes strong { min-width: 150px; text-align: center; }
+.v2-app .inst-agendador .ag-legenda { display: flex; gap: 14px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; }
+.v2-app .inst-agendador .ag-legenda span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #22a06b; }
+.v2-app .inst-agendador .ag-legenda .uncertain::before { background: #eab308; }
+.v2-app .inst-agendador .ag-legenda .pending::before { background: #dc4545; }
+.v2-app .inst-agendador .ag-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+.v2-app .inst-agendador .ag-semana { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .05em; padding: 8px 2px; color: var(--muted); }
+.v2-app .inst-agendador .ag-dia { min-height: 120px; min-width: 0; border: 1px solid var(--line); border-radius: 9px; padding: 7px; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.v2-app .inst-agendador .ag-dia.today { border: 2px solid #eab308; }
+.v2-app .inst-agendador .ag-dia.empty { border: 0; background: transparent; }
+.v2-app .inst-agendador .ag-dia-numero { font-size: 12px; }
+.v2-app .inst-agendador .ag-eventos { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.v2-app .inst-agendador .ag-evento { display: block; text-align: left; width: 100%; min-width: 0; border: 0; border-left: 3px solid #22a06b; border-radius: 4px; padding: 4px 5px; background: #e8f7ef; color: #155c39; cursor: pointer; overflow: hidden; font: inherit; }
+.v2-app .inst-agendador .ag-evento.uncertain { border-left-color: #eab308; background: #fff6d5; color: #765300; }
+.v2-app .inst-agendador .ag-evento b, .v2-app .inst-agendador .ag-evento small { display: block; overflow-wrap: anywhere; white-space: normal; font-size: 10px; line-height: 1.25; }
+.v2-app .inst-agendador .ag-evento-cliente { font-weight: 700; opacity: .92; }
+.v2-app .inst-agendador .ag-adicionar-dia { margin-top: auto; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; cursor: pointer; padding: 3px 0; font: inherit; }
+.v2-app .inst-agendador .ag-layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(16px, 2vw, 28px); align-items: start; }
+.v2-app .inst-agendador .ag-picker, .v2-app .inst-agendador .ag-editor { min-width: 0; padding: clamp(14px, 1.4vw, 20px); border: 1px solid var(--line); border-radius: 14px; }
+.v2-app .inst-agendador .ag-contador { flex: 0 0 auto; padding: 6px 9px; border-radius: 8px; background: rgba(245,196,0,.14); color: #987700; font-size: 11px; font-weight: 800; }
+.v2-app .inst-agendador .ag-busca, .v2-app .inst-agendador .ag-data, .v2-app .inst-agendador .ag-obs { display: grid; gap: 8px; margin-bottom: 14px; font-size: 12px; font-weight: 800; }
+.v2-app .inst-agendador .ag-busca input, .v2-app .inst-agendador .ag-data input, .v2-app .inst-agendador .ag-obs textarea { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; }
+.v2-app .inst-agendador .ag-itens { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding: 2px 5px 2px 2px; }
+.v2-app .inst-agendador .ag-item { display: grid; grid-template-columns: 10px minmax(0, 1fr) 18px; gap: 10px; width: 100%; padding: 12px; text-align: left; color: var(--ink); border: 1px solid var(--line); border-left: 4px solid #d75454; border-radius: 10px; background: var(--card); cursor: pointer; font: inherit; }
+.v2-app .inst-agendador .ag-item:hover { border-color: #c5a600; }
+.v2-app .inst-agendador .ag-item.is-selected { border-color: #d2ad00; background: rgba(245,196,0,.09); box-shadow: 0 0 0 1px rgba(245,196,0,.2); }
+.v2-app .inst-agendador .ag-item-dot { width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; background: #d75454; }
+.v2-app .inst-agendador .ag-item-scheduled { border-left-color: #259b59; }
+.v2-app .inst-agendador .ag-item-scheduled .ag-item-dot { background: #259b59; }
+.v2-app .inst-agendador .ag-item-uncertain { border-left-color: #d5a600; }
+.v2-app .inst-agendador .ag-item-uncertain .ag-item-dot { background: #e5b800; }
+.v2-app .inst-agendador .ag-item-copy { min-width: 0; display: grid; gap: 4px; }
+.v2-app .inst-agendador .ag-item-copy strong { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.v2-app .inst-agendador .ag-item-copy small, .v2-app .inst-agendador .ag-item-data { color: var(--muted); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.v2-app .inst-agendador .ag-item-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.v2-app .inst-agendador .ag-item-status { font-size: 11px; font-weight: 800; }
+.v2-app .inst-agendador .ag-item-scheduled .ag-item-status { color: #168747; }
+.v2-app .inst-agendador .ag-item-uncertain .ag-item-status { color: #a27e00; }
+.v2-app .inst-agendador .ag-item-pending .ag-item-status { color: #c0392b; }
+.v2-app .inst-agendador .ag-item-seta { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; color: var(--muted); font-weight: 900; }
+.v2-app .inst-agendador .ag-item.is-selected .ag-item-seta { color: #8a7100; background: rgba(245,196,0,.22); }
+.v2-app .inst-agendador .ag-vazio { padding: 22px 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+.v2-app .inst-agendador .ag-selecionado { display: flex; align-items: flex-start; gap: 11px; padding: 13px; margin-bottom: 18px; border: 1px solid rgba(245,196,0,.35); border-radius: 10px; background: rgba(245,196,0,.09); }
+.v2-app .inst-agendador .ag-selecionado-icone { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 8px; color: #171717; background: #f5c400; font-weight: 900; }
+.v2-app .inst-agendador .ag-selecionado div { min-width: 0; display: grid; gap: 4px; }
+.v2-app .inst-agendador .ag-selecionado strong { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.v2-app .inst-agendador .ag-selecionado small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.v2-app .inst-agendador .ag-data input { min-height: 48px; padding: 10px 12px; font-size: 16px; }
+.v2-app .inst-agendador .ag-data > small, .v2-app .inst-agendador .ag-obs > small { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; }
+.v2-app .inst-agendador .ag-datas { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+.v2-app .inst-agendador .ag-data-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border: 1px solid rgba(37,155,89,.35); border-radius: 999px; background: rgba(37,155,89,.09); font-size: 11px; font-weight: 800; }
+.v2-app .inst-agendador .ag-data-chip button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(215,84,84,.13); color: #c33; font-size: 16px; line-height: 1; cursor: pointer; }
+.v2-app .inst-agendador .ag-certeza { display: grid; gap: 9px; min-width: 0; padding: 0; margin: 18px 0; border: 0; }
+.v2-app .inst-agendador .ag-certeza legend { margin-bottom: 10px; font-size: 12px; font-weight: 900; }
+.v2-app .inst-agendador .ag-certeza-opcao { display: grid; grid-template-columns: 18px 28px minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.v2-app .inst-agendador .ag-certeza-opcao input { width: 16px; height: 16px; margin: 0; accent-color: #259b59; }
+.v2-app .inst-agendador .ag-certeza-marca { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: rgba(37,155,89,.13); color: #168747; font-size: 13px; font-weight: 900; }
+.v2-app .inst-agendador .ag-certeza-opcao.is-uncertain .ag-certeza-marca { background: rgba(229,184,0,.18); color: #a27e00; }
+.v2-app .inst-agendador .ag-certeza-opcao span:last-child { min-width: 0; display: grid; gap: 3px; }
+.v2-app .inst-agendador .ag-certeza-opcao strong { font-size: 12px; }
+.v2-app .inst-agendador .ag-certeza-opcao small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.v2-app .inst-agendador .ag-dica { display: flex; gap: 10px; padding: 12px; border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 11px; line-height: 1.5; }
+.v2-app .inst-agendador .ag-dica strong { color: #a58200; }
+.v2-app .inst-agendador .ag-acoes { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.v2-app .inst-agendador .ag-excluir { min-height: 44px; padding: 10px 16px; border: 1px solid #dc2626; border-radius: 9px; background: #fff1f2; color: #b91c1c; font-weight: 800; cursor: pointer; font: inherit; }
+.v2-app .inst-agendador .ag-excluir:hover { background: #fee2e2; }
+@media (max-width: 900px) {
+  .v2-app .inst-agendador .ag-layout { grid-template-columns: 1fr; }
+  .v2-app .inst-agendador .ag-itens { max-height: 320px; }
+  .v2-app .inst-agendador .ag-dia { min-height: 86px; padding: 4px; }
+  .v2-app .inst-agendador .ag-evento b, .v2-app .inst-agendador .ag-evento small { font-size: 9px; }
+}
+@media (max-width: 560px) {
+  .v2-app .inst-agendador .ag-grade { grid-template-columns: repeat(7, minmax(62px, 1fr)); overflow-x: auto; }
+  .v2-app .inst-agendador .ag-calendario { overflow-x: auto; }
+  .v2-app .inst-agendador .ag-acoes { flex-direction: column-reverse; align-items: stretch; }
+  .v2-app .inst-agendador .ag-acoes button { width: 100%; }
+}

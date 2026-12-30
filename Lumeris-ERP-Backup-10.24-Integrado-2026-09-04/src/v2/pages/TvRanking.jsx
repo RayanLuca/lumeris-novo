@@ -90,9 +90,11 @@ function CalendarioTv({ periodo, itens, rotulo }) {
   const celulas = Math.ceil((primeiro + diasMes) / 7) * 7
   const hojeIso = new Date().toLocaleDateString('en-CA')
   const porDia = new Map()
-  for (const it of itens) if (it.data && it.data.startsWith(periodo)) {
-    if (!porDia.has(it.data)) porDia.set(it.data, [])
-    porDia.get(it.data).push(it)
+  // Serviço agendado para vários dias aparece em cada um deles (igual à antiga)
+  for (const it of itens) for (const dia of (it.datas?.length ? it.datas : [it.data])) {
+    if (!dia || !dia.startsWith(periodo)) continue
+    if (!porDia.has(dia)) porDia.set(dia, [])
+    porDia.get(dia).push(it)
   }
   const conta = (c) => itens.filter((i) => i.certeza === c && i.aberto !== false).length
   const nome = (it) => it.titulo || it.projeto || it.cliente || 'Serviço'
@@ -140,7 +142,7 @@ function CalendarioTv({ periodo, itens, rotulo }) {
             <span className="tvcal-status-dot" aria-hidden="true" />
             <div className="tvcal-project-copy"><strong>{nome(it)}</strong>
               <small>{it.tipo}{it.cliente && it.titulo ? ` · ${it.responsavel || it.cliente}` : it.cliente ? ` · ${it.cliente}` : ''}</small>
-              <small className="tvcal-project-date">{it.hora ? `${it.hora} · ` : ''}{dataBR(it.data)} · {it.status}</small></div>
+              <small className="tvcal-project-date">{it.hora ? `${it.hora} · ` : ''}{dataBR(it.data)}{it.datas?.length > 1 ? ` +${it.datas.length - 1} dia(s)` : ''} · {it.status}</small></div>
             <span className="tvcal-status-label">{TVCAL_ROTULO[st]}</span></article> })
             : <div className="tvcal-empty">Nenhum projeto ou serviço cadastrado.</div>}
         </div>
