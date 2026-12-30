@@ -10,10 +10,10 @@ const { criarServidor } = require("../servidor/index");
 
 const KITS = [[1, 8, 4.96, 521, "Colonial"], [2, 8, 4.96, 521, "Metálica mini trilho"], [3, 12, 7.44, 781, "Colonial"]]
   .map(([id, q, kwp, g, estrutura]) => ({ id, nome: "NOME-INTERNO", modulo_marca: "Marca", modulo_wp: 620, modulo_qtd: q, inversores: [], estrutura, custo: 7777, custo_final: 8888, kwp, inversor_kw: 5, geracao_mes: g, ativo: true }));
-async function montar(cartao, treino = false, https = false, semApp = []) {
+async function montar(cartao, treino = false, https = false, semApp = [], perfil = { vendas: true, entrega: true }) {
   const ops = [], avisos = [], feitos = [], ats = []; let cortar = false;
   const rotas = {
-    "GET crm/opcoes": () => ({}), "GET kits": () => KITS, "GET precificacao/config": () => ({ valores: { lucro_padrao: 0.15 } }),
+    "GET crm/opcoes": () => perfil.vendas ? {} : { __negado: true }, "GET entrega/projetos": () => perfil.entrega ? [] : { __negado: true }, "GET kits": () => KITS, "GET precificacao/config": () => perfil.vendas ? { valores: { lucro_padrao: 0.15 } } : { __negado: true },
     "GET precificacao": () => ({ padrao: { lucro_pct: 0.01, tarifa: 0.95, validade_dias: 3, payback_max: 5, taxa_cartao: 0 } }),
     "POST precificacao/calcular": (b) => { const p = b.valor_combinado || 10000 + (Number(b.material) || 0); const tx = b.forma === "cartao" ? Number(b.taxa_cartao) || 0 : 0, pc = tx ? Math.round((p * 0.9) / (0.9 - tx) * 100) / 100 : p; return { taxas: { total: 0.1 }, custos: { kit: 8888, material: 550 }, valor: { economia_ano: 1200 }, opcoes: { completa: { preco: p, preco_cliente: pc, margem: 0.5, lucro_reais: 1, trava: p < 9700 ? "BLOQUEADO" : "OK" } } }; },
     "GET crm/oportunidades": () => ops, "GET fiscal/tomadores": () => [],
@@ -32,7 +32,7 @@ async function montar(cartao, treino = false, https = false, semApp = []) {
       if (m) v = m[2] === "simulacoes" ? feitos.map((f, i) => ({ id: i + 1, modelo: "LE", status: "ABERTO", op: f.oportunidade_id })).filter((x) => x.op === Number(m[1])) : m[2] ? (req.method === "GET" ? ats.filter((x) => x.op === Number(m[1])) : m[2] === "atividades" ? (ats.push({ id: ats.length + 1, op: Number(m[1]), criado_em: "2027-01-01", feito_em: b.tarefa ? null : "2027-01-01", ...b }), { ok: true }) : { ok: true }) : Object.assign(ops[m[1] - 1], b);
       else if ((m = /^precificacao\/orcamentos\/(\d+)$/.exec(sub))) { feitos[m[1] - 1] = b; v = { id: Number(m[1]) }; }
       else { const f = rotas[`${req.method} ${sub}`]; v = f ? f(b) : undefined; }
-      return v === undefined ? sai({ erro: "rota não prevista: " + sub }, 404) : v === null ? sai({}, 500) : sai(v);
+      return v === undefined ? sai({ erro: "rota não prevista: " + sub }, 404) : v === null ? sai({}, 500) : v && v.__negado ? sai({ erro: "sem acesso" }, 403) : sai(v);
     });
   });
   await new Promise((r) => erp.listen(0, "127.0.0.1", r));
@@ -44,7 +44,7 @@ async function montar(cartao, treino = false, https = false, semApp = []) {
   const p = async (rota, corpo, cab = {}) => {
     const r = await fetch(`http://127.0.0.1:${app.address().port}/api/${rota}`, { method: corpo ? "POST" : "GET", headers: { cookie, "x-app": "1", ...cab }, body: corpo && JSON.stringify(corpo) });
     if (rota === "entrar" && r.ok) cookie = r.headers.get("set-cookie").split(";")[0];
-    const texto = await r.text(); return { s: r.status, texto, v: JSON.parse(texto) };
+    const texto = await r.text(); let v = {}; try { v = JSON.parse(texto); } catch { /* arquivo */ } return { s: r.status, texto, v, tipo: r.headers.get("content-type"), nome: r.headers.get("content-disposition") };
   };
   const cru = (rota, corpo, cab, redirect = "follow") => fetch(`http://127.0.0.1:${app.address().port}/api/${rota}`, { method: "POST", redirect, headers: { "x-app": "1", ...cab }, body: JSON.stringify(corpo) });
   return { p, cru, ops, avisos, feitos, ats, cortar: () => { cortar = true; }, fim: () => { erp.close(); app.close(); erp.closeAllConnections?.(); app.closeAllConnections?.(); } };
@@ -190,4 +190,36 @@ test("pagamento em mais de uma forma: soma fecha, taxa só na parte do cartão e
     assert.equal((await t.p("orcamentos", { ...c, preco_visto: 11000 })).s, 200);
     const e = t.feitos[0]; assert.equal(e.entrada.forma, "avista"); assert.equal(e.entrada.pagamento.modelo, "50_50"); assert.match(e.obs, /R\$ 6.000,00 em dinheiro; R\$ 4.000,00 no cartão em 10x/);
   } finally { t.fim(); }
+});
+
+test("perfil: só vendas, só entrega, os dois e nenhum; documento PDF e PowerPoint", async () => {
+  const jpeg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xc0,0,17,8,0,3,0,4,3,1,0x22,0,2,0x11,1,3,0x11,1,0xff,0xd9]), Buffer.alloc(120)]).toString("base64");
+  const entrega = { cliente: "Cliente Fictício", proposta: "LE 0001-01-27", cidade: "Sorocaba", data: "2027-01-10",
+    placas: 4, potencia_placa: 620, app: "AppTeste", usuario: "Cliente", acesso: "cliente@exemplo.com", senha: "segredo-teste",
+    plano1: 500, plano2: 900, plano3: 1200, fotos: { capa: jpeg, quadro1: jpeg, paineis1: jpeg } };
+  for (const [perfil, vendas, entregaOk] of [
+    [{ vendas: true, entrega: false }, true, false],
+    [{ vendas: false, entrega: true }, false, true],
+    [{ vendas: true, entrega: true }, true, true],
+  ]) {
+    const t = await montar(null, false, false, [], perfil);
+    try {
+      const login = await t.p("entrar", { usuario: "pessoa", senha: "certa" });
+      assert.equal(login.s, 200); assert.deepEqual(login.v.acessos, perfil);
+      assert.equal((await t.p("eu")).v.acessos.vendas, vendas);
+      assert.equal((await t.p("kits", D)).s, vendas ? 200 : 403);
+      const pdf = await t.p("entrega/documento", { ...entrega, formato: "pdf" });
+      assert.equal(pdf.s, entregaOk ? 200 : 403);
+      if (entregaOk) {
+        assert.match(pdf.tipo, /pdf/); assert.ok(pdf.texto.startsWith("%PDF"));
+        assert.match(pdf.nome, /Entrega/);
+        const pptx = await t.p("entrega/documento", { ...entrega, formato: "pptx" });
+        assert.equal(pptx.s, 200); assert.match(pptx.tipo, /presentationml/);
+        assert.equal(pptx.texto.slice(0, 2), "PK");
+        assert.equal((await t.p("entrega/documento", { formato: "pdf" })).s, 400);
+      }
+    } finally { t.fim(); }
+  }
+  const t = await montar(null, false, false, [], { vendas: false, entrega: false });
+  try { assert.equal((await t.p("entrar", { usuario: "pessoa", senha: "certa" })).s, 403); } finally { t.fim(); }
 });

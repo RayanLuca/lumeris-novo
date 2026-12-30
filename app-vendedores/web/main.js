@@ -15,6 +15,7 @@ const NOVO = { nome: '', whatsapp: '', cidade: '', consumo: '', telhado: '', kit
 // segunda garantia do https, caso o servidor web não avise por onde a pessoa chegou
 if (location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)) location.replace(`https://${location.host}/`)
 let pessoa = null, opcoes = { telhados: [], formas: {}, partes: {} }, d = { ...NOVO }, arquivo = null   // o arquivo da conta fica só na memória
+let acessos = { vendas: true, entrega: false }, area = sessionStorage.getItem('area') || ''
 let kits = null, preco = null, pronto = null, pedido = null, repetidos = null, rotina = null, ficha = null, form = {}, recado = '', calculando = false, fundo = history.state?.n || 0, instalar = null, busca = '', todosParados = false, pdf = null, erro = '', ocupado = '', pedidoPreco = 0
 
 // ------------------------------------------------------------------ ERP e rascunho
@@ -22,7 +23,7 @@ async function api(rota, corpo) {
   let r
   try { r = await fetch(`/api/${rota}`, corpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app': '1' }, body: JSON.stringify(corpo) }) }
   catch { throw new Error('Sem conexão. O que você preencheu está guardado neste celular.') }
-  if (r.headers.get('content-type')?.includes('pdf')) return { blob: await r.blob(), nome: nomeDoArquivo(r.headers.get('content-disposition')) }
+  if (r.ok && /pdf|presentationml/.test(r.headers.get('content-type') || '')) return { blob: await r.blob(), nome: nomeDoArquivo(r.headers.get('content-disposition')) }
   const v = await r.json().catch(() => ({}))
   if (r.ok) return v
   const e = Object.assign(new Error(v.erro || 'Não deu certo. Tente de novo.'), { status: r.status, dados: v })
@@ -40,6 +41,95 @@ function abrirRascunho() { try { d = { ...NOVO, ...JSON.parse(localStorage.getIt
 function limpar() { d = { ...NOVO }; arquivo = kits = preco = pronto = pedido = repetidos = null; soltarPdf(); guardar() }
 function soltarPdf() { if (pdf?.url) URL.revokeObjectURL(pdf.url); pdf = null }
 
+// ------------------------------------------------------------------ entrega técnica
+const ENTREGA_NOVA = { cliente: '', proposta: '', cidade: 'Sorocaba', data: new Date().toISOString().slice(0, 10), placas: '', potencia_placa: '', inversor_tipo: '', app: '', usuario: '', acesso: '', senha: '', coberturas: '', plano1: '', plano2: '', plano3: '', conclusao: '', recomendacoes: '', responsavel: '' }
+let entrega = { ...ENTREGA_NOVA }, fotosEntrega = {}, docEntrega = null
+const chaveEntrega = () => `entrega:${pessoa?.usuario || ''}`
+function guardarEntrega() { if (!pessoa) return; try { localStorage.setItem(chaveEntrega(), JSON.stringify(entrega)) } catch { /* sem espaço */ } }
+function bancoFotos() {
+  return new Promise((ok, falha) => {
+    const pedido = indexedDB.open('lumeris-entrega', 1)
+    pedido.onupgradeneeded = () => pedido.result.createObjectStore('fotos')
+    pedido.onsuccess = () => ok(pedido.result); pedido.onerror = () => falha(pedido.error)
+  })
+}
+async function guardarFotoEntrega(slot, valor) {
+  try {
+    const db = await bancoFotos(), tx = db.transaction('fotos', 'readwrite'), loja = tx.objectStore('fotos')
+    if (valor) loja.put(valor, `${pessoa.usuario}:${slot}`); else loja.delete(`${pessoa.usuario}:${slot}`)
+  } catch { /* foto fica só nesta sessão */ }
+}
+async function abrirEntrega() {
+  try { entrega = { ...ENTREGA_NOVA, ...JSON.parse(localStorage.getItem(chaveEntrega()) || '{}') } } catch { entrega = { ...ENTREGA_NOVA } }
+  fotosEntrega = {}
+  try {
+    const db = await bancoFotos(), loja = db.transaction('fotos').objectStore('fotos')
+    await Promise.all(FOTOS_ENTREGA.map(([slot]) => new Promise((ok) => {
+      const q = loja.get(`${pessoa.usuario}:${slot}`); q.onsuccess = () => { if (q.result) fotosEntrega[slot] = q.result; ok() }; q.onerror = ok
+    })))
+  } catch { /* sem rascunho de fotos */ }
+  if (tela() === 'entrega') desenhar()
+}
+async function fotoParaJpeg(arquivoFoto) {
+  const url = URL.createObjectURL(arquivoFoto)
+  try {
+    const img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = url })
+    const escala = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight))
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * escala); c.height = Math.round(img.naturalHeight * escala)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.82)
+  } finally { URL.revokeObjectURL(url) }
+}
+const FOTOS_ENTREGA = [['capa', 'Foto da capa (painéis)'], ['quadro1', 'Quadro elétrico 1'], ['quadro2', 'Quadro elétrico 2'], ['inversor', 'Inversor'], ['paineis1', 'Painéis 1'], ['paineis2', 'Painéis 2'], ['monitoramento', 'Print do aplicativo'], ['identificacao1', 'Identificação da geração 1'], ['identificacao2', 'Identificação da geração 2'], ['fatura', 'Imagem da fatura'], ['diagrama', 'Diagrama da fatura'], ['seguro', 'Foto do seguro (módulo danificado)'], ['assinatura', 'Assinatura (opcional)'], ['encerramento', 'Foto de encerramento']]
+const campoEntrega = (k, rotulo, atr = '') => `<label class="campo"><span>${rotulo}</span><input data-entrega-campo="${k}" value="${esc(entrega[k])}" autocomplete="off" ${atr}></label>`
+const areaEntrega = (k, rotulo, linhas = 3) => `<label class="campo"><span>${rotulo}</span><textarea data-entrega-campo="${k}" rows="${linhas}" maxlength="1500">${esc(entrega[k])}</textarea></label>`
+const fotoEntrega = ([slot, rotulo]) => `<label class="foto foto-entrega">${fotosEntrega[slot] ? `<img src="${fotosEntrega[slot]}" alt="">` : ''}<input type="file" accept="image/*" data-foto-entrega="${slot}" ${ocupado ? 'disabled' : ''}><span><b>${rotulo}</b><small>${fotosEntrega[slot] ? 'Foto guardada neste celular. Toque para trocar.' : 'Toque para tirar ou escolher a foto.'}</small></span></label>`
+function telaEntrega() {
+  const voltarPara = acessos.vendas ? 'inicio' : ''
+  return `${topo('Entrega técnica', voltarPara)}<main>${falha()}
+    <p class="fraco">Preencha as informações e as fotos deste projeto. O rascunho fica guardado neste celular.</p>
+    <section><h2>1. Cliente e proposta</h2>
+      ${campoEntrega('cliente', 'Nome do cliente', 'autocapitalize="words" maxlength="120"')}
+      ${campoEntrega('proposta', 'Proposta (ex.: LE 1302-08-26)', 'maxlength="40"')}
+      ${campoEntrega('cidade', 'Cidade', 'maxlength="80"')}
+      ${campoEntrega('data', 'Data da entrega', 'type="date"')}
+      ${fotoEntrega(FOTOS_ENTREGA[0])}</section>
+    <section><h2>2. Quadro elétrico e inversor</h2>
+      ${fotoEntrega(FOTOS_ENTREGA[1])}${fotoEntrega(FOTOS_ENTREGA[2])}
+      ${campoEntrega('inversor_tipo', 'Inversor ou microinversores (modelo)', 'maxlength="80"')}
+      ${fotoEntrega(FOTOS_ENTREGA[3])}</section>
+    <section><h2>3. Painéis fotovoltaicos</h2>
+      ${campoEntrega('placas', 'Quantidade de placas', 'inputmode="numeric"')}
+      ${campoEntrega('potencia_placa', 'Potência de cada placa (W)', 'inputmode="numeric"')}
+      ${entrega.placas && entrega.potencia_placa ? `<p class="aviso">Potência total: ${(numero(entrega.placas) * numero(entrega.potencia_placa) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} kWp</p>` : ''}
+      ${fotoEntrega(FOTOS_ENTREGA[4])}${fotoEntrega(FOTOS_ENTREGA[5])}</section>
+    <section><h2>4. Monitoramento</h2>
+      ${fotoEntrega(FOTOS_ENTREGA[6])}
+      ${campoEntrega('app', 'Nome do aplicativo', 'maxlength="60"')}
+      ${campoEntrega('usuario', 'Usuário', 'maxlength="120"')}
+      ${campoEntrega('acesso', 'Acesso (e-mail ou login)', 'maxlength="120"')}
+      ${campoEntrega('senha', 'Senha do aplicativo', 'maxlength="80"')}</section>
+    <section><h2>5. Identificação e fatura</h2>
+      ${fotoEntrega(FOTOS_ENTREGA[7])}${fotoEntrega(FOTOS_ENTREGA[8])}
+      ${fotoEntrega(FOTOS_ENTREGA[9])}${fotoEntrega(FOTOS_ENTREGA[10])}</section>
+    <section><h2>6. Seguro do equipamento</h2>
+      ${fotoEntrega(FOTOS_ENTREGA[11])}
+      ${areaEntrega('coberturas', 'Coberturas (deixe vazio para o texto padrão)')}
+      ${campoEntrega('plano1', 'Plano de 1 ano (R$)', 'inputmode="decimal"')}
+      ${campoEntrega('plano2', 'Plano de 2 anos (R$)', 'inputmode="decimal"')}
+      ${campoEntrega('plano3', 'Plano de 3 anos (R$)', 'inputmode="decimal"')}</section>
+    <section><h2>7. Conclusão</h2>
+      ${areaEntrega('conclusao', 'Conclusão (deixe vazio para o texto padrão)')}
+      ${areaEntrega('recomendacoes', 'Recomendações, uma por linha (vazio = padrão)', 4)}
+      ${campoEntrega('responsavel', 'Responsável pela entrega', 'maxlength="120"')}
+      ${fotoEntrega(FOTOS_ENTREGA[12])}${fotoEntrega(FOTOS_ENTREGA[13])}</section>
+    ${docEntrega ? `<section class="acoes"><p class="aviso">Documento pronto: ${esc(docEntrega.nome)}</p>
+      <button class="b pri" data-acao="compartilharEntrega">Enviar o documento</button>
+      <a class="b sec" href="${docEntrega.url}" download="${esc(docEntrega.nome)}">Baixar o documento</a></section>` : ''}
+    <button class="link" data-acao="limparEntrega">Começar outra entrega (apaga este rascunho)</button>
+    </main><footer><div class="dupla">${botao('gerarEntregaPdf', 'Gerar PDF')}${botao('gerarEntregaPptx', 'Gerar PowerPoint', 'sec')}</div></footer>`
+}
+
 // ------------------------------------------------------------------ telas
 const partes = () => location.hash.replace(/^#\/?/, '').split('/'), tela = () => partes()[0] || 'inicio', idFicha = () => Number(partes()[1]) || 0, aberto = () => (tela() === 'ficha' && PAINEIS[partes()[2]] ? partes()[2] : '')
 const ir = (t) => { erro = ''; if (location.hash === `#/${t}`) desenhar(); else location.hash = `/${t}` }
@@ -56,11 +146,25 @@ const TELAS = {
     <label class="campo"><span>Senha</span><input name="senha" type="password" autocomplete="current-password" required></label>
     <button class="b pri" ${ocupado ? 'disabled' : ''}>${ocupado ? 'Aguarde…' : 'Entrar'}</button></form></main>`,
 
-  inicio: () => `<header class="marca"><img src="/logo.png" alt="Lumeris Engenharia" width="150"><button class="sair" data-acao="sair">Sair</button></header><main>
+  inicio: () => {
+    if (acessos.vendas && acessos.entrega) return `<header class="marca"><img src="/logo.png" alt="Lumeris Engenharia" width="150"><button class="sair" data-acao="sair">Sair</button></header><main>
+      <h1 class="ola">Olá, ${esc((pessoa.nome || '').split(' ')[0])}</h1>${falha()}
+      <p class="fraco">O que você quer fazer?</p>
+      <button class="b pri grande" data-area="vendas">Vendas e leads</button>
+      <button class="b sec grande" data-area="entrega">Entrega técnica</button>
+      ${instalar ? '<button class="b sec" data-acao="instalarApp">Instalar no celular</button>' : ''}</main>`
+    if (acessos.entrega) return telaEntrega()
+    return TELAS.vendas()
+  },
+
+  vendas: () => `<header class="marca"><img src="/logo.png" alt="Lumeris Engenharia" width="150"><button class="sair" data-acao="sair">Sair</button></header><main>
     <h1 class="ola">Olá, ${esc((pessoa.nome || '').split(' ')[0])}</h1>${falha()}
+    ${acessos.entrega ? '<button class="b sec" data-ir="inicio">Trocar de área</button>' : ''}
     ${temAlgo() && !d.orcamento_id ? `<section class="continuar"><div><b>${esc(d.nome || 'Orçamento começado')}</b><span class="fraco">Rascunho guardado neste celular</span></div><button class="b sec" data-ir="cliente">Continuar</button></section>` : ''}
     <button class="b pri grande" data-acao="novo">Novo orçamento</button>${instalar ? '<button class="b sec" data-acao="instalarApp">Instalar no celular</button>' : ''}
     ${rotina === null ? '<p class="fraco">Buscando no ERP…</p>' : agenda()}</main>`,
+
+  entrega: () => telaEntrega(),
 
   clientes: () => `${topo('Seus clientes', 'inicio')}<main>${falha()}<label class="campo"><span>Procurar</span><input type="search" data-busca value="${esc(busca)}" autocomplete="off" placeholder="Nome, cidade ou número"></label><div id="achados">${rotina ? listaClientes(procurados()) : '<p class="fraco">Buscando no ERP…</p>'}</div></main>`,
 
@@ -175,8 +279,11 @@ function sistema() {
 
 const mostrar = (q) => raiz.querySelector(q)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 let telaAntes = ''
+const TELAS_VENDAS = ['vendas', 'clientes', 'ficha', 'cliente', 'consumo', 'preco', 'pronto', 'pedido']
 function desenhar() {
-  const t = pessoa ? (TELAS[tela()] ? tela() : 'inicio') : 'entrar'
+  let t = pessoa ? (TELAS[tela()] ? tela() : 'inicio') : 'entrar'
+  if (pessoa && TELAS_VENDAS.includes(t) && !acessos.vendas) t = 'inicio'
+  if (pessoa && t === 'entrega' && !acessos.entrega) t = 'inicio'
   const caminho = pessoa ? location.hash : 'entrar'
   const foco = document.activeElement?.dataset?.campo, pos = foco ? document.activeElement.selectionStart : null, rolar = caminho === telaAntes ? scrollY : 0
   const marca = (b) => JSON.stringify(b.dataset) + b.name, botaoFoco = document.activeElement?.closest?.('button') ? marca(document.activeElement) : ''
@@ -194,7 +301,7 @@ async function fazer(nome, fn) {
 }
 
 // ------------------------------------------------------------------ ações
-async function abrirSessao() { const x = await api('eu'); pessoa = x.pessoa; opcoes = x; abrirRascunho() }
+async function abrirSessao() { const x = await api('eu'); pessoa = x.pessoa; opcoes = x; acessos = x.acessos || { vendas: true, entrega: false }; abrirRascunho(); if (acessos.entrega) abrirEntrega() }
 async function carregarRotina() { try { rotina = await api('rotina') } catch (e) { if (e.status !== 401) { erro = e.message; rotina = rotina || { hoje: new Date().toISOString().slice(0, 10), clientes: [] } } } if (['inicio', 'clientes'].includes(tela())) desenhar() }
 async function carregarFicha() {
   const id = idFicha(); if (ficha?.id !== id) ficha = null
@@ -236,7 +343,7 @@ const guardarOp = (e) => { if (e.dados?.oportunidade_id) d.oportunidade_id = e.d
 const ACOES = {
   novo() { limpar(); ir('cliente') },
   fim() { limpar(); ir('inicio') },
-  async sair() { if (!confirm('Sair do app neste celular? O rascunho deste celular será apagado.')) return; limpar(); await api('sair', {}).catch(() => {}); pessoa = rotina = ficha = null; ir('inicio') },
+  async sair() { if (!confirm('Sair do app neste celular? Os rascunhos deste celular serão apagados.')) return; limpar(); try { localStorage.removeItem(chaveEntrega()) } catch { /* segue */ } for (const [slot] of FOTOS_ENTREGA) guardarFotoEntrega(slot, null); entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; await api('sair', {}).catch(() => {}); pessoa = rotina = ficha = null; ir('inicio') },
   conferirCliente: () => fazer('conferirCliente', async () => {
     if (!d.cidade.trim()) throw new Error('Informe a cidade da instalação.')
     if (digitos(d.whatsapp).length < 10) throw new Error('Informe o WhatsApp com DDD.')
@@ -271,6 +378,28 @@ const ACOES = {
   anotar: () => agir('anotar', 'anotar', () => ({ tipo: form.tipo, texto: form.texto }), 'Conversa anotada no CRM.'),
   perder: () => agir('perder', 'perder', () => ({ motivo: form.motivo }), 'Marcado como perdido.', () => ir('inicio')),
   fechar: () => agir('fechar', 'fechar', () => ({ valor: lerValor(form.valor), formas: form.formas, obs: form.obs }), 'Gestor avisado.'),
+  gerarEntregaPdf: () => ACOES.gerarEntrega('pdf'),
+  gerarEntregaPptx: () => ACOES.gerarEntrega('pptx'),
+  gerarEntrega: (formato) => fazer(formato === 'pptx' ? 'gerarEntregaPptx' : 'gerarEntregaPdf', async () => {
+    if (!entrega.cliente.trim()) throw new Error('Informe o nome do cliente.')
+    if (!entrega.proposta.trim()) throw new Error('Informe o código da proposta.')
+    const r = await api('entrega/documento', { ...entrega, formato, fotos: fotosEntrega })
+    if (docEntrega?.url) URL.revokeObjectURL(docEntrega.url)
+    docEntrega = { blob: r.blob, nome: r.nome, url: URL.createObjectURL(r.blob) }
+    avisar('Documento gerado.')
+  }),
+  async compartilharEntrega() {
+    const tipo = docEntrega.nome.endsWith('.pptx') ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/pdf'
+    const f = new File([docEntrega.blob], docEntrega.nome, { type: tipo })
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: docEntrega.nome }) } catch (e) { if (e.name !== 'AbortError') { erro = 'O celular não abriu o compartilhamento. Baixe o documento e envie.'; desenhar() } } }
+    else { erro = 'Este aparelho não compartilha arquivos por aqui. Baixe o documento e envie.'; desenhar() }
+  },
+  limparEntrega() {
+    if (!confirm('Apagar este rascunho de entrega e começar outra?')) return
+    entrega = { ...ENTREGA_NOVA }; fotosEntrega = {}; docEntrega = null; guardarEntrega()
+    for (const [slot] of FOTOS_ENTREGA) guardarFotoEntrega(slot, null)
+    desenhar(); scrollTo(0, 0)
+  },
   async compartilhar() {
     const f = new File([pdf.blob], pdf.nome, { type: 'application/pdf' })
     if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: pdf.nome, ...(pronto.preco?.divisao && !pronto.preco.taxa_exemplo ? { text: `Pagamento: ${pronto.preco.divisao.itens.map(textoParte).join('; ')}.` } : {}), ...(pronto.preco?.parcela && !pronto.preco.taxa_exemplo ? { text: `No cartão: ${emVezes(pronto.preco.parcela)}, total ${brl(pronto.preco.parcela.total)}` } : {}) }) } catch (e) { if (e.name !== 'AbortError') { erro = 'O celular não abriu o compartilhamento. Baixe o PDF e envie pelo WhatsApp.'; desenhar() } } }
@@ -280,6 +409,7 @@ const ACOES = {
 raiz.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return
   const x = b.dataset
+  if (x.area) { area = x.area; sessionStorage.setItem('area', area); return ir(area === 'entrega' ? 'entrega' : 'vendas') }
   if (x.ir) return ir(x.ir)
   if (x.volta) return x.fixa !== undefined ? ir(x.volta) : voltar(x.volta)
   if (x.abrir) return ir(`ficha/${ficha.id}/${x.abrir}${x.tarefa ? `/${x.tarefa}` : ''}`)
@@ -300,6 +430,7 @@ let espera = 0
 raiz.addEventListener('input', (e) => {
   if (e.target.dataset.busca !== undefined) { busca = e.target.value; document.getElementById('achados').innerHTML = rotina ? listaClientes(procurados()) : ''; return }
   if (e.target.dataset.formCampo) { form[e.target.dataset.formCampo] = e.target.value; return }
+  if (e.target.dataset.entregaCampo) { entrega[e.target.dataset.entregaCampo] = e.target.value; guardarEntrega(); return }
   const k = e.target.dataset.campo; if (!k) return
   const [, i, q] = k.match(/^parte-(\d)-(\w+)$/) || []
   if (q) {
@@ -320,6 +451,13 @@ raiz.addEventListener('input', (e) => {
   guardar()
 })
 raiz.addEventListener('change', (e) => {
+  if (e.target.dataset.fotoEntrega && e.target.files[0]) {
+    const slot = e.target.dataset.fotoEntrega, arquivoFoto = e.target.files[0]
+    return fazer('fotoEntrega', async () => {
+      fotosEntrega[slot] = await fotoParaJpeg(arquivoFoto).catch(() => { throw new Error('Não consegui abrir esta foto. Use uma foto JPG ou PNG.') })
+      guardarFotoEntrega(slot, fotosEntrega[slot])
+    })
+  }
   if (e.target.dataset.campo === 'valor' && !lerValor(d.valor)) { d.valor = ''; guardar(); return calcular() }
   if (e.target.dataset.arquivo === undefined || !e.target.files[0]) return
   const f = e.target.files[0]
@@ -346,7 +484,7 @@ function aoTrocar() {
   if (t === 'consumo' && d.kit_id && !kits) ACOES.verKits()
   if (t === 'preco') { if (!d.kit_id) return ir('consumo'); return calcular() }
   if (t !== 'ficha') form = {}
-  if (t === 'inicio' || t === 'clientes') carregarRotina()
+  if ((t === 'vendas' || t === 'clientes' || (t === 'inicio' && acessos.vendas && !acessos.entrega)) && acessos.vendas) carregarRotina()
   if (t === 'ficha') {
     if (ficha?.id !== idFicha() || !rotina) carregarFicha()
     else if (aberto()) preparar(aberto())
@@ -361,7 +499,7 @@ addEventListener('online', () => { erro = ''; aoTrocar() })
 addEventListener('offline', () => desenhar())
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; if (tela() === 'inicio' && pessoa) desenhar() })
 // voltou ao app depois de atender o cliente: a lista do dia se atualiza sozinha
-document.addEventListener('visibilitychange', () => { if (!document.hidden && pessoa && !ocupado && ['inicio', 'clientes'].includes(tela())) carregarRotina() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && pessoa && !ocupado && acessos.vendas && ['vendas', 'clientes'].includes(tela())) carregarRotina() })
 raiz.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-campo], input[data-form-campo]')) { e.preventDefault(); e.target.blur(); raiz.querySelector('footer .pri:not(:disabled), .painel .pri:not(:disabled)')?.click() } })
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {})
 abrirSessao().catch((e) => { if (e.status !== 401) erro = e.message; else erro = '' }).finally(aoTrocar)

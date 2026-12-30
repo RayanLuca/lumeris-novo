@@ -10,6 +10,8 @@ const R = require("./orcamento");
 const V = require("./rotina");
 const Referencia = require("./referencia");
 const Cartao = require("./cartao");
+const Entrega = require("./entrega");
+const crypto = require("crypto");
 const { contador, ipDe } = require("./protecao");
 
 const COOKIE = "lumeris_app", LIMITE = 16 * 1024 * 1024, DURACAO = 8 * 3600;
@@ -31,6 +33,28 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
   const base = new URL(erpUrl).origin, ref = Referencia.abrir(dados), cartao = Cartao.abrir(dados, treino), apoio = () => ({ ref: ref.atual(), cartao: cartao() });
   const porCookie = (token, idade) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${idade}${https ? "; Secure" : ""}`;
   const pessoa = (u) => ({ nome: R.txt(u.name || u.username, 80), usuario: R.txt(u.username, 60) });
+  // Perfil pelo ERP, não pela tela: vendas = CRM + Precificação; entrega técnica =
+  // projetos/instalação (funcionalidade Entregas, rota entrega/projetos). Quem tem
+  // os dois escolhe na abertura; quem tem um só nem vê o outro. Cache curto por sessão.
+  const cacheAcessos = new Map();
+  async function acessos(tokenSessao) {
+    const chave = crypto.createHash("sha256").update(String(tokenSessao)).digest("hex");
+    const guardado = cacheAcessos.get(chave);
+    if (guardado && guardado.ate > Date.now()) return guardado.valor;
+    const tenta = async (fn) => { try { await fn(); return true; } catch (e) { if (e.status === 403 || e.status === 404) return false; throw e; } };
+    const [vendas, entrega] = await Promise.all([
+      tenta(async () => { await erp(base, tokenSessao, "GET", "crm/opcoes"); await erp(base, tokenSessao, "GET", "precificacao/config"); }),
+      tenta(() => erp(base, tokenSessao, "GET", "entrega/projetos")),
+    ]);
+    const valor = { vendas, entrega };
+    cacheAcessos.set(chave, { valor, ate: Date.now() + 5 * 60 * 1000 });
+    return valor;
+  }
+  async function exigir(tokenSessao, qual) {
+    const a = await acessos(tokenSessao);
+    if (!a[qual]) throw new ErroApp(qual === "vendas" ? "Seu usuário não tem acesso a vendas no ERP." : "Seu usuário não tem acesso a projetos e instalação no ERP.", 403);
+    return a;
+  }
 
   // senha errada: 8 por pessoa e 30 por endereço a cada 15 minutos; pedidos: 900 por endereço (o ERP ainda limita por usuário)
   const errosPessoa = contador(8), errosIp = contador(30), pedidos = contador(900);
@@ -43,7 +67,7 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
     if (req.method !== "GET" && req.headers["x-app"] !== "1") throw new ErroApp("Pedido não autorizado.", 403);
     // sem ter entrado, só passa o login, e com corpo pequeno: arquivo grande só de quem tem sessão
     if (!token && chamado !== "POST entrar" && chamado !== "POST sair") throw new ErroApp("Entre com o seu usuário do ERP.", 401);
-    const corpo = req.method === "GET" ? {} : await lerCorpo(req, /^(orcamentos|pedidos)$/.test(rota) ? LIMITE : 64 * 1024);
+    const corpo = req.method === "GET" ? {} : await lerCorpo(req, /^(orcamentos|pedidos|entrega\/documento)$/.test(rota) ? LIMITE : 64 * 1024);
     if (chamado === "POST entrar") {
       const nome = R.txt(corpo.usuario, 80), senha = String(corpo.senha || ""), conta = `${ip}|${nome.toLowerCase()}`;
       if (!nome || !senha || senha.length > 200) throw new ErroApp("Informe usuário e senha.");
@@ -52,17 +76,29 @@ function criarServidor({ erpUrl, pasta = path.join(__dirname, "..", "dist"), htt
       const { token: novo, usuario } = await entrar(base, nome, senha);
       errosPessoa.zera(conta);
       if (semApp.includes(R.txt(usuario.username, 80).toLowerCase())) throw new ErroApp("Este usuário não usa o app de vendedores.", 403);
-      // só entra quem tem o CRM e a Precificação liberados no ERP
-      try { await erp(base, novo, "GET", "crm/opcoes"); await erp(base, novo, "GET", "kits?ativos=1"); await erp(base, novo, "GET", "precificacao/config"); }
-      catch (e) { if (e.status === 403) throw new ErroApp("Seu usuário ainda não tem o CRM e a Precificação liberados no ERP. Fale com o gestor.", 403); throw e; }
+      const perfil = await acessos(novo);
+      if (!perfil.vendas && !perfil.entrega) throw new ErroApp("Seu usuário ainda não tem vendas nem projetos e instalação liberados no ERP. Fale com o gestor.", 403);
       res.setHeader("Set-Cookie", porCookie(novo, DURACAO));
-      ref.atualizar((m, sub) => erp(base, novo, m, sub));   // em segundo plano; só dá certo com quem já vê as instalações
-      return json({ pessoa: pessoa(usuario) });
+      if (perfil.vendas) ref.atualizar((m, sub) => erp(base, novo, m, sub));   // em segundo plano; só dá certo com quem já vê as instalações
+      return json({ pessoa: pessoa(usuario), acessos: perfil });
     }
     if (chamado === "POST sair") { res.setHeader("Set-Cookie", porCookie("", 0)); return json({ ok: true }); }
     const chamar = (metodo, sub, dados, opcoes) => erp(base, token, metodo, sub, dados, opcoes);
-    if (chamado === "GET eu") ref.atualizar(chamar);
-    if (chamado === "GET eu") return json({ pessoa: pessoa(await sessao(base, token)), telhados: R.TELHADOS, formas: R.FORMAS, partes: R.PARTES, conversas: V.CONVERSAS });
+    if (chamado === "GET eu") {
+      const perfil = await acessos(token);
+      if (!perfil.vendas && !perfil.entrega) throw new ErroApp("Seu usuário ainda não tem vendas nem projetos e instalação liberados no ERP. Fale com o gestor.", 403);
+      if (perfil.vendas) ref.atualizar(chamar);
+      return json({ pessoa: pessoa(await sessao(base, token)), acessos: perfil, telhados: R.TELHADOS, formas: R.FORMAS, partes: R.PARTES, conversas: V.CONVERSAS });
+    }
+    if (chamado === "POST entrega/documento") {
+      await exigir(token, "entrega");
+      const formato = corpo.formato === "pptx" ? "pptx" : "pdf";
+      const arquivoGerado = Entrega.gerar(corpo, formato);
+      res.writeHead(200, { "Content-Type": arquivoGerado.tipo, "Cache-Control": "no-store",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(arquivoGerado.nome)}` });
+      return res.end(arquivoGerado.dados);
+    }
+    await exigir(token, "vendas");   // daqui para baixo é tudo de vendas/lead
     if (chamado === "GET rotina") return json(await V.rotina(chamar, (await sessao(base, token)).name));
     if (chamado === "POST repetidos") return json(await R.repetidos(chamar, corpo));
     if (chamado === "POST kits") return json(R.sugerir(await chamar("GET", "kits?ativos=1"), corpo));
