@@ -5,7 +5,7 @@ const { ErroApp } = require("./erp");
 const R = require("./orcamento");
 
 const DIAS_PARADO = 15;
-const ETAPAS = { LEAD: "Lead", CONTATO: "Contato feito", VISITA: "Visita técnica", PROPOSTA: "Proposta enviada", NEGOCIACAO: "Negociação", NEGOCIACAO_FUTURA: "Negociação futura", GANHO: "Venda registrada", PERDIDO: "Perdido" };
+const ETAPAS = { LEAD: "Lead", PROPOSTA: "Proposta enviada", VISITA: "Visita técnica", NEGOCIACAO: "Negociação", NEGOCIACAO_FUTURA: "Negociação futura", GANHO: "Venda registrada", PERDIDO: "Perdido" };
 const CONVERSAS = ["WhatsApp", "Ligação", "Visita", "Nota"];
 const FECHOU = "Cliente fechou (app de vendedores)", ACOMPANHAR = "Acompanhar com o gestor o registro da venda";
 
@@ -35,11 +35,20 @@ async function aberta(chamar, id) {
   if (R.FECHADAS.includes(o.etapa)) throw new ErroApp("Esta oportunidade já foi encerrada no CRM.");
   return o;
 }
+const br = (d) => { const t = String(d || "").slice(0, 10); return t ? `${t.slice(8, 10)}/${t.slice(5, 7)}` : ""; };
+const visitaAberta = (o) => (o.visita && ["NOVA", "MARCADA"].includes(o.visita.situacao) ? o.visita : null);
+function visitaPublica(o) {
+  const v = o.visita;
+  if (!v || v.situacao === "CANCELADA") return null;
+  const aberta = !!visitaAberta(o);
+  return { aberta, texto: R.txt(aberta ? v.pedido : v.resultado, 2000),
+    situacao: !aberta ? `Visita técnica concluída em ${br(v.concluida_em)}` : v.situacao === "MARCADA" ? `Visita marcada para ${br(v.data_visita)}${v.hora ? ` às ${v.hora}` : ""}` : `Com a instalação desde ${br(v.pedido_em)}` };
+}
 async function ficha(chamar, id) {
   const [o, ats] = await Promise.all([chamar("GET", `crm/oportunidades/${id}`), chamar("GET", `crm/oportunidades/${id}/atividades`)]);
   const fechou = ats.find((a) => String(a.descricao || "").startsWith(FECHOU));
   return {
-    ...itemPublico(o), telefone: R.fone(o.telefone), tipo: o.tipo, encerrada: R.FECHADAS.includes(o.etapa),
+    ...itemPublico(o), telefone: R.fone(o.telefone), tipo: o.tipo, encerrada: R.FECHADAS.includes(o.etapa), visita: visitaPublica(o),
     fechou_em: fechou ? String(fechou.criado_em || fechou.data || "").slice(0, 10) : "",
     tarefas: ats.filter((a) => !a.feito_em).sort((a, b) => String(a.data || "9").localeCompare(String(b.data || "9")))
       .map((a) => ({ id: a.id, texto: R.txt(a.descricao, 300), data: String(a.data || "").slice(0, 10), hora: R.txt(a.hora, 5) })),
@@ -69,6 +78,22 @@ async function perder(chamar, id, d) {
   const o = await aberta(chamar, id);
   await chamar("PUT", `crm/oportunidades/${o.id}`, { etapa: "PERDIDO", motivo_perda: motivo });
 }
+/** Pedido de visita técnica: o ERP confere os campos, muda a etapa e avisa a instalação. */
+async function visita(chamar, id, d) {
+  const pedido = R.txt(d.pedido, 2000), endereco = R.txt(d.endereco, 300);
+  if (!pedido) throw new ErroApp("Descreva o que precisa ser visto.");
+  if (!endereco) throw new ErroApp("Informe o endereço da visita.");
+  const data = d.data ? dataFutura(d.data) : "", o = await aberta(chamar, id);
+  if (visitaAberta(o)) throw new ErroApp("Este cliente já tem uma visita com a instalação.", 409);
+  await chamar("PUT", `crm/oportunidades/${o.id}`, { etapa: "VISITA", visita: { pedido, endereco, data_desejada: data } });
+}
+async function desmarcar(chamar, id, d) {
+  const motivo = R.txt(d.motivo, 500);
+  if (!motivo) throw new ErroApp("Informe o motivo.");
+  const o = await aberta(chamar, id), v = visitaAberta(o);
+  if (!v) throw new ErroApp("Este cliente não tem visita em aberto.", 409);
+  await chamar("PUT", `crm/oportunidades/${o.id}`, { etapa: v.etapa_origem || "LEAD", cancelar_visita: motivo });
+}
 async function fechar(chamar, id, d, quem) {
   const valor = R.r2(R.num(d.valor));
   if (!(valor > 0)) throw new ErroApp("Informe o valor combinado.");
@@ -82,11 +107,12 @@ async function fechar(chamar, id, d, quem) {
   // o aviso vem primeiro: sem ele, nada muda e a pessoa pode tentar de novo
   await R.avisarGestor(chamar, o, `Cliente fechou: ${o.cliente_nome}`, `${o.numero || ""}. ${quem} marcou que o cliente fechou. ${texto} Conferir e registrar a venda no CRM.`);
   await R.tentar(avisos, "A anotação não entrou no CRM.", () => chamar("POST", `crm/oportunidades/${o.id}/atividades`, { tipo: "Nota", descricao: `${FECHOU}. ${texto}` }));
-  if (o.etapa !== "NEGOCIACAO") await R.tentar(avisos, "A etapa não mudou no CRM.", () => chamar("PUT", `crm/oportunidades/${o.id}`, { etapa: "NEGOCIACAO" }));
+  if (visitaAberta(o)) avisos.push("A visita técnica continua com a instalação: a etapa muda quando ela for concluída ou cancelada.");
+  else if (o.etapa !== "NEGOCIACAO") await R.tentar(avisos, "A etapa não mudou no CRM.", () => chamar("PUT", `crm/oportunidades/${o.id}`, { etapa: "NEGOCIACAO" }));
   await R.tentar(avisos, "A tarefa de acompanhamento não foi criada.", () => R.marcarTarefa(chamar, o, avisos, ACOMPANHAR));
   return avisos;
 }
-const ACOES = { tarefa, agendar, anotar, perder, fechar };
+const ACOES = { tarefa, agendar, anotar, perder, fechar, visita, desmarcar };
 /** Faz a ação e devolve a ficha atualizada. */
 async function agir(chamar, id, acao, d, quem) {
   const avisos = await ACOES[acao](chamar, id, d, quem);

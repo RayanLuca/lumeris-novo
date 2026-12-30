@@ -235,6 +235,7 @@ button, input, select, textarea { font-family: inherit !important; }
 .sidebar .nav-item[data-view="v2-estoque"]::before { content: "⬡"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="v2-produtos"]::before { content: "▣"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="v2-fornecedores"]::before { content: "⚒"; border: 0; font-size: 16px; }
+.sidebar .nav-item[data-view="v2-visitas"]::before { content: "⌖"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="v2-entregas"]::before { content: "✓"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="v2-presenca"]::before { content: "◷"; border: 0; font-size: 16px; }
 .sidebar .nav-item[data-view="v2-projeto360"]::before { content: "◎"; border: 0; font-size: 16px; }

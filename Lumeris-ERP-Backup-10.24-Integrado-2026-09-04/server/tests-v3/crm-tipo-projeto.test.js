@@ -20,7 +20,7 @@ test("mapeamento tipo -> sigla nova, preventiva LMN, sem sigla inventada", () =>
 });
 
 test("card e lista mostram o tipo junto ao nome do cliente", () => {
-  assert.match(crm, /klead.*cliente_nome.*TipoProjeto tipo=\{r\.tipo\}/s);
+  assert.match(crm, /klead.*cliente_nome.*klinha.*codigo_projeto.*TipoProjeto tipo=\{r\.tipo\}/s);
   assert.match(crm, /<b>\{r\.cliente_nome\}<\/b><\/td><td>.*TipoProjeto tipo=\{r\.tipo\}/s);
 });
 

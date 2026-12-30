@@ -162,3 +162,66 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
   .v2-app :is(.overlay, .imp-escolha) { padding-top: 24px; padding-bottom: 24px; }
   .v2-app .overlay > :is(.modal, .modal.wide) { max-height: calc(100dvh - 48px); }
 }
+
+/* CRM (30/12/2026): busca e botões numa linha, filtros recolhidos, números clicáveis e quadro com rolagem lateral à vista */
+.v2-app .crm-topo { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.v2-app .crm-topo input { flex: 1 1 auto; min-width: 0; height: 42px; font-size: 15px; }
+.v2-app .crm-topo .btn { flex: none; width: auto; min-height: 42px; white-space: nowrap; }
+.v2-app .crm-topo .tabs { margin: 0; flex: none; }
+.v2-app .crm-topo .crm-ativo { border-color: var(--gold); background: var(--gold-soft); }
+.v2-app .crm-filtros { margin-bottom: 12px; }
+.v2-app .crm-filtros .crm-filtros-acoes { margin-bottom: 0; }
+.v2-app .crm-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.v2-app .crm-numeros button { display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card, #fff); color: var(--ink); cursor: pointer; font: inherit; }
+.v2-app .crm-numeros b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.v2-app .crm-numeros span { font-size: 13px; color: var(--ink-2); }
+.v2-app .crm-numeros .ruim b { color: var(--bad); }
+.v2-app .crm-numeros button:hover { border-color: var(--gold); }
+.v2-app .crm-numeros button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.v2-app .crm-numeros button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.v2-app .crm-quadro .kanban { grid-auto-columns: 292px; height: max(420px, calc(100dvh - var(--topo, 260px) - 14px)); align-items: stretch; padding-bottom: 8px; overflow-x: scroll; overflow-y: hidden; scrollbar-width: auto; scrollbar-color: #8d8f86 #dfe0d8; }
+.v2-app .crm-quadro .kcol { max-height: none; min-height: 0; }
+.v2-app .crm-quadro .kcards { flex: 1; min-height: 0; align-content: start; scrollbar-width: thin; }
+.v2-app .crm-quadro .kcol header { white-space: nowrap; }
+.v2-app .crm-quadro .kcard { gap: 5px; padding: 10px 12px; }
+.v2-app .crm-quadro .klead { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-app .crm-quadro .klinha { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.v2-app .crm-quadro .klinha > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-app .crm-quadro .klinha > span b { font-weight: 500; }
+.v2-app .crm-quadro .klinha > b, .v2-app .crm-quadro .valor-edit { flex: none; white-space: nowrap; color: var(--ink); font-variant-numeric: tabular-nums; }
+.v2-app .crm-quadro .valor-edit span { display: none; }
+.v2-app .crm-quadro .kaviso { font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-app .crm-quadro .kaviso.ruim { color: var(--bad); font-weight: 600; }
+.v2-app .crm-quadro .kaviso.alerta { color: #7a5200; font-weight: 600; }
+:root[data-theme="dark"] .v2-app .crm-quadro .kaviso.alerta { color: #f0c35a; }
+@media (max-width: 900px) {
+  .v2-app .crm-topo { flex-wrap: wrap; }
+  .v2-app .crm-topo input { flex-basis: 100%; }
+  .v2-app .crm-topo .tabs { display: flex; flex-wrap: nowrap; }
+  .v2-app .crm-topo .tabs button { width: auto; }
+  .v2-app .crm-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2-app .crm-numeros button { flex-direction: column; gap: 2px; }
+}
+
+/* Visita técnica (30/12/2026) */
+.vis-avisos { min-height: 0 !important; height: auto !important; padding: 0 !important; background: none !important; }
+.v2-app .vis-pedido { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.v2-app .vis-pedido small, .v2-app .vis-fotos small, .v2-app .vis-dados dt { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.v2-app .vis-pedido p, .v2-app .vis-aviso p, .v2-app .vis-nota p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.v2-app .vis-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin: 0 0 14px; }
+.v2-app .vis-dados dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.v2-app .vis-fotos { display: grid; gap: 4px; justify-items: start; margin-top: 10px; }
+.v2-app .vis-aviso { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.v2-app .vis-aviso:first-child { padding-top: 0; }
+.v2-app .vis-aviso:last-child { border-bottom: 0; padding-bottom: 0; }
+.v2-app .vis-aviso .btn, .v2-app .vis-nota .btn { flex: none; }
+.v2-app .vis-aviso small { display: block; margin-top: 4px; }
+.v2-app .vis-nota { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.v2-app .vis-topo { justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.v2-app .vis-topo input { flex: 0 1 380px; min-width: 200px; }
+.v2-app .vis-topo .tabs, .v2-app .vis-topo input { margin: 0; }
+.v2-app :is(.crm-topo, .vis-fotos) button.link { flex: none; width: auto; white-space: nowrap; border: 0; background: none; padding: 4px 0; min-height: 0; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; box-shadow: none; }
+:root[data-theme="dark"] .v2-app .crm-quadro .kanban { scrollbar-color: #6a6a6a #2a2a2a; }
+:root[data-theme="dark"] .v2-app .crm-numeros button[aria-pressed="true"] { border-color: #f5c400 !important; box-shadow: inset 0 0 0 1px #f5c400 !important; }
+.v2-app .vis-texto { max-width: 420px; white-space: normal; }
+.v2-app .vis-nova { color: var(--bad); font-weight: 600; }

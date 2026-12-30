@@ -12,7 +12,7 @@ const FORMAS = { avista: "À vista, PIX ou boleto", financiamento: "Financiament
 const DIVIDIDO = "dividido";   // mais de uma forma: as partes vêm em d.partes
 const ORIGEM = "App de vendedores";
 const DESCONTO_MAX = 50, DIAS_RETORNO = 2;
-const FECHADAS = ["GANHO", "PERDIDO"], ANTES_DA_PROPOSTA = ["LEAD", "CONTATO", "VISITA"];
+const FECHADAS = ["GANHO", "PERDIDO"], ANTES_DA_PROPOSTA = ["LEAD"];
 
 const num = (v) => { const x = Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(x) ? 0 : x; };
 const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;

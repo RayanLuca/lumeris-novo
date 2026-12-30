@@ -12,8 +12,9 @@ export function valorDigitado(t) {
 }
 
 // o valor que aparece no CRM, com o botão de alterar
-export function ValorEditavel({ o, onClick, travado }) {
-  const txt = isNum(o.valor_estimado) && o.valor_estimado > 0 ? brl(o.valor_estimado) : 'Definir valor'
+// curto: sem os centavos, para o card do quadro
+export function ValorEditavel({ o, onClick, travado, curto }) {
+  const txt = isNum(o.valor_estimado) && o.valor_estimado > 0 ? (curto ? brl(Math.round(o.valor_estimado)).replace(/,00$/, '') : brl(o.valor_estimado)) : 'Definir valor'
   if (travado) return <b>{txt === 'Definir valor' ? '–' : txt}</b>
   return <button type="button" className="valor-edit" title="Alterar o valor combinado com o cliente" aria-label={`${txt}: alterar o valor`}
     onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClick() }}><b>{txt}</b><span>alterar</span></button>

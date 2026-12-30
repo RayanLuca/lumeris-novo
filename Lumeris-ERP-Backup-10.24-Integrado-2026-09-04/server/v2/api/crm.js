@@ -142,9 +142,10 @@ async function registrarTrilha(ctx, quem, ip, acao, tabela, ref, antes, depois) 
 }
 
 // ------------------------------------------------------------------ constantes
-const ETAPAS = ["LEAD", "CONTATO", "VISITA", "PROPOSTA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO", "PERDIDO"]; // 28/12/2026: Negociação futura (contato futuro), entre Negociação e Ganho
+// 30/12/2026 (pedido do usuário): nova ordem, sem "Contato feito"; Visita técnica exige o pedido para a Instalação (visitas.js)
+const ETAPAS = ["LEAD", "PROPOSTA", "VISITA", "NEGOCIACAO", "NEGOCIACAO_FUTURA", "GANHO", "PERDIDO"];
 const NOMES_ETAPA = {
-  LEAD: "Lead", CONTATO: "Contato feito", VISITA: "Visita técnica", PROPOSTA: "Proposta enviada",
+  LEAD: "Lead", PROPOSTA: "Proposta enviada", VISITA: "Visita técnica",
   NEGOCIACAO: "Negociação", NEGOCIACAO_FUTURA: "Negociação futura", GANHO: "Ganho (venda)", PERDIDO: "Perdido",
 };
 const TIPOS = {
@@ -632,8 +633,10 @@ async function ajudaVenda(db, rows) {
   for (const r of await db.all("SELECT oportunidade_id, id_projeto FROM vendas WHERE oportunidade_id IS NOT NULL")) {
     projetoDaOp.set(toInt(r.oportunidade_id), r.id_projeto);
   }
+  const visitas = await require("./visitas").resumos(db);
   for (const r of rows) {
     const id = toInt(r.id);
+    r.visita = visitas.get(id) || null;
     r.id_projeto = projetoDaOp.has(id) ? projetoDaOp.get(id) : null;
     // o que a tela mostra: o do projeto vendido ou o que já nasceu com a oportunidade
     // (código interno APP1-... só aparece quando não há ID de verdade)
@@ -651,7 +654,7 @@ async function ajudaVenda(db, rows) {
     r.simulacoes = ns;
     r.checklist = {
       conta_energia: contas.has(id), simulacao: ns > 0,
-      proposta: ETAPAS_COM_PROPOSTA.includes(s(r.etapa)),
+      proposta: ETAPAS_COM_PROPOSTA.includes(s(r.etapa === "VISITA" && r.visita ? r.visita.etapa_origem : r.etapa)),
     };
     r.coluna = r.etapa;
   }
@@ -810,6 +813,7 @@ async function criarOportunidade(ctx, quem, ip, d) {
   const o = limpaOport(d, false);
   if (!("tipo" in o)) o.tipo = "instalacao";
   if (!("etapa" in o)) o.etapa = "LEAD";
+  if (o.etapa === "VISITA") throw new ApiError("Abra a oportunidade primeiro e depois peça a visita técnica.");
   o.vendedor = await vendedorValido(ctx, poolDb, o.vendedor);
   const ag = agoraIso();
   o.criado_por = ctx.lancador;
@@ -866,6 +870,7 @@ async function alterarOportunidade(ctx, quem, ip, rid, d) {
     }
     o.atualizado_em = agoraIso();
     if (truthy(o.etapa) && o.etapa !== antes.etapa) {
+      await require("./visitas").aoMudarEtapa(tx, ctx, quem, ip, antes, o.etapa, asMap(d), ou(o.motivo_perda, antes.motivo_perda));
       o.etapa_desde = o.atualizado_em;
       const a = str(antes.etapa), n = str(o.etapa);
       await historico(tx, ctx, rid, "Etapa",
@@ -904,6 +909,7 @@ async function excluirOportunidade(ctx, quem, ip, rid) {
       .map((r) => str(r.arquivo));
     await tx.query("DELETE FROM crm_atividades WHERE oportunidade_id=$1", [rid]);
     await tx.query("DELETE FROM crm_anexos WHERE oportunidade_id=$1", [rid]);
+    await tx.query("DELETE FROM crm_visitas WHERE oportunidade_id=$1", [rid]);
     await tx.query("UPDATE precificacoes SET oportunidade_id=NULL WHERE oportunidade_id=$1", [rid]);
     await tx.query("DELETE FROM crm_oportunidades WHERE id=$1", [rid]);
     await registrarTrilha(tx, quem, ip, "excluir", "crm_oportunidades", rid, antes, null);
@@ -1489,6 +1495,7 @@ async function registrarVenda(ctx, quem, ip, oportId, d0) {
     if (o.etapa === "PERDIDO") {
       throw new ApiError("Oportunidade perdida: reabra antes de registrar a venda.");
     }
+    await require("./visitas").impedirVenda(tx, oportId);
     const valor = round2(num(d.valor));
     if (valor <= 0) throw new ApiError("Informe o valor da venda.");
     const tipo = s(ou(d.tipo, o.tipo));
@@ -2192,7 +2199,7 @@ async function salvarContaEnergia(ctx, quem, ip, oportId, d0) {
 async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
   const partes = String(sub || "").split("/").filter(Boolean);
   const head = partes[0] || "";
-  if (head !== "crm" && head !== "avisos") return { tratado: false };
+  if (head !== "crm" && head !== "avisos" && head !== "visitas") return { tratado: false };
   const ctx = contexto(usuario, quem);
   const q = queryParams || {};
   const corpo = asMap(body);
@@ -2257,6 +2264,10 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
         truthy(q.mes) ? toInt(q.mes) : 0));
     }
   }
+  if (head === "visitas") {
+    const r = await require("./visitas").rotaVisitas(method, partes, corpo, ctx, quem, ip);
+    if (r) return { tratado: true, ...r };
+  }
   if (head === "avisos") {
     const aid = p1 !== "" && /^\d+$/.test(p1) ? Number(p1) : null;
     if (method === "GET" && aid === null) return ok(await listarAvisos(q));
@@ -2268,6 +2279,7 @@ async function rotaCrm(method, sub, body, queryParams, quem, ip, usuario) {
 
 module.exports = {
   rotaCrm, concluirAtividade,
+  interno: { agoraIso, historico, registrarTrilha, horaAgenda, linha, anexar, baixarAnexo }, // usado por visitas.js
   // compartilhado com obras/agenda (no Java, mesma classe VendasCrm/Agenda):
   checarOp, painelObras,
   mudarStatusObra: (body, quem, ip, usuario) => mudarStatusObra(contexto(usuario, quem), quem, ip, body),
