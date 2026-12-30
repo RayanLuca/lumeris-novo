@@ -387,6 +387,20 @@ async function obter(tab, ref, usuario) {
 }
 const fotoOk = (nome) => (typeof nome === "string" && NOME_FOTO.test(nome) ? nome : null);
 const fatia = (lista, n) => asList(lista).slice(0, n);
+// Aceite assinado na tela (app): cliente assina no celular e a assinatura
+// entra no registro da entrega e na página "Aceite do cliente" do PDF/PPT.
+// Só nome de arquivo já guardado pela rota de foto é aceito.
+function limparAceite(a0) {
+  const a = asMap(a0);
+  const out = {
+    assinatura_cliente: fotoOk(a.assinatura_cliente) || "",
+    assinatura_tecnico: fotoOk(a.assinatura_tecnico) || "",
+    cliente_nome: txt(a.cliente_nome, 120), tecnico_nome: txt(a.tecnico_nome, 120),
+    declaracao: txt(a.declaracao, 600), motivo: txt(a.motivo, 300),
+    ausente: truthy(a.ausente), em: txt(a.em, 30),
+  };
+  return out.assinatura_cliente || out.assinatura_tecnico || out.ausente ? out : null;
+}
 function limpar(d0) {
   const d = asMap(d0);
   const r = asMap(d.resumo);
@@ -421,6 +435,7 @@ function limpar(d0) {
   out.engenheiro = txt(d.engenheiro, 120);
   out.crea = txt(d.crea, 40);
   out.assinatura = fotoOk(d.assinatura) || "";
+  out.aceite = limparAceite(d.aceite);
   out.manutencao_meses = num(d.manutencao_meses) !== 0 ? Math.trunc(num(d.manutencao_meses)) : 6;
   out.garantias = [];
   for (const o of fatia(d.garantias, 20)) {
@@ -434,7 +449,7 @@ async function salvar(tab, ref, dados0, usuario, carregadoEm) {
   const atual = await dadosEntrega(tab, ref);
   const novo = limpar(dados0 || {});
   novo.pasta = atual.pasta ?? null;
-  novo.aceite = atual.aceite ?? null;
+  if (!novo.aceite) novo.aceite = atual.aceite ?? null;
   if (truthy(carregadoEm)) {
     const ja = new Set();
     for (const sec of novo.secoes) for (const f of sec.fotos) ja.add(f.arquivo);
@@ -1134,4 +1149,4 @@ async function rotaEntrega(method, sub, body, queryParams, quem, ip, usuario) {
   throw new ApiError("Rota não encontrada.", 404);
 }
 
-module.exports = { rotaEntrega, _internos: { limpar, resumoCalculado, lerPlanilhaMateriais, loginDe, padrao } };
+module.exports = { rotaEntrega, _internos: { limpar, limparAceite, resumoCalculado, lerPlanilhaMateriais, loginDe, padrao } };

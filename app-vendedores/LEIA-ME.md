@@ -1,6 +1,6 @@
 # App de vendedores e entrega técnica
 
-Orçamento de instalação solar no celular em três passos (cliente, consumo, preço) e entrega técnica guiada de 11 slides, ligados ao ERP pelas rotas que ele já tem. O app não tem banco: cliente, oportunidade, proposta, tarefa e aviso ficam no ERP, gravados com o login da própria pessoa. A entrega técnica é preenchida por projeto no celular (dados e fotos, com rascunho no aparelho) e gera PDF e PowerPoint no modelo da Lumeris.
+Orçamento de instalação solar no celular em três passos (cliente, consumo, preço) e entrega técnica guiada de 11 slides, ligados ao ERP pelas rotas que ele já tem. O app não tem banco: cliente, oportunidade, proposta, tarefa e aviso ficam no ERP, gravados com o login da própria pessoa. A entrega técnica é preenchida por projeto no celular (dados e fotos, com rascunho no aparelho), o cliente assina na tela do app e, ao concluir, fotos, dados e assinatura sobem para o projeto escolhido no ERP e a entrega aparece como feita (gerada) na tela de entrega técnica; também gera PDF e PowerPoint no modelo da Lumeris.
 
 - `servidor/`: ponte com o ERP. O preço é calculado pelo ERP; custo, margem, lucro e comissão não vão para o celular.
 - `servidor/cartao.js`: parcelas no cartão, com a conta do simulador da operadora: preço à vista ÷ (1 − taxa). Taxas reais em `dados/cartao.json` ({"taxas": {"1": 0.03}}); as de exemplo só com APP_TREINO=1.
