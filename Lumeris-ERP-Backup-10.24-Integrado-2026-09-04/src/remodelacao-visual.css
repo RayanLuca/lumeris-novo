@@ -343,3 +343,13 @@ input,select,textarea{min-width:0;max-width:100%}
   .topbar{min-height:0!important}
   .topbar-client-search{order:-1;flex:1 1 100%!important;max-width:none}
 }
+
+/* ---------- janelas sempre no alto (30/12/2026) ----------
+   As janelas <dialog> abriam no meio e mudavam de lugar conforme o tamanho.
+   Impressão fica de fora. */
+@media screen{
+  dialog[open]:modal{top:0!important;bottom:auto!important;margin:24px auto!important;max-height:calc(100dvh - 48px)!important}
+}
+@media screen and (max-width:760px){
+  dialog[open]:modal{margin:8px auto!important;max-height:calc(100dvh - 16px)!important}
+}

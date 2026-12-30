@@ -5,7 +5,7 @@
 * { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--fundo); color: var(--preto); font: 400 16px/1.45 Montserrat, system-ui, sans-serif }
-#app { max-width: 520px; min-height: 100dvh; margin: 0 auto; background: var(--papel); display: flex; flex-direction: column }
+#app { max-width: 520px; min-height: calc(100dvh / var(--zoom, 1)); margin: 0 auto; background: var(--papel); display: flex; flex-direction: column }
 main { flex: 1; padding: 20px 18px 28px; display: grid; gap: 18px; align-content: start; grid-template-columns: minmax(0, 1fr) }
 h1, h2, p, ul, ol, dl, dd { margin: 0; padding: 0 }
 h1 { font-size: 20px; line-height: 1.25 } h2 { font-size: 16px }
