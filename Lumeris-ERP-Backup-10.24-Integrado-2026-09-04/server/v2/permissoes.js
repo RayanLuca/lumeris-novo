@@ -58,10 +58,9 @@ const SETOR_ABAS = {
   diretoria: [...CHAVES_ABAS],
 };
 
+// 30/12/2026: ver a agenda dos outros é de administrador e gerente comercial (ou marcado no acesso da pessoa), não do setor
 const SETOR_FUNCOES = {
-  diretoria: [...CHAVES_FUNCOES], // travar_agenda, ver_agenda_todos, ver_salarios
-  projetos: ["ver_agenda_todos"],
-  engenharia: ["ver_agenda_todos"],
+  diretoria: CHAVES_FUNCOES.filter((f) => f !== "ver_agenda_todos"), // travar_agenda, ver_salarios
   financeiro: ["ver_salarios"],
 };
 
@@ -102,6 +101,7 @@ function usuarioDe(auth) {
       for (const f of SETOR_FUNCOES[setor] || []) funcoes.add(f);
     }
   }
+  if (String(a.role || "") === "gerente_comercial") funcoes.add("ver_agenda_todos");
   return {
     id: idNumerico(a.sub),
     nome: String(a.name || a.username || ""),

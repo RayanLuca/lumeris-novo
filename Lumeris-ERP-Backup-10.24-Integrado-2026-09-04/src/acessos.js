@@ -82,7 +82,7 @@
     var tem = function (x) { return setores.indexOf(x) >= 0; };
     return CHAVES.filter(function (k) {
       if (k.indexOf("rel-") === 0) return viewsDosSetores.indexOf("v2-relatorios") >= 0;
-      if (k === "f-agenda-todos") return tem("projetos") || tem("engenharia") || tem("diretoria");
+      if (k === "f-agenda-todos") return false; // só administrador e gerente comercial; os outros, marcando aqui
       if (k === "f-agenda-travar") return tem("diretoria");
       return viewsDosSetores.indexOf(k) >= 0;
     });
