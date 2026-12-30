@@ -575,5 +575,22 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = 
 // voltou ao app depois de atender o cliente: a lista do dia se atualiza sozinha
 document.addEventListener('visibilitychange', () => { if (!document.hidden && pessoa && !ocupado && acessos.vendas && ['vendas', 'clientes'].includes(tela())) carregarRotina() })
 raiz.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-campo], input[data-form-campo]')) { e.preventDefault(); e.target.blur(); raiz.querySelector('footer .pri:not(:disabled), .painel .pri:not(:disabled)')?.click() } })
+// Chrome com "Site para computador" ligado: ele finge uma tela de 980 pontos e o app sai minúsculo no meio.
+// Num celular, a tela volta ao tamanho de verdade, com as regras de tela pequena valendo.
+let larguraVista = 0
+function ajustarTela() {
+  if (innerWidth === larguraVista) return   // a pinça de zoom não muda a largura: só a abertura e o giro do celular
+  larguraVista = innerWidth
+  const real = Math.min(screen.width || Infinity, innerWidth * (window.visualViewport?.scale || 1)), z = innerWidth / real
+  const fingida = navigator.maxTouchPoints > 0 && real < 700 && z > 1.2, raizCss = document.documentElement.style
+  raizCss.zoom = fingida ? z : ''; raizCss.setProperty('--zoom', fingida ? z : 1)
+  for (const folha of document.styleSheets) for (const r of folha.cssRules) {
+    if (!r.media) continue
+    r.original ??= r.media.mediaText
+    const m = r.original.match(/max-width: *(\d+)px/)
+    if (m) r.media.mediaText = fingida ? (real <= Number(m[1]) ? 'all' : 'not all') : r.original
+  }
+}
+ajustarTela(); addEventListener('resize', ajustarTela)
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {})
 abrirSessao().catch((e) => { if (e.status !== 401) erro = e.message; else erro = '' }).finally(aoTrocar)

@@ -154,3 +154,11 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
   .v2-app .prot-check li{grid-template-columns:minmax(0,1fr) auto}
   .v2-app .prot-cadastros{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Janelas sempre no alto (30/12/2026): o título e as abas ficam no mesmo lugar, a janela só cresce para baixo.
+   Antes ela era centralizada e subia ou descia conforme o conteúdo de cada aba. */
+.v2-app .overlay { align-items: flex-start; }
+@media (min-width: 701px) {
+  .v2-app :is(.overlay, .imp-escolha) { padding-top: 24px; padding-bottom: 24px; }
+  .v2-app .overlay > :is(.modal, .modal.wide) { max-height: calc(100dvh - 48px); }
+}
