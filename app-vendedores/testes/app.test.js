@@ -175,3 +175,19 @@ test("valor digitado: vale no lugar do calculado, só avisa abaixo do mínimo e 
     assert.match(t.feitos[0].obs, /Valor digitado pelo vendedor/);
   } finally { t.fim(); }
 });
+test("pagamento em mais de uma forma: soma fecha, taxa só na parte do cartão e contrato do ERP com cada parte", async () => {
+  const t = await montar({ 1: 0.03, 10: 0.2 }); await t.p("entrar", { usuario: "pessoa", senha: "certa" });
+  const c = { ...D, forma: "dividido", partes: [{ forma: "dinheiro", valor: 6000 }, { forma: "cartao", parcelas: 10 }] };
+  try {
+    const v = (await t.p("preco", c)).v;
+    assert.equal(v.divisao.falta, ""); assert.equal(v.divisao.total, 11000); assert.equal(v.divisao.itens[1].valor, 4000); assert.deepEqual(v.divisao.itens[1].parcela, { vezes: 10, total: 5000, valor: 500 });
+    assert.equal(JSON.stringify(v).includes("taxa\""), false);
+    assert.match((await t.p("preco", { ...c, partes: [{ forma: "pix", valor: 10000 }, { forma: "boleto" }] })).v.divisao.falta, /passam do valor/);
+    assert.match((await t.p("preco", { ...c, partes: [{ forma: "", valor: 10 }, { forma: "boleto" }] })).v.divisao.falta, /Escolha/);
+    assert.equal((await t.p("preco", { ...c, partes: [{ forma: "pix" }] })).s, 400);
+    assert.equal((await t.p("orcamentos", { ...c, partes: [{ forma: "pix", valor: 0 }, { forma: "boleto" }], preco_visto: 10000 })).s, 400);
+    assert.equal((await t.p("orcamentos", { ...c, preco_visto: 10000 })).s, 409);
+    assert.equal((await t.p("orcamentos", { ...c, preco_visto: 11000 })).s, 200);
+    const e = t.feitos[0]; assert.equal(e.entrada.forma, "avista"); assert.equal(e.entrada.pagamento.modelo, "50_50"); assert.match(e.obs, /R\$ 6.000,00 em dinheiro; R\$ 4.000,00 no cartão em 10x/);
+  } finally { t.fim(); }
+});

@@ -70,11 +70,13 @@ async function perder(chamar, id, d) {
 async function fechar(chamar, id, d, quem) {
   const valor = R.r2(R.num(d.valor));
   if (!(valor > 0)) throw new ErroApp("Informe o valor combinado.");
-  if (!Object.prototype.hasOwnProperty.call(R.FORMAS, d.forma)) throw new ErroApp("Escolha a forma de pagamento.");
+  // uma ou mais formas; `forma` sozinha é a do app antigo, que ainda pode estar aberto em algum celular
+  const nomes = { ...R.FORMAS, ...R.PARTES }, formas = [...new Set(Array.isArray(d.formas) ? d.formas : [d.forma])];
+  if (!formas.length || !formas.every((x) => Object.prototype.hasOwnProperty.call(nomes, x))) throw new ErroApp("Escolha a forma de pagamento.");
   const o = await aberta(chamar, id), ats = await chamar("GET", `crm/oportunidades/${o.id}/atividades`), avisos = [];
   if (ats.some((a) => String(a.descricao || "").startsWith(FECHOU))) throw new ErroApp("O gestor já foi avisado desta venda.", 409);
   const noCrm = R.num(o.valor_estimado), obs = R.txt(d.obs, 800);
-  const texto = [`Valor combinado: ${R.brl(valor)}.`, `Pagamento: ${R.FORMAS[d.forma]}.`, Math.abs(noCrm - valor) > 0.009 ? `No CRM está ${noCrm > 0 ? R.brl(noCrm) : "sem valor"}: conferir antes de registrar.` : "", obs ? `Observação: ${obs.replace(/[.!?]+$/, "")}.` : ""].filter(Boolean).join(" ");
+  const texto = [`Valor combinado: ${R.brl(valor)}.`, `Pagamento: ${formas.map((x) => nomes[x]).join(" + ")}.`, Math.abs(noCrm - valor) > 0.009 ? `No CRM está ${noCrm > 0 ? R.brl(noCrm) : "sem valor"}: conferir antes de registrar.` : "", obs ? `Observação: ${obs.replace(/[.!?]+$/, "")}.` : ""].filter(Boolean).join(" ");
   // o aviso vem primeiro: sem ele, nada muda e a pessoa pode tentar de novo
   await R.avisarGestor(chamar, o, `Cliente fechou: ${o.cliente_nome}`, `${o.numero || ""}. ${quem} marcou que o cliente fechou. ${texto} Conferir e registrar a venda no CRM.`);
   await R.tentar(avisos, "A anotação não entrou no CRM.", () => chamar("POST", `crm/oportunidades/${o.id}/atividades`, { tipo: "Nota", descricao: `${FECHOU}. ${texto}` }));

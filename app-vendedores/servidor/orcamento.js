@@ -5,9 +5,11 @@ const crypto = require("crypto");
 const { ErroApp } = require("./erp");
 const { materialReal } = require("./referencia");
 const { cobrar, parcela, taxaParaErp, escolher } = require("./cartao");
+const Pagamento = require("./pagamento");
 
 const TELHADOS = ["Colonial", "Fibrocimento", "Metálico", "Laje", "Solo", "Carport"];
 const FORMAS = { avista: "À vista, PIX ou boleto", financiamento: "Financiamento", cartao: "Cartão" };
+const DIVIDIDO = "dividido";   // mais de uma forma: as partes vêm em d.partes
 const ORIGEM = "App de vendedores";
 const DESCONTO_MAX = 50, DIAS_RETORNO = 2;
 const FECHADAS = ["GANHO", "PERDIDO"], ANTES_DA_PROPOSTA = ["LEAD", "CONTATO", "VISITA"];
@@ -61,7 +63,7 @@ function entradaDaProposta(d, kit, padrao, config, valorCombinado) {
       preco_promocional: kit.preco_promocional, custo: kit.custo, frete: kit.frete || 0, seguro: kit.seguro || 0, custo_final: kit.custo_final },
     // o lucro vem da Configuração de propostas, não da última proposta salva por outra pessoa
     equipe: "Terceirizada", lucro_pct: num(config.lucro_padrao) || padrao.lucro_pct, comissao_pct: "", km: "", instalacao: "", material: "", art: "",
-    validade_dias: padrao.validade_dias, forma: d.forma, taxa_cartao: d.forma === "cartao" ? padrao.taxa_cartao : "",
+    validade_dias: padrao.validade_dias, forma: d.forma === DIVIDIDO ? "avista" : d.forma, taxa_cartao: d.forma === "cartao" ? padrao.taxa_cartao : "",
     tarifa: padrao.tarifa, payback_max: padrao.payback_max, pagamento: null, prazo_instalacao_dias: "",
     adicionais: { monitoramento: { ...zero }, seguro: { ...zero }, preventiva: { ...zero } },
     valor_combinado: valorCombinado || "", valor_combinado_opcao: valorCombinado ? "completa" : "",
@@ -69,7 +71,7 @@ function entradaDaProposta(d, kit, padrao, config, valorCombinado) {
 }
 function conferir(d) {
   if (!TELHADOS.includes(d.telhado)) throw new ErroApp("Escolha o tipo de telhado.");
-  if (!Object.prototype.hasOwnProperty.call(FORMAS, d.forma)) throw new ErroApp("Escolha a forma de pagamento.");
+  if (d.forma !== DIVIDIDO && !Object.prototype.hasOwnProperty.call(FORMAS, d.forma)) throw new ErroApp("Escolha a forma de pagamento.");
   if (!txt(d.cidade)) throw new ErroApp("Informe a cidade: ela entra no preço.");
   const pct = num(d.desconto), valor = d.valor === undefined || d.valor === null || d.valor === "" ? 0 : Number(d.valor);
   if (!(valor >= 0 && valor < 1e8)) throw new ErroApp("Confira o valor digitado.");
@@ -112,13 +114,16 @@ async function precificar(chamar, d, { ref = null, cartao = null } = {}) {
     res = await calcular(entrada); op = res.opcoes.completa;
     if (Math.abs(num(op.preco) - avista) > 0.001 || Math.abs(num(op.preco_cliente) - noCartao.total) > 0.001) throw new ErroApp("O preço no cartão não fechou com o ERP. Avise o gestor.", 502);
   }
-  return { entrada, kit, taxa_cartao: vezes ? vezes[1] : 0, material_de: material ? real.projetos : 0, publico: {
+  const divisao = d.forma === DIVIDIDO ? Pagamento.dividir(d.partes, avista, cartao) : null;
+  if (divisao && !divisao.falta) entrada.pagamento = Pagamento.paraErp(divisao.itens, brl);
+  return { entrada, kit, divisao, taxa_cartao: vezes ? vezes[1] : 0, material_de: material ? real.projetos : 0, publico: {
     kit: kitPublico(kit), telhado: d.telhado, telhado_do_kit: telhadoDe(kit.estrutura) || txt(kit.estrutura, 60),
     preco_tabela: tabela, desconto: valor ? (combinado < tabela ? r2((1 - combinado / tabela) * 100) : 0) : pct, valor_editado: valor > 0 && mudou, preco: num(op.preco),
     preco_cartao: d.forma === "cartao" && !vezes && num(op.preco_cliente) > num(op.preco) + 0.005 ? num(op.preco_cliente) : null,
     parcelas: vezes ? cartao.taxas.map(([n, taxa]) => parcela(n, cobrar(avista, taxa))) : null,
-    parcela: noCartao, taxa_exemplo: !!(vezes && cartao.exemplo),
-    sem_taxa_cartao: d.forma === "cartao" && !vezes && !(num(entrada.taxa_cartao) > 0),
+    parcela: noCartao, taxa_exemplo: !!((vezes || (divisao && divisao.itens.some((x) => x.parcela))) && cartao.exemplo),
+    divisao: divisao && { falta: divisao.falta, total: divisao.total, itens: divisao.itens.map(({ taxa, ...x }) => x) },
+    sem_taxa_cartao: !!(divisao && divisao.sem_taxa) || d.forma === "cartao" && !vezes && !(num(entrada.taxa_cartao) > 0),
     abaixo_do_minimo: op.trava === "BLOQUEADO", economia_mes: r2(num(res.valor && res.valor.economia_ano) / 12), validade_dias: num(entrada.validade_dias) || 3,
   } };
 }
@@ -199,13 +204,15 @@ const pctBR = (t) => `${(t * 100).toLocaleString("pt-BR", { maximumFractionDigit
 async function gerar(chamar, d, quem, apoio) {
   dadosCliente(d);
   const p = await precificar(chamar, d, apoio), avisos = [];
-  const total = p.publico.parcela ? p.publico.parcela.total : p.publico.preco, x = p.publico.parcela;
+  if (p.divisao && p.divisao.falta) throw new ErroApp(p.divisao.falta);
+  const total = p.divisao ? p.divisao.total : p.publico.parcela ? p.publico.parcela.total : p.publico.preco, x = p.publico.parcela;
   if (Math.abs(num(d.preco_visto) - total) > 0.009) throw new ErroApp("O preço mudou no ERP desde a última conferência. Confira o novo valor.", 409, { preco: p.publico });
   const op = await garantirOportunidade(chamar, d, { modulos: p.kit.modulo_qtd, potencia_kwp: p.kit.kwp });
   try {
     const outroTelhado = p.publico.telhado_do_kit !== d.telhado;
     const obs = [`Feito no app de vendedores por ${quem}.`, `Consumo informado: ${Math.round(num(d.consumo))} kWh/mês. Telhado: ${d.telhado}.`,
-      p.material_de ? `Material pelo custo real de ${p.material_de} projetos parecidos.` : "", x ? `Cartão em ${x.vezes}x de ${brl(x.valor)}, total ${brl(x.total)}, taxa da operadora ${pctBR(p.taxa_cartao)}.${p.publico.taxa_exemplo ? " Taxa de EXEMPLO, não usar com cliente." : ""}` : "", p.publico.sem_taxa_cartao ? "Cartão sem taxa incluída: a taxa está zerada no ERP." : "",
+      p.material_de ? `Material pelo custo real de ${p.material_de} projetos parecidos.` : "", x ? `Cartão em ${x.vezes}x de ${brl(x.valor)}, total ${brl(x.total)}, taxa da operadora ${pctBR(p.taxa_cartao)}.${p.publico.taxa_exemplo ? " Taxa de EXEMPLO, não usar com cliente." : ""}` : "",
+      p.divisao ? `Pagamento dividido: ${Pagamento.resumo(p.divisao.itens, brl, pctBR)}. Total para o cliente: ${brl(p.divisao.total)}.` : "", p.publico.sem_taxa_cartao ? "Cartão sem taxa incluída: a taxa está zerada no ERP." : "",
       outroTelhado ? `Preço pelo kit de estrutura ${p.publico.telhado_do_kit}: conferir a estrutura para ${d.telhado}.` : "", p.publico.valor_editado ? `Valor digitado pelo vendedor: ${brl(p.publico.preco)}. Calculado: ${brl(p.publico.preco_tabela)}.` : p.publico.desconto ? `Desconto de ${p.publico.desconto}% sobre ${brl(p.publico.preco_tabela)}.` : ""].filter(Boolean).join(" ");
     const entrada = { ...p.entrada, cliente: op.cliente_nome, empresa: op.empresa || "LUMERIS" };
     const corpo = { entrada, opcao: "completa", status: "ABERTO", obs, oportunidade_id: op.id };
@@ -244,4 +251,4 @@ async function pedirAoGestor(chamar, d, quem) {
   return { oportunidade_id: op.id, numero: op.numero || "", cliente: op.cliente_nome, avisos };
 }
 
-module.exports = { TELHADOS, FORMAS, sugerir, precificar, repetidos, gerar, pedirAoGestor, opPublica, FECHADAS, txt, num, r2, brl, chave, fone, hoje, tentar, avisarGestor, marcarTarefa };
+module.exports = { TELHADOS, FORMAS, PARTES: Pagamento.PARTES, sugerir, precificar, repetidos, gerar, pedirAoGestor, opPublica, FECHADAS, txt, num, r2, brl, chave, fone, hoje, tentar, avisarGestor, marcarTarefa };
