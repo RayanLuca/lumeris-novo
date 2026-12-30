@@ -121,13 +121,14 @@ test("cartão parcelado: taxa embutida, exemplo só no treino, e sem tabela só 
   const t = await entra({ 1: 0.03, 12: 0.1, 99: 0.1, 6: 0.9 }), sem = await entra(), treino = await entra(null, true);
   try {
     const v = (await t.p("preco", c)).v;
-    assert.deepEqual(v.parcelas, [{ vezes: 1, total: 10344.83, valor: 10344.83 }, { vezes: 12, total: 11250, valor: 937.5 }]);
+    assert.deepEqual(v.parcelas, [{ vezes: 1, total: 10309.28, valor: 10309.28 }, { vezes: 12, total: 11111.11, valor: 925.93 }]);
     assert.equal(v.parcela.vezes, 12); assert.equal(v.preco, 10000); assert.equal(v.taxa_exemplo, false); assert.equal(v.sem_taxa_cartao, false);
-    assert.equal((await t.p("preco", { ...c, parcelas: 1 })).v.parcela.total, 10344.83);
+    assert.equal((await t.p("preco", { ...c, parcelas: 1 })).v.parcela.total, 10309.28);
     assert.equal((await t.p("preco", D)).v.parcelas, null);
     assert.equal((await t.p("orcamentos", { ...c, preco_visto: 10000 })).s, 409);   // viu o valor à vista, não o do cartão
-    assert.equal((await t.p("orcamentos", { ...c, preco_visto: 11250 })).s, 200);
-    assert.equal(t.feitos[0].entrada.taxa_cartao, 0.1); assert.match(t.feitos[0].obs, /12x de R\$ 937,50/); assert.doesNotMatch(t.feitos[0].obs, /EXEMPLO/);
+    assert.equal((await t.p("orcamentos", { ...c, preco_visto: 11111.11 })).s, 200);
+    assert.ok(Math.abs(t.feitos[0].entrada.taxa_cartao - 0.09) < 1e-6);   // o ERP soma 10% de imposto: com 9% lá dá o mesmo preço
+    assert.match(t.feitos[0].obs, /12x de R\$ 925,93/); assert.match(t.feitos[0].obs, /taxa da operadora 10%/); assert.doesNotMatch(t.feitos[0].obs, /EXEMPLO/);
     const s = (await sem.p("preco", c)).v; assert.equal(s.parcelas, null); assert.equal(s.sem_taxa_cartao, true);
     const e = (await treino.p("preco", c)).v; assert.equal(e.taxa_exemplo, true); assert.equal(e.parcelas.length, 7);
   } finally { t.fim(); sem.fim(); treino.fim(); }
@@ -155,4 +156,9 @@ test("usuário bloqueado no app e http levado para https", async () => {
     const h = await t.cru("entrar", { usuario: "outra", senha: "x" }, { "x-forwarded-proto": "http" }, "manual");
     assert.equal(h.status, 301); assert.match(h.headers.get("location"), /^https:/);
   } finally { t.fim(); }
+});
+test("conta do simulador da operadora, com centavo redondo", () => {
+  const { cobrar, parcela } = require("../servidor/cartao");
+  assert.equal(cobrar(30000, 0.0412), 31289.11); assert.equal(parcela(2, 31289.11).valor, 15644.56);
+  assert.equal(cobrar(1000, 0.2), 1250); assert.equal(parcela(3, 1000).valor, 333.33);
 });
