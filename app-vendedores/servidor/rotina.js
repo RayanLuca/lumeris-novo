@@ -25,7 +25,9 @@ const itemPublico = (o) => {
 /** As oportunidades abertas do próprio vendedor (o gestor vê todas no ERP; aqui, só as dele). */
 async function rotina(chamar, nome) {
   const eu = R.chave(nome), ops = await chamar("GET", "crm/oportunidades");
-  return { hoje: R.hoje(), clientes: ops.filter((o) => !R.FECHADAS.includes(o.etapa) && R.chave(o.vendedor) === eu).map(itemPublico) };
+  const meus = ops.filter((o) => R.chave(o.vendedor) === eu), comFone = (o) => ({ ...itemPublico(o), telefone: R.fone(o.telefone) }), fechada = (o) => R.FECHADAS.includes(o.etapa);
+  // os encerrados só entram na busca, para ninguém cadastrar de novo quem já foi atendido
+  return { hoje: R.hoje(), clientes: meus.filter((o) => !fechada(o)).map(comFone), encerrados: meus.filter(fechada).map(comFone) };
 }
 
 async function aberta(chamar, id) {

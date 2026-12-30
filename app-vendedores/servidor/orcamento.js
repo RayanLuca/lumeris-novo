@@ -137,13 +137,18 @@ function dadosCliente(d) {
   if (whatsapp.length < 10 || whatsapp.length > 11) throw new ErroApp("Informe o WhatsApp com DDD.");
   return { nome, whatsapp };
 }
+/** "Maria Souza" e "Maria Aparecida Souza": todas as palavras do nome menor, com duas no mínimo, estão no maior. */
+const nomeParecido = (a, b) => {
+  const p = [a, b].map((v) => chave(v).split(/\s+/).filter((x) => x.length > 2)).sort((x, y) => x.length - y.length);
+  return p[0].length > 1 && p[0].every((x) => p[1].includes(x));
+};
 /** Quem já existe com o mesmo nome ou WhatsApp: oportunidades em aberto do vendedor e cadastro de clientes. */
 async function repetidos(chamar, d) {
   const { nome, whatsapp } = dadosCliente(d);
   const igual = (n, f) => chave(n) === chave(nome) || mesmoFone(f, whatsapp);
   const [ops, clientes] = await Promise.all([chamar("GET", "crm/oportunidades"), chamar("GET", "fiscal/tomadores?todos=1")]);
   return {
-    oportunidades: ops.filter((o) => !FECHADAS.includes(o.etapa) && o.tipo === "instalacao" && igual(o.cliente_nome, o.telefone)).slice(0, 3).map(opPublica),
+    oportunidades: ops.filter((o) => !FECHADAS.includes(o.etapa) && o.tipo === "instalacao" && (igual(o.cliente_nome, o.telefone) || nomeParecido(o.cliente_nome, nome))).slice(0, 3).map(opPublica),
     cadastros: clientes.filter((c) => igual(c.nome, c.telefone)).slice(0, 3).map((c) => ({ id: c.id, nome: c.nome, cidade: c.municipio || c.cidade || "" })),
   };
 }
