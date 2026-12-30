@@ -19,6 +19,7 @@ import CrudPage from './components/CrudPage'
 import { ligarImpressao } from './impressao'
 import CustosBanner from './components/CustosBanner'
 import Agenda from './pages/Agenda'
+import { AvisosAgenda } from './components/TratarAgenda'
 import Crm from './pages/Crm'
 import { Avisos, Obras, Vendas } from './pages/Operacao'
 import RankVendas from './pages/RankVendas'
@@ -345,6 +346,7 @@ export default function V2App() {
   return (
     <Ctx.Provider value={ctx}>
       {ctx && <AvisosVisita usuario={usuario} go={go} />}
+      {ctx && <AvisosAgenda usuario={usuario} go={go} />}
       {Object.entries(V2_VIEWS).map(([pg, view]) => (
         <section key={view} className="view v2-app" id={view}>
           <div className="content">

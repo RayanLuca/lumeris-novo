@@ -261,3 +261,16 @@ body:has(.v2-app :is(.overlay, .emi)) #lumerinhoRoot { visibility: hidden; }
 .v2-app .dados-salvo.erro button.link { color: #fff !important; margin-left: 6px; }
 :root[data-theme="dark"] .v2-app .dados-salvo.ok { color: #fff; border: 1px solid #414141; }
 @keyframes dados-salvo { 0%, 75% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* Agenda (30/12/2026): janela de tratar e aviso automático */
+.v2-app button.ag-tit { border: 0; background: none; padding: 0; min-height: 0; height: auto; box-shadow: none; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
+.v2-app button.ag-tit:hover { text-decoration: underline; }
+.v2-app .feito button.ag-tit { text-decoration: line-through; }
+.v2-app .tratar-ag { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0 0 14px; }
+.v2-app .tratar-ag dt { font-size: 12px; color: var(--ink-2); }
+.v2-app .tratar-ag dd { margin: 2px 0 0; font-weight: 600; }
+.v2-app .tratar-ag dd.atrasada, .v2-app .ag-atraso { color: var(--bad); font-weight: 600; }
+.v2-app .tratar-ag-desc { white-space: pre-wrap; margin: 0 0 14px; }
+.v2-app .ag-aviso-h { margin: 14px 0 4px; font-size: 14px; }
+.v2-app .ag-aviso-h:first-child { margin-top: 0; }
+:root[data-theme="dark"] .v2-app :is(.ag-atraso, .tratar-ag dd.atrasada) { color: #ff9b91; }

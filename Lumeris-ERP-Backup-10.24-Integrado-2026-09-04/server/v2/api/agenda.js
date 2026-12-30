@@ -489,6 +489,31 @@ async function marcar(ctx, d) {
   });
 }
 
+// 30/12/2026: muda a data (e a hora) direto na janela do compromisso. Só o que acontece uma vez; o que se repete muda no cadastro.
+async function reagendar(ctx, d) {
+  const ref = truthy(d.ref) ? toInt(d.ref) : 0, data = parseDate(d.data), hi = horaOpc(d.hora, "Horário");
+  if (data === null || ref === 0) throw erro("Escolha a nova data.");
+  if (data < hojeIso()) throw erro("A nova data já passou.");
+  if (d.tipo === "crm") {
+    const a = await one("SELECT responsavel_id, feito_em FROM crm_atividades WHERE id=$1", [ref]);
+    if (!a) throw erro("Tarefa não encontrada.");
+    if (!ctx.naEquipe(a.responsavel_id)) throw proibido("Esta tarefa do CRM é de outra pessoa.");
+    if (truthy(a.feito_em)) throw erro("Esta tarefa já foi concluída.");
+    await require("./crm").concluirAtividade(ref, { data, hora: hi }, ctx.quem, ctx.ip, ctx.usuario);
+    return;
+  }
+  const it = d.tipo === "cal" ? await one("SELECT * FROM agenda_itens WHERE id=$1", [ref]) : null;
+  if (!it) throw erro("Compromisso não encontrado.");
+  if (it.rec !== "unica" || truthy(it.bloqueio)) throw erro("Este compromisso se repete. Mude a data em Editar cadastro.");
+  // mudou a hora: mantém a duração quando ela cabe no mesmo dia
+  let hf = null;
+  if (hi !== null && truthy(it.hora_ini) && truthy(it.hora_fim)) {
+    const m = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)), fim = m(hi) + m(str(it.hora_fim)) - m(str(it.hora_ini));
+    if (fim < 1440) hf = `${String(Math.floor(fim / 60)).padStart(2, "0")}:${String(fim % 60).padStart(2, "0")}`;
+  }
+  await salvarItem(ctx, { ...it, data, hora_ini: hi, hora_fim: hf }, ref);
+}
+
 // ------------------------------------------------------------------ de quem é a agenda na tela
 // alvo: null = todos; número = uma pessoa; Set = equipe.
 function alvo(ctx, ver) {
@@ -585,7 +610,7 @@ async function periodo(ctx, de0, ate0, hoje, diasAtraso, ver) {
       continue;
     }
     for (const d of datasItem(it, lo, ate, fer)) {
-      const o = oc("cal", it, d, { rec: it.rec });
+      const o = oc("cal", it, d, { rec: it.rec, hora_ini: it.hora_ini, hora_fim: it.hora_fim });
       const atr = d < hoje && !o.feito;
       o.atrasada = atr;
       if (d >= de && d <= ate) ocs.push(o);
@@ -716,6 +741,7 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
   const conhecida =
     p1 === "itens" || p1 === "rotinas" ||
     (p1 === "feito" && method === "POST") ||
+    (p1 === "reagendar" && method === "PUT") ||
     (p1 === "modelo" && method === "POST") ||
     (p1 === "avisos" && method === "GET") ||
     (p1 === "" && method === "GET");
@@ -735,6 +761,7 @@ async function rotaAgenda(method, sub, body, query, quem, ip, usuario) {
     return ok({ ok: true });
   }
   if (p1 === "feito") { await marcar(ctx, d); return ok({ ok: true }); }
+  if (p1 === "reagendar") { await reagendar(ctx, d); return ok({ ok: true }); }
   if (p1 === "modelo") return ok(await carregarModelo(ctx, truthy(d.qual) ? str(d.qual) : "tudo"));
   if (p1 === "avisos") return ok(await avisos(ctx));
   return ok(await periodo(ctx, q.de, q.ate, null, 45, q.ver));
